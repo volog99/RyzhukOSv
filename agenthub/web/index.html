@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentHub</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#0b0f19;color:#f8fafc;margin:0;padding:0;font-size:14px;line-height:1.4}
+a{color:#38bdf8;text-decoration:none}
+a:hover{text-decoration:underline}
+h1{font-size:18px;margin:0}
+h2{font-size:11px;margin:0;text-transform:uppercase;letter-spacing:.06em;color:#64748b}
+.app{display:grid;grid-template-columns:260px 1fr 300px;height:100vh;gap:0}
+.col{display:flex;flex-direction:column;min-height:0;border-right:1px solid #1e293b}
+.col:last-child{border-right:none;border-left:1px solid #1e293b}
+.colhead{display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 14px;border-bottom:1px solid #1e293b;flex-shrink:0}
+.scroll{flex:1;overflow-y:auto;padding:10px;min-height:0;scrollbar-width:thin;scrollbar-color:#1e293b transparent}
+.scroll::-webkit-scrollbar{width:8px;height:8px}
+.scroll::-webkit-scrollbar-thumb{background:#1e293b;border-radius:9999px}
+.scroll::-webkit-scrollbar-track{background:transparent}
+.agent{background:#131d31;border:1px solid #1e293b;border-radius:10px;padding:10px 11px;margin-bottom:8px;cursor:pointer;transition:border-color .15s ease,background-color .15s ease}
+.agent:hover{border-color:#334d6e}
+.agent.on{border-color:#38bdf8;background:#16233c}
+.agent .an{font-size:13px;font-weight:600;display:flex;gap:6px;align-items:center}
+.agent .ar{font-size:11px;color:#94a3b8;margin-top:3px}
+.agent .am{font-size:10px;color:#64748b;margin-top:4px;text-transform:uppercase}
+.pip{width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0}
+.pip.ready{background:#22c55e}
+.pip.busy{background:#fbbf24;animation:pulse 1.2s infinite}
+.pip.error{background:#f87171}
+.pip.off{background:#64748b}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+.msg{margin-bottom:14px}
+.msg .who{font-size:11px;font-weight:600;margin-bottom:4px;display:flex;gap:6px;align-items:center;color:#f8fafc}
+.msg .when{font-size:10px;color:#64748b;font-variant-numeric:tabular-nums}
+.body{background:#131d31;border-left:3px solid #38bdf8;border-radius:8px;padding:9px 12px;font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+.msg.me .body{background:#16233c;border-left:3px solid #64748b}
+.msg.agent .body{border-left:3px solid #22c55e}
+.msg.system .body{border-left:3px solid #a78bfa;color:#c4b5fd;font-size:12px}
+.msg.error .body{border-left:3px solid #f87171;color:#fca5a5}
+.typing{color:#fbbf24;font-size:12px}
+.typing::after{content:"…";animation:pulse 1s infinite}
+.composer{border-top:1px solid #1e293b;padding:10px;display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+textarea{background:#0b0f19;border:1px solid #1e293b;border-radius:8px;color:#f8fafc;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;padding:9px 11px;resize:vertical;min-height:62px;line-height:1.5}
+textarea:focus{border-color:#38bdf8;outline:none}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button,select,input[type=text],input[type=password],input[type=number]{font-family:inherit;font-size:12px;border-radius:7px;border:1px solid #1e293b;background:#0b0f19;color:#cbd5e1;padding:7px 10px}
+button:focus,select:focus,input:focus{border-color:#38bdf8;outline:none}
+button:hover{border-color:#334d6e;cursor:pointer}
+button.primary{background:#1d4ed8;border-color:#2563eb;color:#fff;font-weight:600}
+button.primary:hover{background:#2563eb}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.danger{background:#7f1d1d;border-color:#b91c1c;color:#fecaca}
+button.ghost{background:transparent}
+.chip{display:inline-flex;align-items:center;border-radius:999px;background:#0b0f19;border:1px solid #1e293b;padding:2px 8px;font-size:11px;color:#cbd5e1;font-variant-numeric:tabular-nums}
+.chip b{color:#f8fafc}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.field{margin-bottom:10px}
+.field label{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#64748b;margin-bottom:4px}
+.field input,.field select,.field textarea{width:100%}
+.tag{display:inline-block;font-size:11px;background:#16233c;border:1px solid #334d6e;border-radius:6px;padding:2px 7px;color:#cbd5e1}
+.tags{display:flex;flex-wrap:wrap;gap:5px}
+.modal{position:fixed;inset:0;background:rgba(2,6,16,.72);display:flex;align-items:center;justify-content:center;z-index:50}
+.modal.hidden{display:none}
+.sheet{background:#131d31;border:1px solid #1e293b;border-radius:12px;width:min(560px,92vw);max-height:88vh;overflow-y:auto;padding:18px}
+.sheet h3{font-size:15px;margin:0 0 12px}
+.void{color:#64748b;font-size:13px;padding:18px;line-height:1.6}
+.warn{color:#fbbf24;font-size:12px}
+.ok{color:#22c55e}
+.ko{color:#f87171}
+.spacer{flex:1}
+@media (max-width:1100px){
+.app{grid-template-columns:1fr;height:auto}
+.col{height:70vh;border-right:none;border-left:none;border-bottom:1px solid #1e293b}
+.col:last-child{border-right:none;border-left:none;border-bottom:1px solid #1e293b}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="col">
+    <div class="colhead">
+      <h1>AgentHub</h1>
+      <button class="ghost" id="newAgent" title="nuovo agente">+ agente</button>
+    </div>
+    <div class="scroll" id="side"></div>
+    <div class="composer" style="gap:6px">
+      <div class="row"><button class="ghost" id="newRoom" style="flex:1">+ stanza</button>
+      <button class="ghost" id="newKey" style="flex:1">chiavi</button></div>
+      <div class="chips" id="totals"></div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="colhead" id="chatHead"><h2>nessuna conversazione</h2></div>
+    <div class="scroll" id="thread"></div>
+    <div class="composer">
+      <textarea id="msg" placeholder="Scrivi e premi Ctrl+Invio"></textarea>
+      <div class="row">
+        <span id="roomControls" class="row"></span>
+        <span class="spacer"></span>
+        <button id="clearBtn" class="ghost">svuota</button>
+        <button id="stopBtn" class="danger" style="display:none">ferma</button>
+        <button id="sendBtn" class="primary">invia</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="colhead"><h2 id="paneTitle">scheda</h2><span id="paneState"></span></div>
+    <div class="scroll" id="pane"><div class="void">Scegli un agente o una stanza a sinistra.</div></div>
+  </div>
+</div>
+
+<div class="modal hidden" id="modal"><div class="sheet" id="sheet"></div></div>
+
+<script>
+const TOKEN = '__HUB_TOKEN__';
+const PROVIDERS = [
+  {id: 'anthropic', label: 'Anthropic (Claude)', models: ['claude-opus-5', 'claude-sonnet-5', 'claude-haiku-4-5-20251001'], needsKey: true},
+  {id: 'deepseek', label: 'DeepSeek', models: ['deepseek-chat', 'deepseek-reasoner'], needsKey: true},
+  {id: 'openrouter', label: 'OpenRouter', models: ['qwen/qwen3-32b', 'anthropic/claude-sonnet-5', 'meta-llama/llama-3.3-70b-instruct'], needsKey: true},
+  {id: 'openai', label: 'OpenAI', models: ['gpt-4o', 'gpt-4o-mini'], needsKey: true},
+  {id: 'ollama', label: 'Ollama locale', models: [], needsKey: false},
+  {id: 'custom', label: 'Altro compatibile OpenAI', models: [], needsKey: true},
+];
+
+let state = {agents: [], rooms: [], credentials: [], totals: {}, jobs: [], protection: ''};
+let messages = [];
+let live = new Map();
+let selected = JSON.parse(localStorage.getItem('hub.sel') || 'null');
+
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = (v) => (v || 0).toLocaleString('it-IT');
+const clock = (t) => new Date(t * 1000).toLocaleTimeString('it-IT', {hour12: false});
+
+async function api(method, path, body) {
+  const res = await fetch(path, {
+    method,
+    headers: {'Content-Type': 'application/json', 'X-Hub-Token': TOKEN},
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({error: 'risposta non leggibile'}));
+  if (data.error) alert(data.error);
+  return data;
+}
+
+function threadId() {
+  if (!selected) return '';
+  return selected.kind + ':' + selected.id;
+}
+function currentAgent() {
+  return selected && selected.kind === 'agent'
+    ? state.agents.find(a => a.id === selected.id) : null;
+}
+function currentRoom() {
+  return selected && selected.kind === 'room'
+    ? state.rooms.find(r => r.id === selected.id) : null;
+}
+function agentName(id) {
+  const a = state.agents.find(x => x.id === id);
+  return a ? a.name : id;
+}
+
+// ---------------------------------------------------------------- side
+
+function renderSide() {
+  const busy = new Set([...live.values()].map(j => j.agentId));
+  const parts = ['<h2 style="margin:2px 0 8px">Agenti</h2>'];
+  if (!state.agents.length) parts.push('<div class="void" style="padding:8px 2px">Nessun agente. Premi «+ agente».</div>');
+  for (const a of state.agents) {
+    const pip = busy.has(a.id) ? 'busy' : (!a.enabled ? 'off' : (a.ready ? 'ready' : 'error'));
+    const on = selected && selected.kind === 'agent' && selected.id === a.id;
+    parts.push(`<div class="agent ${on ? 'on' : ''}" data-kind="agent" data-id="${a.id}">
+      <div class="an"><span class="pip ${pip}"></span>${esc(a.name)}</div>
+      ${a.role ? `<div class="ar">${esc(a.role)}</div>` : ''}
+      <div class="am">${esc(a.kind === 'api' ? (a.model || a.provider) : a.kind)}</div>
+      ${a.ready ? '' : `<div class="ar warn">${esc(a.why)}</div>`}
+    </div>`);
+  }
+  parts.push('<h2 style="margin:14px 0 8px">Stanze</h2>');
+  if (!state.rooms.length) parts.push('<div class="void" style="padding:8px 2px">Nessuna stanza. Con «+ stanza» metti insieme piu\u00f9 agenti.</div>');
+  for (const r of state.rooms) {
+    const on = selected && selected.kind === 'room' && selected.id === r.id;
+    parts.push(`<div class="agent ${on ? 'on' : ''}" data-kind="room" data-id="${r.id}">
+      <div class="an">${esc(r.name)}</div>
+      <div class="ar">${r.members.length ? r.members.map(agentName).map(esc).join(', ') : 'nessun membro'}</div>
+      <div class="am">${esc(r.mode)}</div>
+    </div>`);
+  }
+  $('side').innerHTML = parts.join('');
+  for (const el of $('side').querySelectorAll('.agent')) {
+    el.onclick = () => select(el.dataset.kind, el.dataset.id);
+  }
+  const t = state.totals || {};
+  $('totals').innerHTML =
+    `<span class="chip">in <b>${num(t.tokensIn)}</b></span>
+     <span class="chip">out <b>${num(t.tokensOut)}</b></span>
+     <span class="chip">costo <b>$${(t.costUsd || 0).toFixed(3)}</b></span>`;
+}
+
+// -------------------------------------------------------------- thread
+
+function renderHead() {
+  const agent = currentAgent(), room = currentRoom();
+  if (agent) {
+    $('chatHead').innerHTML = `<h2>${esc(agent.name)}</h2>
+      <span class="chips"><span class="chip">${esc(agent.kind)}</span>
+      ${agent.model ? `<span class="chip">${esc(agent.model)}</span>` : ''}
+      <span class="chip">in <b>${num(agent.tokensIn)}</b></span>
+      <span class="chip">out <b>${num(agent.tokensOut)}</b></span>
+      ${agent.costUsd ? `<span class="chip">$<b>${agent.costUsd.toFixed(3)}</b></span>` : ''}</span>`;
+  } else if (room) {
+    $('chatHead').innerHTML = `<h2>${esc(room.name)}</h2>
+      <span class="chips">${room.members.map(m => `<span class="chip">${esc(agentName(m))}</span>`).join('')}</span>`;
+  } else {
+    $('chatHead').innerHTML = '<h2>nessuna conversazione</h2>';
+  }
+  const room2 = currentRoom();
+  $('roomControls').innerHTML = room2
+    ? `<button id="turnBtn">fai parlare</button>
+       <label style="font-size:11px;color:#94a3b8">giri
+       <input type="number" id="rounds" value="1" min="1" max="12" style="width:56px;margin-left:4px"></label>
+       <label style="font-size:11px;color:#94a3b8"><input type="checkbox" id="thenTurn" checked> rispondono al mio messaggio</label>`
+    : '';
+  if (room2) $('turnBtn').onclick = () => api('POST', `/api/rooms/${room2.id}/turn`, {rounds: Number($('rounds').value) || 1});
+}
+
+function renderThread(toBottom) {
+  const el = $('thread');
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 90;
+  if (!selected) { el.innerHTML = '<div class="void">Scegli un agente o una stanza.</div>'; return; }
+  const parts = [];
+  if (!messages.length) {
+    parts.push(`<div class="void">${currentRoom()
+      ? 'Stanza vuota. Scrivi qui sotto: con la spunta attiva, i membri rispondono in ordine.'
+      : 'Nessun messaggio. Scrivi qui sotto.'}</div>`);
+  }
+  for (const m of messages) {
+    const cls = m.role === 'user' ? 'me' : (m.role === 'agent' ? 'agent' : m.role);
+    const meta = m.tokensOut
+      ? `<span class="when">${clock(m.createdAt)} · ${num(m.tokensIn)}/${num(m.tokensOut)} tok · ${m.ms} ms${m.costUsd ? ' · $' + m.costUsd.toFixed(4) : ''}</span>`
+      : `<span class="when">${clock(m.createdAt)}</span>`;
+    parts.push(`<div class="msg ${cls}">
+      <div class="who">${esc(m.author)} ${meta}</div>
+      ${m.trace ? `<div class="body" style="border-left-color:#a78bfa;color:#c4b5fd;font-size:12px">${esc(m.trace)}</div>` : ''}
+      <div class="body">${esc(m.text)}</div></div>`);
+  }
+  for (const [, job] of live) {
+    if (job.thread !== threadId()) continue;
+    parts.push(`<div class="msg agent">
+      <div class="who">${esc(job.agentName)} <span class="typing">sta scrivendo</span></div>
+      ${job.trace ? `<div class="body" style="border-left-color:#a78bfa;color:#c4b5fd;font-size:12px">${esc(job.trace.slice(-1200))}</div>` : ''}
+      ${job.text ? `<div class="body">${esc(job.text)}</div>` : ''}</div>`);
+  }
+  el.innerHTML = parts.join('');
+  if (toBottom || atBottom) el.scrollTop = el.scrollHeight;
+  const busy = [...live.values()].some(j => j.thread === threadId());
+  $('stopBtn').style.display = busy ? '' : 'none';
+}
+
+// ---------------------------------------------------------------- pane
+
+function renderPane() {
+  const agent = currentAgent(), room = currentRoom();
+  if (agent) { renderAgentPane(agent); return; }
+  if (room) { renderRoomPane(room); return; }
+  $('paneTitle').textContent = 'scheda';
+  $('paneState').textContent = '';
+  $('pane').innerHTML = '<div class="void">Scegli un agente o una stanza a sinistra.</div>';
+}
+
+function renderAgentPane(a) {
+  $('paneTitle').textContent = 'scheda agente';
+  $('paneState').innerHTML = a.ready ? '<span class="ok">pronto</span>' : '<span class="ko">non pronto</span>';
+  const creds = state.credentials.map(c =>
+    `<option value="${c.id}" ${c.id === a.credentialId ? 'selected' : ''}>${esc(c.provider)} · ${esc(c.label)} ${esc(c.hint)}</option>`).join('');
+  $('pane').innerHTML = `
+    <div class="field"><label>nome</label><input type="text" id="fName" value="${esc(a.name)}"></div>
+    <div class="field"><label>ruolo — cosa fa nel gruppo</label>
+      <textarea id="fRole" style="min-height:52px">${esc(a.role)}</textarea></div>
+    <div class="field"><label>capacita' — separate da virgola</label>
+      <input type="text" id="fCaps" value="${esc((a.capabilities || []).join(', '))}"></div>
+    <div class="field"><label>istruzioni permanenti</label>
+      <textarea id="fInstr" style="min-height:90px">${esc(a.instructions)}</textarea></div>
+    <div class="field"><label>tipo</label><input type="text" value="${esc(a.kind)}" disabled></div>
+    ${a.kind === 'api' ? `
+      <div class="field"><label>provider</label><input type="text" value="${esc(a.provider)}" disabled></div>
+      <div class="field"><label>modello</label><input type="text" id="fModel" value="${esc(a.model)}"></div>
+      <div class="field"><label>chiave</label><select id="fCred"><option value="">nessuna</option>${creds}</select></div>
+      <div class="field"><label>endpoint (vuoto = predefinito)</label><input type="text" id="fBase" value="${esc(a.baseUrl)}"></div>` : ''}
+    <div class="field"><label>parametri (JSON)</label>
+      <textarea id="fParams" style="min-height:70px;font-family:ui-monospace,Consolas,monospace">${esc(JSON.stringify(a.params || {}, null, 1))}</textarea></div>
+    <div class="chips" style="margin-bottom:10px">
+      <span class="chip">messaggi <b>${num(a.messages)}</b></span>
+      <span class="chip">token <b>${num(a.tokensIn + a.tokensOut)}</b></span>
+      ${a.costUsd ? `<span class="chip">costo <b>$${a.costUsd.toFixed(3)}</b></span>` : ''}
+    </div>
+    ${a.ready ? '' : `<div class="warn" style="margin-bottom:10px">${esc(a.why)}</div>`}
+    <div class="row"><button class="primary" id="saveAgent">salva</button>
+      <button id="toggleAgent">${a.enabled ? 'disattiva' : 'attiva'}</button>
+      <span class="spacer"></span>
+      <button class="danger" id="delAgent">elimina</button></div>`;
+
+  $('saveAgent').onclick = async () => {
+    let params = {};
+    try { params = JSON.parse($('fParams').value || '{}'); }
+    catch (e) { alert('parametri non validi: ' + e.message); return; }
+    await api('PATCH', '/api/agents/' + a.id, {
+      name: $('fName').value.trim(),
+      role: $('fRole').value.trim(),
+      capabilities: $('fCaps').value.split(',').map(s => s.trim()).filter(Boolean),
+      instructions: $('fInstr').value,
+      model: $('fModel') ? $('fModel').value.trim() : a.model,
+      credentialId: $('fCred') ? $('fCred').value : a.credentialId,
+      baseUrl: $('fBase') ? $('fBase').value.trim() : a.baseUrl,
+      params,
+    });
+  };
+  $('toggleAgent').onclick = () => api('PATCH', '/api/agents/' + a.id, {enabled: !a.enabled});
+  $('delAgent').onclick = async () => {
+    if (!confirm('Elimino ' + a.name + ' e la sua conversazione?')) return;
+    await api('DELETE', '/api/agents/' + a.id);
+    selected = null; localStorage.removeItem('hub.sel'); renderAll(true);
+  };
+}
+
+function renderRoomPane(r) {
+  $('paneTitle').textContent = 'scheda stanza';
+  $('paneState').textContent = r.mode;
+  $('pane').innerHTML = `
+    <div class="field"><label>nome</label><input type="text" id="rName" value="${esc(r.name)}"></div>
+    <div class="field"><label>argomento — lo leggono tutti i membri</label>
+      <textarea id="rTopic" style="min-height:60px">${esc(r.topic)}</textarea></div>
+    <div class="field"><label>modalita'</label>
+      <select id="rMode">
+        <option value="manual" ${r.mode === 'manual' ? 'selected' : ''}>manuale — parlano quando lo dico io</option>
+        <option value="round" ${r.mode === 'round' ? 'selected' : ''}>a turno — uno dopo l'altro</option>
+      </select></div>
+    <div class="field"><label>membri</label>
+      ${state.agents.map(a => `<label style="display:flex;gap:7px;align-items:center;margin-bottom:5px;font-size:12px">
+        <input type="checkbox" class="rm" value="${a.id}" ${r.members.includes(a.id) ? 'checked' : ''}>
+        ${esc(a.name)} <span style="color:#64748b">${esc(a.role || a.model || a.kind)}</span></label>`).join('')
+        || '<div class="void" style="padding:4px">nessun agente da mettere dentro</div>'}</div>
+    <div class="row"><button class="primary" id="saveRoom">salva</button>
+      <span class="spacer"></span>
+      <button class="danger" id="delRoom">elimina</button></div>`;
+  $('saveRoom').onclick = () => api('PATCH', '/api/rooms/' + r.id, {
+    name: $('rName').value.trim(), topic: $('rTopic').value.trim(),
+    mode: $('rMode').value,
+    members: [...document.querySelectorAll('.rm:checked')].map(c => c.value),
+  });
+  $('delRoom').onclick = async () => {
+    if (!confirm('Elimino la stanza ' + r.name + '?')) return;
+    await api('DELETE', '/api/rooms/' + r.id);
+    selected = null; localStorage.removeItem('hub.sel'); renderAll(true);
+  };
+}
+
+// --------------------------------------------------------------- modal
+
+function openModal(html) { $('sheet').innerHTML = html; $('modal').classList.remove('hidden'); }
+function closeModal() { $('modal').classList.add('hidden'); }
+$('modal').onclick = (e) => { if (e.target === $('modal')) closeModal(); };
+
+function agentForm() {
+  const creds = state.credentials.map(c =>
+    `<option value="${c.id}">${esc(c.provider)} · ${esc(c.label)} ${esc(c.hint)}</option>`).join('');
+  openModal(`<h3>Nuovo agente</h3>
+    <div class="field"><label>nome</label><input type="text" id="nName" placeholder="es. Ada"></div>
+    <div class="field"><label>come lo raggiungo</label>
+      <select id="nKind">
+        <option value="api">API di un servizio</option>
+        <option value="terminal">comando da terminale</option>
+        <option value="browser">sessione browser gia' connessa</option>
+      </select></div>
+    <div id="kindBox"></div>
+    <div class="field"><label>ruolo</label><input type="text" id="nRole" placeholder="es. rivede il codice e trova i buchi"></div>
+    <div class="field"><label>capacita' (virgole)</label><input type="text" id="nCaps" placeholder="es. python, sicurezza, test"></div>
+    <div class="field"><label>istruzioni permanenti</label><textarea id="nInstr" placeholder="Come deve comportarsi, sempre."></textarea></div>
+    <div class="row"><button class="primary" id="createAgent">crea</button>
+      <button class="ghost" onclick="closeModal()">annulla</button>
+      <span class="spacer"></span><span id="formHint" class="warn"></span></div>`);
+
+  const box = $('kindBox');
+  function renderKind() {
+    const kind = $('nKind').value;
+    if (kind === 'api') {
+      box.innerHTML = `
+        <div class="field"><label>servizio</label><select id="nProvider">
+          ${PROVIDERS.map(p => `<option value="${p.id}">${esc(p.label)}</option>`).join('')}
+        </select></div>
+        <div class="field"><label>chiave</label><select id="nCred"><option value="">nessuna (Ollama non ne vuole)</option>${creds}</select>
+          <div style="font-size:11px;color:#64748b;margin-top:4px">Le chiavi si aggiungono col pulsante «chiavi». Protezione attuale: ${esc(state.protection)}.</div></div>
+        <div class="field"><label>modello</label><input type="text" id="nModel" list="modelList" placeholder="es. deepseek-chat">
+          <datalist id="modelList"></datalist></div>
+        <div class="field"><label>endpoint (vuoto = predefinito del servizio)</label><input type="text" id="nBase" placeholder="https://..."></div>`;
+      $('nProvider').onchange = fillModels;
+      fillModels();
+    } else if (kind === 'terminal') {
+      box.innerHTML = `
+        <div class="field"><label>comando</label><input type="text" id="nCommand" placeholder="claude -p --output-format stream-json --verbose">
+          <div style="font-size:11px;color:#64748b;margin-top:4px">Il testo del messaggio arriva sullo standard input. Usa {prompt} negli argomenti se il programma lo vuole come parametro.</div></div>
+        <div class="field"><label>cartella di lavoro</label><input type="text" id="nCwd" placeholder="C:\\Users\\..."></div>
+        <div class="field"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="nStreamJson"> l'output e' stream-json (Claude Code)</label></div>`;
+    } else {
+      box.innerHTML = `
+        <div class="field"><label>indirizzo della chat</label><input type="text" id="bUrl" placeholder="https://claude.ai/new"></div>
+        <div class="field"><label>cartella profilo del browser (dove sei gia' connesso)</label><input type="text" id="bProfile" placeholder="C:\\Users\\...\\AgentHubProfile"></div>
+        <div class="field"><label>selettore della casella di testo</label><input type="text" id="bInput" placeholder="div[contenteditable=true]"></div>
+        <div class="field"><label>selettore delle risposte</label><input type="text" id="bReply" placeholder=".font-claude-message"></div>
+        <div class="warn" style="margin-bottom:8px">Serve Playwright (pip install playwright, poi playwright install chromium). E' la strada piu' fragile: se il sito cambia, i selettori vanno rifatti.</div>`;
+    }
+  }
+  async function fillModels() {
+    const p = PROVIDERS.find(x => x.id === $('nProvider').value) || {models: []};
+    let models = p.models;
+    if (p.id === 'ollama') {
+      const res = await fetch('/api/models?provider=ollama', {headers: {'X-Hub-Token': TOKEN}}).then(r => r.json());
+      models = res.models || [];
+    }
+    $('modelList').innerHTML = models.map(m => `<option value="${esc(m)}">`).join('');
+    if (models.length && !$('nModel').value) $('nModel').value = models[0];
+  }
+  $('nKind').onchange = renderKind;
+  renderKind();
+
+  $('createAgent').onclick = async () => {
+    const kind = $('nKind').value;
+    const payload = {
+      name: $('nName').value.trim(), kind,
+      role: $('nRole').value.trim(),
+      capabilities: $('nCaps').value.split(',').map(s => s.trim()).filter(Boolean),
+      instructions: $('nInstr').value, params: {},
+    };
+    if (!payload.name) { $('formHint').textContent = 'manca il nome'; return; }
+    if (kind === 'api') {
+      payload.provider = $('nProvider').value;
+      payload.credentialId = $('nCred').value;
+      payload.model = $('nModel').value.trim();
+      payload.baseUrl = $('nBase').value.trim();
+    } else if (kind === 'terminal') {
+      payload.params = {command: $('nCommand').value.trim(), cwd: $('nCwd').value.trim(),
+                        streamJson: $('nStreamJson').checked};
+      if (!payload.params.command) { $('formHint').textContent = 'manca il comando'; return; }
+    } else {
+      payload.params = {url: $('bUrl').value.trim(), profileDir: $('bProfile').value.trim(),
+                        inputSelector: $('bInput').value.trim(), replySelector: $('bReply').value.trim()};
+    }
+    const res = await api('POST', '/api/agents', payload);
+    if (res.agent) { closeModal(); select('agent', res.agent.id); }
+  };
+}
+
+function keyForm() {
+  openModal(`<h3>Chiavi dei servizi</h3>
+    <div class="field"><label>servizio</label><select id="kProvider">
+      ${PROVIDERS.filter(p => p.needsKey).map(p => `<option value="${p.id}">${esc(p.label)}</option>`).join('')}
+    </select></div>
+    <div class="field"><label>etichetta</label><input type="text" id="kLabel" placeholder="es. account personale"></div>
+    <div class="field"><label>chiave</label><input type="password" id="kSecret" placeholder="sk-..."></div>
+    <div class="field"><label>endpoint (solo per servizi non standard)</label><input type="text" id="kBase"></div>
+    <div class="row"><button class="primary" id="addKey">salva</button>
+      <button class="ghost" onclick="closeModal()">chiudi</button></div>
+    <div style="font-size:11px;color:#64748b;margin:10px 0">Protezione in uso: ${esc(state.protection)}. La chiave non torna mai indietro dal server: la pagina ne vede solo le ultime cifre.</div>
+    <h3 style="margin-top:14px">Gia' salvate</h3>
+    ${state.credentials.length ? state.credentials.map(c => `<div class="row" style="margin-bottom:6px">
+      <span class="chip">${esc(c.provider)}</span><span>${esc(c.label)}</span>
+      <span style="color:#64748b">${esc(c.hint)}</span><span class="spacer"></span>
+      <button class="danger" data-del="${c.id}">togli</button></div>`).join('')
+      : '<div class="void" style="padding:6px">nessuna</div>'}`);
+  $('addKey').onclick = async () => {
+    const secret = $('kSecret').value.trim();
+    if (!secret) return;
+    await api('POST', '/api/credentials', {provider: $('kProvider').value,
+      label: $('kLabel').value.trim(), secret, baseUrl: $('kBase').value.trim()});
+    keyForm();
+  };
+  for (const b of $('sheet').querySelectorAll('[data-del]')) {
+    b.onclick = async () => { await api('DELETE', '/api/credentials/' + b.dataset.del); keyForm(); };
+  }
+}
+
+function roomForm() {
+  openModal(`<h3>Nuova stanza</h3>
+    <div class="field"><label>nome</label><input type="text" id="sName" placeholder="es. Riesame del progetto"></div>
+    <div class="field"><label>argomento</label><textarea id="sTopic" placeholder="Di cosa devono discutere"></textarea></div>
+    <div class="field"><label>chi entra</label>
+      ${state.agents.map(a => `<label style="display:flex;gap:7px;align-items:center;margin-bottom:5px;font-size:12px">
+        <input type="checkbox" class="sm" value="${a.id}"> ${esc(a.name)}
+        <span style="color:#64748b">${esc(a.role || a.model || a.kind)}</span></label>`).join('')
+        || '<div class="void" style="padding:4px">crea prima qualche agente</div>'}</div>
+    <div class="row"><button class="primary" id="createRoom">crea</button>
+      <button class="ghost" onclick="closeModal()">annulla</button></div>`);
+  $('createRoom').onclick = async () => {
+    const res = await api('POST', '/api/rooms', {
+      name: $('sName').value.trim() || 'stanza', topic: $('sTopic').value.trim(),
+      members: [...document.querySelectorAll('.sm:checked')].map(c => c.value)});
+    if (res.room) { closeModal(); select('room', res.room.id); }
+  };
+}
+
+// -------------------------------------------------------------- azioni
+
+async function select(kind, id) {
+  selected = {kind, id};
+  localStorage.setItem('hub.sel', JSON.stringify(selected));
+  const res = await fetch('/api/messages?thread=' + encodeURIComponent(threadId()),
+    {headers: {'X-Hub-Token': TOKEN}}).then(r => r.json());
+  messages = res.messages || [];
+  renderAll(true);
+}
+
+async function send() {
+  const text = $('msg').value.trim();
+  if (!text || !selected) return;
+  $('msg').value = '';
+  if (selected.kind === 'agent') {
+    await api('POST', `/api/agents/${selected.id}/say`, {text});
+  } else {
+    const thenTurn = $('thenTurn') ? $('thenTurn').checked : true;
+    await api('POST', `/api/rooms/${selected.id}/say`,
+      {text, thenTurn, rounds: Number(($('rounds') || {}).value) || 1});
+  }
+}
+
+$('sendBtn').onclick = send;
+$('msg').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); }
+});
+$('stopBtn').onclick = async () => {
+  for (const [id, job] of live) {
+    if (job.thread === threadId()) await api('POST', `/api/jobs/${id}/stop`);
+  }
+  if (selected && selected.kind === 'room') await api('POST', `/api/rooms/${selected.id}/stop`);
+};
+$('clearBtn').onclick = async () => {
+  if (!selected || !confirm('Svuoto questa conversazione?')) return;
+  await api('POST', '/api/threads/clear', {thread: threadId()});
+  messages = []; renderThread(true);
+};
+$('newAgent').onclick = agentForm;
+$('newRoom').onclick = roomForm;
+$('newKey').onclick = keyForm;
+
+function renderAll(toBottom) { renderSide(); renderHead(); renderThread(toBottom); renderPane(); }
+
+// ----------------------------------------------------------------- SSE
+
+function connect() {
+  const source = new EventSource('/events?token=' + encodeURIComponent(TOKEN));
+  source.onmessage = (ev) => {
+    const data = JSON.parse(ev.data);
+    if (data.kind === 'snapshot') {
+      state = data;
+      live = new Map((data.jobs || []).map(j => [j.id, j]));
+      if (selected) select(selected.kind, selected.id); else renderAll(true);
+    } else if (data.kind === 'agents') {
+      state.agents = data.agents; renderSide(); renderHead(); renderPane();
+    } else if (data.kind === 'rooms') {
+      state.rooms = data.rooms; renderSide(); renderHead(); renderPane();
+    } else if (data.kind === 'credentials') {
+      state.credentials = data.credentials;
+    } else if (data.kind === 'jobStart') {
+      live.set(data.job.id, {...data.job, text: '', trace: ''});
+      renderSide(); renderThread(true);
+    } else if (data.kind === 'chunk') {
+      const job = live.get(data.jobId);
+      if (job) {
+        if (data.channel === 'text') job.text += data.text; else job.trace += data.text;
+        if (job.thread === threadId()) renderThread(false);
+      }
+    } else if (data.kind === 'jobEnd') {
+      live.delete(data.jobId); renderSide(); renderThread(false);
+    } else if (data.kind === 'message') {
+      if (data.message.thread === threadId()) { messages.push(data.message); renderThread(false); }
+    } else if (data.kind === 'cleared') {
+      if (data.thread === threadId()) { messages = []; renderThread(true); }
+    }
+  };
+  source.onerror = () => { source.close(); setTimeout(connect, 2500); };
+}
+connect();
+</script>
+</body>
+</html>

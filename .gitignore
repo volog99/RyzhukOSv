@@ -1,0 +1,5 @@
+# Il database contiene le credenziali protette e tutte le conversazioni.
+data/
+__pycache__/
+*.pyc
+.venv/
