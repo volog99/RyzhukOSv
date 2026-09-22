@@ -16,6 +16,7 @@ from .common import (
     utc_now,
 )
 from .events import EventEnvelope
+from .graph import KnowledgeEdge, KnowledgeNode
 from .handoff import Handoff, HandoffStatus
 from .improvement import AutonomyClass, ExperimentRecord, ImprovementProposal
 from .models import ModelDescriptor, ModelLifecycle
@@ -55,6 +56,8 @@ __all__ = [
     "Handoff",
     "HandoffStatus",
     "ImprovementProposal",
+    "KnowledgeEdge",
+    "KnowledgeNode",
     "ModelDescriptor",
     "ModelLifecycle",
     "Office",
