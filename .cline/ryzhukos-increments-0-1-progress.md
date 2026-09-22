@@ -221,3 +221,20 @@ Piano: `docs/superpowers/plans/2026-09-22-ryzhukos-increments-0-1-foundation.md`
 ### Note residue (non bloccanti)
 - Criteri 12 e 13 end-to-end (rete/repo reale `ryzhukai.net`, sync HTTP OpenRouter) restano fuori scope per il vincolo "nessuna rete/credenziali": sono presenti le interfacce e i meccanismi offline.
 - Regole ruff `B/UP/SIM` (94 violazioni, solo stile): rinviate di proposito per non introdurre diff non verificabili; il quality gate le seleziona solo E/F/W/I.
+
+### Sessione plancia Organizzazione (2026-09-22, parte 2)
+
+Difetti segnalati dall'utente e correzioni:
+
+- **Pannelli che non si aprivano**: i pannelli nuovi erano finiti *dentro* `modelsPanel` (graffa di chiusura spostata) -> `ReferenceError: modelliAiPanel is not defined` in `montaPagina`. Corretto e verificato in browser su tutte le pagine (d29be80).
+- **Uffici non rispecchiavano il progetto**: ora ogni ufficio mostra i **ruoli** e per ognuno la **tendina del modello AI** (48 ruoli). «salva» crea/aggiorna l'agente del ruolo, quindi l'ufficio diventa operativo. Backend: `dashboard.staffing()`, `GET /api/offices/staffing`, `POST /api/offices/staff` (d29be80).
+- **Governor incomprensibile**: riscritto in 5 sezioni spiegate + `POST /api/governor/propose` (G1 auto-autorizza, G4 richiede un umano) (03754f9).
+- **Terminale**: i gestori del WebSocket scrivevano su un xterm gia' distrutto e `montaPagina` svuotava `#sheet` senza smontarlo (pageerror `dimensions`/`write`). Corretto in `openModal`, `disposeTerminal`, `sgancia`, `pagehide` + 4 test di regressione (fa3a565).
+
+Nuovi pannelli e collegamento dei moduli finora isolati (1c407aa):
+
+- **Strumenti** (`org/strumenti`): `ToolCatalog` sopra `CapabilityRegistry` + contratti `tool-manifest`; 10 manifest di base seminati; promozione/quarantena, stato e reset del circuit breaker. Route: `GET /api/tools`, `POST /api/tools/register`, `POST /api/tools/class`, `POST /api/tools/breaker-reset`.
+- **Sicurezza** (`org/sicurezza`): `SecurityState` sopra `KillSwitch` + contratto `kill-switch-state`, **persistente** (sopravvive al riavvio); DLP senza memoria. Route: `GET /api/security`, `POST /api/security/killswitch`, `POST /api/security/dlp`.
+- **Dogfooding** (`org/dogfooding`): `DogfoodStore` sopra le regole di `dogfooding.py` + contratto `dogfood-change`; ciclo completo `proposed -> branched -> reviewed -> staged -> measured -> approved`, con rifiuto dei passi fuori ordine e del reviewer uguale all'autore. Route: `GET /api/dogfood`, `POST /api/dogfood/create`, `POST /api/dogfood/step`. Aggiunta `create_branch()`.
+- Wiring: `store.tools/security/dogfood`; 41 pagine totali (erano 38).
+- Verifica: **1016 test OK (1 skipped)**; ruff/format/mypy puliti; browser reale senza pageerror; kill switch verificato persistente anche riaprendo lo Store.
