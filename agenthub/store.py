@@ -505,6 +505,7 @@ class Store:
     def __init__(self, path: Path = DB_PATH) -> None:
         self.path = path
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._closed = False
         self._lock = threading.RLock()
         self._db = sqlite3.connect(str(path), check_same_thread=False,
                                    timeout=BUSY_TIMEOUT)
@@ -551,7 +552,26 @@ class Store:
 
     def close(self) -> None:
         with self._lock:
+            if self._closed:
+                return
             self._db.close()
+            self._closed = True
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
+    def __enter__(self) -> "Store":
+        return self
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
 
     def _write(self, sql: str, args: tuple = ()) -> None:
         with self._lock:
