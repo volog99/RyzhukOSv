@@ -312,6 +312,13 @@ class TestWorkflowEngine(unittest.TestCase):
         self.assertEqual(order.status, WorkOrderStatus.RISK_ASSESSED)
         self.assertEqual(replay(self.store.workflow_store, order.id, "draft"), "risk_assessed")
 
+    def test_a_transition_emits_a_domain_event(self):
+        order = self.engine.apply(make_order(), transition("wo-durable", "clarified"))
+        events = self.store.workflow_store.events(correlation_id=order.id)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].event_type, "ryzhukos.workflow.transitioned.v1")
+        self.assertEqual(events[0].data["targetStatus"], "clarified")
+
 
 class TestCrashRecovery(unittest.TestCase):
     def test_a_workflow_resumes_after_a_process_crash(self):

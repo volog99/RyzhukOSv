@@ -23,12 +23,14 @@ import uuid
 from dataclasses import dataclass, replace
 from typing import Any, Callable, TypeVar
 
+from agenthub.contracts.codec import decode_contract, encode_contract
 from agenthub.contracts.common import (
     ContractConflict,
     ContractValidationError,
     canonical_json,
     utc_now,
 )
+from agenthub.contracts.events import EventEnvelope
 from agenthub.contracts.work_order import WorkOrder, WorkOrderStatus
 from agenthub.contracts.workflow import (
     CompensationRecord,
@@ -268,6 +270,16 @@ CREATE TABLE IF NOT EXISTS dead_letter (
     payload TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS domain_events (
+    id TEXT PRIMARY KEY,
+    event_type TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    correlation_id TEXT NOT NULL,
+    occurred_at TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_domain_events_correlation
+    ON domain_events (correlation_id, occurred_at);
 """
 
 
@@ -374,6 +386,7 @@ class WorkflowStore:
                         canonical_json(transition.to_dict()),
                     ),
                 )
+                self._emit_transition_event(transition)
                 self._db.commit()
             except sqlite3.IntegrityError:
                 existing = self._transition_by_id(transition.id)
@@ -381,6 +394,45 @@ class WorkflowStore:
                     return existing
                 raise
         return transition
+
+    def _emit_transition_event(self, transition: WorkflowTransition) -> None:
+        """Ogni transizione applicata diventa un evento di dominio versionato."""
+        event = EventEnvelope.new(
+            event_type="ryzhukos.workflow.transitioned.v1",
+            source="ryzhukos://agenthub",
+            subject="work-order/" + transition.work_order_id,
+            data={
+                "workOrderId": transition.work_order_id,
+                "targetStatus": transition.target_status,
+                "actor": transition.actor,
+            },
+            correlation_id=transition.correlation_id or transition.work_order_id,
+        )
+        self._db.execute(
+            "INSERT INTO domain_events (id, event_type, subject, correlation_id,"
+            " occurred_at, payload) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                event.id,
+                event.event_type,
+                event.subject,
+                event.correlation_id,
+                event.time,
+                canonical_json(encode_contract(event)),
+            ),
+        )
+
+    def events(self, correlation_id: str = "") -> list[EventEnvelope]:
+        """Gli eventi di dominio emessi dalle transizioni."""
+        if correlation_id:
+            rows = self._db.execute(
+                "SELECT payload FROM domain_events WHERE correlation_id=? ORDER BY occurred_at",
+                (correlation_id,),
+            ).fetchall()
+        else:
+            rows = self._db.execute(
+                "SELECT payload FROM domain_events ORDER BY occurred_at"
+            ).fetchall()
+        return [decode_contract(json.loads(r["payload"])) for r in rows]
 
     def _transition_by_id(self, transition_id: str) -> WorkflowTransition | None:
         row = self._db.execute(
