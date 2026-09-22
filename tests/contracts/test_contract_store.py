@@ -5,6 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from agenthub.contracts.common import ContractConflict
+from agenthub.contracts.handoff import Handoff, HandoffStatus
 from agenthub.contracts.work_order import (
     DataClassification,
     Office,
@@ -72,3 +73,30 @@ class TestContractStore(unittest.TestCase):
         self.assertEqual(len(emitted), 1)
         self.assertEqual(emitted[0].event_type, "ryzhukos.work-order.saved.v1")
         self.assertEqual(emitted[0].correlation_id, "wo-store-1")
+
+    def test_a_handoff_is_persisted_and_emits_its_event(self):
+        handoff = Handoff(
+            id="handoff-store-1",
+            project_id="project-1",
+            work_order_id="wo-store-1",
+            correlation_id="corr-store-1",
+            from_office=Office.DESIGN,
+            to_office=Office.WEB,
+            from_role="Product Designer",
+            to_role="Frontend/UI Engineer",
+            deliverable="specifiche di interfaccia",
+            acceptance="ogni stato documentato",
+            evidence=("design-spec@1",),
+        )
+        self.assertEqual(self.store.contracts.save(handoff), 1)
+        restored = self.store.contracts.get("handoff", "handoff-store-1")
+        self.assertEqual(restored.correlation_id, "corr-store-1")
+        self.assertEqual(restored.to_office, Office.WEB)
+        self.assertEqual(restored.evidence, ("design-spec@1",))
+        self.assertEqual(restored.status, HandoffStatus.PROPOSED)
+        self.assertEqual(
+            [item.id for item in self.store.contracts.list("handoff", project_id="project-1")],
+            ["handoff-store-1"],
+        )
+        emitted = self.store.contracts.events(correlation_id="corr-store-1")
+        self.assertEqual([event.event_type for event in emitted], ["ryzhukos.handoff.saved.v1"])
