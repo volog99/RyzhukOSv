@@ -4,20 +4,32 @@ Branch: `codex/ryzhukos-increments-0-1`
 Specifica: `docs/superpowers/specs/2026-09-22-ryzhukos-premium-agent-platform-design.md`
 Piano: `docs/superpowers/plans/2026-09-22-ryzhukos-increments-0-1-foundation.md`
 
-## Stato task
+## Stato task (tutti completati)
 
-- [x] Task 1 - Quality gate (commit 34a72ab) - 3 test OK, ruff pulito.
-- [x] Task 2 - Store lifecycle (commit f6e9859) - 3 test OK, suite 651 OK.
-- [x] Task 3 - CI e baseline (commit 9cb619c) - 4 test OK, benchmark failures 0.
-- [x] Task 4 - Contratti comuni/codec (commit a6d6dd8) - 4 test OK, mypy pulito.
-- [x] Task 5 - WorkOrder/Budget (commit 44adc7d) - 3 test OK, mypy pulito
-- [x] Task 6 - Artifact/Evidence (commit 23edd48) - 2 test OK, mypy pulito
-- [x] Task 7 - CapabilityLease/PolicyDecision (commit 0482571) - 2 test OK, mypy pulito
-- [x] Task 8 - ModelDescriptor/EventEnvelope (commit 30e7f9d) - 3 test OK, mypy pulito
-- [x] Task 9 - ContractRepository SQLite (commit 5091065) - 3 test OK, mypy pulito
-- [x] Task 10 - Adapter missione->WorkOrder (commit 3988b56) - 4 test OK, suite 676 OK
+- [x] Task 1 - Quality gate (34a72ab) - 3 test OK.
+- [x] Task 2 - Store lifecycle (f6e9859) - 3 test OK.
+- [x] Task 3 - CI e baseline (9cb619c) - 4 test OK.
+- [x] Task 4 - Contratti comuni/codec (a6d6dd8) - 4 test OK.
+- [x] Task 5 - WorkOrder/Budget (44adc7d) - 3 test OK.
+- [x] Task 6 - Artifact/Evidence (23edd48) - 2 test OK.
+- [x] Task 7 - CapabilityLease/PolicyDecision (0482571) - 2 test OK.
+- [x] Task 8 - ModelDescriptor/EventEnvelope (30e7f9d) - 3 test OK.
+- [x] Task 9 - ContractRepository SQLite (5091065) - 3 test OK.
+- [x] Task 10 - Adapter missione->WorkOrder (3988b56) - 4 test OK.
 
-## Problemi residui
+## Pulizia gate (post-task)
 
-- 20 errori mypy pre-esistenti (sso.py, cli.py, router.py): da risolvere prima del gate finale.
-- Config ruff: mantenuta ruff.toml esistente (E/F/W/I); il piano proponeva B/UP/SIM (94 violazioni) - rinviato.
+- [x] Riformattazione legacy `ruff format` (1f07ac1) - 55 file.
+- [x] Fix errori mypy pre-esistenti (5f8e9d8) - 6 file, 36 errori risolti.
+
+## Verifica finale
+
+- Quality gate: EXIT 0 (ruff, format, mypy, unittest verdi).
+- Suite completa: 676 test OK (8 skipped).
+- Benchmark: failures 0, soglie rispettate.
+- Versione: 1.15.0.
+
+## Note residue
+
+- Config ruff: E/F/W/I; il piano proponeva B/UP/SIM (94 violazioni) - rinviato.
+- ResourceWarning su socket/tempfile in test_agenthub.py: solo in shutdown, non falliscono il gate.
