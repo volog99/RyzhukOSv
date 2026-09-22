@@ -65,3 +65,10 @@ class TestContractStore(unittest.TestCase):
         self.addCleanup(reopened.close)
         reopened.contracts.save(new_order())
         self.assertEqual(reopened.messages("agent:1")[0]["text"], "resta")
+
+    def test_save_emits_a_domain_event(self):
+        self.store.contracts.save(new_order())
+        emitted = self.store.contracts.events()
+        self.assertEqual(len(emitted), 1)
+        self.assertEqual(emitted[0].event_type, "ryzhukos.work-order.saved.v1")
+        self.assertEqual(emitted[0].correlation_id, "wo-store-1")

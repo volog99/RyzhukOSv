@@ -6,7 +6,7 @@ from dataclasses import replace
 from enum import Enum
 from typing import Any, List
 
-from agenthub.contracts import decode_contract, encode_contract
+from agenthub.contracts import EventEnvelope, decode_contract, encode_contract
 from agenthub.contracts.common import ContractConflict, canonical_json, utc_now
 
 SCHEMA = """
@@ -105,6 +105,29 @@ class ContractRepository:
                     payload,
                     now,
                     now,
+                ),
+            )
+            event = EventEnvelope.new(
+                event_type=f"ryzhukos.{contract_type}.saved.v1",
+                source="ryzhukos://agenthub",
+                subject=f"{contract_type}/{contract_id}",
+                data={
+                    "contractType": contract_type,
+                    "contractId": contract_id,
+                    "revision": next_revision,
+                },
+                correlation_id=getattr(stored, "correlation_id", "") or contract_id,
+            )
+            self._db.execute(
+                "INSERT INTO domain_events (id, event_type, subject, correlation_id,"
+                " occurred_at, payload) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    event.id,
+                    event.event_type,
+                    event.subject,
+                    event.correlation_id,
+                    event.time,
+                    canonical_json(encode_contract(event)),
                 ),
             )
             self._db.commit()

@@ -1857,6 +1857,19 @@ def _knowledge(_match, _body, _query):
     return {"documents": STORE.knowledge.documents()}
 
 
+@route("GET", "/api/contracts/([a-z-]+)")
+def _list_contracts(match, _body, _query):
+    return {"contracts": [c.to_dict() for c in STORE.contracts.list(match.group(1))]}
+
+
+@route("GET", "/api/contracts/([a-z-]+)/([^/]+)")
+def _get_contract(match, _body, _query):
+    contract = STORE.contracts.get(match.group(1), match.group(2))
+    if not contract:
+        return {"error": "contratto sconosciuto"}, 404
+    return {"contract": contract.to_dict()}
+
+
 @route("POST", "/api/knowledge")
 def _add_knowledge(_match, body, _query):
     text = (body.get("text") or "").strip()
