@@ -35,6 +35,7 @@ from . import (
     code_index,
     completion,
     connectors,
+    dashboard,
     embeddings,
     events,
     guardrails,
@@ -2167,6 +2168,7 @@ def _options(_match, _body, _query):
         "mcpCatalog": catalog.all_entries(),
         "tts": tts.available(),
         "stt": stt.available(),
+        "dashboard": dashboard.dashboard_options(),
     }
 
 
@@ -2669,6 +2671,49 @@ class Handler(BaseHTTPRequestHandler):
     def _send(self, payload: str) -> None:
         self.wfile.write(b"data: " + payload.encode("utf-8") + b"\n\n")
         self.wfile.flush()
+
+
+# ------------------------------------------------------- dashboard RyzhukOS
+
+
+@route("GET", "/api/offices")
+def _offices(_match, _body, _query):
+    """I cinque uffici e i ruoli del Governor, come profili completi."""
+    return {"offices": dashboard.offices(), "governorRoles": dashboard.governor_roles()}
+
+
+@route("GET", "/api/models/roster")
+def _models_roster(_match, _body, _query):
+    """La rosa iniziale dei modelli, con capacita', lifecycle, costo e ZDR."""
+    return {"models": dashboard.model_roster()}
+
+
+@route("POST", "/api/openrouter/sync")
+def _openrouter_sync(_match, _body, _query):
+    """Sincronizza il catalogo OpenRouter se la chiave e' presente (rete opt-in)."""
+    from . import openrouter_sync
+
+    try:
+        entries = openrouter_sync.sync_from_openrouter()
+    except openrouter_sync.MissingApiKey:
+        return {"models": [], "reason": "OPENROUTER_API_KEY non impostata"}
+    except Exception as error:  # noqa: BLE001 - la causa torna all'utente, non si tace
+        return {"models": [], "reason": str(error)}
+    return {
+        "models": [dashboard.catalog_entry_dict(entry) for entry in entries],
+        "count": len(entries),
+        "reason": "",
+    }
+
+
+@route("GET", "/api/knowledge-graph")
+def _knowledge_graph(_match, _body, query):
+    """I nodi e gli archi del System Knowledge Graph."""
+    kind = (query.get("kind") or [""])[0]
+    return {
+        "nodes": [node.to_dict() for node in STORE.knowledge_graph.nodes(kind)],
+        "edges": [edge.to_dict() for edge in STORE.knowledge_graph.edges()],
+    }
 
 
 def main() -> None:
