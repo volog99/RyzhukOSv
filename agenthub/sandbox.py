@@ -22,6 +22,10 @@ _checked_at = 0.0
 _checked_ready = False
 
 
+class SandboxUnavailable(RuntimeError):
+    """L'isolamento richiesto non e' disponibile: si rifiuta invece di degradare."""
+
+
 def available() -> bool:
     """Docker e' installato e il demone risponde (ricontrollato ogni tanto).
 
@@ -47,15 +51,21 @@ def available() -> bool:
     return _checked_ready
 
 
-def wrap(parts: list[str], cwd: str) -> list[str] | None:
+def wrap(parts: list[str], cwd: str, strict: bool = False) -> list[str] | None:
     """Il comando dentro Docker, o None se Docker non e' disponibile.
 
     La cartella di lavoro viene montata in /work: l'agente continua a vedere i
     suoi file, ma il processo gira in un contenitore che sparisce appena finisce
     e non ha rete. Sul demone di Windows il percorso col drive viene convertito
     da Docker stesso.
+
+    Con `strict=True` un plugin non fidato viene rifiutato (fail-closed) invece
+    di degradare al recinto di sola shell: l'isolamento e' una precondizione,
+    non un'opzione (criterio 19).
     """
     if not available():
+        if strict:
+            raise SandboxUnavailable("Docker is unavailable and strict isolation is required")
         return None
     return [
         "docker",
