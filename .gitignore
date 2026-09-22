@@ -9,3 +9,8 @@ __pycache__/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
+
+# File di servizio dei controlli: mai nel repository
+_*.txt
+_*.js
+_*.py
