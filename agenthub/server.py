@@ -38,6 +38,7 @@ from . import (
     embeddings,
     events,
     guardrails,
+    intake,
     lsp,
     mcp_server,
     mentions,
@@ -1868,6 +1869,21 @@ def _get_contract(match, _body, _query):
     if not contract:
         return {"error": "contratto sconosciuto"}, 404
     return {"contract": contract.to_dict()}
+
+
+@route("POST", "/api/intake")
+def _intake(_match, body, _query):
+    try:
+        result = intake.intake_from_request(body or {})
+    except ValueError as error:
+        return {"error": str(error)}, 400
+    STORE.contracts.save(result.work_order)
+    return {
+        "requestId": result.request_id,
+        "requirements": result.requirements,
+        "brief": result.brief,
+        "workOrderId": result.work_order.id,
+    }
 
 
 @route("POST", "/api/knowledge")
