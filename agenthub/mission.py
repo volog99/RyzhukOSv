@@ -34,6 +34,7 @@ from .hub import (
     estimate_tokens,
     fit_to_budget,
 )
+from .mission_contracts import update_from_mission_result, work_order_for_mission
 
 # 0 vuol dire «nessun tetto»: la missione va avanti finche' l'obiettivo non e'
 # raggiunto o l'operatore non la ferma. Un tetto esiste solo se viene impostato
@@ -240,7 +241,8 @@ class Mission:
 
     def __init__(self, store, hub, publish, boss: dict, objective: str,
                  limits: Limits | None = None, mission_id: str = "",
-                 resumed: bool = False, depth: int = 0) -> None:
+                 resumed: bool = False, depth: int = 0,
+                 work_order_id: str = "") -> None:
         self.store = store
         self.hub = hub
         self.publish = publish
@@ -255,6 +257,7 @@ class Mission:
         self.running = True
         self.waiting = ""          # cio' che chiede all'operatore, se e' in attesa
         self.finished_because = ""
+        self.work_order_id = work_order_id
 
     # -- plumbing ------------------------------------------------------
 
@@ -573,7 +576,26 @@ class Mission:
             ACTIVE.add(self.id)
             LIVE[self.id] = self
         try:
-            return self._run()
+            result = self._run()
+            if self.work_order_id:
+                contracts = getattr(self.store, 'contracts', None)
+                if contracts is not None:
+                    try:
+                        update_from_mission_result(
+                            contracts, self.work_order_id, result)
+                    except Exception:
+                        pass
+            return result
+        except Exception as exc:
+            if self.work_order_id:
+                contracts = getattr(self.store, 'contracts', None)
+                if contracts is not None:
+                    try:
+                        update_from_mission_result(
+                            contracts, self.work_order_id, {}, error=str(exc))
+                    except Exception:
+                        pass
+            raise
         finally:
             with ACTIVE_LOCK:
                 ACTIVE.discard(self.id)
@@ -693,9 +715,11 @@ def resume(store, hub, publish, mission_id: str,
     if not boss:
         return {"error": f"il capo «{row['boss']}» non esiste piu' o e' spento"}
     mission = Mission(store, hub, publish, boss, row["objective"], limits,
-                      mission_id=mission_id, resumed=True)
+                      mission_id=mission_id, resumed=True,
+                      work_order_id=mission_id)
     threading.Thread(target=mission.run, daemon=True).start()
-    return {"missionId": mission.id, "thread": mission.thread, "resumed": True}
+    return {'missionId': mission.id, 'thread': mission.thread, 'resumed': True,
+            'workOrderId': mission.work_order_id}
 
 
 def stop(hub, mission_id: str) -> dict:
@@ -726,6 +750,12 @@ def start(store, hub, publish, boss: dict, objective: str,
           limits: Limits | None = None) -> dict:
     """Starts a mission in its own thread and answers at once."""
     mission = Mission(store, hub, publish, boss, objective, limits)
+    order = work_order_for_mission(mission.id, boss, objective, mission.limits)
+    contracts = getattr(store, 'contracts', None)
+    if contracts is not None:
+        contracts.save(order)
+    mission.work_order_id = order.id
     threading.Thread(target=mission.run, daemon=True).start()
-    return {"missionId": mission.id, "thread": mission.thread,
-            "limits": mission.limits.as_dict()}
+    return {'missionId': mission.id, 'thread': mission.thread,
+            'limits': mission.limits.as_dict(),
+            'workOrderId': mission.work_order_id}

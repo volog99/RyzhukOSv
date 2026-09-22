@@ -1,5 +1,30 @@
 # AgentHub — registro delle modifiche
 
+## 1.15.0 - 22 settembre 2026
+
+### Incremento 0 - fondamenta riproducibili
+
+- Quality gate riproducibile (`python -m scripts.quality_gate`): lint, format,
+  typecheck e test senza rete ne' chiavi.
+- Lifecycle esplicito dello Store: `close()` idempotente, context manager e
+  chiusura deterministica delle risorse SQLite.
+- CI su Python 3.10-3.13 e baseline prestazionale (`scripts/benchmark_baseline.py`).
+
+### Incremento 1 - contratti versionati
+
+- Package `agenthub.contracts`: contratti immutabili, tipizzati e JSON con
+  `schema_version` per WorkOrder, Artifact, Evidence, CapabilityLease,
+  PolicyDecision, ModelDescriptor ed EventEnvelope.
+- `ContractRepository` SQLite non distruttivo: le tabelle `contract_records` e
+  `domain_events` vengono aggiunte senza perdere messaggi, agenti o impostazioni.
+- Adapter missione-WorkOrder: le missioni esistenti continuano a funzionare e
+  ogni missione produce un WorkOrder versionato.
+
+### Migrazione e rollback
+
+La migrazione e' automatica e non distruttiva. Tornare alla versione precedente
+lascia le nuove tabelle inutilizzate, senza rimuoverle.
+
 ## 1.14.0 — 21 settembre 2026
 
 ### AgentHub e' anche un server MCP

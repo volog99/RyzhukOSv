@@ -814,3 +814,19 @@ python -m scripts.quality_gate
 python -m scripts.benchmark_baseline --output data/quality/baseline.json
 
 Il quality gate non usa chiavi API ne' rete.
+
+
+## Contratti versionati (schema 1.0)
+
+Le missioni producono contratti immutabili, tipizzati e JSON, versionati con
+`schema_version` 1.0: WorkOrder, Artifact, Evidence, CapabilityLease,
+PolicyDecision, ModelDescriptor ed EventEnvelope.
+
+I contratti sono persistiti in SQLite nella stessa base dati del resto
+(`contract_records` e `domain_events`), senza chiavi API e senza segreti nei
+payload. Le missioni esistenti restano compatibili: ogni missione continua a
+funzionare e produce in aggiunta un WorkOrder versionato.
+
+Il quality gate si esegue con:
+
+    python -m scripts.quality_gate
