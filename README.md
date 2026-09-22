@@ -806,3 +806,11 @@ compresa**, viene rifiutata con 403 se l'intestazione `Host` non e' `localhost`,
 contenere il token.
 
 `data/` e' escluso da git: contiene le credenziali e tutte le conversazioni.
+
+## Sviluppo e verifica
+
+python -m pip install -e '.[dev]'
+python -m scripts.quality_gate
+python -m scripts.benchmark_baseline --output data/quality/baseline.json
+
+Il quality gate non usa chiavi API ne' rete.
