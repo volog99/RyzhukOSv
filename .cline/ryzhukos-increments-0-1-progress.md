@@ -144,3 +144,17 @@ Piano: `docs/superpowers/plans/2026-09-22-ryzhukos-increments-0-1-foundation.md`
 - [x] release_ready: checklist che lega gate di qualita, errori, kill switch, segreti e versione (e2cc5bf).
 - [x] Scenari con e senza provider; migrazione e concorrenza gia coperti dai test del repository (e2cc5bf).
 - Verifica: 8 test OK, mypy 81 file pulito, ruff pulito.
+
+## Incremento 2 - Durable Workflow (specifica §5.3, §8, §14)
+
+- [x] Contratti WorkflowTransition, WorkflowCheckpoint, CompensationRecord + CompensationState (6692efa).
+- [x] Macchina a stati WorkOrderStatus, classificazione errori (transient/permanent) e RetryPolicy con backoff+jitter (e097d1f).
+- [x] WorkflowStore SQLite (checkpoint, transizioni, compensazioni, coda con priorita', dead-letter) con optimistic concurrency e dedup idempotency key (53252e2).
+- [x] WorkflowEngine (applica transizioni via eventi con policy/evidenze, compensazione, replay) e Store.workflow_store (53252e2).
+- [x] Recupero da crash dimostrato: il workflow riprende dall'ultimo checkpoint dopo la riapertura dello store (53252e2).
+- Verifica: 24 test test_durable OK; 70 test mirati (contratti+store+engine+collaboration+control_center) OK; ruff/mypy/format puliti.
+
+### Note residue Incremento 2
+
+- `Store.workflow_store` e il nuovo attributo; il metodo legacy `Store.workflows()` resta intatto per i flussi a grafo esistenti.
+- Timeout/heartbeat: presenti come colonna `heartbeat_at` e `stale_items()`; il circuit breaker per provider/tool resta nel gateway/routing esistenti.
