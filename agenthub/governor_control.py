@@ -93,3 +93,58 @@ def assess_outcome(measured: dict[str, float], thresholds: dict[str, tuple[str, 
         if not _satisfies(measured[metric], operator, target):
             return Outcome.ROLLED_BACK
     return Outcome.CONFIRMED
+
+
+@dataclass(frozen=True)
+class Diagnosis:
+    """Una metrica violata, correlata dal System Observer per aprire una missione."""
+
+    metric: str
+    observed: float
+    operator: str
+    target: float
+
+    @property
+    def detail(self) -> str:
+        return (
+            self.metric
+            + " = "
+            + str(self.observed)
+            + " viola "
+            + self.operator
+            + " "
+            + str(self.target)
+        )
+
+
+def detect_degradation(
+    measured: dict[str, float], thresholds: dict[str, tuple[str, float]]
+) -> tuple[Diagnosis, ...]:
+    """Il System Observer correla la telemetria: ogni soglia violata diventa una diagnosi.
+
+    Il criterio 17 vuole che un degrado simulato produca una diagnosi e una
+    ImprovementProposal tracciabile. Questa funzione e' il primo passo: dalle
+    metriche osservate alle diagnosi che alimentano la proposta.
+    """
+    diagnoses: list[Diagnosis] = []
+    for metric, (operator, target) in thresholds.items():
+        observed = measured.get(metric)
+        if observed is None:
+            continue
+        if not _satisfies(observed, operator, target):
+            diagnoses.append(
+                Diagnosis(metric=metric, observed=observed, operator=operator, target=target)
+            )
+    return tuple(diagnoses)
+
+
+def compare_baseline(baseline: dict[str, float], variant: dict[str, float]) -> dict[str, float]:
+    """Il delta (variante - baseline) per ogni metrica condivisa.
+
+    Un delta negativo su una metrica "minore e' meglio" (es. latenza, errori)
+    indica un miglioramento: e' il confronto misurabile richiesto dal criterio 20.
+    """
+    deltas: dict[str, float] = {}
+    for metric in sorted(set(baseline) & set(variant)):
+        deltas[metric] = variant[metric] - baseline[metric]
+    return deltas

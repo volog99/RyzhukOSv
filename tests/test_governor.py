@@ -130,3 +130,31 @@ class TestGovernorDecisions(unittest.TestCase):
         self.assertEqual(risk_for(AutonomyClass.REVERSIBLE_EXPERIMENT), RiskLevel.MEDIUM)
         self.assertEqual(risk_for(AutonomyClass.CONTROLLED_CHANGE), RiskLevel.HIGH)
         self.assertEqual(risk_for(AutonomyClass.CRITICAL_ACTION), RiskLevel.CRITICAL)
+
+    def test_a_repeated_objective_is_refused(self):
+        class _Repository:
+            def __init__(self):
+                self.saved = []
+
+            def save(self, contract):
+                self.saved.append(contract)
+                return len(self.saved)
+
+            def list(self, contract_type):
+                return self.saved
+
+        repository = _Repository()
+        governor = Governor(repository)
+        governor.propose(self.proposal(AutonomyClass.SAFE_OPTIMIZATION))
+        repeated = ImprovementProposal(
+            id="prop-2",
+            project_id="project-1",
+            trigger="drift",
+            diagnosis="latency grew again",
+            baseline="baseline@1",
+            objective="reduce p95",
+            proposed_solution="add cache",
+            autonomy_class=AutonomyClass.SAFE_OPTIMIZATION,
+        )
+        with self.assertRaises(ContractValidationError):
+            governor.propose(repeated)

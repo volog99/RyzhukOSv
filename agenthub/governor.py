@@ -141,6 +141,11 @@ class Governor:
         self.knowledge_graph = knowledge_graph
 
     def propose(self, proposal: ImprovementProposal) -> GovernorDecision:
+        prior = self._existing_proposal(proposal)
+        if prior is not None:
+            raise ContractValidationError(
+                "a proposal for this objective already exists: " + prior.id
+            )
         self.repository.save(proposal)
         self._record_proposal(proposal)
         auto = not requires_human_approval(proposal.autonomy_class)
@@ -157,6 +162,16 @@ class Governor:
             reason=reason,
             required_approvals=approvals,
         )
+
+    def _existing_proposal(self, proposal: ImprovementProposal) -> ImprovementProposal | None:
+        """I tentativi gia' fatti vengono ricordati: stessa objective = stessa proposta."""
+        lister = getattr(self.repository, "list", None)
+        if lister is None:
+            return None
+        for item in lister("improvement-proposal"):
+            if getattr(item, "objective", "") == proposal.objective and item.id != proposal.id:
+                return item
+        return None
 
     def _record_proposal(self, proposal: ImprovementProposal) -> None:
         """Il System Observer annota la proposta nel System Knowledge Graph."""

@@ -7,6 +7,8 @@ from agenthub.governor_control import (
     Outcome,
     assess_outcome,
     can_promote,
+    compare_baseline,
+    detect_degradation,
     mode_for,
 )
 
@@ -59,6 +61,32 @@ class TestOutcomeMonitor(unittest.TestCase):
     def test_missing_telemetry_suspends(self):
         outcome = assess_outcome({}, {"p95": ("lt", 2.0)})
         self.assertEqual(outcome, Outcome.SUSPENDED)
+
+
+class TestDetectDegradation(unittest.TestCase):
+    def test_a_violated_metric_becomes_a_diagnosis(self):
+        diagnoses = detect_degradation({"p95": 3.5, "errors": 0}, {"p95": ("lt", 2.0)})
+        self.assertEqual(len(diagnoses), 1)
+        self.assertEqual(diagnoses[0].metric, "p95")
+        self.assertIn("3.5", diagnoses[0].detail)
+
+    def test_healthy_metrics_produce_no_diagnosis(self):
+        self.assertEqual(
+            detect_degradation(
+                {"p95": 1.2, "errors": 0}, {"p95": ("lt", 2.0), "errors": ("eq", 0.0)}
+            ),
+            (),
+        )
+
+
+class TestCompareBaseline(unittest.TestCase):
+    def test_a_negative_delta_means_improvement(self):
+        deltas = compare_baseline({"p95": 2.0, "errors": 3}, {"p95": 1.4, "errors": 2})
+        self.assertAlmostEqual(deltas["p95"], -0.6)
+        self.assertEqual(deltas["errors"], -1)
+
+    def test_only_shared_metrics_are_compared(self):
+        self.assertEqual(compare_baseline({"a": 1}, {"b": 2}), {})
 
 
 if __name__ == "__main__":
