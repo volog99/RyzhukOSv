@@ -54,3 +54,13 @@ Piano: `docs/superpowers/plans/2026-09-22-ryzhukos-increments-0-1-foundation.md`
 - [x] Pianificazione: il Director non implementa, genera un WorkOrder per l'ufficio competente (8526ada).
 - [x] Mapping rischio/autonomia: G0-G1 basso, G2 medio, G3 alto, G4 critico (8526ada).
 - Verifica: 11 test governor OK, 31 test contratti OK, mypy 69 file pulito, ruff pulito.
+
+## Fase 14 - Quattro uffici specializzati
+
+- [x] Contratto OfficeProfile: missione, ruoli, prompt, tool, input, output, criteri di accettazione ed evidenze (6ebe4c3).
+- [x] Profili dalla specifica 6.1-6.5: Direzione, Sviluppo Web, Design e Grafica, Strategia Digitale, Copywriting e Contenuti (6ebe4c3).
+- [x] Ogni ufficio ha lead, revisore indipendente e ruoli propri, con validazione fail-closed (6ebe4c3).
+- [x] I ruoli del Governor (6.6) restano fuori dagli uffici: il Governor non e un quinto ufficio (6ebe4c3).
+- [x] specialists_for: gli specialisti si istanziano solo se il piano li richiede; da rischio medio entra la revisione indipendente, che non puo essere l autore (6ebe4c3).
+- [x] Il Work Order del Governor va al lead dell ufficio competente, il proponente resta Improvement Architect (e8481d1).
+- Verifica: 32 test uffici+governor OK, 31 test contratti OK, mypy 70 file pulito, ruff pulito.
