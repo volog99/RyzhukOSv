@@ -61,6 +61,12 @@ class TestSalvataggio(unittest.TestCase):
         finally:
             db.close()
 
+    def test_the_copy_is_a_single_file_without_sidecars(self):
+        """Un salvataggio si ripristina copiando un file, non tre."""
+        salva(self.destinazione, self.dati)
+        avanzi = list(self.destinazione.glob("hub.sqlite3-*"))
+        self.assertEqual(avanzi, [], f"file di appoggio rimasti: {avanzi}")
+
     def test_the_ledger_key_goes_with_the_ledger(self):
         salva(self.destinazione, self.dati)
         self.assertTrue((self.destinazione / "registro.key").exists())

@@ -61,6 +61,10 @@ def copia_database(origine: Path, destinazione: Path) -> int:
         copia = sqlite3.connect(destinazione)
         try:
             sorgente.backup(copia)
+            # Un salvataggio deve essere un file solo: uscendo dal WAL le
+            # transazioni finiscono dentro il .sqlite3 e i file di appoggio
+            # spariscono. Il programma li rimette al primo avvio.
+            copia.execute("PRAGMA journal_mode=DELETE")
             esito = copia.execute("PRAGMA integrity_check").fetchone()[0]
         finally:
             copia.close()
