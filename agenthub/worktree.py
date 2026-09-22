@@ -20,6 +20,20 @@ class PathEscapeError(ValueError):
     """Un percorso tenta di uscire dal worktree: viene rifiutato."""
 
 
+def confined_path(root: Path, relative: str) -> Path:
+    """Riduce un percorso dentro una radice, rifiutando `..`, assoluti e prefissi ambigui.
+
+    Il confronto usa il suffisso `os.sep`, cosi' una radice `/proj` non accetta
+    `/project` come se fosse al suo interno.
+    """
+    candidate = (root / relative).resolve()
+    root_str = str(root)
+    candidate_str = str(candidate)
+    if candidate_str != root_str and not candidate_str.startswith(root_str + os.sep):
+        raise PathEscapeError(relative)
+    return candidate
+
+
 @dataclass(frozen=True)
 class Worktree:
     root: Path
@@ -57,12 +71,7 @@ class Worktree:
 
     def resolve(self, relative: str) -> Path:
         """Riduce un percorso al worktree e rifiuta ogni tentativo di uscita."""
-        candidate = (self.root / relative).resolve()
-        root_str = str(self.root)
-        candidate_str = str(candidate)
-        if candidate_str != root_str and not candidate_str.startswith(root_str + os.sep):
-            raise PathEscapeError(relative)
-        return candidate
+        return confined_path(self.root, relative)
 
     def write_text(self, relative: str, text: str) -> Path:
         self.require("write")

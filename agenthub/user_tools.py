@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from agenthub.contracts.common import ContractValidationError
+from agenthub.worktree import confined_path
 
 RISKY_OPERATIONS = ("delete-file", "execute-command", "install-package")
 
@@ -28,10 +29,10 @@ class EditEngine:
         self._undo: list[tuple[Path, str]] = []
 
     def _resolve(self, path: str | Path) -> Path:
-        target = (self.root / path).resolve()
-        if not str(target).startswith(str(self.root.resolve())):
-            raise ContractValidationError("edits are confined to the project root")
-        return target
+        try:
+            return confined_path(self.root, str(path))
+        except ValueError as error:
+            raise ContractValidationError("edits are confined to the project root") from error
 
     def read(self, path: str | Path) -> str:
         target = self._resolve(path)

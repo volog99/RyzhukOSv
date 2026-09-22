@@ -15,9 +15,12 @@ from decimal import Decimal
 from enum import Enum
 
 from agenthub.contracts.common import ContractValidationError
+from agenthub.contracts.graph import KnowledgeEdge, KnowledgeNode
 from agenthub.contracts.improvement import AutonomyClass, ImprovementProposal
+from agenthub.contracts.research import TrustLevel
 from agenthub.contracts.work_order import Budget, Office, RiskLevel, WorkOrder
 from agenthub.intake import intake_from_request
+from agenthub.knowledge_graph import KnowledgeGraph
 from agenthub.offices import profile_for
 
 
@@ -127,12 +130,19 @@ class GovernorDecision:
 class Governor:
     """Il supervisore: registra le proposte e decide cosa puo' procedere."""
 
-    def __init__(self, repository, project_id: str = "local") -> None:
+    def __init__(
+        self,
+        repository,
+        project_id: str = "local",
+        knowledge_graph: KnowledgeGraph | None = None,
+    ) -> None:
         self.repository = repository
         self.project_id = project_id
+        self.knowledge_graph = knowledge_graph
 
     def propose(self, proposal: ImprovementProposal) -> GovernorDecision:
         self.repository.save(proposal)
+        self._record_proposal(proposal)
         auto = not requires_human_approval(proposal.autonomy_class)
         if auto:
             reason = "within approved autonomy: " + proposal.autonomy_class.value
@@ -148,6 +158,26 @@ class Governor:
             required_approvals=approvals,
         )
 
+    def _record_proposal(self, proposal: ImprovementProposal) -> None:
+        """Il System Observer annota la proposta nel System Knowledge Graph."""
+        if self.knowledge_graph is None:
+            return
+        self.knowledge_graph.upsert_node(
+            KnowledgeNode(
+                id="proposal/" + proposal.id,
+                kind="improvement-proposal",
+                label=proposal.objective,
+                provenance="governor",
+                trust_level=TrustLevel.PRIMARY_SOURCE,
+                valid_from=proposal.created_at,
+                payload={
+                    "autonomyClass": proposal.autonomy_class.value,
+                    "risk": proposal.risk,
+                    "affectedComponents": list(proposal.affected_components),
+                },
+            )
+        )
+
     def plan(self, proposal: ImprovementProposal, owning_office: Office = Office.WEB) -> WorkOrder:
         intake = intake_from_request(
             {
@@ -161,7 +191,7 @@ class Governor:
             project_id=proposal.project_id,
         )
         order = intake.work_order
-        return replace(
+        planned = replace(
             order,
             owning_office=owning_office,
             responsible_role=profile_for(owning_office).lead,
@@ -172,4 +202,31 @@ class Governor:
                 "autonomyClass": proposal.autonomy_class.value,
                 "proposedBy": "Improvement Architect",
             },
+        )
+        self._record_work_order(proposal, planned)
+        return planned
+
+    def _record_work_order(self, proposal: ImprovementProposal, order: WorkOrder) -> None:
+        """La proposta genera un Work Order: il grafo collega causa ed effetto."""
+        if self.knowledge_graph is None:
+            return
+        self.knowledge_graph.upsert_node(
+            KnowledgeNode(
+                id="work-order/" + order.id,
+                kind="work-order",
+                label=order.objective,
+                provenance="governor",
+                trust_level=TrustLevel.PRIMARY_SOURCE,
+                valid_from=order.created_at,
+                payload={"office": order.owning_office.value, "risk": order.risk_level.value},
+            )
+        )
+        self.knowledge_graph.link(
+            KnowledgeEdge(
+                id="edge/" + proposal.id + "/" + order.id,
+                source="proposal/" + proposal.id,
+                target="work-order/" + order.id,
+                relation="planned_by",
+                provenance="governor",
+            )
         )

@@ -15,6 +15,7 @@ from enum import Enum
 
 from agenthub.contracts.common import ContractValidationError, require_text
 from agenthub.contracts.models import ModelDescriptor, ModelLifecycle
+from agenthub.resilience import CircuitRegistry
 
 
 class ProviderKind(str, Enum):
@@ -418,10 +419,12 @@ class Gateway:
         providers: Sequence[ProviderSpec] = PROVIDERS,
         roster: Sequence[CatalogEntry] = ROSTER,
         environ: Mapping[str, str] | None = None,
+        breakers: CircuitRegistry | None = None,
     ) -> None:
         self._providers = {spec.name: spec for spec in providers}
         self._roster = tuple(roster)
         self._environ = environ if environ is not None else dict(os.environ)
+        self._breakers = breakers
 
     def provider(self, name: str) -> ProviderSpec:
         try:
@@ -442,6 +445,19 @@ class Gateway:
     def ready_providers(self) -> tuple[str, ...]:
         return tuple(name for name in self._providers if self.is_configured(name))
 
+    def breaker_open(self, name: str) -> bool:
+        """Un provider con circuit breaker aperto viene escluso dal routing."""
+        if self._breakers is None:
+            return False
+        return self._breakers.is_open(name)
+
+    def available_providers(self) -> tuple[str, ...]:
+        """I provider pronti e con il circuit breaker chiuso."""
+        ready = self.ready_providers()
+        if self._breakers is None:
+            return ready
+        return tuple(name for name in ready if not self._breakers.is_open(name))
+
     def entries(self) -> tuple[CatalogEntry, ...]:
         return self._roster
 
@@ -460,6 +476,7 @@ class Gateway:
                     "requiresKey": spec.requires_key,
                     "configured": configured,
                     "ready": configured,
+                    "breakerOpen": self.breaker_open(spec.name),
                     "models": len(self.entries_of(spec.name)),
                 }
             )

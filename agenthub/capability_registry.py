@@ -17,6 +17,7 @@ from agenthub.contracts.common import ContractValidationError, require_text, utc
 from agenthub.contracts.security import CapabilityLease
 from agenthub.contracts.work_order import RiskLevel
 from agenthub.model_gateway import CAPABILITY_ALIASES
+from agenthub.resilience import CircuitRegistry
 
 
 class ToolClass(str, Enum):
@@ -70,6 +71,7 @@ class CapabilityRegistry:
     def __init__(self) -> None:
         self._manifests: dict[str, ToolManifest] = {}
         self._audit: list[dict] = []
+        self._breakers = CircuitRegistry()
 
     def register(self, manifest: ToolManifest) -> None:
         self._manifests[manifest.name] = manifest
@@ -105,6 +107,16 @@ class CapabilityRegistry:
     def class_of(self, name: str) -> ToolClass:
         return self.get(name).tool_class
 
+    def breaker_open(self, name: str) -> bool:
+        """Un tool con circuit breaker aperto viene escluso dai lease."""
+        return self._breakers.is_open(name)
+
+    def record_tool_failure(self, name: str) -> None:
+        self._breakers.breaker(name).record_failure()
+
+    def record_tool_success(self, name: str) -> None:
+        self._breakers.breaker(name).record_success()
+
     def available(self) -> tuple[str, ...]:
         """I tool non in quarantena; rete e side effect restano soggetti a lease."""
         return tuple(
@@ -135,6 +147,10 @@ class CapabilityRegistry:
         expires_at: str,
     ) -> CapabilityLease:
         manifest = self.get(name)
+        if self.breaker_open(name):
+            raise ContractValidationError(
+                "a tool with an open circuit breaker cannot be leased: " + name
+            )
         if manifest.tool_class is ToolClass.QUARANTINE:
             raise ContractValidationError("a quarantined tool cannot be leased: " + name)
         return CapabilityLease(
