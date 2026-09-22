@@ -158,3 +158,43 @@ Piano: `docs/superpowers/plans/2026-09-22-ryzhukos-increments-0-1-foundation.md`
 
 - `Store.workflow_store` e il nuovo attributo; il metodo legacy `Store.workflows()` resta intatto per i flussi a grafo esistenti.
 - Timeout/heartbeat: presenti come colonna `heartbeat_at` e `stale_items()`; il circuit breaker per provider/tool resta nel gateway/routing esistenti.
+
+## Incremento 3 - Company Blueprint (§6)
+
+- [x] Gia coperto da Fase 14-15: OfficeProfile con Direzione e quattro uffici (ruoli §6.1-6.5), GOVERNOR_ROLES (§6.6), specialists_for su richiesta e configurazione senza chiavi (Fase 16).
+- Verifica: 32 test uffici+governor OK (fase 14-15 precedenti), nessuna lacuna rilevata.
+
+## Incremento 4 - Model Gateway (§9, §14)
+
+- [x] Gia coperto da Fase 16-17 (ProviderSpec/PROVIDERS, routing qualita/costo, trasparenza 9.1).
+- [x] Circuit breaker per provider e tool: agenthub/resilience.py (CircuitBreaker + CircuitRegistry, closed/open/half-open) (2bcf946).
+- Verifica: 7 test resilience OK; 37 test gateway+routing OK; ruff/mypy puliti.
+
+## Incremento 5 - Secure Tool Runtime (§10, §13)
+
+- [x] Gia coperto da Fase 18-19 (ToolManifest 10.2, quarantine, lease, sandbox, provenance).
+- [x] Worktree per task: agenthub/worktree.py (confinamento percorso, capacita' minime, rete deny-by-default, destroy) (f7cff56).
+- Verifica: 6 test worktree OK; 27 test capability+provenance OK; ruff/mypy puliti.
+
+## Incremento 6 - Control Center (§15)
+
+- [x] Gia coperto da Fase 20: HealthReport (indice di salute, missioni, errori, blocchi, revisioni, modelli, costi) e snapshot con audit trail.
+- Verifica: 6 test control_center OK; nessuna lacuna rilevata.
+
+## Incremento 7 - RyzhukOS Governor (§6.6, §8.1-8.2, §12)
+
+- [x] Gia coperto da Fase 11-13: ImprovementProposal/ResearchCandidate/ExperimentRecord, ciclo a stadi e autonomia G0-G4.
+- [x] System Knowledge Graph: agenthub/contracts/graph.py (KnowledgeNode/KnowledgeEdge) + agenthub/knowledge_graph.py (KnowledgeGraph SQLite) + Store.knowledge_graph (4643cb6).
+- [x] Observer Mode / Adaptive Governance: agenthub/governor_control.py (GovernorMode, downgrade a OBSERVER senza telemetria/ledger/verifier) (4643cb6).
+- [x] Outcome Monitor: assess_outcome (confirm/suspend/rollback sulle soglie) (4643cb6).
+- Verifica: 15 test (graph+knowledge_graph+governor_control) OK; ruff/mypy puliti.
+
+## Incremento 8 - Dogfooding RyzhukAI.net (§17, criterio 12)
+
+- [x] Meccanismi offline (agenthub/dogfooding.py): branch dedicati (protetti main/master/production), reviewer indipendente, staging, metriche prima/dopo e approvazione distinta dall'autore (4c15aa1).
+- Verifica: 8 test dogfooding OK; ruff/mypy puliti. L'accesso al repository remoto resta un adapter esterno (nessuna rete).
+
+## Incremento 9 - Cloud Bridge (§13)
+
+- [x] Interfacce opzionali local-first (agenthub/cloud_bridge.py): CloudBridgeConfig (disattivato per default), WorkloadIdentity con token brevi, protocolli CloudQueue/SecretStore, event_parity (d9b61d7).
+- Verifica: 5 test cloud_bridge OK; ruff/mypy puliti. Nessuna dipendenza cloud/ORM/broker aggiunta.
