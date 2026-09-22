@@ -1310,7 +1310,7 @@ async function ufficiPanel() {
     <div style="font-size:11px;color:var(--muted);margin-bottom:10px">La struttura aziendale: cinque uffici con lead, reviewer indipendente, ruoli, prompt e criteri di accettazione.</div>
     <div style="margin-bottom:12px;font-size:12px"><b style="color:var(--muted)">Ruoli del Governor (non un quinto ufficio):</b> ${gov.map(g => `<span class="chip" style="font-size:10px;margin:0 4px 4px 0">${esc(g)}</span>`).join('')}</div>
     ${cards}
-    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+    <div class="row" style="margin-top:12px"><button class="primary" onclick="creaUfficioPanel()">＋ nuovo ufficio</button><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
 }
 
 function governorPanel() {
@@ -1328,6 +1328,101 @@ function governorPanel() {
     <div style="margin-top:12px;font-size:12px;color:var(--ink-2)">Le proposte di miglioramento e gli esiti vivono nel registro dei contratti. Autore, verifier e Release Authority restano identita' distinte; la perdita di telemetria o verifier degrada il Governor a Observer Mode.</div>
     <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
 }
+
+// ------------------------------------------------------- wizard "Nuovo ufficio"
+
+let __uoDraft = null;
+
+async function creaUfficioPanel() {
+  openModal('<h3>Nuovo ufficio</h3><div class="void">caricamento…</div>');
+  const data = await api('GET', '/api/agents');
+  const agents = (data.agents || []).filter(a => a.kind === 'api');
+  const dash = options.dashboard || {};
+  const officeOpts = ['', ...(dash.offices || []).map(o => o.name)].map(n => `<option value="${esc(n)}">${n ? esc(n) : '— parti da zero —'}</option>`).join('');
+  const agentOpts = agents.map(a => `<option value="${esc(a.id)}">${esc(a.name)} — ${esc(a.provider || '')}/${esc(a.model || '')}</option>`).join('');
+  openModal(`<h3>Nuovo ufficio</h3>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Progetta un ufficio: parti da un modello esistente, oppure chiedi all'AI di impostare missione, ruoli, prompt e criteri partendo da una descrizione.</div>
+    <div class="field"><label>modello di partenza</label><select id="uoTpl">${officeOpts}</select></div>
+    <div class="field"><label>nome dell'ufficio</label><input id="uoName" placeholder="es. Ufficio Legale"></div>
+    <div style="border-top:1px solid var(--line);margin:12px 0;padding-top:12px">
+      <div style="font-size:12px;font-weight:700;color:var(--ink-2);margin-bottom:8px">Genera con l'AI</div>
+      <div class="field"><label>modello AI (agente con chiave)</label><select id="uoAgent">${agentOpts || '<option value="">nessun agente API: creane uno in Squadra → Agenti</option>'}</select></div>
+      <div class="field"><label>descrizione per l'AI</label><textarea id="uoBrief" rows="2" placeholder="es. un ufficio legale che verifica contratti, privacy e conformita"></textarea></div>
+      <button class="primary" id="uoGen" onclick="creaUfficioGenera()">✨ genera proposta</button>
+    </div>
+    <div id="uoOut" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+  const nome = $('uoName');
+  if (nome) nome.oninput = () => { if (__uoDraft && $('uo_name')) $('uo_name').value = nome.value; };
+}
+
+async function creaUfficioGenera() {
+  const brief = ($('uoBrief') ? $('uoBrief').value : '').trim();
+  const agentId = ($('uoAgent') ? $('uoAgent').value : '');
+  if (!brief) { alert("Descrivi brevemente l'ufficio per l'AI."); return; }
+  if (!agentId) { alert('Scegli un modello (agente) per la generazione.'); return; }
+  const tplName = ($('uoTpl') ? $('uoTpl').value : '');
+  const dash = options.dashboard || {};
+  const tpl = (dash.offices || []).find(o => o.name === tplName) || undefined;
+  const btn = $('uoGen');
+  if (btn) { btn.disabled = true; btn.textContent = 'genero…'; }
+  const res = await api('POST', '/api/offices/generate', { brief, agentId, template: tpl });
+  if (btn) { btn.disabled = false; btn.textContent = '✨ genera proposta'; }
+  if (res.error) return;
+  __uoDraft = res.draft || null;
+  const nome = $('uoName');
+  if (nome && __uoDraft && __uoDraft.name) nome.value = __uoDraft.name;
+  creaUfficioMostra();
+}
+
+function creaUfficioMostra() {
+  const out = $('uoOut');
+  if (!out || !__uoDraft) return;
+  const d = __uoDraft;
+  const campo = (label, key) => `<div class="field"><label>${label}</label><input id="uo_${key}" value="${esc(d[key] || '')}"></div>`;
+  const area = (label, key, righe) => `<div class="field"><label>${label}</label><textarea id="uo_${key}" rows="${righe}">${esc(Array.isArray(d[key]) ? d[key].join(', ') : (d[key] || ''))}</textarea></div>`;
+  out.innerHTML = `<div style="font-size:11px;color:var(--ok);margin-bottom:8px">Proposta generata. Modifica i campi, poi copia o scarica il JSON.</div>
+    ${campo('nome', 'name')}
+    ${campo('missione', 'mission')}
+    ${campo('lead', 'lead')}
+    ${campo('reviewer', 'reviewer')}
+    ${area('ruoli (separati da virgola)', 'roles', 2)}
+    ${area('strumenti', 'tools', 2)}
+    ${area('prompt di sistema', 'prompt', 3)}
+    ${area('input', 'inputs', 2)}
+    ${area('output', 'outputs', 2)}
+    ${area('criteri di accettazione', 'acceptanceCriteria', 2)}
+    ${area('evidenze', 'evidence', 2)}
+    <div class="row" style="margin-top:10px"><button class="ghost" onclick="creaUfficioCopia()">copia JSON</button><button class="ghost" onclick="creaUfficioScarica()">scarica JSON</button></div>`;
+}
+
+function creaUfficioRaccogli() {
+  const campi = ['name', 'mission', 'lead', 'reviewer', 'prompt'];
+  const liste = ['roles', 'tools', 'inputs', 'outputs', 'acceptanceCriteria', 'evidence'];
+  const out = {};
+  for (const k of campi) out[k] = ($('uo_' + k) ? $('uo_' + k).value : '').trim();
+  for (const k of liste) {
+    const v = ($('uo_' + k) ? $('uo_' + k).value : '').trim();
+    out[k] = v ? v.split(',').map(s => s.trim()).filter(Boolean) : [];
+  }
+  return out;
+}
+
+function creaUfficioJson() { return JSON.stringify(creaUfficioRaccogli(), null, 2); }
+
+function creaUfficioCopia() {
+  navigator.clipboard.writeText(creaUfficioJson()).then(() => alert('JSON copiato negli appunti')).catch(() => alert('Copia non riuscita'));
+}
+
+function creaUfficioScarica() {
+  const blob = new Blob([creaUfficioJson()], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'ufficio.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 
 async function observabilityPanel() {
   openModal('<h3>Osservabilita\'</h3><div class="void">sto leggendo il tracciato...</div>');

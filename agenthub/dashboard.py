@@ -8,6 +8,8 @@ modelli o tool, senza scrivere codici a mano.
 
 from __future__ import annotations
 
+import json
+import re
 from typing import Any
 
 from agenthub.capability_registry import ToolClass
@@ -151,3 +153,63 @@ def dashboard_options() -> dict[str, Any]:
         "quarantineStates": quarantine_states(),
         "providerNames": provider_names(),
     }
+
+
+
+OFFICE_DRAFT_FIELDS = (
+    "name",
+    "mission",
+    "lead",
+    "reviewer",
+    "roles",
+    "tools",
+    "prompt",
+    "inputs",
+    "outputs",
+    "acceptanceCriteria",
+    "evidence",
+)
+
+
+def office_generation_prompt(brief: str, template: dict | None = None) -> str:
+    """Il prompt che chiede a un modello di progettare un ufficio completo."""
+    base = ""
+    if template:
+        base = (
+            "Parti da questo ufficio esistente come riferimento, adattandolo alla richiesta:\n"
+            + json.dumps(template, ensure_ascii=False, indent=2)
+            + "\n\n"
+        )
+    fields = ", ".join('"' + field + '"' for field in OFFICE_DRAFT_FIELDS)
+    return (
+        "Sei l'architetto organizzativo di RyzhukOS. Progetta un nuovo ufficio della "
+        "piattaforma (con lead, reviewer indipendente, ruoli, strumenti, prompt e criteri "
+        "di accettazione) a partire da questa richiesta:\n"
+        + brief
+        + "\n\n"
+        + base
+        + "Rispondi SOLO con un oggetto JSON valido, senza testo introduttivo o di chiusura, "
+        "con esattamente questi campi: "
+        + fields
+        + ". Il lead e il reviewer devono essere due ruoli diversi, entrambi presenti in roles."
+    )
+
+
+def parse_office_draft(text: str) -> dict | None:
+    """Estrae l'oggetto JSON dalla risposta del modello, anche dentro un blocco di codice."""
+    cleaned = (text or "").strip()
+    fence = re.search(r"```(?:json)?\s*(.*?)```", cleaned, re.S)
+    if fence:
+        cleaned = fence.group(1).strip()
+    else:
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start >= 0 and end > start:
+            cleaned = cleaned[start : end + 1]
+    try:
+        data = json.loads(cleaned)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    return {field: data.get(field, "") for field in OFFICE_DRAFT_FIELDS if field in data}

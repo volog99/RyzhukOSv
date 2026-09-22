@@ -2682,6 +2682,48 @@ def _offices(_match, _body, _query):
     return {"offices": dashboard.offices(), "governorRoles": dashboard.governor_roles()}
 
 
+@route("POST", "/api/offices/generate")
+def _offices_generate(_match, body, _query):
+    """Progetta un ufficio con l'aiuto di un modello a scelta (agente esistente o provider+model)."""
+    brief = (body.get("brief") or "").strip()
+    if not brief:
+        return {"error": "descrivi brevemente l'ufficio che vuoi creare"}, 400
+    agent = _playground_agent(body)
+    if agent is None:
+        return {"error": "indica un agentId, oppure provider e model"}, 400
+    secret = STORE.credential_secret(agent.get("credentialId") or "")
+    ready, why = providers.probe(agent, secret)
+    if not ready:
+        return {"error": why}, 400
+    prompt = dashboard.office_generation_prompt(brief, body.get("template"))
+    parts: list[str] = []
+
+    def on_chunk(text: str, channel: str = "text") -> None:
+        if channel == "text":
+            parts.append(text)
+
+    try:
+        usage = providers.run(
+            agent,
+            secret,
+            "",
+            [{"role": "user", "content": [{"text": prompt}]}],
+            on_chunk,
+            lambda: False,
+            lambda _p: None,
+        )
+    except providers.ProviderError as error:
+        return {"error": str(error)}, 502
+    draft = dashboard.parse_office_draft("".join(parts))
+    if draft is None:
+        return {"error": "il modello non ha restituito un JSON valido"}, 502
+    return {
+        "draft": draft,
+        "tokensIn": int(usage.get("tokensIn") or 0),
+        "tokensOut": int(usage.get("tokensOut") or 0),
+    }
+
+
 @route("GET", "/api/models/roster")
 def _models_roster(_match, _body, _query):
     """La rosa iniziale dei modelli, con capacita', lifecycle, costo e ZDR."""

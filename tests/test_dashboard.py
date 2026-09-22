@@ -1,6 +1,12 @@
 import unittest
 
-from agenthub.dashboard import dashboard_options, model_roster, offices
+from agenthub.dashboard import (
+    dashboard_options,
+    model_roster,
+    office_generation_prompt,
+    offices,
+    parse_office_draft,
+)
 
 
 class TestDashboardOptions(unittest.TestCase):
@@ -38,6 +44,28 @@ class TestDashboardOptions(unittest.TestCase):
         first = roster[0]
         for key in ("modelId", "provider", "capabilities", "free", "zdr", "costTier", "lifecycle"):
             self.assertIn(key, first)
+
+
+class TestOfficeGeneration(unittest.TestCase):
+    def test_the_prompt_asks_for_all_fields_and_the_template(self):
+        prompt = office_generation_prompt("un ufficio legale", {"name": "Base"})
+        for field in ("name", "mission", "lead", "reviewer", "roles", "tools", "prompt", "evidence"):
+            self.assertIn('"' + field + '"', prompt)
+        self.assertIn("Base", prompt)
+
+    def test_a_json_draft_is_parsed(self):
+        text = '```json\n{"name": "Legale", "roles": ["Lead", "Reviewer"], "lead": "Lead", "reviewer": "Reviewer"}\n```'
+        draft = parse_office_draft(text)
+        self.assertEqual(draft["name"], "Legale")
+        self.assertEqual(draft["lead"], "Lead")
+
+    def test_a_plain_json_with_surrounding_text_is_parsed(self):
+        text = "Ecco il progetto: {\"name\": \"X\", \"roles\": [\"A\"]} spero vada bene"
+        draft = parse_office_draft(text)
+        self.assertEqual(draft["name"], "X")
+
+    def test_garbage_is_not_a_draft(self):
+        self.assertIsNone(parse_office_draft("non e' json per niente"))
 
 
 if __name__ == "__main__":
