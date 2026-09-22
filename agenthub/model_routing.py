@@ -49,6 +49,7 @@ class RouteRequest:
     role: str
     risk: RiskLevel = RiskLevel.LOW
     data_classification: DataClassification = DataClassification.INTERNAL
+    zdr_required: bool = False
     free_policy: FreePolicy = FreePolicy.PREFER_FREE
     specific_free: tuple[str, ...] = ()
     author_provider: str = ""
@@ -93,6 +94,8 @@ def route(
     def allowed(entry: CatalogEntry) -> bool:
         if entry.provider not in ready_set:
             return False
+        if request.zdr_required and not entry.zdr:
+            return False
         policy = request.free_policy
         if policy is FreePolicy.FREE_ONLY and not entry.free:
             return False
@@ -116,6 +119,12 @@ def route(
     allowed_entries = [entry for entry in ranked if allowed(entry)]
     ordered = sorted(allowed_entries, key=lambda entry: TIER_RANK[entry.cost_tier])
     if not ordered:
+        if request.zdr_required:
+            raise ContractValidationError(
+                "ZDR required but no conformant endpoint for alias "
+                + request.alias
+                + " (refusing to degrade privacy)"
+            )
         raise ContractValidationError(
             "no model satisfies the request for alias "
             + request.alias

@@ -148,6 +148,7 @@ class CatalogEntry:
     modalities: tuple[str, ...] = ("text",)
     snapshot: str = ""
     free: bool = False
+    zdr: bool = False
 
     def __post_init__(self):
         require_text("provider", self.provider)
@@ -391,6 +392,7 @@ def describe_run(
         "actualCostUsd": str(actual_cost_usd),
         "choiceReason": choice_reason,
         "fallbacks": list(fallbacks),
+        "zdr": entry.zdr,
     }
 
 

@@ -1,9 +1,10 @@
 import unittest
+from dataclasses import replace
 from decimal import Decimal
 
 from agenthub.contracts.common import ContractValidationError
 from agenthub.contracts.work_order import DataClassification, RiskLevel
-from agenthub.model_gateway import ROSTER
+from agenthub.model_gateway import ROSTER, Gateway
 from agenthub.model_routing import FreePolicy, RouteRequest, price_per_1k, route
 
 ALL_READY = ("OpenAI", "Anthropic", "Google", "DeepSeek", "OpenRouter")
@@ -143,6 +144,36 @@ class TestPricingNominal(unittest.TestCase):
         premium = next(entry for entry in ROSTER if entry.cost_tier == "premium")
         economy = next(entry for entry in ROSTER if entry.cost_tier == "economy")
         self.assertGreater(price_per_1k(premium), price_per_1k(economy))
+
+
+class TestZdr(unittest.TestCase):
+    def _gateway_with_zdr(self, model_id: str) -> Gateway:
+        roster = tuple(
+            replace(entry, zdr=True) if entry.model_id == model_id else entry for entry in ROSTER
+        )
+        return Gateway(roster=roster)
+
+    def test_zdr_required_fails_closed_without_a_conforming_endpoint(self):
+        with self.assertRaises(ContractValidationError) as context:
+            route(
+                RouteRequest(alias="economy-fast", role="Sensitive", zdr_required=True),
+                ready=ALL_READY,
+            )
+        self.assertIn("ZDR", str(context.exception))
+
+    def test_zdr_required_rejects_the_non_conforming_free_router(self):
+        gateway = self._gateway_with_zdr("deepseek-flash")
+        decision = route(
+            RouteRequest(alias="economy-fast", role="Sensitive", zdr_required=True),
+            gateway=gateway,
+            ready=ALL_READY,
+        )
+        self.assertEqual(decision.chosen_id, "deepseek-flash")
+        self.assertFalse(decision.free)
+
+    def test_zdr_is_not_required_by_default(self):
+        decision = route(RouteRequest(alias="economy-fast", role="Triage"), ready=ALL_READY)
+        self.assertEqual(decision.chosen_id, "openrouter/free")
 
 
 if __name__ == "__main__":
