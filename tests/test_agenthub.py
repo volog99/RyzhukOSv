@@ -7937,6 +7937,51 @@ class TestShellCrlf(TestShellBase):
         self.assertEqual(bare, [], "index.html contiene fine riga miste")
 
 
+class TestShellTerminalTeardown(TestShellBase):
+    """Il terminale si spegne senza lasciare callback in volo.
+
+    Il difetto vero: chiudendo il pannello (o ricaricando la pagina) i gestori
+    del WebSocket chiamavano ``term.write`` su un terminale gia' distrutto, e
+    xterm leggeva ``_renderService.dimensions`` su un oggetto smontato. La
+    pagina finiva in errore nei test del browser.
+    """
+
+    def test_handlers_are_detached_before_closing_the_socket(self):
+        blocco = self.page.split("function disposeTerminal()", 1)[1].split("\n}", 1)[0]
+        for gestore in (
+            "socket.onmessage = null",
+            "socket.onerror = null",
+            "socket.onclose = null",
+        ):
+            self.assertIn(gestore, blocco, f"disposeTerminal non stacca: {gestore}")
+        self.assertLess(
+            blocco.index("socket.close()"),
+            blocco.index("t.dispose()"),
+            "la socket va chiusa prima di smontare il terminale",
+        )
+
+    def test_leaving_the_page_disposes_the_terminal(self):
+        self.assertIn("addEventListener('pagehide'", self.page)
+        self.assertIn("disposeTerminal()", self.page.split("addEventListener('pagehide'", 1)[1])
+
+    def test_mounting_another_page_disposes_the_terminal_first(self):
+        sgancia = self.page.split("const sgancia = () => {", 1)[1].split("\n  };", 1)[0]
+        self.assertIn("if (term) disposeTerminal();", sgancia, "sgancia deve smontare il terminale")
+        self.assertLess(
+            sgancia.index("disposeTerminal()"),
+            sgancia.index("sheet.innerHTML = ''"),
+            "il terminale va smontato prima di svuotare #sheet",
+        )
+
+    def test_socket_callbacks_survive_a_disposed_terminal(self):
+        handlers = self.page.split("socket.onmessage = (ev) => {", 1)[1].split("};", 1)[0]
+        self.assertIn(
+            "if (!term) return;", handlers, "onmessage deve uscire se il terminale e' chiuso"
+        )
+        onerror = self.page.split("socket.onerror = () => {", 1)[1].split("};", 1)[0]
+        self.assertIn("if (term)", onerror, "onerror deve scrivere solo su un terminale vivo")
+
+
 class TestSnapshotVersion(ServerCase):
     """Lo snapshot porta la versione, per la barra di stato del guscio."""
 

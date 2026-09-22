@@ -3054,8 +3054,15 @@ async function controlPanel(keepScroll) {
 
 // --------------------------------------------------------------- modal
 
+let term = null;
+let termSocket = null;
+
 function openModal(html) {
   confrontoAperto = null;
+  // Il terminale vive dentro #sheet: riscrivere quel contenitore ne distrugge
+  // il DOM. Va smontato prima, altrimenti xterm resta con un render service
+  // smontato e la pagina finisce in errore.
+  if (term) disposeTerminal();
   $('sheet').innerHTML = html;
   if (modoPagina()) return;
   $('modal').classList.remove('hidden');
@@ -3069,13 +3076,30 @@ $('modal').onclick = (e) => { if (e.target === $('modal')) closeModal(); };
 
 // ------------------------------------------------------------- terminale
 
-let term = null;
-let termSocket = null;
-
 function disposeTerminal() {
-  if (termSocket) { try { termSocket.close(); } catch (_e) {} termSocket = null; }
-  if (term) { try { term.dispose(); } catch (_e) {} term = null; }
+  if (termSocket) {
+    const socket = termSocket;
+    termSocket = null;
+    // Staccare i gestori prima di chiudere: un messaggio o un errore in volo
+    // non deve piu' toccare un terminale gia' distrutto.
+    try {
+      socket.onmessage = null;
+      socket.onerror = null;
+      socket.onclose = null;
+      socket.close();
+    } catch (_e) {}
+  }
+  if (term) {
+    const t = term;
+    term = null;
+    try { t.dispose(); } catch (_e) {}
+  }
 }
+
+// Chiudere o ricaricare la pagina col terminale aperto lascia in volo i
+// callback di xterm (render service): li spegniamo prima che il documento
+// sparisca, altrimenti la pagina finisce in errore.
+window.addEventListener('pagehide', () => { try { disposeTerminal(); } catch (_e) {} });
 
 function terminalPanel() {
   openModal(`<h3>Terminale</h3>
@@ -3097,15 +3121,19 @@ function terminalPanel() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const url = proto + '//' + location.host + '/terminal?token=' + encodeURIComponent(TOKEN) +
               '&cols=' + term.cols + '&rows=' + term.rows;
-  termSocket = new WebSocket(url);
-  termSocket.binaryType = 'arraybuffer';
-  term.onData((d) => { if (termSocket && termSocket.readyState === 1) termSocket.send(d); });
+  const socket = new WebSocket(url);
+  termSocket = socket;
+  socket.binaryType = 'arraybuffer';
+  term.onData((d) => { if (socket.readyState === 1) socket.send(d); });
   term.onResize(({ cols, rows }) => {
-    if (termSocket && termSocket.readyState === 1) {
-      termSocket.send(JSON.stringify({ type: 'resize', cols, rows }));
+    if (socket.readyState === 1) {
+      socket.send(JSON.stringify({ type: 'resize', cols, rows }));
     }
   });
-  termSocket.onmessage = (ev) => {
+  socket.onmessage = (ev) => {
+    // Il terminale puo' essere gia' stato chiuso (disposeTerminal) mentre un
+    // messaggio era in volo: senza questa guardia la pagina va in errore.
+    if (!term) return;
     if (typeof ev.data === 'string') {
       try {
         const control = JSON.parse(ev.data);
@@ -3115,8 +3143,10 @@ function terminalPanel() {
     }
     term.write(new Uint8Array(ev.data));
   };
-  termSocket.onclose = () => { termSocket = null; };
-  termSocket.onerror = () => { term.write('\r\n\u001b[90m[connessione al terminale persa]\u001b[0m\r\n'); };
+  socket.onclose = () => { if (termSocket === socket) termSocket = null; };
+  socket.onerror = () => {
+    if (term) term.write('\r\n\u001b[90m[connessione al terminale persa]\u001b[0m\r\n');
+  };
   term.focus();
 }
 
@@ -4236,6 +4266,9 @@ function montaPagina(chiave, sez, pagina) {
   const voce = PAGINE[chiave];
   const app = $('app'), propria = $('paginaPropria'), ospitata = $('paginaOspitata'), sheet = $('sheet'), modal = $('modal');
   const sgancia = () => {
+    // Svuotare #sheet distrugge il DOM del terminale: senza smontarlo prima,
+    // i callback di xterm restano in volo su un render service gia' smontato.
+    if (term) disposeTerminal();
     sheet.classList.remove('in-pagina', 'mostra-comune');
     sheet.innerHTML = '';
     if (sheet.parentElement !== modal) modal.appendChild(sheet);
