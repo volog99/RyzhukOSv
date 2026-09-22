@@ -1342,7 +1342,8 @@ function ufficiMostra(offices, staffed) {
     </div>`;
   }).join('');
   openModal(`<h3>Uffici</h3>
-    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Ogni ufficio &egrave; composto da pi&ugrave; modelli AI, uno per ruolo. Scegli il modello di ogni ruolo e premi «salva»: diventa un agente operativo (con la sua chiave). Use «aggiorna» per caricare tutti i modelli OpenRouter.</div>
+    <div style="font-size:12px;color:var(--ink-2);margin-bottom:6px">Ogni ufficio &egrave; composto da <b>pi&ugrave; modelli AI, uno per ruolo</b> (Lead, Architect, Engineer, Reviewer&hellip;). Scegli il modello di ogni ruolo e premi <b>&laquo;salva&raquo;</b>: quel ruolo diventa un <b>agente operativo</b> che trovi in <i>Squadra &rarr; Agenti</i> e che puoi mettere al lavoro in <i>Automazioni &rarr; Missioni</i>.</div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Serve la chiave del provider (Impostazioni &rarr; Chiavi dei servizi). &laquo;aggiorna modelli&raquo; carica anche tutti i modelli OpenRouter dalla tua chiave.</div>
     <div class="row" style="margin-bottom:12px"><button class="ghost" onclick="ufficiSyncModelli()">↻ aggiorna modelli (OpenRouter)</button><button class="primary" onclick="creaUfficioPanel()">＋ nuovo ufficio</button></div>
     ${cards || '<div class="void">Nessun ufficio.</div>'}
     <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
