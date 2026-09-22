@@ -198,3 +198,12 @@ Piano: `docs/superpowers/plans/2026-09-22-ryzhukos-increments-0-1-foundation.md`
 
 - [x] Interfacce opzionali local-first (agenthub/cloud_bridge.py): CloudBridgeConfig (disattivato per default), WorkloadIdentity con token brevi, protocolli CloudQueue/SecretStore, event_parity (d9b61d7).
 - Verifica: 5 test cloud_bridge OK; ruff/mypy puliti. Nessuna dipendenza cloud/ORM/broker aggiunta.
+
+## Cablaggio runtime (passo 2)
+
+- [x] Circuit breaker -> Gateway: `Gateway(breakers=...)`, `available_providers()` esclude i provider col breaker aperto, `health()` riporta `breakerOpen` (e10c861).
+- [x] Circuit breaker -> CapabilityRegistry: `record_tool_failure/success`, `breaker_open()` e `lease_for()` rifiuta (fail-closed) i tool col breaker aperto (e10c861).
+- [x] Knowledge graph -> Governor: `Governor(knowledge_graph=...)` registra nodi proposal/work-order e l'arco `planned_by` nel System Knowledge Graph (e10c861).
+- [x] Worktree -> EditEngine: `confined_path()` condiviso (fix del bug del prefisso ambiguo) usato da Worktree e dall'editor utente (e10c861).
+- [x] Eventi: ogni transizione del workflow emette `ryzhukos.workflow.transitioned.v1` (EventEnvelope versionato) in `domain_events`, leggibili via `WorkflowStore.events()` (4750550).
+- Verifica: 6 test test_runtime_integration + 25 test test_durable OK; 68 test mirati (gateway/capability/governor/user_tools/worktree) OK; ruff/mypy/format puliti (93 file).
