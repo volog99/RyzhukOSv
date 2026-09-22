@@ -29,6 +29,12 @@ from .work_order import (
     WorkOrder,
     WorkOrderStatus,
 )
+from .workflow import (
+    CompensationRecord,
+    CompensationState,
+    WorkflowCheckpoint,
+    WorkflowTransition,
+)
 
 __all__ = [
     "ApprovalState",
@@ -36,6 +42,8 @@ __all__ = [
     "AutonomyClass",
     "Budget",
     "CapabilityLease",
+    "CompensationRecord",
+    "CompensationState",
     "ContractConflict",
     "ContractError",
     "ContractValidationError",
@@ -60,6 +68,8 @@ __all__ = [
     "UnsupportedSchemaVersion",
     "WorkOrder",
     "WorkOrderStatus",
+    "WorkflowCheckpoint",
+    "WorkflowTransition",
     "canonical_json",
     "decode_contract",
     "encode_contract",
