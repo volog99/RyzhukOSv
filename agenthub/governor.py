@@ -18,6 +18,7 @@ from agenthub.contracts.common import ContractValidationError
 from agenthub.contracts.improvement import AutonomyClass, ImprovementProposal
 from agenthub.contracts.work_order import Budget, Office, RiskLevel, WorkOrder
 from agenthub.intake import intake_from_request
+from agenthub.offices import profile_for
 
 
 class ImprovementStage(str, Enum):
@@ -163,11 +164,12 @@ class Governor:
         return replace(
             order,
             owning_office=owning_office,
-            responsible_role="Improvement Architect",
+            responsible_role=profile_for(owning_office).lead,
             dependencies=(proposal.id,),
             inputs={
                 **order.inputs,
                 "proposalId": proposal.id,
                 "autonomyClass": proposal.autonomy_class.value,
+                "proposedBy": "Improvement Architect",
             },
         )
