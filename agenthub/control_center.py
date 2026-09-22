@@ -49,6 +49,19 @@ class HealthReport:
     providers: tuple[str, ...]
     total_cost_usd: Decimal
 
+    def to_dict(self) -> dict:
+        return {
+            "index": self.index,
+            "missions": self.missions,
+            "openWorkOrders": self.open_work_orders,
+            "blocked": self.blocked,
+            "failures": self.failures,
+            "reviewsPending": self.reviews_pending,
+            "modelsUsed": list(self.models_used),
+            "providers": list(self.providers),
+            "totalCostUsd": str(self.total_cost_usd),
+        }
+
 
 class ControlCenter:
     """Legge lo stato autorevole dal repository dei contratti."""
@@ -157,7 +170,7 @@ class ControlCenter:
     def snapshot(self, project_id: str = "") -> dict:
         report = self.health(project_id)
         return {
-            "health": report,
+            "health": report.to_dict(),
             "modelsUsed": report.models_used,
             "providers": report.providers,
             "totalCostUsd": str(report.total_cost_usd),

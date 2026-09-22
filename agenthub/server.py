@@ -35,6 +35,7 @@ from . import (
     code_index,
     completion,
     connectors,
+    control_center,
     dashboard,
     embeddings,
     events,
@@ -2755,6 +2756,62 @@ def _knowledge_graph(_match, _body, query):
     return {
         "nodes": [node.to_dict() for node in STORE.knowledge_graph.nodes(kind)],
         "edges": [edge.to_dict() for edge in STORE.knowledge_graph.edges()],
+    }
+
+
+@route("GET", "/api/control-center")
+def _control_center(_match, _body, query):
+    """Salute, artefatti, costi e audit: lo stato autorevole del Control Center."""
+    project_id = (query.get("project") or [""])[0]
+    center = control_center.ControlCenter(STORE.contracts)
+    return center.snapshot(project_id)
+
+
+@route("GET", "/api/workflow/state")
+def _workflow_state(_match, _body, query):
+    """Lo stato durevole dei workflow: checkpoint, transizioni, coda e dead-letter."""
+    work_order_id = (query.get("workOrderId") or [""])[0]
+    store = STORE.workflow_store
+    return {
+        "checkpoints": [checkpoint.to_dict() for checkpoint in store.checkpoints(work_order_id)]
+        if work_order_id
+        else [],
+        "transitions": [transition.to_dict() for transition in store.transitions(work_order_id)]
+        if work_order_id
+        else [],
+        "pendingCompensations": [
+            record.to_dict()
+            for record in (store.pending_compensations(work_order_id) if work_order_id else [])
+        ],
+        "deadLetters": store.dead_letters(),
+    }
+
+
+@route("POST", "/api/governor/diagnose")
+def _governor_diagnose(_match, body, _query):
+    """Rileva un degrado dalle metriche osservate e dalle soglie (criterio 17)."""
+    from agenthub.governor_control import detect_degradation
+
+    measured = body.get("measured") or {}
+    thresholds = body.get("thresholds") or {}
+    try:
+        diagnoses = detect_degradation(
+            {str(k): float(v) for k, v in dict(measured).items()},
+            {str(k): (str(op), float(target)) for k, (op, target) in dict(thresholds).items()},
+        )
+    except (TypeError, ValueError, KeyError) as error:
+        return {"error": "metriche o soglie non valide: " + str(error)}, 400
+    return {
+        "diagnoses": [
+            {
+                "metric": d.metric,
+                "observed": d.observed,
+                "operator": d.operator,
+                "target": d.target,
+                "detail": d.detail,
+            }
+            for d in diagnoses
+        ]
     }
 
 

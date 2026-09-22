@@ -1313,10 +1313,13 @@ async function ufficiPanel() {
     <div class="row" style="margin-top:12px"><button class="primary" onclick="creaUfficioPanel()">＋ nuovo ufficio</button><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
 }
 
-function governorPanel() {
+async function governorPanel() {
+  openModal('<h3>Governor</h3><div class="void">caricamento…</div>');
   const dash = options.dashboard || {};
   const modes = dash.governorModes || [];
   const autonomies = dash.autonomyClasses || [];
+  const data = await api('GET', '/api/contracts/improvement-proposal');
+  const props = data.contracts || [];
   openModal(`<h3>Governor</h3>
     <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Il supervisore trasversale: osserva, propone e promuove solo miglioramenti dimostrati. Non e' un quinto ufficio.</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
@@ -1325,8 +1328,32 @@ function governorPanel() {
       <div class="field"><label>Classi di autonomia (G0–G4)</label>
         <div style="display:flex;flex-wrap:wrap;gap:6px">${autonomies.map(a => `<span class="chip">${esc(a)}</span>`).join('')}</div></div>
     </div>
-    <div style="margin-top:12px;font-size:12px;color:var(--ink-2)">Le proposte di miglioramento e gli esiti vivono nel registro dei contratti. Autore, verifier e Release Authority restano identita' distinte; la perdita di telemetria o verifier degrada il Governor a Observer Mode.</div>
+    <div style="font-size:11px;color:var(--muted);margin:14px 0 6px">Proposte di miglioramento (${props.length})</div>
+    ${props.map(p => `<div class="mRow"><span class="mName">${esc(p.objective || p.id)}</span><span style="color:var(--muted);font-size:10px">${esc(p.autonomyClass || '')}</span><span class="chip" style="font-size:10px">${esc(p.status || '')}</span></div>`).join('') || '<div class="void">Nessuna proposta.</div>'}
+    <div style="font-size:11px;color:var(--muted);margin:14px 0 6px">Diagnosi di degrado</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <input id="dgMetrica" placeholder="metrica (es. p95)" style="width:130px">
+      <select id="dgOp"><option>lt</option><option>gt</option><option>lte</option><option>gte</option><option>eq</option></select>
+      <input id="dgSoglia" placeholder="soglia (es. 2.0)" style="width:90px">
+      <input id="dgValore" placeholder="valore osservato" style="width:110px">
+      <button class="ghost" onclick="governorDiagnosi()">verifica</button>
+    </div>
+    <div id="dgOut" style="margin-top:8px"></div>
     <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+}
+
+async function governorDiagnosi() {
+  const metric = ($('dgMetrica') ? $('dgMetrica').value : '').trim();
+  const op = ($('dgOp') ? $('dgOp').value : 'lt');
+  const soglia = parseFloat($('dgSoglia') ? $('dgSoglia').value : '');
+  const valore = parseFloat($('dgValore') ? $('dgValore').value : '');
+  const out = $('dgOut');
+  if (!metric || isNaN(soglia) || isNaN(valore)) { if (out) out.innerHTML = '<div style="font-size:11px;color:var(--ko)">Compila metrica, soglia e valore numerici.</div>'; return; }
+  const res = await api('POST', '/api/governor/diagnose', { measured: { [metric]: valore }, thresholds: { [metric]: [op, soglia] } });
+  if (out && res.diagnoses) {
+    if (res.diagnoses.length) out.innerHTML = res.diagnoses.map(d => `<div style="font-size:11px;color:var(--ko)">⚠ ${esc(d.detail)}</div>`).join('');
+    else out.innerHTML = '<div style="font-size:11px;color:var(--ok)">✓ nessun degrado: la metrica rispetta la soglia.</div>';
+  }
 }
 
 // ------------------------------------------------------- wizard "Nuovo ufficio"
@@ -1422,6 +1449,74 @@ function creaUfficioScarica() {
   a.click();
   URL.revokeObjectURL(a.href);
 }
+
+// --------------------------------------------- controllo e conoscenza (RyzhukOS)
+
+async function centroPanel() {
+  openModal('<h3>Control Center</h3><div class="void">caricamento…</div>');
+  const data = await api('GET', '/api/control-center');
+  const h = data.health || {};
+  const arts = data.artifacts || [];
+  const audit = data.audit || [];
+  openModal(`<h3>Control Center</h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      <span class="chip">salute <b>${h.index ?? '—'}</b></span>
+      <span class="chip">missioni <b>${h.missions ?? 0}</b></span>
+      <span class="chip">aperti <b>${h.openWorkOrders ?? 0}</b></span>
+      <span class="chip">bloccati <b>${h.blocked ?? 0}</b></span>
+      <span class="chip">falliti <b>${h.failures ?? 0}</b></span>
+      <span class="chip">costo <b>$${data.totalCostUsd || '0'}</b></span>
+    </div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Artefatti — modello, provider, costo, stato</div>
+    ${arts.map(a => `<div class="mRow"><span class="mName">${esc(a.id)}</span><span style="color:var(--muted);font-size:10px">${esc(a.modelId || '')}</span><span style="color:var(--muted);font-size:10px">${esc(a.modelProvider || '')}</span><span style="color:var(--gold);font-size:10px">$${esc(a.costUsd || '0')}</span><span class="chip" style="font-size:10px">${esc(a.approvalState || '')}</span></div>`).join('') || '<div class="void">Nessun artefatto.</div>'}
+    <div style="font-size:11px;color:var(--muted);margin:10px 0 6px">Audit — ultimi eventi di dominio</div>
+    ${audit.slice(-15).map(e => `<div style="font-size:11px;color:var(--ink-2);display:flex;gap:8px"><span style="color:var(--muted)">${esc((e.time || '').slice(11, 19))}</span><span>${esc(e.type || '')}</span></div>`).join('') || '<div class="void">Nessun evento.</div>'}
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+}
+
+async function workflowDurevolePanel() {
+  openModal('<h3>Workflow durevole</h3><div class="void">caricamento…</div>');
+  const data = await api('GET', '/api/contracts/work-order');
+  const orders = data.contracts || [];
+  const stati = (options.dashboard || {}).workOrderStatuses || [];
+  openModal(`<h3>Workflow durevole</h3>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Gli ordini di lavoro con la loro macchina a stati. Seleziona un ordine per vederne i checkpoint e le transizioni.</div>
+    <div style="display:flex;gap:8px;margin-bottom:12px">
+      <select id="woSel">${orders.map(o => `<option value="${esc(o.id)}">${esc(o.id)} — ${esc(o.objective || '').slice(0, 40)}</option>`).join('')}</select>
+      <button class="ghost" onclick="workflowDurevoleDettaglio()">dettaglio</button>
+    </div>
+    ${orders.map(o => `<div class="mRow"><span class="mName">${esc(o.id)}</span><span style="color:var(--muted);font-size:10px">${esc(o.owningOffice || '')}</span><span class="chip" style="font-size:10px">${esc(o.status || '')}</span><span style="color:var(--muted);font-size:10px">rev ${esc(String(o.revision ?? 0))}</span></div>`).join('') || '<div class="void">Nessun ordine di lavoro.</div>'}
+    <div id="woDettaglio" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+}
+
+async function workflowDurevoleDettaglio() {
+  const id = ($('woSel') ? $('woSel').value : '');
+  const box = $('woDettaglio');
+  if (!id || !box) return;
+  const data = await api('GET', '/api/workflow/state?workOrderId=' + encodeURIComponent(id));
+  const cp = data.checkpoints || [];
+  const tr = data.transitions || [];
+  box.innerHTML = `<div style="font-size:11px;color:var(--muted);margin-bottom:6px">${esc(id)} — checkpoint e transizioni</div>
+    <div style="font-size:11px;color:var(--ink-2)"><b>checkpoint (${cp.length})</b> ${cp.map(c => `${c.status}@${c.position}`).join(' → ') || 'nessuno'}</div>
+    <div style="font-size:11px;color:var(--ink-2);margin-top:6px"><b>transizioni (${tr.length})</b></div>
+    ${tr.map(t => `<div style="font-size:11px;color:var(--muted)">${esc(t.actor || '')} → ${esc(t.targetStatus || '')}${t.reason ? ' — ' + esc(t.reason) : ''}</div>`).join('') || '<div style="font-size:11px;color:var(--muted)">nessuna transizione</div>'}`;
+}
+
+async function grafoPanel() {
+  openModal('<h3>Knowledge Graph</h3><div class="void">caricamento…</div>');
+  const data = await api('GET', '/api/knowledge-graph');
+  const nodes = data.nodes || [];
+  const edges = data.edges || [];
+  openModal(`<h3>Knowledge Graph</h3>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Il gemello digitale: componenti, modelli, tool, policy, proposte ed esperimenti, con provenienza e trust level.</div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Nodi (${nodes.length})</div>
+    ${nodes.map(n => `<div class="mRow"><span class="mName">${esc(n.label || n.id)}</span><span style="color:var(--muted);font-size:10px">${esc(n.kind || '')}</span><span class="chip" style="font-size:10px">${esc(n.trustLevel || '')}</span></div>`).join('') || '<div class="void">Nessun nodo.</div>'}
+    <div style="font-size:11px;color:var(--muted);margin:10px 0 6px">Archi (${edges.length})</div>
+    ${edges.map(e => `<div style="font-size:11px;color:var(--ink-2)">${esc(e.source)} → <b>${esc(e.relation || '')}</b> → ${esc(e.target)}</div>`).join('') || '<div class="void">Nessun arco.</div>'}
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+}
+
 
 
 async function observabilityPanel() {
@@ -3956,8 +4051,9 @@ const SEZIONI = [
   { id: 'controllo', nome: 'Controllo',     descr: 'Freno, permessi, limiti di spesa e registri.',
     pagine: [['permessi', 'Permessi'], ['limiti', 'Limiti'], ['costi', 'Costi'],
              ['registro', 'Registro'], ['firmato', 'Registro firmato']] },
-  { id: 'org',       nome: 'Organizzazione', descr: 'Uffici, modelli AI e governance del Governor.',
-    pagine: [['uffici', 'Uffici'], ['modelliai', 'Modelli AI'], ['governor', 'Governor']] },
+  { id: 'org',       nome: 'Organizzazione', descr: 'Uffici, modelli AI, Governor, workflow e conoscenza.',
+    pagine: [['uffici', 'Uffici'], ['modelliai', 'Modelli AI'], ['governor', 'Governor'],
+             ['durabile', 'Workflow durevole'], ['grafo', 'Knowledge Graph'], ['centro', 'Control Center']] },
   { id: 'impost',    nome: 'Impostazioni',  descr: 'Il programma: aspetto, chiavi, utenti, esportazioni.',
     pagine: [['generale', 'Generale'], ['chiavi', 'Chiavi dei servizi'], ['api', 'Chiavi API'],
              ['utenti', 'Utenti'], ['esporta', 'Esporta']] },
@@ -3994,6 +4090,9 @@ const PAGINE = {
   'org/uffici':          { tipo: 'ospitata', apri: () => ufficiPanel() },
   'org/modelliai':       { tipo: 'ospitata', apri: () => modelliAiPanel() },
   'org/governor':        { tipo: 'ospitata', apri: () => governorPanel() },
+  'org/durabile':        { tipo: 'ospitata', apri: () => workflowDurevolePanel() },
+  'org/grafo':           { tipo: 'ospitata', apri: () => grafoPanel() },
+  'org/centro':          { tipo: 'ospitata', apri: () => centroPanel() },
   'impost/generale':     { tipo: 'ospitata', apri: () => schedaPannello('generale'), pannello: true },
   'impost/chiavi':       { tipo: 'ospitata', apri: () => keyForm() },
   'impost/api':          { tipo: 'ospitata', apri: () => apiKeysPanel() },
