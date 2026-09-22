@@ -16,6 +16,7 @@ from .common import (
     utc_now,
 )
 from .events import EventEnvelope
+from .handoff import Handoff, HandoffStatus
 from .improvement import AutonomyClass, ExperimentRecord, ImprovementProposal
 from .models import ModelDescriptor, ModelLifecycle
 from .research import QuarantineState, ResearchCandidate, TrustLevel
@@ -43,6 +44,8 @@ __all__ = [
     "Evidence",
     "EvidenceKind",
     "ExperimentRecord",
+    "Handoff",
+    "HandoffStatus",
     "ImprovementProposal",
     "ModelDescriptor",
     "ModelLifecycle",
