@@ -27,7 +27,7 @@ llm = ["litellm"]
 term = ["pywinpty>=2.0; platform_system == 'Windows'"]
 lsp = ["jedi-language-server>=0.41"]
 qt = ["PySide6>=6.6"]
-dev = ["pytest", "ruff", "mypy", "coverage"]
+dev = ["pytest", "ruff", "mypy", "coverage", "tomli>=2; python_version < '3.11'"]
 
 [project.scripts]
 agenthub = "agenthub.cli:main"
@@ -41,3 +41,6 @@ agenthub = ["web/*"]
 [tool.mypy]
 python_version = "3.10"
 ignore_missing_imports = true
+check_untyped_defs = true
+warn_unused_ignores = true
+exclude = ["agenthub/web", "brand"]
