@@ -207,3 +207,17 @@ Piano: `docs/superpowers/plans/2026-09-22-ryzhukos-increments-0-1-foundation.md`
 - [x] Worktree -> EditEngine: `confined_path()` condiviso (fix del bug del prefisso ambiguo) usato da Worktree e dall'editor utente (e10c861).
 - [x] Eventi: ogni transizione del workflow emette `ryzhukos.workflow.transitioned.v1` (EventEnvelope versionato) in `domain_events`, leggibili via `WorkflowStore.events()` (4750550).
 - Verifica: 6 test test_runtime_integration + 25 test test_durable OK; 68 test mirati (gateway/capability/governor/user_tools/worktree) OK; ruff/mypy/format puliti (93 file).
+
+## Colmatura gap §17 e problemi residui (passo 3)
+
+- [x] Criterio 16 (ZDR): `CatalogEntry.zdr` + `RouteRequest.zdr_required` + filtro fail-closed in `route()`; `openrouter/free` non conforme rifiutato (fc5a413).
+- [x] Criteri 17/20/21/27 (Governor): `detect_degradation`, `compare_baseline` (governor_control) + dedup proposte per objective (governor) (abb2702).
+- [x] Criteri 4/14/24/25 (trasparenza/routing): `describe_run` con `actualModelId`, `route_review` (provider diverso), `ControlCenter.artifact_breakdown` (7709ad3).
+- [x] Criterio 19 (sandbox): `wrap(..., strict=True)` fail-closed senza Docker (`SandboxUnavailable`) (47897fc).
+- [x] Criterio 13 (catalogo): `catalog_sync.py` (entry_from_models_api/sync_catalog) senza rete (47897fc).
+- [x] Problema: ResourceWarning su connectors — chiusura esplicita degli stream nel `stop()` (9dc4102).
+- Verifica: 158 test mirati OK; ruff/mypy/format puliti (94 file).
+
+### Note residue (non bloccanti)
+- Criteri 12 e 13 end-to-end (rete/repo reale `ryzhukai.net`, sync HTTP OpenRouter) restano fuori scope per il vincolo "nessuna rete/credenziali": sono presenti le interfacce e i meccanismi offline.
+- Regole ruff `B/UP/SIM` (94 violazioni, solo stile): rinviate di proposito per non introdurre diff non verificabili; il quality gate le seleziona solo E/F/W/I.
