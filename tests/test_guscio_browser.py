@@ -155,7 +155,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.bring_to_front()
         self.page.goto(self.url + "?_=" + str(time.time_ns()), wait_until="domcontentloaded")
         self.page.wait_for_function(
-            "document.getElementById('menuVoci') && document.getElementById('menuVoci').children.length === 8",
+            "document.getElementById('menuVoci') && document.getElementById('menuVoci').children.length === 9",
             timeout=10000,
         )
 
@@ -166,7 +166,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
     def test_B1_ogni_pagina_monta_nel_suo_contenitore(self):
         self._apri()
         chiavi = self.page.evaluate("Object.keys(PAGINE)")
-        self.assertEqual(len(chiavi), 32, "devono esserci 32 pagine")
+        self.assertEqual(len(chiavi), 38, "devono esserci 38 pagine")
         for chiave in chiavi:
             sez, pag = chiave.split("/")
             self.page.evaluate(f"vai({sez!r}, {pag!r})")
