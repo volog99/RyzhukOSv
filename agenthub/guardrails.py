@@ -13,7 +13,9 @@ I pattern di redazione sono gli stessi che l'esportazione usa da sempre
 
 from __future__ import annotations
 
+import json
 import re
+from collections.abc import Mapping
 
 # I dati che non devono uscire di casa, con il loro sostituto.
 _REDACTIONS = (
@@ -65,3 +67,19 @@ def blocked(text: str, extra: tuple[str, ...] = ()) -> list[str]:
 def scrub(text: str, extra: tuple[str, ...] = ()) -> tuple[str, list[str]]:
     """Redazione e moderazione insieme: il testo pulito e le regole violate."""
     return redact(text), blocked(text, extra)
+
+
+def leaked_secrets(payload: object, secrets: Mapping[str, str]) -> tuple[str, ...]:
+    """I nomi dei segreti il cui valore compare nel payload serializzato.
+
+    Serve a dimostrare che una scheda, un log o un export non contengono chiavi:
+    si confrontano i valori veri, non si spera che nessuno li abbia messi.
+    """
+    text = json.dumps(payload, ensure_ascii=False, default=str)
+    leaked = []
+    for name, value in secrets.items():
+        if not isinstance(value, str) or len(value.strip()) < 8:
+            continue
+        if value in text:
+            leaked.append(name)
+    return tuple(leaked)
