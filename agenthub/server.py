@@ -2765,14 +2765,26 @@ def _knowledge_graph(_match, _body, query):
 
 @route("GET", "/api/offices/staffing")
 def _offices_staffing(_match, _body, _query):
-    """Gli uffici con i ruoli e il modello AI che li copre (sezione 6)."""
-    rows = dashboard.staffing(STORE.agents())
-    return {"offices": rows, "staffed": dashboard.staffed_count(rows)}
+    """Gli uffici con i ruoli, il modello AI che li copre e se possono lavorare."""
+    rows = dashboard.staffing(STORE.agents(), STORE.credentials())
+    return {
+        "offices": rows,
+        "staffed": dashboard.ready_count(rows),
+        "credentials": [
+            {"id": item["id"], "provider": item["provider"], "label": item["label"]}
+            for item in STORE.credentials()
+        ],
+    }
 
 
 @route("POST", "/api/offices/staff")
 def _offices_staff(_match, body, _query):
-    """Assegna un modello AI a un ruolo di un ufficio: crea o aggiorna l'agente."""
+    """Assegna un modello AI a un ruolo: crea o aggiorna l'agente, con la sua chiave.
+
+    Senza chiave l'agente non parla: se non ne viene indicata una, si lega la
+    prima disponibile per quel provider. Se non ce n'e' nessuna, il ruolo resta
+    coperto ma non pronto, e la plancia lo dice.
+    """
     office = (body.get("office") or "").strip()
     role = (body.get("role") or "").strip()
     provider = (body.get("provider") or "").strip()
@@ -2784,15 +2796,34 @@ def _offices_staff(_match, body, _query):
         return {"error": "ufficio sconosciuto: " + office}, 404
     if role not in profile["roles"]:
         return {"error": "ruolo sconosciuto per l'ufficio: " + role}, 404
+    credential_id = (body.get("credentialId") or "").strip()
+    if not credential_id and provider.lower() != "ollama":
+        credential_id = dashboard.credential_for_provider(STORE.credentials(), provider)
     key = profile["name"] + " · " + role
     existing = next((a for a in STORE.agents() if (a.get("role") or "") == key), None)
     if existing:
-        agent = STORE.update_agent(existing["id"], provider=provider, model=model)
-        _announce_agents()
-        return {"agent": agent, "updated": True}
-    agent = STORE.add_agent(name=role, kind="api", provider=provider, model=model, role=key)
+        agent = STORE.update_agent(
+            existing["id"], provider=provider, model=model, credentialId=credential_id
+        )
+    else:
+        agent = STORE.add_agent(
+            name=role,
+            kind="api",
+            provider=provider,
+            model=model,
+            role=key,
+            credentialId=credential_id,
+        )
     _announce_agents()
-    return {"agent": agent, "updated": False}
+    return {
+        "agent": agent,
+        "updated": bool(existing),
+        "credentialId": credential_id,
+        "warning": ""
+        if credential_id or provider.lower() == "ollama"
+        else f"nessuna chiave per {provider}: il ruolo non puo' ancora parlare",
+        "staffed": dashboard.ready_count(dashboard.staffing(STORE.agents(), STORE.credentials())),
+    }
 
 
 @route("GET", "/api/tools")

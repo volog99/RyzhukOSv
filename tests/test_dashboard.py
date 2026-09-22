@@ -1,11 +1,13 @@
 import unittest
 
 from agenthub.dashboard import (
+    credential_for_provider,
     dashboard_options,
     model_roster,
     office_generation_prompt,
     offices,
     parse_office_draft,
+    ready_count,
     staffing,
 )
 
@@ -86,6 +88,7 @@ class TestStaffing(unittest.TestCase):
             self.assertTrue(row["roles"])
             for role in row["roles"]:
                 self.assertEqual(role["agentId"], "")
+                self.assertFalse(role["ready"])
 
     def test_an_agent_with_the_role_key_fills_the_slot(self):
         first = offices()[0]
@@ -95,12 +98,103 @@ class TestStaffing(unittest.TestCase):
             "role": first["name"] + " · " + role,
             "provider": "OpenAI",
             "model": "gpt-6-astra",
+            "credentialId": "k1",
         }
-        rows = staffing([agent])
+        rows = staffing([agent], [{"id": "k1", "provider": "OpenAI", "label": "mia chiave"}])
         slot = next(r for r in rows[0]["roles"] if r["role"] == role)
         self.assertEqual(slot["agentId"], "a1")
         self.assertEqual(slot["provider"], "OpenAI")
         self.assertEqual(slot["model"], "gpt-6-astra")
+        self.assertEqual(slot["credentialLabel"], "mia chiave")
+
+    def test_a_role_without_a_key_is_covered_but_not_ready(self):
+        """Senza chiave l'agente non parla: dirlo e' il punto."""
+        first = offices()[0]
+        role = first["roles"][0]
+        agent = {
+            "id": "a1",
+            "role": first["name"] + " · " + role,
+            "provider": "OpenAI",
+            "model": "gpt-6-astra",
+            "credentialId": "",
+        }
+        rows = staffing([agent], [])
+        slot = next(r for r in rows[0]["roles"] if r["role"] == role)
+        self.assertTrue(slot["agentId"])
+        self.assertFalse(slot["ready"])
+        self.assertEqual(slot["credentialLabel"], "")
+
+    def test_a_local_model_needs_no_key(self):
+        first = offices()[0]
+        role = first["roles"][0]
+        agent = {
+            "id": "a1",
+            "role": first["name"] + " · " + role,
+            "provider": "Ollama",
+            "model": "qwen3:8b",
+            "credentialId": "",
+        }
+        rows = staffing([agent], [])
+        slot = next(r for r in rows[0]["roles"] if r["role"] == role)
+        self.assertTrue(slot["ready"], "Ollama gira su questa macchina")
+
+    def test_ready_count_only_counts_roles_that_can_work(self):
+        first = offices()[0]
+        role = first["roles"][0]
+        senza = {
+            "id": "a1",
+            "role": first["name"] + " · " + role,
+            "provider": "OpenAI",
+            "model": "m",
+            "credentialId": "",
+        }
+        con = dict(senza, id="a2", credentialId="k1")
+        rows = staffing([senza], [])
+        self.assertEqual(ready_count(rows)[first["office"]], 0)
+        rows = staffing([con], [{"id": "k1", "provider": "OpenAI", "label": "x"}])
+        self.assertEqual(ready_count(rows)[first["office"]], 1)
+
+    def test_keys_available_counts_the_keys_of_that_provider(self):
+        first = offices()[0]
+        role = first["roles"][0]
+        agent = {
+            "id": "a1",
+            "role": first["name"] + " · " + role,
+            "provider": "OpenAI",
+            "model": "m",
+            "credentialId": "k2",
+        }
+        chiavi = [
+            {"id": "k1", "provider": "OpenAI", "label": "prima"},
+            {"id": "k2", "provider": "OpenAI", "label": "seconda"},
+            {"id": "k3", "provider": "Anthropic", "label": "altra"},
+        ]
+        rows = staffing([agent], chiavi)
+        slot = next(r for r in rows[0]["roles"] if r["role"] == role)
+        self.assertEqual(slot["keysAvailable"], 2)
+        self.assertEqual(slot["credentialLabel"], "seconda")
+
+
+class TestCredentialChoice(unittest.TestCase):
+    def test_the_first_key_of_the_provider_is_chosen(self):
+        chiavi = [
+            {"id": "k3", "provider": "Anthropic", "label": "altra"},
+            {"id": "k1", "provider": "OpenAI", "label": "prima"},
+            {"id": "k2", "provider": "OpenAI", "label": "seconda"},
+        ]
+        self.assertEqual(credential_for_provider(chiavi, "OpenAI"), "k1")
+
+    def test_the_match_ignores_the_case(self):
+        self.assertEqual(
+            credential_for_provider([{"id": "k1", "provider": "OpenAI"}], "openai"), "k1"
+        )
+
+    def test_no_key_for_that_provider_is_an_empty_id(self):
+        self.assertEqual(
+            credential_for_provider([{"id": "k1", "provider": "OpenAI"}], "Google"), ""
+        )
+        self.assertEqual(credential_for_provider([], "OpenAI"), "")
+        self.assertEqual(credential_for_provider([], ""), "")
 
 
 if __name__ == "__main__":

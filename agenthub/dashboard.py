@@ -81,29 +81,57 @@ def governor_roles() -> list[str]:
     return list(GOVERNOR_ROLES)
 
 
-def staffing(agents: list[dict]) -> list[dict]:
-    """Per ogni ufficio, i ruoli e l'agente (modello AI) che li copre.
+def staffing(agents: list[dict], credentials: list[dict] | None = None) -> list[dict]:
+    """Per ogni ufficio, i ruoli e il modello AI che li copre.
 
     Un ruolo e' una specifica (sezione 5.5); l'agente e' l'istanza che lo copre.
     Il ruolo dell'agente e' "<ufficio> · <ruolo>": cosi' l'assegnazione si legge
     dallo stato autorevole (gli agenti), senza tabelle in piu'.
+
+    Un agente senza chiave non parla: ``ready`` dice se il ruolo puo' davvero
+    lavorare adesso. Ollama gira su questa macchina e non chiede chiavi.
     """
     by_role: dict[str, dict] = {}
     for agent in agents:
         role = (agent.get("role") or "").strip()
         if role:
             by_role[role] = agent
+    per_provider: dict[str, list[dict]] = {}
+    for credential in credentials or []:
+        chiave = str(credential.get("provider") or "").lower()
+        per_provider.setdefault(chiave, []).append(credential)
     rows: list[dict] = []
     for office, profile in OFFICE_PROFILES.items():
         roles: list[dict] = []
         for role in profile.roles:
             assigned = by_role.get(profile.name + " · " + role)
+            if assigned:
+                agent_id = str(assigned.get("id") or "")
+                provider = str(assigned.get("provider") or "")
+                model = str(assigned.get("model") or "")
+                credential_id = str(assigned.get("credentialId") or "")
+            else:
+                agent_id = provider = model = credential_id = ""
+            disponibili = per_provider.get(provider.lower(), []) if provider else []
+            label = next(
+                (
+                    str(chiave.get("label") or "")
+                    for chiave in disponibili
+                    if chiave.get("id") == credential_id
+                ),
+                "",
+            )
+            pronto = bool(agent_id) and (provider.lower() == "ollama" or bool(credential_id))
             roles.append(
                 {
                     "role": role,
-                    "agentId": assigned["id"] if assigned else "",
-                    "provider": assigned.get("provider", "") if assigned else "",
-                    "model": assigned.get("model", "") if assigned else "",
+                    "agentId": agent_id,
+                    "provider": provider,
+                    "model": model,
+                    "credentialId": credential_id,
+                    "credentialLabel": label,
+                    "ready": pronto,
+                    "keysAvailable": len(disponibili),
                 }
             )
         rows.append(
@@ -118,9 +146,22 @@ def staffing(agents: list[dict]) -> list[dict]:
     return rows
 
 
-def staffed_count(rows: list[dict]) -> dict:
-    """Quanti ruoli sono coperti per ufficio, per un colpo d'occhio."""
-    return {row["office"]: sum(1 for role in row["roles"] if role["agentId"]) for row in rows}
+def ready_count(rows: list[dict]) -> dict:
+    """Quanti ruoli sono davvero pronti a lavorare, per ufficio.
+
+    Un ruolo coperto ma senza chiave non e' pronto: dire il contrario sarebbe
+    una bugia comoda.
+    """
+    return {row["office"]: sum(1 for role in row["roles"] if role["ready"]) for row in rows}
+
+
+def credential_for_provider(credentials: list[dict], provider: str) -> str:
+    """La chiave da legare a un agente: la prima di quel provider, se c'e'."""
+    cercato = (provider or "").lower()
+    for credential in credentials:
+        if str(credential.get("provider") or "").lower() == cercato:
+            return str(credential.get("id") or "")
+    return ""
 
 
 def model_aliases() -> list[str]:

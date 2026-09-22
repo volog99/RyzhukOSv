@@ -1319,14 +1319,20 @@ function ufficiMostra(offices, staffed) {
     return `<option value="${esc(v)}"${v === scelto ? ' selected' : ''}>${esc(label)}</option>`;
   }).join('');
   const cards = offices.map(o => {
-    const coperti = staffed[o.office] || 0;
+    const pronti = staffed[o.office] || 0;
+    const coperti = o.roles.filter(r => r.agentId).length;
     const righe = o.roles.map(r => {
       const scelto = r.provider && r.model ? r.provider + '|' + r.model : '';
-      const badge = r.agentId
-        ? '<span class="chip" style="font-size:10px;color:var(--ok)">attivo</span>'
-        : '<span class="chip" style="font-size:10px;color:var(--muted)">da assegnare</span>';
+      const badge = !r.agentId
+        ? '<span class="chip" style="font-size:10px;color:var(--muted)">da assegnare</span>'
+        : (r.ready
+          ? '<span class="chip" style="font-size:10px;color:var(--ok)">pronto</span>'
+          : '<span class="chip" style="font-size:10px;color:var(--ko)">senza chiave</span>');
+      const chiave = r.credentialLabel
+        ? ` chiave: ${esc(r.credentialLabel)}`
+        : (r.agentId && !r.ready ? ' — aggiungi la chiave in Impostazioni &rarr; Chiavi dei servizi' : '');
       return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-        <span style="flex:0 0 180px;font-size:12px">${esc(r.role)}</span>
+        <span style="flex:0 0 180px;font-size:12px">${esc(r.role)}${chiave}</span>
         <select data-uo-office="${esc(o.office)}" data-uo-role="${esc(r.role)}" style="flex:1">${opzioni(scelto)}</select>
         ${badge}
         <button class="ghost" onclick="ufficiAssegna(this)">salva</button>
@@ -1335,7 +1341,7 @@ function ufficiMostra(offices, staffed) {
     return `<div style="border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;background:var(--card)">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
         <b style="font-size:15px">${esc(o.name)}</b>
-        <span class="chip">${coperti}/${o.roles.length} ruoli coperti</span>
+        <span class="chip">${pronti}/${o.roles.length} pronti${coperti > pronti ? ' · ' + coperti + ' coperti' : ''}</span>
       </div>
       <div style="font-size:11px;color:var(--muted);margin-bottom:10px">lead: ${esc(o.lead)} · reviewer indipendente: ${esc(o.reviewer)}</div>
       ${righe}
@@ -1343,7 +1349,7 @@ function ufficiMostra(offices, staffed) {
   }).join('');
   openModal(`<h3>Uffici</h3>
     <div style="font-size:12px;color:var(--ink-2);margin-bottom:6px">Ogni ufficio &egrave; composto da <b>pi&ugrave; modelli AI, uno per ruolo</b> (Lead, Architect, Engineer, Reviewer&hellip;). Scegli il modello di ogni ruolo e premi <b>&laquo;salva&raquo;</b>: quel ruolo diventa un <b>agente operativo</b> che trovi in <i>Squadra &rarr; Agenti</i> e che puoi mettere al lavoro in <i>Automazioni &rarr; Missioni</i>.</div>
-    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Serve la chiave del provider (Impostazioni &rarr; Chiavi dei servizi). &laquo;aggiorna modelli&raquo; carica anche tutti i modelli OpenRouter dalla tua chiave.</div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Per lavorare serve la <b>chiave</b> del provider (Impostazioni &rarr; Chiavi dei servizi): senza chiave il ruolo resta coperto ma <b>non parla</b>, e qui lo vedi scritto. La chiave gi&agrave; presente viene legata da sola. &laquo;aggiorna modelli&raquo; carica anche tutti i modelli OpenRouter dalla tua chiave.</div>
     <div class="row" style="margin-bottom:12px"><button class="ghost" onclick="ufficiSyncModelli()">↻ aggiorna modelli (OpenRouter)</button><button class="primary" onclick="creaUfficioPanel()">＋ nuovo ufficio</button></div>
     ${cards || '<div class="void">Nessun ufficio.</div>'}
     <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
@@ -1358,7 +1364,7 @@ async function ufficiAssegna(btn) {
   if (parti.length !== 2 || !parti[0] || !parti[1]) return;
   const res = await api('POST', '/api/offices/staff', { office, role, provider: parti[0], model: parti[1] });
   if (res.error) return;
-  alert((res.updated ? 'Modello aggiornato per ' : 'Ruolo coperto da ') + parti[0] + '/' + parti[1] + ' — ' + role);
+  if (res.warning) alert(res.warning);
   ufficiPanel();
 }
 
