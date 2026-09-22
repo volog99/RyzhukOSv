@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from agenthub.contracts.common import ContractValidationError
 from agenthub.contracts.improvement import AutonomyClass, ImprovementProposal
-from agenthub.contracts.work_order import Budget
+from agenthub.contracts.work_order import Budget, Office, RiskLevel
 from agenthub.governor import (
     CYCLE,
     Governor,
@@ -13,6 +13,7 @@ from agenthub.governor import (
     can_rollback,
     requires_human_approval,
     requires_independent_review,
+    risk_for,
     within_budget,
 )
 
@@ -106,3 +107,25 @@ class TestGovernorDecisions(unittest.TestCase):
         self.assertEqual(decision.required_approvals, ("human-approval",))
         self.assertIn("requires approval", decision.reason)
         self.assertIn("g4", decision.reason)
+
+    def test_plan_generates_a_work_order_for_the_office(self):
+        order = Governor(_FakeRepository()).plan(
+            self.proposal(AutonomyClass.REVERSIBLE_EXPERIMENT), owning_office=Office.WEB
+        )
+        self.assertEqual(order.id, "wo-prop-1")
+        self.assertEqual(order.owning_office, Office.WEB)
+        self.assertEqual(order.requesting_office, Office.DIRECTION)
+        self.assertEqual(order.responsible_role, "Improvement Architect")
+        self.assertEqual(order.dependencies, ("prop-1",))
+        self.assertEqual(order.risk_level, RiskLevel.MEDIUM)
+        self.assertEqual(order.inputs["proposalId"], "prop-1")
+        self.assertEqual(order.inputs["autonomyClass"], "g2")
+        self.assertTrue(order.acceptance_criteria)
+        self.assertTrue(order.required_evidence)
+
+    def test_risk_follows_autonomy_class(self):
+        self.assertEqual(risk_for(AutonomyClass.OBSERVATION), RiskLevel.LOW)
+        self.assertEqual(risk_for(AutonomyClass.SAFE_OPTIMIZATION), RiskLevel.LOW)
+        self.assertEqual(risk_for(AutonomyClass.REVERSIBLE_EXPERIMENT), RiskLevel.MEDIUM)
+        self.assertEqual(risk_for(AutonomyClass.CONTROLLED_CHANGE), RiskLevel.HIGH)
+        self.assertEqual(risk_for(AutonomyClass.CRITICAL_ACTION), RiskLevel.CRITICAL)

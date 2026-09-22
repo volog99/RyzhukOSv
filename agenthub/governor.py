@@ -10,13 +10,14 @@ Il ciclo segue la sezione 8.1 della specifica, le classi di autonomia la 8.2.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from enum import Enum
 
 from agenthub.contracts.common import ContractValidationError
 from agenthub.contracts.improvement import AutonomyClass, ImprovementProposal
-from agenthub.contracts.work_order import Budget
+from agenthub.contracts.work_order import Budget, Office, RiskLevel, WorkOrder
+from agenthub.intake import intake_from_request
 
 
 class ImprovementStage(str, Enum):
@@ -57,6 +58,17 @@ REVIEWED_FROM = (
     AutonomyClass.CONTROLLED_CHANGE,
     AutonomyClass.CRITICAL_ACTION,
 )
+RISK_BY_AUTONOMY = {
+    AutonomyClass.OBSERVATION: RiskLevel.LOW,
+    AutonomyClass.SAFE_OPTIMIZATION: RiskLevel.LOW,
+    AutonomyClass.REVERSIBLE_EXPERIMENT: RiskLevel.MEDIUM,
+    AutonomyClass.CONTROLLED_CHANGE: RiskLevel.HIGH,
+    AutonomyClass.CRITICAL_ACTION: RiskLevel.CRITICAL,
+}
+
+
+def risk_for(autonomy_class: AutonomyClass) -> RiskLevel:
+    return RISK_BY_AUTONOMY.get(autonomy_class, RiskLevel.HIGH)
 
 
 def advance(current: ImprovementStage) -> ImprovementStage:
@@ -133,4 +145,29 @@ class Governor:
             auto_authorized=auto,
             reason=reason,
             required_approvals=approvals,
+        )
+
+    def plan(self, proposal: ImprovementProposal, owning_office: Office = Office.WEB) -> WorkOrder:
+        intake = intake_from_request(
+            {
+                "id": "wo-" + proposal.id,
+                "objective": proposal.objective,
+                "constraints": proposal.affected_components,
+                "acceptanceCriteria": proposal.success_thresholds,
+                "requiredEvidence": proposal.evidence,
+                "riskLevel": risk_for(proposal.autonomy_class).value,
+            },
+            project_id=proposal.project_id,
+        )
+        order = intake.work_order
+        return replace(
+            order,
+            owning_office=owning_office,
+            responsible_role="Improvement Architect",
+            dependencies=(proposal.id,),
+            inputs={
+                **order.inputs,
+                "proposalId": proposal.id,
+                "autonomyClass": proposal.autonomy_class.value,
+            },
         )
