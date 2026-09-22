@@ -232,7 +232,7 @@ I report e il ledger conservano gli stessi dati. Non è consentito mostrare solt
 | Anthropic | `claude-fable-5-1`, `claude-opus-5`, `claude-sonnet-5`, `claude-haiku-4-5-20251001` | ragionamento lungo, coding agentico, design/vision, editing |
 | Google | `gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-pro-preview`, `gemini-3-pro-image` | coding multimodale, volume, preview opt-in, grafica |
 | DeepSeek | `deepseek-v4-pro`, `deepseek-flash` | backend/coding ad alto volume, ragionamento conveniente, vision Flash |
-| OpenRouter | modelli restituiti dal catalogo dell'account | fallback e accesso aggregato, con provider reale visibile |
+| OpenRouter | catalogo dinamico OpenRouter, varianti `:free` e router `openrouter/free` | sorgente primaria opzionale, fallback multi-provider e pool gratuito controllato |
 | Mistral, Groq, xAI, Azure, Bedrock, Vertex, Together, Cohere, Replicate, DeepInfra, Fireworks, Ollama | modelli scoperti dal provider o configurati dall'amministratore | capacità opzionali e fallback dopo contract test |
 
 Un modello preview è disabilitato per default in produzione e richiede opt-in. Un modello deprecato non riceve nuovi task. Un modello sconosciuto resta in quarantena finché non supera contract test ed eval minimi.
@@ -272,6 +272,45 @@ Per rischio alto, il reviewer deve usare una famiglia o un provider diverso dall
 ### 9.5 Aggiornamento catalogo
 
 Il catalogo viene sincronizzato dalle Models API disponibili e confrontato con allowlist amministrativa. Prezzi e capability hanno `observed_at`, fonte e scadenza. Le configurazioni possono usare snapshot fissati per flussi regolati e alias aggiornabili per flussi ordinari.
+
+### 9.6 OpenRouter Model Exchange
+
+OpenRouter è una sorgente di modelli di prima classe. Una singola credenziale OpenRouter può esporre i modelli consentiti dall'account senza eliminare gli adapter diretti ai provider. Il router RyzhukOS decide tra accesso diretto e OpenRouter applicando gli stessi criteri di qualità, costo, privacy, regione, disponibilità ed eval.
+
+Il catalogo OpenRouter viene sincronizzato dalla Models API e conserva almeno: model slug, nome, autore, architettura, modalità, parametri supportati, context length, pricing, endpoint disponibili, ZDR, regione, throughput, latenza, stato, data di creazione e timestamp dell'osservazione. I filtri del catalogo permettono di cercare per programmazione, marketing/SEO, modalità, famiglia, provider, prezzo, contesto, intelligence, coding, agentic score e Design Arena ELO.
+
+#### Modelli gratuiti
+
+RyzhukOS supporta due modalità distinte:
+
+1. **Modello gratuito specifico:** model ID con suffisso `:free`. È la modalità preferita quando servono riproducibilità ed eval per modello.
+2. **Free Models Router:** `openrouter/free`. Viene ammesso per sperimentazione, task a basso rischio, classificazione, estrazione, bozze e carichi non sensibili. OpenRouter sceglie dinamicamente un modello gratuito compatibile con le capacità richieste.
+
+Per `openrouter/free`, RyzhukOS registra separatamente il router richiesto e il model ID effettivo restituito nella risposta. Il nome concreto del modello rimane sempre visibile nell'interfaccia, nel ledger, nei costi e nelle evidenze.
+
+Un modello gratuito entra nell'allowlist soltanto quando:
+
+- espone le capacità richieste;
+- supera contract test ed eval minimi del ruolo;
+- rispetta la policy dati del progetto;
+- possiede un endpoint ammesso da `data_collection`, ZDR e regione quando richiesti;
+- rientra nei limiti di contesto, latenza e affidabilità del task;
+- non è deprecato, in errore persistente o in quarantena.
+
+Disponibilità, rate limit e prestazioni dei modelli gratuiti possono variare. Il piano gratuito non è quindi usato come dipendenza esclusiva per task critici, produzione, sicurezza, pagamenti o release. Il fallback da gratuito a pagamento richiede una policy esplicita, un budget disponibile e viene mostrato prima dell'esecuzione quando comporta una spesa. In assenza di autorizzazione il task entra in `waiting_budget` o usa un altro modello gratuito ammesso; non genera costi silenziosi.
+
+Le policy OpenRouter includono:
+
+- `free_only`: vieta qualsiasi endpoint a pagamento;
+- `prefer_free`: prova modelli gratuiti valutati e poi usa il budget autorizzato;
+- `paid_only`: esclude modelli gratuiti per SLA critici;
+- `specific_free`: fissa uno o più model ID `:free` ordinati;
+- `free_router_low_risk`: abilita `openrouter/free` soltanto per classi di rischio ammesse;
+- `zdr_required` e `data_collection=deny` per dati sensibili;
+- allowlist/denylist di autori, famiglie, provider ed endpoint;
+- tetto di prezzo, latenza e numero di fallback.
+
+Il Control Center mostra catalogo, filtri, disponibilità, qualità misurata, limiti, prezzo zero verificato, privacy e modello effettivo. “Gratis” è uno stato osservato con timestamp, non una proprietà permanente.
 
 ## 10. Strumenti, MCP e plugin
 
@@ -436,6 +475,10 @@ PostgreSQL/Redis/Vault/LiteLLM, identità workload, code cloud e integrazione co
 10. Ogni artefatto rilasciabile possiede hash, test, review e provenance.
 11. I test esistenti continuano a passare e i nuovi contratti hanno test di migrazione.
 12. RyzhukOS produce almeno un cambiamento reale su `ryzhukai.net` tramite branch, test e review, previa autorizzazione specifica.
+13. OpenRouter sincronizza il catalogo dell'account e rende selezionabili i modelli ammessi.
+14. Un modello `:free` può completare un task low-risk senza costi e con model ID effettivo registrato.
+15. `openrouter/free` non può causare un fallback a pagamento senza policy e budget espliciti.
+16. Un progetto che richiede ZDR rifiuta endpoint OpenRouter non conformi invece di degradare silenziosamente la privacy.
 
 ## 18. Decisioni architetturali
 
@@ -459,6 +502,8 @@ PostgreSQL/Redis/Vault/LiteLLM, identità workload, code cloud e integrazione co
 | Complessità eccessiva | incrementi verticali, adapter e criteri di uscita |
 | Costi multi-modello | escalation progressiva, budget, cache ed eval |
 | Modelli che cambiano | catalogo dinamico, snapshot e lifecycle policy |
+| Disponibilità e limiti dei modelli gratuiti | allowlist dinamica, eval, health check, quote e fallback espliciti |
+| Modello casuale da `openrouter/free` | uso low-risk, registrazione del modello effettivo e preferenza per `:free` specifici |
 | Plugin malevolo | firma, manifest, quarantine e capability lease |
 | Memory poisoning | namespace, provenance, trust level e validazione |
 | Cascading failure | circuit breaker, limiti, code e kill switch |
@@ -480,6 +525,10 @@ PostgreSQL/Redis/Vault/LiteLLM, identità workload, code cloud e integrazione co
 - Anthropic Models: <https://platform.claude.com/docs/en/models/overview>
 - Gemini Models: <https://ai.google.dev/gemini-api/docs/models>
 - DeepSeek Models & Pricing: <https://api-docs.deepseek.com/quick_start/pricing/>
+- OpenRouter Models API: <https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties>
+- OpenRouter Free Models Router: <https://openrouter.ai/docs/guides/routing/routers/free-router>
+- OpenRouter Provider Routing e ZDR: <https://openrouter.ai/docs/guides/routing/provider-selection>
+- OpenRouter API Limits: <https://openrouter.ai/docs/api_reference/limits>
 
 ## 21. Condizione per il piano esecutivo
 
