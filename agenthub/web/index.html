@@ -783,7 +783,8 @@ async function loadOptions() {
     if (data.recipes) options.recipes = data.recipes;
     if (data.mcpCatalog) options.mcpCatalog = data.mcpCatalog;
     options.tts = !!data.tts;
-  options.stt = !!data.stt;
+    options.stt = !!data.stt;
+    if (data.dashboard) options.dashboard = data.dashboard;
   if ($('micBtn')) $('micBtn').style.display = options.stt ? '' : 'none';
   } catch (_e) { /* senza le opzioni, restano i ripieghi locali */ }
 }
@@ -1219,6 +1220,112 @@ async function modelsPanel() {
   openModal(`<h3>Modelli</h3>
     <div style="font-size:11px;color:#64748b;margin-bottom:10px">I modelli proposti per ogni servizio, con il prezzo se e' nel listino del ${esc(data.asOf || '?')}. Quelli senza prezzo si usano lo stesso: si contano i token, non i soldi.</div>
     ${body || '<div class="void">Nessun servizio.</div>'}
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+
+// --------------------------------------------------------- organizzazione (RyzhukOS)
+// Uffici, modelli AI e Governor: le tendine arrivano da /api/options (options.dashboard).
+
+let __modelliAi = [];
+
+function __modelliAiRighe(lista) {
+  if (!lista.length) return '<div class="void">Nessun modello.</div>';
+  return lista.map(m => `<div class="mRow">
+    <span class="mName">${esc(m.modelId)}</span>
+    <span style="color:var(--muted);font-size:10px">${esc(m.provider)}</span>
+    <span class="chip" style="font-size:10px">${esc(m.costTier)}</span>
+    ${m.free ? '<span class="chip" style="font-size:10px">free</span>' : ''}
+    ${m.zdr ? '<span class="chip" style="font-size:10px">zdr</span>' : ''}
+    <span style="color:var(--muted-2);font-size:10px;flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${(m.capabilities || []).map(esc).join(', ')}</span>
+  </div>`).join('');
+}
+
+function modelliAiFiltra() {
+  const prov = ($('fProv') ? $('fProv').value : '');
+  const alias = ($('fAlias') ? $('fAlias').value : '');
+  const life = ($('fLife') ? $('fLife').value : '');
+  const lista = __modelliAi.filter(m =>
+    (!prov || m.provider === prov) &&
+    (!alias || (m.capabilities || []).includes(alias)) &&
+    (!life || m.lifecycle === life));
+  if ($('mElenco')) $('mElenco').innerHTML = __modelliAiRighe(lista);
+}
+
+async function modelliAiSync() {
+  const btn = $('btnSync');
+  if (btn) { btn.disabled = true; btn.textContent = '↻ aggiorno…'; }
+  const res = await api('POST', '/api/openrouter/sync');
+  if (res.reason) alert(res.reason);
+  if (res.models && res.models.length) {
+    const noti = new Map(__modelliAi.map(m => [m.modelId, m]));
+    for (const m of res.models) noti.set(m.modelId, m);
+    __modelliAi = [...noti.values()].sort((a, b) => a.modelId.localeCompare(b.modelId));
+  }
+  modelliAiFiltra();
+  if (btn) { btn.disabled = false; btn.textContent = '↻ aggiorna (OpenRouter)'; }
+}
+
+async function modelliAiPanel() {
+  openModal('<h3>Modelli AI</h3><div class="void">caricamento…</div>');
+  const data = await api('GET', '/api/models/roster');
+  __modelliAi = data.models || [];
+  const dash = options.dashboard || {};
+  const providers = [...new Set(__modelliAi.map(m => m.provider))].sort();
+  const aliases = dash.modelAliases || [];
+  const lifecycles = dash.modelLifecycles || [];
+  const sel = (id, lista, label) => `<select id="${id}">${['', ...lista].map(x => `<option value="${esc(x)}">${x ? esc(x) : label}</option>`).join('')}</select>`;
+  openModal(`<h3>Modelli AI</h3>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Il catalogo dei modelli con capacita', fascia di costo e privacy (ZDR). Con la chiave OpenRouter, «aggiorna» carica tutti i modelli disponibili.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      ${sel('fProv', providers, 'tutti i provider')}
+      ${sel('fAlias', aliases, 'tutte le capacita')}
+      ${sel('fLife', lifecycles, 'tutti gli stati')}
+      <button class="ghost" id="btnSync" onclick="modelliAiSync()">↻ aggiorna (OpenRouter)</button>
+    </div>
+    <div id="mElenco">${__modelliAiRighe(__modelliAi)}</div>
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+  ['fProv', 'fAlias', 'fLife'].forEach(id => { const e = $(id); if (e) e.onchange = modelliAiFiltra; });
+}
+
+}
+
+
+async function ufficiPanel() {
+  openModal('<h3>Uffici</h3><div class="void">caricamento…</div>');
+  const data = await api('GET', '/api/offices');
+  const offices = data.offices || [];
+  const gov = data.governorRoles || [];
+  const cards = offices.map(o => `<div style="border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;background:var(--card)">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px"><b style="font-size:15px">${esc(o.name)}</b><span class="chip">${esc(o.office)}</span></div>
+    <div style="font-size:12px;color:var(--ink-2);margin-bottom:10px">${esc(o.mission)}</div>
+    <div style="display:grid;grid-template-columns:86px 1fr;gap:5px 10px;font-size:12px">
+      <span style="color:var(--muted)">lead</span><span>${esc(o.lead)}</span>
+      <span style="color:var(--muted)">reviewer</span><span>${esc(o.reviewer)}</span>
+      <span style="color:var(--muted)">ruoli</span><span>${o.roles.map(r => `<span class="chip" style="font-size:10px;margin:0 4px 4px 0">${esc(r)}</span>`).join('')}</span>
+      <span style="color:var(--muted)">strumenti</span><span>${o.tools.map(t => `<span class="chip" style="font-size:10px;margin:0 4px 4px 0">${esc(t)}</span>`).join('')}</span>
+      <span style="color:var(--muted)">prompt</span><span style="color:var(--ink-2)">${esc(o.prompt)}</span>
+      <span style="color:var(--muted)">criteri</span><span>${o.acceptanceCriteria.map(c => `· ${esc(c)}`).join('<br>')}</span>
+    </div>
+  </div>`).join('');
+  openModal(`<h3>Uffici</h3>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">La struttura aziendale: cinque uffici con lead, reviewer indipendente, ruoli, prompt e criteri di accettazione.</div>
+    <div style="margin-bottom:12px;font-size:12px"><b style="color:var(--muted)">Ruoli del Governor (non un quinto ufficio):</b> ${gov.map(g => `<span class="chip" style="font-size:10px;margin:0 4px 4px 0">${esc(g)}</span>`).join('')}</div>
+    ${cards}
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+}
+
+function governorPanel() {
+  const dash = options.dashboard || {};
+  const modes = dash.governorModes || [];
+  const autonomies = dash.autonomyClasses || [];
+  openModal(`<h3>Governor</h3>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Il supervisore trasversale: osserva, propone e promuove solo miglioramenti dimostrati. Non e' un quinto ufficio.</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+      <div class="field"><label>Modalita' operative</label>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">${modes.map(m => `<span class="chip">${esc(m)}</span>`).join('')}</div></div>
+      <div class="field"><label>Classi di autonomia (G0–G4)</label>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">${autonomies.map(a => `<span class="chip">${esc(a)}</span>`).join('')}</div></div>
+    </div>
+    <div style="margin-top:12px;font-size:12px;color:var(--ink-2)">Le proposte di miglioramento e gli esiti vivono nel registro dei contratti. Autore, verifier e Release Authority restano identita' distinte; la perdita di telemetria o verifier degrada il Governor a Observer Mode.</div>
     <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
 }
 
@@ -3754,6 +3861,8 @@ const SEZIONI = [
   { id: 'controllo', nome: 'Controllo',     descr: 'Freno, permessi, limiti di spesa e registri.',
     pagine: [['permessi', 'Permessi'], ['limiti', 'Limiti'], ['costi', 'Costi'],
              ['registro', 'Registro'], ['firmato', 'Registro firmato']] },
+  { id: 'org',       nome: 'Organizzazione', descr: 'Uffici, modelli AI e governance del Governor.',
+    pagine: [['uffici', 'Uffici'], ['modelliai', 'Modelli AI'], ['governor', 'Governor']] },
   { id: 'impost',    nome: 'Impostazioni',  descr: 'Il programma: aspetto, chiavi, utenti, esportazioni.',
     pagine: [['generale', 'Generale'], ['chiavi', 'Chiavi dei servizi'], ['api', 'Chiavi API'],
              ['utenti', 'Utenti'], ['esporta', 'Esporta']] },
@@ -3787,6 +3896,9 @@ const PAGINE = {
   'controllo/costi':     { tipo: 'ospitata', apri: () => costsPanel() },
   'controllo/registro':  { tipo: 'ospitata', apri: () => schedaPannello('registro'), pannello: true },
   'controllo/firmato':   { tipo: 'ospitata', apri: () => schedaPannello('firmato'), pannello: true },
+  'org/uffici':          { tipo: 'ospitata', apri: () => ufficiPanel() },
+  'org/modelliai':       { tipo: 'ospitata', apri: () => modelliAiPanel() },
+  'org/governor':        { tipo: 'ospitata', apri: () => governorPanel() },
   'impost/generale':     { tipo: 'ospitata', apri: () => schedaPannello('generale'), pannello: true },
   'impost/chiavi':       { tipo: 'ospitata', apri: () => keyForm() },
   'impost/api':          { tipo: 'ospitata', apri: () => apiKeysPanel() },

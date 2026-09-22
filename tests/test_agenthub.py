@@ -7774,17 +7774,17 @@ class TestShellBase(unittest.TestCase):
 class TestShellStructure(TestShellBase):
     """SEZIONI e PAGINE sono un dato unico, coerente e completo."""
 
-    def test_sezioni_has_eight_sections(self):
+    def test_sezioni_has_nine_sections(self):
         block = self.page.split("const SEZIONI = [", 1)[1].split("];", 1)[0]
         ids = re.findall(r"id:\s*'([^']+)'", block)
-        self.assertEqual(len(ids), 8, "devono esserci 8 sezioni")
+        self.assertEqual(len(ids), 9, "devono esserci 9 sezioni")
 
     def test_every_page_key_lives_in_a_section(self):
         sezioni = self.page.split("const SEZIONI = [", 1)[1].split("];", 1)[0]
         sez_ids = set(re.findall(r"id:\s*'([^']+)'", sezioni))
         pagine = self.page.split("const PAGINE = {", 1)[1].split("};", 1)[0]
         keys = re.findall(r"'([a-z]+/[a-z]+)':", pagine)
-        self.assertEqual(len(keys), 32, "devono esserci 32 pagine")
+        self.assertEqual(len(keys), 35, "devono esserci 35 pagine")
         for key in keys:
             self.assertIn(key.split("/")[0], sez_ids, f"pagina senza sezione: {key}")
 
