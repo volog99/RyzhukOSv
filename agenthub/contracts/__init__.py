@@ -1,9 +1,4 @@
-from .artifacts import (
-    ApprovalState,
-    Artifact,
-    Evidence,
-    EvidenceKind,
-)
+from .artifacts import ApprovalState, Artifact, Evidence, EvidenceKind
 from .codec import (
     UnknownContractType,
     UnsupportedSchemaVersion,
@@ -21,15 +16,10 @@ from .common import (
     utc_now,
 )
 from .events import EventEnvelope
-from .models import (
-    ModelDescriptor,
-    ModelLifecycle,
-)
-from .security import (
-    CapabilityLease,
-    PolicyDecision,
-    PolicyOutcome,
-)
+from .improvement import AutonomyClass, ExperimentRecord, ImprovementProposal
+from .models import ModelDescriptor, ModelLifecycle
+from .research import QuarantineState, ResearchCandidate, TrustLevel
+from .security import CapabilityLease, PolicyDecision, PolicyOutcome
 from .work_order import (
     Budget,
     DataClassification,
@@ -42,6 +32,7 @@ from .work_order import (
 __all__ = [
     "ApprovalState",
     "Artifact",
+    "AutonomyClass",
     "Budget",
     "CapabilityLease",
     "ContractConflict",
@@ -51,12 +42,17 @@ __all__ = [
     "EventEnvelope",
     "Evidence",
     "EvidenceKind",
+    "ExperimentRecord",
+    "ImprovementProposal",
     "ModelDescriptor",
     "ModelLifecycle",
     "Office",
     "PolicyDecision",
     "PolicyOutcome",
+    "QuarantineState",
+    "ResearchCandidate",
     "RiskLevel",
+    "TrustLevel",
     "UnknownContractType",
     "UnsupportedSchemaVersion",
     "WorkOrder",
