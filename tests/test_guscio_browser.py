@@ -1,0 +1,264 @@
+"""Test nel browser per il guscio (incarico 03b).
+
+Girano solo se Playwright e' importabile e Chromium parte: senza quelle
+dipendenze il modulo viene saltato, senza diventare obbligatorio. Le prove
+coprono i difetti bloccanti B1-B6 del guscio, che i test sul sorgente non
+vedono perche' vivono nel comportamento del browser.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+try:
+    from playwright.sync_api import sync_playwright
+    _HAS_PLAYWRIGHT = True
+except ImportError:                                    # pragma: no cover
+    _HAS_PLAYWRIGHT = False
+
+
+def _chromium_parte() -> bool:
+    """Vero solo se Chromium si avvia davvero, non solo se il modulo c'e'."""
+    if not _HAS_PLAYWRIGHT:
+        return False
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            browser.close()
+        return True
+    except Exception:                                   # noqa: BLE001
+        return False
+
+
+CHROMIUM_OK = _chromium_parte()
+
+
+# I 30 nomi della vecchia griglia e delle 11 schede, con la pagina nuova a cui
+# devono portare. «agenti» e «codice» sono i nomi delle schede del pannello,
+# non delle pagine omonime: portano a Controllo › Permessi e a Progetto ›
+# Proposte di modifica.
+NOMI_PAGINE = (
+    ("+ agente", "squadra", "agenti"),
+    ("+ stanza", "squadra", "stanze"),
+    ("+ missione", "auto", "missioni"),
+    ("chiavi", "impost", "chiavi"),
+    ("chiavi api", "impost", "api"),
+    ("esporta", "impost", "esporta"),
+    ("connettori", "squadra", "connettori"),
+    ("file", "progetto", "file"),
+    ("terminale", "progetto", "terminale"),
+    ("cerca", "conv", "cerca"),
+    ("cerca codice", "progetto", "codice"),
+    ("confronto", "qualita", "confronto"),
+    ("orari", "auto", "orari"),
+    ("modelli", "squadra", "modelli"),
+    ("costi e consumi", "controllo", "costi"),
+    ("osservabilita' · tracciato", "qualita", "osservabilita"),
+    ("conoscenza", "progetto", "conoscenza"),
+    ("flussi di lavoro", "auto", "flussi"),
+    ("pannello", "controllo", "permessi"),
+    ("generale", "impost", "generale"),
+    ("agenti", "controllo", "permessi"),
+    ("limiti", "controllo", "limiti"),
+    ("registro", "controllo", "registro"),
+    ("firmato", "controllo", "firmato"),
+    ("codice", "progetto", "proposte"),
+    ("materiale", "progetto", "materiale"),
+    ("valutazione", "qualita", "valutazione"),
+    ("tracce", "qualita", "tracce"),
+    ("metrica", "qualita", "arena"),
+    ("utenti", "impost", "utenti"),
+)
+
+CONTENITORI = {"app": "#app", "propria": "#paginaPropria", "ospitata": "#paginaOspitata"}
+@unittest.skipUnless(CHROMIUM_OK, "Playwright o Chromium non disponibili")
+class TestGuscioNelBrowser(unittest.TestCase):
+    """Il guscio vero, nel browser vero, contro il server vero su porta 0."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.db_path = Path(tempfile.mkdtemp()) / "hub.sqlite3"
+        cls.token_dir = tempfile.mkdtemp()
+
+        from agenthub import store
+        original = store.Store
+
+        class TempStore(original):
+            def __init__(self, path=None):
+                super().__init__(cls.db_path)
+
+        store.Store = TempStore
+        os.environ["AGENTHUB_PORT"] = "0"
+        try:
+            from agenthub import server as server_module
+        finally:
+            store.Store = original
+        cls.server_module = server_module
+        server_module.TOKEN_FILE = Path(cls.token_dir) / "token.txt"
+
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server_module.Handler)
+        cls.httpd.daemon_threads = True
+        cls.port = cls.httpd.server_address[1]
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+        cls.url = f"http://127.0.0.1:{cls.port}/"
+
+        cls.playwright = sync_playwright().start()
+        cls.browser = cls.playwright.chromium.launch()
+        cls.context = cls.browser.new_context(viewport={"width": 1440, "height": 900})
+        cls.context.add_init_script(
+            "sessionStorage.setItem('hub.avvio.visto', '1')")
+        cls.page = cls.context.new_page()
+        cls.page_errors = []
+        cls.console_errors = []
+        cls.page.on("pageerror", lambda exc: cls.page_errors.append(str(exc)))
+        cls.page.on("console", lambda msg: cls.console_errors.append(msg.text)
+                    if msg.type == "error" else None)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+        cls.httpd.shutdown()
+
+    def call(self, method: str, path: str, payload=None):
+        url = f"http://127.0.0.1:{self.port}{path}"
+        data = json.dumps(payload).encode("utf-8") if payload is not None else None
+        request = urllib.request.Request(url, data=data, method=method)
+        if data:
+            request.add_header("Content-Type", "application/json")
+        request.add_header("X-Hub-Token", self.server_module.TOKEN)
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return response.status, json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read().decode("utf-8"))
+
+    def _apri(self):
+        # Un parametro di query unico forza una navigazione completa (non una
+        # navigazione same-document via hash): ogni prova parte da una pagina
+        # appena caricata, con i suoi listener e il suo stato pulito.
+        self.page.bring_to_front()
+        self.page.goto(self.url + "?_=" + str(time.time_ns()),
+                       wait_until="domcontentloaded")
+        self.page.wait_for_function(
+            "document.getElementById('menuVoci') && document.getElementById('menuVoci').children.length === 8",
+            timeout=10000)
+
+    def _contenitore(self, chiave):
+        tipo = self.page.evaluate(f"PAGINE[{chiave!r}].tipo")
+        return CONTENITORI[tipo], tipo
+
+    def test_B1_ogni_pagina_monta_nel_suo_contenitore(self):
+        self._apri()
+        chiavi = self.page.evaluate("Object.keys(PAGINE)")
+        self.assertEqual(len(chiavi), 32, "devono esserci 32 pagine")
+        for chiave in chiavi:
+            sez, pag = chiave.split("/")
+            self.page.evaluate(f"vai({sez!r}, {pag!r})")
+            nascosto = self.page.evaluate(
+                "document.getElementById('modal').classList.contains('hidden')")
+            self.assertTrue(nascosto, f"#modal visibile su {chiave}")
+            contenitore, tipo = self._contenitore(chiave)
+            self.page.wait_for_function(
+                "(sel) => { const el = document.querySelector(sel);"
+                " if (!el) return false; const r = el.getBoundingClientRect();"
+                " return r.height > 40 && (el.innerText || '').trim().length > 0; }",
+                arg=contenitore, timeout=8000)
+            if tipo == "ospitata":
+                dentro = self.page.evaluate(
+                    "document.getElementById('sheet').parentElement.id === 'paginaOspitata'")
+                self.assertTrue(dentro, f"#sheet non ospitato su {chiave}")
+
+    def test_B2_il_freno_si_tira_e_si_toglie(self):
+        self._apri()
+        self.call("POST", "/api/settings", {"key": "pausa", "value": False})
+        self.page.wait_for_function(
+            "document.getElementById('frenoBtn').textContent === 'Freno'", timeout=2000)
+        self.page.click("#frenoBtn")
+        self.page.wait_for_function(
+            "document.getElementById('frenoBtn').textContent === 'Togli il freno'",
+            timeout=2000)
+        self.assertTrue(self.page.evaluate(
+            "!document.getElementById('fasciaFreno').classList.contains('hidden')"))
+        _, panel = self.call("GET", "/api/panel")
+        self.assertTrue(panel["paused"], "il server deve dire paused: true")
+        self.page.click("#frenoBtn")
+        self.page.wait_for_function(
+            "document.getElementById('frenoBtn').textContent === 'Freno'", timeout=2000)
+        self.assertTrue(self.page.evaluate(
+            "document.getElementById('fasciaFreno').classList.contains('hidden')"))
+        _, panel = self.call("GET", "/api/panel")
+        self.assertFalse(panel["paused"], "il server deve dire paused: false")
+
+    def test_B3_limiti_si_aggiorna_in_tempo_reale(self):
+        self._apri()
+        self.page.evaluate("vai('controllo', 'limiti')")
+        self.page.wait_for_selector("input[data-num='tetto_giorno']", timeout=8000)
+        self.call("POST", "/api/settings", {"key": "tetto_giorno", "value": 7})
+        self.page.wait_for_function(
+            "Number(document.querySelector(\"input[data-num='tetto_giorno']\").value) === 7",
+            timeout=2000)
+
+    def test_B4_nuovo_agente_apre_la_pagina_ospitata(self):
+        self._apri()
+        self.page.evaluate("vai('conv', 'chat')")
+        self.page.click("#nuovoBtn")
+        self.page.wait_for_selector("#nuovoDrop [data-nuovo='0']", timeout=2000)
+        self.page.click("#nuovoDrop [data-nuovo='0']")
+        self.page.wait_for_function("location.hash === '#/squadra/agenti'", timeout=2000)
+        self.assertTrue(self.page.evaluate(
+            "document.getElementById('modal').classList.contains('hidden')"))
+        self.page.wait_for_selector("#nName", timeout=2000)
+
+    def test_B5_editor_dei_file_senza_errori(self):
+        folder = tempfile.mkdtemp()
+        (Path(folder) / "prova.txt").write_text("ciao\n", encoding="utf-8")
+        self.call("POST", "/api/settings", {"key": "cartella_progetto", "value": folder})
+        self._apri()
+        self.page.evaluate("vai('progetto', 'file')")
+        self.page.wait_for_selector("[data-file]", timeout=8000)
+        self.page.click("[data-file]")
+        self.page.wait_for_selector(".cm-editor", timeout=8000)
+
+    def test_B6_ricerca_porta_alla_pagina_giusta(self):
+        self._apri()
+        # il caso segnalato: Ctrl+K, «tracce», Invio → Tracce (non Valutazione).
+        self.page.keyboard.press("Control+k")
+        self.page.wait_for_function(
+            "!document.getElementById('cmdwin').classList.contains('hidden')",
+            timeout=5000)
+        self.page.fill("#cmdQ", "tracce")
+        self.page.keyboard.press("Enter")
+        self.page.wait_for_function("location.hash === '#/qualita/tracce'", timeout=5000)
+        # i 30 nomi di oggi, uno per uno, come primo risultato.
+        for nome, sez, pag in NOMI_PAGINE:
+            self.page.evaluate("apriRicerca()")
+            self.page.wait_for_function(
+                "!document.getElementById('cmdwin').classList.contains('hidden')",
+                timeout=5000)
+            self.page.fill("#cmdQ", nome)
+            self.page.keyboard.press("Enter")
+            self.page.wait_for_function(
+                f"location.hash === '#/{sez}/{pag}'", timeout=5000)
+
+    def test_Z_nessun_pageerror_nell_intera_sessione(self):
+        self.assertEqual(
+            self.page_errors, [],
+            "pageerror nel browser: " + " | ".join(self.page_errors))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
+
+
+

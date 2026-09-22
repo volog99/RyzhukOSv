@@ -1,0 +1,180 @@
+"""SSO: entra con il tuo provider OIDC (Google, GitHub, Keycloak, ...).
+
+Configurazione via variabili d'ambiente, cosi' il segreto non finisce mai nel
+database:
+
+    AGENTHUB_OIDC_ISSUER          es. https://accounts.google.com
+    AGENTHUB_OIDC_CLIENT_ID       l'identificativo dell'app
+    AGENTHUB_OIDC_CLIENT_SECRET   il segreto dell'app
+    AGENTHUB_OIDC_REDIRECT_URI    facoltativo (default http://localhost:<porta>/api/sso/callback)
+
+Il flusso e' quello standard: authorize -> code -> token -> id_token verificato.
+Niente dipendenze oltre a `cryptography` e `httpx`, gia' richieste.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import time
+from urllib.parse import urlencode
+
+import httpx
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+SCOPE = "openid email profile"
+
+
+def configured() -> dict | None:
+    """La configurazione letta dall'ambiente, o None se manca un pezzo."""
+    issuer = os.environ.get("AGENTHUB_OIDC_ISSUER", "").strip()
+    client_id = os.environ.get("AGENTHUB_OIDC_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("AGENTHUB_OIDC_CLIENT_SECRET", "").strip()
+    if not (issuer and client_id and client_secret):
+        return None
+    return {"issuer": issuer, "clientId": client_id, "clientSecret": client_secret}
+
+
+def discover(issuer: str) -> dict:
+    """La OpenID configuration dell'issuer, dal percorso standard."""
+    url = issuer.rstrip("/") + "/.well-known/openid-configuration"
+    response = httpx.get(url, timeout=15)
+    response.raise_for_status()
+    config = response.json()
+    if not config.get("authorization_endpoint") or not config.get("token_endpoint"):
+        raise ValueError("configurazione OIDC incompleta")
+    return config
+
+
+def authorization_url(config: dict, client_id: str, redirect_uri: str,
+                      state: str, nonce: str) -> str:
+    """L'URL a cui mandare il browser per far autenticare l'utente."""
+    query = urlencode({
+        "response_type": "code",
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "scope": SCOPE,
+        "state": state,
+        "nonce": nonce,
+    })
+    return config["authorization_endpoint"] + "?" + query
+
+
+def exchange(config: dict, client_id: str, client_secret: str, code: str,
+             redirect_uri: str) -> dict:
+    """Il code scambiato con i token al token endpoint."""
+    response = httpx.post(config["token_endpoint"], data={
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": redirect_uri,
+        "client_id": client_id,
+        "client_secret": client_secret,
+    }, timeout=15)
+    response.raise_for_status()
+    return response.json()
+
+
+def fetch_jwks(config: dict) -> dict:
+    url = config.get("jwks_uri")
+    if not url:
+        raise ValueError("il provider non pubblica jwks_uri")
+    response = httpx.get(url, timeout=15)
+    response.raise_for_status()
+    return response.json()
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def _b64url_decode(data: str) -> bytes:
+    padding_needed = "=" * (-len(data) % 4)
+    return base64.urlsafe_b64decode(data + padding_needed)
+
+
+def alg_of(id_token: str) -> str:
+    try:
+        header = json.loads(_b64url_decode(id_token.split(".")[0]).decode())
+    except (ValueError, IndexError):
+        return ""
+    return header.get("alg", "")
+
+
+def kid_of(id_token: str) -> str:
+    try:
+        header = json.loads(_b64url_decode(id_token.split(".")[0]).decode())
+    except (ValueError, IndexError):
+        return ""
+    return header.get("kid", "")
+
+
+def jwks_to_pem(jwks: dict, kid: str | None = None) -> bytes:
+    """La chiave pubblica RSA del JWKS, come PEM."""
+    for jwk in jwks.get("keys", []):
+        if kid and jwk.get("kid") != kid:
+            continue
+        if jwk.get("kty") == "RSA":
+            n = int.from_bytes(_b64url_decode(jwk["n"]), "big")
+            e = int.from_bytes(_b64url_decode(jwk["e"]), "big")
+            key = rsa.RSAPublicNumbers(e, n).public_key()
+            return key.public_bytes(serialization.Encoding.PEM,
+                                    serialization.PublicFormat.SubjectPublicKeyInfo)
+    raise ValueError("chiave JWKS non trovata")
+
+
+def verify_id_token(id_token: str, client_id: str, issuer: str, nonce: str = "",
+                    secret: str | None = None,
+                    public_key_pem: bytes | None = None) -> dict:
+    """Verifica firma e claims di un id_token, e restituisce i claims.
+
+    Supporta HS256 (chiave condivisa = client_secret) e RS256 (chiave pubblica
+    dal JWKS). Un token fuori forma, scaduto, firmato male o con iss/aud/nonce
+    sbagliati alza ValueError.
+    """
+    parts = id_token.split(".")
+    if len(parts) != 3:
+        raise ValueError("id_token malformato")
+    header_raw, payload_raw, signature_raw = parts
+    header = json.loads(_b64url_decode(header_raw).decode())
+    payload = json.loads(_b64url_decode(payload_raw).decode())
+    signature = _b64url_decode(signature_raw)
+    signing_input = (header_raw + "." + payload_raw).encode("utf-8")
+    alg = header.get("alg")
+    if alg == "HS256":
+        if not secret:
+            raise ValueError("manca il segreto per HS256")
+        expected = hmac.new(secret.encode(), signing_input, hashlib.sha256).digest()
+        if not hmac.compare_digest(expected, signature):
+            raise ValueError("firma non valida")
+    elif alg == "RS256":
+        if not public_key_pem:
+            raise ValueError("manca la chiave pubblica per RS256")
+        key = serialization.load_pem_public_key(public_key_pem)
+        key.verify(signature, signing_input, padding.PKCS1v15(), hashes.SHA256())
+    else:
+        raise ValueError("algoritmo non supportato: " + str(alg))
+
+    if payload.get("exp") and time.time() > payload["exp"]:
+        raise ValueError("id_token scaduto")
+    if payload.get("iss") != issuer:
+        raise ValueError("issuer errato")
+    aud = payload.get("aud")
+    if isinstance(aud, list):
+        if client_id not in aud:
+            raise ValueError("aud errato")
+    elif aud != client_id:
+        raise ValueError("aud errato")
+    if nonce and payload.get("nonce") != nonce:
+        raise ValueError("nonce errato")
+    return payload
+
+
+def username_from_claims(claims: dict) -> str:
+    """Un identificativo stabile: username preferito, poi email, poi sub."""
+    return (claims.get("preferred_username") or claims.get("email")
+            or claims.get("sub") or "").strip()
+

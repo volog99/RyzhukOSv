@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agenthub"
+version = "1.14.0"
+description = "Una plancia per gli agenti: li aggiungi da dove vuoi, ognuno ha la sua chat, e quando serve li metti nella stessa stanza a discutere fra loro."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "LicenseRef-AgentHub-Proprietary"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "Volodymyr Ryzhuk" }]
+classifiers = [
+    # Impedisce il caricamento accidentale su PyPI: il programma non e' libero.
+    "Private :: Do Not Upload",
+]
+dependencies = [
+    "tiktoken>=0.7",
+    "cryptography>=42",
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+browser = ["playwright"]
+llm = ["litellm"]
+term = ["pywinpty>=2.0; platform_system == 'Windows'"]
+lsp = ["jedi-language-server>=0.41"]
+qt = ["PySide6>=6.6"]
+dev = ["pytest", "ruff", "mypy", "coverage"]
+
+[project.scripts]
+agenthub = "agenthub.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["agenthub*"]
+
+[tool.setuptools.package-data]
+agenthub = ["web/*"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true

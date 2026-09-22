@@ -1,0 +1,377 @@
+AGENTHUB — CONTRATTO DI LICENZA D'USO
+AGENTHUB — END USER LICENSE AGREEMENT
+
+Versione 1.0 — [DA COMPLETARE: data di pubblicazione]
+
+Copyright (c) 2026 Volodymyr Ryzhuk. Tutti i diritti riservati.
+All rights reserved.
+
+Il testo italiano e' seguito dalla traduzione inglese. In caso di differenze
+prevale il testo italiano.
+The Italian text is followed by an English translation. In case of any
+difference, the Italian text prevails.
+
+Le parti fra parentesi quadre [DA COMPLETARE: ...] sono segnaposto e vanno
+compilate prima della pubblicazione.
+
+
+==============================================================================
+TESTO ITALIANO
+==============================================================================
+
+1. TITOLARE
+
+Il Programma e' di Volodymyr Ryzhuk («Titolare»),
+[DA COMPLETARE: indirizzo], [DA COMPLETARE: partita IVA],
+[DA COMPLETARE: indirizzo email di contatto].
+
+2. DEFINIZIONI
+
+«Programma»: AgentHub, in forma sorgente o compilata, con la documentazione,
+gli aggiornamenti e i materiali che lo accompagnano.
+
+«Versione Gratuita»: il Programma usato senza Chiave, limitato alle funzioni
+che il Programma stesso e la sua documentazione indicano come gratuite.
+
+«Chiave»: il codice di attivazione acquistato che sblocca le funzioni di un
+Piano.
+
+«Piano»: il livello di licenza acquistato (per esempio Pro o Business), con le
+funzioni, il numero di Postazioni e la durata indicati al momento
+dell'acquisto.
+
+«Postazione»: un'installazione del Programma attivata con la Chiave.
+
+«Abbonamento»: un Piano a durata limitata, che resta attivo per ogni periodo
+pagato.
+
+«Tu»: la persona fisica o giuridica che installa o usa il Programma.
+
+3. ACCETTAZIONE
+
+Installando o usando il Programma accetti questo contratto. Se lo usi per
+conto di un'organizzazione, dichiari di avere il potere di accettarlo per
+essa. Se non lo accetti, non installare e non usare il Programma.
+
+4. LICENZA GRATUITA
+
+Il Titolare ti concede una licenza gratuita, non esclusiva e non trasferibile
+per installare e usare la Versione Gratuita per qualunque scopo lecito,
+compreso l'uso professionale, entro i limiti delle funzioni gratuite.
+
+Il Titolare puo' cambiare nelle versioni future quali funzioni sono gratuite.
+Una versione gia' installata resta regolata dal contratto che la accompagnava.
+
+5. LICENZA A PAGAMENTO
+
+Con una Chiave valida il Titolare ti concede una licenza non esclusiva e non
+trasferibile per usare le funzioni del Piano acquistato, sul numero di
+Postazioni acquistato, per la durata acquistata.
+
+Per un Abbonamento la licenza dura fino alla fine del periodo pagato. Se
+l'Abbonamento non viene rinnovato, il Programma torna alla Versione Gratuita:
+i tuoi dati, le conversazioni e le impostazioni restano dove sono.
+
+La Chiave e' personale. Non puoi condividerla, pubblicarla, cederla,
+rivenderla o usarla su piu' Postazioni di quelle acquistate.
+
+6. ATTIVAZIONE E VERIFICA
+
+Per attivare la Chiave e verificarne periodicamente la validita' il Programma
+contatta il servizio di pagamento usato dal Titolare
+([DA COMPLETARE: nome del servizio]), inviando soltanto la Chiave e un
+identificativo casuale dell'installazione. Se il servizio non e' raggiungibile,
+il Programma continua a funzionare per un periodo di tolleranza di
+[DA COMPLETARE: numero] giorni.
+
+Il Programma non invia al Titolare le tue conversazioni, i tuoi file, le
+chiavi dei servizi di intelligenza artificiale che usi, ne' altri contenuti.
+I dati che fornisci al momento dell'acquisto sono trattati dal servizio di
+pagamento secondo la sua informativa sulla privacy.
+
+7. COSA PUOI FARE
+
+a) Installare e usare il Programma secondo gli articoli 4 e 5.
+b) Fare copie di sicurezza del Programma e dei tuoi dati.
+c) Modificare il Programma per il tuo uso interno, anche tramite le funzioni
+   di automodifica che il Programma offre agli agenti. Le versioni modificate
+   restano soggette a questo contratto.
+d) Condividere con altri il collegamento ufficiale da cui scaricare il
+   Programma.
+
+8. COSA NON PUOI FARE
+
+a) Aggirare, disattivare o alterare il sistema di attivazione, la verifica
+   della Chiave o i limiti della Versione Gratuita.
+b) Distribuire, vendere, noleggiare, prestare o sublicenziare il Programma o
+   sue versioni modificate.
+c) Offrire il Programma a terzi come servizio (ospitato, in abbonamento o in
+   qualunque altra forma) senza un accordo scritto con il Titolare.
+d) Rimuovere o alterare gli avvisi di copyright e di licenza.
+e) Usare il Programma per attivita' illecite o in violazione dei termini dei
+   servizi di terzi a cui lo colleghi.
+
+La decompilazione e lo studio del Programma restano consentiti solo nei limiti
+in cui la legge li permette espressamente e non consente di escluderli per
+contratto.
+
+9. COMPONENTI DI TERZI
+
+Il Programma usa componenti di terzi elencati nel file
+THIRD_PARTY_NOTICES.md. Ciascuno e' regolato dalla propria licenza, che per
+quel componente prevale su questo contratto.
+
+10. SERVIZI DI INTELLIGENZA ARTIFICIALE E COSTI
+
+Il Programma si collega a servizi di terzi (per esempio fornitori di modelli
+di intelligenza artificiale) con credenziali tue. L'uso di quei servizi e'
+regolato dai loro termini, e i loro costi sono a tuo carico. Le stime di
+costo mostrate dal Programma sono indicative: fa fede quanto ti addebita il
+fornitore.
+
+11. AGENTI E POTERI
+
+Se li abiliti, il Programma permette agli agenti di intelligenza artificiale
+di eseguire comandi, modificare file, usare connettori e controllare schermo,
+mouse e tastiera. Questi poteri sono spenti o subordinati alla tua
+approvazione per impostazione predefinita, e sei tu a decidere se e quando
+attivarli.
+
+Sei responsabile delle azioni che autorizzi e della verifica dei loro
+risultati. I modelli di intelligenza artificiale possono sbagliare. Non
+abilitare poteri su sistemi, account o dati per i quali non hai
+autorizzazione.
+
+12. I TUOI DATI
+
+Le conversazioni, i file e i risultati prodotti con il Programma sono tuoi e
+restano sul tuo computer. Il Titolare non acquista alcun diritto su di essi.
+
+13. GARANZIA
+
+Il Programma e' fornito «cosi' com'e'», senza garanzia che funzioni senza
+interruzioni o senza errori, nei limiti consentiti dalla legge.
+
+Se sei un consumatore, restano salvi i diritti che ti riconosce il Codice del
+Consumo (D.Lgs. 206/2005), comprese le garanzie legali sui contenuti e sui
+servizi digitali.
+
+14. LIMITAZIONE DI RESPONSABILITA'
+
+Nei limiti consentiti dalla legge, e salvo dolo o colpa grave, il Titolare non
+risponde di danni indiretti o consequenziali, perdita di dati o di profitti,
+costi addebitati da servizi di terzi, ne' delle azioni compiute dagli agenti
+con i poteri che hai abilitato.
+
+In ogni caso la responsabilita' complessiva del Titolare non supera l'importo
+che hai pagato per il Programma nei dodici mesi precedenti il fatto.
+
+15. AGGIORNAMENTI
+
+Il Titolare puo' fornire aggiornamenti e cambiare funzioni, Piani e prezzi
+nelle versioni future. Un Abbonamento attivo mantiene le funzioni pagate fino
+alla fine del periodo in corso.
+
+16. DURATA E CESSAZIONE
+
+Questo contratto vale finche' usi il Programma. Se lo violi, la licenza cessa
+automaticamente e il Titolare puo' revocare la Chiave, in particolare in caso
+di condivisione o rivendita. Alla scadenza di un Abbonamento il Programma
+torna alla Versione Gratuita senza toccare i tuoi dati.
+
+17. DIRITTO DI RECESSO
+
+Se sei un consumatore, hai diritto di recedere da un acquisto a distanza
+secondo quanto previsto dal Codice del Consumo. Per i contenuti digitali
+forniti subito dopo l'acquisto, il diritto di recesso si perde se hai
+espressamente acconsentito alla fornitura immediata e hai riconosciuto di
+perderlo.
+
+18. LEGGE APPLICABILE E FORO
+
+Questo contratto e' regolato dalla legge italiana. Per ogni controversia e'
+competente il foro di [DA COMPLETARE: citta' del Titolare], salvo che tu sia
+un consumatore: in quel caso e' competente il foro del tuo luogo di
+residenza.
+
+19. CONTATTI
+
+[DA COMPLETARE: indirizzo email di contatto]
+
+
+==============================================================================
+ENGLISH TRANSLATION
+==============================================================================
+
+1. LICENSOR
+
+The Software belongs to Volodymyr Ryzhuk ("Licensor"),
+[TO BE COMPLETED: address], [TO BE COMPLETED: VAT number],
+[TO BE COMPLETED: contact email].
+
+2. DEFINITIONS
+
+"Software": AgentHub, in source or compiled form, together with its
+documentation, updates and accompanying materials.
+
+"Free Version": the Software used without a Key, limited to the features that
+the Software and its documentation identify as free.
+
+"Key": the purchased activation code that unlocks the features of a Plan.
+
+"Plan": the purchased license tier (for example Pro or Business), with the
+features, number of Seats and duration stated at the time of purchase.
+
+"Seat": one installation of the Software activated with the Key.
+
+"Subscription": a Plan of limited duration that remains active for each paid
+period.
+
+"You": the individual or legal entity installing or using the Software.
+
+3. ACCEPTANCE
+
+By installing or using the Software you accept this agreement. If you use it
+on behalf of an organization, you represent that you are authorized to accept
+it on its behalf. If you do not accept it, do not install or use the
+Software.
+
+4. FREE LICENSE
+
+The Licensor grants you a free, non-exclusive, non-transferable license to
+install and use the Free Version for any lawful purpose, including
+professional use, within the limits of the free features.
+
+The Licensor may change which features are free in future versions. A version
+already installed remains governed by the agreement that accompanied it.
+
+5. PAID LICENSE
+
+With a valid Key the Licensor grants you a non-exclusive, non-transferable
+license to use the features of the purchased Plan, on the purchased number of
+Seats, for the purchased duration.
+
+For a Subscription, the license lasts until the end of the paid period. If the
+Subscription is not renewed, the Software reverts to the Free Version: your
+data, conversations and settings stay where they are.
+
+The Key is personal. You may not share, publish, assign, resell it, or use it
+on more Seats than purchased.
+
+6. ACTIVATION AND VERIFICATION
+
+To activate the Key and periodically verify its validity, the Software
+contacts the payment service used by the Licensor
+([TO BE COMPLETED: name of the service]), sending only the Key and a random
+installation identifier. If the service cannot be reached, the Software keeps
+working for a grace period of [TO BE COMPLETED: number] days.
+
+The Software does not send the Licensor your conversations, your files, the
+keys of the artificial intelligence services you use, or any other content.
+Data you provide at purchase is processed by the payment service under its
+own privacy policy.
+
+7. WHAT YOU MAY DO
+
+a) Install and use the Software under sections 4 and 5.
+b) Make backup copies of the Software and of your data.
+c) Modify the Software for your internal use, including through the
+   self-modification features the Software offers to agents. Modified versions
+   remain subject to this agreement.
+d) Share the official download link of the Software with others.
+
+8. WHAT YOU MAY NOT DO
+
+a) Circumvent, disable or alter the activation system, the Key verification
+   or the limits of the Free Version.
+b) Distribute, sell, rent, lend or sublicense the Software or modified
+   versions of it.
+c) Offer the Software to third parties as a service (hosted, by subscription
+   or in any other form) without a written agreement with the Licensor.
+d) Remove or alter copyright and license notices.
+e) Use the Software for unlawful purposes or in breach of the terms of the
+   third-party services you connect it to.
+
+Decompiling and studying the Software remain permitted only to the extent that
+the law expressly allows them and does not permit them to be excluded by
+contract.
+
+9. THIRD-PARTY COMPONENTS
+
+The Software uses third-party components listed in THIRD_PARTY_NOTICES.md.
+Each is governed by its own license, which prevails over this agreement for
+that component.
+
+10. ARTIFICIAL INTELLIGENCE SERVICES AND COSTS
+
+The Software connects to third-party services (for example providers of
+artificial intelligence models) using your own credentials. Use of those
+services is governed by their terms, and their costs are borne by you. Cost
+estimates shown by the Software are indicative: the amount charged by the
+provider is authoritative.
+
+11. AGENTS AND POWERS
+
+If you enable them, the Software allows artificial intelligence agents to run
+commands, modify files, use connectors and control the screen, mouse and
+keyboard. These powers are off, or subject to your approval, by default, and
+you decide whether and when to enable them.
+
+You are responsible for the actions you authorize and for checking their
+results. Artificial intelligence models can make mistakes. Do not enable
+powers on systems, accounts or data you are not authorized to use.
+
+12. YOUR DATA
+
+Conversations, files and results produced with the Software are yours and
+stay on your computer. The Licensor acquires no rights in them.
+
+13. WARRANTY
+
+The Software is provided "as is", without any warranty that it will operate
+uninterrupted or error-free, to the extent permitted by law.
+
+If you are a consumer, the rights granted to you by applicable consumer law,
+including the legal guarantees on digital content and services, are not
+affected.
+
+14. LIMITATION OF LIABILITY
+
+To the extent permitted by law, and except in cases of willful misconduct or
+gross negligence, the Licensor is not liable for indirect or consequential
+damages, loss of data or profits, charges from third-party services, or
+actions performed by agents with the powers you enabled.
+
+In any case, the Licensor's total liability shall not exceed the amount you
+paid for the Software in the twelve months preceding the event.
+
+15. UPDATES
+
+The Licensor may provide updates and change features, Plans and prices in
+future versions. An active Subscription keeps the paid features until the end
+of the current period.
+
+16. TERM AND TERMINATION
+
+This agreement remains in effect as long as you use the Software. If you
+breach it, the license ends automatically and the Licensor may revoke the Key,
+in particular in case of sharing or resale. When a Subscription expires, the
+Software reverts to the Free Version without touching your data.
+
+17. RIGHT OF WITHDRAWAL
+
+If you are a consumer, you may withdraw from a distance purchase as provided
+by applicable consumer law. For digital content supplied immediately after
+purchase, the right of withdrawal is lost if you expressly consented to
+immediate supply and acknowledged losing it.
+
+18. GOVERNING LAW AND JURISDICTION
+
+This agreement is governed by Italian law. The courts of
+[TO BE COMPLETED: Licensor's city] have jurisdiction over any dispute, unless
+you are a consumer, in which case the courts of your place of residence have
+jurisdiction.
+
+19. CONTACT
+
+[TO BE COMPLETED: contact email]

@@ -1,0 +1,133 @@
+"""Embeddings senza rete ne' chiavi: vettori deterministici.
+
+Un vettore per un testo, ricavato dagli n-grammi di caratteri sparsi con
+l'hashing trick. Non capisce il significato come un modello vero, ma basta a
+trovare pezzi che parlano delle stesse cose anche con parole diverse
+(«database» e «database» condividono gli n-grammi), e funziona ovunque Python
+funzioni — il punto di questo progetto.
+
+Se un giorno vorrai un modello vero (litellm, Ollama, un servizio tuo),
+aggancialo con `set_embedder`: la ricerca continuera' a funzionare uguale,
+solo con vettori migliori.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import re
+
+import httpx
+
+DIM = 256
+
+_embedder = None          # callable(text) -> list[float] | None, se vuoi un modello
+
+
+def set_embedder(fn) -> None:
+    """Aggancia un modello di embedding vero. None torna a quello locale."""
+    global _embedder
+    _embedder = fn
+
+
+def _hashed(text: str, dim: int = DIM) -> list[float]:
+    """Il vettore deterministico: n-grammi di caratteri, con il hashing trick."""
+    plain = re.sub(r"[^a-z0-9]", "", (text or "").lower())
+    vec = [0.0] * dim
+    for size in (3, 4):
+        for i in range(len(plain) - size + 1):
+            gram = plain[i:i + size]
+            digest = int(hashlib.md5(gram.encode("utf-8")).hexdigest()[:16], 16)
+            vec[digest % dim] += 1.0 if (digest >> 8) & 1 else -1.0
+    norm = math.sqrt(sum(x * x for x in vec))
+    if norm > 0:
+        return [x / norm for x in vec]
+    return vec
+
+
+def embed(text: str, dim: int = DIM) -> list[float] | None:
+    """Il vettore per un testo, o None se non c'e' nulla da vettorizzare."""
+    if not (text or "").strip():
+        return None
+    if _embedder is not None:
+        try:
+            vector = _embedder(text)
+            if vector:
+                return vector
+        except Exception:                     # noqa: BLE001 - si ripiega sul locale
+            pass
+    return _hashed(text, dim)
+
+
+def cosine(a: list[float], b: list[float]) -> float:
+    """Somiglianza fra due vettori, da 0 (niente in comune) a 1 (uguali)."""
+    if not a or not b:
+        return 0.0
+    dot = sum(x * y for x, y in zip(a, b))
+    if dot <= 0:
+        return 0.0
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(x * x for x in b))
+    if not norm_a or not norm_b:
+        return 0.0
+    return dot / (norm_a * norm_b)
+
+
+# -- modelli veri ---------------------------------------------------------
+
+def openai_embedder(api_key: str, model: str = "text-embedding-3-small",
+                    base_url: str = "https://api.openai.com/v1"):
+    """Un modello di embedding OpenAI-compatibile, chiamato via HTTP.
+
+    Vale per OpenAI e per qualunque servizio che parla la stessa forma di
+    `/embeddings` (DeepInfra, Fireworks, Together, un vLLM tuo).
+    """
+    url = base_url.rstrip("/") + "/embeddings"
+
+    def embed(text: str) -> list[float] | None:
+        if not (text or "").strip():
+            return None
+        response = httpx.post(
+            url, headers={"Authorization": "Bearer " + api_key},
+            json={"model": model, "input": text}, timeout=20)
+        response.raise_for_status()
+        data = response.json().get("data") or []
+        return list(data[0]["embedding"]) if data else None
+    return embed
+
+
+def ollama_embedder(base_url: str = "http://localhost:11434",
+                    model: str = "nomic-embed-text"):
+    """Un modello di embedding locale, via Ollama (`/api/embed`)."""
+    url = base_url.rstrip("/") + "/api/embed"
+
+    def embed(text: str) -> list[float] | None:
+        if not (text or "").strip():
+            return None
+        response = httpx.post(url, json={"model": model, "input": text},
+                              timeout=20)
+        response.raise_for_status()
+        vectors = response.json().get("embeddings") or []
+        return list(vectors[0]) if vectors else None
+    return embed
+
+
+def configure(store) -> None:
+    """Aggancia un modello di embedding vero, se l'operatore l'ha scelto.
+
+    Legge le manopole dal database (senza passare da `permissions`, per non
+    tirare in ballo dipendenze): `embedding_provider` vuoto = si resta sul
+    vettore deterministico di sempre.
+    """
+    provider = str(store.setting("embedding_provider") or "").strip()
+    model = str(store.setting("embedding_model") or "").strip()
+    key = str(store.setting("embedding_key") or "").strip()
+    base = str(store.setting("embedding_base") or "").strip()
+    if provider == "openai" and key:
+        set_embedder(openai_embedder(key, model or "text-embedding-3-small",
+                                     base or "https://api.openai.com/v1"))
+    elif provider == "ollama":
+        set_embedder(ollama_embedder(base or "http://localhost:11434",
+                                     model or "nomic-embed-text"))
+    else:
+        set_embedder(None)

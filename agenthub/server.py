@@ -11,6 +11,8 @@ binds the loopback address only: this is a console for the machine it runs on.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import os
 import queue
@@ -21,8 +23,46 @@ import urllib.parse
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any, Callable
 
-from . import providers
+from . import (
+    __version__,
+    a2a,
+    alerts,
+    auth,
+    catalog,
+    channels,
+    code_index,
+    completion,
+    connectors,
+    embeddings,
+    events,
+    guardrails,
+    lsp,
+    mcp_server,
+    mentions,
+    openapi,
+    parsers,
+    permissions,
+    pricing,
+    providers,
+    recipes,
+    router,
+    selfedit,
+    skills,
+    sso,
+    stt,
+    telemetry,
+    terminal,
+    tts,
+    workflows,
+    ws,
+)
+from . import dataset as datasets
+from . import evaluate as evaluations
+from . import files as project_files
+from . import mission as missions
+from . import schedule as schedules
 from .hub import Hub
 from .store import Store, secret_protection
 
@@ -45,11 +85,47 @@ def load_token() -> str:
 
 TOKEN = load_token()
 STORE = Store()
+embeddings.configure(STORE)
+
+
+def _index_sync(changes: list[dict] | None = None) -> None:
+    """Aggiorna l'indice del codice: tutto il progetto, o solo i file cambiati."""
+    try:
+        root = project_root()
+    except project_files.FileError:
+        return
+    if changes:
+        for change in changes:
+            path = change.get("path") or ""
+            if change.get("change") == "sparito":
+                HUB.code_index.forget(path)
+                continue
+            try:
+                data = project_files.read(root, path)
+            except project_files.FileError:
+                continue
+            if not data.get("binary") and data.get("text"):
+                HUB.code_index.index_file(path, data["text"])
+        return
+    fresh = code_index.CodeIndex()
+    for entry in project_files.tree(root):
+        if entry.get("dir"):
+            continue
+        data = project_files.read(root, entry["path"])
+        if not data.get("binary") and data.get("text"):
+            fresh.index_file(entry["path"], data["text"])
+    HUB.code_index = fresh
+
+
 SUBSCRIBERS: list[queue.Queue] = []
 SUBSCRIBERS_LOCK = threading.Lock()
+RESYNC = "__resync__"     # sentinella: chiudi questo flusso, il client riparte
+RETRY_MS = 2500           # quanto aspetta il browser prima di riconnettersi
 
 
 def publish(message: dict) -> None:
+    if message.get("kind") == "fileChanged":
+        _index_sync(message.get("changes") or [])
     payload = json.dumps(message, ensure_ascii=False)
     with SUBSCRIBERS_LOCK:
         channels = list(SUBSCRIBERS)
@@ -57,10 +133,85 @@ def publish(message: dict) -> None:
         try:
             channel.put_nowait(payload)
         except queue.Full:
-            pass          # un osservatore lento perde questo delta, non blocca gli altri
+            # Un osservatore lento non blocca gli altri, ma non puo' nemmeno
+            # restare indietro in silenzio: si svuota la sua coda, gli si manda
+            # la sentinella, il browser riapre da solo e riparte da uno
+            # snapshot completo. Meglio una riconnessione di una pagina che
+            # mostra uno stato che non esiste piu'.
+            try:
+                while True:
+                    channel.get_nowait()
+            except queue.Empty:
+                pass
+            try:
+                channel.put_nowait(RESYNC)
+            except queue.Full:
+                pass
 
 
 HUB = Hub(STORE, publish)
+LSP = lsp.LspClient()
+
+# -- utenti e sessioni -------------------------------------------------
+
+SESSIONS: dict[str, str] = {}        # token di sessione -> id utente
+SESSIONS_LOCK = threading.Lock()
+_ctx = threading.local()             # l'utente della richiesta in corso
+ADMIN_USERNAME = "admin"
+
+
+def current_user() -> dict | None:
+    return getattr(_ctx, "user", None)
+
+
+def current_user_id() -> str:
+    user = current_user()
+    return user["id"] if user else ""
+
+
+def is_admin() -> bool:
+    user = current_user()
+    return bool(user and user.get("role") == "admin")
+
+
+def visible_owner() -> str | None:
+    """None = tutto (amministratore); l'id = solo le cose di quell'utente."""
+    user = current_user()
+    if user is None or user.get("role") == "admin":
+        return None
+    return user["id"]
+
+
+def owner_of(body: dict) -> str:
+    """Il proprietario di una risorsa che si sta creando."""
+    user = current_user()
+    if user and user.get("role") == "admin":
+        return body.get("owner") or user["id"]
+    return user["id"] if user else ""
+
+
+def owns(resource: dict | None) -> bool:
+    """L'utente in corso puo' toccare questa risorsa? L'amministratore puo'."""
+    user = current_user()
+    if user is None or user.get("role") == "admin":
+        return True
+    return bool(resource and resource.get("owner") == user["id"])
+
+
+def _ensure_admin() -> None:
+    """Al primo avvio crea l'amministratore; i dati vecchi diventano suoi."""
+    if any(u["role"] == "admin" for u in STORE.users()):
+        return
+    admin = STORE.add_user(ADMIN_USERNAME, auth.hash_password(TOKEN), "admin")
+    if admin:
+        STORE.adopt_orphans(admin["id"])
+
+
+def _create_session(user_id: str) -> str:
+    token = auth.new_token()
+    with SESSIONS_LOCK:
+        SESSIONS[token] = user_id
+    return token
 
 
 def agent_view(agent: dict) -> dict:
@@ -71,14 +222,38 @@ def agent_view(agent: dict) -> dict:
     return {**agent, "ready": ready, "why": why}
 
 
+def server_view(row: dict) -> dict:
+    """Un connettore come lo vede la pagina: acceso, quanti strumenti, perche' no."""
+    live = connectors.REGISTRY.get(row["name"])
+    return {**row,
+            "running": bool(live and live.running),
+            "tools": [t.get("name") for t in (live.tools if live else [])],
+            "why": (live.error if live else "")}
+
+
 def snapshot() -> dict:
     return {
         "kind": "snapshot",
+        "version": __version__,
         "agents": [agent_view(a) for a in STORE.agents()],
         "rooms": STORE.rooms(),
+        "labels": STORE.labels(),
+        "servers": [server_view(row) for row in STORE.servers()],
+        "missions": [{**m, "running": m["id"] in set(missions.running())}
+                     for m in STORE.missions()],
+        "interrupted": [m["id"] for m in missions.interrupted(STORE)],
         "credentials": STORE.credentials(),
         "totals": STORE.totals(),
         "jobs": HUB.running_jobs(),
+        "tasks": STORE.tasks(),
+        # Le richieste di permesso ancora senza risposta: dopo una
+        # riconnessione la pagina deve poterle rimostrare.
+        "waiting": HUB.gate.waiting(),
+        "comparisons": STORE.comparisons(20),
+        "arena": STORE.ratings(),
+        "arenaModels": STORE.ratings("model"),
+        "schedules": STORE.schedules(),
+        "catalog": providers.CATALOG,
         "protection": secret_protection(),
         "serverTime": time.time(),
     }
@@ -92,9 +267,22 @@ def _announce_rooms() -> None:
     publish({"kind": "rooms", "rooms": STORE.rooms()})
 
 
+def _announce_tasks(why: str = "") -> None:
+    """La coda va annunciata a ogni movimento: e' sempre sotto gli occhi."""
+    publish({"kind": "tasks", "tasks": STORE.tasks(),
+             "why": [why] if why else []})
+
+
+def _announce_missions() -> None:
+    publish({"kind": "missions",
+             "missions": [{**m, "running": m["id"] in set(missions.running())}
+                          for m in STORE.missions()],
+             "interrupted": [m["id"] for m in missions.interrupted(STORE)]})
+
+
 # ------------------------------------------------------------- routing
 
-ROUTES: list[tuple[str, str, object]] = []
+ROUTES: list[tuple[str, re.Pattern, Callable[..., Any]]] = []
 
 
 def route(method: str, pattern: str):
@@ -112,7 +300,15 @@ def _state(_match, _body, _query):
 @route("GET", "/api/messages")
 def _messages(_match, _body, query):
     thread = (query.get("thread") or [""])[0]
-    return {"thread": thread, "messages": STORE.messages(thread)}
+    rows = STORE.messages(thread)
+    attached = STORE.attachments_in(thread)
+    for row in rows:
+        if row["id"] in attached:
+            row["attachments"] = attached[row["id"]]
+    if permissions.setting(STORE, "redazione_pii"):
+        for row in rows:
+            row["text"] = guardrails.redact(row.get("text") or "")
+    return {"thread": thread, "messages": rows}
 
 
 @route("POST", "/api/credentials")
@@ -136,13 +332,15 @@ def _delete_credential(match, _body, _query):
 
 @route("GET", "/api/agents")
 def _list_agents(_match, _body, _query):
-    return {"agents": [agent_view(a) for a in STORE.agents()]}
+    return {"agents": [agent_view(a) for a in STORE.agents(owner=visible_owner())]}
 
 
 @route("POST", "/api/agents")
 def _add_agent(_match, body, _query):
     if not body.get("name"):
         return {"error": "manca il nome dell'agente"}, 400
+    body = dict(body)
+    body["owner"] = owner_of(body)
     agent = STORE.add_agent(**body)
     _announce_agents()
     return {"agent": agent_view(agent)}
@@ -150,6 +348,8 @@ def _add_agent(_match, body, _query):
 
 @route("PATCH", "/api/agents/([a-f0-9]+)")
 def _update_agent(match, body, _query):
+    if not owns(STORE.agent(match.group(1))):
+        return {"error": "agente sconosciuto"}, 404
     agent = STORE.update_agent(match.group(1), **body)
     if not agent:
         return {"error": "agente sconosciuto"}, 404
@@ -159,25 +359,71 @@ def _update_agent(match, body, _query):
 
 @route("DELETE", "/api/agents/([a-f0-9]+)")
 def _delete_agent(match, _body, _query):
+    if not owns(STORE.agent(match.group(1))):
+        return {"error": "agente sconosciuto"}, 404
     STORE.delete_agent(match.group(1))
     _announce_agents()
     _announce_rooms()
     return {"deleted": match.group(1)}
 
 
+ALLEGATI = ROOT / "data" / "allegati"
+MAX_ALLEGATO = 8 * 1024 * 1024        # 8 MB: oltre, non e' un allegato di chat
+MAX_ALLEGATI = 6                      # per messaggio
+
+
+def _save_attachments(message_id: str, wanted: list[dict]) -> list[dict]:
+    """Scrive i file sul disco e li lega al messaggio.
+
+    Il contenuto sta in una cartella, non nel database: un database che
+    ingrassa di immagini diventa lento per tutto il resto. Nel database resta
+    il nome, il tipo, la misura e dove trovarlo.
+    """
+    saved = []
+    folder = ALLEGATI / message_id
+    for item in (wanted or [])[:MAX_ALLEGATI]:
+        name = re.sub(r"[^A-Za-z0-9._\- ]", "_", (item.get("name") or "file"))[:120]
+        mime = (item.get("mime") or "").strip()[:80]
+        try:
+            raw = base64.b64decode(item.get("data") or "", validate=False)
+        except (ValueError, binascii.Error):
+            continue
+        if not raw or len(raw) > MAX_ALLEGATO:
+            continue
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / name
+        path.write_bytes(raw)
+        text = ""
+        if not mime.startswith("image/"):
+            # Un file di testo costa molto meno come testo che come figura,
+            # e si legge meglio: viene messo nel messaggio, non allegato.
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                text = ""
+        saved.append(STORE.add_attachment(message_id, name, mime, len(raw),
+                                          str(path), text))
+    return saved
+
+
 @route("POST", "/api/agents/([a-f0-9]+)/say")
 def _say(match, body, _query):
+    if not owns(STORE.agent(match.group(1))):
+        return {"error": "agente sconosciuto"}, 404
     text = (body.get("text") or "").strip()
-    if not text:
+    wanted = body.get("attachments") or []
+    if not text and not wanted:
         return {"error": "messaggio vuoto"}, 400
-    result = HUB.say_to_agent(match.group(1), text)
+    attach = ((lambda message_id: _save_attachments(message_id, wanted))
+              if wanted else None)
+    result = HUB.say_to_agent(match.group(1), text or "(vedi allegati)", attach)
     return (result, 400) if result.get("error") else result
 
 
 @route("POST", "/api/rooms")
 def _add_room(_match, body, _query):
     room = STORE.add_room(body.get("name") or "stanza", body.get("topic") or "",
-                          body.get("mode") or "manual")
+                          body.get("mode") or "manual", owner_of(body))
     if body.get("members"):
         STORE.set_room_members(room["id"], body["members"])
         room = STORE.room(room["id"])
@@ -187,6 +433,8 @@ def _add_room(_match, body, _query):
 
 @route("PATCH", "/api/rooms/([a-f0-9]+)")
 def _update_room(match, body, _query):
+    if not owns(STORE.room(match.group(1))):
+        return {"error": "stanza sconosciuta"}, 404
     room = STORE.update_room(match.group(1), **body)
     if room is None:
         return {"error": "stanza sconosciuta"}, 404
@@ -198,6 +446,8 @@ def _update_room(match, body, _query):
 
 @route("DELETE", "/api/rooms/([a-f0-9]+)")
 def _delete_room(match, _body, _query):
+    if not owns(STORE.room(match.group(1))):
+        return {"error": "stanza sconosciuta"}, 404
     STORE.delete_room(match.group(1))
     _announce_rooms()
     return {"deleted": match.group(1)}
@@ -205,10 +455,15 @@ def _delete_room(match, _body, _query):
 
 @route("POST", "/api/rooms/([a-f0-9]+)/say")
 def _room_say(match, body, _query):
+    if not owns(STORE.room(match.group(1))):
+        return {"error": "stanza sconosciuta"}, 404
     text = (body.get("text") or "").strip()
-    if not text:
+    wanted = body.get("attachments") or []
+    if not text and not wanted:
         return {"error": "messaggio vuoto"}, 400
-    result = HUB.room_say(match.group(1), text)
+    attach = ((lambda message_id: _save_attachments(message_id, wanted))
+              if wanted else None)
+    result = HUB.room_say(match.group(1), text or "(vedi allegati)", attach)
     if body.get("thenTurn"):
         HUB.room_turn(match.group(1), body.get("speakers"), body.get("rounds") or 1)
     return (result, 400) if result.get("error") else result
@@ -216,6 +471,8 @@ def _room_say(match, body, _query):
 
 @route("POST", "/api/rooms/([a-f0-9]+)/turn")
 def _room_turn(match, body, _query):
+    if not owns(STORE.room(match.group(1))):
+        return {"error": "stanza sconosciuta"}, 404
     result = HUB.room_turn(match.group(1), body.get("speakers"),
                            body.get("rounds") or 1)
     return (result, 400) if result.get("error") else result
@@ -229,6 +486,1103 @@ def _room_stop(match, _body, _query):
 @route("POST", "/api/jobs/([a-f0-9]+)/stop")
 def _job_stop(match, _body, _query):
     return HUB.stop(match.group(1))
+
+
+# ------------------------------------------- autenticazione e utenti
+
+@route("POST", "/api/login")
+def _login(_match, body, _query):
+    username = (body.get("username") or "").strip()
+    password = body.get("password") or ""
+    row = STORE.user_by_username(username)
+    if not row or not auth.verify_password(password, row["password"]):
+        return {"error": "nome utente o password errati"}, 401
+    token = _create_session(row["id"])
+    return {"token": token, "user": STORE.user(row["id"])}
+
+
+@route("POST", "/api/logout")
+def _logout(_match, body, _query):
+    token = body.get("token") or ""
+    with SESSIONS_LOCK:
+        SESSIONS.pop(token, None)
+    return {"ok": True}
+
+
+@route("GET", "/api/session")
+def _session(_match, _body, _query):
+    return {"user": current_user()}
+
+
+# ------------------------------------------------------------- SSO (OIDC)
+#
+# L'ingresso con un provider esterno. Lo stato e il nonce vivono in memoria
+# con una scadenza breve: sono l'anello che lega la richiesta di authorize
+# alla risposta del provider, e non devono sopravvivere a lungo.
+
+SSO_STATES: dict[str, dict] = {}
+SSO_STATES_LOCK = threading.Lock()
+SSO_STATE_TTL = 600.0          # secondi: dieci minuti per completare il giro
+
+
+class _Redirect:
+    def __init__(self, location: str, status: int = 302):
+        self.location = location
+        self.status = status
+
+
+def _redirect_uri() -> str:
+    return os.environ.get("AGENTHUB_OIDC_REDIRECT_URI") or \
+        f"http://localhost:{PORT}/api/sso/callback"
+
+
+@route("GET", "/api/sso/status")
+def _sso_status(_match, _body, _query):
+    cfg = sso.configured()
+    return {"configured": bool(cfg), "issuer": (cfg or {}).get("issuer", "")}
+
+
+@route("GET", "/api/sso/authorize")
+def _sso_authorize(_match, _body, _query):
+    cfg = sso.configured()
+    if not cfg:
+        return {"error": "SSO non configurato: imposta AGENTHUB_OIDC_ISSUER,"
+                         " _CLIENT_ID e _CLIENT_SECRET"}, 400
+    try:
+        config = sso.discover(cfg["issuer"])
+    except Exception as error:  # noqa: BLE001
+        return {"error": "discovery fallita: " + str(error)}, 502
+    state = auth.new_token()
+    nonce = auth.new_token()
+    with SSO_STATES_LOCK:
+        SSO_STATES[state] = {"nonce": nonce, "issuer": cfg["issuer"],
+                             "at": time.time()}
+    url = sso.authorization_url(config, cfg["clientId"], _redirect_uri(),
+                                state, nonce)
+    return {"authorizationUrl": url, "state": state}
+
+
+@route("GET", "/api/sso/callback")
+def _sso_callback(_match, _body, query):
+    code = (query.get("code") or [""])[0]
+    state = (query.get("state") or [""])[0]
+    with SSO_STATES_LOCK:
+        entry = SSO_STATES.pop(state, None)
+    if not entry or time.time() - entry["at"] > SSO_STATE_TTL:
+        return {"error": "stato SSO sconosciuto o scaduto"}, 400
+    cfg = sso.configured()
+    if not cfg:
+        return {"error": "SSO non piu' configurato"}, 400
+    try:
+        config = sso.discover(cfg["issuer"])
+        tokens = sso.exchange(config, cfg["clientId"], cfg["clientSecret"],
+                              code, _redirect_uri())
+    except Exception as error:  # noqa: BLE001
+        return {"error": "scambio codice fallito: " + str(error)}, 502
+    id_token = tokens.get("id_token") or ""
+    if not id_token:
+        return {"error": "il provider non ha restituito id_token"}, 502
+    alg = sso.alg_of(id_token)
+    try:
+        public_key = None
+        if alg == "RS256":
+            jwks = sso.fetch_jwks(config)
+            public_key = sso.jwks_to_pem(jwks, sso.kid_of(id_token))
+        claims = sso.verify_id_token(
+            id_token, client_id=cfg["clientId"], issuer=cfg["issuer"],
+            nonce=entry["nonce"],
+            secret=cfg["clientSecret"] if alg == "HS256" else None,
+            public_key_pem=public_key)
+    except Exception as error:  # noqa: BLE001
+        return {"error": "id_token non valido: " + str(error)}, 401
+    username = sso.username_from_claims(claims)
+    if not username:
+        return {"error": "il provider non ha fornito un identificativo"}, 401
+    user = STORE.user_by_username(username)
+    if not user:
+        user = STORE.add_user(username, auth.hash_password(auth.new_token()),
+                              "operator")
+        if not user:
+            return {"error": "impossibile creare l'utente " + username}, 500
+    token = _create_session(user["id"])
+    if (query.get("json") or [""])[0] == "1":
+        return {"token": token, "user": STORE.user(user["id"])}
+    return _Redirect("/?token=" + token)
+
+
+@route("GET", "/api/keys")
+def _api_keys(_match, _body, _query):
+    user = current_user()
+    if user is None:
+        return {"keys": []}
+    if user.get("role") == "admin":
+        return {"keys": [k for u in STORE.users() for k in STORE.api_keys(u["id"])]}
+    return {"keys": STORE.api_keys(user["id"])}
+
+
+@route("POST", "/api/keys")
+def _add_api_key(_match, body, _query):
+    user = current_user()
+    if user is None:
+        return {"error": "non autenticato"}, 401
+    name = (body.get("name") or "").strip()
+    scopes = body.get("scopes") or ["all"]
+    if not isinstance(scopes, list):
+        return {"error": "scopes deve essere una lista"}, 400
+    token = auth.new_token()
+    key = STORE.add_api_key(user["id"], name, auth.hash_token(token), scopes)
+    return {"key": {**key, "token": token}}     # il token si vede una volta sola
+
+
+@route("DELETE", "/api/keys/([a-f0-9]+)")
+def _delete_api_key(match, _body, _query):
+    user = current_user()
+    key = STORE.api_key(match.group(1))
+    if not key:
+        return {"error": "chiave sconosciuta"}, 404
+    if user is None or (user.get("role") != "admin" and key["userId"] != user["id"]):
+        return {"error": "non e' la tua chiave"}, 403
+    STORE.delete_api_key(match.group(1))
+    return {"deleted": match.group(1)}
+
+
+@route("GET", "/api/labels")
+def _labels(_match, _body, _query):
+    return {"labels": STORE.labels()}
+
+
+@route("POST", "/api/labels")
+def _set_label(_match, body, _query):
+    resource = (body.get("resource") or "").strip()
+    if not resource:
+        return {"error": "manca la risorsa (agent:<id> o room:<id>)"}, 400
+    return {"label": STORE.set_label(resource, pinned=body.get("pinned"),
+                                     tags=body.get("tags"))}
+
+
+@route("POST", "/api/export")
+def _export(_match, body, _query):
+    fmt = body.get("format") or "json"
+    if fmt not in ("json", "csv"):
+        return {"error": "formato sconosciuto (json o csv)"}, 400
+    thread = (body.get("thread") or "").strip()
+    content = datasets.conversation_export(STORE, thread, fmt)
+    return {"content": content, "format": fmt,
+            "filename": (thread.replace(":", "_") or "tutte") + "." + fmt}
+
+
+@route("POST", "/api/stt")
+def _stt(_match, body, _query):
+    timeout = float((body or {}).get("timeout") or 8.0)
+    return stt.listen(timeout)
+
+
+@route("GET", "/api/users")
+def _users(_match, _body, _query):
+    if not is_admin():
+        return {"error": "solo l'amministratore vede gli utenti"}, 403
+    return {"users": STORE.users()}
+
+
+@route("POST", "/api/users")
+def _add_user(_match, body, _query):
+    if not is_admin():
+        return {"error": "solo l'amministratore crea gli utenti"}, 403
+    username = (body.get("username") or "").strip()
+    password = body.get("password") or ""
+    if not username or not password:
+        return {"error": "servono nome utente e password"}, 400
+    user = STORE.add_user(username, auth.hash_password(password),
+                          body.get("role") or "operator")
+    if not user:
+        return {"error": "nome utente gia' in uso"}, 409
+    return {"user": user}
+
+
+@route("PATCH", "/api/users/([a-f0-9]+)")
+def _update_user(match, body, _query):
+    if not is_admin():
+        return {"error": "solo l'amministratore modifica gli utenti"}, 403
+    fields = {}
+    if body.get("password"):
+        fields["password"] = auth.hash_password(body["password"])
+    if body.get("role") in ("admin", "operator"):
+        fields["role"] = body["role"]
+    user = STORE.update_user(match.group(1), **fields)
+    if not user:
+        return {"error": "utente sconosciuto"}, 404
+    return {"user": user}
+
+
+@route("DELETE", "/api/users/([a-f0-9]+)")
+def _delete_user(match, _body, _query):
+    if not is_admin():
+        return {"error": "solo l'amministratore elimina gli utenti"}, 403
+    if match.group(1) == current_user_id():
+        return {"error": "non puoi eliminare te stesso"}, 400
+    if not STORE.delete_user(match.group(1)):
+        return {"error": "utente sconosciuto"}, 404
+    return {"deleted": match.group(1)}
+
+
+# ------------------------------------------- flussi di lavoro
+
+RUNS: dict[str, workflows.Run] = {}
+RUNS_LOCK = threading.Lock()
+
+
+def _finish_run(run: workflows.Run) -> None:
+    try:
+        run.run()
+    finally:
+        with RUNS_LOCK:
+            RUNS.pop(run.id, None)
+
+
+@route("GET", "/api/workflows")
+def _workflows(_match, _body, _query):
+    return {"workflows": STORE.workflows(owner=visible_owner())}
+
+
+@route("POST", "/api/workflows")
+def _add_workflow(_match, body, _query):
+    name = (body.get("name") or "").strip()
+    if not name:
+        return {"error": "manca il nome del flusso"}, 400
+    graph = body.get("graph") or {}
+    try:
+        workflows.validate(graph)
+    except workflows.InvalidGraph as error:
+        return {"error": str(error)}, 400
+    return {"workflow": STORE.add_workflow(name, graph, owner_of(body))}
+
+
+@route("PATCH", "/api/workflows/([a-f0-9]+)")
+def _update_workflow(match, body, _query):
+    if not owns(STORE.workflow(match.group(1))):
+        return {"error": "flusso sconosciuto"}, 404
+    fields = {}
+    if "name" in body:
+        fields["name"] = (body.get("name") or "").strip()
+    if "graph" in body:
+        try:
+            workflows.validate(body["graph"])
+        except workflows.InvalidGraph as error:
+            return {"error": str(error)}, 400
+        fields["graph"] = body["graph"]
+    workflow = STORE.update_workflow(match.group(1), **fields)
+    if not workflow:
+        return {"error": "flusso sconosciuto"}, 404
+    return {"workflow": workflow}
+
+
+@route("DELETE", "/api/workflows/([a-f0-9]+)")
+def _delete_workflow(match, _body, _query):
+    if not owns(STORE.workflow(match.group(1))):
+        return {"error": "flusso sconosciuto"}, 404
+    STORE.delete_workflow(match.group(1))
+    return {"deleted": match.group(1)}
+
+
+@route("POST", "/api/workflows/([a-f0-9]+)/run")
+def _run_workflow(match, _body, _query):
+    workflow = STORE.workflow(match.group(1))
+    if not workflow or not owns(workflow):
+        return {"error": "flusso sconosciuto"}, 404
+    try:
+        workflows.validate(workflow["graph"])
+    except workflows.InvalidGraph as error:
+        return {"error": str(error)}, 400
+    run = workflows.Run(STORE, HUB, publish, workflow["graph"])
+    with RUNS_LOCK:
+        RUNS[run.id] = run
+    threading.Thread(target=_finish_run, args=(run,), daemon=True).start()
+    return {"runId": run.id}
+
+
+@route("POST", "/api/workflows/([a-f0-9]+)/trigger")
+def _trigger_workflow(match, body, _query):
+    """Webhook: avvia il flusso da fuori, con un testo in ingresso ({{INPUT}})."""
+    workflow = STORE.workflow(match.group(1))
+    if not workflow or not owns(workflow):
+        return {"error": "flusso sconosciuto"}, 404
+    try:
+        workflows.validate(workflow["graph"])
+    except workflows.InvalidGraph as error:
+        return {"error": str(error)}, 400
+    inputs = dict(body.get("inputs") or {})
+    if body.get("text"):
+        inputs["INPUT"] = body.get("text")
+    run = workflows.Run(STORE, HUB, publish, workflow["graph"], inputs=inputs)
+    with RUNS_LOCK:
+        RUNS[run.id] = run
+    threading.Thread(target=_finish_run, args=(run,), daemon=True).start()
+    return {"runId": run.id}
+
+
+@route("POST", "/api/openapi/discover")
+def _openapi_discover(_match, body, _query):
+    """Dalla specifica OpenAPI (JSON o URL) all'elenco delle operazioni."""
+    spec = body.get("spec")
+    url = (body.get("url") or "").strip()
+    if spec is None and url:
+        try:
+            spec = openapi.fetch(url)
+        except Exception as error:                 # noqa: BLE001 - rete fuori, risposta chiara
+            return {"error": f"scarico fallito: {error}"}, 502
+    if not isinstance(spec, dict):
+        return {"error": "serve una specifica OpenAPI (spec o url)"}, 400
+    return {"tools": openapi.parse(spec)}
+
+
+@route("POST", "/api/workflows/runs/([a-f0-9]+)/approve")
+def _approve_workflow(match, body, _query):
+    with RUNS_LOCK:
+        run = RUNS.get(match.group(1))
+    if not run:
+        return {"error": "esecuzione sconosciuta"}, 404
+    run.approve(bool(body.get("approved", True)))
+    return {"ok": True}
+
+
+@route("POST", "/api/workflows/runs/([a-f0-9]+)/stop")
+def _stop_workflow(match, _body, _query):
+    with RUNS_LOCK:
+        run = RUNS.get(match.group(1))
+    if not run:
+        return {"error": "esecuzione sconosciuta"}, 404
+    run.stop()
+    return {"ok": True}
+
+
+@route("POST", "/api/missions")
+def _mission(_match, body, _query):
+    """Affida un obiettivo a un agente, che si organizza la squadra."""
+    boss = STORE.agent(body.get("boss") or "")
+    if not boss:
+        return {"error": "capo sconosciuto: serve l'id di un agente"}, 400
+    objective = (body.get("objective") or "").strip()
+    if not objective:
+        return {"error": "manca l'obiettivo"}, 400
+    limits = missions.Limits(
+        max_rounds=body.get("maxRounds") or 0,
+        max_agents=body.get("maxAgents") or 0,
+        max_room_rounds=body.get("maxRoomRounds") or 0,
+        action_timeout=body.get("actionTimeout") or 0.0,
+        max_depth=body.get("maxDepth") or 0,
+        allow_terminal=bool(body.get("allowTerminal")),
+        allow_browser=bool(body.get("allowBrowser")))
+    started = missions.start(STORE, HUB, publish, boss, objective, limits)
+    _announce_agents()
+    _announce_missions()
+    return started
+
+
+@route("POST", "/api/route")
+def _route(_match, body, _query):
+    """Il router: sceglie a quale modello girare una richiesta e la inoltra."""
+    text = (body.get("text") or "").strip()
+    if not text:
+        return {"error": "manca il testo"}, 400
+    router_agent = STORE.agent(body.get("router") or "")
+    if not router_agent or not router_agent.get("enabled"):
+        router_agent = next((a for a in STORE.agents()
+                             if a.get("enabled")
+                             and (a.get("role") or "").strip() == "router"), None)
+    if not router_agent:
+        return {"error": "nessun agente router: creane uno col ruolo «router»"
+                " o indicane l'id con `router`"}, 400
+    if permissions.state(STORE, router_agent, "instradare") == permissions.OFF:
+        return {"error": "il permesso «instradare» e' spento per questo agente"}, 400
+    return router.route(STORE, HUB, text, router_agent)
+
+
+def _announce_servers() -> None:
+    publish({"kind": "servers",
+             "servers": [server_view(row) for row in STORE.servers()]})
+
+
+@route("GET", "/api/servers")
+def _servers(_match, _body, _query):
+    return {"servers": [server_view(row) for row in STORE.servers()]}
+
+
+@route("POST", "/api/servers")
+def _add_server(_match, body, _query):
+    name = (body.get("name") or "").strip()
+    command = (body.get("command") or "").strip()
+    if not name or not command:
+        return {"error": "servono un nome e un comando"}, 400
+    if STORE.server(name):
+        return {"error": f"esiste gia' un connettore di nome {name}"}, 400
+    row = STORE.add_server(name, command, body.get("env") or {},
+                           (body.get("cwd") or "").strip())
+    _announce_servers()
+    return {"server": server_view(row)}
+
+
+@route("PATCH", "/api/servers/([a-f0-9]+)")
+def _update_server(match, body, _query):
+    row = STORE.update_server(match.group(1), **body)
+    if not row:
+        return {"error": "connettore sconosciuto"}, 404
+    connectors.forget(row["name"])       # riparte con la configurazione nuova
+    _announce_servers()
+    return {"server": server_view(row)}
+
+
+@route("DELETE", "/api/servers/([a-f0-9]+)")
+def _delete_server(match, _body, _query):
+    row = STORE.server(match.group(1))
+    if row:
+        connectors.forget(row["name"])
+        STORE.delete_server(row["id"])
+    _announce_servers()
+    return {"deleted": match.group(1)}
+
+
+@route("POST", "/api/servers/([a-f0-9]+)/probe")
+def _probe_server(match, _body, _query):
+    """Accende il connettore e chiede l'elenco: e' la prova che funziona."""
+    row = STORE.server(match.group(1))
+    if not row:
+        return {"error": "connettore sconosciuto"}, 404
+    connector = connectors.get({**row, "env": STORE.server_env(row["id"])})
+    try:
+        found = connector.open()
+    except connectors.ConnectorError as error:
+        _announce_servers()
+        return {"error": str(error), "server": server_view(row)}, 200
+    _announce_servers()
+    return {"tools": found, "server": server_view(row)}
+
+
+# ------------------------------------------------ materiale per i modelli
+
+def dataset_folder() -> Path:
+    return ROOT / "data" / "dataset"
+
+
+@route("GET", "/api/dataset")
+def _dataset(_match, _body, _query):
+    """Cosa e' gia' stato esportato, e quanto pesa."""
+    folder = dataset_folder()
+    files = []
+    if folder.exists():
+        for path in sorted(folder.iterdir()):
+            if path.is_file():
+                files.append({"name": path.name, "size": path.stat().st_size,
+                              "at": round(path.stat().st_mtime, 3)})
+    return {"folder": str(folder), "files": files,
+            "kinds": list(datasets.FILES)}
+
+
+@route("POST", "/api/dataset/export")
+def _dataset_export(_match, body, _query):
+    kinds = body.get("kinds") or None
+    result = datasets.export(STORE, dataset_folder(), kinds)
+    STORE.note_action("dataset", "fatto", None,
+                      "esportato " + ", ".join(f"{k}:{v}" for k, v in
+                                               result["counts"].items()),
+                      actor="operatore")
+    publish({"kind": "panel"})
+    return result
+
+
+# ----------------------------------------------------- file del progetto
+
+def project_root() -> Path:
+    """La cartella scelta nel pannello, o quella di AgentHub se non ne hai scelta."""
+    wanted = (permissions.setting(STORE, "cartella_progetto") or "").strip()
+    return Path(wanted) if wanted else ROOT
+
+
+WATCHER = project_files.Watcher(project_root, publish)
+SCHEDULER = schedules.Scheduler(STORE, HUB, publish)
+TELEGRAM = channels.Telegram(STORE, HUB)
+
+
+@route("GET", "/api/files/tree")
+def _file_tree(_match, _body, _query):
+    try:
+        return {"root": str(project_root()), "entries": project_files.tree(project_root())}
+    except project_files.FileError as error:
+        return {"error": str(error), "root": str(project_root())}, 400
+
+
+@route("GET", "/api/files")
+def _file_read(_match, _body, query):
+    try:
+        return project_files.read(project_root(), (query.get("path") or [""])[0])
+    except project_files.FileError as error:
+        return {"error": str(error)}, 400
+
+
+@route("POST", "/api/files")
+def _file_write(_match, body, _query):
+    """Salvataggio dal pannello: sei tu, e resta scritto nel registro."""
+    try:
+        saved = project_files.write(project_root(), body.get("path") or "",
+                                    body.get("text") or "", body.get("mtime"))
+    except project_files.FileError as error:
+        return {"error": str(error)}, 409
+    STORE.note_action("file", "fatto", None,
+                      f"salvato {body.get('path')}", actor="operatore")
+    publish({"kind": "fileChanged",
+             "changes": [{"path": saved["path"], "change": "modificato",
+                          "by": "operatore"}]})
+    return saved
+
+
+@route("GET", "/api/ledger")
+def _ledger(_match, _body, query):
+    """Il registro firmato: si legge, non si scrive."""
+    limit = int((query.get("limit") or ["200"])[0])
+    actor = (query.get("actor") or [""])[0]
+    return {"rows": STORE.ledger.read(limit, actor),
+            "head": STORE.ledger.head(),
+            "file": str(STORE.ledger.path)}
+
+
+@route("GET", "/api/ledger/verify")
+def _ledger_verify(_match, _body, _query):
+    return STORE.ledger.verify()
+
+
+# ------------------------------------------------- pannello di controllo
+
+@route("GET", "/api/panel")
+def _panel(_match, _body, _query):
+    """Tutto cio' che si puo' accendere, spegnere, regolare o rivedere."""
+    data = permissions.panel(STORE, STORE.agents())
+    return {**data,
+            "me": current_user() or {"username": "admin", "role": "admin"},
+            "users": STORE.users() if is_admin() else [],
+            "waiting": HUB.gate.waiting(),
+            "audit": STORE.audit(60),
+            "proposals": STORE.proposals(20),
+            "servers": [server_view(row) for row in STORE.servers()],
+            "spentToday": STORE.spent_today(),
+            "paused": bool(permissions.setting(STORE, "pausa"))}
+
+
+@route("POST", "/api/permissions")
+def _set_permission(_match, body, _query):
+    """Cambia un permesso: globale, o solo per un agente."""
+    key = body.get("key") or ""
+    state = body.get("state")
+    if key not in permissions.BY_KEY:
+        return {"error": f"potere sconosciuto: {key}"}, 400
+    agent_id = body.get("agent") or ""
+    if not agent_id:
+        if state not in permissions.STATES:
+            return {"error": "stato non valido"}, 400
+        STORE.set_setting("cap." + key, state)
+        STORE.note_action(key, "impostato", None, f"globale → {state}")
+    else:
+        agent = STORE.agent(agent_id)
+        if not agent:
+            return {"error": "agente sconosciuto"}, 404
+        own = dict((agent.get("params") or {}).get("permessi") or {})
+        if state in permissions.STATES:
+            own[key] = state
+        else:
+            own.pop(key, None)          # torna a seguire il generale
+        params = {**(agent.get("params") or {}), "permessi": own}
+        STORE.update_agent(agent_id, params=params)
+        STORE.note_action(key, "impostato", agent,
+                          f"{agent['name']} → {state or 'come il generale'}")
+        _announce_agents()
+    publish({"kind": "panel"})
+    return {"ok": True}
+
+
+@route("POST", "/api/settings")
+def _set_setting(_match, body, _query):
+    key = body.get("key") or ""
+    if key not in permissions.SETTINGS_BY_KEY:
+        return {"error": f"impostazione sconosciuta: {key}"}, 400
+    STORE.set_setting(key, body.get("value"))
+    STORE.note_action("impostazioni", "impostato", None,
+                      f"{key} = {body.get('value')}")
+    if key.startswith("embedding_"):
+        embeddings.configure(STORE)   # il modello di embedding si aggancia subito
+    publish({"kind": "panel"})
+    return {"ok": True, "key": key, "value": permissions.setting(STORE, key)}
+
+
+@route("POST", "/api/approvals/([a-f0-9]+)")
+def _answer_approval(match, body, _query):
+    return HUB.gate.answer(match.group(1), bool(body.get("approved")))
+
+
+@route("GET", "/api/tasks")
+def _tasks(_match, _body, _query):
+    return {"tasks": STORE.tasks()}
+
+
+@route("POST", "/api/tasks")
+def _add_task(_match, body, _query):
+    try:
+        task = STORE.add_task(
+            body.get("title") or "", body.get("detail") or "",
+            state=body.get("state") or "da fare",
+            owner_id=body.get("ownerId") or "",
+            owner_name=body.get("ownerName") or "")
+    except ValueError as error:
+        return {"error": str(error)}, 400
+    STORE.note_action("compito", "fatto", None, f"aperto: {task['title']}",
+                      task["id"])
+    _announce_tasks("aperto: " + task["title"])
+    return {"task": task}
+
+
+@route("PATCH", "/api/tasks/([a-f0-9]+)")
+def _patch_task(match, body, _query):
+    task = STORE.update_task(match.group(1), **body)
+    if not task:
+        return {"error": "compito sconosciuto"}, 404
+    STORE.note_action("compito", "fatto", None,
+                      f"{task['title']} → {task['state']}")
+    _announce_tasks(f"{task['title']} → {task['state']}")
+    return {"task": task}
+
+
+@route("DELETE", "/api/tasks/([a-f0-9]+)")
+def _delete_task(match, _body, _query):
+    task = STORE.task(match.group(1))
+    if not STORE.delete_task(match.group(1)):
+        return {"error": "compito sconosciuto"}, 404
+    STORE.note_action("compito", "fatto", None, f"tolto: {task['title']}")
+    _announce_tasks("tolto: " + task["title"])
+    return {"ok": True}
+
+
+@route("POST", "/api/tasks/clear")
+def _clear_tasks(_match, _body, _query):
+    removed = STORE.clear_done_tasks()
+    if removed:
+        STORE.note_action("compito", "fatto", None, f"tolti {removed} compiti fatti")
+    _announce_tasks(f"tolti {removed} compiti fatti")
+    return {"removed": removed}
+
+
+@route("POST", "/api/missions/([a-f0-9]+)/resume")
+def _resume_mission(match, _body, _query):
+    outcome = missions.resume(STORE, HUB, publish, match.group(1))
+    if outcome.get("error"):
+        return outcome, 400
+    STORE.note_action("missione", "fatto", None,
+                      "ripresa dopo interruzione", match.group(1))
+    _announce_missions()
+    return outcome
+
+
+@route("POST", "/api/missions/([a-f0-9]+)/stop")
+def _stop_mission(match, _body, _query):
+    """Ferma una missione in corso: niente altre mosse, quelle fatte restano."""
+    outcome = missions.stop(HUB, match.group(1))
+    if outcome.get("error"):
+        return outcome, 400
+    STORE.note_action("missione", "fermata", None,
+                      "fermata dall'operatore", match.group(1))
+    _announce_missions()
+    return outcome
+
+
+@route("GET", "/api/evaluations")
+def _evaluations(_match, _body, _query):
+    return {"evaluations": STORE.evaluations()}
+
+
+@route("GET", "/api/evaluations/([a-f0-9]+)")
+def _evaluation(match, _body, _query):
+    row = STORE.evaluation(match.group(1))
+    if not row:
+        return {"error": "prova sconosciuta"}, 404
+    return {"evaluation": row, "table": evaluations.summarise(row["results"])}
+
+
+@route("POST", "/api/evaluations")
+def _start_evaluation(_match, body, _query):
+    wanted = body.get("agentIds") or []
+    chosen = [STORE.agent(a) for a in wanted]
+    chosen = [a for a in chosen if a and a.get("enabled")]
+    criteria = (body.get("criteria") or "").strip()
+    judge = None
+    if body.get("judgeId"):
+        candidate = STORE.agent(body["judgeId"])
+        if candidate and candidate.get("enabled") is not False:
+            judge = candidate
+    tasks = body.get("tasks")
+    if body.get("datasetId"):
+        dataset = STORE.eval_dataset(body["datasetId"])
+        if not dataset:
+            return {"error": "dataset sconosciuto"}, 400
+        tasks = dataset["tasks"]
+        criteria = criteria or dataset["criteria"]
+    if not tasks:
+        tasks = evaluations.load_tasks(
+            dataset_folder() / "valutazione.jsonl", int(body.get("limit") or 5))
+    outcome = evaluations.start(STORE, HUB, publish, tasks, chosen,
+                                judge=judge, criteria=criteria)
+    if outcome.get("error"):
+        return outcome, 400
+    STORE.note_action("valutazione", "fatto", None,
+                      f"{outcome['tasks']} compiti su"
+                      f" {', '.join(outcome['agents'])}")
+    return outcome
+
+
+@route("POST", "/api/evaluations/([a-f0-9]+)/annotate")
+def _annotate_evaluation(match, body, _query):
+    """Un giudizio umano su una risposta gia' raccolta: la qualita' la decidi tu."""
+    updated = STORE.annotate_evaluation(match.group(1), body.get("index"),
+                                        body.get("score"),
+                                        body.get("comment") or "")
+    if not updated:
+        return {"error": "prova o risposta sconosciuta"}, 404
+    return {"evaluation": updated, "table": evaluations.summarise(updated["results"])}
+
+
+@route("GET", "/api/eval-datasets")
+def _eval_datasets(_match, _body, _query):
+    return {"datasets": STORE.eval_datasets(visible_owner())}
+
+
+@route("POST", "/api/eval-datasets")
+def _add_eval_dataset(_match, body, _query):
+    name = (body.get("name") or "").strip()
+    tasks = [t for t in (body.get("tasks") or []) if str(t).strip()]
+    if not name:
+        return {"error": "serve un nome per il dataset"}, 400
+    if not tasks:
+        return {"error": "serve almeno un compito nel dataset"}, 400
+    row = STORE.add_eval_dataset(name, tasks, body.get("criteria") or "",
+                                 owner_of(body))
+    return {"dataset": row}
+
+
+@route("DELETE", "/api/eval-datasets/([a-f0-9]+)")
+def _delete_eval_dataset(match, _body, _query):
+    row = STORE.eval_dataset(match.group(1))
+    if not row:
+        return {"error": "dataset sconosciuto"}, 404
+    if not owns(row):
+        return {"error": "non e' tuo"}, 403
+    STORE.delete_eval_dataset(row["id"])
+    return {"deleted": row["id"]}
+
+
+@route("GET", "/api/traces")
+def _traces(_match, _body, _query):
+    return {"traces": STORE.traces()}
+
+
+@route("GET", "/api/traces/([a-f0-9]+)")
+def _trace(match, _body, _query):
+    spans = STORE.spans_for_trace(match.group(1))
+    if not spans:
+        return {"error": "traccia sconosciuta"}, 404
+    return {"traceId": match.group(1), "spans": spans}
+
+
+@route("GET", "/api/otel/traces")
+def _otel_traces(_match, _body, _query):
+    """Le tracce nel formato OTLP/JSON delle semantic conventions GenAI."""
+    return {"otel": telemetry.build_otlp(STORE, 100)}
+
+
+@route("POST", "/api/otel/export")
+def _otel_export(_match, body, _query):
+    endpoint = ((body or {}).get("endpoint") or "").strip()
+    if not endpoint:
+        return {"error": "serve un endpoint OTLP (es. http://localhost:4318)"}, 400
+    limit = int((body or {}).get("limit") or 50)
+    try:
+        result = telemetry.export(STORE, endpoint, limit)
+    except Exception as error:  # noqa: BLE001 - la rete puo' fallire in mille modi
+        return {"error": str(error)}, 502
+    return result
+
+
+@route("GET", "/api/schedules")
+def _schedules(_match, _body, _query):
+    return {"schedules": STORE.schedules()}
+
+
+@route("POST", "/api/schedules")
+def _add_schedule(_match, body, _query):
+    agent = STORE.agent(body.get("agentId") or "")
+    if not agent:
+        return {"error": "agente sconosciuto"}, 400
+    prompt = (body.get("prompt") or "").strip()
+    if not prompt:
+        return {"error": "serve la richiesta da fargli a quell'ora"}, 400
+    every = int(body.get("everyMin") or 0)
+    clock = (body.get("atHhmm") or "").strip()
+    if not clock and every < schedules.MIN_MINUTI:
+        return {"error": "serve un orario (HH:MM) oppure ogni quanti minuti"}, 400
+    row = STORE.add_schedule(agent["id"], prompt, every, clock)
+    STORE.update_schedule(row["id"], nextRun=schedules.next_run(row))
+    row = STORE.schedule(row["id"])
+    STORE.note_action("orario", "fatto", agent,
+                      f"{schedules.describe(row)}: {prompt[:100]}")
+    publish({"kind": "schedules", "schedules": STORE.schedules()})
+    return {"schedule": row}
+
+
+@route("PATCH", "/api/schedules/([a-f0-9]+)")
+def _patch_schedule(match, body, _query):
+    row = STORE.update_schedule(match.group(1), **body)
+    if not row:
+        return {"error": "orario sconosciuto"}, 404
+    if "everyMin" in body or "atHhmm" in body or body.get("enabled"):
+        row = STORE.update_schedule(row["id"], nextRun=schedules.next_run(row))
+    publish({"kind": "schedules", "schedules": STORE.schedules()})
+    return {"schedule": row}
+
+
+@route("DELETE", "/api/schedules/([a-f0-9]+)")
+def _delete_schedule(match, _body, _query):
+    if not STORE.delete_schedule(match.group(1)):
+        return {"error": "orario sconosciuto"}, 404
+    publish({"kind": "schedules", "schedules": STORE.schedules()})
+    return {"ok": True}
+
+
+@route("POST", "/api/schedules/([a-f0-9]+)/now")
+def _run_schedule(match, _body, _query):
+    row = STORE.schedule(match.group(1))
+    if not row:
+        return {"error": "orario sconosciuto"}, 404
+    return {"why": SCHEDULER.fire(row)}
+
+
+@route("GET", "/api/comparisons")
+def _comparisons(_match, _body, _query):
+    return {"comparisons": STORE.comparisons()}
+
+
+@route("POST", "/api/comparisons")
+def _add_comparison(_match, body, _query):
+    outcome = HUB.compare(body.get("prompt") or "", body.get("agentIds") or [])
+    if outcome.get("error"):
+        return outcome, 400
+    return outcome
+
+
+@route("POST", "/api/comparisons/([a-f0-9]+)/choose")
+def _choose(match, body, _query):
+    decided = STORE.decide_comparison(match.group(1), body.get("winnerId") or "",
+                                      body.get("why") or "")
+    if not decided:
+        return {"error": "confronto sconosciuto"}, 404
+    STORE.note_action("confronto", "fatto", None,
+                      f"scelto {decided['winnerName'] or '(nessuno)'}",
+                      decided["why"])
+    publish({"kind": "comparisons", "comparisons": STORE.comparisons()})
+    publish({"kind": "arena", "ratings": STORE.ratings(),
+             "models": STORE.ratings("model")})
+    return {"comparison": decided}
+
+
+@route("GET", "/api/arena")
+def _arena(_match, _body, query):
+    kind = (query.get("kind") or ["agent"])[0]
+    if kind not in ("agent", "model"):
+        kind = "agent"
+    return {"ratings": STORE.ratings(kind), "kind": kind}
+
+
+@route("GET", "/api/search")
+def _search(_match, _body, query):
+    return {"results": STORE.search_messages(
+        (query.get("q") or [""])[0],
+        int((query.get("limit") or ["60"])[0]),
+        (query.get("thread") or [""])[0],
+        (query.get("author") or [""])[0],
+        (query.get("role") or [""])[0])}
+
+
+@route("GET", "/api/alerts")
+def _alerts(_match, _body, _query):
+    return {"alerts": alerts.recent()}
+
+
+@route("POST", "/api/alerts/clear")
+def _alerts_clear(_match, _body, _query):
+    alerts.clear()
+    return {"ok": True}
+
+
+# Webhook in uscita: un gancio per evento, con firma HMAC facoltativa.
+
+@route("GET", "/api/events/hooks")
+def _event_hooks(_match, _body, _query):
+    return {"hooks": STORE.event_hooks()}
+
+
+@route("POST", "/api/events/hooks")
+def _add_event_hook(_match, body, _query):
+    event = (body.get("event") or "").strip()
+    url = (body.get("url") or "").strip()
+    if not event or not url:
+        return {"error": "servono evento e indirizzo"}, 400
+    hook = STORE.add_event_hook(event, url, (body.get("secret") or "").strip())
+    return {"hook": hook}
+
+
+@route("DELETE", "/api/events/hooks/([a-f0-9]+)")
+def _delete_event_hook(match, _body, _query):
+    if not STORE.delete_event_hook(match.group(1)):
+        return {"error": "gancio sconosciuto"}, 404
+    return {"deleted": match.group(1)}
+
+
+@route("POST", "/api/events/emit")
+def _emit_event(_match, body, _query):
+    """Prova il bus: emette un evento senza aspettare che capiti da solo."""
+    event = (body.get("event") or "").strip()
+    if not event:
+        return {"error": "manca l'evento"}, 400
+    events.dispatch(STORE, event, body.get("payload") or {})
+    return {"emitted": event}
+
+
+# Guardrail: mascherare i dati personali e segnalare i contenuti vietati.
+
+@route("POST", "/api/guardrails/redact")
+def _guardrails_redact(_match, body, _query):
+    return {"text": guardrails.redact(body.get("text") or "")}
+
+
+@route("POST", "/api/guardrails/check")
+def _guardrails_check(_match, body, _query):
+    extra = tuple(body.get("patterns") or [])
+    return {"violations": guardrails.blocked(body.get("text") or "", extra)}
+
+
+@route("GET", "/api/audit")
+def _audit(_match, _body, query):
+    return {"audit": STORE.audit(int((query.get("limit") or ["200"])[0]),
+                                 (query.get("kind") or [""])[0])}
+
+
+@route("GET", "/api/proposals")
+def _proposals(_match, _body, query):
+    path = (query.get("path") or [""])[0]
+    state = (query.get("state") or [""])[0]
+    proposals = STORE.proposals(200)
+    if path:
+        proposals = [p for p in proposals if p["path"] == path]
+    if state:
+        proposals = [p for p in proposals if p["state"] == state]
+    return {"proposals": proposals}
+
+
+@route("GET", "/api/proposals/([a-f0-9]+)/hunks")
+def _proposal_hunks(match, _body, _query):
+    proposal = STORE.proposal(match.group(1))
+    if not proposal:
+        return {"error": "proposta sconosciuta"}, 404
+    return {"id": proposal["id"], "path": proposal["path"], "state": proposal["state"],
+            "why": proposal["why"], "agentName": proposal["agentName"],
+            "hunks": selfedit.parse_hunks(proposal["diff"])}
+
+
+@route("POST", "/api/proposals/([a-f0-9]+)/apply-hunks")
+def _apply_hunks(match, body, _query):
+    editor = selfedit.Editor(STORE)
+    try:
+        keep = [int(index) for index in (body.get("keep") or [])]
+        outcome = editor.apply_hunks(match.group(1), keep)
+    except (selfedit.EditError, ValueError) as error:
+        return {"error": str(error)}, 400
+    STORE.note_action("codice", "fatto" if outcome["applied"] else "rifiutato",
+                      None, f"applica hunk {match.group(1)}",
+                      "" if outcome["applied"] else "i test non passavano")
+    publish({"kind": "panel"})
+    return outcome
+
+
+@route("POST", "/api/proposals/([a-f0-9]+)/apply")
+def _apply_proposal(match, _body, _query):
+    editor = selfedit.Editor(STORE)
+    try:
+        outcome = editor.apply(match.group(1))
+    except selfedit.EditError as error:
+        return {"error": str(error)}, 400
+    STORE.note_action("codice", "fatto" if outcome["applied"] else "rifiutato",
+                      None, f"applica {match.group(1)}",
+                      "" if outcome["applied"] else "i test non passavano")
+    publish({"kind": "panel"})
+    return outcome
+
+
+@route("POST", "/api/proposals/([a-f0-9]+)/rollback")
+def _rollback_proposal(match, _body, _query):
+    editor = selfedit.Editor(STORE)
+    try:
+        outcome = editor.rollback(match.group(1))
+    except selfedit.EditError as error:
+        return {"error": str(error)}, 400
+    STORE.note_action("codice", "fatto", None, f"ritira {match.group(1)}")
+    publish({"kind": "panel"})
+    return outcome
+
+
+@route("GET", "/api/costs")
+def _costs(_match, _body, _query):
+    """Il conto: per agente, per giorno, e da dove vengono i numeri."""
+    return {**STORE.spending(), "pricing": pricing.state()}
+
+
+@route("GET", "/api/metrics")
+def _metrics(_match, _body, _query):
+    """La salute del lavoro: costo, latenza, qualita' ed errori, in un colpo."""
+    return STORE.metrics()
+
+
+@route("POST", "/api/pricing/refresh")
+def _refresh_pricing(_match, _body, _query):
+    learned = pricing.refresh()
+    publish({"kind": "pricing", "pricing": pricing.state()})
+    return {"learned": learned, "pricing": pricing.state()}
+
+
+@route("GET", "/api/memories")
+def _memories(_match, _body, query):
+    agent_id = (query.get("agent") or [""])[0]
+    if not STORE.agent(agent_id):
+        return {"error": "agente sconosciuto"}, 404
+    return {"agent": agent_id, "memories": STORE.memory.all_of(agent_id),
+            "searchable": STORE.memory.searchable}
+
+
+@route("POST", "/api/memories")
+def _remember(_match, body, _query):
+    agent_id = body.get("agent") or ""
+    if not STORE.agent(agent_id):
+        return {"error": "agente sconosciuto"}, 404
+    text = (body.get("text") or "").strip()
+    if not text:
+        return {"error": "manca il testo"}, 400
+    kind = body.get("kind") if body.get("kind") in ("appunto", "archivio") \
+        else "appunto"
+    row = STORE.memory.add(agent_id, text, kind=kind)
+    publish({"kind": "memory", "agentId": agent_id, "done": ["aggiunto a mano"]})
+    return {"memory": row}
+
+
+@route("POST", "/api/memories/forget")
+def _forget(_match, body, _query):
+    agent_id = body.get("agent") or ""
+    if not STORE.agent(agent_id):
+        return {"error": "agente sconosciuto"}, 404
+    gone = STORE.memory.forget(agent_id, body.get("text") or "")
+    publish({"kind": "memory", "agentId": agent_id, "done": [f"tolte {gone}"]})
+    return {"forgotten": gone}
 
 
 @route("POST", "/api/threads/clear")
@@ -247,15 +1601,525 @@ def _models(_match, _body, query):
     provider = (query.get("provider") or [""])[0]
     base = (query.get("baseUrl") or [""])[0]
     if provider == "ollama":
-        url = (base or providers.DEFAULT_BASE["ollama"]).rstrip("/") + "/api/tags"
+        models = providers.installed_models(base)
+        return ({"models": models} if models else
+                {"models": [], "error": "Ollama non risponde su " +
+                            (base or providers.DEFAULT_BASE["ollama"])})
+    return {"models": providers.CATALOG.get(provider) or []}
+
+
+@route("GET", "/api/models/table")
+def _models_table(_match, _body, _query):
+    """Ogni servizio con i suoi modelli e il prezzo, se e' nel listino."""
+    rows = []
+    for provider in providers.provider_options():
+        models = []
+        for model in provider["models"]:
+            rate = pricing.rates(provider["id"], model)
+            models.append({
+                "id": model,
+                "in": rate["in"] if rate else None,
+                "out": rate["out"] if rate else None,
+                "cacheRead": rate["cacheRead"] if rate else None,
+            })
+        rows.append({"id": provider["id"], "label": provider["label"],
+                     "needsKey": provider["needsKey"], "models": models})
+    return {"providers": rows, "asOf": pricing.state()["asOf"]}
+
+
+@route("GET", "/api/observability")
+def _observability(_match, _body, query):
+    """Il tracciato: le ultime risposte con tempo, token e costo."""
+    limit = int((query.get("limit") or ["100"])[0])
+    messages = STORE.recent_messages(limit)
+    answered = [m for m in messages if m.get("ms")]
+    summary = {
+        "count": len(messages),
+        "costUsd": round(sum(m["costUsd"] or 0 for m in messages), 6),
+        "tokensOut": sum(m["tokensOut"] or 0 for m in messages),
+        "avgMs": round(sum(m["ms"] or 0 for m in answered) / len(answered))
+                 if answered else 0,
+    }
+    return {"messages": messages, "summary": summary}
+
+
+@route("GET", "/api/prompts")
+def _prompts(_match, _body, _query):
+    return {"prompts": STORE.prompts(owner=visible_owner())}
+
+
+@route("POST", "/api/prompts")
+def _add_prompt(_match, body, _query):
+    text = (body.get("text") or "").strip()
+    if not text:
+        return {"error": "manca il testo del prompt"}, 400
+    title = (body.get("title") or "").strip()
+    return {"prompt": STORE.add_prompt(title, text, owner_of(body))}
+
+
+@route("DELETE", "/api/prompts/([a-f0-9]+)")
+def _delete_prompt(match, _body, _query):
+    if not owns(STORE.prompt(match.group(1))):
+        return {"error": "prompt sconosciuto"}, 404
+    if not STORE.delete_prompt(match.group(1)):
+        return {"error": "prompt sconosciuto"}, 404
+    return {"deleted": match.group(1)}
+
+
+@route("GET", "/api/prompts/([a-f0-9]+)/versions")
+def _prompt_versions(match, _body, _query):
+    if not owns(STORE.prompt(match.group(1))):
+        return {"error": "prompt sconosciuto"}, 404
+    return {"versions": STORE.prompt_versions(match.group(1))}
+
+
+@route("POST", "/api/prompts/([a-f0-9]+)/versions")
+def _save_prompt_version(match, body, _query):
+    prompt_id = match.group(1)
+    if not owns(STORE.prompt(prompt_id)):
+        return {"error": "prompt sconosciuto"}, 404
+    text = (body.get("text") or "").strip()
+    if not text:
+        return {"error": "manca il testo della versione"}, 400
+    version = STORE.save_prompt_version(
+        prompt_id, text, (body.get("note") or "").strip(),
+        deploy=bool(body.get("deploy", True)))
+    return {"version": version}
+
+
+@route("POST", "/api/prompts/([a-f0-9]+)/deploy")
+def _deploy_prompt_version(match, body, _query):
+    prompt_id = match.group(1)
+    if not owns(STORE.prompt(prompt_id)):
+        return {"error": "prompt sconosciuto"}, 404
+    if not STORE.deploy_prompt_version(prompt_id, int(body.get("version") or 0)):
+        return {"error": "versione sconosciuta"}, 404
+    return {"deployed": STORE.deployed_version(prompt_id)}
+
+
+@route("GET", "/api/prompts/([a-f0-9]+)/metrics")
+def _prompt_metrics(match, _body, _query):
+    if not owns(STORE.prompt(match.group(1))):
+        return {"error": "prompt sconosciuto"}, 404
+    return {"metrics": STORE.prompt_metrics(match.group(1))}
+
+
+def _playground_agent(body: dict) -> dict | None:
+    """L'agente da usare nel playground: uno esistente, o uno costruito al volo."""
+    if body.get("agentId"):
+        return STORE.agent(body["agentId"])
+    model = (body.get("model") or "").strip()
+    if not model:
+        return None
+    return {
+        "id": "playground", "name": "playground",
+        "kind": body.get("kind") or "api",
+        "provider": (body.get("provider") or "").strip(),
+        "model": model,
+        "params": body.get("params") or {},
+        "credentialId": body.get("credentialId") or "",
+    }
+
+
+@route("POST", "/api/playground")
+def _playground(_match, body, _query):
+    """Prova un prompt su un modello, senza creare un agente ne' sporcare una chat."""
+    prompt = (body.get("prompt") or "").strip()
+    if not prompt:
+        return {"error": "manca il prompt da provare"}, 400
+    agent = _playground_agent(body)
+    if agent is None:
+        return {"error": "indica un agentId, oppure provider e model"}, 400
+    secret = STORE.credential_secret(agent.get("credentialId") or "")
+    ready, why = providers.probe(agent, secret)
+    if not ready:
+        return {"error": why}, 400
+    started = time.time()
+    parts: list[str] = []
+
+    def on_chunk(text: str, channel: str = "text") -> None:
+        if channel == "text":
+            parts.append(text)
+
+    try:
+        usage = providers.run(
+            agent, secret, (body.get("system") or "").strip(),
+            [{"role": "user", "content": [{"text": prompt}]}],
+            on_chunk, lambda: False, lambda _p: None)
+    except providers.ProviderError as error:
+        return {"error": str(error)}, 502
+    result = {
+        "text": "".join(parts),
+        "latencyMs": int((time.time() - started) * 1000),
+        "tokensIn": int(usage.get("tokensIn") or 0),
+        "tokensOut": int(usage.get("tokensOut") or 0),
+        "costUsd": float(usage.get("costUsd") or 0),
+    }
+    prompt_id = body.get("promptId") or ""
+    if prompt_id and STORE.prompt(prompt_id):
+        result["run"] = STORE.add_prompt_run(
+            prompt_id, int(body.get("version") or 0),
+            agent.get("model") or agent.get("kind") or "",
+            result["latencyMs"], result["tokensIn"], result["tokensOut"],
+            result["costUsd"])
+    return result
+
+
+@route("GET", "/api/knowledge")
+def _knowledge(_match, _body, _query):
+    return {"documents": STORE.knowledge.documents()}
+
+
+@route("POST", "/api/knowledge")
+def _add_knowledge(_match, body, _query):
+    text = (body.get("text") or "").strip()
+    if not text:
+        return {"error": "manca il testo del documento"}, 400
+    doc = STORE.knowledge.ingest(body.get("title") or "", text)
+    STORE.note_action("conoscenza", "fatto", None,
+                      f"caricato «{doc['title']}» ({doc['chunks']} pezzi)",
+                      doc["id"])
+    return {"document": doc}
+
+
+@route("POST", "/api/knowledge/import")
+def _import_knowledge(_match, body, _query):
+    path = (body.get("path") or "").strip()
+    if not path:
+        return {"error": "manca il percorso del file"}, 400
+    try:
+        text = parsers.parse_file(path)
+    except FileNotFoundError:
+        return {"error": "file non trovato: " + path}, 404
+    except Exception as error:  # noqa: BLE001
+        return {"error": str(error)}, 422
+    text = (text or "").strip()
+    if not text:
+        return {"error": "dal file non esce testo leggibile"}, 422
+    title = (body.get("title") or "").strip() or Path(path).stem
+    doc = STORE.knowledge.ingest(title, text)
+    STORE.note_action("conoscenza", "fatto", None,
+                      f"importato «{doc['title']}» da {Path(path).name}"
+                      f" ({doc['chunks']} pezzi)", doc["id"])
+    return {"document": doc}
+
+
+@route("POST", "/api/knowledge/ingest")
+def _ingest_url(_match, body, _query):
+    """Scarica una pagina web e la indicizza, con la fonte scritta accanto."""
+    urls = body.get("urls") or (body.get("url") and [body.get("url")]) or []
+    title = (body.get("title") or "").strip()
+    if isinstance(urls, str):
+        urls = [urls]
+    if not urls:
+        return {"error": "manca un indirizzo da scaricare"}, 400
+    documents, errors = [], []
+    for url in urls:
         try:
-            import urllib.request
-            with urllib.request.urlopen(url, timeout=4) as response:
-                data = json.loads(response.read().decode("utf-8", "replace"))
-            return {"models": [m.get("name") for m in data.get("models") or []]}
-        except Exception as error:                    # noqa: BLE001
-            return {"models": [], "error": str(error)}
-    return {"models": []}
+            doc = STORE.knowledge.ingest_url(url, title)
+            documents.append(doc)
+            STORE.note_action("conoscenza", "fatto", None,
+                              f"ingestito «{doc['title']}» da {url}"
+                              f" ({doc['chunks']} pezzi)", doc["id"])
+        except Exception as error:  # noqa: BLE001 - un indirizzo rotto non ferma gli altri
+            errors.append({"url": url, "error": str(error)})
+    return {"documents": documents, "errors": errors}
+
+
+@route("GET", "/api/knowledge/parsers")
+def _parsers(_match, _body, _query):
+    return {"parsers": parsers.capabilities()}
+
+
+# ------------------------------------------------------------- A2A (agenti)
+#
+# AgentHub espone i suoi agenti con una AgentCard e risponde a message/send;
+# cosi' un altro programma A2A puo' farli parlare senza sapere come sono fatti.
+
+def _public_url() -> str:
+    return os.environ.get("AGENTHUB_PUBLIC_URL") or f"http://localhost:{PORT}"
+
+
+@route("GET", "/api/a2a/cards")
+def _a2a_cards(_match, _body, _query):
+    base = _public_url()
+    return {"agents": [a2a.agent_card(a, base) for a in STORE.agents()]}
+
+
+@route("POST", "/api/a2a/rpc")
+def _a2a_rpc(_match, body, _query):
+    call_id = body.get("id")
+    method = body.get("method") or ""
+    params = body.get("params") or {}
+    if method != "message/send":
+        return {"jsonrpc": "2.0", "id": call_id,
+                "error": {"code": -32601, "message": "metodo sconosciuto"}}
+    text = a2a.text_of_message(params.get("message") or {})
+    if not text:
+        return {"jsonrpc": "2.0", "id": call_id,
+                "error": {"code": -32602, "message": "messaggio vuoto"}}
+    agent = STORE.agent(params.get("agentId") or "")
+    if not agent and params.get("agent"):
+        wanted = (params.get("agent") or "").lower()
+        agent = next((a for a in STORE.agents() if a["name"].lower() == wanted),
+                     None)
+    if not agent:
+        return {"jsonrpc": "2.0", "id": call_id,
+                "error": {"code": -32602, "message": "agente sconosciuto"}}
+    reply = HUB.say_to_agent_now(agent["id"], text)
+    if reply.get("error"):
+        return {"jsonrpc": "2.0", "id": call_id,
+                "error": {"code": -32000, "message": reply["error"]}}
+    return {"jsonrpc": "2.0", "id": call_id,
+            "result": {"message": {"role": "agent",
+                                   "parts": [{"kind": "text",
+                                              "text": reply.get("text") or ""}]}}}
+
+
+# AgentHub come server MCP: un client esterno (Claude Desktop, Cursor, un altro
+# AgentHub) puo' chiamare gli agenti e le stanze come strumenti. Stesso
+# trasporto del client (`HttpConnector`): JSON-RPC 2.0, una richiesta per POST.
+
+@route("GET", "/api/mcp/status")
+def _mcp_status(_match, _body, _query):
+    return {"enabled": bool(permissions.setting(STORE, "mcp_server")),
+            "url": _public_url().rstrip("/") + "/api/mcp/rpc",
+            "tools": [tool["name"] for tool in mcp_server.tools_list()]}
+
+
+@route("POST", "/api/mcp/rpc")
+def _mcp_rpc(_match, body, _query):
+    call_id = body.get("id")
+    if not permissions.setting(STORE, "mcp_server"):
+        return {"jsonrpc": "2.0", "id": call_id,
+                "error": {"code": -32000, "message": "il server MCP e' spento"}}
+    method = body.get("method") or ""
+    params = body.get("params") or {}
+    try:
+        result = mcp_server.dispatch(STORE, HUB, method, params)
+    except mcp_server.McpError as error:
+        return {"jsonrpc": "2.0", "id": call_id,
+                "error": {"code": error.code, "message": error.message}}
+    return {"jsonrpc": "2.0", "id": call_id, "result": result}
+
+
+@route("DELETE", "/api/knowledge/([a-f0-9]+)")
+def _delete_knowledge(match, _body, _query):
+    if not STORE.knowledge.delete(match.group(1)):
+        return {"error": "documento sconosciuto"}, 404
+    return {"deleted": match.group(1)}
+
+
+@route("POST", "/api/knowledge/search")
+def _search_knowledge(_match, body, _query):
+    query = (body.get("query") or "").strip()
+    if not query:
+        return {"error": "manca la domanda"}, 400
+    mode = body.get("mode") or "ibrida"
+    return {"results": STORE.knowledge.search(query, int(body.get("k") or 5),
+                                              mode=mode)}
+
+
+@route("POST", "/api/knowledge/context")
+def _knowledge_context(_match, body, _query):
+    """Il blocco pronto per il prompt: i pezzi piu' pertinenti, o tutto."""
+    if body.get("full"):
+        return {"context": STORE.knowledge.full_context()}
+    query = (body.get("query") or "").strip()
+    if not query:
+        return {"error": "manca la domanda"}, 400
+    return {"context": STORE.knowledge.context_for(query, int(body.get("k") or 5))}
+
+
+@route("GET", "/api/channels/status")
+def _channels_status(_match, _body, _query):
+    return {"telegram": {"configured": TELEGRAM.configured(),
+                         "running": TELEGRAM.running(),
+                         "agent": TELEGRAM.target_agent()}}
+
+
+# I suggerimenti di "capacita'" per il multi-select della pagina: i tag piu'
+# comuni, ma non una lista chiusa — l'operatore puo' sempre scriverne uno suo.
+CAPABILITY_SUGGESTIONS = [
+    "analisi", "python", "scrittura", "ricerca", "web", "sicurezza",
+    "test", "revisione", "traduzione", "dati", "shell", "browser",
+]
+
+# I parametri avanzati per tipo di agente, con il modo giusto di mostrarli.
+# La pagina li disegna come una sezione «avanzate» collassata: chi non li tocca
+# non li vede, chi li vuole li ha tutti, senza scrivere un solo codice.
+AGENT_PARAMS = {
+    "api": [
+        {"key": "temperature", "label": "Temperatura", "type": "number",
+         "placeholder": "lasciata al servizio",
+         "help": "0 = risposte prevedibili, oltre 1 = piu' inventive."},
+        {"key": "maxTokens", "label": "Token in uscita", "type": "number",
+         "placeholder": "lasciati al servizio",
+         "help": "Tetto alla lunghezza della risposta."},
+        {"key": "contextBudget", "label": "Budget di contesto", "type": "number",
+         "placeholder": "24000",
+         "help": "Quanto passato arriva a ogni turno, in token."},
+        {"key": "cache", "label": "Cache del prompt", "type": "select",
+         "options": [{"value": "", "label": "si', se conviene"},
+                     {"value": "no", "label": "no"}],
+         "help": "«no» per non chiedere mai la cache del prompt."},
+    ],
+    "terminal": [
+        {"key": "timeoutSeconds", "label": "Timeout (secondi)", "type": "number",
+         "placeholder": "600",
+         "help": "Dopo quanto un comando che non finisce viene ucciso."},
+    ],
+    "browser": [],
+}
+
+
+@route("GET", "/api/options")
+def _options(_match, _body, _query):
+    """Tutto cio' che la pagina mostra nei menu a tendina, in un colpo solo."""
+    return {
+        "providers": providers.provider_options(),
+        "capabilitySuggestions": list(CAPABILITY_SUGGESTIONS),
+        "agentParams": AGENT_PARAMS,
+        "recipes": recipes.all_recipes(),
+        "mcpCatalog": catalog.all_entries(),
+        "tts": tts.available(),
+        "stt": stt.available(),
+    }
+
+
+@route("POST", "/api/tts")
+def _tts(_match, body, _query):
+    """Legge un testo ad alta voce, con la voce di sistema."""
+    return tts.speak(body.get("text") or "")
+
+
+@route("GET", "/api/catalog")
+def _catalog(_match, _body, _query):
+    """Il catalogo curato di server MCP, pronto da aggiungere con un clic."""
+    return {"entries": catalog.all_entries()}
+
+
+@route("GET", "/api/code/search")
+def _code_search(_match, _body, query):
+    text = (query.get("q") or [""])[0]
+    mode = (query.get("mode") or ["ibrida"])[0]
+    try:
+        k = min(int((query.get("k") or ["5"])[0]), 20)
+    except (TypeError, ValueError):
+        k = 5
+    return {"results": HUB.code_index.search(text, k, mode)}
+
+
+@route("GET", "/api/code/symbols")
+def _code_symbols(_match, _body, query):
+    prefix = (query.get("q") or [""])[0]
+    return {"symbols": HUB.code_index.symbols(prefix)}
+
+
+@route("GET", "/api/code/definitions")
+def _code_definitions(_match, _body, query):
+    name = (query.get("q") or [""])[0]
+    return {"definitions": HUB.code_index.definitions(name)}
+
+
+@route("GET", "/api/mentions")
+def _mentions(_match, _body, query):
+    text = (query.get("q") or [""])[0]
+    return mentions.candidates(text, project_root(), HUB.code_index)
+
+
+@route("POST", "/api/complete")
+def _complete(_match, body, _query):
+    text = body.get("text") or ""
+    try:
+        cursor = int(body.get("cursor") or 0)
+    except (TypeError, ValueError):
+        cursor = 0
+    return {"suggestions": completion.complete(STORE, project_root(), text, cursor)}
+
+
+@route("GET", "/api/skills")
+def _list_skills(_match, _body, _query):
+    return {"skills": skills.list_skills()}
+
+
+@route("POST", "/api/skills")
+def _add_skill(_match, body, _query):
+    try:
+        saved = skills.save_skill(body.get("name") or "", body.get("description") or "",
+                                  body.get("body") or "")
+    except ValueError as error:
+        return {"error": str(error)}, 400
+    return {"skill": saved}
+
+
+@route("DELETE", "/api/skills/([^/]+)")
+def _delete_skill(match, _body, _query):
+    return {"deleted": skills.delete_skill(match.group(1))}
+
+
+# ------------------------------------------------------------- linguaggio
+
+@route("GET", "/api/lsp/status")
+def _lsp_status(_match, _body, _query):
+    return {"available": lsp.installed()}
+
+
+def _lsp_doc(body: dict) -> tuple[Path, str]:
+    root = project_root()
+    path = body.get("path") or ""
+    project_files.inside(root, path)          # solo per controllare il perimetro
+    return root, path
+
+
+@route("POST", "/api/lsp/open")
+def _lsp_open(_match, body, _query):
+    try:
+        root, path = _lsp_doc(body)
+    except project_files.FileError as error:
+        return {"error": str(error)}, 400
+    diagnostics = LSP.open(root, path, body.get("text") or "")
+    if not LSP.available:
+        return {"available": False, "error": LSP.error, "diagnostics": []}
+    return {"available": True, "diagnostics": diagnostics}
+
+
+@route("POST", "/api/lsp/change")
+def _lsp_change(_match, body, _query):
+    try:
+        root, path = _lsp_doc(body)
+    except project_files.FileError as error:
+        return {"error": str(error)}, 400
+    diagnostics = LSP.change(root, path, body.get("text") or "")
+    if not LSP.available:
+        return {"available": False, "error": LSP.error, "diagnostics": []}
+    return {"available": True, "diagnostics": diagnostics}
+
+
+@route("POST", "/api/lsp/hover")
+def _lsp_hover(_match, body, _query):
+    try:
+        root, path = _lsp_doc(body)
+    except project_files.FileError as error:
+        return {"error": str(error)}, 400
+    hover = LSP.hover(root, path, int(body.get("line") or 0),
+                      int(body.get("column") or 0))
+    if not LSP.available:
+        return {"available": False, "error": LSP.error, "hover": None}
+    return {"available": True, "hover": hover}
+
+
+@route("POST", "/api/lsp/definition")
+def _lsp_definition(_match, body, _query):
+    try:
+        root, path = _lsp_doc(body)
+    except project_files.FileError as error:
+        return {"error": str(error)}, 400
+    definition = LSP.definition(root, path, int(body.get("line") or 0),
+                                int(body.get("column") or 0))
+    if not LSP.available:
+        return {"available": False, "error": LSP.error, "definition": None}
+    return {"available": True, "definition": definition}
 
 
 # ------------------------------------------------------------- handler
@@ -275,10 +2139,25 @@ class Handler(BaseHTTPRequestHandler):
             self._page()
             return
         if path == "/events":
+            if not self._local_host_header():
+                self._json({"error": "host non consentito"}, 403)
+                return
             if (query.get("token") or [""])[0] != TOKEN:
                 self._json({"error": "token mancante o errato"}, 403)
                 return
             self._events()
+            return
+        if path == "/terminal" and self.headers.get("Upgrade", "").lower() == "websocket":
+            if not self._local_host_header():
+                self._json({"error": "host non consentito"}, 403)
+                return
+            if (query.get("token") or [""])[0] != TOKEN:
+                self._json({"error": "token mancante o errato"}, 403)
+                return
+            self._terminal_ws(query)
+            return
+        if path.startswith("/vendor/"):
+            self._static(path)
             return
         self._dispatch("GET", path, query, {})
 
@@ -309,39 +2188,110 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, json.JSONDecodeError):
             return {}
 
-    def _authorised(self) -> bool:
-        origin = self.headers.get("Origin")
-        if origin and not (origin.startswith("http://127.0.0.1")
-                           or origin.startswith("http://localhost")):
+    def _local_host_header(self) -> bool:
+        """Is the Host header one of this machine's own names?
+
+        Binding to 127.0.0.1 is not enough on its own: a page on the internet
+        can point its own domain at 127.0.0.1 (DNS rebinding) and then talk to
+        this server as if it were same-origin. The browser sends that domain in
+        Host, so refusing any Host that is not loopback closes the door - and
+        it has to close it for the page too, because the page carries the token.
+        """
+        host = (self.headers.get("Host") or "").strip().lower()
+        if not host:
             return False
-        header = self.headers.get("X-Hub-Token") or ""
-        if header == TOKEN:
-            return True
-        bearer = self.headers.get("Authorization") or ""
-        return bearer.replace("Bearer ", "").strip() == TOKEN
+        if host.startswith("["):              # [::1]:8801
+            name = host[1:].split("]", 1)[0]
+        else:
+            name = host.split(":", 1)[0]
+        return name in ("localhost", "127.0.0.1", "::1")
+
+    def _local_request_ok(self) -> bool:
+        """La richiesta arriva davvero da questa macchina, non da un sito estraneo."""
+        if not self._local_host_header():
+            return False
+        origin = self.headers.get("Origin")
+        return not origin or (origin.startswith("http://127.0.0.1")
+                              or origin.startswith("http://localhost"))
+
+    def _authenticated(self) -> dict | None:
+        """Chi sta parlando: l'amministratore via token, o un utente via sessione."""
+        if not self._local_request_ok():
+            return None
+        token = self.headers.get("X-Hub-Token") or ""
+        if not token:
+            bearer = self.headers.get("Authorization") or ""
+            token = bearer.replace("Bearer ", "").strip()
+        if token == TOKEN:
+            admin = STORE.user_by_username(ADMIN_USERNAME)
+            if admin:
+                return {"id": admin["id"], "username": admin["username"],
+                        "role": admin["role"]}
+            return {"id": ADMIN_USERNAME, "username": ADMIN_USERNAME, "role": "admin"}
+        with SESSIONS_LOCK:
+            user_id = SESSIONS.get(token)
+        if user_id:
+            return STORE.user(user_id)
+        key = STORE.api_key_by_token_hash(auth.hash_token(token))
+        if key:
+            user = STORE.user(key["user_id"])
+            if user is None:
+                # Il token statico dell'amministratore usa un id fittizio quando
+                # la riga utente non e' ancora stata creata: ricostruiscilo.
+                user = {"id": key["user_id"], "username": key["user_id"],
+                        "role": "admin" if key["user_id"] == ADMIN_USERNAME
+                        else "operator"}
+            try:
+                scopes = json.loads(key.get("scopes") or '["all"]')
+            except json.JSONDecodeError:
+                scopes = ["all"]
+            if not isinstance(scopes, list):
+                scopes = ["all"]
+            STORE.touch_api_key(key["id"])
+            return {**user, "scopes": scopes, "apiKeyId": key["id"]}
+        return None
 
     def _dispatch(self, method: str, path: str, query: dict, body: dict) -> None:
-        if not self._authorised():
-            self._json({"error": "token mancante o errato: usa l'intestazione"
-                                 " X-Hub-Token, la trovi in data/token.txt"}, 403)
-            return
-        for verb, pattern, function in ROUTES:
-            if verb != method:
-                continue
-            match = pattern.match(path)
-            if not match:
-                continue
-            try:
-                result = function(match, body, query)
-            except Exception as error:                # noqa: BLE001 - answered, not crashed
-                self._json({"error": f"{type(error).__name__}: {error}"}, 500)
+        # Il login e' l'unica rotta senza token: e' la porta d'ingresso con
+        # nome utente e password. Resta comunque legata a questa macchina.
+        if (method == "POST" and path == "/api/login") or path.startswith("/api/sso/"):
+            if not self._local_request_ok():
+                self._json({"error": "host non consentito"}, 403)
                 return
-            if isinstance(result, tuple):
-                self._json(result[0], result[1])
-            else:
-                self._json(result)
-            return
-        self._json({"error": "rotta sconosciuta: " + method + " " + path}, 404)
+            _ctx.user = None
+        else:
+            user = self._authenticated()
+            if user is None:
+                self._json({"error": "token mancante o errato: usa l'intestazione"
+                                     " X-Hub-Token, la trovi in data/token.txt"}, 403)
+                return
+            _ctx.user = user
+            scopes = user.get("scopes") or ["all"]
+            if "all" not in scopes and method not in ("GET", "HEAD"):
+                self._json({"error": "questa chiave e' di sola lettura"}, 403)
+                return
+        try:
+            for verb, pattern, function in ROUTES:
+                if verb != method:
+                    continue
+                match = pattern.match(path)
+                if not match:
+                    continue
+                try:
+                    result = function(match, body, query)
+                except Exception as error:                # noqa: BLE001 - answered, not crashed
+                    self._json({"error": f"{type(error).__name__}: {error}"}, 500)
+                    return
+                if isinstance(result, _Redirect):
+                    self._redirect(result.location, result.status)
+                elif isinstance(result, tuple):
+                    self._json(result[0], result[1])
+                else:
+                    self._json(result)
+                return
+            self._json({"error": "rotta sconosciuta: " + method + " " + path}, 404)
+        finally:
+            _ctx.user = None
 
     def _json(self, payload: dict, status: int = 200) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -351,7 +2301,16 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _redirect(self, location: str, status: int = 302) -> None:
+        self.send_response(status)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def _page(self) -> None:
+        if not self._local_host_header():
+            self._json({"error": "host non consentito"}, 403)
+            return
         try:
             page = PAGE_FILE.read_text(encoding="utf-8")
         except OSError as error:
@@ -361,6 +2320,32 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _static(self, path: str) -> None:
+        """I file della pagina stessa: xterm.js, i fogli di stile, gli asset."""
+        if not self._local_host_header():
+            self._json({"error": "host non consentito"}, 403)
+            return
+        web_root = (Path(__file__).resolve().parent / "web").resolve()
+        wanted = (web_root / path.lstrip("/")).resolve()
+        try:
+            wanted.relative_to(web_root)
+        except ValueError:
+            self._json({"error": "percorso non consentito"}, 403)
+            return
+        if not wanted.is_file():
+            self._json({"error": "non trovato"}, 404)
+            return
+        mime = {"js": "text/javascript", "css": "text/css", "html": "text/html",
+                "svg": "image/svg+xml", "png": "image/png"}.get(
+                    wanted.suffix.lower().lstrip("."), "application/octet-stream")
+        body = wanted.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
         self.end_headers()
         self.wfile.write(body)
 
@@ -374,6 +2359,7 @@ class Handler(BaseHTTPRequestHandler):
         with SUBSCRIBERS_LOCK:
             SUBSCRIBERS.append(channel)
         try:
+            self.wfile.write(b"retry: " + str(RETRY_MS).encode("ascii") + b"\n\n")
             self._send(json.dumps(snapshot(), ensure_ascii=False))
             while True:
                 try:
@@ -382,6 +2368,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(b": keepalive\n\n")
                     self.wfile.flush()
                     continue
+                if message is RESYNC:
+                    return        # il client riapre e riceve un nuovo snapshot
                 self._send(message)
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass
@@ -390,12 +2378,109 @@ class Handler(BaseHTTPRequestHandler):
                 if channel in SUBSCRIBERS:
                     SUBSCRIBERS.remove(channel)
 
+    def _terminal_ws(self, query) -> None:
+        """Il terminale: un WebSocket che porta i byte da e verso un PTY.
+
+        Il browser apre `ws://localhost:PORT/terminal?token=...`; da li' in poi
+        i byte scorrono nei due sensi. I messaggi di testo sono controlli
+        (resize, close), quelli binari sono l'input da tastiera.
+        """
+        key = (self.headers.get("Sec-WebSocket-Key") or "").strip()
+        if not key:
+            self._json({"error": "upgrade websocket non valido"}, 400)
+            return
+        self.send_response(101, "Switching Protocols")
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", ws.accept_key(key))
+        self.end_headers()
+        try:
+            cols = max(2, int((query.get("cols") or ["80"])[0]))
+            rows = max(2, int((query.get("rows") or ["24"])[0]))
+        except (TypeError, ValueError):
+            cols, rows = 80, 24
+        try:
+            term = terminal.Terminal(cwd=str(project_root()), cols=cols, rows=rows)
+        except terminal.TerminalError as error:
+            self.connection.sendall(
+                ws.encode_frame(ws.OP_TEXT, str(error).encode("utf-8")))
+            self.connection.sendall(ws.encode_frame(ws.OP_CLOSE))
+            self.close_connection = True
+            return
+        stop = threading.Event()
+        decoder = ws.FrameDecoder()
+
+        def pump() -> None:
+            while not stop.is_set():
+                data = term.read_available()
+                if data:
+                    try:
+                        self.connection.sendall(ws.encode_frame(ws.OP_BINARY, data))
+                    except OSError:
+                        break
+                elif not term.alive():
+                    break
+                else:
+                    time.sleep(0.02)
+            try:
+                self.connection.sendall(
+                    ws.encode_frame(ws.OP_TEXT, b'{"type":"exit"}'))
+            except OSError:
+                pass
+            stop.set()
+
+        threading.Thread(target=pump, daemon=True).start()
+        try:
+            while not stop.is_set():
+                try:
+                    chunk = self.connection.recv(4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                decoder.feed(chunk)
+                while True:
+                    frame = decoder.next()
+                    if frame is None:
+                        break
+                    opcode, payload = frame
+                    if opcode == ws.OP_CLOSE:
+                        return
+                    if opcode == ws.OP_PING:
+                        try:
+                            self.connection.sendall(
+                                ws.encode_frame(ws.OP_PONG, payload))
+                        except OSError:
+                            pass
+                        continue
+                    if opcode == ws.OP_BINARY:
+                        term.write(payload)
+                    elif opcode == ws.OP_TEXT:
+                        try:
+                            control = json.loads(payload.decode("utf-8"))
+                        except (UnicodeDecodeError, json.JSONDecodeError):
+                            control = {}
+                        if control.get("type") == "resize":
+                            term.resize(int(control.get("cols") or term.cols),
+                                        int(control.get("rows") or term.rows))
+                        elif control.get("type") == "close":
+                            return
+        finally:
+            stop.set()
+            term.close()
+            self.close_connection = True
+
     def _send(self, payload: str) -> None:
         self.wfile.write(b"data: " + payload.encode("utf-8") + b"\n\n")
         self.wfile.flush()
 
 
 def main() -> None:
+    _ensure_admin()
+    _index_sync()
+    WATCHER.start()
+    SCHEDULER.start()
+    TELEGRAM.start()
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     server.daemon_threads = True
     print("AgentHub su http://localhost:" + str(PORT))

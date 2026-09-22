@@ -1,10 +1,11 @@
 """How a message actually reaches an agent, whatever the agent is.
 
-Four kinds are built in and one is optional:
+Three API shapes are built in and two paths are optional:
 
     api/anthropic      Claude, native Messages API with streaming
     api/openai-compat  DeepSeek, OpenRouter, and anything speaking the same shape
     api/ollama         the models on this machine, free
+    api/litellm        Gemini, Mistral, Groq, xAI and more, via the litellm package
     terminal           any command line: the prompt goes in on stdin
     browser            a logged-in web session, and only if Playwright is present
 
@@ -13,18 +14,28 @@ arrives and returns what it knows about the cost. A provider never invents a
 number - a field the API did not send stays absent, so the page can say "not
 declared" instead of showing a confident zero.
 
-Standard library only. The optional browser path imports Playwright lazily and
-says exactly what to install when it is missing.
+A message's content is either a plain string or a list of blocks
+{"text": str, "cache": bool}. The blocks exist for one reason: a service that
+caches a prompt can only reuse it while the bytes before the breakpoint are
+identical, so the caller builds the conversation append-only and marks the
+last stable block. Providers that cannot cache simply glue the blocks back
+into one string, which is byte-identical to what they received before.
+
+The optional browser path imports Playwright lazily and says exactly what to
+install when it is missing.
 """
 
 from __future__ import annotations
 
 import json
-import shlex
 import subprocess
 import sys
-import urllib.error
-import urllib.request
+import threading
+
+import httpx
+
+from . import pricing
+from .tools import split_command
 
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 ANTHROPIC_VERSION = "2023-06-01"
@@ -33,33 +44,235 @@ DEFAULT_BASE = {
     "openrouter": "https://openrouter.ai/api/v1",
     "openai": "https://api.openai.com/v1",
     "ollama": "http://localhost:11434",
+    "deepinfra": "https://api.deepinfra.com/v1/openai",
+    "fireworks": "https://api.fireworks.ai/inference/v1",
 }
 
+# I modelli che un servizio offre di solito. Serve a chi deve scegliere senza
+# poterlo chiedere al servizio: la pagina li propone, il capo di una missione li
+# sceglie. Ollama fa eccezione, perche' i suoi modelli sono quelli che hai
+# scaricato e glieli si chiede davvero.
+CATALOG = {
+    "anthropic": ["claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5-20251001"],
+    "deepseek": ["deepseek-v4-pro", "deepseek-flash"],
+    "openrouter": ["anthropic/claude-sonnet-5", "qwen/qwen3-32b",
+                   "meta-llama/llama-3.3-70b-instruct"],
+    "openai": ["gpt-4o", "gpt-4o-mini"],
+    "ollama": [],
+    "custom": [],
+    "gemini": ["gemini-2.0-flash", "gemini-1.5-pro"],
+    "mistral": ["mistral-large-latest", "mistral-small-latest"],
+    "groq": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+    "xai": ["grok-2-latest"],
+    "deepinfra": ["meta-llama/Meta-Llama-3.1-8B-Instruct",
+                  "Qwen/Qwen2.5-72B-Instruct"],
+    "fireworks": ["accounts/fireworks/models/llama-v3p1-70b-instruct",
+                  "accounts/fireworks/models/qwen2p5-72b-instruct"],
+}
+
+# Una riga per ogni modello, per chi deve sceglierlo senza poterlo provare:
+# la fascia di qualita' e a cosa serve. Il listino (pricing.py) da' i numeri,
+# questa e' la lettura qualitativa, aggiornata a mano insieme al CATALOG.
+MODEL_GUIDE = {
+    "anthropic": {
+        "claude-opus-5": "top di gamma: ragionamento profondo, giudizio e sintesi",
+        "claude-sonnet-5": "equilibrato: coding e lavoro quotidiano di qualita'",
+        "claude-haiku-4-5-20251001": "veloce ed economico: lavoro ripetitivo, estrazione",
+    },
+    "deepseek": {
+        "deepseek-v4-pro": "forte su codice e ragionamento, costa poco",
+        "deepseek-flash": "economico e rapido: bozze, pulizia, compiti semplici",
+    },
+    "openrouter": {
+        "anthropic/claude-sonnet-5": "equilibrato via OpenRouter",
+        "qwen/qwen3-32b": "economico e capace, buon rapporto qualita'/prezzo",
+        "meta-llama/llama-3.3-70b-instruct": "solido per compiti generali",
+    },
+    "openai": {
+        "gpt-4o": "equilibrato, multimodale",
+        "gpt-4o-mini": "economico e veloce",
+    },
+    "gemini": {
+        "gemini-2.0-flash": "veloce ed economico",
+        "gemini-1.5-pro": "forte sul ragionamento",
+    },
+    "mistral": {
+        "mistral-large-latest": "equilibrato",
+        "mistral-small-latest": "economico e veloce",
+    },
+    "groq": {
+        "llama-3.3-70b-versatile": "velocissimo, per lavoro ad alto volume",
+        "llama-3.1-8b-instant": "istantaneo e minimale",
+    },
+    "xai": {
+        "grok-2-latest": "equilibrato",
+    },
+    "deepinfra": {
+        "meta-llama/Meta-Llama-3.1-8B-Instruct": "economico, per lavoro ad alto volume",
+        "Qwen/Qwen2.5-72B-Instruct": "forte su codice e ragionamento, a costo basso",
+    },
+    "fireworks": {
+        "accounts/fireworks/models/llama-v3p1-70b-instruct": "equilibrato, veloce",
+        "accounts/fireworks/models/qwen2p5-72b-instruct": "capace sul codice",
+    },
+}
+
+# I servizi che non parlano la forma OpenAI e passano da litellm.
+LITELLM_PROVIDERS = {
+    "gemini", "mistral", "groq", "xai", "azure", "bedrock", "vertex",
+    "together", "cohere", "replicate",
+}
+
+# Le etichette da mostrare nella pagina per ogni servizio, anche per quelli che
+# non hanno una riga propria nel CATALOG perche' passano da litellm.
+PROVIDER_LABELS = {
+    "anthropic": "Anthropic (Claude)",
+    "deepseek": "DeepSeek",
+    "openrouter": "OpenRouter",
+    "openai": "OpenAI",
+    "ollama": "Ollama locale",
+    "custom": "Altro compatibile OpenAI",
+    "gemini": "Google Gemini",
+    "mistral": "Mistral",
+    "groq": "Groq",
+    "xai": "xAI (Grok)",
+    "azure": "Azure OpenAI",
+    "bedrock": "AWS Bedrock",
+    "vertex": "Google Vertex AI",
+    "together": "Together AI",
+    "cohere": "Cohere",
+    "replicate": "Replicate",
+    "deepinfra": "DeepInfra",
+    "fireworks": "Fireworks AI",
+}
+
+
+def provider_options() -> list[dict]:
+    """L'elenco dei servizi come lo vuole la pagina: id, etichetta, modelli
+    predefiniti, se serve una chiave e l'endpoint predefinito.
+
+    E' l'unica lista: la pagina non ne tiene una seconda che invecchia da sola.
+    Comprende anche i servizi che passano da litellm e non stanno nel CATALOG.
+    """
+    ids = list(dict.fromkeys([*CATALOG, *LITELLM_PROVIDERS]))
+    return [{
+        "id": provider,
+        "label": PROVIDER_LABELS.get(provider, provider),
+        "models": list(CATALOG.get(provider) or []),
+        "needsKey": provider != "ollama",
+        "baseUrl": DEFAULT_BASE.get(provider, ""),
+        "viaLitellm": provider in LITELLM_PROVIDERS,
+    } for provider in ids]
+
+
 TIMEOUT = 300.0
+TERMINAL_TIMEOUT = 600.0   # un comando che non finisce non tiene un thread per sempre
+CACHE_MIN_CHARS = 4000     # sotto questa taglia la cache non scatta: inutile chiederla
+
+
+def blocks_of(content) -> list[dict]:
+    """A message's content as a list of blocks, whatever shape it arrived in.
+
+    A block carries text, or an image: {"image": {"mime": ..., "data": <base64>,
+    "name": ...}}. Everything downstream keeps that shape, so an attachment
+    travels with the message it belongs to instead of being pasted into it.
+    """
+    if isinstance(content, str):
+        return [{"text": content}]
+    return [b for b in content if (b.get("text") or "") or b.get("image")]
+
+
+def text_of(content) -> str:
+    """The same content as one string, for every destination without a cache."""
+    if isinstance(content, str):
+        return content
+    parts = []
+    for block in content:
+        if block.get("text"):
+            parts.append(block["text"])
+        elif block.get("image"):
+            parts.append(f"[immagine allegata: {block['image'].get('name') or 'senza nome'}]")
+    return "".join(parts)
+
+
+def has_images(messages: list[dict]) -> bool:
+    return any(block.get("image")
+               for message in messages
+               for block in blocks_of(message.get("content")))
+
+
+def _worth_caching(system: str, messages: list[dict]) -> bool:
+    """Caching a short prompt costs more than it saves, so it is not asked for."""
+    size = len(system or "") + sum(len(text_of(m.get("content"))) for m in messages)
+    return size >= CACHE_MIN_CHARS
 
 
 class ProviderError(RuntimeError):
-    """Something the operator has to read: a key, a model, a service."""
+    """Something the operator has to read: a key, a model, a service.
+
+    `retryable` distingue un errore che conviene riprovare — servizio in pausa,
+    traffico, timeout di rete — da uno definitivo, come una chiave sbagliata o
+    un modello che non esiste. Riprovare il primo costa poco e spesso basta;
+    riprovare il secondo non farebbe che ripetere lo stesso no.
+    """
+
+    def __init__(self, message: str, retryable: bool = False) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+
+
+# Gli stati HTTP che conviene riprovare dopo un attimo, invece di arrendersi.
+TRANSIENT_STATUS = {408, 409, 425, 429, 500, 502, 503, 504}
+
+
+def transient_status(status: int) -> bool:
+    """Un errore che conviene riprovare: traffico, servizio in pausa, timeout."""
+    return status in TRANSIENT_STATUS
+
+
+class _Stream:
+    """Un flusso di righe (str) con un `with` che chiude la connessione."""
+
+    def __init__(self, lines, closer=None):
+        self._lines = lines
+        self._closer = closer
+
+    def __iter__(self):
+        return iter(self._lines)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        if self._closer is not None:
+            self._closer()
+        return False
 
 
 def _open(url: str, payload: dict, headers: dict):
+    """Apre un POST in streaming e restituisce le righe della risposta (str)."""
     body = json.dumps(payload).encode("utf-8")
-    request = urllib.request.Request(url, data=body, method="POST")
-    request.add_header("Content-Type", "application/json")
-    for key, value in headers.items():
-        request.add_header(key, value)
+    combined = {"Content-Type": "application/json", **headers}
+    client = httpx.Client(timeout=TIMEOUT)
     try:
-        return urllib.request.urlopen(request, timeout=TIMEOUT)
-    except urllib.error.HTTPError as error:
-        detail = error.read().decode("utf-8", "replace")[:400]
-        raise ProviderError(f"HTTP {error.code} da {url}: {detail}") from None
-    except urllib.error.URLError as error:
-        raise ProviderError(f"{url} non raggiungibile: {error.reason}") from None
+        response = client.send(
+            httpx.Request("POST", url, content=body, headers=combined), stream=True)
+    except httpx.HTTPError as error:
+        client.close()
+        raise ProviderError(f"{url} non raggiungibile: {error}",
+                            retryable=True) from None
+    if response.status_code >= 400:
+        detail = "".join(response.iter_text())[:400]
+        response.close()
+        client.close()
+        raise ProviderError(f"HTTP {response.status_code} da {url}: {detail}",
+                            retryable=transient_status(response.status_code))
+    return _Stream(response.iter_lines(), client.close)
 
 
 def _sse_lines(stream):
-    for raw in stream:
-        line = raw.decode("utf-8", "replace").strip()
+    for line in stream:
+        line = line.strip()
         if line.startswith("data:"):
             yield line[5:].strip()
 
@@ -70,11 +283,13 @@ def _anthropic(agent: dict, secret: str, system: str, messages: list[dict],
                on_chunk, cancelled) -> dict:
     if not secret:
         raise ProviderError("nessuna chiave collegata a questo agente")
+    cache = _worth_caching(system, messages) and \
+        (agent.get("params") or {}).get("cache", True)
     payload = {
         "model": agent.get("model") or "claude-sonnet-5",
         "max_tokens": int((agent.get("params") or {}).get("maxTokens", 4096)),
         "stream": True,
-        "messages": messages,
+        "messages": _anthropic_messages(messages, cache),
     }
     if system:
         payload["system"] = system
@@ -83,7 +298,7 @@ def _anthropic(agent: dict, secret: str, system: str, messages: list[dict],
         payload["temperature"] = float(temperature)
     base = agent.get("baseUrl") or ""
     url = (base.rstrip("/") + "/v1/messages") if base else ANTHROPIC_URL
-    usage = {}
+    usage: dict = {}
     with _open(url, payload, {"x-api-key": secret,
                               "anthropic-version": ANTHROPIC_VERSION}) as stream:
         for data in _sse_lines(stream):
@@ -105,10 +320,63 @@ def _anthropic(agent: dict, secret: str, system: str, messages: list[dict],
             elif kind == "error":
                 raise ProviderError(str((row.get("error") or {}).get("message") or row))
     return {
-        "tokensIn": usage.get("input_tokens", 0),
+        "tokensIn": (usage.get("input_tokens", 0)
+                     + usage.get("cache_creation_input_tokens", 0)
+                     + usage.get("cache_read_input_tokens", 0)),
         "tokensOut": usage.get("output_tokens", 0),
         "cacheRead": usage.get("cache_read_input_tokens", 0),
+        "cacheWrite": usage.get("cache_creation_input_tokens", 0),
     }
+
+
+def _anthropic_messages(messages: list[dict], cache: bool) -> list[dict]:
+    """The conversation in Anthropic's shape, with one cache breakpoint.
+
+    The breakpoint goes on the last block the caller marked as stable, never
+    on the tail that changes every turn: a breakpoint placed on something that
+    moves is a cache that is written and never read. Marking it on each turn is
+    what lets the next turn read it, because the conversation only grows at the
+    end.
+    """
+    out: list[dict] = []
+    marked = False
+    for message in reversed(messages):
+        blocks: list[dict] = []
+        for block in reversed(blocks_of(message.get("content"))):
+            if block.get("image"):
+                blocks.insert(0, {"type": "image", "source": {
+                    "type": "base64",
+                    "media_type": block["image"].get("mime") or "image/png",
+                    "data": block["image"].get("data") or ""}})
+                continue
+            shaped = {"type": "text", "text": block["text"]}
+            if cache and not marked and block.get("cache"):
+                shaped["cache_control"] = {"type": "ephemeral"}
+                marked = True
+            blocks.insert(0, shaped)
+        out.insert(0, {"role": message.get("role") or "user", "content": blocks})
+    return out
+
+
+def _openai_content(message: dict):
+    """Testo semplice quando basta, lista di parti quando c'e' un'immagine.
+
+    Mandare sempre la lista funzionerebbe con OpenAI, ma non con tutti i
+    servizi compatibili: chi non ha immagini continua a ricevere la stringa,
+    che e' la forma che accettano tutti.
+    """
+    blocks = blocks_of(message.get("content"))
+    if not any(b.get("image") for b in blocks):
+        return text_of(message.get("content"))
+    parts = []
+    for block in blocks:
+        if block.get("image"):
+            mime = block["image"].get("mime") or "image/png"
+            parts.append({"type": "image_url", "image_url": {
+                "url": f"data:{mime};base64,{block['image'].get('data') or ''}"}})
+        elif block.get("text"):
+            parts.append({"type": "text", "text": block["text"]})
+    return parts
 
 
 def _openai_compat(agent: dict, secret: str, system: str, messages: list[dict],
@@ -116,7 +384,9 @@ def _openai_compat(agent: dict, secret: str, system: str, messages: list[dict],
     provider = agent.get("provider") or "openai"
     base = agent.get("baseUrl") or DEFAULT_BASE.get(provider) or DEFAULT_BASE["openai"]
     url = base.rstrip("/") + "/chat/completions"
-    full = ([{"role": "system", "content": system}] if system else []) + messages
+    full = ([{"role": "system", "content": system}] if system else []) + [
+        {"role": m.get("role") or "user", "content": _openai_content(m)}
+        for m in messages]
     payload = {
         "model": agent.get("model") or "",
         "messages": full,
@@ -151,9 +421,15 @@ def _openai_compat(agent: dict, secret: str, system: str, messages: list[dict],
                 reasoning = delta.get("reasoning_content") or ""
                 if reasoning:
                     on_chunk(reasoning, "trace")
+    details = usage.get("prompt_tokens_details") or {}
     result = {
         "tokensIn": usage.get("prompt_tokens", 0),
         "tokensOut": usage.get("completion_tokens", 0),
+        # DeepSeek mette in cache da solo e dichiara quanto ha riusato;
+        # OpenRouter usa il nome della convenzione OpenAI. Nessuno dei due
+        # chiede di essere istruito: basta leggere il consuntivo.
+        "cacheRead": (usage.get("prompt_cache_hit_tokens")
+                      or details.get("cached_tokens") or 0),
     }
     if isinstance(usage.get("cost"), (int, float)):     # OpenRouter dichiara il costo
         result["costUsd"] = float(usage["cost"])
@@ -164,7 +440,9 @@ def _ollama(agent: dict, secret: str, system: str, messages: list[dict],
             on_chunk, cancelled) -> dict:
     base = agent.get("baseUrl") or DEFAULT_BASE["ollama"]
     url = base.rstrip("/") + "/api/chat"
-    full = ([{"role": "system", "content": system}] if system else []) + messages
+    full = ([{"role": "system", "content": system}] if system else []) + [
+        {"role": m.get("role") or "user", "content": text_of(m.get("content"))}
+        for m in messages]
     payload = {
         "model": agent.get("model") or "",
         "messages": full,
@@ -173,10 +451,10 @@ def _ollama(agent: dict, secret: str, system: str, messages: list[dict],
     }
     usage = {}
     with _open(url, payload, {}) as stream:
-        for raw in stream:
+        for line in stream:
             if cancelled():
                 break
-            line = raw.decode("utf-8", "replace").strip()
+            line = line.strip()
             if not line:
                 continue
             try:
@@ -194,7 +472,85 @@ def _ollama(agent: dict, secret: str, system: str, messages: list[dict],
     }
 
 
+def _litellm(agent: dict, secret: str, system: str, messages: list[dict],
+             on_chunk, cancelled) -> dict:
+    """Un servizio che parla solo litellm: Gemini, Mistral, Groq, xAI e simili.
+
+    litellm conosce gli indirizzi e le forme di decine di servizi, quindi qui
+    non c'e' un caso per ciascuno: si passa modello e chiave e si legge lo
+    stream. Il pacchetto si carica solo quando serve, come Playwright.
+    """
+    try:
+        import litellm
+    except ImportError:
+        raise ProviderError(
+            "questo servizio passa da litellm, che non e' installato: "
+            "`pip install litellm` (oppure `pip install -e '.[llm]'`)") from None
+    provider = agent.get("provider") or ""
+    model = agent.get("model") or ""
+    name = model if "/" in model else f"{provider}/{model}"
+    full = ([{"role": "system", "content": system}] if system else []) + [
+        {"role": m.get("role") or "user", "content": text_of(m.get("content"))}
+        for m in messages]
+    kwargs = {"model": name, "messages": full, "stream": True}
+    if secret:
+        kwargs["api_key"] = secret
+    if (agent.get("baseUrl") or "").strip():
+        kwargs["api_base"] = agent["baseUrl"].strip()
+    temperature = (agent.get("params") or {}).get("temperature")
+    if temperature is not None:
+        kwargs["temperature"] = float(temperature)
+    try:
+        stream = litellm.completion(**kwargs)
+    except Exception as error:             # litellm alza eccezioni molto varie
+        status = getattr(error, "status_code", None)
+        raise ProviderError(f"litellm ({name}): {error}",
+                            retryable=isinstance(status, int)
+                            and transient_status(status)) from None
+    usage = {}
+    for chunk in stream:
+        if cancelled():
+            break
+        try:
+            delta = chunk.choices[0].delta
+        except (AttributeError, IndexError):
+            continue
+        content = getattr(delta, "content", None)
+        if content:
+            on_chunk(content)
+        if getattr(chunk, "usage", None):
+            usage = dict(chunk.usage)
+    return {
+        "tokensIn": usage.get("prompt_tokens", 0),
+        "tokensOut": usage.get("completion_tokens", 0),
+    }
+
+
 # ------------------------------------------------------------- terminal
+
+def _kill_tree(process) -> None:
+    """Uccide il processo e, su Windows, anche i suoi figli.
+
+    Su Windows il comando gira dentro `cmd /c`, che lancia il vero processo
+    come figlio: uccidere solo `cmd` lascerebbe il figlio vivo, con la pipe
+    ancora aperta, e il timeout non scattarebbe mai davvero.
+    """
+    if not sys.platform.startswith("win"):
+        try:
+            process.kill()
+        except OSError:
+            pass
+        return
+    try:
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        try:
+            process.kill()
+        except OSError:
+            pass
+
 
 def _terminal(agent: dict, secret: str, system: str, messages: list[dict],
               on_chunk, cancelled, register) -> dict:
@@ -209,43 +565,81 @@ def _terminal(agent: dict, secret: str, system: str, messages: list[dict],
     if not command:
         raise ProviderError("questo agente non ha un comando: impostalo in `params.command`")
     prompt = _flatten(system, messages)
-    parts = shlex.split(command, posix=False) if isinstance(command, str) else list(command)
+    if isinstance(command, str):
+        # Windows keeps its own quoting rules (and the command later goes
+        # through cmd /c); everywhere else POSIX rules are the right ones.
+        parts = split_command(command)
+    else:
+        parts = list(command)
     parts = [p.replace("{prompt}", prompt) for p in parts]
     if sys.platform.startswith("win"):
         # CreateProcess cannot run a .cmd or .bat on its own; cmd /c can.
         parts = ["cmd", "/c"] + parts
-    process = subprocess.Popen(
-        parts, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        text=True, encoding="utf-8", errors="replace", cwd=params.get("cwd") or None)
-    register(process)
-    try:
-        if params.get("promptOnStdin", True):
-            process.stdin.write(prompt)
-        process.stdin.close()
-    except OSError as error:
-        raise ProviderError("prompt non consegnato: " + str(error)) from None
-
+    limit = float(params.get("timeoutSeconds") or TERMINAL_TIMEOUT)
     stream_json = bool(params.get("streamJson"))
     usage = {}
-    for line in process.stdout:
-        if cancelled():
-            break
-        if not stream_json:
-            on_chunk(line)
-            continue
-        line = line.strip()
-        if not line:
-            continue
+    expired = threading.Event()
+    # The deadline cannot be checked between lines: a command that prints
+    # nothing would never be looked at again. A watchdog kills it instead, and
+    # the read loop ends because the pipe closes.
+    # The context manager is what closes stdin, stdout and stderr: without it
+    # every reply leaks three file descriptors.
+    with subprocess.Popen(
+            parts, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, encoding="utf-8",
+            errors="replace", cwd=params.get("cwd") or None) as process:
+        register(process)
+        assert process.stdin is not None
+        assert process.stdout is not None
+        assert process.stderr is not None
+
+        def expire() -> None:
+            expired.set()
+            _kill_tree(process)
+
+        watchdog = threading.Timer(limit, expire)
+        watchdog.daemon = True
+        watchdog.start()
         try:
-            row = json.loads(line)
-        except json.JSONDecodeError:
-            on_chunk(line + "\n")
-            continue
-        usage.update(_absorb_stream_json(row, on_chunk))
-    process.wait()
-    if process.returncode != 0 and not cancelled():
-        error = (process.stderr.read() or "").strip()
-        raise ProviderError(error[:400] or f"il comando e' uscito con {process.returncode}")
+            try:
+                if params.get("promptOnStdin", True):
+                    process.stdin.write(prompt)
+                process.stdin.close()
+            except OSError as error:
+                _kill_tree(process)
+                raise ProviderError("prompt non consegnato: " + str(error)) from None
+
+            for line in process.stdout:
+                if cancelled():
+                    break
+                if not stream_json:
+                    on_chunk(line)
+                    continue
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    on_chunk(line + "\n")
+                    continue
+                usage.update(_absorb_stream_json(row, on_chunk))
+
+            if cancelled():
+                _kill_tree(process)
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                _kill_tree(process)
+            code = process.returncode
+            stderr_text = "" if code == 0 else (process.stderr.read() or "").strip()
+        finally:
+            watchdog.cancel()
+
+    if expired.is_set():
+        raise ProviderError(f"il comando non ha finito entro {int(limit)}s: fermato")
+    if code not in (0, None) and not cancelled():
+        raise ProviderError(stderr_text[:400] or f"il comando e' uscito con {code}")
     return usage
 
 
@@ -344,7 +738,7 @@ def _flatten(system: str, messages: list[dict]) -> str:
     for message in messages:
         role = message.get("role")
         who = "Tu" if role == "user" else "Assistente"
-        parts.append(who + ": " + (message.get("content") or ""))
+        parts.append(who + ": " + text_of(message.get("content") or ""))
     return "\n\n".join(parts).strip()
 
 
@@ -361,7 +755,62 @@ def run(agent: dict, secret: str, system: str, messages: list[dict],
         return _anthropic(agent, secret, system, messages, on_chunk, cancelled)
     if provider == "ollama":
         return _ollama(agent, secret, system, messages, on_chunk, cancelled)
+    if provider in LITELLM_PROVIDERS:
+        return _litellm(agent, secret, system, messages, on_chunk, cancelled)
     return _openai_compat(agent, secret, system, messages, on_chunk, cancelled)
+
+
+def installed_models(base: str = "") -> list[str]:
+    """The models Ollama actually has on this machine. Empty when it is off."""
+    url = (base or DEFAULT_BASE["ollama"]).rstrip("/") + "/api/tags"
+    try:
+        data = httpx.get(url, timeout=3).json()
+        return [m.get("name") for m in data.get("models") or [] if m.get("name")]
+    except Exception:            # noqa: BLE001 - spento e' una risposta valida
+        return []
+
+
+def models_menu(store) -> list[str]:
+    """Le righe del menu modelli, per chi deve sceglierli (il capo, il router).
+
+    Una riga per ogni provider con chiave, con accanto a ogni modello il
+    prezzo, la fascia e il rating Elo. E' la stessa fonte per il capo e per
+    il router: il menu non si duplica e non invecchia in due posti diversi.
+    """
+    lines: list[str] = []
+    by_provider: dict[str, list[dict]] = {}
+    for row in store.credentials():
+        by_provider.setdefault(row["provider"], []).append(row)
+    elo: dict[tuple[str, str], dict] = {}
+    for row in store.ratings("model"):
+        if row.get("matches"):
+            elo[(row["provider"], row["model"])] = row
+    for provider, keys in by_provider.items():
+        catalogue = CATALOG.get(provider) or []
+        guide = MODEL_GUIDE.get(provider) or {}
+        models = []
+        for model in catalogue:
+            parts = [model]
+            rate = pricing.rates(provider, model)
+            if rate:
+                parts.append(f"in ${rate['in']:.2f}/M · out ${rate['out']:.2f}/M")
+            note = guide.get(model)
+            if note:
+                parts.append(note)
+            rated = elo.get((provider, model))
+            if rated:
+                parts.append(f"elo {rated['rating']:.0f} su {rated['matches']} incontri")
+            models.append("[" + " | ".join(parts) + "]")
+        lines.append(f"- {provider}: chiavi "
+                     + ", ".join(f"id {k['id']} ({k['label']}, termina in"
+                                 f" {k['hint']})" for k in keys)
+                     + (" · modelli: " + ", ".join(models) if models
+                        else " · modello a tua scelta, la chiave non lo impone"))
+    local = installed_models()
+    if local:
+        lines.append("- ollama (in locale, nessuna chiave): modelli installati "
+                     + ", ".join(local))
+    return lines
 
 
 def probe(agent: dict, secret: str) -> tuple[bool, str]:
@@ -382,6 +831,11 @@ def probe(agent: dict, secret: str) -> tuple[bool, str]:
     provider = agent.get("provider") or ""
     if provider == "ollama":
         return True, ""
+    if provider in LITELLM_PROVIDERS:
+        try:
+            import litellm  # noqa: F401
+        except ImportError:
+            return False, "litellm non installato (pip install litellm)"
     if not secret:
         return False, "nessuna chiave collegata"
     if not agent.get("model"):

@@ -1,0 +1,328 @@
+"""Cosa puo' fare chi, e chi lo decide: un posto solo.
+
+Ogni potere di AgentHub passa di qui. Non perche' fosse impossibile sparpagliare
+gli interruttori fra i moduli — e' anzi quello che succede da solo — ma perche'
+un permesso che vive accanto al codice che lo usa e' un permesso che nessuno
+trova, e quello che nessuno trova non viene mai spento.
+
+Tre stati, non due:
+
+    off     non si fa, e all'agente viene detto perche'
+    ask     si fa solo se una persona risponde di si', adesso
+    on      si fa, e resta scritto nel registro
+
+La scala vale ovunque: il terzo stato e' quello che permette di dare un potere
+senza doverlo dare per sempre. La regola per scegliere il valore predefinito e'
+quella che usa Anthropic per la modalita' automatica di Claude Code: cio' che
+e' solo lettura passa, cio' che e' reversibile dentro un perimetro noto passa,
+tutto il resto si fa guardare in faccia.
+
+Un permesso ha due piani. Il globale vale per tutti; quello dell'agente lo
+stringe o lo allarga, e vince. Un potere non implementato lo dichiara, cosi'
+il pannello lo mostra spento con il motivo invece di fingere che funzioni.
+"""
+
+from __future__ import annotations
+
+OFF, ASK, ON = "off", "ask", "on"
+STATES = (OFF, ASK, ON)
+
+
+class Capability:
+    """Un potere: come si chiama, cosa comporta, quanto puo' fare male."""
+
+    def __init__(self, key: str, group: str, label: str, help: str,
+                 default: str = OFF, danger: int = 1, ready: bool = True,
+                 why: str = "") -> None:
+        self.key = key
+        self.group = group
+        self.label = label
+        self.help = help
+        self.default = default
+        self.danger = danger          # 0 innocuo · 1 attenzione · 2 serio
+        self.ready = ready            # implementato davvero?
+        self.why = why                # se non lo e', perche'
+
+    def as_dict(self) -> dict:
+        return {"key": self.key, "group": self.group, "label": self.label,
+                "help": self.help, "default": self.default,
+                "danger": self.danger, "ready": self.ready, "why": self.why}
+
+
+CAPABILITIES: list[Capability] = [
+    # -- quello che l'agente fa da solo, senza toccare niente fuori
+    Capability("rispondere", "Base", "Rispondere",
+               "Chiamare il proprio modello e scrivere. Spento, l'agente esiste"
+               " ma tace.", default=ON, danger=0),
+    Capability("memoria", "Base", "Ricordare",
+               "Tenere appunti e archivio fra una conversazione e l'altra.",
+               default=ON, danger=0),
+    Capability("memoria_scrittura", "Base", "Scriversi la memoria da solo",
+               "Aggiungere o togliere i propri appunti durante il lavoro,"
+               " invece di riceverli solo da te.", default=ON, danger=0),
+    Capability("conoscenza", "Base", "Consultare la conoscenza",
+               "Aggiungere al contesto i pezzi dei documenti caricati che"
+               " c'entrano con il lavoro in corso.", default=ON, danger=0),
+    Capability("indice_codice", "Base", "Consultare il codice del progetto",
+               "Aggiungere al contesto i simboli del progetto (funzioni, classi,"
+               " import) che c'entrano con il lavoro in corso.", default=ON,
+               danger=0),
+    Capability("skills", "Base", "Usare le skill",
+               "Vedere le procedure riusabili e ricevere le istruzioni di quelle"
+               " che c'entrano con il lavoro in corso.", default=ON, danger=0),
+    Capability("compattazione", "Base", "Riassumere il passato",
+               "Quando la conversazione si allunga, riassumere la parte vecchia"
+               " invece di perderla. Costa una chiamata in piu'.",
+               default=ON, danger=0),
+    Capability("cache", "Base", "Usare la cache del prompt",
+               "Far pagare un decimo la parte di prompt gia' vista. Nessun"
+               " effetto sul risultato, solo sul conto.", default=ON, danger=0),
+
+    # -- lavorare in gruppo
+    Capability("stanze", "Gruppo", "Parlare nelle stanze",
+               "Partecipare alle conversazioni di gruppo.", default=ON, danger=0),
+    Capability("missioni", "Gruppo", "Dirigere una missione",
+               "Ricevere un obiettivo e organizzare gli altri agenti per"
+               " raggiungerlo.", default=OFF, danger=1),
+    Capability("compiti", "Gruppo", "Usare la coda di compiti",
+               "Aprire compiti, prenderli in carico e chiuderli nella coda"
+               " che vedi sempre in alto.", default=ON, danger=0),
+    Capability("creare_agenti", "Gruppo", "Creare altri agenti",
+               "Durante una missione, mettere in piedi nuovi agenti con ruolo,"
+               " modello e capacita'.", default=ASK, danger=1),
+    Capability("instradare", "Gruppo", "Usare il router",
+               "Far scegliere a un modello router a quale altro modello"
+               " affidare una richiesta, prima di inoltrarla.",
+               default=OFF, danger=1),
+
+    # -- toccare il mondo
+    Capability("connettori", "Strumenti", "Usare i connettori",
+               "Chiamare gli strumenti dei server MCP che gli hai assegnato.",
+               default=ASK, danger=1),
+    Capability("comandi", "Strumenti", "Eseguire comandi",
+               "Far girare comandi nella sua cartella di lavoro, fra quelli"
+               " consentiti.", default=OFF, danger=2),
+    Capability("terminale", "Strumenti", "Usare il terminale",
+               "Un terminale con stato che sopravvive fra un comando e l'altro:"
+               " REPL, processi che restano su, `pdb`. E' il potere piu' ampio,"
+               " perche' una sessione interattiva non si esaurisce in un comando.",
+               default=OFF, danger=2),
+    Capability("codice", "Strumenti", "Modificare AgentHub",
+               "Leggere il proprio codice sorgente, proporre modifiche,"
+               " lanciare i test. L'applicazione della modifica e' un passo a"
+               " parte.", default=OFF, danger=2),
+
+    # -- il computer
+    Capability("schermo", "Computer", "Vedere lo schermo",
+               "Catturare schermate del desktop. Solo lettura: guarda, non"
+               " tocca.", default=OFF, danger=2),
+    Capability("mouse", "Computer", "Muovere il mouse",
+               "Spostare il puntatore, cliccare, trascinare.",
+               default=OFF, danger=2),
+    Capability("tastiera", "Computer", "Usare la tastiera",
+               "Digitare testo e premere combinazioni di tasti.",
+               default=OFF, danger=2),
+]
+
+BY_KEY = {capability.key: capability for capability in CAPABILITIES}
+
+# Le manopole che non sono interruttori: numeri e limiti, tutti in un posto.
+SETTINGS: list[dict] = [
+    {"key": "pausa", "group": "Freno", "label": "Tutto fermo",
+     "help": "Nessun agente parte finche' e' acceso. Il freno d'emergenza.",
+     "type": "switch", "default": False, "danger": 0},
+    {"key": "tetto_giorno", "group": "Spesa", "label": "Tetto di spesa al giorno ($)",
+     "help": "Raggiunto il tetto, nessun agente parte piu' fino a domani."
+             " Zero vuol dire nessun limite.",
+     "type": "number", "default": 0.0, "danger": 0},
+    {"key": "tetto_missione", "group": "Spesa",
+     "label": "Tetto di spesa per missione ($)",
+     "help": "Una missione che lo supera si ferma e lo dichiara.",
+     "type": "number", "default": 0.0, "danger": 0},
+    {"key": "attesa_approvazione", "group": "Approvazioni",
+     "label": "Secondi di attesa per una risposta",
+     "help": "Quanto aspetta un agente fermo a chiedere il permesso prima di"
+             " rinunciare. Scaduto il tempo, l'azione viene rifiutata.",
+     "type": "number", "default": 120, "danger": 0},
+    {"key": "avvisi_webhook", "group": "Avvisi",
+     "label": "Indirizzo per gli avvisi (facoltativo)",
+     "help": "Un indirizzo che riceve una POST quando una missione finisce, un"
+             " agente chiede un permesso o la spesa si avvicina al tetto."
+             " Vuoto: gli avvisi restano solo nella pagina.",
+     "type": "text", "default": "", "danger": 0},
+    {"key": "avvisi_ntfy", "group": "Avvisi",
+     "label": "Argomento ntfy.sh (facoltativo)",
+     "help": "Un argomento ntfy.sh (es. «il-mio-hub») a cui mandare gli avvisi"
+             " sul telefono. Vuoto: gli avvisi restano solo nella pagina e"
+             " nell'indirizzo webhook.",
+     "type": "text", "default": "", "danger": 0},
+    {"key": "soglia_latenza", "group": "Avvisi",
+     "label": "Avvisa se una risposta supera (ms)",
+     "help": "Quando una singola chiamata al modello dura piu' di questo, arriva"
+             " un avviso (una volta ogni pochi minuti). Zero: nessun avviso.",
+     "type": "number", "default": 0, "danger": 0},
+    {"key": "soglia_errori", "group": "Avvisi",
+     "label": "Avvisa se il tasso di errori supera (%)",
+     "help": "Quando la quota di chiamate al modello finite in errore supera"
+             " questa percentuale, arriva un avviso (una volta ogni pochi"
+             " minuti). Zero: nessun avviso.",
+     "type": "number", "default": 0, "danger": 0},
+    {"key": "schermata_avvio", "group": "Aspetto",
+     "label": "Schermata di avvio animata",
+     "help": "All'apertura del programma il logo RyzhukOS si costruisce (circa"
+             " 10 secondi; un clic o un tasto la saltano). Compare una volta per"
+             " apertura: non si ripete ricaricando la pagina, ne' aprendo altre"
+             " schede mentre il programma e' gia' aperto.",
+     "type": "switch", "default": True, "danger": 0},
+    {"key": "cartella_progetto", "group": "Progetto",
+     "label": "Cartella del progetto",
+     "help": "La cartella che vedi e modifichi nel riquadro «file». Vuota vuol"
+             " dire: la cartella di AgentHub stesso.",
+     "type": "text", "default": "", "danger": 0},
+    {"key": "max_giri_stanza", "group": "Limiti", "label": "Giri massimi in una stanza",
+     "help": "Tetto duro: una conversazione di gruppo finisce sempre.",
+     "type": "number", "default": 12, "danger": 0},
+    {"key": "max_mosse_missione", "group": "Limiti",
+     "label": "Mosse massime di una missione",
+     "help": "Quante volte il capo puo' decidere prima di fermarsi. Zero vuol dire nessun limite.",
+     "type": "number", "default": 0, "danger": 0},
+    {"key": "max_riprese", "group": "Limiti",
+     "label": "Riprese massime per turno",
+     "help": "Quante volte un agente puo' eseguire qualcosa, leggerne l'esito e"
+             " riprovare dentro una sola risposta.",
+     "type": "number", "default": 3, "danger": 0},
+    {"key": "contesto", "group": "Limiti", "label": "Budget di contesto (token)",
+     "help": "Quanto passato viene passato a un agente a ogni turno, prima che"
+             " venga tagliato.",
+     "type": "number", "default": 24000, "danger": 0},
+    {"key": "telegram_token", "group": "Canali",
+     "label": "Token del bot Telegram (facoltativo)",
+     "help": "Il token del bot, da @BotFather. Vuoto: il bot resta spento.",
+     "type": "text", "default": "", "danger": 0},
+    {"key": "telegram_agent", "group": "Canali",
+     "label": "Agente a cui parla il bot Telegram",
+     "help": "L'id o il nome dell'agente che risponde a chi scrive al bot.",
+     "type": "text", "default": "", "danger": 0},
+    {"key": "mcp_server", "group": "Canali",
+     "label": "Server MCP (espone agenti e stanze)",
+     "help": "Acceso: altri programmi (Claude Desktop, Cursor) possono chiamare"
+             " gli agenti come strumenti via POST /api/mcp/rpc.",
+     "type": "switch", "default": True, "danger": 1},
+    {"key": "pushover_user", "group": "Avvisi",
+     "label": "Utente Pushover (facoltativo)",
+     "help": "La chiave utente di Pushover, per le notifiche sul telefono.",
+     "type": "text", "default": "", "danger": 0},
+    {"key": "pushover_token", "group": "Avvisi",
+     "label": "Token applicazione Pushover (facoltativo)",
+     "help": "Il token dell'applicazione su pushover.net. Con l'utente, accende"
+             " le notifiche push.",
+     "type": "text", "default": "", "danger": 0},
+    {"key": "smtp_host", "group": "Avvisi",
+     "label": "Server SMTP (facoltativo)",
+     "help": "es. smtp.gmail.com. Vuoto: le email restano spente.",
+     "type": "text", "default": "", "danger": 0},
+    {"key": "smtp_port", "group": "Avvisi",
+     "label": "Porta SMTP",
+     "help": "Di solito 587 (STARTTLS).",
+     "type": "number", "default": 587, "danger": 0},
+    {"key": "smtp_user", "group": "Avvisi",
+     "label": "Utente SMTP",
+     "help": "Il login, se il server lo chiede.",
+     "type": "text", "default": "", "danger": 0},
+    {"key": "smtp_password", "group": "Avvisi",
+     "label": "Password SMTP",
+     "help": "La password (o password per app) del login.",
+     "type": "text", "default": "", "danger": 0},
+    {"key": "smtp_from", "group": "Avvisi",
+     "label": "Mittente email",
+     "help": "L'indirizzo che compare come mittente.",
+     "type": "text", "default": "", "danger": 0},
+    {"key": "smtp_to", "group": "Avvisi",
+     "label": "Destinatario email",
+     "help": "Chi riceve gli avvisi per posta. Vuoto: le email restano spente.",
+     "type": "text", "default": "", "danger": 0},
+    {"key": "redazione_pii", "group": "Sicurezza",
+     "label": "Maschera i dati personali nelle risposte",
+     "help": "Acceso: email, carte, IBAN, token e numeri vengono mascherati"
+             " quando leggi i messaggi.",
+     "type": "switch", "default": False, "danger": 0},
+    {"key": "embedding_provider", "group": "Conoscenza",
+     "label": "Modello di embedding (vuoto = locale)",
+     "help": "openai (o compatibile) oppure ollama. Vuoto: resta il vettore"
+             " deterministico.",
+     "type": "text", "default": "", "danger": 0},
+    {"key": "embedding_model", "group": "Conoscenza",
+     "label": "Modello di embedding",
+     "help": "es. text-embedding-3-small, o nomic-embed-text per Ollama.",
+     "type": "text", "default": "", "danger": 0},
+    {"key": "embedding_key", "group": "Conoscenza",
+     "label": "Chiave del servizio di embedding",
+     "help": "Serve solo per openai/compatibile.",
+     "type": "text", "default": "", "danger": 0},
+    {"key": "embedding_base", "group": "Conoscenza",
+     "label": "Indirizzo del servizio di embedding",
+     "help": "es. https://api.openai.com/v1 o http://localhost:11434.",
+     "type": "text", "default": "", "danger": 0},
+]
+
+SETTINGS_BY_KEY = {row["key"]: row for row in SETTINGS}
+
+
+def default_of(key: str) -> str:
+    capability = BY_KEY.get(key)
+    return capability.default if capability else OFF
+
+
+def global_state(store, key: str) -> str:
+    """Lo stato che vale per tutti, se nessuno lo ha cambiato per un agente."""
+    value = store.setting("cap." + key)
+    return value if value in STATES else default_of(key)
+
+
+def state(store, agent: dict | None, key: str) -> str:
+    """Lo stato per questo agente: il suo se c'e', altrimenti quello globale.
+
+    Un potere non implementato e' spento comunque: il pannello lo dice, e
+    nessuno deve poterlo accendere per sbaglio.
+    """
+    capability = BY_KEY.get(key)
+    if capability and not capability.ready:
+        return OFF
+    if agent:
+        wanted = ((agent.get("params") or {}).get("permessi") or {}).get(key)
+        if wanted in STATES:
+            return wanted
+    return global_state(store, key)
+
+
+def setting(store, key: str):
+    """Una manopola, con il suo valore predefinito se non e' stata toccata."""
+    row = SETTINGS_BY_KEY.get(key) or {}
+    value = store.setting(key)
+    if value is None:
+        return row.get("default")
+    if row.get("type") == "number":
+        try:
+            return float(value) if isinstance(row.get("default"), float) else int(value)
+        except (TypeError, ValueError):
+            return row.get("default")
+    if row.get("type") == "switch":
+        return bool(value)
+    return value
+
+
+def panel(store, agents: list[dict]) -> dict:
+    """Tutto quello che il pannello deve mostrare, gia' pronto da disegnare."""
+    return {
+        "capabilities": [c.as_dict() for c in CAPABILITIES],
+        "settings": [{**row, "value": setting(store, row["key"])}
+                     for row in SETTINGS],
+        "global": {c.key: global_state(store, c.key) for c in CAPABILITIES},
+        "agents": [{
+            "id": agent["id"], "name": agent["name"],
+            "states": {c.key: state(store, agent, c.key) for c in CAPABILITIES},
+            "own": ((agent.get("params") or {}).get("permessi") or {}),
+        } for agent in agents],
+        "groups": list(dict.fromkeys(c.group for c in CAPABILITIES)),
+        "settingGroups": list(dict.fromkeys(r["group"] for r in SETTINGS)),
+    }
