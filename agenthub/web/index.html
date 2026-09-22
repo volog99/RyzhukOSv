@@ -3244,6 +3244,7 @@ async function controlPanel(keepScroll) {
 
 let term = null;
 let termSocket = null;
+let termTimer = null;
 
 function openModal(html) {
   confrontoAperto = null;
@@ -3265,6 +3266,7 @@ $('modal').onclick = (e) => { if (e.target === $('modal')) closeModal(); };
 // ------------------------------------------------------------- terminale
 
 function disposeTerminal() {
+  if (termTimer) { clearTimeout(termTimer); termTimer = null; }
   if (termSocket) {
     const socket = termSocket;
     termSocket = null;
@@ -3299,12 +3301,23 @@ function terminalPanel() {
     $('termBox').innerHTML = '<div class="void">xterm.js non caricato.</div>';
     return;
   }
+  // xterm si apre solo se la pagina resta davvero. Far nascere e morire un
+  // terminale nello stesso istante lascia in volo i callback interni di xterm
+  // (render service), che poi leggono un oggetto gia' smontato: la pagina
+  // finisce in errore. Un decimo di secondo non si nota, quella corsa si'.
+  if (termTimer) clearTimeout(termTimer);
+  termTimer = setTimeout(() => { termTimer = null; apriTerminale(); }, 100);
+}
+
+function apriTerminale() {
+  const box = $('termBox');
+  if (!box) return;
   term = new Terminal({ cursorBlink: true, fontSize: 13,
                         fontFamily: 'JetBrains Mono, monospace',
                         theme: { background: '#02050A', foreground: '#e2e8f0', cursor: '#38bdf8' } });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
-  term.open($('termBox'));
+  term.open(box);
   try { fit.fit(); } catch (_e) {}
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const url = proto + '//' + location.host + '/terminal?token=' + encodeURIComponent(TOKEN) +

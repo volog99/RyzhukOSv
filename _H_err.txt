@@ -1,0 +1,168 @@
+.............................................................................................................................................................................................................................................................................................C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\subprocess.py:1127: ResourceWarning: subprocess 20316 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+C:\Users\volob\Desktop\AgentHub\agenthub\lsp.py:133: ResourceWarning: unclosed file <_io.BufferedWriter name=4>
+  self.process = None
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+..C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\threading.py:982: ResourceWarning: unclosed file <_io.BufferedReader name=5>
+  self._target(*self._args, **self._kwargs)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.........................................................................................................................................................C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\threading.py:910: ResourceWarning: unclosed <socket.socket fd=2308, family=2, type=1, proto=0, laddr=('127.0.0.1', 53685)>
+  self._invoke_excepthook = _make_invoke_excepthook()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\threading.py:910: ResourceWarning: unclosed <socket.socket fd=2540, family=2, type=1, proto=0, laddr=('127.0.0.1', 53703)>
+  self._invoke_excepthook = _make_invoke_excepthook()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.........<frozen importlib._bootstrap>:110: ResourceWarning: unclosed <socket.socket fd=960, family=2, type=1, proto=0, laddr=('127.0.0.1', 53707)>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:110: ResourceWarning: unclosed <socket.socket fd=2624, family=2, type=1, proto=0, laddr=('127.0.0.1', 53709)>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:110: ResourceWarning: unclosed <socket.socket fd=1808, family=2, type=1, proto=0, laddr=('127.0.0.1', 53711)>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+...................................................................................----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 53791)
+Traceback (most recent call last):
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 691, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 361, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 755, in __init__
+    self.handle()
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\http\server.py", line 438, in handle
+    self.handle_one_request()
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\http\server.py", line 404, in handle_one_request
+    self.raw_requestline = self.rfile.readline(65537)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socket.py", line 706, in readinto
+    return self._sock.recv_into(b)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+ConnectionAbortedError: [WinError 10053] Connessione interrotta dal software del computer host
+----------------------------------------
+......C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\site-packages\win32\lib\winerror.py:9: ResourceWarning: unclosed <socket.socket fd=2656, family=2, type=1, proto=0, laddr=('127.0.0.1', 53705)>
+  def __HRESULT_FROM_WIN32(x: int) -> int:
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+................................................................................................----------------------------------------
+.Exception occurred during processing of request from ('127.0.0.1', 53849)
+Traceback (most recent call last):
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 691, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 361, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 755, in __init__
+    self.handle()
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\http\server.py", line 438, in handle
+    self.handle_one_request()
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\http\server.py", line 404, in handle_one_request
+    self.raw_requestline = self.rfile.readline(65537)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socket.py", line 706, in readinto
+    return self._sock.recv_into(b)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+ConnectionResetError: [WinError 10054] Connessione in corso interrotta forzatamente dall'host remoto
+----------------------------------------
+.C:\Users\volob\Desktop\AgentHub\agenthub\server.py:2350: ResourceWarning: unclosed <socket.socket fd=2920, family=2, type=1, proto=0, laddr=('127.0.0.1', 53847)>
+  self._terminal_ws(query)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+C:\Users\volob\Desktop\AgentHub\agenthub\server.py:2350: ResourceWarning: unclosed <socket.socket fd=2852, family=2, type=1, proto=0, laddr=('127.0.0.1', 53847), raddr=('127.0.0.1', 53848)>
+  self._terminal_ws(query)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.....s.....................................................C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\threading.py:986: ResourceWarning: unclosed <socket.socket fd=2992, family=2, type=1, proto=0, laddr=('127.0.0.1', 53843)>
+  del self._target, self._args, self._kwargs
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\threading.py:986: ResourceWarning: unclosed <socket.socket fd=2028, family=2, type=1, proto=0, laddr=('127.0.0.1', 53843), raddr=('127.0.0.1', 53844)>
+  del self._target, self._args, self._kwargs
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+..........................................................................................................................................C:\Users\volob\Desktop\AgentHub\agenthub\server.py:2350: ResourceWarning: unclosed <socket.socket fd=3316, family=2, type=1, proto=0, laddr=('127.0.0.1', 55646)>
+  self._terminal_ws(query)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+C:\Users\volob\Desktop\AgentHub\agenthub\server.py:2350: ResourceWarning: unclosed <socket.socket fd=3332, family=2, type=1, proto=0, laddr=('127.0.0.1', 55646), raddr=('127.0.0.1', 55647)>
+  self._terminal_ws(query)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 62938)
+Traceback (most recent call last):
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 691, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 361, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 755, in __init__
+    self.handle()
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\http\server.py", line 438, in handle
+    self.handle_one_request()
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\http\server.py", line 404, in handle_one_request
+    self.raw_requestline = self.rfile.readline(65537)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socket.py", line 706, in readinto
+    return self._sock.recv_into(b)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+ConnectionAbortedError: [WinError 10053] Connessione interrotta dal software del computer host
+----------------------------------------
+...----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 58986)
+Traceback (most recent call last):
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 691, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 361, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 755, in __init__
+    self.handle()
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\http\server.py", line 438, in handle
+    self.handle_one_request()
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\http\server.py", line 404, in handle_one_request
+    self.raw_requestline = self.rfile.readline(65537)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socket.py", line 706, in readinto
+    return self._sock.recv_into(b)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+ConnectionAbortedError: [WinError 10053] Connessione interrotta dal software del computer host
+----------------------------------------
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 51092)
+Traceback (most recent call last):
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 691, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 361, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 755, in __init__
+    self.handle()
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\http\server.py", line 438, in handle
+    self.handle_one_request()
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\http\server.py", line 424, in handle_one_request
+    method()
+  File "C:\Users\volob\Desktop\AgentHub\agenthub\server.py", line 2355, in do_GET
+    self._dispatch("GET", path, query, {})
+  File "C:\Users\volob\Desktop\AgentHub\agenthub\server.py", line 2490, in _dispatch
+    self._json(result)
+  File "C:\Users\volob\Desktop\AgentHub\agenthub\server.py", line 2502, in _json
+    self.wfile.write(body)
+  File "C:\Users\volob\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 834, in write
+    self._sock.sendall(b)
+ConnectionAbortedError: [WinError 10053] Connessione interrotta dal software del computer host
+----------------------------------------
+.C:\Users\volob\Desktop\AgentHub\agenthub\server.py:2350: ResourceWarning: unclosed <socket.socket fd=4044, family=2, type=1, proto=0, laddr=('127.0.0.1', 62725)>
+  self._terminal_ws(query)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+C:\Users\volob\Desktop\AgentHub\agenthub\server.py:2350: ResourceWarning: unclosed <socket.socket fd=4080, family=2, type=1, proto=0, laddr=('127.0.0.1', 62725), raddr=('127.0.0.1', 62726)>
+  self._terminal_ws(query)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.F...........................................................................................................................................................................................
+======================================================================
+FAIL: test_Z_nessun_pageerror_nell_intera_sessione (test_guscio_browser.TestGuscioNelBrowser.test_Z_nessun_pageerror_nell_intera_sessione)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\volob\Desktop\AgentHub\tests\test_guscio_browser.py", line 273, in test_Z_nessun_pageerror_nell_intera_sessione
+    self.assertEqual(
+AssertionError: Lists differ: ["Cannot read properties of undefined (reading 'dimensions')"] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+"Cannot read properties of undefined (reading 'dimensions')"
+
+- ["Cannot read properties of undefined (reading 'dimensions')"]
++ [] : pageerror nel browser: Cannot read properties of undefined (reading 'dimensions')
+
+----------------------------------------------------------------------
+Ran 1027 tests in 146.471s
+
+FAILED (failures=1, skipped=1)
+sys:1: ResourceWarning: unclosed <socket.socket fd=1312, family=2, type=1, proto=0, laddr=('127.0.0.1', 53856)>

@@ -7973,6 +7973,17 @@ class TestShellTerminalTeardown(TestShellBase):
             "il terminale va smontato prima di svuotare #sheet",
         )
 
+    def test_the_terminal_is_not_built_for_a_transient_visit(self):
+        """Nascere e morire nello stesso istante lascia callback di xterm in volo."""
+        pannello = self.page.split("function terminalPanel()", 1)[1].split("\n}", 1)[0]
+        self.assertIn("setTimeout(", pannello, "xterm si deve aprire solo se la pagina resta")
+        self.assertNotIn("new Terminal(", pannello, "xterm non nasce dentro terminalPanel")
+        self.assertIn("new Terminal(", self.page.split("function apriTerminale()", 1)[1])
+
+    def test_closing_the_panel_cancels_a_pending_terminal(self):
+        blocco = self.page.split("function disposeTerminal()", 1)[1].split("\n}", 1)[0]
+        self.assertIn("clearTimeout(termTimer)", blocco, "un montaggio in attesa va annullato")
+
     def test_socket_callbacks_survive_a_disposed_terminal(self):
         handlers = self.page.split("socket.onmessage = (ev) => {", 1)[1].split("};", 1)[0]
         self.assertIn(
