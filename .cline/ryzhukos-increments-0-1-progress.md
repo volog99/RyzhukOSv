@@ -64,3 +64,14 @@ Piano: `docs/superpowers/plans/2026-09-22-ryzhukos-increments-0-1-foundation.md`
 - [x] specialists_for: gli specialisti si istanziano solo se il piano li richiede; da rischio medio entra la revisione indipendente, che non puo essere l autore (6ebe4c3).
 - [x] Il Work Order del Governor va al lead dell ufficio competente, il proponente resta Improvement Architect (e8481d1).
 - Verifica: 32 test uffici+governor OK, 31 test contratti OK, mypy 70 file pulito, ruff pulito.
+
+## Fase 15 - Collaborazione fra uffici
+
+- [x] Contratto Handoff: due uffici diversi, evidenze dichiarate, accettazione e motivazione di rifiuto (4d2551f).
+- [x] Handoff immutabile, JSON-serializzabile, round-trip nel codec con schema_version 1.0 (4d2551f).
+- [x] Dipendenze: unsatisfied_dependencies, ready/blocked, waiting_dependency applicato e richiuso (5e3e823).
+- [x] Task cross-office: altro ufficio, ruolo valido di quell ufficio, stessa catena e dipendenza sull origine (5e3e823).
+- [x] Blocco delle consegne incomplete: senza evidenze non si propone, senza evidenze ricevute non si accetta (5e3e823).
+- [x] Revisioni: nessun rilascio fuori da integration_review, senza revisione indipendente o con evidenze mancanti (5e3e823).
+- [x] correlation_chain raggruppa i WorkOrder di una stessa catena (5e3e823).
+- Verifica: 34 test fase 15 OK, 39 test contratti OK, mypy 72 file pulito, ruff pulito.
