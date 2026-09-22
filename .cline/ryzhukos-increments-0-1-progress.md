@@ -40,3 +40,9 @@ Piano: `docs/superpowers/plans/2026-09-22-ryzhukos-increments-0-1-foundation.md`
 - [x] Emissione eventi EventEnvelope al salvataggio (1ae54e3).
 - [x] Route HTTP GET /api/contracts/<tipo> e /api/contracts/<tipo>/<id> (1ae54e3).
 - Verifica: 682 test OK, quality gate EXIT 0.
+
+## Fase 12 - Mission intake e WorkOrder
+
+- [x] Modulo intake_from_request: richiesta -> requisiti strutturati + brief + WorkOrder validato (08b7c6a).
+- [x] Route HTTP POST /api/intake (2fe2bb1).
+- Verifica: 31 test contratti OK, mypy 71 file pulito, ruff pulito.
