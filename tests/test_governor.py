@@ -1,0 +1,108 @@
+import unittest
+from decimal import Decimal
+
+from agenthub.contracts.common import ContractValidationError
+from agenthub.contracts.improvement import AutonomyClass, ImprovementProposal
+from agenthub.contracts.work_order import Budget
+from agenthub.governor import (
+    CYCLE,
+    Governor,
+    ImprovementStage,
+    advance,
+    assert_distinct_roles,
+    can_rollback,
+    requires_human_approval,
+    requires_independent_review,
+    within_budget,
+)
+
+
+class _FakeRepository:
+    def __init__(self):
+        self.saved = []
+
+    def save(self, contract):
+        self.saved.append(contract)
+        return len(self.saved)
+
+
+class TestGovernorCycle(unittest.TestCase):
+    def test_the_cycle_advances_in_order(self):
+        stage = CYCLE[0]
+        for expected in CYCLE[1:]:
+            stage = advance(stage)
+            self.assertEqual(stage, expected)
+
+    def test_a_closed_cycle_does_not_advance(self):
+        with self.assertRaises(ContractValidationError):
+            advance(ImprovementStage.CONFIRMED)
+        with self.assertRaises(ContractValidationError):
+            advance(ImprovementStage.ROLLED_BACK)
+
+    def test_rollback_only_from_canary_or_observed(self):
+        self.assertTrue(can_rollback(ImprovementStage.CANARY))
+        self.assertTrue(can_rollback(ImprovementStage.OBSERVED))
+        self.assertFalse(can_rollback(ImprovementStage.PROMOTED))
+        self.assertFalse(can_rollback(ImprovementStage.DETECTED))
+
+
+class TestGovernorPolicy(unittest.TestCase):
+    def test_g3_and_g4_require_human_approval(self):
+        self.assertFalse(requires_human_approval(AutonomyClass.OBSERVATION))
+        self.assertFalse(requires_human_approval(AutonomyClass.SAFE_OPTIMIZATION))
+        self.assertFalse(requires_human_approval(AutonomyClass.REVERSIBLE_EXPERIMENT))
+        self.assertTrue(requires_human_approval(AutonomyClass.CONTROLLED_CHANGE))
+        self.assertTrue(requires_human_approval(AutonomyClass.CRITICAL_ACTION))
+
+    def test_independent_review_from_g2_up(self):
+        self.assertFalse(requires_independent_review(AutonomyClass.OBSERVATION))
+        self.assertFalse(requires_independent_review(AutonomyClass.SAFE_OPTIMIZATION))
+        self.assertTrue(requires_independent_review(AutonomyClass.REVERSIBLE_EXPERIMENT))
+        self.assertTrue(requires_independent_review(AutonomyClass.CRITICAL_ACTION))
+
+    def test_author_and_verifier_must_differ(self):
+        assert_distinct_roles("author-a", "verifier-b")
+        with self.assertRaises(ContractValidationError):
+            assert_distinct_roles("same", "same")
+        with self.assertRaises(ContractValidationError):
+            assert_distinct_roles("", "verifier-b")
+
+    def test_budget_guard(self):
+        budget = Budget(max_usd=Decimal("1.00"), max_tokens=1000, max_tool_calls=5)
+        self.assertTrue(
+            within_budget(budget, spent_usd=Decimal("0.50"), tokens_used=500, tool_calls=2)
+        )
+        self.assertFalse(within_budget(budget, spent_usd=Decimal("1.01")))
+        self.assertFalse(within_budget(budget, tokens_used=1001))
+        self.assertFalse(within_budget(budget, tool_calls=6))
+        self.assertTrue(within_budget(Budget(), spent_usd=Decimal("999")))
+
+
+class TestGovernorDecisions(unittest.TestCase):
+    def proposal(self, autonomy_class):
+        return ImprovementProposal(
+            id="prop-1",
+            project_id="project-1",
+            trigger="drift",
+            diagnosis="latency grew",
+            baseline="baseline@1",
+            objective="reduce p95",
+            proposed_solution="add cache",
+            autonomy_class=autonomy_class,
+        )
+
+    def test_safe_class_is_auto_authorized_and_saved(self):
+        repository = _FakeRepository()
+        decision = Governor(repository).propose(self.proposal(AutonomyClass.SAFE_OPTIMIZATION))
+        self.assertTrue(decision.auto_authorized)
+        self.assertEqual(decision.required_approvals, ())
+        self.assertEqual(decision.stage, ImprovementStage.PROPOSED)
+        self.assertEqual(len(repository.saved), 1)
+
+    def test_critical_class_requires_human_approval(self):
+        repository = _FakeRepository()
+        decision = Governor(repository).propose(self.proposal(AutonomyClass.CRITICAL_ACTION))
+        self.assertFalse(decision.auto_authorized)
+        self.assertEqual(decision.required_approvals, ("human-approval",))
+        self.assertIn("requires approval", decision.reason)
+        self.assertIn("g4", decision.reason)
