@@ -122,7 +122,7 @@ class _PosixPty:
     def __init__(self, argv, cwd, cols, rows):
         import pty
 
-        self.master, self.slave = pty.openpty()
+        self.master, self.slave = pty.openpty()  # type: ignore[attr-defined]
         self._set_winsize(cols, rows)
         self.proc = subprocess.Popen(
             argv,
@@ -130,7 +130,7 @@ class _PosixPty:
             stdin=self.slave,
             stdout=self.slave,
             stderr=self.slave,
-            preexec_fn=os.setsid,
+            preexec_fn=os.setsid,  # type: ignore[attr-defined]
         )
         os.close(self.slave)
 
@@ -152,7 +152,7 @@ class _PosixPty:
         import termios
 
         try:
-            fcntl.ioctl(
+            fcntl.ioctl(  # type: ignore[attr-defined]
                 self.master,
                 termios.TIOCSWINSZ,  # type: ignore[attr-defined]
                 struct.pack("HHHH", rows, cols, 0, 0),
@@ -195,15 +195,21 @@ class _Pipe:
         )
 
     def write(self, data: bytes) -> None:
+        stdin = self.proc.stdin
+        if stdin is None:
+            return
         try:
-            self.proc.stdin.write(data)
-            self.proc.stdin.flush()
+            stdin.write(data)
+            stdin.flush()
         except (OSError, ValueError):
             pass
 
     def read(self, size: int = READ_CHUNK) -> bytes:
+        stdout = self.proc.stdout
+        if stdout is None:
+            return b""
         try:
-            return os.read(self.proc.stdout.fileno(), size)
+            return os.read(stdout.fileno(), size)
         except OSError:
             return b""
 

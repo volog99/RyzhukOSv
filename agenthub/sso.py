@@ -168,6 +168,8 @@ def verify_id_token(
         if not public_key_pem:
             raise ValueError("manca la chiave pubblica per RS256")
         key = serialization.load_pem_public_key(public_key_pem)
+        if not isinstance(key, rsa.RSAPublicKey):
+            raise ValueError("chiave pubblica non RSA per RS256")
         key.verify(signature, signing_input, padding.PKCS1v15(), hashes.SHA256())
     else:
         raise ValueError("algoritmo non supportato: " + str(alg))

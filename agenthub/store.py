@@ -383,7 +383,7 @@ def _dpapi(data: bytes, unprotect: bool) -> bytes | None:
 
 FERNET_KEY_FILE = DB_PATH.parent / "fernet.key"
 
-_fernet_key: bytes | None = None
+_fernet_key: bytes | bool | None = None
 
 
 def _fernet():

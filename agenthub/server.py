@@ -438,7 +438,7 @@ def _add_room(_match, body, _query):
     )
     if body.get("members"):
         STORE.set_room_members(room["id"], body["members"])
-        room = STORE.room(room["id"])
+        room = STORE.room(room["id"]) or room
     _announce_rooms()
     return {"room": room}
 
@@ -1188,6 +1188,8 @@ def _patch_task(match, body, _query):
 @route("DELETE", "/api/tasks/([a-f0-9]+)")
 def _delete_task(match, _body, _query):
     task = STORE.task(match.group(1))
+    if not task:
+        return {"error": "compito sconosciuto"}, 404
     if not STORE.delete_task(match.group(1)):
         return {"error": "compito sconosciuto"}, 404
     STORE.note_action("compito", "fatto", None, f"tolto: {task['title']}")
@@ -1241,8 +1243,8 @@ def _evaluation(match, _body, _query):
 @route("POST", "/api/evaluations")
 def _start_evaluation(_match, body, _query):
     wanted = body.get("agentIds") or []
-    chosen = [STORE.agent(a) for a in wanted]
-    chosen = [a for a in chosen if a and a.get("enabled")]
+    chosen = [a for a in (STORE.agent(x) for x in wanted) if a is not None]
+    chosen = [a for a in chosen if a.get("enabled")]
     criteria = (body.get("criteria") or "").strip()
     judge = None
     if body.get("judgeId"):
@@ -1362,7 +1364,7 @@ def _add_schedule(_match, body, _query):
         return {"error": "serve un orario (HH:MM) oppure ogni quanti minuti"}, 400
     row = STORE.add_schedule(agent["id"], prompt, every, clock)
     STORE.update_schedule(row["id"], nextRun=schedules.next_run(row))
-    row = STORE.schedule(row["id"])
+    row = STORE.schedule(row["id"]) or row
     STORE.note_action("orario", "fatto", agent, f"{schedules.describe(row)}: {prompt[:100]}")
     publish({"kind": "schedules", "schedules": STORE.schedules()})
     return {"schedule": row}
@@ -1825,12 +1827,16 @@ def _playground(_match, body, _query):
         )
     except providers.ProviderError as error:
         return {"error": str(error)}, 502
+    latency_ms = int((time.time() - started) * 1000)
+    tokens_in = int(usage.get("tokensIn") or 0)
+    tokens_out = int(usage.get("tokensOut") or 0)
+    cost_usd = float(usage.get("costUsd") or 0)
     result = {
         "text": "".join(parts),
-        "latencyMs": int((time.time() - started) * 1000),
-        "tokensIn": int(usage.get("tokensIn") or 0),
-        "tokensOut": int(usage.get("tokensOut") or 0),
-        "costUsd": float(usage.get("costUsd") or 0),
+        "latencyMs": latency_ms,
+        "tokensIn": tokens_in,
+        "tokensOut": tokens_out,
+        "costUsd": cost_usd,
     }
     prompt_id = body.get("promptId") or ""
     if prompt_id and STORE.prompt(prompt_id):
@@ -1838,10 +1844,10 @@ def _playground(_match, body, _query):
             prompt_id,
             int(body.get("version") or 0),
             agent.get("model") or agent.get("kind") or "",
-            result["latencyMs"],
-            result["tokensIn"],
-            result["tokensOut"],
-            result["costUsd"],
+            latency_ms,
+            tokens_in,
+            tokens_out,
+            cost_usd,
         )
     return result
 

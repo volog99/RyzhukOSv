@@ -75,7 +75,7 @@ def _valid_target(store, decision: dict) -> tuple[dict | None, str]:
     catalogue = providers.CATALOG.get(provider)
     if catalogue and model not in catalogue:
         return None, f"modello {model} non nel catalogo di {provider}"
-    agent = {
+    agent: dict = {
         "id": "__router__",
         "name": "Inoltro",
         "kind": "api",

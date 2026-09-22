@@ -834,7 +834,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "valuta":
-        agents = [resolve_agent(args, name) for name in args.agent]
+        eval_agents = [resolve_agent(args, name) for name in args.agent]
         judge_id = ""
         if args.judge:
             judge_id = resolve_agent(args, args.judge)["id"]
@@ -843,7 +843,7 @@ def main(argv: list[str] | None = None) -> int:
             "POST",
             "/api/evaluations",
             {
-                "agentIds": [a["id"] for a in agents],
+                "agentIds": [a["id"] for a in eval_agents],
                 "tasks": args.chiedi or None,
                 "limit": args.compiti,
                 "datasetId": args.dataset or None,
@@ -852,7 +852,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(
             f"prova {started['evaluationId']}: {started['tasks']} compiti"
-            f" per {len(agents)} agenti. Attendo…"
+            f" per {len(eval_agents)} agenti. Attendo…"
         )
         while True:
             time.sleep(2)
