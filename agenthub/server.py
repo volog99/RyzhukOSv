@@ -2847,6 +2847,46 @@ def _governor_diagnose(_match, body, _query):
     }
 
 
+@route("POST", "/api/governor/propose")
+def _governor_propose(_match, body, _query):
+    """Registra una proposta di miglioramento e ne decide l'autorizzazione."""
+    from agenthub.contracts.improvement import AutonomyClass, ImprovementProposal
+    from agenthub.governor import Governor
+
+    objective = (body.get("objective") or "").strip()
+    if not objective:
+        return {"error": "serve un obiettivo per la proposta"}, 400
+    try:
+        autonomy = AutonomyClass(str(body.get("autonomyClass") or "g1"))
+    except ValueError:
+        return {"error": "classe di autonomia non valida"}, 400
+    proposal = ImprovementProposal(
+        id=(body.get("id") or "").strip() or ("prop-" + uuid.uuid4().hex[:8]),
+        project_id=(body.get("projectId") or "").strip() or "local",
+        trigger=(body.get("trigger") or "").strip() or "manual",
+        diagnosis=(body.get("diagnosis") or "").strip() or "inserita a mano",
+        baseline=(body.get("baseline") or "").strip() or "baseline@1",
+        objective=objective,
+        proposed_solution=(body.get("proposedSolution") or "").strip() or objective,
+        autonomy_class=autonomy,
+        risk=(body.get("risk") or "").strip(),
+    )
+    governor = Governor(STORE.contracts, knowledge_graph=STORE.knowledge_graph)
+    try:
+        decision = governor.propose(proposal)
+    except ValueError as error:
+        return {"error": str(error)}, 400
+    return {
+        "proposal": proposal.to_dict(),
+        "decision": {
+            "stage": decision.stage.value,
+            "autoAuthorized": decision.auto_authorized,
+            "reason": decision.reason,
+            "requiredApprovals": list(decision.required_approvals),
+        },
+    }
+
+
 def main() -> None:
     _ensure_admin()
     _index_sync()

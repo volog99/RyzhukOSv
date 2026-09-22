@@ -1375,26 +1375,59 @@ async function governorPanel() {
   const autonomies = dash.autonomyClasses || [];
   const data = await api('GET', '/api/contracts/improvement-proposal');
   const props = data.contracts || [];
+  const sez = (t, testo) => `<div style="font-size:12px;font-weight:700;color:var(--ink);margin:16px 0 4px">${t}</div><div style="font-size:11px;color:var(--muted);margin-bottom:8px">${testo}</div>`;
   openModal(`<h3>Governor</h3>
-    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Il supervisore trasversale: osserva, propone e promuove solo miglioramenti dimostrati. Non e' un quinto ufficio.</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
-      <div class="field"><label>Modalita' operative</label>
-        <div style="display:flex;flex-wrap:wrap;gap:6px">${modes.map(m => `<span class="chip">${esc(m)}</span>`).join('')}</div></div>
-      <div class="field"><label>Classi di autonomia (G0–G4)</label>
-        <div style="display:flex;flex-wrap:wrap;gap:6px">${autonomies.map(a => `<span class="chip">${esc(a)}</span>`).join('')}</div></div>
+    <div style="font-size:12px;color:var(--ink-2);margin-bottom:8px">Il Governor &egrave; il supervisore trasversale <b>interno</b> (non un quinto ufficio): osserva il sistema, propone miglioramenti, li fa verificare da un modello indipendente e li promuove solo se i numeri lo confermano. Non pu&ograve; aumentare la propria autonomia n&eacute; toccare policy, verifier o kill switch.</div>
+
+    ${sez('1 · Ciclo di miglioramento', 'Ogni proposta attraversa questi stadi e non salta passaggi: nessuna promozione senza prove.')}
+    <div style="display:flex;flex-wrap:wrap;gap:4px;font-size:11px;color:var(--ink-2)">
+      ${['rilevato', 'diagnosticato', 'ricerca', 'proposto', 'sandbox', 'valutato', 'verifica indipendente', 'approvato', 'canary', 'promosso', 'osservato', 'confermato'].map(s => `<span class="chip" style="font-size:10px">${s}</span>`).join('<span style="color:var(--muted)">→</span>')}
     </div>
-    <div style="font-size:11px;color:var(--muted);margin:14px 0 6px">Proposte di miglioramento (${props.length})</div>
-    ${props.map(p => `<div class="mRow"><span class="mName">${esc(p.objective || p.id)}</span><span style="color:var(--muted);font-size:10px">${esc(p.autonomyClass || '')}</span><span class="chip" style="font-size:10px">${esc(p.status || '')}</span></div>`).join('') || '<div class="void">Nessuna proposta.</div>'}
-    <div style="font-size:11px;color:var(--muted);margin:14px 0 6px">Diagnosi di degrado</div>
+
+    ${sez('2 · Modalit&agrave; operative', 'Il Governor degrada a Observer Mode da solo se manca la telemetria, il ledger o il verifier.')}
+    <div style="font-size:11px;color:var(--ink-2);line-height:1.7">
+      <b>observer</b> &mdash; solo osservazione in lettura (G0)<br>
+      <b>research</b> &mdash; ricerca e proposte, nessuna modifica<br>
+      <b>sandbox</b> &mdash; esperimenti isolati (G2), promozione con soglie e rollback<br>
+      <b>autonomous</b> &mdash; ottimizzazioni sicure gi&agrave; approvate (G1)
+    </div>
+
+    ${sez('3 · Classi di autonomia', 'Decidono cosa pu&ograve; fare da solo e cosa richiede sempre una persona.')}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;font-size:11px;color:var(--ink-2)">
+      <span>G0 osservazione &mdash; sola lettura</span><span>G1 ottimizzazione sicura &mdash; automatica</span>
+      <span>G2 esperimento &mdash; sandbox + canary</span><span>G3 cambiamento &mdash; approvazione umana</span>
+      <span>G4 azione critica &mdash; sempre umana</span><span style="color:var(--muted)">autore &ne; verifier &ne; release</span>
+    </div>
+
+    ${sez('4 · Proposte di miglioramento (' + props.length + ')', 'Registra un obiettivo misurabile. La piattaforma rifiuta proposte con lo stesso obiettivo gi&agrave; fatto (i tentativi non si ripetono).')}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <input id="gpObj" placeholder="obiettivo misurabile (es. ridurre la latenza p95 sotto 2s)" style="flex:1;min-width:220px">
+      <select id="gpAut">${(autonomies.length ? autonomies : ['g0','g1','g2','g3','g4']).map(a => `<option value="${esc(a)}"${a === 'g1' ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select>
+      <button class="primary" onclick="governorProponi()">registra proposta</button>
+    </div>
+    ${props.map(p => `<div class="mRow"><span class="mName">${esc(p.objective || p.id)}</span><span style="color:var(--muted);font-size:10px">${esc(p.autonomyClass || '')}</span><span class="chip" style="font-size:10px">${esc(p.status || '')}</span></div>`).join('') || '<div class="void">Nessuna proposta ancora.</div>'}
+
+    ${sez('5 · Verifica un degrado', 'Inserisci una metrica, la soglia e il valore osservato: il Governor dice se c&rsquo;&egrave; un degrado da diagnosticare.')}
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <input id="dgMetrica" placeholder="metrica (es. p95)" style="width:130px">
-      <select id="dgOp"><option>lt</option><option>gt</option><option>lte</option><option>gte</option><option>eq</option></select>
+      <select id="dgOp"><option value="lt">minore di (&lt;)</option><option value="gt">maggiore di (&gt;)</option><option value="lte">&le;</option><option value="gte">&ge;</option><option value="eq">uguale (=)</option></select>
       <input id="dgSoglia" placeholder="soglia (es. 2.0)" style="width:90px">
       <input id="dgValore" placeholder="valore osservato" style="width:110px">
       <button class="ghost" onclick="governorDiagnosi()">verifica</button>
     </div>
     <div id="dgOut" style="margin-top:8px"></div>
-    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+    <div class="row" style="margin-top:14px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+}
+
+async function governorProponi() {
+  const objective = ($('gpObj') ? $('gpObj').value : '').trim();
+  const autonomyClass = ($('gpAut') ? $('gpAut').value : 'g1');
+  if (!objective) { alert('Scrivi un obiettivo misurabile per la proposta.'); return; }
+  const res = await api('POST', '/api/governor/propose', { objective, autonomyClass });
+  if (res.error) return;
+  const d = res.decision || {};
+  alert('Proposta registrata.\nStadio: ' + (d.stage || '') + '\nAutorizzata da sola: ' + (d.autoAuthorized ? 'sì' : 'no') + '\nMotivo: ' + (d.reason || '') + (d.requiredApprovals && d.requiredApprovals.length ? '\nServe: ' + d.requiredApprovals.join(', ') : ''));
+  governorPanel();
 }
 
 async function governorDiagnosi() {
@@ -1514,6 +1547,7 @@ async function centroPanel() {
   const arts = data.artifacts || [];
   const audit = data.audit || [];
   openModal(`<h3>Control Center</h3>
+    <div style="font-size:12px;color:var(--ink-2);margin-bottom:10px">Tutto lo stato autorevole in un colpo: <b>salute</b> (100 = nessun problema), <b>missioni</b>, ordini <b>aperti/bloccati/falliti</b>, <b>costo</b> totale, gli <b>artefatti</b> prodotti (con modello, provider e prezzo) e l&rsquo;<b>audit</b> degli eventi di dominio. Ricostruito dal database, quindi sopravvive ai riavvii.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
       <span class="chip">salute <b>${h.index ?? '—'}</b></span>
       <span class="chip">missioni <b>${h.missions ?? 0}</b></span>
