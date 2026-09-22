@@ -20,6 +20,11 @@ from .common import (
     require_text,
     utc_now,
 )
+from .security import (
+    CapabilityLease,
+    PolicyDecision,
+    PolicyOutcome,
+)
 from .work_order import (
     Budget,
     DataClassification,
@@ -33,6 +38,7 @@ __all__ = [
     "ApprovalState",
     "Artifact",
     "Budget",
+    "CapabilityLease",
     "ContractConflict",
     "ContractError",
     "ContractValidationError",
@@ -40,6 +46,8 @@ __all__ = [
     "Evidence",
     "EvidenceKind",
     "Office",
+    "PolicyDecision",
+    "PolicyOutcome",
     "RiskLevel",
     "UnknownContractType",
     "UnsupportedSchemaVersion",
