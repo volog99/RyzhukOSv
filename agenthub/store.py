@@ -25,11 +25,14 @@ from pathlib import Path
 
 from .arena import INITIAL, duel
 from .contract_store import ContractRepository
+from .dogfood_store import DogfoodStore
 from .durable import WorkflowStore
 from .knowledge import Knowledge
 from .knowledge_graph import KnowledgeGraph
 from .ledger import open_ledger
 from .memory import Memories
+from .security_state import SecurityState
+from .tool_catalog import ToolCatalog
 
 DB_PATH = Path(__file__).resolve().parents[1] / "data" / "hub.sqlite3"
 BUSY_TIMEOUT = 10.0  # seconds a writer waits instead of failing at once
@@ -532,6 +535,9 @@ class Store:
         self.contracts = ContractRepository(self._db, self._lock)
         self.workflow_store = WorkflowStore(self._db, self._lock)
         self.knowledge_graph = KnowledgeGraph(self._db, self._lock)
+        self.tools = ToolCatalog(self.contracts)
+        self.security = SecurityState(self.contracts)
+        self.dogfood = DogfoodStore(self.contracts)
 
     def _migrate(self) -> None:
         """Adds the columns a database from an older version does not have.

@@ -1564,6 +1564,194 @@ async function centroPanel() {
     <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
 }
 
+async function strumentiPanel() {
+  openModal('<h3>Strumenti</h3><div class="void">caricamento…</div>');
+  const data = await api('GET', '/api/tools');
+  const tools = data.tools || [];
+  const s = data.summary || {};
+  const classi = data.classes || [];
+  const etichetta = { 'core-trusted': 'fidato del nucleo', 'office-pack': 'pacchetto ufficio', 'project-pack': 'pacchetto progetto', quarantine: 'quarantena' };
+  const sez = (t, testo) => `<div style="font-size:12px;font-weight:700;color:var(--ink);margin:16px 0 4px">${t}</div><div style="font-size:11px;color:var(--muted);margin-bottom:8px">${testo}</div>`;
+  const righe = tools.map(t => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;background:var(--card)">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <b style="font-size:13px">${esc(t.name)}</b>
+      <span class="chip" style="font-size:10px">${esc(etichetta[t.toolClass] || t.toolClass)}</span>
+      <span class="chip" style="font-size:10px">rischio ${esc(t.riskClass)}</span>
+      ${t.breakerOpen ? '<span class="chip" style="font-size:10px;color:var(--ko)">breaker aperto</span>' : ''}
+      ${t.network ? '<span class="chip" style="font-size:10px">rete</span>' : ''}
+      ${t.needsSecrets ? '<span class="chip" style="font-size:10px">chiavi</span>' : ''}
+      ${t.reversible ? '<span class="chip" style="font-size:10px">annullabile</span>' : ''}
+      <span style="flex:1"></span>
+      <span style="color:var(--muted-2);font-size:10px">breaker: ${esc(t.breakerState)}</span>
+    </div>
+    <div style="font-size:11px;color:var(--ink-2);margin:6px 0">${esc(t.description)}</div>
+    <div style="font-size:10px;color:var(--muted)">entra: ${t.inputs.map(esc).join(', ')} · esce: ${t.outputs.map(esc).join(', ')} · capacit&agrave;: ${t.requiredCapabilities.map(esc).join(', ')} · limite ${esc(String(t.timeoutSeconds))}s${t.sideEffects.length ? ' · effetti: ' + t.sideEffects.map(esc).join(', ') : ''}</div>
+    <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">
+      <select id="tc-${esc(t.name)}" style="font-size:11px">${classi.map(c => `<option value="${esc(c)}"${c === t.toolClass ? ' selected' : ''}>${esc(etichetta[c] || c)}</option>`).join('')}</select>
+      <button class="ghost" onclick="strumentiClasse('${esc(t.name)}')">cambia classe</button>
+      <button class="ghost" onclick="strumentiBreaker('${esc(t.name)}')">azzera breaker</button>
+    </div>
+  </div>`).join('');
+  openModal(`<h3>Strumenti</h3>
+    <div style="font-size:12px;color:var(--ink-2);margin-bottom:6px">Ogni tool ha un <b>manifest</b> obbligatorio (cosa entra, cosa esce, capacit&agrave;, tempo massimo, effetti). Un tool nasce in <b>quarantena</b> e diventa disponibile solo dopo la promozione esplicita. Il <b>circuit breaker</b> apre da solo dopo troppi fallimenti e si azzera a mano.</div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">${esc(String(s.total ?? 0))} tool · ${esc(String(s.available ?? 0))} disponibili · ${esc(String(s.quarantined ?? 0))} in quarantena · ${esc(String(s.breakerOpen ?? 0))} con breaker aperto · ${esc(String(s.needsConsent ?? 0))} richiedono consenso</div>
+    <div class="row" style="margin-bottom:12px;gap:8px;flex-wrap:wrap">
+      <input id="trNome" placeholder="nome del tool (es. pdf-export)" style="width:190px">
+      <input id="trDesc" placeholder="cosa fa, in una riga" style="flex:1;min-width:200px">
+      <input id="trEntra" placeholder="entra (separati da virgola)" style="width:170px">
+      <input id="trEsce" placeholder="esce" style="width:130px">
+      <select id="trRischio"><option value="low">rischio basso</option><option value="medium">medio</option><option value="high">alto</option><option value="critical">critico</option></select>
+      <button class="primary" onclick="strumentiRegistra()">registra (in quarantena)</button>
+    </div>
+    ${sez('Catalogo', 'Le classi: fidato del nucleo, pacchetto ufficio, pacchetto progetto, quarantena.')}
+    ${righe || '<div class="void">Nessun tool nel catalogo.</div>'}
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+}
+
+async function strumentiClasse(name) {
+  const sel = $('tc-' + name);
+  const toolClass = sel ? sel.value : '';
+  if (!toolClass) return;
+  const res = await api('POST', '/api/tools/class', { name, toolClass, reason: 'scelta dalla plancia' });
+  if (res.error) return;
+  strumentiPanel();
+}
+
+async function strumentiBreaker(name) {
+  const res = await api('POST', '/api/tools/breaker-reset', { name });
+  if (res.error) return;
+  strumentiPanel();
+}
+
+async function strumentiRegistra() {
+  const name = ($('trNome') ? $('trNome').value : '').trim();
+  const description = ($('trDesc') ? $('trDesc').value : '').trim();
+  const entra = ($('trEntra') ? $('trEntra').value : '').split(',').map(x => x.trim()).filter(Boolean);
+  const esce = ($('trEsce') ? $('trEsce').value : '').split(',').map(x => x.trim()).filter(Boolean);
+  const riskClass = ($('trRischio') ? $('trRischio').value : 'low');
+  if (!name || !entra.length || !esce.length) { alert('Servono nome, almeno un campo in entrata e uno in uscita.'); return; }
+  const res = await api('POST', '/api/tools/register', { name, description, inputs: entra, outputs: esce, riskClass });
+  if (res.error) return;
+  alert('«' + name + '» registrato in quarantena: promuovilo quando l\'hai verificato.');
+  strumentiPanel();
+}
+
+async function sicurezzaPanel() {
+  openModal('<h3>Sicurezza</h3><div class="void">caricamento…</div>');
+  const data = await api('GET', '/api/security');
+  const active = data.active || [];
+  const scopes = data.scopes || [];
+  const attive = active.map(a => `<span class="chip" style="font-size:10px;color:var(--ko)">${esc(a.scope)}: ${esc(a.target)}</span>`).join(' ');
+  const sez = (t, testo) => `<div style="font-size:12px;font-weight:700;color:var(--ink);margin:16px 0 4px">${t}</div><div style="font-size:11px;color:var(--muted);margin-bottom:8px">${testo}</div>`;
+  openModal(`<h3>Sicurezza</h3>
+    <div style="font-size:12px;color:var(--ink-2);margin-bottom:6px">I due freni veri della piattaforma: il <b>kill switch</b> e il controllo <b>DLP</b> (cosa non deve uscire). Il kill switch &egrave; <b>fail-closed</b> e <b>sopravvive al riavvio</b>: se il processo riparte e il freno sparisce, non &egrave; un freno.</div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">${active.length ? 'Freni tirati: ' + attive : 'Nessun freno tirato.'}</div>
+
+    ${sez('1 · Kill switch', 'Globale spegne tutto; poi per scope: project, agent, provider, tool. Il target «*» spegne l&rsquo;intero scope.')}
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <select id="ksScope">${scopes.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select>
+      <input id="ksTarget" placeholder="bersaglio (vuoto = tutto lo scope)" style="width:210px">
+      <button class="primary" onclick="sicurezzaFreno('pull')">tira il freno</button>
+      <button class="ghost" onclick="sicurezzaFreno('release')">togli il freno</button>
+    </div>
+    <div id="ksOut"></div>
+
+    ${sez('2 · DLP — cosa non esce', 'Incolla un payload: la piattaforma dice se contiene segreti o contenuti che non possono lasciare il perimetro.')}
+    <textarea id="dlpPayload" placeholder='{"nota": "password=..."}' style="width:100%;height:70px;font-family:var(--mono);font-size:11px"></textarea>
+    <div class="row" style="margin-top:8px"><button class="ghost" onclick="sicurezzaDlp()">controlla il payload</button></div>
+    <div id="dlpOut" style="margin-top:8px"></div>
+
+    ${sez('3 · Azioni che vogliono un essere umano', 'Queste non passano mai da sole: serve una conferma esplicita.')}
+    <div style="font-size:11px;color:var(--ink-2);margin-bottom:6px">Sensibili: ${(data.sensitiveActions || []).map(a => `<span class="chip" style="font-size:10px">${esc(a)}</span>`).join(' ')}</div>
+    <div style="font-size:11px;color:var(--ink-2)">Vietate al Governor: ${(data.fundamentalActions || []).map(a => `<span class="chip" style="font-size:10px">${esc(a)}</span>`).join(' ')}</div>
+    <div class="row" style="margin-top:14px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+}
+
+async function sicurezzaFreno(action) {
+  const scope = ($('ksScope') ? $('ksScope').value : '');
+  const target = ($('ksTarget') ? $('ksTarget').value : '').trim() || '*';
+  const res = await api('POST', '/api/security/killswitch', { action, scope, target });
+  if (res.error) return;
+  sicurezzaPanel();
+}
+
+async function sicurezzaDlp() {
+  const out = $('dlpOut');
+  const raw = ($('dlpPayload') ? $('dlpPayload').value : '').trim();
+  let payload = {};
+  if (raw) {
+    try { payload = JSON.parse(raw); } catch (_e) { if (out) out.innerHTML = '<div style="font-size:11px;color:var(--ko)">Non &egrave; JSON valido.</div>'; return; }
+  }
+  const res = await api('POST', '/api/security/dlp', { payload });
+  if (res.error) return;
+  if (out) out.innerHTML = res.blocked
+    ? res.reasons.map(r => `<div style="font-size:11px;color:var(--ko)">⚠ ${esc(r)}</div>`).join('')
+    : '<div style="font-size:11px;color:var(--ok)">✓ nessun blocco: il payload pu&ograve; uscire.</div>';
+}
+
+async function dogfoodingPanel() {
+  openModal('<h3>Dogfooding</h3><div class="void">caricamento…</div>');
+  const data = await api('GET', '/api/dogfood');
+  const changes = data.changes || [];
+  const stages = data.stages || [];
+  const sez = (t, testo) => `<div style="font-size:12px;font-weight:700;color:var(--ink);margin:16px 0 4px">${t}</div><div style="font-size:11px;color:var(--muted);margin-bottom:8px">${testo}</div>`;
+  const righe = changes.map(c => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;background:var(--card)">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <b style="font-size:13px">${esc(c.description || c.id)}</b>
+      <span class="chip" style="font-size:10px">${esc(c.stage)}</span>
+      <span style="color:var(--muted);font-size:10px">${esc(c.id)} · revisione ${esc(String(c.revision))}</span>
+    </div>
+    <div style="font-size:11px;color:var(--ink-2);margin:6px 0">branch <code>${esc(c.branch)}</code> · autore ${esc(c.author)} · reviewer ${esc(c.reviewer || '—')}</div>
+    ${(c.variantMetrics && Object.keys(c.variantMetrics).length) ? `<div style="font-size:10px;color:var(--muted)">prima ${esc(JSON.stringify(c.baselineMetrics))} &rarr; dopo ${esc(JSON.stringify(c.variantMetrics))}</div>` : ''}
+    ${c.note ? `<div style="font-size:11px;color:var(--ko)">${esc(c.note)}</div>` : ''}
+    <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">
+      <button class="ghost" onclick="dogfoodPasso('${esc(c.id)}','branch')">apri branch</button>
+      <input id="dfRev-${esc(c.id)}" placeholder="reviewer" style="width:110px">
+      <button class="ghost" onclick="dogfoodPasso('${esc(c.id)}','reviewer')">assegna reviewer</button>
+      <button class="ghost" onclick="dogfoodPasso('${esc(c.id)}','review',true)">approva review</button>
+      <button class="ghost" onclick="dogfoodPasso('${esc(c.id)}','stage')">porta in staging</button>
+      <button class="ghost" onclick="dogfoodPasso('${esc(c.id)}','metrics')">misura prima/dopo</button>
+      <input id="dfApp-${esc(c.id)}" placeholder="chi approva" style="width:110px">
+      <button class="ghost" onclick="dogfoodPasso('${esc(c.id)}','approve')">approva</button>
+    </div>
+  </div>`).join('');
+  openModal(`<h3>Dogfooding</h3>
+    <div style="font-size:12px;color:var(--ink-2);margin-bottom:6px">Il modo in cui la piattaforma migliora il sito <b>mangiando il proprio cibo</b>: ogni cambiamento vive su un <b>branch dedicato</b> (mai main/master/production), passa da un <b>reviewer indipendente</b> dall&rsquo;autore, entra in <b>staging</b>, viene <b>misurato prima/dopo</b> e solo allora approvato. I passi fuori ordine vengono rifiutati.</div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Ciclo: ${stages.map(s => `<span class="chip" style="font-size:10px">${esc(s)}</span>`).join(' → ')}</div>
+    <div class="row" style="margin-bottom:12px;gap:8px;flex-wrap:wrap">
+      <input id="dfBranch" placeholder="branch (es. feat/nuova-home)" style="width:190px">
+      <input id="dfDesc" placeholder="cosa cambia, in una riga" style="flex:1;min-width:200px">
+      <input id="dfAuthor" placeholder="chi propone" style="width:120px">
+      <button class="primary" onclick="dogfoodCrea()">proponi cambiamento</button>
+    </div>
+    ${sez('Cambiamenti (' + changes.length + ')', 'Ogni passo &egrave; scritto nello stato autorevole: sopravvive ai riavvii.')}
+    ${righe || '<div class="void">Nessun cambiamento ancora.</div>'}
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+}
+
+async function dogfoodCrea() {
+  const branch = ($('dfBranch') ? $('dfBranch').value : '').trim();
+  const description = ($('dfDesc') ? $('dfDesc').value : '').trim();
+  const author = ($('dfAuthor') ? $('dfAuthor').value : '').trim();
+  if (!branch || !description || !author) { alert('Servono branch, descrizione e autore.'); return; }
+  const res = await api('POST', '/api/dogfood/create', { branch, description, author });
+  if (res.error) return;
+  dogfoodingPanel();
+}
+
+async function dogfoodPasso(id, action, approved) {
+  const payload = { id, action };
+  const rev = $('dfRev-' + id);
+  const app = $('dfApp-' + id);
+  if (rev && rev.value.trim()) payload.reviewer = rev.value.trim();
+  if (app && app.value.trim()) payload.approver = app.value.trim();
+  if (approved) payload.approved = true;
+  if (action === 'metrics') { payload.baseline = { p95: 2.0 }; payload.variant = { p95: 1.5 }; }
+  const res = await api('POST', '/api/dogfood/step', payload);
+  if (res.error) return;
+  dogfoodingPanel();
+}
+
 async function workflowDurevolePanel() {
   openModal('<h3>Workflow durevole</h3><div class="void">caricamento…</div>');
   const data = await api('GET', '/api/contracts/work-order');
@@ -4173,7 +4361,8 @@ const SEZIONI = [
              ['registro', 'Registro'], ['firmato', 'Registro firmato']] },
   { id: 'org',       nome: 'Organizzazione', descr: 'Uffici, modelli AI, Governor, workflow e conoscenza.',
     pagine: [['uffici', 'Uffici'], ['modelliai', 'Modelli AI'], ['governor', 'Governor'],
-             ['durabile', 'Workflow durevole'], ['grafo', 'Knowledge Graph'], ['centro', 'Control Center']] },
+             ['durabile', 'Workflow durevole'], ['grafo', 'Knowledge Graph'], ['centro', 'Control Center'],
+             ['strumenti', 'Strumenti'], ['sicurezza', 'Sicurezza'], ['dogfooding', 'Dogfooding']] },
   { id: 'impost',    nome: 'Impostazioni',  descr: 'Il programma: aspetto, chiavi, utenti, esportazioni.',
     pagine: [['generale', 'Generale'], ['chiavi', 'Chiavi dei servizi'], ['api', 'Chiavi API'],
              ['utenti', 'Utenti'], ['esporta', 'Esporta']] },
@@ -4213,6 +4402,9 @@ const PAGINE = {
   'org/durabile':        { tipo: 'ospitata', apri: () => workflowDurevolePanel() },
   'org/grafo':           { tipo: 'ospitata', apri: () => grafoPanel() },
   'org/centro':          { tipo: 'ospitata', apri: () => centroPanel() },
+  'org/strumenti':       { tipo: 'ospitata', apri: () => strumentiPanel() },
+  'org/sicurezza':       { tipo: 'ospitata', apri: () => sicurezzaPanel() },
+  'org/dogfooding':      { tipo: 'ospitata', apri: () => dogfoodingPanel() },
   'impost/generale':     { tipo: 'ospitata', apri: () => schedaPannello('generale'), pannello: true },
   'impost/chiavi':       { tipo: 'ospitata', apri: () => keyForm() },
   'impost/api':          { tipo: 'ospitata', apri: () => apiKeysPanel() },

@@ -15,13 +15,15 @@ from .common import (
     require_text,
     utc_now,
 )
+from .dogfood import DogfoodChangeRecord
 from .events import EventEnvelope
 from .graph import KnowledgeEdge, KnowledgeNode
 from .handoff import Handoff, HandoffStatus
 from .improvement import AutonomyClass, ExperimentRecord, ImprovementProposal
 from .models import ModelDescriptor, ModelLifecycle
 from .research import QuarantineState, ResearchCandidate, TrustLevel
-from .security import CapabilityLease, PolicyDecision, PolicyOutcome
+from .security import CapabilityLease, KillSwitchState, PolicyDecision, PolicyOutcome
+from .tools import ToolManifestRecord
 from .work_order import (
     Budget,
     DataClassification,
@@ -49,6 +51,7 @@ __all__ = [
     "ContractError",
     "ContractValidationError",
     "DataClassification",
+    "DogfoodChangeRecord",
     "EventEnvelope",
     "Evidence",
     "EvidenceKind",
@@ -56,6 +59,7 @@ __all__ = [
     "Handoff",
     "HandoffStatus",
     "ImprovementProposal",
+    "KillSwitchState",
     "KnowledgeEdge",
     "KnowledgeNode",
     "ModelDescriptor",
@@ -67,6 +71,7 @@ __all__ = [
     "ResearchCandidate",
     "RiskLevel",
     "TrustLevel",
+    "ToolManifestRecord",
     "UnknownContractType",
     "UnsupportedSchemaVersion",
     "WorkOrder",

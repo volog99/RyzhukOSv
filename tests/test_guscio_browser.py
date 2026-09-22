@@ -166,7 +166,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
     def test_B1_ogni_pagina_monta_nel_suo_contenitore(self):
         self._apri()
         chiavi = self.page.evaluate("Object.keys(PAGINE)")
-        self.assertEqual(len(chiavi), 38, "devono esserci 38 pagine")
+        self.assertEqual(len(chiavi), 41, "devono esserci 41 pagine")
         for chiave in chiavi:
             sez, pag = chiave.split("/")
             self.page.evaluate(f"vai({sez!r}, {pag!r})")

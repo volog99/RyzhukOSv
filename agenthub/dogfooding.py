@@ -68,6 +68,14 @@ def new_change(
     )
 
 
+def create_branch(change: DogfoodChange) -> DogfoodChange:
+    """Il branch dedicato si apre solo dopo la proposta, e mai su uno protetto."""
+    if change.stage is not ChangeStage.PROPOSED:
+        raise ContractValidationError("only a proposed change opens a branch")
+    assert_safe_branch(change.branch)
+    return replace(change, stage=ChangeStage.BRANCHED, revision=change.revision + 1)
+
+
 def assign_reviewer(change: DogfoodChange, reviewer: str) -> DogfoodChange:
     """Il reviewer e' indipendente: non puo' essere l'autore."""
     reviewer = (reviewer or "").strip()

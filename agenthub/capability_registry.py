@@ -111,6 +111,18 @@ class CapabilityRegistry:
         """Un tool con circuit breaker aperto viene escluso dai lease."""
         return self._breakers.is_open(name)
 
+    def breaker_state(self, name: str) -> str:
+        """Lo stato del breaker: closed, open o half_open."""
+        return self._breakers.breaker(name).state.value
+
+    def reset_breaker(self, name: str) -> None:
+        """Azzera il breaker di un tool dopo un intervento esplicito."""
+        self._breakers.reset(name)
+        self.log("breaker-reset", name)
+
+    def manifests(self) -> tuple[ToolManifest, ...]:
+        return tuple(self._manifests.values())
+
     def record_tool_failure(self, name: str) -> None:
         self._breakers.breaker(name).record_failure()
 

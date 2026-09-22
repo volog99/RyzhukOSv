@@ -139,5 +139,57 @@ class PolicyDecision:
         )
 
 
+@dataclass(frozen=True)
+class KillSwitchState:
+    """Lo stato del kill switch (§11) come contratto: sopravvive ai riavvii.
+
+    Una lista di coppie (scope, target): ``("global", "*")`` spegne tutto, uno
+    scope con target ``*`` spegne l'intero scope, altrimenti il singolo
+    bersaglio. Fail-closed: se il record manca, non c'e' nulla di spento.
+    """
+
+    id: str
+    active: tuple[tuple[str, str], ...] = ()
+    revision: int = 0
+    updated_at: str = field(default_factory=utc_now)
+    schema_version: str = "1.0"
+
+    CONTRACT_TYPE: ClassVar[str] = "kill-switch-state"
+
+    def __post_init__(self) -> None:
+        require_text("id", self.id)
+        if self.revision < 0:
+            raise ContractValidationError("revision must be non-negative")
+        for scope, target in self.active:
+            require_text("scope", scope)
+            require_text("target", target)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "active": [[scope, target] for scope, target in self.active],
+            "revision": self.revision,
+            "updatedAt": self.updated_at,
+            "schemaVersion": self.schema_version,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "KillSwitchState":
+        return cls(
+            id=str(data.get("id", "")),
+            active=tuple(
+                (str(pair[0]), str(pair[1]))
+                for pair in data.get("active", ())
+                if isinstance(pair, (list, tuple)) and len(pair) == 2
+            ),
+            revision=int(data.get("revision", 0)),
+            updated_at=str(data.get("updatedAt", utc_now())),
+            schema_version=str(data.get("schemaVersion", "1.0")),
+        )
+
+
+register_contract(KillSwitchState.CONTRACT_TYPE, "1.0", KillSwitchState)
+
+
 register_contract(CapabilityLease.CONTRACT_TYPE, "1.0", CapabilityLease)
 register_contract(PolicyDecision.CONTRACT_TYPE, "1.0", PolicyDecision)

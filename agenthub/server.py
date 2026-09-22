@@ -37,6 +37,7 @@ from . import (
     connectors,
     control_center,
     dashboard,
+    dogfood_store,
     embeddings,
     events,
     guardrails,
@@ -51,12 +52,14 @@ from . import (
     providers,
     recipes,
     router,
+    security_state,
     selfedit,
     skills,
     sso,
     stt,
     telemetry,
     terminal,
+    tool_catalog,
     tts,
     workflows,
     ws,
@@ -66,6 +69,7 @@ from . import evaluate as evaluations
 from . import files as project_files
 from . import mission as missions
 from . import schedule as schedules
+from .contracts.common import ContractValidationError
 from .hub import Hub
 from .store import Store, secret_protection
 
@@ -2789,6 +2793,147 @@ def _offices_staff(_match, body, _query):
     agent = STORE.add_agent(name=role, kind="api", provider=provider, model=model, role=key)
     _announce_agents()
     return {"agent": agent, "updated": False}
+
+
+@route("GET", "/api/tools")
+def _tools(_match, _body, _query):
+    """Il catalogo dei tool: manifest, classe, quarantena e stato dei breaker."""
+    return {
+        "tools": STORE.tools.status(),
+        "summary": STORE.tools.summary(),
+        "classes": list(tool_catalog.tool_classes()),
+    }
+
+
+@route("POST", "/api/tools/register")
+def _tools_register(_match, body, _query):
+    """Registra o aggiorna un manifest: nasce in quarantena finche' non e' verificato."""
+    try:
+        record = STORE.tools.register(body or {})
+    except ContractValidationError as error:
+        return {"error": str(error)}, 400
+    STORE.note_action(
+        "strumenti", "registrato", None, f"manifest «{record.name}» in quarantena", record.name
+    )
+    return {"tool": record.to_dict(), "summary": STORE.tools.summary()}
+
+
+@route("POST", "/api/tools/class")
+def _tools_class(_match, body, _query):
+    """Promuove un tool o lo mette in quarantena, con la motivazione."""
+    name = (body.get("name") or "").strip()
+    wanted = (body.get("toolClass") or "").strip()
+    try:
+        record = STORE.tools.set_class(name, wanted, (body.get("reason") or "").strip())
+    except ContractValidationError as error:
+        return {"error": str(error)}, 400
+    STORE.note_action(
+        "strumenti", wanted, None, f"«{record.name}» ora e' {record.tool_class}", name
+    )
+    return {"tool": record.to_dict(), "summary": STORE.tools.summary()}
+
+
+@route("POST", "/api/tools/breaker-reset")
+def _tools_breaker_reset(_match, body, _query):
+    """Azzera il breaker di un tool dopo un intervento esplicito."""
+    try:
+        result = STORE.tools.reset_breaker((body.get("name") or "").strip())
+    except ContractValidationError as error:
+        return {"error": str(error)}, 400
+    STORE.note_action("strumenti", "breaker azzerato", None, "", result["name"])
+    return result
+
+
+@route("GET", "/api/security")
+def _security_state(_match, _body, _query):
+    """Kill switch (persistente), scope, azioni sensibili e fondamentali."""
+    return {
+        "active": STORE.security.active(),
+        "scopes": list(STORE.security.scopes()),
+        "state": STORE.security.state().to_dict(),
+        "sensitiveActions": list(security_state.sensitive_actions()),
+        "fundamentalActions": list(security_state.fundamental_actions()),
+    }
+
+
+@route("POST", "/api/security/killswitch")
+def _security_killswitch(_match, body, _query):
+    """Tira o toglie il freno: globale, per progetto, agente, provider o tool."""
+    action = (body.get("action") or "pull").strip()
+    scope = (body.get("scope") or "").strip()
+    target = (body.get("target") or "*").strip() or "*"
+    if action not in ("pull", "release"):
+        return {"error": "azione sconosciuta: " + action}, 400
+    try:
+        if action == "pull":
+            state = STORE.security.pull(scope, target)
+        else:
+            state = STORE.security.release(scope, target)
+    except ContractValidationError as error:
+        return {"error": str(error)}, 400
+    STORE.note_action(
+        "sicurezza",
+        "freno tirato" if action == "pull" else "freno tolto",
+        None,
+        f"{scope}:{target}",
+    )
+    return {"state": state.to_dict(), "active": STORE.security.active()}
+
+
+@route("POST", "/api/security/dlp")
+def _security_dlp(_match, body, _query):
+    """Cosa impedisce a questo payload di uscire dal perimetro."""
+    payload = body.get("payload")
+    if not isinstance(payload, dict):
+        return {"error": "serve un payload (oggetto) da controllare"}, 400
+    secrets = body.get("secrets")
+    return STORE.security.check_payload(payload, secrets if isinstance(secrets, dict) else {})
+
+
+@route("GET", "/api/dogfood")
+def _dogfood(_match, _body, _query):
+    """I cambiamenti dogfooding con lo stadio in cui si trovano."""
+    changes = STORE.dogfood.changes()
+    return {"changes": [item.to_dict() for item in changes], "stages": list(dogfood_store.stages())}
+
+
+@route("POST", "/api/dogfood/create")
+def _dogfood_create(_match, body, _query):
+    """Apre un cambiamento su un branch dedicato: mai su uno protetto."""
+    try:
+        record = STORE.dogfood.create(
+            change_id=(body.get("id") or "").strip() or ("df-" + uuid.uuid4().hex[:8]),
+            project=(body.get("project") or "").strip() or "local",
+            branch=(body.get("branch") or "").strip(),
+            description=(body.get("description") or "").strip(),
+            author=(body.get("author") or "").strip(),
+        )
+    except ContractValidationError as error:
+        return {"error": str(error)}, 400
+    STORE.note_action("dogfooding", "proposto", None, f"«{record.description}»", record.id)
+    return {"change": record.to_dict(), "status": STORE.dogfood.status(record.id)}
+
+
+@route("POST", "/api/dogfood/step")
+def _dogfood_step(_match, body, _query):
+    """Avanza un cambiamento di un passo, con le regole del ciclo di vita."""
+    baseline = body.get("baseline")
+    variant = body.get("variant")
+    try:
+        record = STORE.dogfood.step(
+            (body.get("id") or "").strip(),
+            (body.get("action") or "").strip(),
+            reviewer=(body.get("reviewer") or "").strip(),
+            approved=bool(body.get("approved")),
+            note=(body.get("note") or "").strip(),
+            baseline=baseline if isinstance(baseline, dict) else {},
+            variant=variant if isinstance(variant, dict) else {},
+            approver=(body.get("approver") or "").strip(),
+        )
+    except ContractValidationError as error:
+        return {"error": str(error)}, 400
+    STORE.note_action("dogfooding", record.stage, None, f"«{record.description}»", record.id)
+    return {"change": record.to_dict(), "status": STORE.dogfood.status(record.id)}
 
 
 @route("GET", "/api/control-center")
