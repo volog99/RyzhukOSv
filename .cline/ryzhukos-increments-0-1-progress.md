@@ -75,3 +75,72 @@ Piano: `docs/superpowers/plans/2026-09-22-ryzhukos-increments-0-1-foundation.md`
 - [x] Revisioni: nessun rilascio fuori da integration_review, senza revisione indipendente o con evidenze mancanti (5e3e823).
 - [x] correlation_chain raggruppa i WorkOrder di una stessa catena (5e3e823).
 - Verifica: 34 test fase 15 OK, 39 test contratti OK, mypy 72 file pulito, ruff pulito.
+
+## Fase 16 - Model Gateway multi-provider
+
+- [x] ProviderSpec e PROVIDERS (OpenAI, Anthropic, Google, DeepSeek, OpenRouter + compatibili + Ollama locale) (70aa5bf).
+- [x] Catalogo della rosa iniziale 9.2 con nomi concreti, lifecycle e fasce di costo (70aa5bf).
+- [x] Gateway: chiavi opzionali, health check offline, selectable (preview solo con opt-in, deprecati fuori), fallback chain (70aa5bf).
+- [x] Trasparenza 9.1: describe_run e missing_transparency_fields; niente etichette da sole (70aa5bf).
+- [x] Guardia leaked_secrets per payload senza chiavi (3d3a5c8).
+- Verifica: 20 test gateway OK, mypy pulito, ruff pulito.
+
+## Fase 17 - Routing qualita/costo
+
+- [x] RouteRequest/FreePolicy: free_only, prefer_free, paid_only, specific_free, free_router_low_risk (6aaf934).
+- [x] route(): ordine economico, budget e tetto di prezzo senza spese silenziose, provider diversi per la review (6aaf934).
+- [x] Allineamento delle capability del catalogo agli alias di review e sicurezza (f003434).
+- Verifica: 17 test routing OK, mypy pulito, ruff pulito.
+
+## Fase 18 - Capability Registry e tool sandbox
+
+- [x] ToolManifest 10.2 con rete deny-by-default, side effect, timeout, rate limit, rischio (951d571).
+- [x] Classi di tool 10.1 e quarantena di default; aggiornamento torna in quarantena (951d571).
+- [x] Consenso per rete/segreti/side effect, dry-run e lease CapabilityLease per invocazione (951d571).
+- Verifica: 16 test OK, mypy pulito, ruff pulito.
+
+## Fase 19 - Pipeline Artifact/Evidence
+
+- [x] checksum sha256, verify, fingerprint canonico (cafddd3).
+- [x] record versionato con catena di provenienza; evidenza ancorata allo stesso checksum (cafddd3).
+- [x] Flusso di approvazione draft->reviewed->approved e firma di release = checksum (cafddd3).
+- Verifica: 11 test OK, mypy pulito, ruff pulito.
+
+## Fase 20 - Control Center e osservabilita
+
+- [x] HealthReport: indice di salute, missioni, errori, blocchi, revisioni, modelli, costi (1a987c9).
+- [x] Lettura dello stato autorevole dal repository; audit trail dagli eventi di dominio (1a987c9).
+- [x] from_store: la ripresa dopo crash e una lettura, non una ricostruzione (1a987c9).
+- Verifica: 6 test OK (inclusa ripresa dopo riavvio su SQLite), mypy pulito, ruff pulito.
+
+## Fase 21 - Sicurezza e privacy
+
+- [x] KillSwitch multi-scope (global/project/agent/provider/tool) fail-closed (2f810c1).
+- [x] Conferma umana per deploy/pagamento/dominio/cancellazione/privilegi (2f810c1).
+- [x] DLP prima di invio ed export; autorizzazione fail-closed PolicyDecision (2f810c1).
+- [x] Il Governor non puo toccare policy fondamentali, verifier, ledger o autonomia (2f810c1).
+- Verifica: 12 test OK, mypy pulito, ruff pulito.
+
+## Fase 22 - Integrazione strumenti utente
+
+- [x] EditEngine: anteprima senza scrittura, backup, undo, confine al root del progetto (ac91d08).
+- [x] Approvazione esplicita per cancellazioni ed esecuzioni rischiose (ac91d08).
+- Verifica: 9 test OK, mypy pulito, ruff pulito.
+
+## Fase 23 - Qualita web end-to-end
+
+- [x] Gate deterministico: segreti, dipendenze, accessibilita, CWV, sicurezza, staging, rollback (a79538f).
+- [x] Budget Core Web Vitals e rollback obbligatorio per rischio alto/critico (a79538f).
+- Verifica: 9 test OK, mypy pulito, ruff pulito.
+
+## Fase 24 - Documentazione e onboarding
+
+- [x] onboarding.py: checklist provider, chiavi, uffici e troubleshooting (a231c1f).
+- [x] docs/ONBOARDING.md: configurazione provider, chiavi locali, quattro uffici, risoluzione problemi, formazione (a231c1f).
+- Verifica: 5 test OK, mypy pulito, ruff pulito.
+
+## Fase 25 - Hardening e release
+
+- [x] release_ready: checklist che lega gate di qualita, errori, kill switch, segreti e versione (e2cc5bf).
+- [x] Scenari con e senza provider; migrazione e concorrenza gia coperti dai test del repository (e2cc5bf).
+- Verifica: 8 test OK, mypy 81 file pulito, ruff pulito.
