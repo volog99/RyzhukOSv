@@ -155,7 +155,6 @@ def dashboard_options() -> dict[str, Any]:
     }
 
 
-
 OFFICE_DRAFT_FIELDS = (
     "name",
     "mission",

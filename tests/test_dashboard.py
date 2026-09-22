@@ -49,7 +49,16 @@ class TestDashboardOptions(unittest.TestCase):
 class TestOfficeGeneration(unittest.TestCase):
     def test_the_prompt_asks_for_all_fields_and_the_template(self):
         prompt = office_generation_prompt("un ufficio legale", {"name": "Base"})
-        for field in ("name", "mission", "lead", "reviewer", "roles", "tools", "prompt", "evidence"):
+        for field in (
+            "name",
+            "mission",
+            "lead",
+            "reviewer",
+            "roles",
+            "tools",
+            "prompt",
+            "evidence",
+        ):
             self.assertIn('"' + field + '"', prompt)
         self.assertIn("Base", prompt)
 
@@ -60,7 +69,7 @@ class TestOfficeGeneration(unittest.TestCase):
         self.assertEqual(draft["lead"], "Lead")
 
     def test_a_plain_json_with_surrounding_text_is_parsed(self):
-        text = "Ecco il progetto: {\"name\": \"X\", \"roles\": [\"A\"]} spero vada bene"
+        text = 'Ecco il progetto: {"name": "X", "roles": ["A"]} spero vada bene'
         draft = parse_office_draft(text)
         self.assertEqual(draft["name"], "X")
 
