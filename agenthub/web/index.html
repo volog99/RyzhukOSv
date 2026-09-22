@@ -1582,7 +1582,7 @@ async function strumentiPanel() {
       ${t.needsSecrets ? '<span class="chip" style="font-size:10px">chiavi</span>' : ''}
       ${t.reversible ? '<span class="chip" style="font-size:10px">annullabile</span>' : ''}
       <span style="flex:1"></span>
-      <span style="color:var(--muted-2);font-size:10px">breaker: ${esc(t.breakerState)}</span>
+      <span style="color:var(--muted-2);font-size:10px">breaker: ${esc(t.breakerState)}${t.breakerFailures ? ' · fallimenti ' + esc(String(t.breakerFailures)) : ''}${t.breakerSecondsLeft ? ' · ancora ' + esc(String(t.breakerSecondsLeft)) + 's' : ''}</span>
     </div>
     <div style="font-size:11px;color:var(--ink-2);margin:6px 0">${esc(t.description)}</div>
     <div style="font-size:10px;color:var(--muted)">entra: ${t.inputs.map(esc).join(', ')} · esce: ${t.outputs.map(esc).join(', ')} · capacit&agrave;: ${t.requiredCapabilities.map(esc).join(', ')} · limite ${esc(String(t.timeoutSeconds))}s${t.sideEffects.length ? ' · effetti: ' + t.sideEffects.map(esc).join(', ') : ''}</div>
@@ -1593,7 +1593,7 @@ async function strumentiPanel() {
     </div>
   </div>`).join('');
   openModal(`<h3>Strumenti</h3>
-    <div style="font-size:12px;color:var(--ink-2);margin-bottom:6px">Ogni tool ha un <b>manifest</b> obbligatorio (cosa entra, cosa esce, capacit&agrave;, tempo massimo, effetti). Un tool nasce in <b>quarantena</b> e diventa disponibile solo dopo la promozione esplicita. Il <b>circuit breaker</b> apre da solo dopo troppi fallimenti e si azzera a mano.</div>
+    <div style="font-size:12px;color:var(--ink-2);margin-bottom:6px">Ogni tool ha un <b>manifest</b> obbligatorio (cosa entra, cosa esce, capacit&agrave;, tempo massimo, effetti). Un tool nasce in <b>quarantena</b> e diventa disponibile solo dopo la promozione esplicita. Il <b>circuit breaker</b> apre da solo dopo troppi fallimenti <b>veri</b> di esecuzione e il suo stato &egrave; <b>salvato</b>: un riavvio non lo azzera.</div>
     <div style="font-size:11px;color:var(--muted);margin-bottom:10px">${esc(String(s.total ?? 0))} tool · ${esc(String(s.available ?? 0))} disponibili · ${esc(String(s.quarantined ?? 0))} in quarantena · ${esc(String(s.breakerOpen ?? 0))} con breaker aperto · ${esc(String(s.needsConsent ?? 0))} richiedono consenso</div>
     <div class="row" style="margin-bottom:12px;gap:8px;flex-wrap:wrap">
       <input id="trNome" placeholder="nome del tool (es. pdf-export)" style="width:190px">

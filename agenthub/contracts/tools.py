@@ -129,3 +129,60 @@ class ToolManifestRecord:
 
 
 register_contract(ToolManifestRecord.CONTRACT_TYPE, "1.0", ToolManifestRecord)
+
+
+@dataclass(frozen=True)
+class BreakerStateRecord:
+    """Lo stato del circuit breaker di un tool (§14), salvato per sopravvivere.
+
+    ``seconds_left`` e' relativo: dice quanto manca alla mezz'apertura, non un
+    istante assoluto. Un valore di ``monotonic`` non ha senso dopo un riavvio,
+    un tempo che resta si'.
+    """
+
+    id: str
+    state: str = "closed"
+    failures: int = 0
+    seconds_left: float = 0.0
+    revision: int = 0
+    updated_at: str = field(default_factory=utc_now)
+    schema_version: str = "1.0"
+
+    CONTRACT_TYPE: ClassVar[str] = "breaker-state"
+
+    def __post_init__(self) -> None:
+        require_text("id", self.id)
+        if self.state not in ("closed", "open", "half_open"):
+            raise ContractValidationError("unknown breaker state: " + str(self.state))
+        if self.failures < 0:
+            raise ContractValidationError("failures must be non-negative")
+        if self.seconds_left < 0:
+            raise ContractValidationError("seconds_left must be non-negative")
+        if self.revision < 0:
+            raise ContractValidationError("revision must be non-negative")
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "state": self.state,
+            "failures": self.failures,
+            "secondsLeft": self.seconds_left,
+            "revision": self.revision,
+            "updatedAt": self.updated_at,
+            "schemaVersion": self.schema_version,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "BreakerStateRecord":
+        return cls(
+            id=str(data.get("id", "")),
+            state=str(data.get("state", "closed")),
+            failures=int(data.get("failures", 0)),
+            seconds_left=float(data.get("secondsLeft", 0.0)),
+            revision=int(data.get("revision", 0)),
+            updated_at=str(data.get("updatedAt", utc_now())),
+            schema_version=str(data.get("schemaVersion", "1.0")),
+        )
+
+
+register_contract(BreakerStateRecord.CONTRACT_TYPE, "1.0", BreakerStateRecord)

@@ -9,15 +9,19 @@ ogni registrazione e completa ma priva di segreti.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from enum import Enum
+from typing import TypeVar
 
 from agenthub.contracts.common import ContractValidationError, require_text, utc_now
 from agenthub.contracts.security import CapabilityLease
 from agenthub.contracts.work_order import RiskLevel
 from agenthub.model_gateway import CAPABILITY_ALIASES
 from agenthub.resilience import CircuitRegistry
+
+T = TypeVar("T")
 
 
 class ToolClass(str, Enum):
@@ -68,10 +72,17 @@ class ToolManifest:
 class CapabilityRegistry:
     """Registro dei tool: manifest, promozione, quarantena e audit."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        clock: Callable[[], float] = time.monotonic,
+        failure_threshold: int = 5,
+        recovery_timeout: float = 30.0,
+    ) -> None:
         self._manifests: dict[str, ToolManifest] = {}
         self._audit: list[dict] = []
-        self._breakers = CircuitRegistry()
+        self._breakers = CircuitRegistry(
+            clock=clock, failure_threshold=failure_threshold, recovery_timeout=recovery_timeout
+        )
 
     def register(self, manifest: ToolManifest) -> None:
         self._manifests[manifest.name] = manifest
@@ -115,6 +126,14 @@ class CapabilityRegistry:
         """Lo stato del breaker: closed, open o half_open."""
         return self._breakers.breaker(name).state.value
 
+    def snapshot_breaker(self, name: str) -> dict:
+        """Lo stato salvabile del breaker: stato, fallimenti e tempo che resta."""
+        return self._breakers.snapshot(name)
+
+    def restore_breaker(self, name: str, state: str, failures: int, seconds_left: float) -> None:
+        """Rimette un breaker salvato, ancorando il tempo che resta a adesso."""
+        self._breakers.restore(name, state, failures, seconds_left)
+
     def reset_breaker(self, name: str) -> None:
         """Azzera il breaker di un tool dopo un intervento esplicito."""
         self._breakers.reset(name)
@@ -128,6 +147,10 @@ class CapabilityRegistry:
 
     def record_tool_success(self, name: str) -> None:
         self._breakers.breaker(name).record_success()
+
+    def call(self, name: str, fn: Callable[[], T]) -> T:
+        """Esegue un tool passando dal suo breaker: un breaker aperto rifiuta subito."""
+        return self._breakers.call(name, fn)
 
     def available(self) -> tuple[str, ...]:
         """I tool non in quarantena; rete e side effect restano soggetti a lease."""

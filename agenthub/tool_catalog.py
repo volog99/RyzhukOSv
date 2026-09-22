@@ -11,15 +11,21 @@ vuoto e non direbbe nulla di vero.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
 from agenthub.capability_registry import CapabilityRegistry, ToolClass, ToolManifest
 from agenthub.contracts.common import ContractValidationError, utc_now
-from agenthub.contracts.tools import TOOL_CLASSES, ToolManifestRecord
+from agenthub.contracts.tools import (
+    TOOL_CLASSES,
+    BreakerStateRecord,
+    ToolManifestRecord,
+)
 from agenthub.contracts.work_order import RiskLevel
 
 MANIFEST_TYPE = ToolManifestRecord.CONTRACT_TYPE
+BREAKER_TYPE = BreakerStateRecord.CONTRACT_TYPE
 
 
 def _record(
@@ -212,6 +218,7 @@ class ToolCatalog:
         self._contracts = contracts
         self.registry = registry or CapabilityRegistry()
         self._seeded = False
+        self._restored: set[str] = set()
 
     def _seed_once(self) -> None:
         """Semina i tool di base che mancano, una volta sola per processo."""
@@ -238,7 +245,67 @@ class ToolCatalog:
                 self.registry.register(_manifest_of(record))
         for name in list(self._registry_names() - known):
             self.registry.quarantine(name, "manifest rimosso dal catalogo")
+        self._restore_breakers()
         return records
+
+    def _restore_breakers(self) -> None:
+        """Ripristina una volta per processo: dopo, il tempo scorre in memoria.
+
+        Rileggere lo stato salvato a ogni giro ri-ancorerebbe il tempo che resta
+        a «adesso», e un breaker aperto non scadrebbe mai: il tempo di recupero
+        non passerebbe piu'.
+        """
+        for saved in self._contracts.list(BREAKER_TYPE):
+            if saved.id in self._restored:
+                continue
+            self._restored.add(saved.id)
+            self.registry.restore_breaker(saved.id, saved.state, saved.failures, saved.seconds_left)
+
+    def _save_breaker(self, name: str) -> dict:
+        """Scrive lo stato del breaker: cosi' un riavvio non lo azzera."""
+        snapshot = self.registry.snapshot_breaker(name)
+        current = self._contracts.get(BREAKER_TYPE, name)
+        self._contracts.save(
+            BreakerStateRecord(
+                id=name,
+                state=snapshot["state"],
+                failures=snapshot["failures"],
+                seconds_left=snapshot["secondsLeft"],
+                updated_at=utc_now(),
+            ),
+            expected_revision=current.revision if current else 0,
+        )
+        return {
+            "name": name,
+            "breakerState": snapshot["state"],
+            "breakerOpen": snapshot["state"] == "open",
+            "failures": snapshot["failures"],
+            "secondsLeft": snapshot["secondsLeft"],
+        }
+
+    def record_failure(self, name: str) -> dict:
+        """Un fallimento vero di tool: lo conta e lo scrive su disco."""
+        self._sync()
+        self.registry.record_tool_failure(name)
+        return self._save_breaker(name)
+
+    def record_success(self, name: str) -> dict:
+        """Un successo vero di tool: azzera i fallimenti e lo scrive su disco."""
+        self._sync()
+        self.registry.record_tool_success(name)
+        return self._save_breaker(name)
+
+    def call(self, name: str, fn: Callable[[], Any]) -> Any:
+        """Esegue un tool dal suo breaker, e lo stato che ne esce resta scritto."""
+        self._sync()
+        self.registry.get(name)  # un tool sconosciuto non si esegue
+        try:
+            result = self.registry.call(name, fn)
+        except Exception:
+            self._save_breaker(name)
+            raise
+        self._save_breaker(name)
+        return result
 
     def _registry_names(self) -> set[str]:
         return {manifest.name for manifest in self.registry.manifests()}
@@ -267,6 +334,10 @@ class ToolCatalog:
                     "tests": list(record.tests),
                     "breakerState": self.registry.breaker_state(record.name),
                     "breakerOpen": self.registry.breaker_open(record.name),
+                    "breakerFailures": self.registry.snapshot_breaker(record.name)["failures"],
+                    "breakerSecondsLeft": self.registry.snapshot_breaker(record.name)[
+                        "secondsLeft"
+                    ],
                     "needsConsent": manifest.network
                     or manifest.needs_secrets
                     or bool(manifest.side_effects),
@@ -330,16 +401,12 @@ class ToolCatalog:
         return self._saved(name)
 
     def reset_breaker(self, name: str) -> dict:
-        """Azzera il breaker di un tool dopo un intervento esplicito."""
+        """Azzera il breaker di un tool dopo un intervento esplicito, e lo scrive."""
         self._sync()
         if self._contracts.get(MANIFEST_TYPE, name) is None:
             raise ContractValidationError("tool sconosciuto: " + name)
         self.registry.reset_breaker(name)
-        return {
-            "name": name,
-            "breakerState": self.registry.breaker_state(name),
-            "breakerOpen": self.registry.breaker_open(name),
-        }
+        return self._save_breaker(name)
 
     def _saved(self, name: str) -> ToolManifestRecord:
         saved = self._contracts.get(MANIFEST_TYPE, name)

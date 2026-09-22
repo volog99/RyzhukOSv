@@ -4,9 +4,22 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from agenthub.capability_registry import CapabilityRegistry
 from agenthub.contracts.common import ContractValidationError
+from agenthub.contracts.tools import BreakerStateRecord
+from agenthub.resilience import CircuitOpenError
 from agenthub.store import Store
 from agenthub.tool_catalog import ToolCatalog, ToolManifestRecord, builtin_records
+
+
+class FakeClock:
+    """Un orologio che si puo' spostare: serve per il tempo di recupero."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
 
 
 class TestBuiltinCatalog(unittest.TestCase):
@@ -97,3 +110,136 @@ class TestToolCatalog(unittest.TestCase):
         self.assertEqual(summary["total"], len(builtin_records()) + 1)
         self.assertEqual(summary["quarantined"], 1)
         self.assertGreater(summary["needsConsent"], 0)
+
+
+class TestBreakerPersistence(unittest.TestCase):
+    """Il breaker e' salvato: un riavvio non deve azzerare un guasto.
+
+    Il tempo che resta e' relativo di proposito: un istante di ``monotonic``
+    non significa piu' niente dopo un riavvio.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "hub.sqlite3"
+        self.store = Store(self.path)
+        self.clock = FakeClock()
+        self.catalog = ToolCatalog(
+            self.store.contracts,
+            CapabilityRegistry(clock=self.clock, failure_threshold=2, recovery_timeout=10.0),
+        )
+        self.catalog.status()  # semina il catalogo di base
+
+    def tearDown(self):
+        self.store.close()
+        self.tmp.cleanup()
+
+    def _open_the_breaker(self):
+        self.catalog.record_failure("fs-read")
+        self.catalog.record_failure("fs-read")
+
+    def test_a_failure_is_counted_and_saved(self):
+        self.catalog.record_failure("fs-read")
+        saved = self.store.contracts.get("breaker-state", "fs-read")
+        self.assertIsInstance(saved, BreakerStateRecord)
+        self.assertEqual(saved.failures, 1)
+        self.assertEqual(saved.state, "closed")
+        self.assertEqual(saved.schema_version, "1.0")
+
+    def test_the_breaker_opens_after_the_threshold(self):
+        self._open_the_breaker()
+        row = next(item for item in self.catalog.status() if item["name"] == "fs-read")
+        self.assertTrue(row["breakerOpen"])
+        self.assertEqual(row["breakerState"], "open")
+        self.assertEqual(row["breakerFailures"], 2)
+        self.assertAlmostEqual(row["breakerSecondsLeft"], 10.0, places=1)
+
+    def test_an_open_breaker_survives_a_restart(self):
+        self._open_the_breaker()
+        self.store.close()
+        riaperto = Store(self.path)
+        try:
+            catalogo = ToolCatalog(riaperto.contracts, CapabilityRegistry(clock=FakeClock()))
+            row = next(item for item in catalogo.status() if item["name"] == "fs-read")
+            self.assertTrue(row["breakerOpen"], "il breaker deve restare aperto dopo il riavvio")
+            self.assertEqual(row["breakerState"], "open")
+        finally:
+            riaperto.close()
+
+    def test_after_the_window_a_success_closes_it_and_that_is_saved(self):
+        self._open_the_breaker()
+        self.clock.now = 11.0
+        self.assertEqual(self.catalog.call("fs-read", lambda: "ok"), "ok")
+        self.assertEqual(self.store.contracts.get("breaker-state", "fs-read").state, "closed")
+        self.store.close()
+        riaperto = Store(self.path)
+        try:
+            catalogo = ToolCatalog(riaperto.contracts, CapabilityRegistry(clock=FakeClock()))
+            row = next(item for item in catalogo.status() if item["name"] == "fs-read")
+            self.assertFalse(row["breakerOpen"])
+            self.assertEqual(row["breakerFailures"], 0)
+        finally:
+            riaperto.close()
+
+    def test_a_half_open_state_is_restored_as_half_open(self):
+        self.store.contracts.save(BreakerStateRecord(id="fs-read", state="half_open", failures=1))
+        self.store.close()
+        riaperto = Store(self.path)
+        try:
+            catalogo = ToolCatalog(riaperto.contracts, CapabilityRegistry(clock=FakeClock()))
+            row = next(item for item in catalogo.status() if item["name"] == "fs-read")
+            self.assertEqual(row["breakerState"], "half_open")
+            self.assertFalse(row["breakerOpen"])
+            self.assertEqual(row["breakerFailures"], 1)
+        finally:
+            riaperto.close()
+
+    def test_an_open_breaker_refuses_without_running_the_tool(self):
+        eseguito = []
+        self._open_the_breaker()
+        with self.assertRaises(CircuitOpenError):
+            self.catalog.call("fs-read", lambda: eseguito.append(True))
+        self.assertEqual(eseguito, [], "il tool non deve essere eseguito")
+
+    def test_after_the_recovery_window_one_attempt_passes(self):
+        self._open_the_breaker()
+        self.clock.now = 11.0
+        self.assertEqual(self.catalog.call("fs-read", lambda: "ok"), "ok")
+
+    def test_a_success_closes_the_breaker_and_is_saved(self):
+        self._open_the_breaker()
+        self.clock.now = 11.0
+        self.catalog.call("fs-read", lambda: "ok")
+        saved = self.store.contracts.get("breaker-state", "fs-read")
+        self.assertEqual(saved.state, "closed")
+        self.assertEqual(saved.failures, 0)
+
+    def test_a_failure_through_call_opens_the_breaker(self):
+        def rotto():
+            raise RuntimeError("il tool e' caduto")
+
+        with self.assertRaises(RuntimeError):
+            self.catalog.call("fs-read", rotto)
+        with self.assertRaises(RuntimeError):
+            self.catalog.call("fs-read", rotto)
+        saved = self.store.contracts.get("breaker-state", "fs-read")
+        self.assertEqual(saved.state, "open")
+        self.assertEqual(saved.failures, 2)
+
+    def test_resetting_the_breaker_is_saved_too(self):
+        self._open_the_breaker()
+        self.catalog.reset_breaker("fs-read")
+        self.assertEqual(self.store.contracts.get("breaker-state", "fs-read").state, "closed")
+        self.store.close()
+        riaperto = Store(self.path)
+        try:
+            catalogo = ToolCatalog(riaperto.contracts, CapabilityRegistry(clock=FakeClock()))
+            row = next(item for item in catalogo.status() if item["name"] == "fs-read")
+            self.assertFalse(row["breakerOpen"])
+            self.assertEqual(row["breakerFailures"], 0)
+        finally:
+            riaperto.close()
+
+    def test_an_unknown_tool_cannot_be_called(self):
+        with self.assertRaises(ContractValidationError):
+            self.catalog.call("non-esiste", lambda: "ok")

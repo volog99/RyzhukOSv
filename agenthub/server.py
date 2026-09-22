@@ -2844,6 +2844,23 @@ def _tools_breaker_reset(_match, body, _query):
     return result
 
 
+@route("POST", "/api/tools/breaker")
+def _tools_breaker(_match, body, _query):
+    """Registra l'esito reale di un'esecuzione: e' il percorso che apre il breaker."""
+    name = (body.get("name") or "").strip()
+    outcome = (body.get("outcome") or "").strip()
+    if outcome not in ("success", "failure"):
+        return {"error": "esito sconosciuto: " + outcome}, 400
+    try:
+        if outcome == "success":
+            result = STORE.tools.record_success(name)
+        else:
+            result = STORE.tools.record_failure(name)
+    except ContractValidationError as error:
+        return {"error": str(error)}, 400
+    return result
+
+
 @route("GET", "/api/security")
 def _security_state(_match, _body, _query):
     """Kill switch (persistente), scope, azioni sensibili e fondamentali."""

@@ -238,3 +238,13 @@ Nuovi pannelli e collegamento dei moduli finora isolati (1c407aa):
 - **Dogfooding** (`org/dogfooding`): `DogfoodStore` sopra le regole di `dogfooding.py` + contratto `dogfood-change`; ciclo completo `proposed -> branched -> reviewed -> staged -> measured -> approved`, con rifiuto dei passi fuori ordine e del reviewer uguale all'autore. Route: `GET /api/dogfood`, `POST /api/dogfood/create`, `POST /api/dogfood/step`. Aggiunta `create_branch()`.
 - Wiring: `store.tools/security/dogfood`; 41 pagine totali (erano 38).
 - Verifica: **1016 test OK (1 skipped)**; ruff/format/mypy puliti; browser reale senza pageerror; kill switch verificato persistente anche riaprendo lo Store.
+
+### Circuit breaker persistente (2026-09-22, parte 3)
+
+Su richiesta: lo stato del breaker non si azzera piu' al riavvio.
+
+- Nuovo contratto `breaker-state` (`BreakerStateRecord`): stato, fallimenti e **tempo che resta**, non un istante assoluto. Un valore di `time.monotonic` non significa piu' niente dopo un riavvio, un tempo che resta si': `CircuitRegistry.snapshot()`/`restore()` ancorano il residuo all'orologio attuale.
+- `CapabilityRegistry.call(name, fn)` e `ToolCatalog.call/record_failure/record_success`: il percorso reale di esecuzione di un tool passa dal breaker e salva l'esito. Route `POST /api/tools/breaker`; il pannello mostra stato, fallimenti e secondi residui.
+- Difetto trovato dai test e corretto: ripristinare lo stato salvato a **ogni** lettura ri-ancorava il tempo residuo a «adesso», quindi un breaker aperto non sarebbe mai scaduto. Ora il ripristino avviene una volta per processo (`_restored`), poi il tempo scorre in memoria.
+- `CapabilityRegistry` accetta `clock`/`failure_threshold`/`recovery_timeout` iniettabili (test del tempo di recupero senza attese).
+- Verifica: 21 test dedicati (inclusi riavvio con breaker aperto, stato half_open ripristinato, tentativo rifiutato senza eseguire il tool, successo che chiude e viene salvato); 71 test nel perimetro OK; browser reale: 5 fallimenti -> breaker aperto e mostrato, azzeramento dal pannello persistito, 0 pageerror.

@@ -23,7 +23,7 @@ from .improvement import AutonomyClass, ExperimentRecord, ImprovementProposal
 from .models import ModelDescriptor, ModelLifecycle
 from .research import QuarantineState, ResearchCandidate, TrustLevel
 from .security import CapabilityLease, KillSwitchState, PolicyDecision, PolicyOutcome
-from .tools import ToolManifestRecord
+from .tools import BreakerStateRecord, ToolManifestRecord
 from .work_order import (
     Budget,
     DataClassification,
@@ -44,6 +44,7 @@ __all__ = [
     "Artifact",
     "AutonomyClass",
     "Budget",
+    "BreakerStateRecord",
     "CapabilityLease",
     "CompensationRecord",
     "CompensationState",

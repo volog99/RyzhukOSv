@@ -89,6 +89,10 @@ class CircuitRegistry:
         self._recovery_timeout = recovery_timeout
         self._breakers: dict[str, CircuitBreaker] = {}
 
+    @property
+    def recovery_timeout(self) -> float:
+        return self._recovery_timeout
+
     def breaker(self, key: str) -> CircuitBreaker:
         if key not in self._breakers:
             self._breakers[key] = CircuitBreaker(
@@ -107,3 +111,34 @@ class CircuitRegistry:
 
     def call(self, key: str, fn: Callable[[], T]) -> T:
         return self.breaker(key).call(fn)
+
+    def snapshot(self, key: str) -> dict:
+        """Lo stato salvabile di un breaker.
+
+        ``secondsLeft`` e' il tempo che manca alla mezz'apertura: e' relativo di
+        proposito, perche' un istante di ``monotonic`` non vale dopo un riavvio.
+        """
+        breaker = self.breaker(key)
+        left = 0.0
+        if breaker.state is CircuitState.OPEN:
+            left = max(0.0, self._recovery_timeout - (self._clock() - breaker.opened_at))
+        return {
+            "state": breaker.state.value,
+            "failures": breaker.failures,
+            "secondsLeft": round(left, 3),
+        }
+
+    def restore(self, key: str, state: str, failures: int, seconds_left: float) -> CircuitBreaker:
+        """Rimette un breaker salvato, ancorando il tempo che resta a adesso."""
+        breaker = self.breaker(key)
+        breaker.failures = max(0, int(failures))
+        try:
+            breaker.state = CircuitState(str(state))
+        except ValueError:
+            breaker.state = CircuitState.CLOSED
+        if breaker.state is CircuitState.OPEN:
+            remaining = min(max(0.0, float(seconds_left)), self._recovery_timeout)
+            breaker.opened_at = self._clock() - (self._recovery_timeout - remaining)
+        else:
+            breaker.opened_at = 0.0
+        return breaker
