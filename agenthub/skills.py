@@ -33,8 +33,11 @@ def parse_skill(text: str) -> dict | None:
             meta[key.strip()] = value.strip()
     if not meta.get("name"):
         return None
-    return {"name": meta["name"], "description": meta.get("description", ""),
-            "body": match.group(2).strip()}
+    return {
+        "name": meta["name"],
+        "description": meta.get("description", ""),
+        "body": match.group(2).strip(),
+    }
 
 
 def list_skills(root: Path = ROOT) -> list[dict]:

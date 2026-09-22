@@ -18,6 +18,7 @@ def available() -> bool:
         return False
     try:
         import win32com.client  # noqa: F401
+
         return True
     except ImportError:
         return False
@@ -29,7 +30,7 @@ def listen(timeout: float = 8.0) -> dict:
         return {"error": "riconoscimento non disponibile: serve Windows con pywin32"}
     try:
         text = _listen_sapi(float(timeout) or 8.0)
-    except Exception as error:                 # noqa: BLE001 - la voce non ferma il lavoro
+    except Exception as error:  # noqa: BLE001 - la voce non ferma il lavoro
         return {"error": str(error)}
     return {"text": text or ""}
 
@@ -45,7 +46,7 @@ def _listen_sapi(timeout: float) -> str:
         def OnRecognition(self, _stream, _position, _type, result) -> None:
             try:
                 self.text = result.PhraseInfo.GetText()
-            except Exception:                  # noqa: BLE001
+            except Exception:  # noqa: BLE001
                 pass
 
     pythoncom.CoInitialize()

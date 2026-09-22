@@ -42,10 +42,15 @@ class Request:
 
     def as_dict(self) -> dict:
         capability = permissions.BY_KEY.get(self.key)
-        return {"id": self.id, "agentId": self.agent_id,
-                "agentName": self.agent_name, "key": self.key,
-                "label": capability.label if capability else self.key,
-                "detail": self.detail, "askedAt": self.asked_at}
+        return {
+            "id": self.id,
+            "agentId": self.agent_id,
+            "agentName": self.agent_name,
+            "key": self.key,
+            "label": capability.label if capability else self.key,
+            "detail": self.detail,
+            "askedAt": self.asked_at,
+        }
 
 
 class Gate:
@@ -79,12 +84,10 @@ class Gate:
         if limit <= 0:
             return False, ""
         spent = self.store.spent_today()
-        self.budget.check(self.publish, spent, limit, self.alert_url(),
-                          self.alert_ntfy())
+        self.budget.check(self.publish, spent, limit, self.alert_url(), self.alert_ntfy())
         if spent < limit:
             return False, ""
-        return True, (f"tetto di spesa raggiunto: {spent:.2f}$ su {limit:.2f}$"
-                      " previsti per oggi")
+        return True, (f"tetto di spesa raggiunto: {spent:.2f}$ su {limit:.2f}$ previsti per oggi")
 
     def may_start(self, agent: dict) -> tuple[bool, str]:
         """Le tre domande, nell'ordine in cui vanno fatte."""
@@ -111,7 +114,7 @@ class Gate:
         """
         state = self.allows(agent, key)
         if subkey:
-            granular = ((agent.get("params") or {}).get("permessiDettaglio") or {})
+            granular = (agent.get("params") or {}).get("permessiDettaglio") or {}
             wanted = granular.get(f"{key}:{subkey}")
             if wanted in (permissions.OFF, permissions.ASK, permissions.ON):
                 state = wanted
@@ -123,17 +126,18 @@ class Gate:
             return
 
         if state == permissions.OFF:
-            why = (capability.why if capability and not capability.ready
-                   else "il permesso e' spento nel pannello")
+            why = (
+                capability.why
+                if capability and not capability.ready
+                else "il permesso e' spento nel pannello"
+            )
             self.store.note_action(key, "rifiutato", agent, detail, why)
             raise Denied(f"«{label}» non e' concesso: {why}")
 
         approved = self.ask(agent, key, detail)
         if not approved:
-            self.store.note_action(key, "negato", agent, detail,
-                                   "nessuna approvazione")
-            raise Denied(f"«{label}» richiedeva un'approvazione che non e'"
-                         " arrivata")
+            self.store.note_action(key, "negato", agent, detail, "nessuna approvazione")
+            raise Denied(f"«{label}» richiedeva un'approvazione che non e' arrivata")
         self.store.note_action(key, "approvato", agent, detail)
 
     def ask(self, agent: dict, key: str, detail: str) -> bool:
@@ -142,17 +146,22 @@ class Gate:
         with self._lock:
             self.pending[request.id] = request
         self.publish({"kind": "approvalNeeded", "request": request.as_dict()})
-        alerts.notify(self.publish, "permesso",
-                      f"{request.agent_name} chiede: {request.as_dict()['label']}"
-                      f" — {request.detail[:120]}",
-                      "attenzione", self.alert_url(), self.alert_ntfy(),
-                      requestId=request.id)
+        alerts.notify(
+            self.publish,
+            "permesso",
+            f"{request.agent_name} chiede: {request.as_dict()['label']} — {request.detail[:120]}",
+            "attenzione",
+            self.alert_url(),
+            self.alert_ntfy(),
+            requestId=request.id,
+        )
         seconds = float(permissions.setting(self.store, "attesa_approvazione") or 120)
         request.event.wait(timeout=max(5.0, seconds))
         with self._lock:
             self.pending.pop(request.id, None)
-        self.publish({"kind": "approvalDone", "requestId": request.id,
-                      "approved": bool(request.answered)})
+        self.publish(
+            {"kind": "approvalDone", "requestId": request.id, "approved": bool(request.answered)}
+        )
         return bool(request.answered)
 
     def answer(self, request_id: str, approved: bool) -> dict:

@@ -14,9 +14,9 @@ import shutil
 import subprocess
 import time
 
-IMAGE = "python:3.12-slim"   # leggera, comune, ha gia' python per gli script
-NETWORK = "none"             # nessuna rete: il contenitore non parla con fuori
-CHECK_TTL = 30.0             # il demone si ricontrolla ogni mezzo minuto
+IMAGE = "python:3.12-slim"  # leggera, comune, ha gia' python per gli script
+NETWORK = "none"  # nessuna rete: il contenitore non parla con fuori
+CHECK_TTL = 30.0  # il demone si ricontrolla ogni mezzo minuto
 
 _checked_at = 0.0
 _checked_ready = False
@@ -37,7 +37,9 @@ def available() -> bool:
         try:
             done = subprocess.run(
                 ["docker", "version", "--format", "{{.Server.Version}}"],
-                capture_output=True, timeout=5)
+                capture_output=True,
+                timeout=5,
+            )
             _checked_ready = done.returncode == 0
         except (OSError, subprocess.TimeoutExpired):
             _checked_ready = False
@@ -55,6 +57,14 @@ def wrap(parts: list[str], cwd: str) -> list[str] | None:
     """
     if not available():
         return None
-    return (["docker", "run", "--rm", f"--network={NETWORK}",
-             "-w", "/work", "-v", f"{cwd}:/work", IMAGE] + list(parts))
-
+    return [
+        "docker",
+        "run",
+        "--rm",
+        f"--network={NETWORK}",
+        "-w",
+        "/work",
+        "-v",
+        f"{cwd}:/work",
+        IMAGE,
+    ] + list(parts)

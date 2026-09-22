@@ -19,7 +19,7 @@ import time
 import urllib.request
 
 DEFAULT_URL = "http://127.0.0.1:8801"
-STARTUP_TIMEOUT = 20.0   # secondi di attesa per il server prima di arrendersi
+STARTUP_TIMEOUT = 20.0  # secondi di attesa per il server prima di arrendersi
 WINDOW_TITLE = "AgentHub"
 WINDOW_SIZE = (1280, 840)
 
@@ -29,7 +29,7 @@ def is_up(url: str, timeout: float = 1.0) -> bool:
     try:
         with urllib.request.urlopen(url, timeout=timeout) as response:
             return response.status < 500
-    except Exception:            # noqa: BLE001 - non su e' una risposta valida
+    except Exception:  # noqa: BLE001 - non su e' una risposta valida
         return False
 
 
@@ -54,8 +54,7 @@ def ensure_server(url: str) -> bool:
 
 
 def _missing() -> str:
-    return ("manca PySide6: installa con `pip install 'agenthub[qt]'`"
-            " e poi riavvia.")
+    return "manca PySide6: installa con `pip install 'agenthub[qt]'` e poi riavvia."
 
 
 def run(url: str = DEFAULT_URL, spawn: bool = True) -> int:

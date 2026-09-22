@@ -27,27 +27,30 @@ def parse(spec: dict) -> list[dict]:
             parameters = []
             for p in operation.get("parameters") or []:
                 if isinstance(p, dict):
-                    parameters.append({
-                        "name": p.get("name"),
-                        "in": p.get("in"),
-                        "required": bool(p.get("required")),
-                    })
-            slug = (path.strip("/").replace("/", "_")
-                    .replace("{", "").replace("}", "")) or "root"
-            out.append({
-                "name": operation.get("operationId") or f"{method}_{slug}",
-                "description": ((operation.get("summary")
-                                 or operation.get("description") or "").strip()),
-                "method": method.upper(),
-                "path": path,
-                "parameters": parameters,
-            })
+                    parameters.append(
+                        {
+                            "name": p.get("name"),
+                            "in": p.get("in"),
+                            "required": bool(p.get("required")),
+                        }
+                    )
+            slug = (path.strip("/").replace("/", "_").replace("{", "").replace("}", "")) or "root"
+            out.append(
+                {
+                    "name": operation.get("operationId") or f"{method}_{slug}",
+                    "description": (
+                        (operation.get("summary") or operation.get("description") or "").strip()
+                    ),
+                    "method": method.upper(),
+                    "path": path,
+                    "parameters": parameters,
+                }
+            )
     return out
 
 
 def fetch(url: str) -> dict:
     """Scarica lo spec OpenAPI da un indirizzo. Alza su errore."""
-    response = httpx.get(url, timeout=TIMEOUT,
-                         headers={"Accept": "application/json"})
+    response = httpx.get(url, timeout=TIMEOUT, headers={"Accept": "application/json"})
     response.raise_for_status()
     return response.json()

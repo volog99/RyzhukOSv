@@ -87,13 +87,13 @@ class FrameDecoder:
                 return None
             fin, opcode, payload = frame
             if opcode == OP_CONT:
-                continue                # continuazione senza inizio: scartata
+                continue  # continuazione senza inizio: scartata
             if opcode == OP_PING:
                 return (OP_PING, payload)
             if opcode == OP_CLOSE:
                 return (opcode, payload)
             if opcode == OP_PONG:
-                continue            # un pong non chiede niente a nessuno
+                continue  # un pong non chiede niente a nessuno
             if opcode in (OP_TEXT, OP_BINARY):
                 if fin:
                     return (opcode, payload)
@@ -126,12 +126,12 @@ class FrameDecoder:
         if masked:
             if len(buf) < offset + 4:
                 return None
-            mask = bytes(buf[offset:offset + 4])
+            mask = bytes(buf[offset : offset + 4])
             offset += 4
         if len(buf) < offset + length:
             return None
-        payload = bytes(buf[offset:offset + length])
-        del buf[:offset + length]
+        payload = bytes(buf[offset : offset + length])
+        del buf[: offset + length]
         if masked:
             payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
         return fin, opcode, payload

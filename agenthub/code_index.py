@@ -19,8 +19,8 @@ from pathlib import Path
 from . import embeddings
 
 SIMILARITY_FLOOR = 0.05
-MAX_SYMBOLS = 20000          # oltre, l'indice si ferma per non crescere senza fine
-MAX_SNIPPET = 200            # caratteri di una firma riportata nei risultati
+MAX_SYMBOLS = 20000  # oltre, l'indice si ferma per non crescere senza fine
+MAX_SNIPPET = 200  # caratteri di una firma riportata nei risultati
 
 
 def _names(group: str) -> list[str]:
@@ -62,8 +62,14 @@ _RULES: dict[str, list[tuple[str, re.Pattern]]] = {
         ("classe", re.compile(r"^\s*class\s+(\w+)", re.M)),
     ],
     ".java": [
-        ("metodo", re.compile(r"^\s*(?:public|private|protected|static|final|\s)*"
-                              r"[\w<>\[\],\s]+\s+(\w+)\s*\([^)]*\)\s*\{", re.M)),
+        (
+            "metodo",
+            re.compile(
+                r"^\s*(?:public|private|protected|static|final|\s)*"
+                r"[\w<>\[\],\s]+\s+(\w+)\s*\([^)]*\)\s*\{",
+                re.M,
+            ),
+        ),
         ("classe", re.compile(r"^\s*(?:public|private|protected|final|\s)*class\s+(\w+)", re.M)),
     ],
 }
@@ -87,11 +93,12 @@ def extract_symbols(path: str, text: str) -> list[dict]:
     found: list[dict] = []
     for kind, pattern in rules:
         for match in pattern.finditer(text or ""):
-            line_no = text[:match.start()].count("\n") + 1
+            line_no = text[: match.start()].count("\n") + 1
             snippet = lines[line_no - 1].strip() if 0 < line_no <= len(lines) else ""
             for name in _names(match.group(1)):
-                found.append({"name": name, "kind": kind, "line": line_no,
-                              "snippet": snippet[:MAX_SNIPPET]})
+                found.append(
+                    {"name": name, "kind": kind, "line": line_no, "snippet": snippet[:MAX_SNIPPET]}
+                )
     return found
 
 
@@ -104,7 +111,7 @@ class CodeIndex:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._symbols: dict[str, dict] = {}        # chiave -> record (con vettore)
+        self._symbols: dict[str, dict] = {}  # chiave -> record (con vettore)
         self._by_name: dict[str, list[dict]] = {}  # nome minuscolo -> definizioni
         self._count = 0
 
@@ -119,8 +126,11 @@ class CodeIndex:
                 if self._count >= MAX_SYMBOLS:
                     return
                 key = f"{path}:{symbol['line']}:{symbol['name']}"
-                record = {**symbol, "path": path,
-                          "vector": embeddings.embed(symbol["snippet"]) or []}
+                record = {
+                    **symbol,
+                    "path": path,
+                    "vector": embeddings.embed(symbol["snippet"]) or [],
+                }
                 self._symbols[key] = record
                 self._by_name.setdefault(symbol["name"].lower(), []).append(record)
                 self._count += 1
@@ -150,8 +160,12 @@ class CodeIndex:
             return []
         with self._lock:
             exact = list(self._by_name.get(wanted, []))
-            fuzzy = [record for key, records in self._by_name.items()
-                     for record in records if wanted in key and key != wanted]
+            fuzzy = [
+                record
+                for key, records in self._by_name.items()
+                for record in records
+                if wanted in key and key != wanted
+            ]
         return [self._public(r) for r in exact] + [self._public(r) for r in fuzzy][:20]
 
     def symbols(self, prefix: str, limit: int = 20) -> list[dict]:
@@ -168,8 +182,14 @@ class CodeIndex:
                 continue
             seen.add(name)
             first = self._by_name[name][0]
-            out.append({"name": first["name"], "kind": first["kind"],
-                        "path": first["path"], "line": first["line"]})
+            out.append(
+                {
+                    "name": first["name"],
+                    "kind": first["kind"],
+                    "path": first["path"],
+                    "line": first["line"],
+                }
+            )
             if len(out) >= limit:
                 break
         return out
@@ -181,12 +201,10 @@ class CodeIndex:
             return []
         by_word = self._keyword(query, 20)
         if mode == "parole":
-            return [self._public(record, round(score, 4))
-                    for record, score in by_word[:k]]
+            return [self._public(record, round(score, 4)) for record, score in by_word[:k]]
         by_vector = self._semantic(query, 20)
         if mode == "vettore":
-            return [self._public(record, round(score, 4))
-                    for record, score in by_vector[:k]]
+            return [self._public(record, round(score, 4)) for record, score in by_vector[:k]]
         word_max = max((h[1] for h in by_word), default=0)
         vector_max = max((h[1] for h in by_vector), default=0)
         merged: dict[str, tuple[dict, float]] = {}
@@ -206,8 +224,10 @@ class CodeIndex:
             return ""
         lines = ["CODICE (simboli rilevanti del progetto, in ordine di rilevanza):"]
         for hit in hits:
-            lines.append(f"- [{hit['path']}:{hit['line']}] {hit['kind']} {hit['name']}"
-                         f" :: {hit['snippet'][:160]}")
+            lines.append(
+                f"- [{hit['path']}:{hit['line']}] {hit['kind']} {hit['name']}"
+                f" :: {hit['snippet'][:160]}"
+            )
         return "\n".join(lines)
 
     # -- interni -----------------------------------------------------------
@@ -247,9 +267,13 @@ class CodeIndex:
 
     @staticmethod
     def _public(record: dict, score: float | None = None) -> dict:
-        out = {"path": record["path"], "name": record["name"], "kind": record["kind"],
-               "line": record["line"], "snippet": record["snippet"]}
+        out = {
+            "path": record["path"],
+            "name": record["name"],
+            "kind": record["kind"],
+            "line": record["line"],
+            "snippet": record["snippet"],
+        }
         if score is not None:
             out["score"] = score
         return out
-

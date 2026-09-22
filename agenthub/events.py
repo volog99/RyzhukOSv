@@ -45,11 +45,10 @@ def _send(hook: dict, raw: bytes) -> None:
         headers["X-Hub-Signature"] = "sha256=" + digest
     try:
         httpx.post(hook["url"], content=raw, headers=headers, timeout=8)
-    except Exception:                                       # noqa: BLE001
-        pass          # un gancio che non risponde non ferma il lavoro
+    except Exception:  # noqa: BLE001
+        pass  # un gancio che non risponde non ferma il lavoro
 
 
 def signature(secret: str, raw: bytes) -> str:
     """La firma HMAC-SHA256 del corpo, per chi vuole verificarla da solo."""
-    return "sha256=" + hmac.new(secret.encode("utf-8"), raw,
-                                hashlib.sha256).hexdigest()
+    return "sha256=" + hmac.new(secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()

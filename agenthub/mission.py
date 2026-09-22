@@ -39,29 +39,43 @@ from .mission_contracts import update_from_mission_result, work_order_for_missio
 # 0 vuol dire «nessun tetto»: la missione va avanti finche' l'obiettivo non e'
 # raggiunto o l'operatore non la ferma. Un tetto esiste solo se viene impostato
 # in modo esplicito dall'operatore, mai per scelta nostra.
-MAX_ROUNDS = 0                # 0 = mosse illimitate
-MAX_AGENTS = 0                # 0 = agenti illimitati
-MAX_ROOM_ROUNDS = 0           # 0 = giri di stanza illimitati per mossa
+MAX_ROUNDS = 0  # 0 = mosse illimitate
+MAX_AGENTS = 0  # 0 = agenti illimitati
+MAX_ROOM_ROUNDS = 0  # 0 = giri di stanza illimitati per mossa
 SHELL_PARAMS = {"shell", "shellCwd", "shellAllow", "sandbox"}
 
 ALLOWED_PARAMS = {
     # api
-    "temperature", "maxTokens", "contextBudget", "cache", "memory", "summarizer",
+    "temperature",
+    "maxTokens",
+    "contextBudget",
+    "cache",
+    "memory",
+    "summarizer",
     "connettori",
     # comandi, solo quando la missione li consente
     *SHELL_PARAMS,
     # terminal
-    "command", "cwd", "promptOnStdin", "streamJson", "timeoutSeconds",
+    "command",
+    "cwd",
+    "promptOnStdin",
+    "streamJson",
+    "timeoutSeconds",
     # browser
-    "url", "inputSelector", "replySelector", "profileDir", "headless", "waitTicks",
+    "url",
+    "inputSelector",
+    "replySelector",
+    "profileDir",
+    "headless",
+    "waitTicks",
 }
 
-REPLY_EXCERPT = 1200          # caratteri di risposta riportati al capo
+REPLY_EXCERPT = 1200  # caratteri di risposta riportati al capo
 
-ACTIVE: set[str] = set()       # missioni in corso, per la pagina
-MAX_RESUME_LOG = 20            # quante mosse passate rilegge chi riprende
+ACTIVE: set[str] = set()  # missioni in corso, per la pagina
+MAX_RESUME_LOG = 20  # quante mosse passate rilegge chi riprende
 ACTIVE_LOCK = threading.Lock()
-LIVE: dict[str, "Mission"] = {}   # le missioni che girano, per poterle fermare
+LIVE: dict[str, "Mission"] = {}  # le missioni che girano, per poterle fermare
 
 BLOCK = re.compile(r"```(?:hub|json)?\s*(\[.*?\]|\{.*?\})\s*```", re.S)
 
@@ -112,11 +126,16 @@ class Limits:
     in modo esplicito.
     """
 
-    def __init__(self, max_rounds: int = MAX_ROUNDS, max_agents: int = MAX_AGENTS,
-                 max_room_rounds: int = MAX_ROOM_ROUNDS,
-                 action_timeout: float = 0.0,
-                 allow_terminal: bool = False, allow_browser: bool = False,
-                 max_depth: int = 0) -> None:
+    def __init__(
+        self,
+        max_rounds: int = MAX_ROUNDS,
+        max_agents: int = MAX_AGENTS,
+        max_room_rounds: int = MAX_ROOM_ROUNDS,
+        action_timeout: float = 0.0,
+        allow_terminal: bool = False,
+        allow_browser: bool = False,
+        max_depth: int = 0,
+    ) -> None:
         self.max_rounds = max(0, int(max_rounds or 0))
         self.max_agents = max(0, int(max_agents or 0))
         self.max_room_rounds = max(0, int(max_room_rounds or 0))
@@ -134,12 +153,15 @@ class Limits:
         return kinds
 
     def as_dict(self) -> dict:
-        return {"maxRounds": self.max_rounds, "maxAgents": self.max_agents,
-                "maxRoomRounds": self.max_room_rounds,
-                "actionTimeout": self.action_timeout,
-                "maxDepth": self.max_depth,
-                "allowTerminal": self.allow_terminal,
-                "allowBrowser": self.allow_browser}
+        return {
+            "maxRounds": self.max_rounds,
+            "maxAgents": self.max_agents,
+            "maxRoomRounds": self.max_room_rounds,
+            "actionTimeout": self.action_timeout,
+            "maxDepth": self.max_depth,
+            "allowTerminal": self.allow_terminal,
+            "allowBrowser": self.allow_browser,
+        }
 
 
 def parse_actions(text: str) -> list[dict]:
@@ -155,7 +177,7 @@ def parse_actions(text: str) -> list[dict]:
             parsed = json.loads(match.group(1))
         except json.JSONDecodeError:
             continue
-        for item in (parsed if isinstance(parsed, list) else [parsed]):
+        for item in parsed if isinstance(parsed, list) else [parsed]:
             if isinstance(item, dict) and item.get("azione"):
                 actions.append(item)
     return actions
@@ -166,43 +188,61 @@ def compose_brief(store, objective: str, limits: Limits) -> str:
     lines = [PROTOCOL, "", "OBIETTIVO", objective.strip(), ""]
 
     lines.append("LIMITI")
-    lines.append("- agenti: " + ("quanti ne servono, senza tetto"
-                               if limits.max_agents == 0
-                               else f"al massimo {limits.max_agents} agenti"))
-    lines.append("- mosse: " + ("tutte quelle che servono, senza tetto"
-                               if limits.max_rounds == 0
-                               else f"al massimo {limits.max_rounds} mosse"))
+    lines.append(
+        "- agenti: "
+        + (
+            "quanti ne servono, senza tetto"
+            if limits.max_agents == 0
+            else f"al massimo {limits.max_agents} agenti"
+        )
+    )
+    lines.append(
+        "- mosse: "
+        + (
+            "tutte quelle che servono, senza tetto"
+            if limits.max_rounds == 0
+            else f"al massimo {limits.max_rounds} mosse"
+        )
+    )
     lines.append("- tipi di agente consentiti: " + ", ".join(limits.kinds()))
-    lines.append("- giri di stanza per mossa: " +
-                 ("senza tetto" if limits.max_room_rounds == 0
-                  else f"al massimo {limits.max_room_rounds}"))
+    lines.append(
+        "- giri di stanza per mossa: "
+        + ("senza tetto" if limits.max_room_rounds == 0 else f"al massimo {limits.max_room_rounds}")
+    )
     if limits.action_timeout > 0:
-        lines.append(f"- attesa massima per una risposta:"
-                     f" {limits.action_timeout:g} secondi")
+        lines.append(f"- attesa massima per una risposta: {limits.action_timeout:g} secondi")
     if limits.max_depth > 0:
         lines.append(f"- profondita' massima dei sub-capi: {limits.max_depth}")
     lines.append("")
 
     if limits.allow_terminal:
-        lines.append("Puoi dare a un agente la facolta' di eseguire comandi con"
-                     ' {"parametri": {"shell": true, "shellCwd": "<cartella>",'
-                     ' "shellAllow": ["git", "python -m pytest"]}}. Senza'
-                     " cartella e senza elenco non esegue niente: l'elenco e'"
-                     " di prefissi, e un comando fuori elenco viene rifiutato.")
-        lines.append("Puoi creare agenti di tipo terminal. Servono i parametri:"
-                     ' {"tipo": "terminal", "parametri": {"command": "<riga di'
-                     ' comando>", "timeoutSeconds": 600}}. Il prompt arriva al'
-                     " comando sullo standard input.")
+        lines.append(
+            "Puoi dare a un agente la facolta' di eseguire comandi con"
+            ' {"parametri": {"shell": true, "shellCwd": "<cartella>",'
+            ' "shellAllow": ["git", "python -m pytest"]}}. Senza'
+            " cartella e senza elenco non esegue niente: l'elenco e'"
+            " di prefissi, e un comando fuori elenco viene rifiutato."
+        )
+        lines.append(
+            "Puoi creare agenti di tipo terminal. Servono i parametri:"
+            ' {"tipo": "terminal", "parametri": {"command": "<riga di'
+            ' comando>", "timeoutSeconds": 600}}. Il prompt arriva al'
+            " comando sullo standard input."
+        )
     if limits.allow_browser:
-        lines.append("Puoi creare agenti di tipo browser, con i parametri url,"
-                     " inputSelector, replySelector e profileDir.")
+        lines.append(
+            "Puoi creare agenti di tipo browser, con i parametri url,"
+            " inputSelector, replySelector e profileDir."
+        )
     if limits.allow_terminal or limits.allow_browser:
         lines.append("")
 
     servers = [row for row in store.servers() if row["enabled"]]
     if servers:
-        lines.append("CONNETTORI DISPONIBILI (strumenti che puoi dare a un agente"
-                     ' con {"parametri": {"connettori": ["<nome>"]}})')
+        lines.append(
+            "CONNETTORI DISPONIBILI (strumenti che puoi dare a un agente"
+            ' con {"parametri": {"connettori": ["<nome>"]}})'
+        )
         for row in servers:
             lines.append(f"- {row['name']}")
         lines.append("")
@@ -211,8 +251,10 @@ def compose_brief(store, objective: str, limits: Limits) -> str:
     menu = providers.models_menu(store)
     lines += menu
     if not menu:
-        lines.append("- nessuno: senza chiavi e senza Ollama acceso non puoi"
-                     " creare agenti che parlano via API. Dillo e fermati.")
+        lines.append(
+            "- nessuno: senza chiavi e senza Ollama acceso non puoi"
+            " creare agenti che parlano via API. Dillo e fermati."
+        )
     lines.append("")
 
     agents = store.agents()
@@ -220,11 +262,12 @@ def compose_brief(store, objective: str, limits: Limits) -> str:
     if agents:
         for row in agents:
             state = "attivo" if row["enabled"] else "spento"
-            lines.append(f"- {row['name']} ({row['kind']}"
-                         + (f"/{row['provider']} {row['model']}" if row["model"] else "")
-                         + f") · {state} · ruolo: {row['role'] or 'non definito'}"
-                         + (f" · capacita': {', '.join(row['capabilities'])}"
-                            if row["capabilities"] else ""))
+            lines.append(
+                f"- {row['name']} ({row['kind']}"
+                + (f"/{row['provider']} {row['model']}" if row["model"] else "")
+                + f") · {state} · ruolo: {row['role'] or 'non definito'}"
+                + (f" · capacita': {', '.join(row['capabilities'])}" if row["capabilities"] else "")
+            )
     else:
         lines.append("- nessuno")
     rooms = store.rooms()
@@ -239,10 +282,19 @@ def compose_brief(store, objective: str, limits: Limits) -> str:
 class Mission:
     """One run: a director, an objective, a budget of moves."""
 
-    def __init__(self, store, hub, publish, boss: dict, objective: str,
-                 limits: Limits | None = None, mission_id: str = "",
-                 resumed: bool = False, depth: int = 0,
-                 work_order_id: str = "") -> None:
+    def __init__(
+        self,
+        store,
+        hub,
+        publish,
+        boss: dict,
+        objective: str,
+        limits: Limits | None = None,
+        mission_id: str = "",
+        resumed: bool = False,
+        depth: int = 0,
+        work_order_id: str = "",
+    ) -> None:
         self.store = store
         self.hub = hub
         self.publish = publish
@@ -255,7 +307,7 @@ class Mission:
         self.depth = max(0, int(depth or 0))
         self.created: list[str] = []
         self.running = True
-        self.waiting = ""          # cio' che chiede all'operatore, se e' in attesa
+        self.waiting = ""  # cio' che chiede all'operatore, se e' in attesa
         self.finished_because = ""
         self.work_order_id = work_order_id
 
@@ -288,18 +340,15 @@ class Mission:
         if self._agent_named(name):
             return f"errore: esiste gia' un agente di nome {name}, riusalo"
         if self.limits.max_agents and len(self.created) >= self.limits.max_agents:
-            return (f"errore: hai gia' creato {len(self.created)} agenti, che e'"
-                    " il massimo concesso")
+            return f"errore: hai gia' creato {len(self.created)} agenti, che e' il massimo concesso"
         kind = (action.get("tipo") or "api").strip()
         if kind not in self.limits.kinds():
-            return (f"errore: non puoi creare agenti di tipo {kind} in questa"
-                    " missione")
+            return f"errore: non puoi creare agenti di tipo {kind} in questa missione"
         provider = (action.get("provider") or "").strip()
         credential = (action.get("chiave") or "").strip()
         if kind == "api" and provider != "ollama":
             if not credential:
-                return ("errore: serve l'id di una credenziale fra quelle"
-                        " elencate")
+                return "errore: serve l'id di una credenziale fra quelle elencate"
             if not self.store.credential(credential):
                 return f"errore: la credenziale {credential} non esiste"
         asked = action.get("parametri") or action.get("params") or {}
@@ -311,32 +360,40 @@ class Mission:
         refused = sorted(set(asked) - usable)
         params = {k: v for k, v in asked.items() if k in usable}
         if kind == "terminal" and not params.get("command"):
-            return ("errore: un agente terminal senza `parametri.command` non"
-                    " puo' parlare con nessuno")
+            return (
+                "errore: un agente terminal senza `parametri.command` non puo' parlare con nessuno"
+            )
         if kind == "browser":
-            missing = [k for k in ("url", "inputSelector", "replySelector",
-                                   "profileDir") if not params.get(k)]
+            missing = [
+                k
+                for k in ("url", "inputSelector", "replySelector", "profileDir")
+                if not params.get(k)
+            ]
             if missing:
-                return "errore: all'agente browser mancano i parametri: " + \
-                    ", ".join(missing)
+                return "errore: all'agente browser mancano i parametri: " + ", ".join(missing)
         params["createdBy"] = self.thread
         agent = self.store.add_agent(
-            name=name, kind=kind, provider=provider,
+            name=name,
+            kind=kind,
+            provider=provider,
             model=(action.get("modello") or "").strip(),
             credentialId=credential,
             role=(action.get("ruolo") or "").strip(),
             capabilities=[str(c) for c in (action.get("capacita") or [])],
             instructions=(action.get("istruzioni") or "").strip(),
-            params=params)
+            params=params,
+        )
         self.created.append(agent["id"])
         secret = self.store.credential_secret(credential) if credential else ""
         ready, why = providers.probe(agent, secret)
-        note = (f"ok: creato {agent['name']} ({provider or kind}"
-                + (f" {agent['model']}" if agent["model"] else "")
-                + ") — " + ("pronto" if ready else "NON pronto: " + why))
+        note = (
+            f"ok: creato {agent['name']} ({provider or kind}"
+            + (f" {agent['model']}" if agent["model"] else "")
+            + ") — "
+            + ("pronto" if ready else "NON pronto: " + why)
+        )
         if refused:
-            note += " · parametri ignorati perche' non consentiti: " + \
-                ", ".join(refused)
+            note += " · parametri ignorati perche' non consentiti: " + ", ".join(refused)
         return note
 
     def _configure(self, action: dict) -> str:
@@ -344,8 +401,7 @@ class Mission:
         if not agent:
             return f"errore: agente {action.get('agente')} sconosciuto"
         fields: dict[str, str | list[str]] = {}
-        for key, field in (("ruolo", "role"), ("istruzioni", "instructions"),
-                           ("modello", "model")):
+        for key, field in (("ruolo", "role"), ("istruzioni", "instructions"), ("modello", "model")):
             if action.get(key) is not None:
                 fields[field] = str(action[key])
         if action.get("capacita") is not None:
@@ -373,7 +429,8 @@ class Mission:
         if not members:
             return "errore: una stanza senza membri non serve a niente"
         room = self._room_named(name) or self.store.add_room(
-            name, (action.get("argomento") or "").strip())
+            name, (action.get("argomento") or "").strip()
+        )
         self.store.set_room_members(room["id"], members)
         note = f"ok: stanza {name} con {len(members)} membri"
         return note + (f" (ignorati: {', '.join(missing)})" if missing else "")
@@ -394,10 +451,13 @@ class Mission:
         spoke = self.hub.room_turn_now(room["id"], rounds)
         if not spoke:
             return "errore: nessun agente attivo in quella stanza"
-        fresh = self.store.messages(thread, 200)[before + (1 if text else 0):]
+        fresh = self.store.messages(thread, 200)[before + (1 if text else 0) :]
         lines = [f"{m['author']}: {m['text'][:REPLY_EXCERPT]}" for m in fresh]
-        return ("ok: la stanza ha prodotto:\n" + "\n".join(lines)) if lines else \
-            "ok: la stanza non ha prodotto nulla"
+        return (
+            ("ok: la stanza ha prodotto:\n" + "\n".join(lines))
+            if lines
+            else "ok: la stanza non ha prodotto nulla"
+        )
 
     def _ask(self, action: dict) -> str:
         agent = self._agent_named(action.get("agente") or "")
@@ -416,8 +476,7 @@ class Mission:
             if len(rows) > before + 1:
                 last = rows[-1]
                 head = "errore dall'agente" if last["role"] == "error" else "ok"
-                return f"{head}: {agent['name']} ha risposto:\n" \
-                       f"{last['text'][:REPLY_EXCERPT]}"
+                return f"{head}: {agent['name']} ha risposto:\n{last['text'][:REPLY_EXCERPT]}"
             if deadline is not None and time.time() >= deadline:
                 break
             time.sleep(0.1)
@@ -441,8 +500,9 @@ class Mission:
         }
         if kind == "fine":
             self.running = False
-            self.finished_because = (action.get("motivo") or "").strip() or \
-                "il capo ha dichiarato concluso il lavoro"
+            self.finished_because = (
+                action.get("motivo") or ""
+            ).strip() or "il capo ha dichiarato concluso il lavoro"
             return "ok: missione dichiarata conclusa"
         if kind == "richiedi":
             what = (action.get("cosa") or "").strip()
@@ -455,7 +515,7 @@ class Mission:
             return f"errore: azione {kind} sconosciuta"
         try:
             return table[kind](action)
-        except Exception as error:               # noqa: BLE001 - detto, non alzato
+        except Exception as error:  # noqa: BLE001 - detto, non alzato
             return f"errore: {type(error).__name__}: {error}"
 
     def _root(self):
@@ -468,13 +528,16 @@ class Mission:
             if path:
                 data = project_files.read(self._root(), path)
                 if data.get("binary"):
-                    return (f"errore: {path} e' un file binario"
-                            f" ({data.get('why') or data.get('size')})")
+                    return (
+                        f"errore: {path} e' un file binario ({data.get('why') or data.get('size')})"
+                    )
                 return f"ok: contenuto di {path}:\n" + data["text"][:REPLY_EXCERPT]
-            entries = [e["path"] for e in project_files.tree(self._root())
-                       if not e["dir"]][:100]
-            return ("ok: file del progetto:\n" + "\n".join(entries)) if entries \
+            entries = [e["path"] for e in project_files.tree(self._root()) if not e["dir"]][:100]
+            return (
+                ("ok: file del progetto:\n" + "\n".join(entries))
+                if entries
                 else "ok: nessun file nel progetto"
+            )
         except project_files.FileError as error:
             return f"errore: {error}"
 
@@ -498,8 +561,10 @@ class Mission:
         if not objective:
             return "errore: affida senza obiettivo"
         if self.limits.max_depth and self.depth >= self.limits.max_depth:
-            return (f"errore: profondita' massima {self.limits.max_depth}"
-                    " raggiunta, niente altri sub-capi")
+            return (
+                f"errore: profondita' massima {self.limits.max_depth}"
+                " raggiunta, niente altri sub-capi"
+            )
         sub_limits = Limits(
             max_rounds=self.limits.max_rounds,
             max_agents=self.limits.max_agents,
@@ -507,12 +572,13 @@ class Mission:
             action_timeout=self.limits.action_timeout,
             allow_terminal=self.limits.allow_terminal,
             allow_browser=self.limits.allow_browser,
-            max_depth=self.limits.max_depth)
-        sub_mission = Mission(self.store, self.hub, self.publish, sub, objective,
-                              sub_limits, depth=self.depth + 1)
+            max_depth=self.limits.max_depth,
+        )
+        sub_mission = Mission(
+            self.store, self.hub, self.publish, sub, objective, sub_limits, depth=self.depth + 1
+        )
         result = sub_mission.run()
-        return (f"ok: sotto-missione di {sub['name']} conclusa —"
-                f" {result.get('why') or 'interrotta'}")
+        return f"ok: sotto-missione di {sub['name']} conclusa — {result.get('why') or 'interrotta'}"
 
     def _route(self, action: dict) -> str:
         """Gira un compito singolo al modello giusto, scelto dal router."""
@@ -523,14 +589,19 @@ class Mission:
         result = router.route(self.store, self.hub, text, router_agent, self.thread)
         if result.get("error"):
             return "errore: " + result["error"]
-        return (f"ok: instradato a {result['provider']}/{result['model']}"
-                f" ({result['reason']}):\n{result['text'][:REPLY_EXCERPT]}")
+        return (
+            f"ok: instradato a {result['provider']}/{result['model']}"
+            f" ({result['reason']}):\n{result['text'][:REPLY_EXCERPT]}"
+        )
 
     def _previous_log(self) -> list[str]:
         """Le mosse gia' fatte, dal filo, per chi riprende a meta'."""
         rows = self.store.messages(self.thread, 300)
-        kept = [row["text"] for row in rows
-                if row["role"] in ("system", "agent") and (row["text"] or "").strip()]
+        kept = [
+            row["text"]
+            for row in rows
+            if row["role"] in ("system", "agent") and (row["text"] or "").strip()
+        ]
         return kept[-MAX_RESUME_LOG:]
 
     def _summarize_log(self, text: str) -> str:
@@ -540,15 +611,22 @@ class Mission:
         (di solito ricadere sul taglio netto), perche' bloccare la missione
         per un riassunto mancato sarebbe peggio che perdere il passato.
         """
-        secret = (self.store.credential_secret(self.boss.get("credentialId"))
-                  if self.boss.get("credentialId") else "")
+        secret = (
+            self.store.credential_secret(self.boss.get("credentialId"))
+            if self.boss.get("credentialId")
+            else ""
+        )
         collected: list[str] = []
         try:
             providers.run(
-                self.boss, secret, COMPACT_SYSTEM,
+                self.boss,
+                secret,
+                COMPACT_SYSTEM,
                 [{"role": "user", "content": [{"text": text}]}],
-                lambda chunk, channel="text": collected.append(chunk)
-                if channel == "text" else None)
+                lambda chunk, channel="text": (
+                    collected.append(chunk) if channel == "text" else None
+                ),
+            )
         except providers.ProviderError:
             return ""
         return "".join(collected).strip()
@@ -563,7 +641,7 @@ class Mission:
         kept, trimmed = fit_to_budget(log, budget)
         if not trimmed or not kept:
             return kept
-        dropped = log[:len(log) - len(kept)]
+        dropped = log[: len(log) - len(kept)]
         summary = self._summarize_log("\n\n".join(dropped))
         if not summary:
             return kept
@@ -578,21 +656,21 @@ class Mission:
         try:
             result = self._run()
             if self.work_order_id:
-                contracts = getattr(self.store, 'contracts', None)
+                contracts = getattr(self.store, "contracts", None)
                 if contracts is not None:
                     try:
-                        update_from_mission_result(
-                            contracts, self.work_order_id, result)
+                        update_from_mission_result(contracts, self.work_order_id, result)
                     except Exception:
                         pass
             return result
         except Exception as exc:
             if self.work_order_id:
-                contracts = getattr(self.store, 'contracts', None)
+                contracts = getattr(self.store, "contracts", None)
                 if contracts is not None:
                     try:
                         update_from_mission_result(
-                            contracts, self.work_order_id, {}, error=str(exc))
+                            contracts, self.work_order_id, {}, error=str(exc)
+                        )
                     except Exception:
                         pass
             raise
@@ -607,8 +685,7 @@ class Mission:
             # Il filo non si riapre da capo: quello che era stato fatto resta
             # scritto, e il capo lo ritrova davanti invece di ricominciare.
             log = self._previous_log()
-            self.note("Missione ripresa dopo un'interruzione: le mosse gia'"
-                      " fatte restano valide.")
+            self.note("Missione ripresa dopo un'interruzione: le mosse gia' fatte restano valide.")
         else:
             self.note(f"Missione affidata a {self.boss['name']}: {self.objective}")
             log = []
@@ -620,29 +697,30 @@ class Mission:
         while self.running:
             round_number += 1
             if move_cap and round_number > move_cap:
-                self.finished_because = self.finished_because or \
-                    "esaurite le mosse concesse"
+                self.finished_because = self.finished_because or "esaurite le mosse concesse"
                 break
             if budget > 0 and self.store.spent_on(self.thread) >= budget:
-                self.finished_because = (
-                    f"tetto di spesa della missione raggiunto ({budget:.2f}$)")
+                self.finished_because = f"tetto di spesa della missione raggiunto ({budget:.2f}$)"
                 self.note(self.finished_because)
                 break
             system = compose_identity(self.boss) + "\n\n" + brief
-            log_budget = int(permissions.setting(self.store, "contesto")
-                             or CONTEXT_BUDGET)
+            log_budget = int(permissions.setting(self.store, "contesto") or CONTEXT_BUDGET)
             budget = max(500, log_budget - estimate_tokens(system))
             log = self._compact_log(log, budget)
             body = "\n\n".join(log) if log else "(nessuna mossa finora)"
-            move_label = (f"Mossa {round_number} di {move_cap}" if move_cap
-                          else f"Mossa {round_number}")
-            content = [{"text": "Storico della missione.\n\n"},
-                       {"text": body + "\n\n", "cache": True},
-                       {"text": move_label + ". Decidi e agisci."}]
-            job = self.hub.ask(self.boss, system,
-                               [{"role": "user", "content": content}], self.thread)
+            move_label = (
+                f"Mossa {round_number} di {move_cap}" if move_cap else f"Mossa {round_number}"
+            )
+            content = [
+                {"text": "Storico della missione.\n\n"},
+                {"text": body + "\n\n", "cache": True},
+                {"text": move_label + ". Decidi e agisci."},
+            ]
+            job = self.hub.ask(
+                self.boss, system, [{"role": "user", "content": content}], self.thread
+            )
             if not self.running:
-                break                           # fermata mentre il capo pensava
+                break  # fermata mentre il capo pensava
             reply = (job.text or "").strip()
             if not reply:
                 self.finished_because = "il capo non ha risposto"
@@ -664,28 +742,51 @@ class Mission:
             self.running = False
             self.note("Missione in attesa: " + self.waiting)
             self.publish({"kind": "missionWaiting", "missionId": self.id})
-            alerts.notify(self.publish, "missione",
-                          f"missione in attesa: {self.waiting}", "info",
-                          str(permissions.setting(self.store, "avvisi_webhook") or ""),
-                          str(permissions.setting(self.store, "avvisi_ntfy") or ""),
-                          missionId=self.id, thread=self.thread)
-            return {"missionId": self.id, "thread": self.thread,
-                    "created": self.created, "why": "in attesa",
-                    "waiting": self.waiting}
+            alerts.notify(
+                self.publish,
+                "missione",
+                f"missione in attesa: {self.waiting}",
+                "info",
+                str(permissions.setting(self.store, "avvisi_webhook") or ""),
+                str(permissions.setting(self.store, "avvisi_ntfy") or ""),
+                missionId=self.id,
+                thread=self.thread,
+            )
+            return {
+                "missionId": self.id,
+                "thread": self.thread,
+                "created": self.created,
+                "why": "in attesa",
+                "waiting": self.waiting,
+            }
         self.running = False
         self.note("Missione chiusa: " + (self.finished_because or "interrotta"))
         self.publish({"kind": "missionEnd", "missionId": self.id})
-        alerts.notify(self.publish, "missione",
-                      f"missione finita: {self.finished_because or 'interrotta'}",
-                      "info",
-                      str(permissions.setting(self.store, "avvisi_webhook") or ""),
-                      str(permissions.setting(self.store, "avvisi_ntfy") or ""),
-                      missionId=self.id, thread=self.thread)
-        events.dispatch(self.store, "missione",
-                        {"missionId": self.id, "thread": self.thread,
-                         "why": self.finished_because or "interrotta"})
-        return {"missionId": self.id, "thread": self.thread,
-                "created": self.created, "why": self.finished_because}
+        alerts.notify(
+            self.publish,
+            "missione",
+            f"missione finita: {self.finished_because or 'interrotta'}",
+            "info",
+            str(permissions.setting(self.store, "avvisi_webhook") or ""),
+            str(permissions.setting(self.store, "avvisi_ntfy") or ""),
+            missionId=self.id,
+            thread=self.thread,
+        )
+        events.dispatch(
+            self.store,
+            "missione",
+            {
+                "missionId": self.id,
+                "thread": self.thread,
+                "why": self.finished_because or "interrotta",
+            },
+        )
+        return {
+            "missionId": self.id,
+            "thread": self.thread,
+            "created": self.created,
+            "why": self.finished_because,
+        }
 
 
 def interrupted(store) -> list[dict]:
@@ -696,12 +797,10 @@ def interrupted(store) -> list[dict]:
     missioni sono rimaste a meta'.
     """
     live = set(running())
-    return [row for row in store.missions()
-            if not row["closed"] and row["id"] not in live]
+    return [row for row in store.missions() if not row["closed"] and row["id"] not in live]
 
 
-def resume(store, hub, publish, mission_id: str,
-           limits: Limits | None = None) -> dict:
+def resume(store, hub, publish, mission_id: str, limits: Limits | None = None) -> dict:
     """Riprende una missione interrotta, sullo stesso filo."""
     row = next((m for m in store.missions() if m["id"] == mission_id), None)
     if not row:
@@ -710,16 +809,27 @@ def resume(store, hub, publish, mission_id: str,
         return {"error": "questa missione e' gia' chiusa"}
     if mission_id in set(running()):
         return {"error": "questa missione sta gia' girando"}
-    boss = next((a for a in store.agents()
-                 if a["name"] == row["boss"] and a["enabled"]), None)
+    boss = next((a for a in store.agents() if a["name"] == row["boss"] and a["enabled"]), None)
     if not boss:
         return {"error": f"il capo «{row['boss']}» non esiste piu' o e' spento"}
-    mission = Mission(store, hub, publish, boss, row["objective"], limits,
-                      mission_id=mission_id, resumed=True,
-                      work_order_id=mission_id)
+    mission = Mission(
+        store,
+        hub,
+        publish,
+        boss,
+        row["objective"],
+        limits,
+        mission_id=mission_id,
+        resumed=True,
+        work_order_id=mission_id,
+    )
     threading.Thread(target=mission.run, daemon=True).start()
-    return {'missionId': mission.id, 'thread': mission.thread, 'resumed': True,
-            'workOrderId': mission.work_order_id}
+    return {
+        "missionId": mission.id,
+        "thread": mission.thread,
+        "resumed": True,
+        "workOrderId": mission.work_order_id,
+    }
 
 
 def stop(hub, mission_id: str) -> dict:
@@ -746,16 +856,18 @@ def running() -> list[str]:
         return sorted(ACTIVE)
 
 
-def start(store, hub, publish, boss: dict, objective: str,
-          limits: Limits | None = None) -> dict:
+def start(store, hub, publish, boss: dict, objective: str, limits: Limits | None = None) -> dict:
     """Starts a mission in its own thread and answers at once."""
     mission = Mission(store, hub, publish, boss, objective, limits)
     order = work_order_for_mission(mission.id, boss, objective, mission.limits)
-    contracts = getattr(store, 'contracts', None)
+    contracts = getattr(store, "contracts", None)
     if contracts is not None:
         contracts.save(order)
     mission.work_order_id = order.id
     threading.Thread(target=mission.run, daemon=True).start()
-    return {'missionId': mission.id, 'thread': mission.thread,
-            'limits': mission.limits.as_dict(),
-            'workOrderId': mission.work_order_id}
+    return {
+        "missionId": mission.id,
+        "thread": mission.thread,
+        "limits": mission.limits.as_dict(),
+        "workOrderId": mission.work_order_id,
+    }

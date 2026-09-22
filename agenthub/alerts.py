@@ -24,7 +24,7 @@ import time
 import httpx
 
 LIVELLI = ("info", "attenzione", "grave")
-STORICO = 50                 # quanti avvisi si tengono da rileggere
+STORICO = 50  # quanti avvisi si tengono da rileggere
 
 _recenti: list[dict] = []
 _lock = threading.Lock()
@@ -44,8 +44,9 @@ def _webhook(url: str, payload: dict) -> None:
     def send() -> None:
         try:
             httpx.post(url, json=payload, timeout=8)
-        except Exception:                                   # noqa: BLE001
-            pass          # un avviso non consegnato non e' un errore del lavoro
+        except Exception:  # noqa: BLE001
+            pass  # un avviso non consegnato non e' un errore del lavoro
+
     threading.Thread(target=send, daemon=True).start()
 
 
@@ -53,8 +54,9 @@ def _ntfy(topic: str, payload: dict) -> None:
     def send() -> None:
         try:
             httpx.post(f"https://ntfy.sh/{topic}", json=payload, timeout=8)
-        except Exception:                                   # noqa: BLE001
-            pass          # un avviso non consegnato non e' un errore del lavoro
+        except Exception:  # noqa: BLE001
+            pass  # un avviso non consegnato non e' un errore del lavoro
+
     threading.Thread(target=send, daemon=True).start()
 
 
@@ -66,12 +68,19 @@ def _pushover(target: str, payload: dict) -> None:
 
     def send() -> None:
         try:
-            httpx.post("https://api.pushover.net/1/messages.json", data={
-                "token": token, "user": user,
-                "title": "AgentHub: " + str(payload.get("tipo") or "avviso"),
-                "message": str(payload.get("testo") or "")}, timeout=8)
-        except Exception:                                   # noqa: BLE001
+            httpx.post(
+                "https://api.pushover.net/1/messages.json",
+                data={
+                    "token": token,
+                    "user": user,
+                    "title": "AgentHub: " + str(payload.get("tipo") or "avviso"),
+                    "message": str(payload.get("testo") or ""),
+                },
+                timeout=8,
+            )
+        except Exception:  # noqa: BLE001
             pass
+
     threading.Thread(target=send, daemon=True).start()
 
 
@@ -84,36 +93,52 @@ def _email(cfg: dict, payload: dict) -> None:
         try:
             import smtplib
             from email.message import EmailMessage
+
             msg = EmailMessage()
             msg["Subject"] = "AgentHub: " + str(payload.get("tipo") or "avviso")
             msg["From"] = cfg.get("from") or "agenthub@localhost"
             msg["To"] = cfg["to"]
             msg.set_content(str(payload.get("testo") or ""))
-            with smtplib.SMTP(cfg.get("host") or "", int(cfg.get("port") or 587),
-                              timeout=8) as server:
+            with smtplib.SMTP(
+                cfg.get("host") or "", int(cfg.get("port") or 587), timeout=8
+            ) as server:
                 server.starttls()
                 if cfg.get("user"):
                     server.login(cfg["user"], cfg.get("password") or "")
                 server.send_message(msg)
-        except Exception:                                   # noqa: BLE001
-            pass          # un'email persa non ferma il lavoro
+        except Exception:  # noqa: BLE001
+            pass  # un'email persa non ferma il lavoro
+
     threading.Thread(target=send, daemon=True).start()
 
 
-def notify(publish, kind: str, text: str, level: str = "info",
-           url: str = "", ntfy: str = "", pushover: str = "",
-           smtp: dict | None = None, **extra) -> dict:
+def notify(
+    publish,
+    kind: str,
+    text: str,
+    level: str = "info",
+    url: str = "",
+    ntfy: str = "",
+    pushover: str = "",
+    smtp: dict | None = None,
+    **extra,
+) -> dict:
     """Manda un avviso alla pagina e, se configurati, a webhook, ntfy, Pushover
     e posta. Ogni canale parte su un filo a parte e non blocca mai il lavoro."""
-    alert = {"kind": "avviso", "tipo": kind, "testo": text,
-             "livello": level if level in LIVELLI else "info",
-             "at": time.time(), **extra}
+    alert = {
+        "kind": "avviso",
+        "tipo": kind,
+        "testo": text,
+        "livello": level if level in LIVELLI else "info",
+        "at": time.time(),
+        **extra,
+    }
     with _lock:
         _recenti.append(alert)
         del _recenti[:-STORICO]
     try:
         publish(alert)
-    except Exception:                                       # noqa: BLE001
+    except Exception:  # noqa: BLE001
         pass
     if url:
         _webhook(url, alert)
@@ -133,9 +158,17 @@ class Budget:
         self.day = ""
         self.hit: set[int] = set()
 
-    def check(self, publish, spent: float, ceiling: float, url: str = "",
-              ntfy: str = "", pushover: str = "", smtp: dict | None = None,
-              steps: tuple[int, ...] = (80, 100)) -> dict | None:
+    def check(
+        self,
+        publish,
+        spent: float,
+        ceiling: float,
+        url: str = "",
+        ntfy: str = "",
+        pushover: str = "",
+        smtp: dict | None = None,
+        steps: tuple[int, ...] = (80, 100),
+    ) -> dict | None:
         today = time.strftime("%Y-%m-%d")
         if today != self.day:
             self.day, self.hit = today, set()
@@ -148,12 +181,21 @@ class Budget:
         step = max(reached)
         self.hit.update(reached)
         level = "grave" if step >= 100 else "attenzione"
-        testo = (f"spesa di oggi ${spent:.2f} su un tetto di ${ceiling:.2f}"
-                 f" ({share}%)")
+        testo = f"spesa di oggi ${spent:.2f} su un tetto di ${ceiling:.2f} ({share}%)"
         if step >= 100:
             testo += " — nessun agente parte piu' fino a domani"
-        return notify(publish, "spesa", testo, level, url, ntfy, pushover, smtp,
-                      spent=round(spent, 4), ceiling=ceiling)
+        return notify(
+            publish,
+            "spesa",
+            testo,
+            level,
+            url,
+            ntfy,
+            pushover,
+            smtp,
+            spent=round(spent, 4),
+            ceiling=ceiling,
+        )
 
 
 class LatencyGuard:
@@ -168,19 +210,36 @@ class LatencyGuard:
         self.quiet = quiet
         self.last = 0.0
 
-    def check(self, publish, ms: int, threshold: float, url: str = "",
-              ntfy: str = "", pushover: str = "", smtp: dict | None = None,
-              **extra) -> dict | None:
+    def check(
+        self,
+        publish,
+        ms: int,
+        threshold: float,
+        url: str = "",
+        ntfy: str = "",
+        pushover: str = "",
+        smtp: dict | None = None,
+        **extra,
+    ) -> dict | None:
         if not threshold or threshold <= 0 or ms < threshold:
             return None
         now = time.time()
         if now - self.last < self.quiet:
             return None
         self.last = now
-        return notify(publish, "latenza",
-                      f"risposta lenta: {ms} ms (soglia {threshold:.0f} ms)",
-                      "attenzione", url, ntfy, pushover, smtp,
-                      ms=ms, threshold=threshold, **extra)
+        return notify(
+            publish,
+            "latenza",
+            f"risposta lenta: {ms} ms (soglia {threshold:.0f} ms)",
+            "attenzione",
+            url,
+            ntfy,
+            pushover,
+            smtp,
+            ms=ms,
+            threshold=threshold,
+            **extra,
+        )
 
 
 class ErrorRateGuard:
@@ -194,17 +253,33 @@ class ErrorRateGuard:
         self.quiet = quiet
         self.last = 0.0
 
-    def check(self, publish, rate: float, threshold: float, url: str = "",
-              ntfy: str = "", pushover: str = "", smtp: dict | None = None,
-              **extra) -> dict | None:
+    def check(
+        self,
+        publish,
+        rate: float,
+        threshold: float,
+        url: str = "",
+        ntfy: str = "",
+        pushover: str = "",
+        smtp: dict | None = None,
+        **extra,
+    ) -> dict | None:
         if not threshold or threshold <= 0 or (rate * 100) < threshold:
             return None
         now = time.time()
         if now - self.last < self.quiet:
             return None
         self.last = now
-        return notify(publish, "errori",
-                      f"tasso di errori {rate * 100:.1f}%"
-                      f" (soglia {threshold:.0f}%)",
-                      "attenzione", url, ntfy, pushover, smtp,
-                      rate=round(rate, 4), threshold=threshold, **extra)
+        return notify(
+            publish,
+            "errori",
+            f"tasso di errori {rate * 100:.1f}% (soglia {threshold:.0f}%)",
+            "attenzione",
+            url,
+            ntfy,
+            pushover,
+            smtp,
+            rate=round(rate, 4),
+            threshold=threshold,
+            **extra,
+        )

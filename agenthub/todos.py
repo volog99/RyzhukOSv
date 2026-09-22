@@ -75,5 +75,4 @@ def open_text(store, agent_id: str) -> str:
     rows = [t for t in store.todos(agent_id) if t["state"] == "aperto"][:MAX_OPEN]
     if not rows:
         return ""
-    return "TUE COSE DA FARE (in corso):\n" + "\n".join(
-        f"- {t['text']}" for t in rows)
+    return "TUE COSE DA FARE (in corso):\n" + "\n".join(f"- {t['text']}" for t in rows)

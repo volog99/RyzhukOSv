@@ -40,7 +40,7 @@ def compose_router_prompt(store) -> str:
         "",
         "Scegli provider e modello SOLO fra quelli elencati, indicando l'id di una"
         " chiave valida. Se non c'e' nulla di adatto, metti \"motivo\":"
-        " \"niente di adatto\".",
+        ' "niente di adatto".',
         "",
         "MODELLI DISPONIBILI",
     ]
@@ -60,7 +60,6 @@ def parse_decision(text: str) -> dict | None:
     return None
 
 
-
 def _valid_target(store, decision: dict) -> tuple[dict | None, str]:
     """Risolve la decisione in un agente utilizzabile, o spiega perche' no."""
     provider = (decision.get("provider") or "").strip()
@@ -76,9 +75,15 @@ def _valid_target(store, decision: dict) -> tuple[dict | None, str]:
     catalogue = providers.CATALOG.get(provider)
     if catalogue and model not in catalogue:
         return None, f"modello {model} non nel catalogo di {provider}"
-    agent = {"id": "__router__", "name": "Inoltro", "kind": "api",
-             "provider": provider, "model": model, "credentialId": credential,
-             "params": {}}
+    agent = {
+        "id": "__router__",
+        "name": "Inoltro",
+        "kind": "api",
+        "provider": provider,
+        "model": model,
+        "credentialId": credential,
+        "params": {},
+    }
     secret = store.credential_secret(credential) if credential else ""
     ready, why = providers.probe(agent, secret)
     if not ready:
@@ -91,9 +96,15 @@ def deterministic_target(store) -> tuple[dict | None, str]:
     for row in store.credentials():
         provider = row["provider"]
         for model in providers.CATALOG.get(provider) or []:
-            agent = {"id": "__router__", "name": "Inoltro", "kind": "api",
-                     "provider": provider, "model": model,
-                     "credentialId": row["id"], "params": {}}
+            agent = {
+                "id": "__router__",
+                "name": "Inoltro",
+                "kind": "api",
+                "provider": provider,
+                "model": model,
+                "credentialId": row["id"],
+                "params": {},
+            }
             secret = store.credential_secret(row["id"])
             ready, _why = providers.probe(agent, secret)
             if ready:
@@ -108,8 +119,9 @@ def route(store, hub, text, router_agent, thread="", system="") -> dict:
     """
     thread = thread or ("route:" + uuid.uuid4().hex[:12])
     prompt = compose_router_prompt(store)
-    job = hub.ask(router_agent, prompt,
-                  [{"role": "user", "content": [{"text": text}]}], thread, wait=True)
+    job = hub.ask(
+        router_agent, prompt, [{"role": "user", "content": [{"text": text}]}], thread, wait=True
+    )
     decision = parse_decision((job.text or "").strip())
     reason = ""
     if decision and (decision.get("motivo") or "").strip() != "niente di adatto":
@@ -122,22 +134,29 @@ def route(store, hub, text, router_agent, thread="", system="") -> dict:
         if target is None:
             return {"error": error or fallback_error}
         reason = (reason or fallback_error) + " (scelta prudente)"
-    forwarded = hub.ask(target, system,
-                        [{"role": "user", "content": [{"text": text}]}],
-                        thread, wait=True)
-    store.note_action("router", "fatto", router_agent,
-                      f"{target['provider']}/{target['model']} — {reason}")
-    return {"text": (forwarded.text or "").strip(), "agent": target["name"],
-            "provider": target["provider"], "model": target["model"],
-            "reason": reason, "thread": thread}
+    forwarded = hub.ask(
+        target, system, [{"role": "user", "content": [{"text": text}]}], thread, wait=True
+    )
+    store.note_action(
+        "router", "fatto", router_agent, f"{target['provider']}/{target['model']} — {reason}"
+    )
+    return {
+        "text": (forwarded.text or "").strip(),
+        "agent": target["name"],
+        "provider": target["provider"],
+        "model": target["model"],
+        "reason": reason,
+        "thread": thread,
+    }
 
 
 def choose(store, hub, text, router_agent, thread="") -> dict:
     """Solo la decisione del router, senza inoltrare nulla."""
     thread = thread or ("route:" + uuid.uuid4().hex[:12])
     prompt = compose_router_prompt(store)
-    job = hub.ask(router_agent, prompt,
-                  [{"role": "user", "content": [{"text": text}]}], thread, wait=True)
+    job = hub.ask(
+        router_agent, prompt, [{"role": "user", "content": [{"text": text}]}], thread, wait=True
+    )
     decision = parse_decision((job.text or "").strip())
     if not decision:
         return {"error": "il router non ha prodotto una decisione valida"}

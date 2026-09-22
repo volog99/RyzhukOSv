@@ -29,7 +29,7 @@ from pathlib import Path
 
 from .hub import compose_identity
 
-MAX_TASKS = 50                # oltre, una prova diventa una spesa
+MAX_TASKS = 50  # oltre, una prova diventa una spesa
 
 
 def load_tasks(path: Path, limit: int = 10) -> list[str]:
@@ -49,7 +49,7 @@ def load_tasks(path: Path, limit: int = 10) -> list[str]:
         task = (row.get("compito") or "").strip()
         if task:
             tasks.append(task)
-    return tasks[-min(int(limit or 10), MAX_TASKS):]
+    return tasks[-min(int(limit or 10), MAX_TASKS) :]
 
 
 def summarise(rows: list[dict]) -> list[dict]:
@@ -57,10 +57,21 @@ def summarise(rows: list[dict]) -> list[dict]:
     e — se un giudice ha dato un punteggio — quanto vale in media."""
     by_agent: dict[str, dict] = {}
     for row in rows:
-        entry = by_agent.setdefault(row["agent"], {
-            "agent": row["agent"], "model": row.get("model", ""),
-            "tasks": 0, "answered": 0, "failed": 0, "ms": 0, "costUsd": 0.0,
-            "scoreSum": 0.0, "graded": 0, "annotated": 0})
+        entry = by_agent.setdefault(
+            row["agent"],
+            {
+                "agent": row["agent"],
+                "model": row.get("model", ""),
+                "tasks": 0,
+                "answered": 0,
+                "failed": 0,
+                "ms": 0,
+                "costUsd": 0.0,
+                "scoreSum": 0.0,
+                "graded": 0,
+                "annotated": 0,
+            },
+        )
         entry["tasks"] += 1
         if row["answered"]:
             entry["answered"] += 1
@@ -81,10 +92,10 @@ def summarise(rows: list[dict]) -> list[dict]:
         if entry["graded"]:
             entry["scoreAvg"] = round(entry["scoreSum"] / entry["graded"], 2)
         out.append(entry)
+
     def _rank(entry: dict) -> tuple:
         score = entry.get("scoreAvg")
-        return (-(score if score is not None else -1),
-                -entry["answered"], entry["msAvg"])
+        return (-(score if score is not None else -1), -entry["answered"], entry["msAvg"])
 
     return sorted(out, key=_rank)
 
@@ -97,7 +108,8 @@ def grade_prompt(answer: str, criteria: str) -> str:
         f"Criterio: {rubric}\n\n"
         f"Risposta da valutare:\n{answer}\n\n"
         "Rispondi con il solo punteggio (un numero fra 0 e 10) seguito da una"
-        " motivazione breve. Esempio: «7 - buona, ma manca un dettaglio».")
+        " motivazione breve. Esempio: «7 - buona, ma manca un dettaglio»."
+    )
 
 
 def parse_grade(text: str) -> dict:
@@ -125,18 +137,28 @@ def parse_grade(text: str) -> dict:
 
 def grade(answer: str, criteria: str, judge: dict, hub, thread: str) -> dict:
     """Un giudice (un agente) valuta una risposta contro la rubrica, da 0 a 10."""
-    job = hub.ask(judge, compose_identity(judge),
-                  [{"role": "user", "content": [{"text": grade_prompt(answer, criteria)}]}],
-                  thread)
+    job = hub.ask(
+        judge,
+        compose_identity(judge),
+        [{"role": "user", "content": [{"text": grade_prompt(answer, criteria)}]}],
+        thread,
+    )
     return parse_grade(job.text or "")
 
 
 class Run:
     """Una prova: gli stessi compiti, piu' agenti, un filo per lasciarne traccia."""
 
-    def __init__(self, store, hub, publish, tasks: list[str],
-                 agents: list[dict], judge: dict | None = None,
-                 criteria: str = "") -> None:
+    def __init__(
+        self,
+        store,
+        hub,
+        publish,
+        tasks: list[str],
+        agents: list[dict],
+        judge: dict | None = None,
+        criteria: str = "",
+    ) -> None:
         self.store = store
         self.hub = hub
         self.publish = publish
@@ -144,8 +166,7 @@ class Run:
         self.agents = agents
         self.judge = judge
         self.criteria = criteria
-        self.row = store.add_evaluation(len(self.tasks),
-                                        [a["name"] for a in agents])
+        self.row = store.add_evaluation(len(self.tasks), [a["name"] for a in agents])
         self.id = self.row["id"]
         self.thread = "valutazione:" + self.id
         self.details: list[dict] = []
@@ -153,25 +174,38 @@ class Run:
 
     def _one(self, agent: dict, task: str) -> dict:
         started = time.time()
-        job = self.hub.ask(agent, compose_identity(agent),
-                           [{"role": "user", "content": [{"text": task}]}],
-                           self.thread)
+        job = self.hub.ask(
+            agent,
+            compose_identity(agent),
+            [{"role": "user", "content": [{"text": task}]}],
+            self.thread,
+        )
         elapsed = int((time.time() - started) * 1000)
         answered = bool((job.text or "").strip())
-        last: dict = next((m for m in reversed(self.store.messages(self.thread, 400))
-                           if m.get("agentId") == agent["id"]), {})
-        result = {"agent": agent["name"], "model": agent.get("model", ""),
-                  "task": task[:160], "answered": answered, "ms": elapsed,
-                  "costUsd": float(last.get("costUsd") or 0),
-                  "why": "" if answered else "nessuna risposta"}
+        last: dict = next(
+            (
+                m
+                for m in reversed(self.store.messages(self.thread, 400))
+                if m.get("agentId") == agent["id"]
+            ),
+            {},
+        )
+        result = {
+            "agent": agent["name"],
+            "model": agent.get("model", ""),
+            "task": task[:160],
+            "answered": answered,
+            "ms": elapsed,
+            "costUsd": float(last.get("costUsd") or 0),
+            "why": "" if answered else "nessuna risposta",
+        }
         if self.judge and answered:
             try:
-                verdict = grade(job.text or "", self.criteria, self.judge,
-                                self.hub, self.thread)
+                verdict = grade(job.text or "", self.criteria, self.judge, self.hub, self.thread)
                 result["score"] = verdict["score"]
                 result["comment"] = verdict["comment"]
                 result["judge"] = self.judge["name"]
-            except Exception as error:                   # noqa: BLE001
+            except Exception as error:  # noqa: BLE001
                 result["judge"] = self.judge["name"]
                 result["comment"] = f"giudizio non riuscito: {error}"
         return result
@@ -183,14 +217,20 @@ class Run:
                     break
                 try:
                     self.details.append(self._one(agent, task))
-                except Exception as error:                   # noqa: BLE001
-                    self.details.append({
-                        "agent": agent["name"], "model": agent.get("model", ""),
-                        "task": task[:160], "answered": False, "ms": 0,
-                        "costUsd": 0.0, "why": f"{type(error).__name__}: {error}"})
+                except Exception as error:  # noqa: BLE001
+                    self.details.append(
+                        {
+                            "agent": agent["name"],
+                            "model": agent.get("model", ""),
+                            "task": task[:160],
+                            "answered": False,
+                            "ms": 0,
+                            "costUsd": 0.0,
+                            "why": f"{type(error).__name__}: {error}",
+                        }
+                    )
                 self.store.update_evaluation(self.id, self.details)
-                self.publish({"kind": "evaluation",
-                              "evaluation": self.store.evaluation(self.id)})
+                self.publish({"kind": "evaluation", "evaluation": self.store.evaluation(self.id)})
         state = "finita" if self.running else "interrotta"
         self.store.update_evaluation(self.id, self.details, state)
         final = self.store.evaluation(self.id)
@@ -198,16 +238,28 @@ class Run:
         return final
 
 
-def start(store, hub, publish, tasks: list[str], agents: list[dict],
-          judge: dict | None = None, criteria: str = "") -> dict:
+def start(
+    store,
+    hub,
+    publish,
+    tasks: list[str],
+    agents: list[dict],
+    judge: dict | None = None,
+    criteria: str = "",
+) -> dict:
     """Fa partire la prova su un filo a parte e risponde subito."""
     if not tasks:
-        return {"error": "nessun compito: scegli un dataset o esporta il materiale"
-                         " (valutazione.jsonl)"}
+        return {
+            "error": "nessun compito: scegli un dataset o esporta il materiale (valutazione.jsonl)"
+        }
     if not agents:
         return {"error": "nessun agente da mettere alla prova"}
     run = Run(store, hub, publish, tasks, agents, judge=judge, criteria=criteria)
     threading.Thread(target=run.run, daemon=True).start()
-    return {"evaluationId": run.id, "thread": run.thread,
-            "tasks": len(run.tasks), "agents": [a["name"] for a in agents],
-            "judge": judge["name"] if judge else ""}
+    return {
+        "evaluationId": run.id,
+        "thread": run.thread,
+        "tasks": len(run.tasks),
+        "agents": [a["name"] for a in agents],
+        "judge": judge["name"] if judge else "",
+    }

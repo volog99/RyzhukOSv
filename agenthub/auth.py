@@ -18,7 +18,8 @@ def hash_password(password: str) -> str:
     """Una password in un'unica stringa `sale$digest`, pronta per il database."""
     salt = secrets.token_hex(16)
     digest = hashlib.pbkdf2_hmac(
-        "sha256", password.encode("utf-8"), bytes.fromhex(salt), ITERATIONS).hex()
+        "sha256", password.encode("utf-8"), bytes.fromhex(salt), ITERATIONS
+    ).hex()
     return f"{salt}${digest}"
 
 
@@ -29,7 +30,8 @@ def verify_password(password: str, stored: str) -> bool:
     except (ValueError, AttributeError):
         return False
     check = hashlib.pbkdf2_hmac(
-        "sha256", password.encode("utf-8"), bytes.fromhex(salt), ITERATIONS).hex()
+        "sha256", password.encode("utf-8"), bytes.fromhex(salt), ITERATIONS
+    ).hex()
     return hmac.compare_digest(check, digest)
 
 

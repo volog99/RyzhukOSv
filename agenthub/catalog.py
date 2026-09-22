@@ -52,7 +52,6 @@ ENTRIES: list[dict] = [
         "danger": 1,
         "note": "richiede Node.js e una chiave a pagamento",
     },
-
     # -- File e codice
     {
         "key": "filesystem",
@@ -87,7 +86,6 @@ ENTRIES: list[dict] = [
         "danger": 1,
         "note": "richiede Node.js e un token",
     },
-
     # -- Memoria e ragionamento
     {
         "key": "memory",
@@ -122,7 +120,6 @@ ENTRIES: list[dict] = [
         "danger": 0,
         "note": "richiede uv (uvx)",
     },
-
     # -- Database
     {
         "key": "sqlite",
@@ -146,7 +143,6 @@ ENTRIES: list[dict] = [
         "danger": 1,
         "note": "richiede Node.js",
     },
-
     # -- Browser e macchina
     {
         "key": "playwright",
@@ -170,7 +166,6 @@ ENTRIES: list[dict] = [
         "danger": 2,
         "note": "richiede Node.js e una chiave",
     },
-
     # -- Comunicazione
     {
         "key": "slack",
@@ -186,7 +181,6 @@ ENTRIES: list[dict] = [
         "danger": 1,
         "note": "richiede Node.js e i token Slack",
     },
-
     # -- Prova
     {
         "key": "everything",
@@ -199,7 +193,6 @@ ENTRIES: list[dict] = [
         "danger": 0,
         "note": "richiede Node.js",
     },
-
     # -- Monitoraggio e documenti (server di riferimento non ancora in catalogo)
     {
         "key": "redis",
@@ -267,7 +260,6 @@ ENTRIES: list[dict] = [
         "danger": 1,
         "note": "richiede uv (uvx) e un server Qdrant",
     },
-
     # -- Altre integrazioni (pacchetti verificati su npm il 21/09/2026)
     {
         "key": "gitlab",
@@ -275,8 +267,10 @@ ENTRIES: list[dict] = [
         "description": "Progetti, merge request, issue e pipeline: l'API di GitLab.",
         "category": "Codice",
         "command": "npx -y @modelcontextprotocol/server-gitlab",
-        "env": {"GITLAB_PERSONAL_ACCESS_TOKEN": "token GitLab (scope read_api basta)",
-                "GITLAB_API_URL": "indirizzo dell'istanza (solo se self-hosted)"},
+        "env": {
+            "GITLAB_PERSONAL_ACCESS_TOKEN": "token GitLab (scope read_api basta)",
+            "GITLAB_API_URL": "indirizzo dell'istanza (solo se self-hosted)",
+        },
         "argLabel": "",
         "danger": 1,
         "note": "richiede Node.js e un token",
@@ -298,9 +292,11 @@ ENTRIES: list[dict] = [
         "description": "Jira e Confluence: ticket, sprint, pagine e spazi.",
         "category": "Produttivita'",
         "command": "npx -y mcp-atlassian",
-        "env": {"ATLASSIAN_INSTANCE_URL": "es. https://azienda.atlassian.net",
-                "ATLASSIAN_API_TOKEN": "token API di Atlassian",
-                "ATLASSIAN_EMAIL": "la mail dell'account"},
+        "env": {
+            "ATLASSIAN_INSTANCE_URL": "es. https://azienda.atlassian.net",
+            "ATLASSIAN_API_TOKEN": "token API di Atlassian",
+            "ATLASSIAN_EMAIL": "la mail dell'account",
+        },
         "argLabel": "",
         "danger": 1,
         "note": "richiede Node.js e le credenziali Atlassian",
@@ -344,10 +340,12 @@ ENTRIES: list[dict] = [
         "description": "Interroga un database MySQL in sola lettura.",
         "category": "Database",
         "command": "npx -y mysql-mcp-server",
-        "env": {"MYSQL_HOST": "indirizzo del server",
-                "MYSQL_USER": "utente",
-                "MYSQL_PASSWORD": "password",
-                "MYSQL_DB": "database"},
+        "env": {
+            "MYSQL_HOST": "indirizzo del server",
+            "MYSQL_USER": "utente",
+            "MYSQL_PASSWORD": "password",
+            "MYSQL_DB": "database",
+        },
         "argLabel": "",
         "danger": 1,
         "note": "richiede Node.js e le credenziali MySQL",
@@ -381,4 +379,3 @@ def entry(key: str) -> dict | None:
 def names() -> set[str]:
     """I nomi predefiniti, per sapere cosa e' gia' stato configurato."""
     return {row["name"] for row in ENTRIES}
-

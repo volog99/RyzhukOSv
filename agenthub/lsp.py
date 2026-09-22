@@ -47,8 +47,10 @@ def _read_message(stream) -> dict | None:
 
 def installed() -> bool:
     """C'e' un jedi-language-server da avviare? (non avvia niente)"""
-    return shutil.which("jedi-language-server") is not None or \
-        importlib.util.find_spec("jedi_language_server") is not None
+    return (
+        shutil.which("jedi-language-server") is not None
+        or importlib.util.find_spec("jedi_language_server") is not None
+    )
 
 
 def _file_path(uri: str) -> Path:
@@ -96,19 +98,23 @@ class LspClient:
             return False
         try:
             self.process = subprocess.Popen(
-                exe, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL)
+                exe, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+            )
         except OSError as error:
             self.error = str(error)
             return False
         self.available = True
         self._thread = threading.Thread(target=self._read_loop, daemon=True)
         self._thread.start()
-        self._request("initialize", {
-            "processId": os.getpid(),
-            "rootUri": root.resolve().as_uri(),
-            "capabilities": {},
-        }, timeout=20)
+        self._request(
+            "initialize",
+            {
+                "processId": os.getpid(),
+                "rootUri": root.resolve().as_uri(),
+                "capabilities": {},
+            },
+            timeout=20,
+        )
         self._notify("initialized", {})
         return True
 
@@ -129,6 +135,7 @@ class LspClient:
         self._pending.clear()
         self._results.clear()
         self._diagnostics.clear()
+
     # -- protocollo -------------------------------------------------------
 
     def _send(self, payload: dict) -> None:
@@ -137,7 +144,8 @@ class LspClient:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         try:
             self.process.stdin.write(
-                b"Content-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
+                b"Content-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body
+            )
             self.process.stdin.flush()
         except OSError:
             pass
@@ -149,8 +157,7 @@ class LspClient:
             event = threading.Event()
             self._pending[request_id] = event
             self._results[request_id] = {}
-            self._send({"jsonrpc": "2.0", "id": request_id,
-                        "method": method, "params": params})
+            self._send({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
         if not event.wait(timeout):
             return None
         with self._lock:
@@ -178,6 +185,7 @@ class LspClient:
                 params = message.get("params") or {}
                 uri = params.get("uri") or ""
                 self._diagnostics[uri] = params.get("diagnostics") or []
+
     # -- documenti --------------------------------------------------------
 
     def _uri(self, root: Path, path: str) -> str:
@@ -188,26 +196,32 @@ class LspClient:
             return []
         uri = self._uri(root, path)
         self._diagnostics.pop(uri, None)
-        self._notify("textDocument/didOpen", {
-            "textDocument": {"uri": uri, "languageId": "python",
-                             "version": 1, "text": text}})
+        self._notify(
+            "textDocument/didOpen",
+            {"textDocument": {"uri": uri, "languageId": "python", "version": 1, "text": text}},
+        )
         return self._clean(self._wait(uri))
 
     def change(self, root: Path, path: str, text: str) -> list[dict]:
         if not self.start(root):
             return []
         uri = self._uri(root, path)
-        self._notify("textDocument/didChange", {
-            "textDocument": {"uri": uri, "version": 1},
-            "contentChanges": [{"text": text}]})
+        self._notify(
+            "textDocument/didChange",
+            {"textDocument": {"uri": uri, "version": 1}, "contentChanges": [{"text": text}]},
+        )
         return self._clean(self._wait(uri))
 
     def hover(self, root: Path, path: str, line: int, column: int) -> dict | None:
         if not self.start(root):
             return None
-        response = self._request("textDocument/hover", {
-            "textDocument": {"uri": self._uri(root, path)},
-            "position": {"line": line, "character": column}})
+        response = self._request(
+            "textDocument/hover",
+            {
+                "textDocument": {"uri": self._uri(root, path)},
+                "position": {"line": line, "character": column},
+            },
+        )
         if not response:
             return None
         result = response.get("result")
@@ -223,9 +237,13 @@ class LspClient:
     def definition(self, root: Path, path: str, line: int, column: int) -> dict | None:
         if not self.start(root):
             return None
-        response = self._request("textDocument/definition", {
-            "textDocument": {"uri": self._uri(root, path)},
-            "position": {"line": line, "character": column}})
+        response = self._request(
+            "textDocument/definition",
+            {
+                "textDocument": {"uri": self._uri(root, path)},
+                "position": {"line": line, "character": column},
+            },
+        )
         if not response:
             return None
         result = response.get("result")
@@ -236,10 +254,12 @@ class LspClient:
             uri = item.get("targetUri") or item.get("uri") or ""
             if not uri:
                 continue
-            start = ((item.get("range") or {}).get("start") or {})
-            return {"path": self._relative(root, uri),
-                    "line": start.get("line", 0),
-                    "column": start.get("character", 0)}
+            start = (item.get("range") or {}).get("start") or {}
+            return {
+                "path": self._relative(root, uri),
+                "line": start.get("line", 0),
+                "column": start.get("character", 0),
+            }
         return None
 
     def diagnostics(self, root: Path, path: str) -> list[dict]:
@@ -262,15 +282,17 @@ class LspClient:
             rng = item.get("range") or {}
             start = rng.get("start") or {}
             end = rng.get("end") or {}
-            out.append({
-                "line": start.get("line", 0),
-                "column": start.get("character", 0),
-                "endLine": end.get("line", 0),
-                "endColumn": end.get("character", 0),
-                "severity": item.get("severity", 3),
-                "message": item.get("message", ""),
-                "code": item.get("code"),
-            })
+            out.append(
+                {
+                    "line": start.get("line", 0),
+                    "column": start.get("character", 0),
+                    "endLine": end.get("line", 0),
+                    "endColumn": end.get("character", 0),
+                    "severity": item.get("severity", 3),
+                    "message": item.get("message", ""),
+                    "code": item.get("code"),
+                }
+            )
         return out
 
     def _relative(self, root: Path, uri: str) -> str:

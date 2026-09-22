@@ -26,7 +26,7 @@ import threading
 import time
 
 READ_CHUNK = 4096
-SETTLE = 0.30          # secondi di silenzio prima di considerare finito un comando
+SETTLE = 0.30  # secondi di silenzio prima di considerare finito un comando
 
 
 class TerminalError(RuntimeError):
@@ -78,9 +78,11 @@ def parse(text: str) -> list[str]:
 
 # --------------------------------------------------------------------- backends
 
+
 class _WinPty:
     def __init__(self, argv, cwd, cols, rows):
         from winpty import PtyProcess
+
         self.proc = PtyProcess.spawn(argv, cwd=cwd or None, dimensions=(rows, cols))
 
     def write(self, data: bytes) -> None:
@@ -119,11 +121,17 @@ class _WinPty:
 class _PosixPty:
     def __init__(self, argv, cwd, cols, rows):
         import pty
+
         self.master, self.slave = pty.openpty()
         self._set_winsize(cols, rows)
         self.proc = subprocess.Popen(
-            argv, cwd=cwd or None, stdin=self.slave, stdout=self.slave,
-            stderr=self.slave, preexec_fn=os.setsid)
+            argv,
+            cwd=cwd or None,
+            stdin=self.slave,
+            stdout=self.slave,
+            stderr=self.slave,
+            preexec_fn=os.setsid,
+        )
         os.close(self.slave)
 
     def write(self, data: bytes) -> None:
@@ -142,9 +150,13 @@ class _PosixPty:
         import fcntl
         import struct
         import termios
+
         try:
-            fcntl.ioctl(self.master, termios.TIOCSWINSZ,  # type: ignore[attr-defined]
-                        struct.pack("HHHH", rows, cols, 0, 0))
+            fcntl.ioctl(
+                self.master,
+                termios.TIOCSWINSZ,  # type: ignore[attr-defined]
+                struct.pack("HHHH", rows, cols, 0, 0),
+            )
         except Exception:
             pass
 
@@ -174,8 +186,13 @@ class _Pipe:
 
     def __init__(self, argv, cwd):
         self.proc = subprocess.Popen(
-            argv, cwd=cwd or None, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, bufsize=0)
+            argv,
+            cwd=cwd or None,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            bufsize=0,
+        )
 
     def write(self, data: bytes) -> None:
         try:
@@ -232,6 +249,7 @@ def _start_backend(argv, cwd, cols, rows):
 
 
 # -------------------------------------------------------------------- terminal
+
 
 class Terminal:
     """Un processo con un terminale, leggibile e scrivibile da un filo qualunque.
@@ -293,8 +311,7 @@ class Terminal:
         self._exited.set()
         self.backend.close()
 
-    def run(self, command: str, timeout: float = 20.0,
-            settle: float = SETTLE) -> dict:
+    def run(self, command: str, timeout: float = 20.0, settle: float = SETTLE) -> dict:
         """Un comando, e l'output che ha prodotto: stato condiviso, come una shell.
 
         L'output e' quello vero del terminale, echi e prompt compresi. Il comando
@@ -317,5 +334,8 @@ class Terminal:
                 break
             time.sleep(0.03)
         collected += self.read_available()
-        return {"output": collected.decode("utf-8", "replace"),
-                "code": None, "closed": not self.alive()}
+        return {
+            "output": collected.decode("utf-8", "replace"),
+            "code": None,
+            "closed": not self.alive(),
+        }

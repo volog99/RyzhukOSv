@@ -31,11 +31,11 @@ from . import gate as gates
 
 FENCE = re.compile(r"```(?:desktop|computer)\s*\n(.*?)```", re.S)
 
-MAX_ACTIONS = 4            # azioni eseguibili in una singola risposta
-MAX_EDGE = 1400            # lato lungo massimo di una schermata, in pixel
-TYPE_LIMIT = 2000          # caratteri massimi per una `type`
-WAIT_LIMIT = 30.0          # secondi massimi per una `wait`
-PAUSE = 0.06               # pausa dopo ogni azione, per far reagire l'interfaccia
+MAX_ACTIONS = 4  # azioni eseguibili in una singola risposta
+MAX_EDGE = 1400  # lato lungo massimo di una schermata, in pixel
+TYPE_LIMIT = 2000  # caratteri massimi per una `type`
+WAIT_LIMIT = 30.0  # secondi massimi per una `wait`
+PAUSE = 0.06  # pausa dopo ogni azione, per far reagire l'interfaccia
 
 # flag di SendInput
 MOUSEEVENTF_MOVE = 0x0001
@@ -63,25 +63,60 @@ SM_CXVIRTUALSCREEN = 78
 SM_CYVIRTUALSCREEN = 79
 
 MODIFIERS = {
-    "ctrl": 0x11, "control": 0x11, "shift": 0x10, "alt": 0x12,
-    "win": 0x5B, "windows": 0x5B, "super": 0x5B, "cmd": 0x5B, "meta": 0x5B,
+    "ctrl": 0x11,
+    "control": 0x11,
+    "shift": 0x10,
+    "alt": 0x12,
+    "win": 0x5B,
+    "windows": 0x5B,
+    "super": 0x5B,
+    "cmd": 0x5B,
+    "meta": 0x5B,
 }
 
 KEY_MAP = {
-    "return": 0x0D, "enter": 0x0D, "tab": 0x09, "escape": 0x1B, "esc": 0x1B,
-    "backspace": 0x08, "delete": 0x2E, "del": 0x2E, "space": 0x20,
-    "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22,
-    "up": 0x26, "down": 0x28, "left": 0x25, "right": 0x27,
-    "insert": 0x2D, "ins": 0x2D, "capslock": 0x14, "numlock": 0x90,
-    "scrolllock": 0x91, "printscreen": 0x2C, "pause": 0x13,
-    "appmenu": 0x5D, "apps": 0x5D,
+    "return": 0x0D,
+    "enter": 0x0D,
+    "tab": 0x09,
+    "escape": 0x1B,
+    "esc": 0x1B,
+    "backspace": 0x08,
+    "delete": 0x2E,
+    "del": 0x2E,
+    "space": 0x20,
+    "home": 0x24,
+    "end": 0x23,
+    "pageup": 0x21,
+    "pagedown": 0x22,
+    "up": 0x26,
+    "down": 0x28,
+    "left": 0x25,
+    "right": 0x27,
+    "insert": 0x2D,
+    "ins": 0x2D,
+    "capslock": 0x14,
+    "numlock": 0x90,
+    "scrolllock": 0x91,
+    "printscreen": 0x2C,
+    "pause": 0x13,
+    "appmenu": 0x5D,
+    "apps": 0x5D,
 }
 for _index in range(1, 13):
-    KEY_MAP["f%d" % _index] = 0x6F + _index   # F1..F12 -> 0x70..0x7B
+    KEY_MAP["f%d" % _index] = 0x6F + _index  # F1..F12 -> 0x70..0x7B
 
 KNOWN_ACTIONS = {
-    "screenshot", "cursor_position", "mouse_move", "left_click", "right_click",
-    "middle_click", "double_click", "left_click_drag", "scroll", "type", "key",
+    "screenshot",
+    "cursor_position",
+    "mouse_move",
+    "left_click",
+    "right_click",
+    "middle_click",
+    "double_click",
+    "left_click_drag",
+    "scroll",
+    "type",
+    "key",
     "wait",
 }
 
@@ -155,11 +190,12 @@ def _png(width: int, height: int, rgb: bytes) -> bytes:
     stride = width * 3
     raw = bytearray()
     for y in range(height):
-        raw.append(0)                       # filtro 0: la riga e' cosi' com'e'
-        raw += rgb[y * stride:(y + 1) * stride]
+        raw.append(0)  # filtro 0: la riga e' cosi' com'e'
+        raw += rgb[y * stride : (y + 1) * stride]
     idat = zlib.compress(bytes(raw), 6)
-    return (b"\x89PNG\r\n\x1a\n"
-            + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b""))
+    return (
+        b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
+    )
 
 
 def _png_size(png: bytes) -> tuple[int, int]:
@@ -171,11 +207,13 @@ def _png_size(png: bytes) -> tuple[int, int]:
 
 # ------------------------------------------------------------ windows: base
 
+
 def _ensure_windows() -> None:
     """Il desktop si controlla solo su Windows, e solo con le coordinate giuste."""
     if not sys.platform.startswith("win"):
-        raise DesktopError("piattaforma non supportata: lo schermo e il mouse"
-                           " si controllano solo su Windows")
+        raise DesktopError(
+            "piattaforma non supportata: lo schermo e il mouse si controllano solo su Windows"
+        )
     global _DPI_SET
     if not _DPI_SET:
         try:
@@ -244,6 +282,7 @@ def _point_required(value) -> tuple[int, int]:
 
 
 # --------------------------------------------------------------- input
+
 
 def _send(*inputs: INPUT) -> None:
     """Consegna gli eventi a SendInput e pretende che arrivino tutti."""
@@ -341,10 +380,16 @@ def _mouse_move(x: int, y: int) -> None:
 
 def _click(x: int, y: int, button: str) -> None:
     _mouse_move(x, y)
-    down = {"left_click": MOUSEEVENTF_LEFTDOWN, "right_click": MOUSEEVENTF_RIGHTDOWN,
-            "middle_click": MOUSEEVENTF_MIDDLEDOWN}[button]
-    up = {"left_click": MOUSEEVENTF_LEFTUP, "right_click": MOUSEEVENTF_RIGHTUP,
-          "middle_click": MOUSEEVENTF_MIDDLEUP}[button]
+    down = {
+        "left_click": MOUSEEVENTF_LEFTDOWN,
+        "right_click": MOUSEEVENTF_RIGHTDOWN,
+        "middle_click": MOUSEEVENTF_MIDDLEDOWN,
+    }[button]
+    up = {
+        "left_click": MOUSEEVENTF_LEFTUP,
+        "right_click": MOUSEEVENTF_RIGHTUP,
+        "middle_click": MOUSEEVENTF_MIDDLEUP,
+    }[button]
     _send(_mouse_input(0, 0, down))
     _send(_mouse_input(0, 0, up))
     time.sleep(PAUSE)
@@ -394,6 +439,7 @@ def _cursor_position() -> tuple[int, int]:
 
 
 # --------------------------------------------------------------- azioni
+
 
 def act(action: str, **params) -> dict:
     """Esegue una singola azione su mouse o tastiera.
@@ -447,6 +493,7 @@ def act(action: str, **params) -> dict:
 
 # ------------------------------------------------------------ cattura
 
+
 def _bgra_to_rgb(buf: bytes, width: int, height: int) -> bytes:
     """BGRA (come lo restituisce GetDIBits) in RGB per l'encoder PNG."""
     out = bytearray(width * height * 3)
@@ -481,20 +528,18 @@ def _capture_win(region: tuple[int, int, int, int] | None, max_edge: int) -> dic
     bmp = gdi32.CreateCompatibleBitmap(srcdc, tw, th)
     try:
         gdi32.SelectObject(memdc, bmp)
-        gdi32.SetStretchBltMode(memdc, 4)   # HALFTONE: scalatura migliore
-        if not gdi32.StretchBlt(memdc, 0, 0, tw, th, srcdc,
-                                 src_x, src_y, src_w, src_h, SRCCOPY):
+        gdi32.SetStretchBltMode(memdc, 4)  # HALFTONE: scalatura migliore
+        if not gdi32.StretchBlt(memdc, 0, 0, tw, th, srcdc, src_x, src_y, src_w, src_h, SRCCOPY):
             raise DesktopError("StretchBlt non e' riuscito")
         buf = ctypes.create_string_buffer(tw * th * 4)
         bmi = BITMAPINFOHEADER()
         bmi.biSize = ctypes.sizeof(BITMAPINFOHEADER)
         bmi.biWidth = tw
-        bmi.biHeight = -th               # negativo: righe dall'alto in basso
+        bmi.biHeight = -th  # negativo: righe dall'alto in basso
         bmi.biPlanes = 1
         bmi.biBitCount = 32
         bmi.biCompression = 0
-        if not gdi32.GetDIBits(memdc, bmp, 0, th, buf, ctypes.byref(bmi),
-                               DIB_RGB_COLORS):
+        if not gdi32.GetDIBits(memdc, bmp, 0, th, buf, ctypes.byref(bmi), DIB_RGB_COLORS):
             raise DesktopError("GetDIBits non e' riuscito")
         rgb = _bgra_to_rgb(buf.raw, tw, th)
     finally:
@@ -502,8 +547,7 @@ def _capture_win(region: tuple[int, int, int, int] | None, max_edge: int) -> dic
         gdi32.DeleteDC(memdc)
         user32.ReleaseDC(None, srcdc)
     png = _png(tw, th, rgb)
-    return {"png": png, "width": tw, "height": th,
-            "scale": tw / src_w, "screen": (src_w, src_h)}
+    return {"png": png, "width": tw, "height": th, "scale": tw / src_w, "screen": (src_w, src_h)}
 
 
 def _capture_powershell(max_edge: int) -> dict | None:
@@ -511,6 +555,7 @@ def _capture_powershell(max_edge: int) -> dict | None:
     import os
     import subprocess
     import tempfile
+
     fd, path = tempfile.mkstemp(suffix=".png")
     os.close(fd)
     try:
@@ -531,8 +576,11 @@ def _capture_powershell(max_edge: int) -> dict | None:
             f"$dst.Save('{path}',[System.Drawing.Imaging.ImageFormat]::Png);"
             "Write-Output ('' + $vs.Width + ' ' + $vs.Height + ' ' + $tw + ' ' + $th);"
         )
-        done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive",
-                               "-Command", script], capture_output=True, timeout=60.0)
+        done = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True,
+            timeout=60.0,
+        )
         if done.returncode != 0 or not os.path.exists(path):
             return None
         with open(path, "rb") as handle:
@@ -545,8 +593,7 @@ def _capture_powershell(max_edge: int) -> dict | None:
             sw, sh = tw, th
         if sw <= 0 or sh <= 0:
             return None
-        return {"png": png, "width": tw, "height": th,
-                "scale": tw / sw, "screen": (sw, sh)}
+        return {"png": png, "width": tw, "height": th, "scale": tw / sw, "screen": (sw, sh)}
     except (OSError, subprocess.TimeoutExpired, ValueError):
         return None
     finally:
@@ -556,8 +603,7 @@ def _capture_powershell(max_edge: int) -> dict | None:
             pass
 
 
-def screenshot(region: tuple[int, int, int, int] | None = None,
-               max_edge: int = MAX_EDGE) -> dict:
+def screenshot(region: tuple[int, int, int, int] | None = None, max_edge: int = MAX_EDGE) -> dict:
     """Cattura lo schermo (o un rettangolo) e lo restituisce come PNG.
 
     `region` e' ``(x, y, larghezza, altezza)`` in pixel dello schermo vero.
@@ -587,6 +633,7 @@ def screenshot(region: tuple[int, int, int, int] | None = None,
 
 
 # ------------------------------------------------------------ controlli
+
 
 def _check_point(value, sw: int, sh: int, label: str) -> tuple[bool, str]:
     point = _point(value)
@@ -618,8 +665,7 @@ def permitted(action: str, params: dict, screen: tuple[int, int]) -> tuple[bool,
         return False, "azione sconosciuta: «%s»" % action
     params = params or {}
     sw, sh = screen if screen else (0, 0)
-    if action in ("mouse_move", "left_click", "right_click", "middle_click",
-                  "double_click"):
+    if action in ("mouse_move", "left_click", "right_click", "middle_click", "double_click"):
         ok, why = _check_point(params.get("coordinate"), sw, sh, "coordinate")
         if not ok:
             return False, why
@@ -700,12 +746,24 @@ def supports_images(agent: dict) -> bool:
     if provider == "anthropic":
         return True
     if provider == "openai":
-        return any(marker in model for marker in
-                   ("gpt-4o", "gpt-4.1", "gpt-4-turbo", "o1", "o3", "o4", "vision"))
+        return any(
+            marker in model
+            for marker in ("gpt-4o", "gpt-4.1", "gpt-4-turbo", "o1", "o3", "o4", "vision")
+        )
     if provider == "openrouter":
-        return any(marker in model for marker in
-                   ("claude", "gpt-4o", "gpt-4.1", "gemini", "vision", "qwen-vl",
-                    "llava", "pixtral"))
+        return any(
+            marker in model
+            for marker in (
+                "claude",
+                "gpt-4o",
+                "gpt-4.1",
+                "gemini",
+                "vision",
+                "qwen-vl",
+                "llava",
+                "pixtral",
+            )
+        )
     return False
 
 
@@ -713,11 +771,11 @@ def image_block(png: bytes, agent: dict) -> dict:
     """La schermata nella forma che il provider vuole, come blocco di contenuto."""
     encoded = base64.b64encode(png).decode("ascii")
     if (agent.get("provider") or "") == "anthropic":
-        return {"type": "image",
-                "source": {"type": "base64", "media_type": "image/png",
-                           "data": encoded}}
-    return {"type": "image_url",
-            "image_url": {"url": "data:image/png;base64," + encoded}}
+        return {
+            "type": "image",
+            "source": {"type": "base64", "media_type": "image/png", "data": encoded},
+        }
+    return {"type": "image_url", "image_url": {"url": "data:image/png;base64," + encoded}}
 
 
 # -------------------------------------------------------- protocollo
@@ -838,17 +896,18 @@ def execute(agent: dict, gate, actions: list[dict], images: list | None = None) 
             continue
         if name == "screenshot":
             try:
-                shot = screenshot(region=params.get("region"),
-                                  max_edge=params.get("max_edge") or MAX_EDGE)
+                shot = screenshot(
+                    region=params.get("region"), max_edge=params.get("max_edge") or MAX_EDGE
+                )
                 if supports_images(agent):
                     if images is not None:
                         images.append(shot)
-                    lines.append("→ schermo/screenshot\n[fatto] catturata %dx%d"
-                                 " (scala %.3f)" % (shot["width"], shot["height"],
-                                                    shot["scale"]))
+                    lines.append(
+                        "→ schermo/screenshot\n[fatto] catturata %dx%d"
+                        " (scala %.3f)" % (shot["width"], shot["height"], shot["scale"])
+                    )
                 else:
-                    lines.append("→ schermo/screenshot\n[schermata non inviabile"
-                                 " a questo modello]")
+                    lines.append("→ schermo/screenshot\n[schermata non inviabile a questo modello]")
             except DesktopError as error:
                 lines.append("→ schermo/screenshot\n[errore] %s" % error)
             continue

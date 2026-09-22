@@ -36,7 +36,7 @@ EDITABLE = (".py", ".html", ".md", ".cmd", ".txt")
 FORBIDDEN = ("data", ".git", "__pycache__")
 
 TEST_TIMEOUT = 600.0
-READ_LIMIT = 20000        # caratteri di file riportati a un agente in una volta
+READ_LIMIT = 20000  # caratteri di file riportati a un agente in una volta
 
 PROTOCOL = """Puoi modificare il codice di AgentHub, cioe' il programma in cui
 vivi. Si lavora per piani e proposte, non a colpi di mano:
@@ -89,11 +89,14 @@ class Editor:
             raise EditError(f"«{wanted}» e' fuori dal progetto") from None
         parts = path.relative_to(self.root).parts
         if any(part in FORBIDDEN for part in parts):
-            raise EditError(f"«{wanted}» e' in una cartella che non si tocca"
-                            f" ({', '.join(FORBIDDEN)})")
+            raise EditError(
+                f"«{wanted}» e' in una cartella che non si tocca ({', '.join(FORBIDDEN)})"
+            )
         if path.suffix not in EDITABLE:
-            raise EditError(f"«{path.suffix or 'senza estensione'}» non e' un"
-                            f" tipo modificabile ({', '.join(EDITABLE)})")
+            raise EditError(
+                f"«{path.suffix or 'senza estensione'}» non e' un"
+                f" tipo modificabile ({', '.join(EDITABLE)})"
+            )
         return path
 
     def listing(self) -> list[str]:
@@ -115,15 +118,23 @@ class Editor:
         lines = path.read_text(encoding="utf-8").splitlines()
         start = max(1, int(start or 1))
         end = int(end or len(lines))
-        chunk = lines[start - 1:end]
-        body = "\n".join(f"{start + index:5d}  {line}"
-                         for index, line in enumerate(chunk))
+        chunk = lines[start - 1 : end]
+        body = "\n".join(f"{start + index:5d}  {line}" for index, line in enumerate(chunk))
         return body[:READ_LIMIT]
 
     # -- proposte ------------------------------------------------------
 
-    def propose(self, agent: dict, relative: str, search: str, replace: str,
-                why: str = "", occorrenze: int = 1, da: int = 0, a: int = 0) -> dict:
+    def propose(
+        self,
+        agent: dict,
+        relative: str,
+        search: str,
+        replace: str,
+        why: str = "",
+        occorrenze: int = 1,
+        da: int = 0,
+        a: int = 0,
+    ) -> dict:
         """Prepara una modifica e ne mostra la differenza. Non scrive niente.
 
         Con `da`/`a` si indica un intervallo di righe al posto del testo da
@@ -140,7 +151,7 @@ class Editor:
             end = min(len(lines), int(a or start))
             if start > end:
                 raise EditError("intervallo di righe vuoto o rovesciato")
-            search = "\n".join(lines[start - 1:end])
+            search = "\n".join(lines[start - 1 : end])
             if not search.strip():
                 raise EditError("l'intervallo indicato e' vuoto")
         if not search:
@@ -151,18 +162,32 @@ class Editor:
         if found == 0:
             raise EditError("il testo cercato non compare nel file")
         if found != occorrenze:
-            raise EditError(f"il testo cercato compare {found} volte, non le"
-                            f" {occorrenze} richieste")
+            raise EditError(
+                f"il testo cercato compare {found} volte, non le {occorrenze} richieste"
+            )
         updated = current.replace(search, replace, occorrenze)
         if updated == current:
             raise EditError("la modifica non cambierebbe niente")
-        diff = "\n".join(difflib.unified_diff(
-            current.splitlines(), updated.splitlines(),
-            fromfile=relative, tofile=relative + " (proposto)", lineterm="", n=3))
+        diff = "\n".join(
+            difflib.unified_diff(
+                current.splitlines(),
+                updated.splitlines(),
+                fromfile=relative,
+                tofile=relative + " (proposto)",
+                lineterm="",
+                n=3,
+            )
+        )
         proposal = self.store.add_proposal(
-            agent_id=agent.get("id", ""), agent_name=agent.get("name", ""),
-            path=relative, search=search, replace=replace, why=why, diff=diff,
-            occorrenze=occorrenze)
+            agent_id=agent.get("id", ""),
+            agent_name=agent.get("name", ""),
+            path=relative,
+            search=search,
+            replace=replace,
+            why=why,
+            diff=diff,
+            occorrenze=occorrenze,
+        )
         return proposal
 
     def _checkpoint(self) -> str:
@@ -175,9 +200,15 @@ class Editor:
             return ""
         try:
             done = subprocess.run(
-                ["git", "stash", "create"], cwd=str(self.root),
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, encoding="utf-8", errors="replace", timeout=30)
+                ["git", "stash", "create"],
+                cwd=str(self.root),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=30,
+            )
             sha = (done.stdout or "").strip()
             return sha if done.returncode == 0 and sha else ""
         except (OSError, subprocess.TimeoutExpired):
@@ -195,8 +226,10 @@ class Editor:
         occorrenze = int(proposal.get("occorrenze") or 1)
         if current.count(proposal["search"]) != occorrenze:
             self.store.update_proposal(proposal_id, state="scaduta")
-            raise EditError("il file e' cambiato da quando la proposta e' stata"
-                            " scritta: rifalla sul testo di adesso")
+            raise EditError(
+                "il file e' cambiato da quando la proposta e' stata"
+                " scritta: rifalla sul testo di adesso"
+            )
 
         checkpoint = self._checkpoint()
         backup = self.root / "data" / "backup" / f"{int(time.time())}-{proposal_id}"
@@ -204,24 +237,38 @@ class Editor:
         target = backup / Path(proposal["path"]).name
         target.write_text(current, encoding="utf-8")
         (backup / "dove.json").write_text(
-            json.dumps({"path": proposal["path"], "proposal": proposal_id},
-                       ensure_ascii=False), encoding="utf-8")
+            json.dumps({"path": proposal["path"], "proposal": proposal_id}, ensure_ascii=False),
+            encoding="utf-8",
+        )
 
         path.write_text(
-            current.replace(proposal["search"], proposal["replace"], occorrenze),
-            encoding="utf-8")
+            current.replace(proposal["search"], proposal["replace"], occorrenze), encoding="utf-8"
+        )
         passed, output = self.run_tests()
         if not passed:
             path.write_text(current, encoding="utf-8")
-            self.store.update_proposal(proposal_id, state="annullata",
-                                       result=output[-2000:], checkpoint=checkpoint)
-            return {"applied": False, "rolledBack": True, "output": output[-2000:],
-                    "backup": str(backup)}
-        self.store.update_proposal(proposal_id, state="applicata",
-                                   result=output[-1000:], backup=str(backup),
-                                   checkpoint=checkpoint)
-        return {"applied": True, "rolledBack": False, "output": output[-1000:],
-                "backup": str(backup)}
+            self.store.update_proposal(
+                proposal_id, state="annullata", result=output[-2000:], checkpoint=checkpoint
+            )
+            return {
+                "applied": False,
+                "rolledBack": True,
+                "output": output[-2000:],
+                "backup": str(backup),
+            }
+        self.store.update_proposal(
+            proposal_id,
+            state="applicata",
+            result=output[-1000:],
+            backup=str(backup),
+            checkpoint=checkpoint,
+        )
+        return {
+            "applied": True,
+            "rolledBack": False,
+            "output": output[-1000:],
+            "backup": str(backup),
+        }
 
     def rollback(self, proposal_id: str) -> dict:
         """Rimette l'albero com'era prima di quella modifica."""
@@ -232,9 +279,15 @@ class Editor:
         if checkpoint:
             try:
                 done = subprocess.run(
-                    ["git", "checkout", checkpoint, "--", "."], cwd=str(self.root),
-                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    text=True, encoding="utf-8", errors="replace", timeout=60)
+                    ["git", "checkout", checkpoint, "--", "."],
+                    cwd=str(self.root),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=60,
+                )
                 if done.returncode == 0:
                     self.store.update_proposal(proposal_id, state="ritirata")
                     return {"restored": proposal["path"]}
@@ -247,7 +300,8 @@ class Editor:
         if not saved.exists():
             raise EditError("la copia non c'e' piu'")
         self.resolve(proposal["path"]).write_text(
-            saved.read_text(encoding="utf-8"), encoding="utf-8")
+            saved.read_text(encoding="utf-8"), encoding="utf-8"
+        )
         self.store.update_proposal(proposal_id, state="ritirata")
         return {"restored": proposal["path"]}
 
@@ -275,23 +329,40 @@ class Editor:
         backup.mkdir(parents=True, exist_ok=True)
         (backup / Path(proposal["path"]).name).write_text(current, encoding="utf-8")
         (backup / "dove.json").write_text(
-            json.dumps({"path": proposal["path"], "proposal": proposal_id,
-                        "hunks": sorted(set(keep))}, ensure_ascii=False),
-            encoding="utf-8")
+            json.dumps(
+                {"path": proposal["path"], "proposal": proposal_id, "hunks": sorted(set(keep))},
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
 
         path.write_text(updated, encoding="utf-8")
         passed, output = self.run_tests()
         if not passed:
             path.write_text(current, encoding="utf-8")
-            self.store.update_proposal(proposal_id, state="annullata",
-                                       result=output[-2000:], checkpoint=checkpoint)
-            return {"applied": False, "rolledBack": True, "output": output[-2000:],
-                    "backup": str(backup)}
-        self.store.update_proposal(proposal_id, state="applicata",
-                                   result=output[-1000:], backup=str(backup),
-                                   checkpoint=checkpoint)
-        return {"applied": True, "rolledBack": False, "output": output[-1000:],
-                "backup": str(backup), "hunks": sorted(set(keep))}
+            self.store.update_proposal(
+                proposal_id, state="annullata", result=output[-2000:], checkpoint=checkpoint
+            )
+            return {
+                "applied": False,
+                "rolledBack": True,
+                "output": output[-2000:],
+                "backup": str(backup),
+            }
+        self.store.update_proposal(
+            proposal_id,
+            state="applicata",
+            result=output[-1000:],
+            backup=str(backup),
+            checkpoint=checkpoint,
+        )
+        return {
+            "applied": True,
+            "rolledBack": False,
+            "output": output[-1000:],
+            "backup": str(backup),
+            "hunks": sorted(set(keep)),
+        }
 
     @staticmethod
     def apply_selected(text: str, hunks: list[dict]) -> str:
@@ -304,8 +375,9 @@ class Editor:
             if index is None:
                 raise EditError(
                     f"l'hunk alla riga {hunk['oldStart']} non si trova piu':"
-                    " il file e' cambiato da quando la proposta e' stata scritta")
-            lines[index:index + len(before)] = [content + nl for content in after]
+                    " il file e' cambiato da quando la proposta e' stata scritta"
+                )
+            lines[index : index + len(before)] = [content + nl for content in after]
         return "".join(lines)
 
     @staticmethod
@@ -313,15 +385,14 @@ class Editor:
         stripped = [line.rstrip("\r\n") for line in lines]
         wanted = len(before)
         for start in Editor._candidates(hint, len(stripped)):
-            if stripped[start:start + wanted] == before:
+            if stripped[start : start + wanted] == before:
                 return start
         return None
 
     @staticmethod
     def _candidates(hint: int, total: int):
         seen: set[int] = set()
-        order = ([hint] + list(range(max(0, hint - 6), min(total, hint + 6)))
-                 + list(range(total)))
+        order = [hint] + list(range(max(0, hint - 6), min(total, hint + 6))) + list(range(total))
         for position in order:
             if 0 <= position < total and position not in seen:
                 seen.add(position)
@@ -334,9 +405,14 @@ class Editor:
         try:
             done = subprocess.run(
                 [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
-                cwd=str(self.root), stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                errors="replace", timeout=TEST_TIMEOUT)
+                cwd=str(self.root),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=TEST_TIMEOUT,
+            )
             return done.returncode == 0, (done.stdout or "").strip()
         except subprocess.TimeoutExpired:
             return False, f"i test non hanno finito entro {int(TEST_TIMEOUT)}s"
@@ -350,9 +426,15 @@ class Editor:
             argv = [tool, "check", "."] if tool == "ruff" else [tool, "."]
             try:
                 done = subprocess.run(
-                    argv, cwd=str(self.root), stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                    errors="replace", timeout=120)
+                    argv,
+                    cwd=str(self.root),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=120,
+                )
             except (OSError, subprocess.TimeoutExpired) as error:
                 parts.append(f"{tool}: non eseguito ({error})")
                 continue
@@ -369,8 +451,14 @@ def parse_hunks(diff: str) -> list[dict]:
     current: dict | None = None
     for line in (diff or "").splitlines():
         if line.startswith("@@"):
-            current = {"header": line, "lines": [],
-                       "oldStart": 0, "oldCount": 0, "newStart": 0, "newCount": 0}
+            current = {
+                "header": line,
+                "lines": [],
+                "oldStart": 0,
+                "oldCount": 0,
+                "newStart": 0,
+                "newCount": 0,
+            }
             match = re.search(r"-(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?", line)
             if match:
                 current["oldStart"] = int(match.group(1))
@@ -408,6 +496,7 @@ def _newline(text: str) -> str:
 def parse(text: str) -> list[dict]:
     """Le operazioni sul codice scritte in una risposta."""
     import re
+
     found = []
     for match in re.finditer(r"```(?:codice|code)\s*\n(.*?)```", text or "", re.S):
         for line in match.group(1).strip().splitlines():

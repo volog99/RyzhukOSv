@@ -24,10 +24,10 @@ from . import gate as gates
 
 FENCE = re.compile(r"```(?:web|rete|ricerca|search)\s*\n(.*?)```", re.S)
 
-MAX_PER_REPLY = 4            # operazioni eseguibili in una singola risposta
-TIMEOUT = 20.0               # secondi concessi a una pagina o a una ricerca
-OUTPUT_LIMIT = 4000          # caratteri riportati all'agente
-FETCH_BYTES = 500_000        # byte scaricati al massimo da una pagina
+MAX_PER_REPLY = 4  # operazioni eseguibili in una singola risposta
+TIMEOUT = 20.0  # secondi concessi a una pagina o a una ricerca
+OUTPUT_LIMIT = 4000  # caratteri riportati all'agente
+FETCH_BYTES = 500_000  # byte scaricati al massimo da una pagina
 
 BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
 BRAVE_RESULTS = 8
@@ -54,8 +54,21 @@ class _Text(HTMLParser):
     """Riduce una pagina HTML a testo leggibile, ignorando script e stili."""
 
     _DROP = {"script", "style", "noscript", "svg", "head"}
-    _BREAK = {"p", "br", "li", "tr", "div", "section", "article",
-              "h1", "h2", "h3", "h4", "h5", "blockquote"}
+    _BREAK = {
+        "p",
+        "br",
+        "li",
+        "tr",
+        "div",
+        "section",
+        "article",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "blockquote",
+    }
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -87,7 +100,7 @@ def _plain(html: str) -> str:
     try:
         parser.feed(html or "")
         parser.close()
-    except Exception:                      # noqa: BLE001 - una pagina strana non ferma il turno
+    except Exception:  # noqa: BLE001 - una pagina strana non ferma il turno
         return ""
     lines = [re.sub(r"\s+", " ", line).strip() for line in parser.text().split("\n")]
     return "\n".join(line for line in lines if line)
@@ -108,8 +121,14 @@ def parse(text: str) -> list[dict]:
             if not isinstance(item, dict):
                 continue
             action = (item.get("azione") or item.get("action") or "").strip().lower()
-            has = (item.get("testo") or item.get("query") or item.get("q")
-                   or item.get("url") or item.get("indirizzo") or "")
+            has = (
+                item.get("testo")
+                or item.get("query")
+                or item.get("q")
+                or item.get("url")
+                or item.get("indirizzo")
+                or ""
+            )
             if action and has:
                 found.append(item)
     return found[:MAX_PER_REPLY]
@@ -123,18 +142,22 @@ def fetch(url: str) -> dict:
     if not re.match(r"^https?://", url, re.IGNORECASE):
         return {"ok": False, "text": "solo indirizzi http e https"}
     try:
-        response = httpx.get(url, headers={
-            "User-Agent": "AgentHub/1.0 (strumento locale)",
-            "Accept": "text/html,text/plain,*/*"}, timeout=TIMEOUT,
-            follow_redirects=True)
+        response = httpx.get(
+            url,
+            headers={
+                "User-Agent": "AgentHub/1.0 (strumento locale)",
+                "Accept": "text/html,text/plain,*/*",
+            },
+            timeout=TIMEOUT,
+            follow_redirects=True,
+        )
         content_type = response.headers.get("Content-Type", "")
-        data = response.content[:FETCH_BYTES + 1]
+        data = response.content[: FETCH_BYTES + 1]
     except httpx.HTTPStatusError as error:
-        return {"ok": False,
-                "text": f"la pagina ha risposto HTTP {error.response.status_code}"}
+        return {"ok": False, "text": f"la pagina ha risposto HTTP {error.response.status_code}"}
     except httpx.HTTPError as error:
         return {"ok": False, "text": f"non raggiungibile: {error}"}
-    except Exception as error:             # noqa: BLE001 - un errore strano non ferma il turno
+    except Exception as error:  # noqa: BLE001 - un errore strano non ferma il turno
         return {"ok": False, "text": f"non letta: {error}"}
 
     clipped = len(data) > FETCH_BYTES
@@ -150,8 +173,7 @@ def fetch(url: str) -> dict:
     body = _plain(text).strip() or "(nessun testo leggibile nella pagina)"
     if clipped:
         body += f"\n[...pagina troncata a {FETCH_BYTES} byte]"
-    return {"ok": True, "text": body[:OUTPUT_LIMIT],
-            "truncated": len(body) > OUTPUT_LIMIT}
+    return {"ok": True, "text": body[:OUTPUT_LIMIT], "truncated": len(body) > OUTPUT_LIMIT}
 
 
 def search(query: str, key: str) -> dict:
@@ -160,22 +182,28 @@ def search(query: str, key: str) -> dict:
     if not query:
         return {"ok": False, "text": "manca la domanda da cercare"}
     if not key:
-        return {"ok": False,
-                "text": "nessuna chiave di ricerca: aggiungi una credenziale"
-                        " di provider «brave» nel pannello"}
+        return {
+            "ok": False,
+            "text": "nessuna chiave di ricerca: aggiungi una credenziale"
+            " di provider «brave» nel pannello",
+        }
     try:
-        response = httpx.get(BRAVE_URL, params={"q": query, "count": BRAVE_RESULTS},
-                             headers={"Accept": "application/json",
-                                      "X-Subscription-Token": key,
-                                      "User-Agent": "AgentHub/1.0 (strumento locale)"},
-                             timeout=TIMEOUT)
+        response = httpx.get(
+            BRAVE_URL,
+            params={"q": query, "count": BRAVE_RESULTS},
+            headers={
+                "Accept": "application/json",
+                "X-Subscription-Token": key,
+                "User-Agent": "AgentHub/1.0 (strumento locale)",
+            },
+            timeout=TIMEOUT,
+        )
         payload = response.json()
     except httpx.HTTPStatusError as error:
-        return {"ok": False,
-                "text": f"la ricerca ha risposto HTTP {error.response.status_code}"}
+        return {"ok": False, "text": f"la ricerca ha risposto HTTP {error.response.status_code}"}
     except httpx.HTTPError as error:
         return {"ok": False, "text": f"non raggiungibile: {error}"}
-    except Exception as error:             # noqa: BLE001
+    except Exception as error:  # noqa: BLE001
         return {"ok": False, "text": f"risposta illeggibile: {error}"}
 
     rows = []
@@ -187,8 +215,7 @@ def search(query: str, key: str) -> dict:
     if not rows:
         return {"ok": True, "text": "nessun risultato", "truncated": False}
     body = "\n\n".join(rows)
-    return {"ok": True, "text": body[:OUTPUT_LIMIT],
-            "truncated": len(body) > OUTPUT_LIMIT}
+    return {"ok": True, "text": body[:OUTPUT_LIMIT], "truncated": len(body) > OUTPUT_LIMIT}
 
 
 def execute(agent: dict, gate, store, rows: list[dict]) -> str:
@@ -225,4 +252,3 @@ def execute(agent: dict, gate, store, rows: list[dict]) -> str:
         state = "ok" if result["ok"] else "errore"
         lines.append(f"{head}\n[{state}] {body}")
     return "\n\n".join(lines)
-

@@ -38,12 +38,11 @@ def _token(explicit: str | None) -> str:
 def call(args, method: str, path: str, payload: dict | None = None) -> dict:
     url = args.url.rstrip("/") + path
     try:
-        response = httpx.request(method, url, json=payload,
-                                 headers={"X-Hub-Token": _token(args.token)},
-                                 timeout=120)
+        response = httpx.request(
+            method, url, json=payload, headers={"X-Hub-Token": _token(args.token)}, timeout=120
+        )
     except httpx.HTTPError as error:
-        raise SystemExit(f"AgentHub non risponde su {args.url}: {error}."
-                         " Avvialo con Avvia.cmd.")
+        raise SystemExit(f"AgentHub non risponde su {args.url}: {error}. Avvialo con Avvia.cmd.")
     if response.status_code >= 400:
         raise SystemExit(f"HTTP {response.status_code}: {response.text}")
     return response.json()
@@ -87,8 +86,7 @@ def resolve_room(args, wanted: str) -> dict:
     raise SystemExit("stanza non trovata: " + wanted)
 
 
-def follow(args, thread: str, quiet_seconds: float = 3.0,
-           max_wait: float = 900.0) -> None:
+def follow(args, thread: str, quiet_seconds: float = 3.0, max_wait: float = 900.0) -> None:
     """Prints the thread as it grows, and stops when nothing is working on it.
 
     Silence alone is not the end: a model can think for half a minute before the
@@ -105,13 +103,15 @@ def follow(args, thread: str, quiet_seconds: float = 3.0,
             seen.add(message["id"])
             last = time.time()
             mark = {"user": ">", "agent": "<", "error": "!", "system": "*"}.get(
-                message["role"], "-")
+                message["role"], "-"
+            )
             print(f"{mark} {message['author']}: {message['text']}")
             if message["tokensOut"]:
-                print(f"    ({message['tokensIn']} in, {message['tokensOut']} out,"
-                      f" {message['ms']} ms)")
-        working = [j for j in call(args, "GET", "/api/state")["jobs"]
-                   if j["thread"] == thread]
+                print(
+                    f"    ({message['tokensIn']} in, {message['tokensOut']} out,"
+                    f" {message['ms']} ms)"
+                )
+        working = [j for j in call(args, "GET", "/api/state")["jobs"] if j["thread"] == thread]
         if working:
             last = time.time()
         elif time.time() - last >= quiet_seconds:
@@ -144,8 +144,9 @@ def main(argv: list[str] | None = None) -> int:
     add.add_argument("--role", default="")
     add.add_argument("--cap", action="append", default=[], help="una capacita' (ripetibile)")
     add.add_argument("--instructions", default="")
-    add.add_argument("--param", action="append", default=[],
-                     help="chiave=valore fra i parametri, ripetibile")
+    add.add_argument(
+        "--param", action="append", default=[], help="chiave=valore fra i parametri, ripetibile"
+    )
 
     edit = sub.add_parser("set", help="modifica un agente gia' creato")
     edit.add_argument("agent")
@@ -155,10 +156,15 @@ def main(argv: list[str] | None = None) -> int:
     edit.add_argument("--instructions", default=None)
     edit.add_argument("--base-url", default=None)
     edit.add_argument("--key", default=None, help="id della credenziale")
-    edit.add_argument("--cap", action="append", default=None,
-                      help="sostituisce le capacita' (ripetibile)")
-    edit.add_argument("--param", action="append", default=[],
-                      help="chiave=valore da aggiungere ai parametri, ripetibile")
+    edit.add_argument(
+        "--cap", action="append", default=None, help="sostituisce le capacita' (ripetibile)"
+    )
+    edit.add_argument(
+        "--param",
+        action="append",
+        default=[],
+        help="chiave=valore da aggiungere ai parametri, ripetibile",
+    )
     edit.add_argument("--enabled", choices=["si", "no"], default=None)
 
     remove = sub.add_parser("remove", help="cancella un agente")
@@ -190,18 +196,35 @@ def main(argv: list[str] | None = None) -> int:
     mission = sub.add_parser("mission", help="affida un obiettivo a un capo")
     mission.add_argument("objective")
     mission.add_argument("--boss", required=True, help="nome o id dell'agente capo")
-    mission.add_argument("--max-agents", type=int, default=0,
-                         help="tetto di agenti (0 = nessun limite)")
-    mission.add_argument("--max-rounds", type=int, default=0,
-                         help="tetto di mosse (0 = nessun limite)")
-    mission.add_argument("--max-room-rounds", type=int, default=0,
-                         help="giri di stanza per mossa (0 = nessun limite)")
-    mission.add_argument("--timeout", type=float, default=0.0,
-                         help="secondi di attesa per una risposta (0 = nessun limite)")
-    mission.add_argument("--max-depth", type=int, default=0,
-                         help="profondita' massima dei sub-capi (0 = nessun limite)")
-    mission.add_argument("--allow-terminal", action="store_true",
-                         help="permette al capo di creare agenti che eseguono comandi")
+    mission.add_argument(
+        "--max-agents", type=int, default=0, help="tetto di agenti (0 = nessun limite)"
+    )
+    mission.add_argument(
+        "--max-rounds", type=int, default=0, help="tetto di mosse (0 = nessun limite)"
+    )
+    mission.add_argument(
+        "--max-room-rounds",
+        type=int,
+        default=0,
+        help="giri di stanza per mossa (0 = nessun limite)",
+    )
+    mission.add_argument(
+        "--timeout",
+        type=float,
+        default=0.0,
+        help="secondi di attesa per una risposta (0 = nessun limite)",
+    )
+    mission.add_argument(
+        "--max-depth",
+        type=int,
+        default=0,
+        help="profondita' massima dei sub-capi (0 = nessun limite)",
+    )
+    mission.add_argument(
+        "--allow-terminal",
+        action="store_true",
+        help="permette al capo di creare agenti che eseguono comandi",
+    )
     mission.add_argument("--allow-browser", action="store_true")
     mission.add_argument("--no-follow", action="store_true")
 
@@ -211,18 +234,25 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("costs", help="quanto e' costato, per agente e per giorno")
     arena_cmd = sub.add_parser("arena", help="la classifica Elo degli agenti, dalle scelte fatte")
-    arena_cmd.add_argument("--modelli", action="store_true",
-                           help="classifica per modello invece che per agente")
+    arena_cmd.add_argument(
+        "--modelli", action="store_true", help="classifica per modello invece che per agente"
+    )
 
     otel = sub.add_parser("otel-export", help="invia le tracce a un collettore OTLP")
-    otel.add_argument("--url", dest="endpoint", required=True,
-                      help="endpoint OTLP/HTTP, es. http://localhost:4318")
+    otel.add_argument(
+        "--url",
+        dest="endpoint",
+        required=True,
+        help="endpoint OTLP/HTTP, es. http://localhost:4318",
+    )
     otel.add_argument("--limit", type=int, default=50)
 
-    data_parser = sub.add_parser("export-dataset",
-                                 help="esporta il lavoro svolto come materiale per i modelli")
-    data_parser.add_argument("--kinds", default="",
-                             help="quali file: sft,strumenti,preferenze,valutazione")
+    data_parser = sub.add_parser(
+        "export-dataset", help="esporta il lavoro svolto come materiale per i modelli"
+    )
+    data_parser.add_argument(
+        "--kinds", default="", help="quali file: sft,strumenti,preferenze,valutazione"
+    )
 
     sub.add_parser("panel", help="mostra il pannello: poteri, limiti, freno")
 
@@ -247,13 +277,23 @@ def main(argv: list[str] | None = None) -> int:
     srv.add_argument("--name", required=True)
     # `--command` non puo' finire in `args.command`: li' ci sta gia' il nome
     # del sottocomando, e l'opzione lo sovrascriverebbe.
-    srv.add_argument("--command", dest="start_command", required=True,
-                     help="come si avvia, es. 'npx -y @modelcontextprotocol/server-filesystem /progetti'")
-    srv.add_argument("--env", action="append", default=[],
-                     help="CHIAVE=valore per l'ambiente del server, ripetibile")
+    srv.add_argument(
+        "--command",
+        dest="start_command",
+        required=True,
+        help="come si avvia, es. 'npx -y @modelcontextprotocol/server-filesystem /progetti'",
+    )
+    srv.add_argument(
+        "--env",
+        action="append",
+        default=[],
+        help="CHIAVE=valore per l'ambiente del server, ripetibile",
+    )
     srv.add_argument("--cwd", default="")
 
-    tools_cmd = sub.add_parser("server-tools", help="accende un connettore e ne elenca gli strumenti")
+    tools_cmd = sub.add_parser(
+        "server-tools", help="accende un connettore e ne elenca gli strumenti"
+    )
     tools_cmd.add_argument("server")
 
     drop = sub.add_parser("server-remove", help="toglie un connettore")
@@ -269,7 +309,9 @@ def main(argv: list[str] | None = None) -> int:
     kadd.add_argument("file", help="percorso del file da leggere (pdf, docx, txt, immagine...)")
     kadd.add_argument("--title", default="", help="titolo del documento (default: nome del file)")
 
-    king = sub.add_parser("knowledge-ingest", help="scarica una pagina web nella conoscenza condivisa")
+    king = sub.add_parser(
+        "knowledge-ingest", help="scarica una pagina web nella conoscenza condivisa"
+    )
     king.add_argument("url", help="indirizzo da scaricare")
     king.add_argument("--title", default="", help="titolo del documento (default: l'indirizzo)")
 
@@ -281,19 +323,23 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("mcp-server", help="endpoint e strumenti del server MCP")
 
-    evaluate = sub.add_parser(
-        "valuta", help="rifa' gli stessi compiti con piu' agenti e confronta")
-    evaluate.add_argument("agent", nargs="+",
-                          help="gli agenti da mettere alla prova")
-    evaluate.add_argument("--compiti", type=int, default=5,
-                          help="quanti compiti prendere da valutazione.jsonl")
-    evaluate.add_argument("--chiedi", action="append", default=[],
-                          help="un compito scritto da te (ripetibile);"
-                               " se c'e', valutazione.jsonl non viene letto")
-    evaluate.add_argument("--dataset", default="",
-                          help="l'id di un dataset salvato (pannello «Valutazione»)")
-    evaluate.add_argument("--judge", default="",
-                          help="un agente che da' un punteggio a ogni risposta")
+    evaluate = sub.add_parser("valuta", help="rifa' gli stessi compiti con piu' agenti e confronta")
+    evaluate.add_argument("agent", nargs="+", help="gli agenti da mettere alla prova")
+    evaluate.add_argument(
+        "--compiti", type=int, default=5, help="quanti compiti prendere da valutazione.jsonl"
+    )
+    evaluate.add_argument(
+        "--chiedi",
+        action="append",
+        default=[],
+        help="un compito scritto da te (ripetibile); se c'e', valutazione.jsonl non viene letto",
+    )
+    evaluate.add_argument(
+        "--dataset", default="", help="l'id di un dataset salvato (pannello «Valutazione»)"
+    )
+    evaluate.add_argument(
+        "--judge", default="", help="un agente che da' un punteggio a ogni risposta"
+    )
 
     log = sub.add_parser("log", help="stampa una conversazione")
     log.add_argument("thread", help="agent:<id>, room:<id>, oppure il nome")
@@ -313,18 +359,22 @@ def main(argv: list[str] | None = None) -> int:
     recipe_cmd.add_argument("--model", default="")
     recipe_cmd.add_argument("--credential", default="", help="id della credenziale")
 
-    desktop_cmd = sub.add_parser("desktop",
-                                 help="apre AgentHub in una finestra nativa (serve PySide6)")
-    desktop_cmd.add_argument("--no-spawn", action="store_true",
-                             help="non avviare il server se e' spento")
+    desktop_cmd = sub.add_parser(
+        "desktop", help="apre AgentHub in una finestra nativa (serve PySide6)"
+    )
+    desktop_cmd.add_argument(
+        "--no-spawn", action="store_true", help="non avviare il server se e' spento"
+    )
 
     args = parser.parse_args(argv)
 
     if args.command == "agents":
         for agent in call(args, "GET", "/api/agents")["agents"]:
             state = "pronto" if agent["ready"] else "NON pronto: " + agent["why"]
-            print(f"{agent['id']}  {agent['name']:<22} {agent['kind']:<9}"
-                  f" {agent['model'] or agent['provider']:<24} {state}")
+            print(
+                f"{agent['id']}  {agent['name']:<22} {agent['kind']:<9}"
+                f" {agent['model'] or agent['provider']:<24} {state}"
+            )
             if agent["role"]:
                 print(f"{'':14}ruolo: {agent['role']}")
             if agent["capabilities"]:
@@ -341,15 +391,25 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "keys":
         for credential in call(args, "GET", "/api/state")["credentials"]:
-            print(f"{credential['id']}  {credential['provider']:<12}"
-                  f" {credential['label']:<20} {credential['hint']}"
-                  f"  ({credential['protection']})")
+            print(
+                f"{credential['id']}  {credential['provider']:<12}"
+                f" {credential['label']:<20} {credential['hint']}"
+                f"  ({credential['protection']})"
+            )
         return 0
 
     if args.command == "add-key":
-        result = call(args, "POST", "/api/credentials", {
-            "provider": args.provider, "secret": args.secret,
-            "label": args.label, "baseUrl": args.base_url})
+        result = call(
+            args,
+            "POST",
+            "/api/credentials",
+            {
+                "provider": args.provider,
+                "secret": args.secret,
+                "label": args.label,
+                "baseUrl": args.base_url,
+            },
+        )
         print("credenziale " + result["credential"]["id"])
         return 0
 
@@ -359,22 +419,41 @@ def main(argv: list[str] | None = None) -> int:
             if "=" in pair:
                 name, value = pair.split("=", 1)
                 params[name.strip()] = _typed(value.strip())
-        result = call(args, "POST", "/api/agents", {
-            "name": args.name, "kind": args.kind, "provider": args.provider,
-            "model": args.model, "credentialId": args.key, "baseUrl": args.base_url,
-            "role": args.role, "capabilities": args.cap,
-            "instructions": args.instructions, "params": params})
+        result = call(
+            args,
+            "POST",
+            "/api/agents",
+            {
+                "name": args.name,
+                "kind": args.kind,
+                "provider": args.provider,
+                "model": args.model,
+                "credentialId": args.key,
+                "baseUrl": args.base_url,
+                "role": args.role,
+                "capabilities": args.cap,
+                "instructions": args.instructions,
+                "params": params,
+            },
+        )
         agent = result["agent"]
-        print(f"agente {agent['id']} ({agent['name']}) — "
-              + ("pronto" if agent["ready"] else "NON pronto: " + agent["why"]))
+        print(
+            f"agente {agent['id']} ({agent['name']}) — "
+            + ("pronto" if agent["ready"] else "NON pronto: " + agent["why"])
+        )
         return 0
 
     if args.command == "set":
         agent = resolve_agent(args, args.agent)
         body: dict = {}
-        for flag, field in (("name", "name"), ("model", "model"), ("role", "role"),
-                            ("instructions", "instructions"),
-                            ("base_url", "baseUrl"), ("key", "credentialId")):
+        for flag, field in (
+            ("name", "name"),
+            ("model", "model"),
+            ("role", "role"),
+            ("instructions", "instructions"),
+            ("base_url", "baseUrl"),
+            ("key", "credentialId"),
+        ):
             value = getattr(args, flag)
             if value is not None:
                 body[field] = value
@@ -395,8 +474,10 @@ def main(argv: list[str] | None = None) -> int:
             print("niente da cambiare")
             return 1
         updated = call(args, "PATCH", "/api/agents/" + agent["id"], body)["agent"]
-        print(f"aggiornato {updated['name']} — "
-              + ("pronto" if updated["ready"] else "NON pronto: " + updated["why"]))
+        print(
+            f"aggiornato {updated['name']} — "
+            + ("pronto" if updated["ready"] else "NON pronto: " + updated["why"])
+        )
         return 0
 
     if args.command == "remove":
@@ -414,16 +495,23 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "room-new":
         members = [resolve_agent(args, m)["id"] for m in args.member]
-        room = call(args, "POST", "/api/rooms", {
-            "name": args.name, "topic": args.topic, "mode": args.mode,
-            "members": members})["room"]
+        room = call(
+            args,
+            "POST",
+            "/api/rooms",
+            {"name": args.name, "topic": args.topic, "mode": args.mode, "members": members},
+        )["room"]
         print("stanza " + room["id"])
         return 0
 
     if args.command == "room-say":
         room = resolve_room(args, args.room)
-        call(args, "POST", "/api/rooms/" + room["id"] + "/say",
-             {"text": args.text, "thenTurn": args.turn, "rounds": args.rounds})
+        call(
+            args,
+            "POST",
+            "/api/rooms/" + room["id"] + "/say",
+            {"text": args.text, "thenTurn": args.turn, "rounds": args.rounds},
+        )
         if args.turn and not args.no_follow:
             follow(args, "room:" + room["id"], quiet_seconds=6.0)
         return 0
@@ -437,22 +525,26 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "mission":
         boss = resolve_agent(args, args.boss)
-        payload = {"boss": boss["id"], "objective": args.objective,
-                   "maxAgents": args.max_agents, "maxRounds": args.max_rounds,
-                   "maxRoomRounds": args.max_room_rounds,
-                   "actionTimeout": args.timeout, "maxDepth": args.max_depth,
-                   "allowTerminal": args.allow_terminal,
-                   "allowBrowser": args.allow_browser}
+        payload = {
+            "boss": boss["id"],
+            "objective": args.objective,
+            "maxAgents": args.max_agents,
+            "maxRounds": args.max_rounds,
+            "maxRoomRounds": args.max_room_rounds,
+            "actionTimeout": args.timeout,
+            "maxDepth": args.max_depth,
+            "allowTerminal": args.allow_terminal,
+            "allowBrowser": args.allow_browser,
+        }
         started = call(args, "POST", "/api/missions", payload)
         limits = started["limits"]
-        agents = ("senza tetto" if not limits["maxAgents"]
-                  else str(limits["maxAgents"]))
-        rounds = ("senza tetto" if not limits["maxRounds"]
-                  else str(limits["maxRounds"]))
-        print(f"missione {started['missionId']} affidata a {boss['name']}"
-              f" — agenti: {agents}, mosse: {rounds}"
-              + (", con agenti da riga di comando permessi"
-                 if limits["allowTerminal"] else ""))
+        agents = "senza tetto" if not limits["maxAgents"] else str(limits["maxAgents"])
+        rounds = "senza tetto" if not limits["maxRounds"] else str(limits["maxRounds"])
+        print(
+            f"missione {started['missionId']} affidata a {boss['name']}"
+            f" — agenti: {agents}, mosse: {rounds}"
+            + (", con agenti da riga di comando permessi" if limits["allowTerminal"] else "")
+        )
         if not args.no_follow:
             follow(args, started["thread"], quiet_seconds=20.0)
         return 0
@@ -475,21 +567,29 @@ def main(argv: list[str] | None = None) -> int:
         if not table:
             print("nessuna risposta ancora: niente da contare")
             return 0
-        print(f"{'agente':<18}{'modello':<24}{'risposte':>9}{'in':>12}"
-              f"{'out':>10}{'da cache':>10}{'costo $':>12}  fonte")
+        print(
+            f"{'agente':<18}{'modello':<24}{'risposte':>9}{'in':>12}"
+            f"{'out':>10}{'da cache':>10}{'costo $':>12}  fonte"
+        )
         for row in table:
-            print(f"{row['name'][:17]:<18}{(row['model'] or row['provider'])[:23]:<24}"
-                  f"{row['replies']:>9}{row['tokensIn']:>12,}{row['tokensOut']:>10,}"
-                  f"{row['cacheRead']:>10,}{row['costUsd']:>12.4f}  "
-                  + ", ".join(row["sources"] or ["-"]))
+            print(
+                f"{row['name'][:17]:<18}{(row['model'] or row['provider'])[:23]:<24}"
+                f"{row['replies']:>9}{row['tokensIn']:>12,}{row['tokensOut']:>10,}"
+                f"{row['cacheRead']:>10,}{row['costUsd']:>12.4f}  "
+                + ", ".join(row["sources"] or ["-"])
+            )
         total = sum(r["costUsd"] for r in table)
         print(f"{'TOTALE':<18}{'':<24}{'':>9}{'':>12}{'':>10}{'':>10}{total:>12.4f}")
         state = data.get("pricing") or {}
-        print(f"\nlistino del {state.get('asOf')}"
-              + (f", piu' {state['downloaded']} modelli scaricati da OpenRouter"
-                 if state.get("downloaded") else "")
-              + (f" · {data['unpriced']} risposte senza prezzo"
-                 if data.get("unpriced") else ""))
+        print(
+            f"\nlistino del {state.get('asOf')}"
+            + (
+                f", piu' {state['downloaded']} modelli scaricati da OpenRouter"
+                if state.get("downloaded")
+                else ""
+            )
+            + (f" · {data['unpriced']} risposte senza prezzo" if data.get("unpriced") else "")
+        )
         return 0
 
     if args.command == "arena":
@@ -501,27 +601,35 @@ def main(argv: list[str] | None = None) -> int:
             print("usa il pulsante «confronto» e scegli il vincitore")
             return 0
         if kind == "model":
-            print(f"{'#':<3}{'modello':<30}{'rating':>9}{'partite':>9}"
-                  f"{'vittorie':>10}{'sconfitte':>11}")
+            print(
+                f"{'#':<3}{'modello':<30}{'rating':>9}{'partite':>9}"
+                f"{'vittorie':>10}{'sconfitte':>11}"
+            )
             for index, row in enumerate(rows, 1):
                 name = f"{row.get('provider') or ''}/{row['model'] or row['name']}"
-                print(f"{index:<3}{name[:29]:<30}{row['rating']:>9.0f}"
-                      f"{row['matches']:>9}{row['wins']:>10}{row['losses']:>11}")
+                print(
+                    f"{index:<3}{name[:29]:<30}{row['rating']:>9.0f}"
+                    f"{row['matches']:>9}{row['wins']:>10}{row['losses']:>11}"
+                )
         else:
-            print(f"{'#':<3}{'agente':<22}{'rating':>9}{'partite':>9}"
-                  f"{'vittorie':>10}{'sconfitte':>11}  modello")
+            print(
+                f"{'#':<3}{'agente':<22}{'rating':>9}{'partite':>9}"
+                f"{'vittorie':>10}{'sconfitte':>11}  modello"
+            )
             for index, row in enumerate(rows, 1):
                 model = row["model"] or row["provider"] or "-"
-                print(f"{index:<3}{row['name'][:21]:<22}{row['rating']:>9.0f}"
-                      f"{row['matches']:>9}{row['wins']:>10}{row['losses']:>11}"
-                      f"  {model[:28]}")
+                print(
+                    f"{index:<3}{row['name'][:21]:<22}{row['rating']:>9.0f}"
+                    f"{row['matches']:>9}{row['wins']:>10}{row['losses']:>11}"
+                    f"  {model[:28]}"
+                )
         return 0
 
     if args.command == "otel-export":
-        result = call(args, "POST", "/api/otel/export",
-                      {"endpoint": args.endpoint, "limit": args.limit})
-        print(f"inviate {result['sent']} span a {result['endpoint']}"
-              f" (HTTP {result['status']})")
+        result = call(
+            args, "POST", "/api/otel/export", {"endpoint": args.endpoint, "limit": args.limit}
+        )
+        print(f"inviate {result['sent']} span a {result['endpoint']} (HTTP {result['status']})")
         return 0
 
     if args.command == "export-dataset":
@@ -532,16 +640,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {kind:<14} {count} righe")
         if result["sources"]:
             print("\nda quali modelli:")
-            for source, count in sorted(result["sources"].items(),
-                                        key=lambda r: -r[1]):
+            for source, count in sorted(result["sources"].items(), key=lambda r: -r[1]):
                 print(f"  {source:<28} {count}")
         print("\nleggi MANIFESTO.md prima di usarlo")
         return 0
 
     if args.command == "panel":
         data = call(args, "GET", "/api/panel")
-        print(("TUTTO FERMO" if data["paused"] else "in funzione")
-              + f" · speso oggi ${data['spentToday']:.3f}")
+        print(
+            ("TUTTO FERMO" if data["paused"] else "in funzione")
+            + f" · speso oggi ${data['spentToday']:.3f}"
+        )
         if data["waiting"]:
             print("\nIN ATTESA DI PERMESSO")
             for row in data["waiting"]:
@@ -550,8 +659,10 @@ def main(argv: list[str] | None = None) -> int:
         for row in data["capabilities"]:
             state = data["global"][row["key"]]
             mark = {"off": "·", "ask": "?", "on": "✓"}.get(state, " ")
-            print(f"  {mark} {row['key']:<20} {state:<5} {row['label']}"
-                  + ("" if row["ready"] else "  [non disponibile]"))
+            print(
+                f"  {mark} {row['key']:<20} {state:<5} {row['label']}"
+                + ("" if row["ready"] else "  [non disponibile]")
+            )
         print("\nLIMITI")
         for row in data["settings"]:
             print(f"    {row['key']:<22} {row['value']}")
@@ -562,13 +673,17 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "allow":
-        payload = {"key": args.capability,
-                   "state": None if args.state == "come-generale" else args.state}
+        payload = {
+            "key": args.capability,
+            "state": None if args.state == "come-generale" else args.state,
+        }
         if args.agent:
             payload["agent"] = resolve_agent(args, args.agent)["id"]
         call(args, "POST", "/api/permissions", payload)
-        print(f"{args.capability} → {args.state}"
-              + (f" (solo {args.agent})" if args.agent else " (per tutti)"))
+        print(
+            f"{args.capability} → {args.state}"
+            + (f" (solo {args.agent})" if args.agent else " (per tutti)")
+        )
         return 0
 
     if args.command == "set-limit":
@@ -578,8 +693,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "stop-all":
-        call(args, "POST", "/api/settings",
-             {"key": "pausa", "value": not args.resume})
+        call(args, "POST", "/api/settings", {"key": "pausa", "value": not args.resume})
         print("tutti gli agenti ripresi" if args.resume else "tutto fermo")
         return 0
 
@@ -590,8 +704,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         for row in rows:
             when = time.strftime("%H:%M:%S", time.localtime(row["at"]))
-            print(f"{when}  {row['agentName'] or '—':<14} {row['kind']:<16}"
-                  f" {row['outcome']:<10} {row['detail'][:60]}")
+            print(
+                f"{when}  {row['agentName'] or '—':<14} {row['kind']:<16}"
+                f" {row['outcome']:<10} {row['detail'][:60]}"
+            )
         return 0
 
     if args.command == "servers":
@@ -600,10 +716,8 @@ def main(argv: list[str] | None = None) -> int:
             print("nessun connettore configurato")
             return 0
         for row in rows:
-            state = "acceso" if row["running"] else ("spento" if row["enabled"]
-                                                     else "disattivato")
-            print(f"{row['id']}  {row['name']:<20} {state:<12}"
-                  f" {len(row['tools'])} strumenti")
+            state = "acceso" if row["running"] else ("spento" if row["enabled"] else "disattivato")
+            print(f"{row['id']}  {row['name']:<20} {state:<12} {len(row['tools'])} strumenti")
             print(f"{'':<14}{row['command']}")
             if row["envKeys"]:
                 print(f"{'':<14}ambiente: {', '.join(row['envKeys'])}")
@@ -617,11 +731,13 @@ def main(argv: list[str] | None = None) -> int:
             if "=" in pair:
                 key, value = pair.split("=", 1)
                 env[key.strip()] = value.strip()
-        made = call(args, "POST", "/api/servers", {
-            "name": args.name, "command": args.start_command, "env": env,
-            "cwd": args.cwd})["server"]
-        print(f"connettore {made['id']} ({made['name']}) configurato;"
-              " provalo con server-tools")
+        made = call(
+            args,
+            "POST",
+            "/api/servers",
+            {"name": args.name, "command": args.start_command, "env": env, "cwd": args.cwd},
+        )["server"]
+        print(f"connettore {made['id']} ({made['name']}) configurato; provalo con server-tools")
         return 0
 
     if args.command == "server-tools":
@@ -652,14 +768,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "memory":
         agent = resolve_agent(args, args.agent)
         if args.remember:
-            call(args, "POST", "/api/memories",
-                 {"agent": agent["id"], "text": args.remember})
+            call(args, "POST", "/api/memories", {"agent": agent["id"], "text": args.remember})
         if args.archive:
-            call(args, "POST", "/api/memories",
-                 {"agent": agent["id"], "text": args.archive, "kind": "archivio"})
+            call(
+                args,
+                "POST",
+                "/api/memories",
+                {"agent": agent["id"], "text": args.archive, "kind": "archivio"},
+            )
         if args.forget:
-            gone = call(args, "POST", "/api/memories/forget",
-                        {"agent": agent["id"], "text": args.forget})
+            gone = call(
+                args, "POST", "/api/memories/forget", {"agent": agent["id"], "text": args.forget}
+            )
             print(f"tolte {gone['forgotten']} righe")
         rows = call(args, "GET", "/api/memories?agent=" + agent["id"])["memories"]
         if not rows:
@@ -671,15 +791,15 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "knowledge-add":
-        result = call(args, "POST", "/api/knowledge/import",
-                      {"path": args.file, "title": args.title})
+        result = call(
+            args, "POST", "/api/knowledge/import", {"path": args.file, "title": args.title}
+        )
         doc = result["document"]
         print(f"caricato «{doc['title']}» ({doc['chunks']} pezzi)")
         return 0
 
     if args.command == "knowledge-ingest":
-        result = call(args, "POST", "/api/knowledge/ingest",
-                      {"url": args.url, "title": args.title})
+        result = call(args, "POST", "/api/knowledge/ingest", {"url": args.url, "title": args.title})
         for err in result.get("errors") or []:
             print(f"non scaricato {err['url']}: {err['error']}")
         if not result.get("documents"):
@@ -696,6 +816,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "a2a-send":
         from agenthub import a2a
+
         card = {"url": args.url, "name": "esterno"}
         print(a2a.send_message(card, args.text))
         return 0
@@ -717,12 +838,22 @@ def main(argv: list[str] | None = None) -> int:
         judge_id = ""
         if args.judge:
             judge_id = resolve_agent(args, args.judge)["id"]
-        started = call(args, "POST", "/api/evaluations", {
-            "agentIds": [a["id"] for a in agents],
-            "tasks": args.chiedi or None, "limit": args.compiti,
-            "datasetId": args.dataset or None, "judgeId": judge_id or None})
-        print(f"prova {started['evaluationId']}: {started['tasks']} compiti"
-              f" per {len(agents)} agenti. Attendo…")
+        started = call(
+            args,
+            "POST",
+            "/api/evaluations",
+            {
+                "agentIds": [a["id"] for a in agents],
+                "tasks": args.chiedi or None,
+                "limit": args.compiti,
+                "datasetId": args.dataset or None,
+                "judgeId": judge_id or None,
+            },
+        )
+        print(
+            f"prova {started['evaluationId']}: {started['tasks']} compiti"
+            f" per {len(agents)} agenti. Attendo…"
+        )
         while True:
             time.sleep(2)
             data = call(args, "GET", "/api/evaluations/" + started["evaluationId"])
@@ -733,20 +864,25 @@ def main(argv: list[str] | None = None) -> int:
             if row["state"] != "in corso":
                 break
         print(" " * 30)
-        print(f"{'agente':<22}{'modello':<24}{'risposte':>9}{'falliti':>9}"
-              f"{'ms medi':>10}{'voto':>7}{'costo':>12}")
+        print(
+            f"{'agente':<22}{'modello':<24}{'risposte':>9}{'falliti':>9}"
+            f"{'ms medi':>10}{'voto':>7}{'costo':>12}"
+        )
         for line in data["table"]:
-            voto = (f"{line['scoreAvg']:.2f}"
-                    if line.get("scoreAvg") is not None else "-")
-            print(f"{line['agent']:<22}{(line['model'] or '-'):<24}"
-                  f"{line['answered']:>9}{line['failed']:>9}"
-                  f"{line['msAvg']:>10}{voto:>7}{line['costUsd']:>12.4f}")
+            voto = f"{line['scoreAvg']:.2f}" if line.get("scoreAvg") is not None else "-"
+            print(
+                f"{line['agent']:<22}{(line['model'] or '-'):<24}"
+                f"{line['answered']:>9}{line['failed']:>9}"
+                f"{line['msAvg']:>10}{voto:>7}{line['costUsd']:>12.4f}"
+            )
         if judge_id:
             print("\nIl voto e' la media dei punteggi (0-10) dati dal giudice.")
         else:
-            print("\nIl numero dice che ha risposto, quanto ci ha messo e quanto e'"
-                  " costato.\nLa qualita' della risposta la giudichi tu: qui non"
-                  " viene misurata (usa --judge per un punteggio automatico).")
+            print(
+                "\nIl numero dice che ha risposto, quanto ci ha messo e quanto e'"
+                " costato.\nLa qualita' della risposta la giudichi tu: qui non"
+                " viene misurata (usa --judge per un punteggio automatico)."
+            )
         return 0
 
     if args.command == "log":
@@ -758,7 +894,8 @@ def main(argv: list[str] | None = None) -> int:
                 thread = "room:" + resolve_room(args, thread)["id"]
         for message in call(args, "GET", "/api/messages?thread=" + thread)["messages"]:
             mark = {"user": ">", "agent": "<", "error": "!", "system": "*"}.get(
-                message["role"], "-")
+                message["role"], "-"
+            )
             print(f"{mark} {message['author']}: {message['text']}")
         return 0
 
@@ -783,6 +920,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "backup":
         import shutil
+
         src = ROOT / "data"
         if not src.exists():
             print("nessuna cartella data/ da copiare")
@@ -801,6 +939,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "restore":
         import shutil
+
         src = Path(args.folder)
         if not src.exists():
             print("cartella non trovata: " + args.folder)
@@ -819,29 +958,43 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "recipes":
         from agenthub import recipes
+
         for row in recipes.all_recipes():
             print(f"{row['key']:<14} {row['name']:<14} {row['role']}")
         return 0
 
     if args.command == "recipe-add":
         from agenthub import recipes
+
         row = recipes.recipe(args.key)
         if not row:
             print("ricetta sconosciuta: " + args.key)
             print("disponibili: " + ", ".join(r["key"] for r in recipes.all_recipes()))
             return 1
-        agent = call(args, "POST", "/api/agents", {
-            "name": row["name"], "kind": row["kind"],
-            "provider": args.provider, "model": args.model,
-            "credentialId": args.credential, "role": row["role"],
-            "capabilities": row["capabilities"],
-            "instructions": row["instructions"]})["agent"]
-        print(f"agente {agent['id']} ({agent['name']}) — "
-              + ("pronto" if agent["ready"] else "NON pronto: " + agent["why"]))
+        agent = call(
+            args,
+            "POST",
+            "/api/agents",
+            {
+                "name": row["name"],
+                "kind": row["kind"],
+                "provider": args.provider,
+                "model": args.model,
+                "credentialId": args.credential,
+                "role": row["role"],
+                "capabilities": row["capabilities"],
+                "instructions": row["instructions"],
+            },
+        )["agent"]
+        print(
+            f"agente {agent['id']} ({agent['name']}) — "
+            + ("pronto" if agent["ready"] else "NON pronto: " + agent["why"])
+        )
         return 0
 
     if args.command == "desktop":
         from agenthub import shell
+
         return shell.run(args.url, spawn=not args.no_spawn)
 
     return 1

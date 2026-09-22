@@ -54,18 +54,19 @@ def _rules_text() -> str:
     except OSError:
         return ""
 
-HISTORY_LIMIT = 30            # scambi passati passati a un agente in privato
-ROOM_TRANSCRIPT_LIMIT = 40    # righe di stanza date come contesto
-AUTO_MAX_TURNS = 12           # tetto duro: una catena automatica finisce sempre
-CONTEXT_BUDGET = 24000        # token stimati concessi al contesto di un turno
-CHARS_PER_TOKEN = 3.5         # fallback quando tiktoken non e' installato
-TRIM_TARGET = 0.6             # quando si taglia, si scende qui: si taglia raro, non sempre
+
+HISTORY_LIMIT = 30  # scambi passati passati a un agente in privato
+ROOM_TRANSCRIPT_LIMIT = 40  # righe di stanza date come contesto
+AUTO_MAX_TURNS = 12  # tetto duro: una catena automatica finisce sempre
+CONTEXT_BUDGET = 24000  # token stimati concessi al contesto di un turno
+CHARS_PER_TOKEN = 3.5  # fallback quando tiktoken non e' installato
+TRIM_TARGET = 0.6  # quando si taglia, si scende qui: si taglia raro, non sempre
 OMITTED = "(le parti piu' vecchie della conversazione sono state omesse)"
 MENTION = re.compile(r"@([\w'\-]{2,40})")
-DONE_MARK = "FINE"            # una riga cosi' e la stanza si ferma
+DONE_MARK = "FINE"  # una riga cosi' e la stanza si ferma
 
-COMPACT_ABOVE = 14000         # token stimati oltre i quali si riassume
-KEEP_VERBATIM = 10            # ultimi messaggi che non vengono mai riassunti
+COMPACT_ABOVE = 14000  # token stimati oltre i quali si riassume
+KEEP_VERBATIM = 10  # ultimi messaggi che non vengono mai riassunti
 
 COMPACT_SYSTEM = """Riassumi una conversazione di lavoro perche' possa continuare
 senza rileggerla.
@@ -80,7 +81,7 @@ Scrivi in italiano, in forma di appunti, senza preamboli. Meglio venti righe
 dense che tre righe vaghe: quello che togli non torna piu'."""
 
 
-_ENCODER: object | None = None   # l'encoding cl100k_base, caricato una volta sola
+_ENCODER: object | None = None  # l'encoding cl100k_base, caricato una volta sola
 
 
 def _encoding():
@@ -89,8 +90,9 @@ def _encoding():
     if _ENCODER is None:
         try:
             import tiktoken  # dipendenza dichiarata, caricata lazy
+
             _ENCODER = tiktoken.get_encoding("cl100k_base")
-        except Exception:                   # noqa: BLE001 - manca tiktoken: si usa il rapporto
+        except Exception:  # noqa: BLE001 - manca tiktoken: si usa il rapporto
             _ENCODER = False
     return _ENCODER or None
 
@@ -158,10 +160,10 @@ def compose_identity(agent: dict) -> str:
     capabilities = agent.get("capabilities") or []
     if capabilities:
         parts.append("Le tue capacita' dichiarate: " + ", ".join(capabilities) + ".")
-        parts.append("Se ti viene chiesto qualcosa fuori da queste capacita', dillo"
-                     " invece di improvvisare.")
-    instructions = templates.render((agent.get("instructions") or "").strip(),
-                                    {"AGENT_NAME": name})
+        parts.append(
+            "Se ti viene chiesto qualcosa fuori da queste capacita', dillo invece di improvvisare."
+        )
+    instructions = templates.render((agent.get("instructions") or "").strip(), {"AGENT_NAME": name})
     if instructions:
         parts.append(instructions)
     return "\n".join(parts)
@@ -176,8 +178,13 @@ def compose_room_context(room: dict, members: list[dict], speaker: dict) -> str:
     if room.get("topic"):
         lines.append("Argomento della stanza: " + room["topic"])
     if others:
-        lines.append("Partecipano anche: " + "; ".join(
-            f"{m['name']}" + (f" ({m['role']})" if m.get("role") else "") for m in others) + ".")
+        lines.append(
+            "Partecipano anche: "
+            + "; ".join(
+                f"{m['name']}" + (f" ({m['role']})" if m.get("role") else "") for m in others
+            )
+            + "."
+        )
     lines += [
         "C'e' anche l'operatore umano, che compare come «Operatore».",
         "Rispondi solo per te: non scrivere le battute degli altri e non ripetere"
@@ -206,15 +213,13 @@ def addressed_to(text: str, members: list[dict], speaker: dict | None) -> dict |
     for name in MENTION.findall(text or ""):
         wanted = name.strip("'-").lower()
         for member in members:
-            if member["name"].lower() == wanted and (
-                    not speaker or member["id"] != speaker["id"]):
+            if member["name"].lower() == wanted and (not speaker or member["id"] != speaker["id"]):
                 return member
     return None
 
 
 def is_done(text: str) -> bool:
-    return any(line.strip().upper().rstrip(".!") == DONE_MARK
-               for line in (text or "").splitlines())
+    return any(line.strip().upper().rstrip(".!") == DONE_MARK for line in (text or "").splitlines())
 
 
 def _between(before: float, after: float) -> float:
@@ -279,10 +284,19 @@ class Hub:
 
     def running_jobs(self) -> list[dict]:
         with self._lock:
-            return [{"id": j.id, "thread": j.thread, "agentId": j.agent_id,
-                     "agentName": j.agent_name, "at": j.started, "text": j.text,
-                     "trace": j.trace}
-                    for j in self.jobs.values() if not j.done]
+            return [
+                {
+                    "id": j.id,
+                    "thread": j.thread,
+                    "agentId": j.agent_id,
+                    "agentName": j.agent_name,
+                    "at": j.started,
+                    "text": j.text,
+                    "trace": j.trace,
+                }
+                for j in self.jobs.values()
+                if not j.done
+            ]
 
     def stop(self, job_id: str) -> dict:
         with self._lock:
@@ -306,8 +320,7 @@ class Hub:
 
     # -- private chat --------------------------------------------------
 
-    def say_to_agent(self, agent_id: str, text: str,
-                     attach=None) -> dict:
+    def say_to_agent(self, agent_id: str, text: str, attach=None) -> dict:
         """Scrive a un agente. `attach` riceve l'id del messaggio e vi lega i file."""
         agent = self.store.agent(agent_id)
         if not agent:
@@ -320,9 +333,11 @@ class Hub:
         if attach:
             message["attachments"] = attach(message["id"])
         self.publish({"kind": "message", "message": message})
-        events.dispatch(self.store, "messaggio",
-                        {"thread": thread, "author": "Operatore",
-                         "agentId": agent_id, "text": text[:200]})
+        events.dispatch(
+            self.store,
+            "messaggio",
+            {"thread": thread, "author": "Operatore", "agentId": agent_id, "text": text[:200]},
+        )
         job = self._start(thread, agent, self._private_turn)
         return {"jobId": job.id}
 
@@ -343,9 +358,13 @@ class Hub:
         thread = "agent:" + agent_id
         self.store.add_message(thread, "user", "Operatore", templates.render(text))
         job = self._start(thread, agent, self._private_turn, wait=True)
-        return {"jobId": job.id, "agentId": agent_id,
-                "agentName": agent["name"], "text": self._reply_of(thread),
-                "trace": job.trace}
+        return {
+            "jobId": job.id,
+            "agentId": agent_id,
+            "agentName": agent["name"],
+            "text": self._reply_of(thread),
+            "trace": job.trace,
+        }
 
     def _reply_of(self, thread: str) -> str:
         """L'ultima risposta dell'agente in un filo, ignorando i comandi."""
@@ -364,30 +383,31 @@ class Hub:
             elif row["role"] == "agent":
                 messages.append({"role": "assistant", "content": row["text"]})
             elif row["role"] == "summary":
-                messages.append({"role": "user", "content":
-                                 "RIASSUNTO DI QUANTO PRECEDE\n" + row["text"]})
+                messages.append(
+                    {"role": "user", "content": "RIASSUNTO DI QUANTO PRECEDE\n" + row["text"]}
+                )
             elif row["role"] == "tool":
-                messages.append({"role": "user", "content":
-                                 "Esito dei comandi:\n" + row["text"]})
+                messages.append({"role": "user", "content": "Esito dei comandi:\n" + row["text"]})
         if not messages:
             messages = [{"role": "user", "content": ""}]
-        last_question = next((m["content"] for m in reversed(messages)
-                              if m["role"] == "user"), "")
+        last_question = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
         system = compose_identity(agent)
         remembered = memory_for(self.store, agent, last_question)
         if remembered:
             system += "\n\n" + remembered
         budget = budget_of(agent, self.store) - estimate_tokens(system)
         texts, trimmed = fit_to_budget([m["content"] for m in messages], budget)
-        messages = messages[len(messages) - len(texts):]
+        messages = messages[len(messages) - len(texts) :]
         if trimmed:
             job.trace += OMITTED + "\n"
         # La conversazione cresce solo in fondo: marcare l'ultimo messaggio
         # come stabile vuol dire che il turno successivo lo ritrova in cache.
         last_row = history[-1] if history else {}
-        tail = self._with_attachments(last_row, messages[-1]["content"]) \
-            if last_row.get("role") == "user" else \
-            [{"text": messages[-1]["content"]}]
+        tail = (
+            self._with_attachments(last_row, messages[-1]["content"])
+            if last_row.get("role") == "user"
+            else [{"text": messages[-1]["content"]}]
+        )
         tail[0]["cache"] = True
         messages[-1] = {"role": messages[-1]["role"], "content": tail}
         self._call(job, agent, system, messages)
@@ -407,20 +427,15 @@ class Hub:
         for item in attached:
             if (item.get("mime") or "").startswith("image/") and item.get("path"):
                 try:
-                    data = base64.b64encode(
-                        Path(item["path"]).read_bytes()).decode("ascii")
+                    data = base64.b64encode(Path(item["path"]).read_bytes()).decode("ascii")
                 except OSError as error:
-                    blocks.append({"text": f"\n[allegato illeggibile:"
-                                           f" {item['name']} — {error}]"})
+                    blocks.append({"text": f"\n[allegato illeggibile: {item['name']} — {error}]"})
                     continue
-                blocks.append({"image": {"mime": item["mime"], "data": data,
-                                         "name": item["name"]}})
+                blocks.append({"image": {"mime": item["mime"], "data": data, "name": item["name"]}})
             elif item.get("text"):
-                blocks.append({"text": f"\n\n--- allegato: {item['name']} ---\n"
-                                       + item["text"]})
+                blocks.append({"text": f"\n\n--- allegato: {item['name']} ---\n" + item["text"]})
             else:
-                blocks.append({"text": f"\n[allegato non leggibile come testo:"
-                                       f" {item['name']}]"})
+                blocks.append({"text": f"\n[allegato non leggibile come testo: {item['name']}]"})
         return blocks
 
     def compact(self, thread: str, agent: dict) -> dict | None:
@@ -450,36 +465,45 @@ class Hub:
                     break
 
         body = "\n\n".join(f"{row['author']}: {row['text']}" for row in older)
-        secret = (self.store.credential_secret(writer.get("credentialId"))
-                  if writer.get("credentialId") else "")
+        secret = (
+            self.store.credential_secret(writer.get("credentialId"))
+            if writer.get("credentialId")
+            else ""
+        )
         collected: list[str] = []
         try:
             usage = providers.run(
-                writer, secret, COMPACT_SYSTEM,
+                writer,
+                secret,
+                COMPACT_SYSTEM,
                 [{"role": "user", "content": [{"text": body}]}],
-                lambda text, channel="text": collected.append(text)
-                if channel == "text" else None)
+                lambda text, channel="text": collected.append(text) if channel == "text" else None,
+            )
         except ProviderError as error:
-            self.publish({"kind": "compactFailed", "thread": thread,
-                          "why": str(error)})
+            self.publish({"kind": "compactFailed", "thread": thread, "why": str(error)})
             return None
         summary = "".join(collected).strip()
         if not summary:
             return None
 
-        spent, source = pricing.cost(usage, writer.get("provider") or "",
-                                     writer.get("model") or "")
+        spent, source = pricing.cost(usage, writer.get("provider") or "", writer.get("model") or "")
         message = self.store.add_message(
-            thread, "summary", "Compattazione",
-            summary, agent_id=writer["id"],
+            thread,
+            "summary",
+            "Compattazione",
+            summary,
+            agent_id=writer["id"],
             created_at=_between(older[-1]["createdAt"], recent[0]["createdAt"]),
             tokens_in=int(usage.get("tokensIn") or 0),
             tokens_out=int(usage.get("tokensOut") or 0),
             cache_read=int(usage.get("cacheRead") or 0),
-            cost_usd=spent, cost_source=source)
+            cost_usd=spent,
+            cost_source=source,
+        )
         self.publish({"kind": "message", "message": message})
-        self.publish({"kind": "compacted", "thread": thread,
-                      "summarised": len(older), "kept": len(recent)})
+        self.publish(
+            {"kind": "compacted", "thread": thread, "summarised": len(older), "kept": len(recent)}
+        )
         return message
 
     # -- connettori ----------------------------------------------------
@@ -524,18 +548,22 @@ class Hub:
             try:
                 self.gate.check(agent, "comandi", command, subkey=first)
             except gates.Denied as denied:
-                refused[index] = {"command": command, "code": None,
-                                  "output": "rifiutato: " + str(denied),
-                                  "truncated": False, "refused": True}
+                refused[index] = {
+                    "command": command,
+                    "code": None,
+                    "output": "rifiutato: " + str(denied),
+                    "truncated": False,
+                    "refused": True,
+                }
         pending = [i for i in range(len(commands)) if i not in refused]
         executed: dict[int, dict] = {}
         if pending:
             with ThreadPoolExecutor(max_workers=min(4, len(pending))) as pool:
-                for i, result in zip(pending, pool.map(
-                        lambda i: tools.execute(agent, [commands[i]])[0], pending)):
+                for i, result in zip(
+                    pending, pool.map(lambda i: tools.execute(agent, [commands[i]])[0], pending)
+                ):
                     executed[i] = result
-        ordered = [refused[i] if i in refused else executed[i]
-                   for i in range(len(commands))]
+        ordered = [refused[i] if i in refused else executed[i] for i in range(len(commands))]
         return tools.report(ordered)
 
     def run_terminal(self, agent: dict, commands: list[str]) -> str:
@@ -591,16 +619,16 @@ class Hub:
         lines = []
         for operation in operations:
             action = (operation.get("azione") or "").strip()
-            detail = action + " " + str(operation.get("file")
-                                        or operation.get("proposta") or "")
+            detail = action + " " + str(operation.get("file") or operation.get("proposta") or "")
             try:
                 self.gate.check(agent, "codice", detail.strip())
             except gates.Denied as denied:
                 lines.append(f"→ codice/{action}\n[RIFIUTATO] {denied}")
                 continue
             try:
-                lines.append("→ codice/" + action + "\n" +
-                             self._one_edit(editor, agent, action, operation))
+                lines.append(
+                    "→ codice/" + action + "\n" + self._one_edit(editor, agent, action, operation)
+                )
             except selfedit.EditError as error:
                 lines.append(f"→ codice/{action}\n[errore] {error}")
         return "\n\n".join(lines)
@@ -609,30 +637,36 @@ class Hub:
         if action == "elenco":
             return "file modificabili:\n" + "\n".join(editor.listing())
         if action == "leggi":
-            return editor.read(operation.get("file") or "",
-                               operation.get("da") or 1, operation.get("a") or 0)
+            return editor.read(
+                operation.get("file") or "", operation.get("da") or 1, operation.get("a") or 0
+            )
         if action == "piano":
             plan = self.store.add_plan(agent["id"], operation.get("testo") or "")
-            return (f"piano {plan['id']} registrato e approvato. Ora puoi"
-                    " proporre le modifiche.")
+            return f"piano {plan['id']} registrato e approvato. Ora puoi proporre le modifiche."
         if action in ("proponi", "applica") and not self.store.latest_approved_plan(agent["id"]):
-            return ("bloccato: scrivi prima un piano e fallo approvare —"
-                    " {\"azione\": \"piano\", \"testo\": \"cosa farai e perche'\"}")
+            return (
+                "bloccato: scrivi prima un piano e fallo approvare —"
+                ' {"azione": "piano", "testo": "cosa farai e perche\'"}'
+            )
         if action == "proponi":
             proposal = editor.propose(
-                agent, operation.get("file") or "",
-                operation.get("cerca") or "", operation.get("sostituisci") or "",
+                agent,
+                operation.get("file") or "",
+                operation.get("cerca") or "",
+                operation.get("sostituisci") or "",
                 operation.get("perche") or "",
                 operation.get("occorrenze") or 1,
-                operation.get("da") or 0, operation.get("a") or 0)
+                operation.get("da") or 0,
+                operation.get("a") or 0,
+            )
             self.publish({"kind": "proposal", "proposal": proposal})
-            return (f"proposta {proposal['id']} registrata su {proposal['path']}"
-                    f" — in attesa che l'operatore la applichi\n"
-                    + proposal["diff"][:1500])
+            return (
+                f"proposta {proposal['id']} registrata su {proposal['path']}"
+                f" — in attesa che l'operatore la applichi\n" + proposal["diff"][:1500]
+            )
         if action == "prova":
             passed, output = editor.run_tests()
-            return ("i test passano" if passed else "i test NON passano") + \
-                "\n" + output[-1500:]
+            return ("i test passano" if passed else "i test NON passano") + "\n" + output[-1500:]
         if action == "diagnostica":
             return editor.diagnostics()
         if action == "applica":
@@ -640,30 +674,33 @@ class Hub:
             self.publish({"kind": "proposals"})
             if outcome["applied"]:
                 return "applicata, e i test passano\n" + outcome["output"][-800:]
-            return ("NON applicata: i test non passavano, il file e' stato"
-                    " rimesso com'era\n" + outcome["output"][-1200:])
+            return (
+                "NON applicata: i test non passavano, il file e' stato"
+                " rimesso com'era\n" + outcome["output"][-1200:]
+            )
         return f"azione «{action}» sconosciuta"
 
     def use_tools(self, agent: dict, calls: list[dict]) -> str:
         """Chiama gli strumenti chiesti e riporta cosa hanno risposto."""
-        available = {name: [t["name"] for t in tools]
-                     for name, tools in self.connectors_of(agent)}
+        available = {name: [t["name"] for t in tools] for name, tools in self.connectors_of(agent)}
         lines = []
         for call in calls:
-            server = str(call.get("connettore") or call.get("connector")
-                         or call.get("server") or "").strip()
+            server = str(
+                call.get("connettore") or call.get("connector") or call.get("server") or ""
+            ).strip()
             tool = str(call.get("strumento") or call.get("tool") or "").strip()
             arguments = call.get("argomenti") or call.get("arguments") or {}
             if not server and len(available) == 1:
-                server = next(iter(available))     # uno solo: inutile nominarlo
+                server = next(iter(available))  # uno solo: inutile nominarlo
             head = f"{server or '?'}/{tool or '?'}"
             if server not in available:
-                lines.append(f"→ {head}\n[RIFIUTATO] il connettore «{server}»"
-                             " non e' fra quelli dati a questo agente")
+                lines.append(
+                    f"→ {head}\n[RIFIUTATO] il connettore «{server}»"
+                    " non e' fra quelli dati a questo agente"
+                )
                 continue
             if tool not in available[server]:
-                lines.append(f"→ {head}\n[RIFIUTATO] «{tool}» non e' fra gli"
-                             f" strumenti di {server}")
+                lines.append(f"→ {head}\n[RIFIUTATO] «{tool}» non e' fra gli strumenti di {server}")
                 continue
             row = self.store.server(server)
             try:
@@ -686,8 +723,7 @@ class Hub:
 
     def _desktop_enabled(self, agent: dict) -> bool:
         """Vero quando almeno uno dei poteri del computer e' disponibile."""
-        return any(self.gate.enabled(agent, key)
-                   for key in ("schermo", "mouse", "tastiera"))
+        return any(self.gate.enabled(agent, key) for key in ("schermo", "mouse", "tastiera"))
 
     def run_desktop(self, agent: dict, actions: list[dict], images: list) -> str:
         """Le azioni sul desktop passano dal Gate; le schermate finiscono in `images`."""
@@ -727,25 +763,30 @@ class Hub:
                 pass
         return 2 if (agent.get("kind") or "api") == "api" else 0
 
-    def _provider_call(self, agent: dict, system: str, conversation: list[dict],
-                       on_chunk, cancelled, register) -> tuple[dict, dict]:
+    def _provider_call(
+        self, agent: dict, system: str, conversation: list[dict], on_chunk, cancelled, register
+    ) -> tuple[dict, dict]:
         """Chiama il modello dell'agente, ritentando gli errori transitori e,
         se proprio non risponde, passando alla riserva.
 
         Ritorna il consumo e l'agente che ha risposto davvero.
         """
+
         def secret_of(who: dict) -> str:
-            return (self.store.credential_secret(who.get("credentialId"))
-                    if who.get("credentialId") else "")
+            return (
+                self.store.credential_secret(who.get("credentialId"))
+                if who.get("credentialId")
+                else ""
+            )
 
         retries = self._retries_for(agent)
         attempt = 0
         delay = 0.5
         while True:
             try:
-                return providers.run(agent, secret_of(agent), system,
-                                     conversation, on_chunk, cancelled,
-                                     register), agent
+                return providers.run(
+                    agent, secret_of(agent), system, conversation, on_chunk, cancelled, register
+                ), agent
             except ProviderError as error:
                 # Un errore transitorio si ritenta con un'attesa che cresce;
                 # uno definitivo, o i tentativi finiti, vanno alla riserva.
@@ -759,33 +800,50 @@ class Hub:
                 if not backup:
                     raise
                 self.store.note_action(
-                    "riserva", "fatto", agent,
-                    f"{agent['name']} → {backup['name']}", str(error)[:200])
-                self.publish({"kind": "riserva", "agentId": agent["id"],
-                              "backup": backup["name"], "why": str(error)[:200]})
-                alerts.notify(self.publish, "riserva",
-                              f"{agent['name']} non ha risposto: risponde"
-                              f" {backup['name']}", "attenzione",
-                              str(permissions.setting(self.store, "avvisi_webhook") or ""),
-                              str(permissions.setting(self.store, "avvisi_ntfy") or ""))
-                on_chunk(f"[{agent['name']} non ha risposto: {error}. "
-                         f"Risponde la riserva {backup['name']}.]\n", "trace")
-                events.dispatch(self.store, "riserva",
-                                {"agentId": agent["id"],
-                                 "backup": backup["name"],
-                                 "why": str(error)[:200]})
-                return providers.run(backup, secret_of(backup), system,
-                                     conversation, on_chunk, cancelled,
-                                     register), backup
+                    "riserva",
+                    "fatto",
+                    agent,
+                    f"{agent['name']} → {backup['name']}",
+                    str(error)[:200],
+                )
+                self.publish(
+                    {
+                        "kind": "riserva",
+                        "agentId": agent["id"],
+                        "backup": backup["name"],
+                        "why": str(error)[:200],
+                    }
+                )
+                alerts.notify(
+                    self.publish,
+                    "riserva",
+                    f"{agent['name']} non ha risposto: risponde {backup['name']}",
+                    "attenzione",
+                    str(permissions.setting(self.store, "avvisi_webhook") or ""),
+                    str(permissions.setting(self.store, "avvisi_ntfy") or ""),
+                )
+                on_chunk(
+                    f"[{agent['name']} non ha risposto: {error}. "
+                    f"Risponde la riserva {backup['name']}.]\n",
+                    "trace",
+                )
+                events.dispatch(
+                    self.store,
+                    "riserva",
+                    {"agentId": agent["id"], "backup": backup["name"], "why": str(error)[:200]},
+                )
+                return providers.run(
+                    backup, secret_of(backup), system, conversation, on_chunk, cancelled, register
+                ), backup
 
-    def ask(self, agent: dict, system: str, messages: list[dict], thread: str,
-            wait: bool = True):
+    def ask(self, agent: dict, system: str, messages: list[dict], thread: str, wait: bool = True):
         """One exchange with one agent, on a thread of the caller's choosing.
 
         The mission runs on this: it needs to talk to an agent outside both the
         private chat and any room, and it needs the answer before deciding what
         to do next.
         """
+
         def body(job: Job, chosen: dict) -> None:
             self._call(job, chosen, system, messages)
 
@@ -819,14 +877,17 @@ class Hub:
                 refused.append({"agent": agent["name"], "why": why})
                 continue
             system = compose_identity(agent)
-            job = self.ask(agent, system,
-                           [{"role": "user", "content": [{"text": prompt}]}],
-                           thread, wait=False)
+            job = self.ask(
+                agent, system, [{"role": "user", "content": [{"text": prompt}]}], thread, wait=False
+            )
             jobs.append(job.id)
-        self.publish({"kind": "comparisons",
-                      "comparisons": self.store.comparisons()})
-        return {"comparisonId": comparison["id"], "thread": thread,
-                "jobs": jobs, "refused": refused}
+        self.publish({"kind": "comparisons", "comparisons": self.store.comparisons()})
+        return {
+            "comparisonId": comparison["id"],
+            "thread": thread,
+            "jobs": jobs,
+            "refused": refused,
+        }
 
     # -- rooms ---------------------------------------------------------
 
@@ -839,13 +900,19 @@ class Hub:
         if attach:
             message["attachments"] = attach(message["id"])
         self.publish({"kind": "message", "message": message})
-        events.dispatch(self.store, "messaggio",
-                        {"thread": "room:" + room_id, "author": "Operatore",
-                         "roomId": room_id, "text": text[:200]})
+        events.dispatch(
+            self.store,
+            "messaggio",
+            {
+                "thread": "room:" + room_id,
+                "author": "Operatore",
+                "roomId": room_id,
+                "text": text[:200],
+            },
+        )
         return {"ok": True}
 
-    def room_turn(self, room_id: str, agent_ids: list[str] | None = None,
-                  rounds: int = 1) -> dict:
+    def room_turn(self, room_id: str, agent_ids: list[str] | None = None, rounds: int = 1) -> dict:
         """Makes the room talk: the named agents, in order, for a number of rounds."""
         room = self.store.room(room_id)
         if not room:
@@ -861,19 +928,21 @@ class Hub:
         over, why = self.gate.over_budget()
         if over:
             return {"error": why}
-        members = [m for m in members
-                   if self.gate.allows(m, "stanze") != permissions.OFF
-                   and self.gate.allows(m, "rispondere") != permissions.OFF]
+        members = [
+            m
+            for m in members
+            if self.gate.allows(m, "stanze") != permissions.OFF
+            and self.gate.allows(m, "rispondere") != permissions.OFF
+        ]
         if not members:
             return {"error": "nessun membro ha il permesso di parlare"}
-        ceiling = int(permissions.setting(self.store, "max_giri_stanza")
-                      or AUTO_MAX_TURNS)
+        ceiling = int(permissions.setting(self.store, "max_giri_stanza") or AUTO_MAX_TURNS)
         rounds = max(1, min(int(rounds or 1), ceiling))
         self._room_runs[room_id] = True
-        threading.Thread(target=self._run_room, args=(room_id, members, rounds),
-                         daemon=True).start()
-        return {"started": room_id, "speakers": [m["id"] for m in members],
-                "rounds": rounds}
+        threading.Thread(
+            target=self._run_room, args=(room_id, members, rounds), daemon=True
+        ).start()
+        return {"started": room_id, "speakers": [m["id"] for m in members], "rounds": rounds}
 
     def room_turn_now(self, room_id: str, rounds: int = 1) -> int:
         """Runs a room turn and returns only when it is over.
@@ -903,13 +972,11 @@ class Hub:
                     if not self._room_runs.get(room_id):
                         return
                     fresh = self.store.agent(member["id"]) or member
-                    self._start("room:" + room_id, fresh, self._room_turn_body,
-                                wait=True)
+                    self._start("room:" + room_id, fresh, self._room_turn_body, wait=True)
         self._room_runs.pop(room_id, None)
         self.publish({"kind": "roomIdle", "roomId": room_id})
 
-    def _run_room_auto(self, room_id: str, members: list[dict],
-                       rounds: int) -> None:
+    def _run_room_auto(self, room_id: str, members: list[dict], rounds: int) -> None:
         """The room decides for itself who speaks, within a hard budget.
 
         Whoever was named with @nome goes next; with nobody named it carries on
@@ -943,17 +1010,22 @@ class Hub:
         members = [m for m in members if m]
         self.compact(job.thread, agent)
         transcript = self.store.context(job.thread, ROOM_TRANSCRIPT_LIMIT)
-        lines = [(f"RIASSUNTO DI QUANTO PRECEDE\n{row['text']}"
-                  if row["role"] == "summary" else
-                  f"{row['author']}: {row['text']}")
-                 for row in transcript
-                 if row["role"] in ("user", "agent", "summary", "tool")]
+        lines = [
+            (
+                f"RIASSUNTO DI QUANTO PRECEDE\n{row['text']}"
+                if row["role"] == "summary"
+                else f"{row['author']}: {row['text']}"
+            )
+            for row in transcript
+            if row["role"] in ("user", "agent", "summary", "tool")
+        ]
         system = compose_identity(agent) + "\n\n" + compose_room_context(room, members, agent)
         remembered = memory_for(self.store, agent, lines[-1] if lines else "")
         if remembered:
             system += "\n\n" + remembered
         lines, trimmed = fit_to_budget(
-            lines, budget_of(agent, self.store) - estimate_tokens(system))
+            lines, budget_of(agent, self.store) - estimate_tokens(system)
+        )
         if trimmed:
             lines.insert(0, OMITTED)
         if not lines:
@@ -968,16 +1040,13 @@ class Hub:
         # Gli allegati dell'ultimo messaggio dell'operatore arrivano a chi
         # parla, come in chat privata: solo l'ultimo, perche' rimandare ogni
         # volta tutte le immagini della stanza costerebbe a ogni turno.
-        last_user = next((row for row in reversed(transcript)
-                          if row["role"] == "user"), None)
+        last_user = next((row for row in reversed(transcript) if row["role"] == "user"), None)
         if last_user:
             extra = self._with_attachments(last_user, "")[1:]
             if extra:
-                content.append({"text": "Allegati dell'ultimo messaggio"
-                                        " dell'operatore:"})
+                content.append({"text": "Allegati dell'ultimo messaggio dell'operatore:"})
                 content += extra
-        content.append({"text": f"Tocca a te, {agent['name']}."
-                                " Scrivi il tuo intervento."})
+        content.append({"text": f"Tocca a te, {agent['name']}. Scrivi il tuo intervento."})
         self._call(job, agent, system, [{"role": "user", "content": content}])
 
     # -- engine --------------------------------------------------------
@@ -986,9 +1055,18 @@ class Hub:
         job = Job(thread, agent)
         with self._lock:
             self.jobs[job.id] = job
-        self.publish({"kind": "jobStart", "job": {
-            "id": job.id, "thread": thread, "agentId": agent["id"],
-            "agentName": agent["name"], "at": job.started}})
+        self.publish(
+            {
+                "kind": "jobStart",
+                "job": {
+                    "id": job.id,
+                    "thread": thread,
+                    "agentId": agent["id"],
+                    "agentName": agent["name"],
+                    "at": job.started,
+                },
+            }
+        )
         finished = threading.Event()
 
         def guarded() -> None:
@@ -996,7 +1074,7 @@ class Hub:
                 body(job, agent)
             except ProviderError as error:
                 self._fail(job, agent, str(error))
-            except Exception as error:                # noqa: BLE001 - shown, not raised
+            except Exception as error:  # noqa: BLE001 - shown, not raised
                 self._fail(job, agent, f"{type(error).__name__}: {error}")
             finally:
                 job.done = True
@@ -1012,22 +1090,37 @@ class Hub:
             finished.wait()
         return job
 
-    def _tool_span(self, trace_id: str, parent_id: str, kind: str, name: str,
-                   agent: dict, thread: str, work) -> str:
+    def _tool_span(
+        self, trace_id: str, parent_id: str, kind: str, name: str, agent: dict, thread: str, work
+    ) -> str:
         """Esegue uno strumento e ne lascia traccia nell'albero, col tempo misurato."""
         started = time.time()
         try:
             output = work()
-        except Exception as error:                    # noqa: BLE001
+        except Exception as error:  # noqa: BLE001
             output = f"[errore] {error}"
-            self.store.add_span(trace_id=trace_id, parent_id=parent_id, kind=kind,
-                                name=name, agent=agent, output=(output or "")[:500],
-                                ms=int((time.time() - started) * 1000),
-                                error=str(error), thread=thread)
+            self.store.add_span(
+                trace_id=trace_id,
+                parent_id=parent_id,
+                kind=kind,
+                name=name,
+                agent=agent,
+                output=(output or "")[:500],
+                ms=int((time.time() - started) * 1000),
+                error=str(error),
+                thread=thread,
+            )
             return output
-        self.store.add_span(trace_id=trace_id, parent_id=parent_id, kind=kind,
-                            name=name, agent=agent, output=(output or "")[:500],
-                            ms=int((time.time() - started) * 1000), thread=thread)
+        self.store.add_span(
+            trace_id=trace_id,
+            parent_id=parent_id,
+            kind=kind,
+            name=name,
+            agent=agent,
+            output=(output or "")[:500],
+            ms=int((time.time() - started) * 1000),
+            thread=thread,
+        )
         return output
 
     def _call(self, job: Job, agent: dict, system: str, messages: list[dict]) -> None:
@@ -1039,20 +1132,17 @@ class Hub:
         is a loop that sometimes does not.
         """
         if permissions.state(self.store, agent, "cache") == permissions.OFF:
-            agent = {**agent, "params": {**(agent.get("params") or {}),
-                                         "cache": False}}
+            agent = {**agent, "params": {**(agent.get("params") or {}), "cache": False}}
         if tools.enabled(agent) and self.gate.enabled(agent, "comandi"):
             system = system + "\n\n" + tools.protocol(agent)
         if self.gate.enabled(agent, "codice"):
             system = system + "\n\n" + selfedit.PROTOCOL
         if self.gate.enabled(agent, "terminale"):
-            system = system + "\n\n" + terminal.PROTOCOL.format(
-                max=terminal.MAX_PER_REPLY)
+            system = system + "\n\n" + terminal.PROTOCOL.format(max=terminal.MAX_PER_REPLY)
         if self.gate.enabled(agent, "compiti"):
             system = system + "\n\n" + tasks.PROTOCOL
         if self._desktop_enabled(agent):
-            system = system + "\n\n" + desktop.PROTOCOL.replace(
-                "{max}", str(desktop.MAX_ACTIONS))
+            system = system + "\n\n" + desktop.PROTOCOL.replace("{max}", str(desktop.MAX_ACTIONS))
         todos_text = todos.open_text(self.store, agent["id"])
         if todos_text:
             system = system + "\n\n" + todos_text
@@ -1080,8 +1170,7 @@ class Hub:
                     system = system + "\n\n" + skills_context
         if messages:
             mention_text = providers.text_of(messages[-1].get("content"))
-            mention_context = mentions.resolve(mention_text, self._project_root(),
-                                               self.code_index)
+            mention_context = mentions.resolve(mention_text, self._project_root(), self.code_index)
             if mention_context:
                 system = system + "\n\n" + mention_context
             path_rules_text = rules.path_rules(mention_text, self._project_root())
@@ -1089,8 +1178,13 @@ class Hub:
                 system = system + "\n\n" + path_rules_text
         available = self.connectors_of(agent)
         if available:
-            system = system + "\n\n" + tools.TOOLS_PROTOCOL.format(
-                max=tools.MAX_CALLS_PER_REPLY, catalogo=tools.catalog(available))
+            system = (
+                system
+                + "\n\n"
+                + tools.TOOLS_PROTOCOL.format(
+                    max=tools.MAX_CALLS_PER_REPLY, catalogo=tools.catalog(available)
+                )
+            )
 
         def on_chunk(text: str, channel: str = "text") -> None:
             if not text:
@@ -1099,8 +1193,15 @@ class Hub:
                 job.text += text
             else:
                 job.trace += text
-            self.publish({"kind": "chunk", "jobId": job.id, "thread": job.thread,
-                          "channel": channel, "text": text})
+            self.publish(
+                {
+                    "kind": "chunk",
+                    "jobId": job.id,
+                    "thread": job.thread,
+                    "channel": channel,
+                    "text": text,
+                }
+            )
 
         def register(process) -> None:
             job.process = process
@@ -1109,39 +1210,56 @@ class Hub:
         conversation = list(messages)
         usage: dict = {}
         text = ""
-        rounds_allowed = int(permissions.setting(self.store, "max_riprese")
-                             or tools.MAX_ROUNDS)
+        rounds_allowed = int(permissions.setting(self.store, "max_riprese") or tools.MAX_ROUNDS)
         trace_id = job.id
         question = providers.text_of(messages[-1].get("content")) if messages else ""
-        self.store.add_span(trace_id=trace_id, span_id=trace_id, kind="traccia",
-                            name=agent["name"], agent=agent,
-                            input=question[:500], thread=job.thread)
+        self.store.add_span(
+            trace_id=trace_id,
+            span_id=trace_id,
+            kind="traccia",
+            name=agent["name"],
+            agent=agent,
+            input=question[:500],
+            thread=job.thread,
+        )
         for turn in range(rounds_allowed + 1):
             mark = len(job.text)
             round_started = time.time()
             try:
                 round_usage, answered_by = self._provider_call(
-                    agent, system, conversation, on_chunk,
-                    lambda: job.cancelled, register)
+                    agent, system, conversation, on_chunk, lambda: job.cancelled, register
+                )
             except ProviderError as error:
-                self.store.add_span(trace_id=trace_id, parent_id=trace_id,
-                                    kind="modello", name=agent["name"], agent=agent,
-                                    ms=int((time.time() - round_started) * 1000),
-                                    error=str(error), thread=job.thread)
+                self.store.add_span(
+                    trace_id=trace_id,
+                    parent_id=trace_id,
+                    kind="modello",
+                    name=agent["name"],
+                    agent=agent,
+                    ms=int((time.time() - round_started) * 1000),
+                    error=str(error),
+                    thread=job.thread,
+                )
                 self.errors.check(
-                    self.publish, self.store.metrics()["errors"]["rate"],
+                    self.publish,
+                    self.store.metrics()["errors"]["rate"],
                     float(permissions.setting(self.store, "soglia_errori") or 0),
                     str(permissions.setting(self.store, "avvisi_webhook") or ""),
                     str(permissions.setting(self.store, "avvisi_ntfy") or ""),
-                    agent_name=agent["name"], model=agent.get("model", ""))
+                    agent_name=agent["name"],
+                    model=agent.get("model", ""),
+                )
                 raise
             round_ms = int((time.time() - round_started) * 1000)
             self.latency.check(
-                self.publish, round_ms,
+                self.publish,
+                round_ms,
                 float(permissions.setting(self.store, "soglia_latenza") or 0),
                 str(permissions.setting(self.store, "avvisi_webhook") or ""),
                 str(permissions.setting(self.store, "avvisi_ntfy") or ""),
-                agent_name=answered_by["name"], model=answered_by.get("model", ""))
+                agent_name=answered_by["name"],
+                model=answered_by.get("model", ""),
+            )
             if answered_by["id"] != agent["id"]:
                 usage["riserva"] = answered_by["name"]
             for key in ("tokensIn", "tokensOut", "cacheRead", "cacheWrite"):
@@ -1150,70 +1268,129 @@ class Hub:
                 usage["costUsd"] = (usage.get("costUsd") or 0) + round_usage["costUsd"]
             text = job.text[mark:].strip()
             model_span = self.store.add_span(
-                trace_id=trace_id, parent_id=trace_id, kind="modello",
-                name=answered_by["name"], agent=answered_by,
-                output=text[:300], ms=round_ms,
+                trace_id=trace_id,
+                parent_id=trace_id,
+                kind="modello",
+                name=answered_by["name"],
+                agent=answered_by,
+                output=text[:300],
+                ms=round_ms,
                 tokens_in=round_usage.get("tokensIn"),
                 tokens_out=round_usage.get("tokensOut"),
-                cost_usd=round_usage.get("costUsd") or 0, thread=job.thread)
+                cost_usd=round_usage.get("costUsd") or 0,
+                thread=job.thread,
+            )
             if job.cancelled or turn >= rounds_allowed:
                 break
             commands = tools.parse(text) if tools.enabled(agent) else []
             calls = tools.parse_calls(text) if available else []
-            edits = (selfedit.parse(text)
-                     if self.gate.enabled(agent, "codice") else [])
-            actions = (desktop.parse(text) if self._desktop_enabled(agent) else [])
+            edits = selfedit.parse(text) if self.gate.enabled(agent, "codice") else []
+            actions = desktop.parse(text) if self._desktop_enabled(agent) else []
             todo_ops = todos.parse(text)
-            term_commands = (terminal.parse(text)
-                             if self.gate.enabled(agent, "terminale") else [])
+            term_commands = terminal.parse(text) if self.gate.enabled(agent, "terminale") else []
             if not (commands or calls or edits or actions or todo_ops or term_commands):
                 break
             pieces = []
             images: list[dict] = []
             if commands:
-                pieces.append(self._tool_span(trace_id, model_span["id"], "comandi",
-                                              "comandi", agent, job.thread,
-                                              lambda: self.run_commands(agent, commands)))
+                pieces.append(
+                    self._tool_span(
+                        trace_id,
+                        model_span["id"],
+                        "comandi",
+                        "comandi",
+                        agent,
+                        job.thread,
+                        lambda: self.run_commands(agent, commands),
+                    )
+                )
             if calls:
-                pieces.append(self._tool_span(trace_id, model_span["id"], "strumenti",
-                                              "strumenti", agent, job.thread,
-                                              lambda: self.use_tools(agent, calls)))
+                pieces.append(
+                    self._tool_span(
+                        trace_id,
+                        model_span["id"],
+                        "strumenti",
+                        "strumenti",
+                        agent,
+                        job.thread,
+                        lambda: self.use_tools(agent, calls),
+                    )
+                )
             if edits:
-                pieces.append(self._tool_span(trace_id, model_span["id"], "codice",
-                                              "codice", agent, job.thread,
-                                              lambda: self.edit_code(agent, edits)))
+                pieces.append(
+                    self._tool_span(
+                        trace_id,
+                        model_span["id"],
+                        "codice",
+                        "codice",
+                        agent,
+                        job.thread,
+                        lambda: self.edit_code(agent, edits),
+                    )
+                )
             if actions:
-                pieces.append(self._tool_span(trace_id, model_span["id"], "desktop",
-                                              "desktop", agent, job.thread,
-                                              lambda: self.run_desktop(agent, actions, images)))
+                pieces.append(
+                    self._tool_span(
+                        trace_id,
+                        model_span["id"],
+                        "desktop",
+                        "desktop",
+                        agent,
+                        job.thread,
+                        lambda: self.run_desktop(agent, actions, images),
+                    )
+                )
             if todo_ops:
-                pieces.append(self._tool_span(trace_id, model_span["id"], "compiti",
-                                              "compiti", agent, job.thread,
-                                              lambda: todos.apply(self.store, agent, todo_ops)))
+                pieces.append(
+                    self._tool_span(
+                        trace_id,
+                        model_span["id"],
+                        "compiti",
+                        "compiti",
+                        agent,
+                        job.thread,
+                        lambda: todos.apply(self.store, agent, todo_ops),
+                    )
+                )
             if term_commands:
-                pieces.append(self._tool_span(trace_id, model_span["id"], "terminale",
-                                              "terminale", agent, job.thread,
-                                              lambda: self.run_terminal(agent, term_commands)))
+                pieces.append(
+                    self._tool_span(
+                        trace_id,
+                        model_span["id"],
+                        "terminale",
+                        "terminale",
+                        agent,
+                        job.thread,
+                        lambda: self.run_terminal(agent, term_commands),
+                    )
+                )
             report = "\n\n".join(p for p in pieces if p)
-            said = self.store.add_message(job.thread, "agent", agent["name"],
-                                          text or "(solo comandi)",
-                                          agent_id=agent["id"])
+            said = self.store.add_message(
+                job.thread, "agent", agent["name"], text or "(solo comandi)", agent_id=agent["id"]
+            )
             self.publish({"kind": "message", "message": said})
-            note = self.store.add_message(job.thread, "tool", agent["name"],
-                                          report, agent_id=agent["id"])
+            note = self.store.add_message(
+                job.thread, "tool", agent["name"], report, agent_id=agent["id"]
+            )
             self.publish({"kind": "message", "message": note})
             on_chunk("\n\n" + report + "\n\n", "trace")
             result_blocks: list[dict] = [{"text": "Esito dei comandi:\n\n" + report}]
             for shot in images:
                 png = shot.get("png") if isinstance(shot, dict) else None
                 if png:
-                    result_blocks.append({"image": {
-                        "mime": "image/png",
-                        "data": base64.b64encode(png).decode("ascii"),
-                        "name": "schermata"}})
+                    result_blocks.append(
+                        {
+                            "image": {
+                                "mime": "image/png",
+                                "data": base64.b64encode(png).decode("ascii"),
+                                "name": "schermata",
+                            }
+                        }
+                    )
             conversation = conversation + [
                 {"role": "assistant", "content": [{"text": text or "(comando)"}]},
-                {"role": "user", "content": result_blocks}]
+                {"role": "user", "content": result_blocks},
+            ]
         elapsed = int((time.time() - started) * 1000)
         if job.cancelled and not text:
             self._fail(job, agent, "fermato dall'operatore")
@@ -1223,17 +1400,22 @@ class Hub:
             return
         biller = agent
         if usage.get("riserva"):
-            biller = next((a for a in self.store.agents()
-                           if a["name"] == usage["riserva"]), agent)
-        spent, source = pricing.cost(usage, biller.get("provider") or "",
-                                     biller.get("model") or "")
+            biller = next((a for a in self.store.agents() if a["name"] == usage["riserva"]), agent)
+        spent, source = pricing.cost(usage, biller.get("provider") or "", biller.get("model") or "")
         message = self.store.add_message(
-            job.thread, "agent", agent["name"], text, agent_id=agent["id"],
+            job.thread,
+            "agent",
+            agent["name"],
+            text,
+            agent_id=agent["id"],
             tokens_in=int(usage.get("tokensIn") or 0),
             tokens_out=int(usage.get("tokensOut") or 0),
             cache_read=int(usage.get("cacheRead") or 0),
             cache_write=int(usage.get("cacheWrite") or 0),
-            cost_usd=spent, cost_source=source, ms=elapsed)
+            cost_usd=spent,
+            cost_source=source,
+            ms=elapsed,
+        )
         message["trace"] = job.trace[-4000:]
         self.publish({"kind": "message", "message": message})
         self._remember(agent, text)
@@ -1252,11 +1434,10 @@ class Hub:
             return
         try:
             lines = tasks.apply(self.store, agent, operations)
-        except Exception as error:                       # noqa: BLE001
+        except Exception as error:  # noqa: BLE001
             lines = [f"[coda non aggiornata] {error}"]
         if lines:
-            self.publish({"kind": "tasks", "tasks": self.store.tasks(),
-                          "why": lines[:8]})
+            self.publish({"kind": "tasks", "tasks": self.store.tasks(), "why": lines[:8]})
 
     def _remember(self, agent: dict, text: str) -> None:
         """Applies the memory the agent asked for, and says so out loud."""
@@ -1274,18 +1455,17 @@ class Hub:
                 if self.store.memory.add(agent["id"], row["appunto"]):
                     done.append("appunto: " + row["appunto"][:80])
             if row.get("archivia"):
-                if self.store.memory.add(agent["id"], row["archivia"],
-                                         kind="archivio"):
+                if self.store.memory.add(agent["id"], row["archivia"], kind="archivio"):
                     done.append("archiviato: " + row["archivia"][:80])
             if row.get("dimentica"):
                 gone = self.store.memory.forget(agent["id"], row["dimentica"])
                 if gone:
                     done.append(f"dimenticate {gone} righe")
         if done:
-            self.publish({"kind": "memory", "agentId": agent["id"],
-                          "done": done})
+            self.publish({"kind": "memory", "agentId": agent["id"], "done": done})
 
     def _fail(self, job: Job, agent: dict, why: str) -> None:
-        message = self.store.add_message(job.thread, "error", agent["name"], why,
-                                         agent_id=agent["id"])
+        message = self.store.add_message(
+            job.thread, "error", agent["name"], why, agent_id=agent["id"]
+        )
         self.publish({"kind": "message", "message": message})

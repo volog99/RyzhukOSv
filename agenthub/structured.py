@@ -39,16 +39,19 @@ def _first_object(text: str) -> str | None:
             elif ch == "}":
                 depth -= 1
                 if depth == 0:
-                    return text[start:i + 1]
+                    return text[start : i + 1]
         start = text.find("{", start + 1)
     return None
 
 
 def json_schema_instruction(schema: dict) -> str:
     """La richiesta che dice al modello di rispondere solo con quel JSON."""
-    return ("Rispondi esclusivamente con un oggetto JSON valido conforme a questo"
-            " schema:\n" + json.dumps(schema, ensure_ascii=False) +
-            "\nNessun testo prima o dopo l'oggetto.")
+    return (
+        "Rispondi esclusivamente con un oggetto JSON valido conforme a questo"
+        " schema:\n"
+        + json.dumps(schema, ensure_ascii=False)
+        + "\nNessun testo prima o dopo l'oggetto."
+    )
 
 
 def parse_json(text: str) -> dict | None:

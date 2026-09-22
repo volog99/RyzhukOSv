@@ -25,7 +25,7 @@ import re
 
 BLOCK = re.compile(r"```(?:compito|compiti|task)\s*\n(.*?)```", re.S)
 
-MAX_OPS = 8                   # per risposta: oltre, e' un elenco, non un lavoro
+MAX_OPS = 8  # per risposta: oltre, e' un elenco, non un lavoro
 
 PROTOCOL = """C'e' una coda di compiti condivisa, visibile all'operatore in
 tempo reale. Per usarla scrivi:
@@ -94,24 +94,33 @@ def apply(store, agent: dict, operations: list[dict]) -> list[str]:
             owner = str(operation.get("a") or "").strip()
             owner_id = ""
             if owner:
-                match = next((a for a in store.agents()
-                              if a["name"].lower() == owner.lower()), None)
+                match = next(
+                    (a for a in store.agents() if a["name"].lower() == owner.lower()), None
+                )
                 if match:
                     owner_id, owner = match["id"], match["name"]
             try:
                 task = store.add_task(
-                    str(operation["nuovo"]), str(operation.get("dettaglio") or ""),
-                    owner_id=owner_id, owner_name=owner, author=who)
+                    str(operation["nuovo"]),
+                    str(operation.get("dettaglio") or ""),
+                    owner_id=owner_id,
+                    owner_name=owner,
+                    author=who,
+                )
             except ValueError as error:
                 lines.append(f"[compito rifiutato] {error}")
                 continue
-            store.note_action("compito", "fatto", agent,
-                              f"aperto: {task['title']}", task["id"])
+            store.note_action("compito", "fatto", agent, f"aperto: {task['title']}", task["id"])
             lines.append(f"[compito aperto] {task['title']}")
             continue
 
-        wanted = (operation.get("stato") or operation.get("fatta")
-                  or operation.get("bloccata") or operation.get("compito") or "")
+        wanted = (
+            operation.get("stato")
+            or operation.get("fatta")
+            or operation.get("bloccata")
+            or operation.get("compito")
+            or ""
+        )
         task = _find(store, str(wanted))
         if not task:
             lines.append(f"[compito non trovato] {wanted}")
@@ -136,8 +145,7 @@ def apply(store, agent: dict, operations: list[dict]) -> list[str]:
             detail = (task["detail"] + "\n" if task["detail"] else "") + why
             fields["detail"] = detail[:2000]
         updated = store.update_task(task["id"], **fields)
-        store.note_action("compito", "fatto", agent,
-                          f"{updated['title']} → {state}", why)
+        store.note_action("compito", "fatto", agent, f"{updated['title']} → {state}", why)
         lines.append(f"[compito {state}] {updated['title']}")
 
     return lines

@@ -21,8 +21,9 @@ from pathlib import Path
 
 try:
     from playwright.sync_api import sync_playwright
+
     _HAS_PLAYWRIGHT = True
-except ImportError:                                    # pragma: no cover
+except ImportError:  # pragma: no cover
     _HAS_PLAYWRIGHT = False
 
 
@@ -35,7 +36,7 @@ def _chromium_parte() -> bool:
             browser = p.chromium.launch()
             browser.close()
         return True
-    except Exception:                                   # noqa: BLE001
+    except Exception:  # noqa: BLE001
         return False
 
 
@@ -80,6 +81,8 @@ NOMI_PAGINE = (
 )
 
 CONTENITORI = {"app": "#app", "propria": "#paginaPropria", "ospitata": "#paginaOspitata"}
+
+
 @unittest.skipUnless(CHROMIUM_OK, "Playwright o Chromium non disponibili")
 class TestGuscioNelBrowser(unittest.TestCase):
     """Il guscio vero, nel browser vero, contro il server vero su porta 0."""
@@ -91,6 +94,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         cls.token_dir = tempfile.mkdtemp()
 
         from agenthub import store
+
         original = store.Store
 
         class TempStore(original):
@@ -115,14 +119,15 @@ class TestGuscioNelBrowser(unittest.TestCase):
         cls.playwright = sync_playwright().start()
         cls.browser = cls.playwright.chromium.launch()
         cls.context = cls.browser.new_context(viewport={"width": 1440, "height": 900})
-        cls.context.add_init_script(
-            "sessionStorage.setItem('hub.avvio.visto', '1')")
+        cls.context.add_init_script("sessionStorage.setItem('hub.avvio.visto', '1')")
         cls.page = cls.context.new_page()
         cls.page_errors = []
         cls.console_errors = []
         cls.page.on("pageerror", lambda exc: cls.page_errors.append(str(exc)))
-        cls.page.on("console", lambda msg: cls.console_errors.append(msg.text)
-                    if msg.type == "error" else None)
+        cls.page.on(
+            "console",
+            lambda msg: cls.console_errors.append(msg.text) if msg.type == "error" else None,
+        )
 
     @classmethod
     def tearDownClass(cls):
@@ -148,11 +153,11 @@ class TestGuscioNelBrowser(unittest.TestCase):
         # navigazione same-document via hash): ogni prova parte da una pagina
         # appena caricata, con i suoi listener e il suo stato pulito.
         self.page.bring_to_front()
-        self.page.goto(self.url + "?_=" + str(time.time_ns()),
-                       wait_until="domcontentloaded")
+        self.page.goto(self.url + "?_=" + str(time.time_ns()), wait_until="domcontentloaded")
         self.page.wait_for_function(
             "document.getElementById('menuVoci') && document.getElementById('menuVoci').children.length === 8",
-            timeout=10000)
+            timeout=10000,
+        )
 
     def _contenitore(self, chiave):
         tipo = self.page.evaluate(f"PAGINE[{chiave!r}].tipo")
@@ -166,37 +171,49 @@ class TestGuscioNelBrowser(unittest.TestCase):
             sez, pag = chiave.split("/")
             self.page.evaluate(f"vai({sez!r}, {pag!r})")
             nascosto = self.page.evaluate(
-                "document.getElementById('modal').classList.contains('hidden')")
+                "document.getElementById('modal').classList.contains('hidden')"
+            )
             self.assertTrue(nascosto, f"#modal visibile su {chiave}")
             contenitore, tipo = self._contenitore(chiave)
             self.page.wait_for_function(
                 "(sel) => { const el = document.querySelector(sel);"
                 " if (!el) return false; const r = el.getBoundingClientRect();"
                 " return r.height > 40 && (el.innerText || '').trim().length > 0; }",
-                arg=contenitore, timeout=8000)
+                arg=contenitore,
+                timeout=8000,
+            )
             if tipo == "ospitata":
                 dentro = self.page.evaluate(
-                    "document.getElementById('sheet').parentElement.id === 'paginaOspitata'")
+                    "document.getElementById('sheet').parentElement.id === 'paginaOspitata'"
+                )
                 self.assertTrue(dentro, f"#sheet non ospitato su {chiave}")
 
     def test_B2_il_freno_si_tira_e_si_toglie(self):
         self._apri()
         self.call("POST", "/api/settings", {"key": "pausa", "value": False})
         self.page.wait_for_function(
-            "document.getElementById('frenoBtn').textContent === 'Freno'", timeout=2000)
+            "document.getElementById('frenoBtn').textContent === 'Freno'", timeout=2000
+        )
         self.page.click("#frenoBtn")
         self.page.wait_for_function(
-            "document.getElementById('frenoBtn').textContent === 'Togli il freno'",
-            timeout=2000)
-        self.assertTrue(self.page.evaluate(
-            "!document.getElementById('fasciaFreno').classList.contains('hidden')"))
+            "document.getElementById('frenoBtn').textContent === 'Togli il freno'", timeout=2000
+        )
+        self.assertTrue(
+            self.page.evaluate(
+                "!document.getElementById('fasciaFreno').classList.contains('hidden')"
+            )
+        )
         _, panel = self.call("GET", "/api/panel")
         self.assertTrue(panel["paused"], "il server deve dire paused: true")
         self.page.click("#frenoBtn")
         self.page.wait_for_function(
-            "document.getElementById('frenoBtn').textContent === 'Freno'", timeout=2000)
-        self.assertTrue(self.page.evaluate(
-            "document.getElementById('fasciaFreno').classList.contains('hidden')"))
+            "document.getElementById('frenoBtn').textContent === 'Freno'", timeout=2000
+        )
+        self.assertTrue(
+            self.page.evaluate(
+                "document.getElementById('fasciaFreno').classList.contains('hidden')"
+            )
+        )
         _, panel = self.call("GET", "/api/panel")
         self.assertFalse(panel["paused"], "il server deve dire paused: false")
 
@@ -207,7 +224,8 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.call("POST", "/api/settings", {"key": "tetto_giorno", "value": 7})
         self.page.wait_for_function(
             "Number(document.querySelector(\"input[data-num='tetto_giorno']\").value) === 7",
-            timeout=2000)
+            timeout=2000,
+        )
 
     def test_B4_nuovo_agente_apre_la_pagina_ospitata(self):
         self._apri()
@@ -216,8 +234,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector("#nuovoDrop [data-nuovo='0']", timeout=2000)
         self.page.click("#nuovoDrop [data-nuovo='0']")
         self.page.wait_for_function("location.hash === '#/squadra/agenti'", timeout=2000)
-        self.assertTrue(self.page.evaluate(
-            "document.getElementById('modal').classList.contains('hidden')"))
+        self.assertTrue(
+            self.page.evaluate("document.getElementById('modal').classList.contains('hidden')")
+        )
         self.page.wait_for_selector("#nName", timeout=2000)
 
     def test_B5_editor_dei_file_senza_errori(self):
@@ -235,8 +254,8 @@ class TestGuscioNelBrowser(unittest.TestCase):
         # il caso segnalato: Ctrl+K, «tracce», Invio → Tracce (non Valutazione).
         self.page.keyboard.press("Control+k")
         self.page.wait_for_function(
-            "!document.getElementById('cmdwin').classList.contains('hidden')",
-            timeout=5000)
+            "!document.getElementById('cmdwin').classList.contains('hidden')", timeout=5000
+        )
         self.page.fill("#cmdQ", "tracce")
         self.page.keyboard.press("Enter")
         self.page.wait_for_function("location.hash === '#/qualita/tracce'", timeout=5000)
@@ -244,21 +263,17 @@ class TestGuscioNelBrowser(unittest.TestCase):
         for nome, sez, pag in NOMI_PAGINE:
             self.page.evaluate("apriRicerca()")
             self.page.wait_for_function(
-                "!document.getElementById('cmdwin').classList.contains('hidden')",
-                timeout=5000)
+                "!document.getElementById('cmdwin').classList.contains('hidden')", timeout=5000
+            )
             self.page.fill("#cmdQ", nome)
             self.page.keyboard.press("Enter")
-            self.page.wait_for_function(
-                f"location.hash === '#/{sez}/{pag}'", timeout=5000)
+            self.page.wait_for_function(f"location.hash === '#/{sez}/{pag}'", timeout=5000)
 
     def test_Z_nessun_pageerror_nell_intera_sessione(self):
         self.assertEqual(
-            self.page_errors, [],
-            "pageerror nel browser: " + " | ".join(self.page_errors))
+            self.page_errors, [], "pageerror nel browser: " + " | ".join(self.page_errors)
+        )
 
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
-
-
-

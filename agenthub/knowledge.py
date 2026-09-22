@@ -21,10 +21,10 @@ import uuid
 
 from . import embeddings
 
-CHUNK_CHARS = 600          # un pezzo: abbastanza contesto, non troppo rumore
-OVERLAP = 80               # le parole sul confine non si perdono
-MAX_CHUNKS = 2000          # un documento non puo' riempire il database
-SIMILARITY_FLOOR = 0.05    # sotto questa somiglianza, un vettore non c'entra
+CHUNK_CHARS = 600  # un pezzo: abbastanza contesto, non troppo rumore
+OVERLAP = 80  # le parole sul confine non si perdono
+MAX_CHUNKS = 2000  # un documento non puo' riempire il database
+SIMILARITY_FLOOR = 0.05  # sotto questa somiglianza, un vettore non c'entra
 
 
 def _chunks(text: str) -> list[str]:
@@ -61,14 +61,15 @@ class Knowledge:
         with self._lock:
             self._db.execute(
                 "CREATE TABLE IF NOT EXISTS chunk_embeddings ("
-                " chunk_id TEXT PRIMARY KEY, embedding TEXT NOT NULL)")
+                " chunk_id TEXT PRIMARY KEY, embedding TEXT NOT NULL)"
+            )
 
     def _embedding(self, text: str) -> list[float] | None:
         if self.embed is None or not (text or "").strip():
             return None
         try:
             vector = self.embed(text)
-        except Exception:                     # noqa: BLE001 - un vettore non blocca niente
+        except Exception:  # noqa: BLE001 - un vettore non blocca niente
             return None
         return vector if vector else None
 
@@ -86,16 +87,16 @@ class Knowledge:
         stored: list[tuple[str, str]] = []
         with self._lock:
             self._db.execute(
-                "INSERT INTO documents (id, title, url, created_at)"
-                " VALUES (?, ?, ?, ?)",
-                (doc_id, title, url, time.time()))
+                "INSERT INTO documents (id, title, url, created_at) VALUES (?, ?, ?, ?)",
+                (doc_id, title, url, time.time()),
+            )
             for position, chunk in enumerate(chunks):
                 chunk_id = uuid.uuid4().hex[:12]
                 stored.append((chunk_id, chunk))
                 self._db.execute(
-                    "INSERT INTO chunks (id, doc_id, text, position)"
-                    " VALUES (?, ?, ?, ?)",
-                    (chunk_id, doc_id, chunk, position))
+                    "INSERT INTO chunks (id, doc_id, text, position) VALUES (?, ?, ?, ?)",
+                    (chunk_id, doc_id, chunk, position),
+                )
             self._db.commit()
         # I vettori fuori dal lock: una chiamata di rete non deve bloccare chi
         # scrive. Qui e' locale, ma il patto con un modello vero resta lo stesso.
@@ -105,7 +106,9 @@ class Knowledge:
                 with self._lock:
                     self._db.execute(
                         "INSERT OR REPLACE INTO chunk_embeddings (chunk_id, embedding)"
-                        " VALUES (?, ?)", (chunk_id, json.dumps(vector)))
+                        " VALUES (?, ?)",
+                        (chunk_id, json.dumps(vector)),
+                    )
                     self._db.commit()
         return {"id": doc_id, "title": title, "url": url, "chunks": len(chunks)}
 
@@ -119,6 +122,7 @@ class Knowledge:
         if not url:
             raise ValueError("url mancante")
         from . import parsers
+
         text = parsers.fetch_text(url)
         if not text.strip():
             raise ValueError(f"niente testo da {url}")
@@ -129,15 +133,26 @@ class Knowledge:
             rows = self._db.execute(
                 "SELECT d.id, d.title, d.url, d.created_at, COUNT(c.id) AS chunks"
                 " FROM documents d LEFT JOIN chunks c ON c.doc_id = d.id"
-                " GROUP BY d.id ORDER BY d.created_at DESC").fetchall()
-        return [{"id": r["id"], "title": r["title"], "url": r["url"],
-                 "createdAt": r["created_at"], "chunks": r["chunks"]}
-                for r in rows]
+                " GROUP BY d.id ORDER BY d.created_at DESC"
+            ).fetchall()
+        return [
+            {
+                "id": r["id"],
+                "title": r["title"],
+                "url": r["url"],
+                "createdAt": r["created_at"],
+                "chunks": r["chunks"],
+            }
+            for r in rows
+        ]
 
     def delete(self, doc_id: str) -> bool:
         with self._lock:
-            self._db.execute("DELETE FROM chunk_embeddings WHERE chunk_id IN"
-                             " (SELECT id FROM chunks WHERE doc_id = ?)", (doc_id,))
+            self._db.execute(
+                "DELETE FROM chunk_embeddings WHERE chunk_id IN"
+                " (SELECT id FROM chunks WHERE doc_id = ?)",
+                (doc_id,),
+            )
             cur = self._db.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
             self._db.execute("DELETE FROM chunks WHERE doc_id = ?", (doc_id,))
             self._db.commit()
@@ -147,7 +162,8 @@ class Knowledge:
         with self._lock:
             return self._db.execute(
                 "SELECT c.id, c.text, d.title, d.url FROM chunks c"
-                " JOIN documents d ON d.id = c.doc_id").fetchall()
+                " JOIN documents d ON d.id = c.doc_id"
+            ).fetchall()
 
     def _keyword(self, query: str, k: int) -> list[dict]:
         """I pezzi con le parole della domanda in comune, i migliori per primi."""
@@ -160,9 +176,17 @@ class Knowledge:
             if score:
                 scored.append((score, row))
         scored.sort(key=lambda pair: pair[0], reverse=True)
-        return [{"id": row["id"], "source": row["title"], "url": row["url"],
-                 "text": row["text"], "score": score, "method": "parole"}
-                for score, row in scored[:k]]
+        return [
+            {
+                "id": row["id"],
+                "source": row["title"],
+                "url": row["url"],
+                "text": row["text"],
+                "score": score,
+                "method": "parole",
+            }
+            for score, row in scored[:k]
+        ]
 
     def _semantic(self, query: str, k: int) -> list[dict]:
         """I pezzi vicini per significato, per coseno dei vettori."""
@@ -173,7 +197,8 @@ class Knowledge:
             rows = self._db.execute(
                 "SELECT c.id, c.text, d.title, d.url, e.embedding FROM chunks c"
                 " JOIN documents d ON d.id = c.doc_id"
-                " JOIN chunk_embeddings e ON e.chunk_id = c.id").fetchall()
+                " JOIN chunk_embeddings e ON e.chunk_id = c.id"
+            ).fetchall()
         scored = []
         for row in rows:
             try:
@@ -186,10 +211,17 @@ class Knowledge:
             if similarity > SIMILARITY_FLOOR:
                 scored.append((similarity, row))
         scored.sort(key=lambda pair: pair[0], reverse=True)
-        return [{"id": row["id"], "source": row["title"], "url": row["url"],
-                 "text": row["text"], "score": round(similarity, 4),
-                 "method": "vettore"}
-                for similarity, row in scored[:k]]
+        return [
+            {
+                "id": row["id"],
+                "source": row["title"],
+                "url": row["url"],
+                "text": row["text"],
+                "score": round(similarity, 4),
+                "method": "vettore",
+            }
+            for similarity, row in scored[:k]
+        ]
 
     def search(self, query: str, k: int = 5, mode: str = "ibrida") -> list[dict]:
         """I pezzi piu' pertinenti, per parole, per vettore, o per tutti e due."""
@@ -258,7 +290,8 @@ class Knowledge:
             rows = self._db.execute(
                 "SELECT c.text, d.title, d.url FROM chunks c"
                 " JOIN documents d ON d.id = c.doc_id"
-                " ORDER BY d.created_at, c.position").fetchall()
+                " ORDER BY d.created_at, c.position"
+            ).fetchall()
         if not rows:
             return ""
         lines = ["CONOSCENZA (tutti i documenti, per intero):"]

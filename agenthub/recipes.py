@@ -13,9 +13,11 @@ RECIPES: list[dict] = [
         "kind": "api",
         "role": "Rivede il codice e trova i problemi prima che li trovi il runtime",
         "capabilities": ["analisi", "python"],
-        "instructions": ("Leggi il codice e segnala bug, casi limite e complessita'."
-                         " Proponi, non modificare: le correzioni le decide chi"
-                         " legge."),
+        "instructions": (
+            "Leggi il codice e segnala bug, casi limite e complessita'."
+            " Proponi, non modificare: le correzioni le decide chi"
+            " legge."
+        ),
     },
     {
         "key": "fact-checker",
@@ -23,8 +25,10 @@ RECIPES: list[dict] = [
         "kind": "api",
         "role": "Verifica le affermazioni e separa i fatti dalle opinioni",
         "capabilities": ["analisi"],
-        "instructions": ("Per ogni affermazione: e' verificabile? da quale fonte?"
-                         " Se non puoi verificarla, dillo invece di indovinare."),
+        "instructions": (
+            "Per ogni affermazione: e' verificabile? da quale fonte?"
+            " Se non puoi verificarla, dillo invece di indovinare."
+        ),
     },
     {
         "key": "scrittore",
@@ -32,8 +36,10 @@ RECIPES: list[dict] = [
         "kind": "api",
         "role": "Scrive testi chiari e concisi",
         "capabilities": ["scrittura"],
-        "instructions": ("Scrivi in italiano, frasi corte, niente giri di parole."
-                         " Togli le parole che non servono."),
+        "instructions": (
+            "Scrivi in italiano, frasi corte, niente giri di parole."
+            " Togli le parole che non servono."
+        ),
     },
 ]
 

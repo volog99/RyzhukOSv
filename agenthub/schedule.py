@@ -27,8 +27,8 @@ import time
 
 from . import alerts, permissions
 
-CONTROLLO = 20.0              # secondi fra due sguardi all'orologio
-MIN_MINUTI = 1                # sotto il minuto non e' un orario, e' un ciclo
+CONTROLLO = 20.0  # secondi fra due sguardi all'orologio
+MIN_MINUTI = 1  # sotto il minuto non e' un orario, e' un ciclo
 
 
 def _parse_hhmm(text: str) -> tuple[int, int] | None:
@@ -49,7 +49,7 @@ def next_daily(hour: int, minute: int, now: float | None = None) -> float:
     now = time.time() if now is None else now
     parts = list(time.localtime(now))
     parts[3], parts[4], parts[5] = hour, minute, 0
-    candidate = time.mktime(tuple(parts))                       # type: ignore[arg-type]
+    candidate = time.mktime(tuple(parts))  # type: ignore[arg-type]
     if candidate <= now:
         candidate += 86400
     return candidate
@@ -119,8 +119,11 @@ class Scheduler:
 
     def due(self, now: float | None = None) -> list[dict]:
         now = time.time() if now is None else now
-        return [row for row in self.store.schedules()
-                if row["enabled"] and row["nextRun"] and row["nextRun"] <= now]
+        return [
+            row
+            for row in self.store.schedules()
+            if row["enabled"] and row["nextRun"] and row["nextRun"] <= now
+        ]
 
     def fire(self, row: dict) -> str:
         """Fa partire un agente. Ritorna cosa e' successo, in chiaro."""
@@ -131,19 +134,18 @@ class Scheduler:
             outcome = self.hub.say_to_agent(agent["id"], row["prompt"])
             why = outcome.get("error") or "partito"
             if not outcome.get("error"):
-                self.store.note_action("orario", "fatto", agent,
-                                       row["prompt"][:120], describe(row))
+                self.store.note_action("orario", "fatto", agent, row["prompt"][:120], describe(row))
             else:
-                alerts.notify(self.publish, "orario",
-                              f"{agent['name']} non e' partito: {why}",
-                              "attenzione",
-                              str(permissions.setting(self.store,
-                                                      "avvisi_webhook") or ""),
-                              str(permissions.setting(self.store,
-                                                      "avvisi_ntfy") or ""))
+                alerts.notify(
+                    self.publish,
+                    "orario",
+                    f"{agent['name']} non e' partito: {why}",
+                    "attenzione",
+                    str(permissions.setting(self.store, "avvisi_webhook") or ""),
+                    str(permissions.setting(self.store, "avvisi_ntfy") or ""),
+                )
         now = time.time()
-        self.store.update_schedule(row["id"], lastRun=now, lastWhy=why,
-                                   nextRun=next_run(row, now))
+        self.store.update_schedule(row["id"], lastRun=now, lastWhy=why, nextRun=next_run(row, now))
         self.publish({"kind": "schedules", "schedules": self.store.schedules()})
         return why
 
@@ -155,6 +157,6 @@ class Scheduler:
         while self.running:
             try:
                 self.once()
-            except Exception:                                # noqa: BLE001
-                pass         # un orario sbagliato non deve fermare gli altri
+            except Exception:  # noqa: BLE001
+                pass  # un orario sbagliato non deve fermare gli altri
             time.sleep(self.interval)

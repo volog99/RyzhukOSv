@@ -31,14 +31,14 @@ import httpx
 
 from .tools import split_command
 
-VERSION = "2026-07-28"          # quella che chiediamo per prima
-LEGACY_VERSION = "2025-06-18"   # quella con cui ripieghiamo
+VERSION = "2026-07-28"  # quella che chiediamo per prima
+LEGACY_VERSION = "2025-06-18"  # quella con cui ripieghiamo
 CLIENT = {"name": "AgentHub", "version": "1.2.0"}
-CAPABILITIES: dict = {}         # non offriamo sampling ne' roots: siamo un client sobrio
+CAPABILITIES: dict = {}  # non offriamo sampling ne' roots: siamo un client sobrio
 
-START_TIMEOUT = 20.0            # secondi per avviare e farsi dare l'elenco
-CALL_TIMEOUT = 60.0             # secondi per una singola chiamata
-OUTPUT_LIMIT = 4000             # caratteri di risultato riportati all'agente
+START_TIMEOUT = 20.0  # secondi per avviare e farsi dare l'elenco
+CALL_TIMEOUT = 60.0  # secondi per una singola chiamata
+OUTPUT_LIMIT = 4000  # caratteri di risultato riportati all'agente
 
 REGISTRY: dict[str, "Connector"] = {}
 REGISTRY_LOCK = threading.Lock()
@@ -50,9 +50,11 @@ class ConnectorError(RuntimeError):
 
 def _meta() -> dict:
     """I campi che ogni richiesta moderna deve portare con se'."""
-    return {"io.modelcontextprotocol/protocolVersion": VERSION,
-            "io.modelcontextprotocol/clientInfo": CLIENT,
-            "io.modelcontextprotocol/clientCapabilities": CAPABILITIES}
+    return {
+        "io.modelcontextprotocol/protocolVersion": VERSION,
+        "io.modelcontextprotocol/clientInfo": CLIENT,
+        "io.modelcontextprotocol/clientCapabilities": CAPABILITIES,
+    }
 
 
 def text_of(result: dict) -> str:
@@ -79,8 +81,7 @@ def text_of(result: dict) -> str:
 class Connector:
     """Un server MCP acceso, con i suoi strumenti."""
 
-    def __init__(self, name: str, command: str, env: dict | None = None,
-                 cwd: str = "") -> None:
+    def __init__(self, name: str, command: str, env: dict | None = None, cwd: str = "") -> None:
         self.name = name
         self.command = command
         self.env = dict(env or {})
@@ -106,10 +107,17 @@ class Connector:
         environment = {**os.environ, **self.env}
         try:
             self.process = subprocess.Popen(
-                parts, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
-                errors="replace", bufsize=1, cwd=self.cwd or None,
-                env=environment)
+                parts,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+                cwd=self.cwd or None,
+                env=environment,
+            )
         except OSError as error:
             raise ConnectorError(f"{self.name} non parte: {error}") from None
         threading.Thread(target=self._read_forever, daemon=True).start()
@@ -125,7 +133,7 @@ class Connector:
             try:
                 self._replies.put(json.loads(line))
             except json.JSONDecodeError:
-                continue      # un server che stampa altro sullo standard output
+                continue  # un server che stampa altro sullo standard output
 
     def stop(self) -> None:
         if self.process and self.process.poll() is None:
@@ -152,8 +160,9 @@ class Connector:
         except OSError as error:
             raise ConnectorError(f"{self.name} ha chiuso: {error}") from None
 
-    def request(self, method: str, params: dict | None = None,
-                timeout: float = CALL_TIMEOUT) -> dict:
+    def request(
+        self, method: str, params: dict | None = None, timeout: float = CALL_TIMEOUT
+    ) -> dict:
         """Una richiesta e la sua risposta, saltando quello che non la riguarda."""
         with self._lock:
             self._id += 1
@@ -161,8 +170,7 @@ class Connector:
             payload = dict(params or {})
             if self.modern:
                 payload["_meta"] = {**payload.get("_meta", {}), **_meta()}
-            self._send({"jsonrpc": "2.0", "id": request_id, "method": method,
-                        "params": payload})
+            self._send({"jsonrpc": "2.0", "id": request_id, "method": method, "params": payload})
             waited = 0.0
             while waited < timeout:
                 try:
@@ -173,11 +181,10 @@ class Connector:
                         raise ConnectorError(f"{self.name} si e' fermato")
                     continue
                 if message.get("id") != request_id:
-                    continue          # notifiche e risposte di altri: non nostre
+                    continue  # notifiche e risposte di altri: non nostre
                 if "error" in message:
                     error = message["error"] or {}
-                    raise ConnectorError(
-                        f"{error.get('code')}: {error.get('message')}")
+                    raise ConnectorError(f"{error.get('code')}: {error.get('message')}")
                 return message.get("result") or {}
         raise ConnectorError(f"{self.name} non ha risposto entro {int(timeout)}s")
 
@@ -198,11 +205,15 @@ class Connector:
         except ConnectorError:
             pass
         self.modern = False
-        result = self.request("initialize", {
-            "protocolVersion": LEGACY_VERSION,
-            "capabilities": CAPABILITIES,
-            "clientInfo": CLIENT,
-        }, timeout=15.0)
+        result = self.request(
+            "initialize",
+            {
+                "protocolVersion": LEGACY_VERSION,
+                "capabilities": CAPABILITIES,
+                "clientInfo": CLIENT,
+            },
+            timeout=15.0,
+        )
         if not result:
             raise ConnectorError(f"{self.name} non si e' presentato")
         self._notify("notifications/initialized")
@@ -237,12 +248,13 @@ class Connector:
     def call(self, tool: str, arguments: dict) -> dict:
         """Chiama uno strumento e riporta cosa ha risposto."""
         self.open()
-        result = self.request("tools/call",
-                              {"name": tool, "arguments": arguments or {}})
+        result = self.request("tools/call", {"name": tool, "arguments": arguments or {}})
         body = text_of(result)
-        return {"text": body[:OUTPUT_LIMIT],
-                "truncated": len(body) > OUTPUT_LIMIT,
-                "failed": bool(result.get("isError"))}
+        return {
+            "text": body[:OUTPUT_LIMIT],
+            "truncated": len(body) > OUTPUT_LIMIT,
+            "failed": bool(result.get("isError")),
+        }
 
 
 class HttpConnector:
@@ -269,22 +281,29 @@ class HttpConnector:
     def running(self) -> bool:
         return bool(self.url)
 
-    def _request(self, method: str, params: dict | None = None,
-                 timeout: float = CALL_TIMEOUT) -> dict:
+    def _request(
+        self, method: str, params: dict | None = None, timeout: float = CALL_TIMEOUT
+    ) -> dict:
         with self._lock:
             self._id += 1
             request_id = self._id
         payload = dict(params or {})
         if self.modern:
             payload["_meta"] = {**payload.get("_meta", {}), **_meta()}
-        body = json.dumps({"jsonrpc": "2.0", "id": request_id, "method": method,
-                           "params": payload}, ensure_ascii=False).encode("utf-8")
+        body = json.dumps(
+            {"jsonrpc": "2.0", "id": request_id, "method": method, "params": payload},
+            ensure_ascii=False,
+        ).encode("utf-8")
         try:
             response = httpx.post(
-                self.url, content=body,
-                headers={"Content-Type": "application/json",
-                         "Accept": "application/json, text/event-stream"},
-                timeout=timeout)
+                self.url,
+                content=body,
+                headers={
+                    "Content-Type": "application/json",
+                    "Accept": "application/json, text/event-stream",
+                },
+                timeout=timeout,
+            )
         except httpx.HTTPError as error:
             raise ConnectorError(f"{self.name} non risponde: {error}") from None
         if response.status_code >= 400:
@@ -302,7 +321,7 @@ class HttpConnector:
         try:
             self._request(method, params or {}, timeout=3.0)
         except ConnectorError:
-            pass        # una notifica non ha risposta: il fallimento non conta
+            pass  # una notifica non ha risposta: il fallimento non conta
 
     def handshake(self) -> None:
         self.modern = True
@@ -312,11 +331,15 @@ class HttpConnector:
         except ConnectorError:
             pass
         self.modern = False
-        result = self._request("initialize", {
-            "protocolVersion": LEGACY_VERSION,
-            "capabilities": CAPABILITIES,
-            "clientInfo": CLIENT,
-        }, timeout=15.0)
+        result = self._request(
+            "initialize",
+            {
+                "protocolVersion": LEGACY_VERSION,
+                "capabilities": CAPABILITIES,
+                "clientInfo": CLIENT,
+            },
+            timeout=15.0,
+        )
         if not result:
             raise ConnectorError(f"{self.name} non si e' presentato")
         self._notify("notifications/initialized")
@@ -347,18 +370,20 @@ class HttpConnector:
 
     def call(self, tool: str, arguments: dict) -> dict:
         self.open()
-        result = self._request("tools/call",
-                               {"name": tool, "arguments": arguments or {}})
+        result = self._request("tools/call", {"name": tool, "arguments": arguments or {}})
         body = text_of(result)
-        return {"text": body[:OUTPUT_LIMIT],
-                "truncated": len(body) > OUTPUT_LIMIT,
-                "failed": bool(result.get("isError"))}
+        return {
+            "text": body[:OUTPUT_LIMIT],
+            "truncated": len(body) > OUTPUT_LIMIT,
+            "failed": bool(result.get("isError")),
+        }
 
     def stop(self) -> None:
         self.tools = []
 
 
 # -- il registro: un processo per connettore, condiviso da tutti gli agenti
+
 
 def get(row: dict) -> "Connector":
     with REGISTRY_LOCK:
@@ -374,15 +399,15 @@ def get(row: dict) -> "Connector":
 
 def _same_as(existing, row: dict) -> bool:
     """Il registro riusa un connettore solo se la sua configurazione non cambia."""
-    return getattr(existing, "command", "") == row.get("command", "") and \
-        getattr(existing, "url", "") == row.get("url", "")
+    return getattr(existing, "command", "") == row.get("command", "") and getattr(
+        existing, "url", ""
+    ) == row.get("url", "")
 
 
 def _build(row: dict):
     if (row.get("url") or "").strip():
         return HttpConnector(row["name"], row["url"])
-    return Connector(row["name"], row["command"], row.get("env"),
-                     row.get("cwd") or "")
+    return Connector(row["name"], row["command"], row.get("env"), row.get("cwd") or "")
 
 
 def forget(name: str) -> None:

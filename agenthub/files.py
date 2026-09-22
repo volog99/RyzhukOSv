@@ -23,9 +23,9 @@ import time
 from pathlib import Path
 
 NASCOSTE = {".git", "__pycache__", "node_modules", ".venv", "data"}
-MAX_TESTO = 2_000_000        # oltre, non e' un file da editor
-MAX_VOCI = 4000              # oltre, la cartella e' troppo grande per un elenco
-INTERVALLO = 2.0             # secondi fra due sguardi alla cartella
+MAX_TESTO = 2_000_000  # oltre, non e' un file da editor
+MAX_VOCI = 4000  # oltre, la cartella e' troppo grande per un elenco
+INTERVALLO = 2.0  # secondi fra due sguardi alla cartella
 
 
 class FileError(RuntimeError):
@@ -59,14 +59,16 @@ def tree(root: Path) -> list[dict]:
             info = path.stat()
         except OSError:
             continue
-        out.append({
-            "path": str(relative).replace("\\", "/"),
-            "name": path.name,
-            "dir": path.is_dir(),
-            "size": 0 if path.is_dir() else info.st_size,
-            "mtime": round(info.st_mtime, 3),
-            "depth": len(relative.parts) - 1,
-        })
+        out.append(
+            {
+                "path": str(relative).replace("\\", "/"),
+                "name": path.name,
+                "dir": path.is_dir(),
+                "size": 0 if path.is_dir() else info.st_size,
+                "mtime": round(info.st_mtime, 3),
+                "depth": len(relative.parts) - 1,
+            }
+        )
         if len(out) >= MAX_VOCI:
             break
     return out
@@ -83,21 +85,35 @@ def read(root: Path, relative: str) -> dict:
         raise FileError("non e' un file")
     info = path.stat()
     if info.st_size > MAX_TESTO:
-        return {"path": relative, "binary": True, "text": "",
-                "size": info.st_size, "mtime": round(info.st_mtime, 3),
-                "why": "troppo grande per l'editor"}
+        return {
+            "path": relative,
+            "binary": True,
+            "text": "",
+            "size": info.st_size,
+            "mtime": round(info.st_mtime, 3),
+            "why": "troppo grande per l'editor",
+        }
     raw = path.read_bytes()
     if is_binary(raw[:4096]):
-        return {"path": relative, "binary": True, "text": "",
-                "size": info.st_size, "mtime": round(info.st_mtime, 3),
-                "why": "file binario"}
-    return {"path": relative, "binary": False,
-            "text": raw.decode("utf-8", "replace"),
-            "size": info.st_size, "mtime": round(info.st_mtime, 3), "why": ""}
+        return {
+            "path": relative,
+            "binary": True,
+            "text": "",
+            "size": info.st_size,
+            "mtime": round(info.st_mtime, 3),
+            "why": "file binario",
+        }
+    return {
+        "path": relative,
+        "binary": False,
+        "text": raw.decode("utf-8", "replace"),
+        "size": info.st_size,
+        "mtime": round(info.st_mtime, 3),
+        "why": "",
+    }
 
 
-def write(root: Path, relative: str, text: str,
-          expected_mtime: float | None = None) -> dict:
+def write(root: Path, relative: str, text: str, expected_mtime: float | None = None) -> dict:
     """Salva, ma non sopra il lavoro di qualcun altro.
 
     Se il file e' cambiato da quando lo hai aperto — magari perche' un agente
@@ -108,20 +124,19 @@ def write(root: Path, relative: str, text: str,
     if path.exists() and expected_mtime is not None:
         current = round(path.stat().st_mtime, 3)
         if abs(current - float(expected_mtime)) > 0.002:
-            raise FileError("il file e' cambiato da quando lo hai aperto:"
-                            " ricaricalo prima di salvare")
+            raise FileError(
+                "il file e' cambiato da quando lo hai aperto: ricaricalo prima di salvare"
+            )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8", newline="")
     info = path.stat()
-    return {"path": relative, "size": info.st_size,
-            "mtime": round(info.st_mtime, 3)}
+    return {"path": relative, "size": info.st_size, "mtime": round(info.st_mtime, 3)}
 
 
 def snapshot(root: Path) -> dict:
     """Una fotografia della cartella: percorso → (quando, quanto)."""
     try:
-        return {row["path"]: (row["mtime"], row["size"])
-                for row in tree(root) if not row["dir"]}
+        return {row["path"]: (row["mtime"], row["size"]) for row in tree(root) if not row["dir"]}
     except FileError:
         return {}
 
@@ -144,7 +159,7 @@ class Watcher:
     """Guarda la cartella e avvisa la pagina quando qualcosa si muove."""
 
     def __init__(self, root_of, publish, interval: float = INTERVALLO) -> None:
-        self.root_of = root_of          # funzione: ridice la cartella ogni volta
+        self.root_of = root_of  # funzione: ridice la cartella ogni volta
         self.publish = publish
         self.interval = interval
         self.running = False
@@ -168,14 +183,13 @@ class Watcher:
         changes = differences(self._snapshot, fresh)
         self._snapshot = fresh
         if changes:
-            self.publish({"kind": "fileChanged", "changes": changes[:50],
-                          "at": time.time()})
+            self.publish({"kind": "fileChanged", "changes": changes[:50], "at": time.time()})
         return changes
 
     def _loop(self) -> None:
         while self.running:
             try:
                 self.once()
-            except Exception:            # noqa: BLE001 - un errore non ferma l'occhio
+            except Exception:  # noqa: BLE001 - un errore non ferma l'occhio
                 pass
             time.sleep(self.interval)

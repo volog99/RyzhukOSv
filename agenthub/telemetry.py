@@ -110,13 +110,17 @@ def build_otlp(store, limit: int = 50) -> dict:
         for span in store.spans_for_trace(trace["id"]):
             spans.append(span_to_otlp(span))
     return {
-        "resourceSpans": [{
-            "resource": {"attributes": [_attr("service.name", SERVICE_NAME)]},
-            "scopeSpans": [{
-                "scope": {"name": SERVICE_NAME},
-                "spans": spans,
-            }],
-        }],
+        "resourceSpans": [
+            {
+                "resource": {"attributes": [_attr("service.name", SERVICE_NAME)]},
+                "scopeSpans": [
+                    {
+                        "scope": {"name": SERVICE_NAME},
+                        "spans": spans,
+                    }
+                ],
+            }
+        ],
     }
 
 

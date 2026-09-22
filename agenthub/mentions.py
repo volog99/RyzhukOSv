@@ -21,17 +21,18 @@ from . import files as project_files
 FILE_RE = re.compile(r"@file:(\S+)")
 SYMBOL_RE = re.compile(r"@symbol:([\w'\-]+)")
 
-MAX_FILE_CHARS = 8000       # un file citato non puo' inondare la finestra
-MAX_SYMBOL_CHARS = 3000     # idem per le firme dei simboli
-CANDIDATES = 8              # voci del picker per ciascun tipo
+MAX_FILE_CHARS = 8000  # un file citato non puo' inondare la finestra
+MAX_SYMBOL_CHARS = 3000  # idem per le firme dei simboli
+CANDIDATES = 8  # voci del picker per ciascun tipo
 
 
 def _clean_path(raw: str) -> str:
     return (raw or "").strip().strip(".,;:!?()[]{}'\"")
 
 
-def candidates(query: str, root: Path, index: code_index.CodeIndex,
-               limit: int = CANDIDATES) -> dict:
+def candidates(
+    query: str, root: Path, index: code_index.CodeIndex, limit: int = CANDIDATES
+) -> dict:
     """File e simboli che corrispondono a `query`, per il picker."""
     query = (query or "").strip()
     if not query:
@@ -84,8 +85,9 @@ def resolve(text: str, root: Path, index: code_index.CodeIndex) -> str:
             parts.append(f"SIMBOLO {name}: non trovato")
             continue
         block = "\n".join(
-            f"- [{hit['path']}:{hit['line']}] {hit['kind']} {hit['name']}"
-            f" :: {hit['snippet'][:200]}" for hit in hits[:5])
+            f"- [{hit['path']}:{hit['line']}] {hit['kind']} {hit['name']} :: {hit['snippet'][:200]}"
+            for hit in hits[:5]
+        )
         if len(block) > MAX_SYMBOL_CHARS:
             block = block[:MAX_SYMBOL_CHARS] + "\n[...]"
         parts.append(f"SIMBOLO {name}:\n{block}")

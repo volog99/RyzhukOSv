@@ -36,8 +36,19 @@ from pathlib import Path
 VERSION = "v1"
 GENESIS = "0" * 64
 
-CAMPI = ("seq", "at", "actor", "actorId", "actorName", "provider", "model",
-         "action", "detail", "outcome", "why")
+CAMPI = (
+    "seq",
+    "at",
+    "actor",
+    "actorId",
+    "actorName",
+    "provider",
+    "model",
+    "action",
+    "detail",
+    "outcome",
+    "why",
+)
 
 # Un file, un solo scrittore. Due oggetti che scrivono lo stesso registro
 # ognuno con la propria idea di «ultima riga» producono una catena spezzata
@@ -111,11 +122,17 @@ class Ledger:
         return "|".join(part.replace("|", "¦") for part in parts)
 
     def sign(self, row: dict) -> str:
-        return hmac.new(self.key, self.canonical(row).encode("utf-8"),
-                        hashlib.sha256).hexdigest()
+        return hmac.new(self.key, self.canonical(row).encode("utf-8"), hashlib.sha256).hexdigest()
 
-    def write(self, action: str, outcome: str, actor: str = "operatore",
-              agent: dict | None = None, detail: str = "", why: str = "") -> dict:
+    def write(
+        self,
+        action: str,
+        outcome: str,
+        actor: str = "operatore",
+        agent: dict | None = None,
+        detail: str = "",
+        why: str = "",
+    ) -> dict:
         """Aggiunge una riga. Solo in fondo, mai altrove.
 
         `actor` distingue chi ha agito: «operatore» sei tu, «agente» e' un
@@ -170,8 +187,14 @@ class Ledger:
                 try:
                     row = json.loads(line)
                 except json.JSONDecodeError:
-                    rows.append({"seq": None, "action": "riga illeggibile",
-                                 "outcome": "sospetta", "detail": line[:120]})
+                    rows.append(
+                        {
+                            "seq": None,
+                            "action": "riga illeggibile",
+                            "outcome": "sospetta",
+                            "detail": line[:120],
+                        }
+                    )
                     continue
                 if actor and row.get("actor") != actor:
                     continue
@@ -181,8 +204,7 @@ class Ledger:
     def verify(self) -> dict:
         """Ricalcola tutta la catena e dice se e dove si e' spezzata."""
         if not self.path.exists():
-            return {"ok": True, "lines": 0, "head": GENESIS,
-                    "why": "registro ancora vuoto"}
+            return {"ok": True, "lines": 0, "head": GENESIS, "why": "registro ancora vuoto"}
         previous = GENESIS
         expected = 1
         count = 0
@@ -195,22 +217,42 @@ class Ledger:
                 try:
                     row = json.loads(line)
                 except json.JSONDecodeError:
-                    return {"ok": False, "line": number, "lines": count,
-                            "why": "riga illeggibile: qualcuno ha scritto qui"}
+                    return {
+                        "ok": False,
+                        "line": number,
+                        "lines": count,
+                        "why": "riga illeggibile: qualcuno ha scritto qui",
+                    }
                 if row.get("prev") != previous:
-                    return {"ok": False, "line": number, "lines": count,
-                            "why": "la riga non si aggancia alla precedente:"
-                                   " qualcosa e' stato tolto o cambiato"}
+                    return {
+                        "ok": False,
+                        "line": number,
+                        "lines": count,
+                        "why": "la riga non si aggancia alla precedente:"
+                        " qualcosa e' stato tolto o cambiato",
+                    }
                 if int(row.get("seq") or 0) != expected:
-                    return {"ok": False, "line": number, "lines": count,
-                            "why": f"numero di riga fuori posto: atteso {expected}"}
+                    return {
+                        "ok": False,
+                        "line": number,
+                        "lines": count,
+                        "why": f"numero di riga fuori posto: atteso {expected}",
+                    }
                 if not hmac.compare_digest(row.get("mac", ""), self.sign(row)):
-                    return {"ok": False, "line": number, "lines": count,
-                            "why": "la firma non torna: la riga e' stata modificata"}
+                    return {
+                        "ok": False,
+                        "line": number,
+                        "lines": count,
+                        "why": "la firma non torna: la riga e' stata modificata",
+                    }
                 previous = row["mac"]
                 expected += 1
-        return {"ok": True, "lines": count, "head": previous,
-                "why": "catena integra dalla prima riga all'ultima"}
+        return {
+            "ok": True,
+            "lines": count,
+            "head": previous,
+            "why": "catena integra dalla prima riga all'ultima",
+        }
 
     def head(self) -> str:
         """L'impronta dell'ultima riga: annotala fuori dal computer, ogni tanto."""

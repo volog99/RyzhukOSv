@@ -38,12 +38,12 @@ from . import sandbox
 FENCE = re.compile(r"```(?:shell|bash|sh|cmd|console)\s*\n(.*?)```", re.S)
 CALL_FENCE = re.compile(r"```(?:strumento|tool)\s*\n(.*?)```", re.S)
 
-TIMEOUT = 120.0           # secondi concessi a un comando
-OUTPUT_LIMIT = 4000       # caratteri di output riportati all'agente
-MAX_PER_REPLY = 4         # comandi eseguibili in una singola risposta
-MAX_ROUNDS = 3            # quante volte un agente puo' vedere un esito e riprovare
-MAX_CALLS_PER_REPLY = 4   # chiamate a strumenti in una singola risposta
-CATALOG_LIMIT = 40        # strumenti descritti nel prompt: oltre, non li legge
+TIMEOUT = 120.0  # secondi concessi a un comando
+OUTPUT_LIMIT = 4000  # caratteri di output riportati all'agente
+MAX_PER_REPLY = 4  # comandi eseguibili in una singola risposta
+MAX_ROUNDS = 3  # quante volte un agente puo' vedere un esito e riprovare
+MAX_CALLS_PER_REPLY = 4  # chiamate a strumenti in una singola risposta
+CATALOG_LIMIT = 40  # strumenti descritti nel prompt: oltre, non li legge
 
 TOOLS_PROTOCOL = """Hai degli strumenti. Per usarne uno scrivi:
 
@@ -100,13 +100,18 @@ def protocol(agent: dict) -> str:
         esempio=(consentiti[0] if consentiti else "comando"),
         cwd=workdir(agent),
         consentiti=", ".join(consentiti) or "nessuno",
-        max=MAX_PER_REPLY, timeout=int(TIMEOUT))
+        max=MAX_PER_REPLY,
+        timeout=int(TIMEOUT),
+    )
 
 
 def wanted_connectors(agent: dict) -> list[str]:
     """I connettori che l'operatore ha dato a questo agente."""
-    raw = (agent.get("params") or {}).get("connettori") or \
-        (agent.get("params") or {}).get("connectors") or []
+    raw = (
+        (agent.get("params") or {}).get("connettori")
+        or (agent.get("params") or {}).get("connectors")
+        or []
+    )
     if isinstance(raw, str):
         raw = [part.strip() for part in raw.split(",")]
     return [str(item).strip() for item in raw if str(item).strip()]
@@ -118,7 +123,8 @@ def describe(tool: dict) -> str:
     properties = schema.get("properties") or {}
     required = set(schema.get("required") or [])
     arguments = ", ".join(
-        (name + ("*" if name in required else "")) for name in list(properties)[:8])
+        (name + ("*" if name in required else "")) for name in list(properties)[:8]
+    )
     description = (tool.get("description") or tool.get("title") or "").strip()
     description = " ".join(description.split())[:180]
     return f"- {tool['name']}({arguments}): {description}"
@@ -162,12 +168,20 @@ def native_schemas(available, provider: str) -> tuple[list[dict], dict[str, tupl
             input_schema = dict(tool.get("inputSchema") or {})
             input_schema.setdefault("type", "object")
             if provider == "anthropic":
-                schemas.append({"name": name, "description": description,
-                                "input_schema": input_schema})
+                schemas.append(
+                    {"name": name, "description": description, "input_schema": input_schema}
+                )
             else:
-                schemas.append({"type": "function", "function": {
-                    "name": name, "description": description,
-                    "parameters": input_schema}})
+                schemas.append(
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": name,
+                            "description": description,
+                            "parameters": input_schema,
+                        },
+                    }
+                )
             by_name[name] = (server, tool["name"])
     return schemas, by_name
 
@@ -181,7 +195,7 @@ def parse_calls(text: str) -> list[dict]:
             parsed = json.loads(body)
         except json.JSONDecodeError:
             continue
-        for item in (parsed if isinstance(parsed, list) else [parsed]):
+        for item in parsed if isinstance(parsed, list) else [parsed]:
             if isinstance(item, dict) and (item.get("strumento") or item.get("tool")):
                 found.append(item)
     return found[:MAX_CALLS_PER_REPLY]
@@ -208,8 +222,7 @@ def split_command(command: str) -> list[str]:
     """
     parts = shlex.split(command, posix=not sys.platform.startswith("win"))
     if sys.platform.startswith("win"):
-        parts = [p[1:-1] if len(p) >= 2 and p[0] == p[-1] and p[0] in "\"'" else p
-                 for p in parts]
+        parts = [p[1:-1] if len(p) >= 2 and p[0] == p[-1] and p[0] in "\"'" else p for p in parts]
     return parts
 
 
@@ -228,9 +241,11 @@ def permitted(command: str, allow: list[str]) -> tuple[bool, str]:
         return False, "nessun comando e' stato consentito a questo agente"
     for symbol in ("&&", "||", ";", "|", ">", "<", "`", "$(", "\n"):
         if symbol in command:
-            return False, (f"il comando contiene «{symbol}»: si esegue un solo"
-                           " comando per riga, senza concatenazioni ne'"
-                           " ridirezioni")
+            return False, (
+                f"il comando contiene «{symbol}»: si esegue un solo"
+                " comando per riga, senza concatenazioni ne'"
+                " ridirezioni"
+            )
     try:
         parts = split_command(command)
     except ValueError as error:
@@ -239,14 +254,12 @@ def permitted(command: str, allow: list[str]) -> tuple[bool, str]:
         return False, "comando vuoto"
     for prefix in allow:
         wanted = split_command(prefix)
-        if wanted and parts[:len(wanted)] == wanted:
+        if wanted and parts[: len(wanted)] == wanted:
             return True, ""
-    return False, (f"«{parts[0]}» non e' fra i comandi consentiti"
-                   f" ({', '.join(allow)})")
+    return False, (f"«{parts[0]}» non e' fra i comandi consentiti ({', '.join(allow)})")
 
 
-def run(command: str, cwd: str, timeout: float = TIMEOUT,
-        sandboxed: bool = False) -> dict:
+def run(command: str, cwd: str, timeout: float = TIMEOUT, sandboxed: bool = False) -> dict:
     """Esegue un comando gia' autorizzato e riporta cosa e' successo.
 
     Niente shell di sistema: il comando viene passato come lista di argomenti,
@@ -260,20 +273,37 @@ def run(command: str, cwd: str, timeout: float = TIMEOUT,
         argv = sandbox.wrap(parts, cwd) or parts
     try:
         done = subprocess.run(
-            argv, cwd=cwd, timeout=timeout, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-            errors="replace", shell=False)
+            argv,
+            cwd=cwd,
+            timeout=timeout,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            shell=False,
+        )
         output = (done.stdout or "").strip()
-        return {"command": command, "code": done.returncode,
-                "output": output[:OUTPUT_LIMIT],
-                "truncated": len(output) > OUTPUT_LIMIT}
+        return {
+            "command": command,
+            "code": done.returncode,
+            "output": output[:OUTPUT_LIMIT],
+            "truncated": len(output) > OUTPUT_LIMIT,
+        }
     except subprocess.TimeoutExpired:
-        return {"command": command, "code": None,
-                "output": f"fermato: non ha finito entro {int(timeout)}s",
-                "truncated": False}
+        return {
+            "command": command,
+            "code": None,
+            "output": f"fermato: non ha finito entro {int(timeout)}s",
+            "truncated": False,
+        }
     except (OSError, ValueError) as error:
-        return {"command": command, "code": None,
-                "output": f"non eseguito: {error}", "truncated": False}
+        return {
+            "command": command,
+            "code": None,
+            "output": f"non eseguito: {error}",
+            "truncated": False,
+        }
 
 
 def execute(agent: dict, commands: list[str]) -> list[dict]:
@@ -285,9 +315,15 @@ def execute(agent: dict, commands: list[str]) -> list[dict]:
     for command in commands:
         ok, why = permitted(command, allow)
         if not ok:
-            results.append({"command": command, "code": None,
-                            "output": "rifiutato: " + why, "truncated": False,
-                            "refused": True})
+            results.append(
+                {
+                    "command": command,
+                    "code": None,
+                    "output": "rifiutato: " + why,
+                    "truncated": False,
+                    "refused": True,
+                }
+            )
             continue
         results.append(run(command, cwd, sandboxed=sandboxed))
     return results

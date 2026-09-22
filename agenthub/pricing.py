@@ -37,10 +37,8 @@ TABLE: dict[str, dict[str, dict]] = {
     },
     "deepseek": {
         # picco: lun-ven 01:00-04:00 e 06:00-10:00 UTC. Fuori: meta' prezzo.
-        "deepseek-v4-pro": {"in": 1.32, "out": 3.96, "cacheRead": 0.044,
-                            "offPeak": 0.5},
-        "deepseek-flash": {"in": 0.30, "out": 1.20, "cacheRead": 0.006,
-                           "offPeak": 0.5},
+        "deepseek-v4-pro": {"in": 1.32, "out": 3.96, "cacheRead": 0.044, "offPeak": 0.5},
+        "deepseek-flash": {"in": 0.30, "out": 1.20, "cacheRead": 0.006, "offPeak": 0.5},
     },
 }
 
@@ -49,7 +47,7 @@ TABLE: dict[str, dict[str, dict]] = {
 CACHE_READ_FACTOR = 0.1
 CACHE_WRITE_FACTOR = 1.25
 
-DOWNLOADED: dict[str, dict] = {}      # id OpenRouter -> tariffe, se scaricate
+DOWNLOADED: dict[str, dict] = {}  # id OpenRouter -> tariffe, se scaricate
 DOWNLOADED_AT = ""
 LOCK = threading.Lock()
 
@@ -87,8 +85,9 @@ def rates(provider: str, model: str, when: dt.datetime | None = None) -> dict | 
     return out
 
 
-def cost(usage: dict, provider: str, model: str,
-         when: dt.datetime | None = None) -> tuple[float, str]:
+def cost(
+    usage: dict, provider: str, model: str, when: dt.datetime | None = None
+) -> tuple[float, str]:
     """Dollars for one reply, and where the figure came from.
 
     A declared cost wins over any arithmetic: the service knows what it
@@ -107,10 +106,12 @@ def cost(usage: dict, provider: str, model: str,
     # tokensIn comprende cio' che e' stato letto dalla cache: quella parte si
     # paga alla tariffa della cache, non a quella piena.
     fresh = max(0, int(usage.get("tokensIn") or 0) - cache_read - cache_write)
-    total = (fresh * table["in"]
-             + cache_read * table["cacheRead"]
-             + cache_write * table["cacheWrite"]
-             + int(usage.get("tokensOut") or 0) * table["out"]) / 1_000_000
+    total = (
+        fresh * table["in"]
+        + cache_read * table["cacheRead"]
+        + cache_write * table["cacheWrite"]
+        + int(usage.get("tokensOut") or 0) * table["out"]
+    ) / 1_000_000
     return round(total, 6), "listino"
 
 
@@ -123,7 +124,7 @@ def refresh(url: str = OPENROUTER_MODELS, timeout: float = 8.0) -> int:
     global DOWNLOADED_AT
     try:
         payload = httpx.get(url, timeout=timeout).json()
-    except Exception:                      # noqa: BLE001 - offline e' normale
+    except Exception:  # noqa: BLE001 - offline e' normale
         return 0
     learned = {}
     for row in payload.get("data") or []:
@@ -149,6 +150,9 @@ def refresh(url: str = OPENROUTER_MODELS, timeout: float = 8.0) -> int:
 def state() -> dict:
     """What the page needs to say about where these numbers come from."""
     with LOCK:
-        return {"asOf": AS_OF, "downloaded": len(DOWNLOADED),
-                "downloadedAt": DOWNLOADED_AT,
-                "providers": sorted(TABLE) + (["openrouter"] if DOWNLOADED else [])}
+        return {
+            "asOf": AS_OF,
+            "downloaded": len(DOWNLOADED),
+            "downloadedAt": DOWNLOADED_AT,
+            "providers": sorted(TABLE) + (["openrouter"] if DOWNLOADED else []),
+        }

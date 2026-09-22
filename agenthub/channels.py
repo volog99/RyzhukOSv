@@ -18,8 +18,8 @@ import time
 import httpx
 
 API = "https://api.telegram.org"
-POLL_SECONDS = 3.0        # pausa fra un giro e l'altro
-REPLY_TIMEOUT = 180.0     # quanto si aspetta una risposta prima di arrendersi
+POLL_SECONDS = 3.0  # pausa fra un giro e l'altro
+REPLY_TIMEOUT = 180.0  # quanto si aspetta una risposta prima di arrendersi
 
 
 class Telegram:
@@ -71,8 +71,7 @@ class Telegram:
             if not self.configured():
                 self._stop.wait(POLL_SECONDS)
                 continue
-            updates = self._call("getUpdates",
-                                 {"offset": self._offset, "timeout": 20})
+            updates = self._call("getUpdates", {"offset": self._offset, "timeout": 20})
             for update in updates.get("result", []):
                 self._offset = update["update_id"] + 1
                 self._handle(update)
@@ -101,8 +100,10 @@ class Telegram:
     def _reply(self, text: str) -> str:
         agent = self._resolve()
         if not agent:
-            return ("Non so a quale agente girare: imposta «telegram_agent» con"
-                    " l'id o il nome di un agente nella pagina.")
+            return (
+                "Non so a quale agente girare: imposta «telegram_agent» con"
+                " l'id o il nome di un agente nella pagina."
+            )
         thread = "agent:" + agent["id"]
         seen = {m["id"] for m in self.store.messages(thread)}
         result = self.hub.say_to_agent(agent["id"], text)

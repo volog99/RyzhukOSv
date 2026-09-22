@@ -50,30 +50,38 @@ def discover(issuer: str) -> dict:
     return config
 
 
-def authorization_url(config: dict, client_id: str, redirect_uri: str,
-                      state: str, nonce: str) -> str:
+def authorization_url(
+    config: dict, client_id: str, redirect_uri: str, state: str, nonce: str
+) -> str:
     """L'URL a cui mandare il browser per far autenticare l'utente."""
-    query = urlencode({
-        "response_type": "code",
-        "client_id": client_id,
-        "redirect_uri": redirect_uri,
-        "scope": SCOPE,
-        "state": state,
-        "nonce": nonce,
-    })
+    query = urlencode(
+        {
+            "response_type": "code",
+            "client_id": client_id,
+            "redirect_uri": redirect_uri,
+            "scope": SCOPE,
+            "state": state,
+            "nonce": nonce,
+        }
+    )
     return config["authorization_endpoint"] + "?" + query
 
 
-def exchange(config: dict, client_id: str, client_secret: str, code: str,
-             redirect_uri: str) -> dict:
+def exchange(
+    config: dict, client_id: str, client_secret: str, code: str, redirect_uri: str
+) -> dict:
     """Il code scambiato con i token al token endpoint."""
-    response = httpx.post(config["token_endpoint"], data={
-        "grant_type": "authorization_code",
-        "code": code,
-        "redirect_uri": redirect_uri,
-        "client_id": client_id,
-        "client_secret": client_secret,
-    }, timeout=15)
+    response = httpx.post(
+        config["token_endpoint"],
+        data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": redirect_uri,
+            "client_id": client_id,
+            "client_secret": client_secret,
+        },
+        timeout=15,
+    )
     response.raise_for_status()
     return response.json()
 
@@ -121,14 +129,20 @@ def jwks_to_pem(jwks: dict, kid: str | None = None) -> bytes:
             n = int.from_bytes(_b64url_decode(jwk["n"]), "big")
             e = int.from_bytes(_b64url_decode(jwk["e"]), "big")
             key = rsa.RSAPublicNumbers(e, n).public_key()
-            return key.public_bytes(serialization.Encoding.PEM,
-                                    serialization.PublicFormat.SubjectPublicKeyInfo)
+            return key.public_bytes(
+                serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+            )
     raise ValueError("chiave JWKS non trovata")
 
 
-def verify_id_token(id_token: str, client_id: str, issuer: str, nonce: str = "",
-                    secret: str | None = None,
-                    public_key_pem: bytes | None = None) -> dict:
+def verify_id_token(
+    id_token: str,
+    client_id: str,
+    issuer: str,
+    nonce: str = "",
+    secret: str | None = None,
+    public_key_pem: bytes | None = None,
+) -> dict:
     """Verifica firma e claims di un id_token, e restituisce i claims.
 
     Supporta HS256 (chiave condivisa = client_secret) e RS256 (chiave pubblica
@@ -175,6 +189,6 @@ def verify_id_token(id_token: str, client_id: str, issuer: str, nonce: str = "",
 
 def username_from_claims(claims: dict) -> str:
     """Un identificativo stabile: username preferito, poi email, poi sub."""
-    return (claims.get("preferred_username") or claims.get("email")
-            or claims.get("sub") or "").strip()
-
+    return (
+        claims.get("preferred_username") or claims.get("email") or claims.get("sub") or ""
+    ).strip()

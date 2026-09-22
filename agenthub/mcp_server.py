@@ -33,6 +33,7 @@ class McpError(RuntimeError):
         self.code = code
         self.message = message
 
+
 # Gli strumenti esposti, con lo schema degli argomenti che i client leggono.
 # Sono dati, non segreti: li si puo' mostrare a chiunque chieda `tools/list`.
 TOOLS: list[dict] = [
@@ -52,10 +53,8 @@ TOOLS: list[dict] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "agente": {"type": "string",
-                           "description": "nome o id dell'agente"},
-                "testo": {"type": "string",
-                          "description": "cosa chiedergli"},
+                "agente": {"type": "string", "description": "nome o id dell'agente"},
+                "testo": {"type": "string", "description": "cosa chiedergli"},
             },
             "required": ["agente", "testo"],
         },
@@ -66,10 +65,8 @@ TOOLS: list[dict] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "stanza": {"type": "string",
-                           "description": "nome o id della stanza"},
-                "testo": {"type": "string",
-                          "description": "cosa scrivere"},
+                "stanza": {"type": "string", "description": "nome o id della stanza"},
+                "testo": {"type": "string", "description": "cosa scrivere"},
             },
             "required": ["stanza", "testo"],
         },
@@ -80,10 +77,8 @@ TOOLS: list[dict] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "query": {"type": "string",
-                          "description": "le parole da cercare"},
-                "limite": {"type": "integer",
-                           "description": "quanti risultati (default 10)"},
+                "query": {"type": "string", "description": "le parole da cercare"},
+                "limite": {"type": "integer", "description": "quanti risultati (default 10)"},
             },
             "required": ["query"],
         },
@@ -156,8 +151,10 @@ def describe_rooms(store) -> str:
     lines = []
     for room in rooms:
         members = ", ".join(room.get("members") or []) or "nessuno"
-        lines.append(f"- {room['name']} (id {room['id']}): modalita'"
-                     f" {room.get('mode') or 'manuale'} — membri: {members}")
+        lines.append(
+            f"- {room['name']} (id {room['id']}): modalita'"
+            f" {room.get('mode') or 'manuale'} — membri: {members}"
+        )
     return "\n".join(lines)
 
 
@@ -170,8 +167,7 @@ def call_tool(store, hub, name: str, arguments: dict) -> dict:
     arguments = arguments or {}
 
     def _text(text: str, is_error: bool = False) -> dict:
-        return {"content": [{"type": "text", "text": text}],
-                "isError": is_error}
+        return {"content": [{"type": "text", "text": text}], "isError": is_error}
 
     if name == "elenca_agenti":
         return _text(describe_agents(store))
@@ -212,8 +208,7 @@ def call_tool(store, hub, name: str, arguments: dict) -> dict:
             return _text("nessun risultato")
         lines = []
         for row in rows:
-            lines.append(f"[{row['author']} in {row['thread']}]"
-                         f" {row['snippet']}")
+            lines.append(f"[{row['author']} in {row['thread']}] {row['snippet']}")
         return _text("\n".join(lines))
     return _text(f"strumento sconosciuto: {name}", is_error=True)
 
@@ -232,8 +227,11 @@ def dispatch(store, hub, method: str, params: dict | None = None) -> dict:
     if method == "server/discover":
         return {"protocolVersion": VERSION, "serverInfo": SERVER_INFO}
     if method == "initialize":
-        return {"protocolVersion": VERSION, "serverInfo": SERVER_INFO,
-                "capabilities": {"tools": {}}}
+        return {
+            "protocolVersion": VERSION,
+            "serverInfo": SERVER_INFO,
+            "capabilities": {"tools": {}},
+        }
     if method == "tools/list":
         return {"tools": tools_list()}
     if method == "tools/call":
@@ -242,5 +240,3 @@ def dispatch(store, hub, method: str, params: dict | None = None) -> dict:
             raise McpError(-32602, f"strumento sconosciuto: {name}")
         return call_tool(store, hub, name, params.get("arguments") or {})
     raise McpError(-32601, f"metodo sconosciuto: {method}")
-
-

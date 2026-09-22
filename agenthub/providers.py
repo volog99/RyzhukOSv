@@ -55,8 +55,11 @@ DEFAULT_BASE = {
 CATALOG = {
     "anthropic": ["claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5-20251001"],
     "deepseek": ["deepseek-v4-pro", "deepseek-flash"],
-    "openrouter": ["anthropic/claude-sonnet-5", "qwen/qwen3-32b",
-                   "meta-llama/llama-3.3-70b-instruct"],
+    "openrouter": [
+        "anthropic/claude-sonnet-5",
+        "qwen/qwen3-32b",
+        "meta-llama/llama-3.3-70b-instruct",
+    ],
     "openai": ["gpt-4o", "gpt-4o-mini"],
     "ollama": [],
     "custom": [],
@@ -64,10 +67,11 @@ CATALOG = {
     "mistral": ["mistral-large-latest", "mistral-small-latest"],
     "groq": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
     "xai": ["grok-2-latest"],
-    "deepinfra": ["meta-llama/Meta-Llama-3.1-8B-Instruct",
-                  "Qwen/Qwen2.5-72B-Instruct"],
-    "fireworks": ["accounts/fireworks/models/llama-v3p1-70b-instruct",
-                  "accounts/fireworks/models/qwen2p5-72b-instruct"],
+    "deepinfra": ["meta-llama/Meta-Llama-3.1-8B-Instruct", "Qwen/Qwen2.5-72B-Instruct"],
+    "fireworks": [
+        "accounts/fireworks/models/llama-v3p1-70b-instruct",
+        "accounts/fireworks/models/qwen2p5-72b-instruct",
+    ],
 }
 
 # Una riga per ogni modello, per chi deve sceglierlo senza poterlo provare:
@@ -119,8 +123,16 @@ MODEL_GUIDE = {
 
 # I servizi che non parlano la forma OpenAI e passano da litellm.
 LITELLM_PROVIDERS = {
-    "gemini", "mistral", "groq", "xai", "azure", "bedrock", "vertex",
-    "together", "cohere", "replicate",
+    "gemini",
+    "mistral",
+    "groq",
+    "xai",
+    "azure",
+    "bedrock",
+    "vertex",
+    "together",
+    "cohere",
+    "replicate",
 }
 
 # Le etichette da mostrare nella pagina per ogni servizio, anche per quelli che
@@ -155,19 +167,22 @@ def provider_options() -> list[dict]:
     Comprende anche i servizi che passano da litellm e non stanno nel CATALOG.
     """
     ids = list(dict.fromkeys([*CATALOG, *LITELLM_PROVIDERS]))
-    return [{
-        "id": provider,
-        "label": PROVIDER_LABELS.get(provider, provider),
-        "models": list(CATALOG.get(provider) or []),
-        "needsKey": provider != "ollama",
-        "baseUrl": DEFAULT_BASE.get(provider, ""),
-        "viaLitellm": provider in LITELLM_PROVIDERS,
-    } for provider in ids]
+    return [
+        {
+            "id": provider,
+            "label": PROVIDER_LABELS.get(provider, provider),
+            "models": list(CATALOG.get(provider) or []),
+            "needsKey": provider != "ollama",
+            "baseUrl": DEFAULT_BASE.get(provider, ""),
+            "viaLitellm": provider in LITELLM_PROVIDERS,
+        }
+        for provider in ids
+    ]
 
 
 TIMEOUT = 300.0
-TERMINAL_TIMEOUT = 600.0   # un comando che non finisce non tiene un thread per sempre
-CACHE_MIN_CHARS = 4000     # sotto questa taglia la cache non scatta: inutile chiederla
+TERMINAL_TIMEOUT = 600.0  # un comando che non finisce non tiene un thread per sempre
+CACHE_MIN_CHARS = 4000  # sotto questa taglia la cache non scatta: inutile chiederla
 
 
 def blocks_of(content) -> list[dict]:
@@ -196,9 +211,9 @@ def text_of(content) -> str:
 
 
 def has_images(messages: list[dict]) -> bool:
-    return any(block.get("image")
-               for message in messages
-               for block in blocks_of(message.get("content")))
+    return any(
+        block.get("image") for message in messages for block in blocks_of(message.get("content"))
+    )
 
 
 def _worth_caching(system: str, messages: list[dict]) -> bool:
@@ -256,17 +271,19 @@ def _open(url: str, payload: dict, headers: dict):
     client = httpx.Client(timeout=TIMEOUT)
     try:
         response = client.send(
-            httpx.Request("POST", url, content=body, headers=combined), stream=True)
+            httpx.Request("POST", url, content=body, headers=combined), stream=True
+        )
     except httpx.HTTPError as error:
         client.close()
-        raise ProviderError(f"{url} non raggiungibile: {error}",
-                            retryable=True) from None
+        raise ProviderError(f"{url} non raggiungibile: {error}", retryable=True) from None
     if response.status_code >= 400:
         detail = "".join(response.iter_text())[:400]
         response.close()
         client.close()
-        raise ProviderError(f"HTTP {response.status_code} da {url}: {detail}",
-                            retryable=transient_status(response.status_code))
+        raise ProviderError(
+            f"HTTP {response.status_code} da {url}: {detail}",
+            retryable=transient_status(response.status_code),
+        )
     return _Stream(response.iter_lines(), client.close)
 
 
@@ -279,12 +296,13 @@ def _sse_lines(stream):
 
 # ------------------------------------------------------------------ api
 
-def _anthropic(agent: dict, secret: str, system: str, messages: list[dict],
-               on_chunk, cancelled) -> dict:
+
+def _anthropic(
+    agent: dict, secret: str, system: str, messages: list[dict], on_chunk, cancelled
+) -> dict:
     if not secret:
         raise ProviderError("nessuna chiave collegata a questo agente")
-    cache = _worth_caching(system, messages) and \
-        (agent.get("params") or {}).get("cache", True)
+    cache = _worth_caching(system, messages) and (agent.get("params") or {}).get("cache", True)
     payload = {
         "model": agent.get("model") or "claude-sonnet-5",
         "max_tokens": int((agent.get("params") or {}).get("maxTokens", 4096)),
@@ -299,8 +317,9 @@ def _anthropic(agent: dict, secret: str, system: str, messages: list[dict],
     base = agent.get("baseUrl") or ""
     url = (base.rstrip("/") + "/v1/messages") if base else ANTHROPIC_URL
     usage: dict = {}
-    with _open(url, payload, {"x-api-key": secret,
-                              "anthropic-version": ANTHROPIC_VERSION}) as stream:
+    with _open(
+        url, payload, {"x-api-key": secret, "anthropic-version": ANTHROPIC_VERSION}
+    ) as stream:
         for data in _sse_lines(stream):
             if cancelled():
                 break
@@ -320,9 +339,11 @@ def _anthropic(agent: dict, secret: str, system: str, messages: list[dict],
             elif kind == "error":
                 raise ProviderError(str((row.get("error") or {}).get("message") or row))
     return {
-        "tokensIn": (usage.get("input_tokens", 0)
-                     + usage.get("cache_creation_input_tokens", 0)
-                     + usage.get("cache_read_input_tokens", 0)),
+        "tokensIn": (
+            usage.get("input_tokens", 0)
+            + usage.get("cache_creation_input_tokens", 0)
+            + usage.get("cache_read_input_tokens", 0)
+        ),
         "tokensOut": usage.get("output_tokens", 0),
         "cacheRead": usage.get("cache_read_input_tokens", 0),
         "cacheWrite": usage.get("cache_creation_input_tokens", 0),
@@ -344,10 +365,17 @@ def _anthropic_messages(messages: list[dict], cache: bool) -> list[dict]:
         blocks: list[dict] = []
         for block in reversed(blocks_of(message.get("content"))):
             if block.get("image"):
-                blocks.insert(0, {"type": "image", "source": {
-                    "type": "base64",
-                    "media_type": block["image"].get("mime") or "image/png",
-                    "data": block["image"].get("data") or ""}})
+                blocks.insert(
+                    0,
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": block["image"].get("mime") or "image/png",
+                            "data": block["image"].get("data") or "",
+                        },
+                    },
+                )
                 continue
             shaped = {"type": "text", "text": block["text"]}
             if cache and not marked and block.get("cache"):
@@ -372,21 +400,26 @@ def _openai_content(message: dict):
     for block in blocks:
         if block.get("image"):
             mime = block["image"].get("mime") or "image/png"
-            parts.append({"type": "image_url", "image_url": {
-                "url": f"data:{mime};base64,{block['image'].get('data') or ''}"}})
+            parts.append(
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:{mime};base64,{block['image'].get('data') or ''}"},
+                }
+            )
         elif block.get("text"):
             parts.append({"type": "text", "text": block["text"]})
     return parts
 
 
-def _openai_compat(agent: dict, secret: str, system: str, messages: list[dict],
-                   on_chunk, cancelled) -> dict:
+def _openai_compat(
+    agent: dict, secret: str, system: str, messages: list[dict], on_chunk, cancelled
+) -> dict:
     provider = agent.get("provider") or "openai"
     base = agent.get("baseUrl") or DEFAULT_BASE.get(provider) or DEFAULT_BASE["openai"]
     url = base.rstrip("/") + "/chat/completions"
     full = ([{"role": "system", "content": system}] if system else []) + [
-        {"role": m.get("role") or "user", "content": _openai_content(m)}
-        for m in messages]
+        {"role": m.get("role") or "user", "content": _openai_content(m)} for m in messages
+    ]
     payload = {
         "model": agent.get("model") or "",
         "messages": full,
@@ -428,21 +461,21 @@ def _openai_compat(agent: dict, secret: str, system: str, messages: list[dict],
         # DeepSeek mette in cache da solo e dichiara quanto ha riusato;
         # OpenRouter usa il nome della convenzione OpenAI. Nessuno dei due
         # chiede di essere istruito: basta leggere il consuntivo.
-        "cacheRead": (usage.get("prompt_cache_hit_tokens")
-                      or details.get("cached_tokens") or 0),
+        "cacheRead": (usage.get("prompt_cache_hit_tokens") or details.get("cached_tokens") or 0),
     }
-    if isinstance(usage.get("cost"), (int, float)):     # OpenRouter dichiara il costo
+    if isinstance(usage.get("cost"), (int, float)):  # OpenRouter dichiara il costo
         result["costUsd"] = float(usage["cost"])
     return result
 
 
-def _ollama(agent: dict, secret: str, system: str, messages: list[dict],
-            on_chunk, cancelled) -> dict:
+def _ollama(
+    agent: dict, secret: str, system: str, messages: list[dict], on_chunk, cancelled
+) -> dict:
     base = agent.get("baseUrl") or DEFAULT_BASE["ollama"]
     url = base.rstrip("/") + "/api/chat"
     full = ([{"role": "system", "content": system}] if system else []) + [
-        {"role": m.get("role") or "user", "content": text_of(m.get("content"))}
-        for m in messages]
+        {"role": m.get("role") or "user", "content": text_of(m.get("content"))} for m in messages
+    ]
     payload = {
         "model": agent.get("model") or "",
         "messages": full,
@@ -472,8 +505,9 @@ def _ollama(agent: dict, secret: str, system: str, messages: list[dict],
     }
 
 
-def _litellm(agent: dict, secret: str, system: str, messages: list[dict],
-             on_chunk, cancelled) -> dict:
+def _litellm(
+    agent: dict, secret: str, system: str, messages: list[dict], on_chunk, cancelled
+) -> dict:
     """Un servizio che parla solo litellm: Gemini, Mistral, Groq, xAI e simili.
 
     litellm conosce gli indirizzi e le forme di decine di servizi, quindi qui
@@ -485,13 +519,14 @@ def _litellm(agent: dict, secret: str, system: str, messages: list[dict],
     except ImportError:
         raise ProviderError(
             "questo servizio passa da litellm, che non e' installato: "
-            "`pip install litellm` (oppure `pip install -e '.[llm]'`)") from None
+            "`pip install litellm` (oppure `pip install -e '.[llm]'`)"
+        ) from None
     provider = agent.get("provider") or ""
     model = agent.get("model") or ""
     name = model if "/" in model else f"{provider}/{model}"
     full = ([{"role": "system", "content": system}] if system else []) + [
-        {"role": m.get("role") or "user", "content": text_of(m.get("content"))}
-        for m in messages]
+        {"role": m.get("role") or "user", "content": text_of(m.get("content"))} for m in messages
+    ]
     kwargs = {"model": name, "messages": full, "stream": True}
     if secret:
         kwargs["api_key"] = secret
@@ -502,11 +537,12 @@ def _litellm(agent: dict, secret: str, system: str, messages: list[dict],
         kwargs["temperature"] = float(temperature)
     try:
         stream = litellm.completion(**kwargs)
-    except Exception as error:             # litellm alza eccezioni molto varie
+    except Exception as error:  # litellm alza eccezioni molto varie
         status = getattr(error, "status_code", None)
-        raise ProviderError(f"litellm ({name}): {error}",
-                            retryable=isinstance(status, int)
-                            and transient_status(status)) from None
+        raise ProviderError(
+            f"litellm ({name}): {error}",
+            retryable=isinstance(status, int) and transient_status(status),
+        ) from None
     usage = {}
     for chunk in stream:
         if cancelled():
@@ -528,6 +564,7 @@ def _litellm(agent: dict, secret: str, system: str, messages: list[dict],
 
 # ------------------------------------------------------------- terminal
 
+
 def _kill_tree(process) -> None:
     """Uccide il processo e, su Windows, anche i suoi figli.
 
@@ -542,9 +579,12 @@ def _kill_tree(process) -> None:
             pass
         return
     try:
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       timeout=5)
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
     except (OSError, subprocess.SubprocessError):
         try:
             process.kill()
@@ -552,8 +592,9 @@ def _kill_tree(process) -> None:
             pass
 
 
-def _terminal(agent: dict, secret: str, system: str, messages: list[dict],
-              on_chunk, cancelled, register) -> dict:
+def _terminal(
+    agent: dict, secret: str, system: str, messages: list[dict], on_chunk, cancelled, register
+) -> dict:
     """Any CLI. The prompt goes in on stdin, the reply comes out on stdout.
 
     A command line has quoting rules that a prompt full of quotes and newlines
@@ -585,9 +626,15 @@ def _terminal(agent: dict, secret: str, system: str, messages: list[dict],
     # The context manager is what closes stdin, stdout and stderr: without it
     # every reply leaks three file descriptors.
     with subprocess.Popen(
-            parts, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True, encoding="utf-8",
-            errors="replace", cwd=params.get("cwd") or None) as process:
+        parts,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=params.get("cwd") or None,
+    ) as process:
         register(process)
         assert process.stdin is not None
         assert process.stdout is not None
@@ -654,8 +701,13 @@ def _absorb_stream_json(row: dict, on_chunk) -> dict:
                 on_chunk(block.get("text") or "")
             elif block.get("type") == "tool_use":
                 args = block.get("input") or {}
-                hint = (args.get("description") or args.get("file_path")
-                        or args.get("command") or args.get("pattern") or "")
+                hint = (
+                    args.get("description")
+                    or args.get("file_path")
+                    or args.get("command")
+                    or args.get("pattern")
+                    or ""
+                )
                 on_chunk("[" + str(block.get("name")) + "] " + str(hint)[:120] + "\n", "trace")
         return {}
     if kind == "result":
@@ -675,8 +727,10 @@ def _absorb_stream_json(row: dict, on_chunk) -> dict:
 
 # -------------------------------------------------------------- browser
 
-def _browser(agent: dict, secret: str, system: str, messages: list[dict],
-             on_chunk, cancelled) -> dict:
+
+def _browser(
+    agent: dict, secret: str, system: str, messages: list[dict], on_chunk, cancelled
+) -> dict:
     """A logged-in web session, driven with Playwright.
 
     This is the fragile path and it says so: a site redesign breaks the
@@ -700,12 +754,14 @@ def _browser(agent: dict, secret: str, system: str, messages: list[dict],
         raise ProviderError(
             "servono `url`, `inputSelector`, `replySelector` e `profileDir` nei"
             " parametri: profileDir e' la cartella del profilo del browser dove"
-            " sei gia' connesso al servizio")
+            " sei gia' connesso al servizio"
+        )
 
     prompt = _flatten(system, messages)
     with sync_playwright() as play:
         context = play.chromium.launch_persistent_context(
-            profile, headless=bool(params.get("headless", False)))
+            profile, headless=bool(params.get("headless", False))
+        )
         page = context.pages[0] if context.pages else context.new_page()
         page.goto(url, wait_until="domcontentloaded")
         page.fill(input_selector, prompt)
@@ -720,7 +776,7 @@ def _browser(agent: dict, secret: str, system: str, messages: list[dict],
                 continue
             current = blocks[-1].inner_text()
             if current != previous:
-                on_chunk(current[len(previous):])
+                on_chunk(current[len(previous) :])
                 previous = current
             elif previous:
                 break
@@ -732,9 +788,10 @@ def _browser(agent: dict, secret: str, system: str, messages: list[dict],
 
 # ----------------------------------------------------------------- glue
 
+
 def _flatten(system: str, messages: list[dict]) -> str:
     """The conversation as one block, for destinations that take plain text."""
-    parts = ([system] if system else [])
+    parts = [system] if system else []
     for message in messages:
         role = message.get("role")
         who = "Tu" if role == "user" else "Assistente"
@@ -742,8 +799,15 @@ def _flatten(system: str, messages: list[dict]) -> str:
     return "\n\n".join(parts).strip()
 
 
-def run(agent: dict, secret: str, system: str, messages: list[dict],
-        on_chunk, cancelled=lambda: False, register=lambda _p: None) -> dict:
+def run(
+    agent: dict,
+    secret: str,
+    system: str,
+    messages: list[dict],
+    on_chunk,
+    cancelled=lambda: False,
+    register=lambda _p: None,
+) -> dict:
     """Sends one exchange to one agent. Raises ProviderError with a readable why."""
     kind = agent.get("kind") or "api"
     if kind == "terminal":
@@ -766,7 +830,7 @@ def installed_models(base: str = "") -> list[str]:
     try:
         data = httpx.get(url, timeout=3).json()
         return [m.get("name") for m in data.get("models") or [] if m.get("name")]
-    except Exception:            # noqa: BLE001 - spento e' una risposta valida
+    except Exception:  # noqa: BLE001 - spento e' una risposta valida
         return []
 
 
@@ -801,15 +865,18 @@ def models_menu(store) -> list[str]:
             if rated:
                 parts.append(f"elo {rated['rating']:.0f} su {rated['matches']} incontri")
             models.append("[" + " | ".join(parts) + "]")
-        lines.append(f"- {provider}: chiavi "
-                     + ", ".join(f"id {k['id']} ({k['label']}, termina in"
-                                 f" {k['hint']})" for k in keys)
-                     + (" · modelli: " + ", ".join(models) if models
-                        else " · modello a tua scelta, la chiave non lo impone"))
+        lines.append(
+            f"- {provider}: chiavi "
+            + ", ".join(f"id {k['id']} ({k['label']}, termina in {k['hint']})" for k in keys)
+            + (
+                " · modelli: " + ", ".join(models)
+                if models
+                else " · modello a tua scelta, la chiave non lo impone"
+            )
+        )
     local = installed_models()
     if local:
-        lines.append("- ollama (in locale, nessuna chiave): modelli installati "
-                     + ", ".join(local))
+        lines.append("- ollama (in locale, nessuna chiave): modelli installati " + ", ".join(local))
     return lines
 
 
@@ -825,8 +892,9 @@ def probe(agent: dict, secret: str) -> tuple[bool, str]:
         except ImportError:
             return False, "Playwright non installato (pip install playwright)"
         params = agent.get("params") or {}
-        missing = [k for k in ("url", "inputSelector", "replySelector", "profileDir")
-                   if not params.get(k)]
+        missing = [
+            k for k in ("url", "inputSelector", "replySelector", "profileDir") if not params.get(k)
+        ]
         return (not missing, "parametri mancanti: " + ", ".join(missing) if missing else "")
     provider = agent.get("provider") or ""
     if provider == "ollama":

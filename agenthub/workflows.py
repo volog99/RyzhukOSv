@@ -49,8 +49,7 @@ def validate(graph: dict) -> None:
         if node["type"] == "room" and not node.get("roomId"):
             raise InvalidGraph(f"il nodo {node['id']} non ha una stanza")
     for edge in edges:
-        if (not isinstance(edge, dict) or not edge.get("from")
-                or not edge.get("to")):
+        if not isinstance(edge, dict) or not edge.get("from") or not edge.get("to"):
             raise InvalidGraph("ogni arco deve avere from e to")
         if edge["from"] not in ids or edge["to"] not in ids:
             raise InvalidGraph("un arco punta a un nodo inesistente")
@@ -83,7 +82,7 @@ class Run:
 
     def stop(self) -> None:
         self._stop.set()
-        self._approval.set()      # sblocca anche un'approvazione in attesa
+        self._approval.set()  # sblocca anche un'approvazione in attesa
 
     def approve(self, yes: bool) -> None:
         self._approved = yes
@@ -92,24 +91,32 @@ class Run:
     # -- navigazione ------------------------------------------------------
 
     def _out(self, node_id: str, label: str | None = None) -> list[dict]:
-        return [e for e in self.edges if e["from"] == node_id
-                and (label is None or e.get("label") == label)]
+        return [
+            e
+            for e in self.edges
+            if e["from"] == node_id and (label is None or e.get("label") == label)
+        ]
 
     def _next(self, node_id: str, label: str | None = None) -> dict | None:
         out = self._out(node_id, label) or self._out(node_id)
         return self.nodes.get(out[0]["to"]) if out else None
 
     def _start_node(self) -> dict:
-        starts = [n for n in self.graph["nodes"]
-                  if not any(e["to"] == n["id"] for e in self.edges)]
+        starts = [n for n in self.graph["nodes"] if not any(e["to"] == n["id"] for e in self.edges)]
         return starts[0]
 
     # -- esecuzione -------------------------------------------------------
 
     def _emit(self, status: str, text: str = "") -> None:
-        self.publish({"kind": "workflowNode", "runId": self.id,
-                      "nodeId": self.current, "status": status,
-                      "text": (text or "")[:400]})
+        self.publish(
+            {
+                "kind": "workflowNode",
+                "runId": self.id,
+                "nodeId": self.current,
+                "status": status,
+                "text": (text or "")[:400],
+            }
+        )
 
     def run(self) -> dict:
         node: dict | None = self._start_node()
@@ -122,8 +129,7 @@ class Run:
             self._emit("in corso")
             kind = node["type"]
             if kind == "agent":
-                prompt = templates.render(node.get("text") or self.last or "prosegui",
-                                          self.inputs)
+                prompt = templates.render(node.get("text") or self.last or "prosegui", self.inputs)
                 result = self.hub.say_to_agent_now(node["agentId"], prompt)
                 if result.get("error"):
                     self.last = result["error"]
@@ -136,8 +142,7 @@ class Run:
                     self._emit("fatto", self.last)
                     node = self._next(node["id"])
             elif kind == "room":
-                turns = self.hub.room_turn_now(
-                    node.get("roomId"), int(node.get("rounds") or 1))
+                turns = self.hub.room_turn_now(node.get("roomId"), int(node.get("rounds") or 1))
                 self.log.append({"node": node["id"], "turns": turns})
                 self._emit("fatto", f"{turns} interventi")
                 node = self._next(node["id"])
@@ -151,10 +156,15 @@ class Run:
             elif kind == "approval":
                 self._approval.clear()
                 self._approved = False
-                self.publish({"kind": "workflowApproval", "runId": self.id,
-                              "nodeId": node["id"],
-                              "label": node.get("label") or "proseguo?",
-                              "detail": (self.last or "")[:400]})
+                self.publish(
+                    {
+                        "kind": "workflowApproval",
+                        "runId": self.id,
+                        "nodeId": node["id"],
+                        "label": node.get("label") or "proseguo?",
+                        "detail": (self.last or "")[:400],
+                    }
+                )
                 self._approval.wait()
                 if self._stop.is_set():
                     self.state = "interrotto"
@@ -175,6 +185,7 @@ class Run:
                 node = None
         if self.state == "in corso":
             self.state = "finito"
-        self.publish({"kind": "workflowDone", "runId": self.id,
-                      "state": self.state, "log": self.log})
+        self.publish(
+            {"kind": "workflowDone", "runId": self.id, "state": self.state, "log": self.log}
+        )
         return {"state": self.state, "log": self.log}
