@@ -14,13 +14,27 @@ from .common import (
     require_text,
     utc_now,
 )
+from .work_order import (
+    Budget,
+    DataClassification,
+    Office,
+    RiskLevel,
+    WorkOrder,
+    WorkOrderStatus,
+)
 
 __all__ = [
+    "Budget",
     "ContractConflict",
     "ContractError",
     "ContractValidationError",
+    "DataClassification",
+    "Office",
+    "RiskLevel",
     "UnknownContractType",
     "UnsupportedSchemaVersion",
+    "WorkOrder",
+    "WorkOrderStatus",
     "canonical_json",
     "decode_contract",
     "encode_contract",
