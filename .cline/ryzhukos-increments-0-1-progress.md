@@ -46,3 +46,11 @@ Piano: `docs/superpowers/plans/2026-09-22-ryzhukos-increments-0-1-foundation.md`
 - [x] Modulo intake_from_request: richiesta -> requisiti strutturati + brief + WorkOrder validato (08b7c6a).
 - [x] Route HTTP POST /api/intake (2fe2bb1).
 - Verifica: 31 test contratti OK, mypy 71 file pulito, ruff pulito.
+
+## Fase 13 - Governor (supervisore centrale)
+
+- [x] Ciclo di miglioramento a stadi (8.1), rollback e policy di autonomia G0-G4 (8.2) (8e5a32b).
+- [x] Guardie del supervisore: separazione autore/verifier, revisione indipendente da G2, tetto di budget (8e5a32b).
+- [x] Pianificazione: il Director non implementa, genera un WorkOrder per l'ufficio competente (8526ada).
+- [x] Mapping rischio/autonomia: G0-G1 basso, G2 medio, G3 alto, G4 critico (8526ada).
+- Verifica: 11 test governor OK, 31 test contratti OK, mypy 69 file pulito, ruff pulito.
