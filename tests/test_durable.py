@@ -1,6 +1,22 @@
+import tempfile
 import unittest
+from dataclasses import replace
+from pathlib import Path
 
-from agenthub.contracts.work_order import WorkOrderStatus
+from agenthub.contracts.common import ContractConflict
+from agenthub.contracts.work_order import (
+    DataClassification,
+    Office,
+    RiskLevel,
+    WorkOrder,
+    WorkOrderStatus,
+)
+from agenthub.contracts.workflow import (
+    CompensationRecord,
+    CompensationState,
+    WorkflowCheckpoint,
+    WorkflowTransition,
+)
 from agenthub.durable import (
     AuthenticationError,
     PermanentError,
@@ -8,14 +24,18 @@ from agenthub.durable import (
     RetryPolicy,
     TransientError,
     ValidationError,
+    WorkflowEngine,
+    WorkflowStore,
     allowed_targets,
     can_transition,
     is_terminal,
     is_transient,
     next_normative,
     normalize_status,
+    replay,
     retry,
 )
+from agenthub.store import Store
 
 
 class TestStateMachine(unittest.TestCase):
@@ -118,6 +138,211 @@ class TestRetryPolicy(unittest.TestCase):
 
         with self.assertRaises(TransientError):
             retry(always_busy, RetryPolicy(max_attempts=4, jitter=0.0), sleep=lambda _: None)
+
+
+_id_counter = 0
+
+
+def next_id() -> str:
+    global _id_counter
+    _id_counter += 1
+    return str(_id_counter)
+
+
+def make_order(status=WorkOrderStatus.DRAFT) -> WorkOrder:
+    return WorkOrder(
+        id="wo-durable",
+        project_id="project-1",
+        requesting_office=Office.DIRECTION,
+        owning_office=Office.WEB,
+        responsible_role="Engineer",
+        objective="Ship a durable workflow",
+        acceptance_criteria=("resumes after crash",),
+        required_evidence=("test@1",),
+        risk_level=RiskLevel.LOW,
+        data_classification=DataClassification.INTERNAL,
+        status=status,
+    )
+
+
+def transition(order_id: str, target: str, **kwargs) -> WorkflowTransition:
+    defaults = dict(actor="Engineer", target_status=target)
+    defaults.update(kwargs)
+    return WorkflowTransition(id="t-" + next_id(), work_order_id=order_id, **defaults)
+
+
+class TestWorkflowStore(unittest.TestCase):
+    def setUp(self) -> None:
+        self.path = Path(tempfile.mkdtemp()) / "hub.sqlite3"
+        self.store = Store(self.path)
+        self.addCleanup(self.store.close)
+
+    def test_checkpoint_round_trip_and_latest(self):
+        store = self.store.workflow_store
+        store.checkpoint(
+            WorkflowCheckpoint(
+                id="c-1", work_order_id="wo-1", status="running", position=1, revision=1
+            )
+        )
+        store.checkpoint(
+            WorkflowCheckpoint(
+                id="c-2", work_order_id="wo-1", status="self_checked", position=2, revision=2
+            )
+        )
+        self.assertEqual(store.latest_checkpoint("wo-1").status, "self_checked")
+        self.assertEqual([c.position for c in store.checkpoints("wo-1")], [1, 2])
+
+    def test_concurrent_checkpoint_at_same_position_conflicts(self):
+        store = self.store.workflow_store
+        store.checkpoint(
+            WorkflowCheckpoint(
+                id="c-1", work_order_id="wo-1", status="running", position=1, revision=1
+            )
+        )
+        with self.assertRaises(ContractConflict):
+            store.checkpoint(
+                WorkflowCheckpoint(
+                    id="c-2", work_order_id="wo-1", status="running", position=1, revision=1
+                )
+            )
+
+    def test_a_checkpoint_survives_reopening_the_store(self):
+        self.store.workflow_store.checkpoint(
+            WorkflowCheckpoint(
+                id="c-1", work_order_id="wo-1", status="running", position=1, revision=1
+            )
+        )
+        self.store.close()
+        reopened = Store(self.path)
+        self.addCleanup(reopened.close)
+        self.assertEqual(reopened.workflow_store.latest_checkpoint("wo-1").status, "running")
+
+    def test_a_transition_is_deduplicated_by_idempotency_key(self):
+        store = self.store.workflow_store
+        first = transition("wo-1", "clarified", idempotency_key="key-1")
+        store.record_transition(first)
+        again = transition("wo-1", "clarified", idempotency_key="key-1")
+        result = store.record_transition(again)
+        self.assertEqual(result.id, first.id)
+        self.assertEqual(len(store.transitions("wo-1")), 1)
+
+    def test_the_queue_serves_highest_priority_first_then_fifo(self):
+        store = self.store.workflow_store
+        store.enqueue("wo-1", 1, {"n": 1})
+        store.enqueue("wo-2", 5, {"n": 2})
+        store.enqueue("wo-3", 5, {"n": 3})
+        self.assertEqual(store.dequeue().work_order_id, "wo-2")
+        self.assertEqual(store.dequeue().work_order_id, "wo-3")
+        self.assertEqual(store.dequeue().work_order_id, "wo-1")
+
+    def test_a_dead_letter_moves_an_item_out_of_the_queue(self):
+        store = self.store.workflow_store
+        item = store.enqueue("wo-1", 1, {"n": 1})
+        store.dequeue()
+        store.dead_letter(item.id, "unprocessable")
+        self.assertEqual(len(store.dead_letters()), 1)
+        self.assertIsNone(store.dequeue())
+
+
+class TestWorkflowEngine(unittest.TestCase):
+    def setUp(self) -> None:
+        self.path = Path(tempfile.mkdtemp()) / "hub.sqlite3"
+        self.store = Store(self.path)
+        self.addCleanup(self.store.close)
+        self.engine = WorkflowEngine(self.store.workflow_store)
+
+    def _advance(self, order: WorkOrder, targets: tuple[str, ...]) -> WorkOrder:
+        for target in targets:
+            order = self.engine.apply(order, transition(order.id, target))
+        return order
+
+    def test_applies_a_transition_and_checkpoints(self):
+        order = self.engine.apply(make_order(), transition("wo-durable", "clarified"))
+        self.assertEqual(order.status, WorkOrderStatus.CLARIFIED)
+        self.assertEqual(order.revision, 1)
+        self.assertEqual(
+            self.store.workflow_store.latest_checkpoint("wo-durable").status, "clarified"
+        )
+
+    def test_an_invalid_transition_is_rejected(self):
+        order = make_order()
+        with self.assertRaises(PolicyError):
+            self.engine.apply(order, transition(order.id, "running"))
+
+    def test_release_requires_review_and_all_evidence(self):
+        order = replace(make_order(status=WorkOrderStatus.HUMAN_APPROVAL), reviews=("review@1",))
+        with self.assertRaises(PolicyError):
+            self.engine.apply(order, transition(order.id, "released"))
+        released = self.engine.apply(order, transition(order.id, "released", evidence=("test@1",)))
+        self.assertEqual(released.status, WorkOrderStatus.RELEASED)
+
+    def test_a_terminal_transition_needs_a_reason(self):
+        order = make_order()
+        with self.assertRaises(PolicyError):
+            self.engine.apply(order, transition(order.id, "cancelled"))
+        cancelled = self.engine.apply(
+            order, transition(order.id, "cancelled", reason="no longer needed")
+        )
+        self.assertEqual(cancelled.status, WorkOrderStatus.CANCELLED)
+
+    def test_compensation_runs_undo_and_rolls_back(self):
+        order = self._advance(
+            make_order(),
+            ("clarified", "scoped", "risk_assessed", "planned", "approved", "queued", "running"),
+        )
+        self.store.workflow_store.save_compensation(
+            CompensationRecord(
+                id="comp-1",
+                work_order_id=order.id,
+                operation_id="deploy",
+                undo_action="revert-deploy",
+            )
+        )
+        undone: list[str] = []
+        self.engine.register_compensation("deploy", lambda: undone.append("deploy"))
+        compensating = self.engine.apply(order, transition(order.id, "compensating"))
+        self.assertEqual(compensating.status, WorkOrderStatus.COMPENSATING)
+        rolled_back = self.engine.compensate(compensating)
+        self.assertEqual(rolled_back.status, WorkOrderStatus.ROLLED_BACK)
+        self.assertEqual(undone, ["deploy"])
+        self.assertEqual(self.store.workflow_store.pending_compensations(order.id), [])
+
+    def test_replay_rebuilds_the_status_deterministically(self):
+        order = self._advance(make_order(), ("clarified", "scoped", "risk_assessed"))
+        self.assertEqual(order.status, WorkOrderStatus.RISK_ASSESSED)
+        self.assertEqual(replay(self.store.workflow_store, order.id, "draft"), "risk_assessed")
+
+
+class TestCrashRecovery(unittest.TestCase):
+    def test_a_workflow_resumes_after_a_process_crash(self):
+        path = Path(tempfile.mkdtemp()) / "hub.sqlite3"
+        store = Store(path)
+        engine = WorkflowEngine(store.workflow_store)
+        order = make_order()
+        for target in (
+            "clarified",
+            "scoped",
+            "risk_assessed",
+            "planned",
+            "approved",
+            "queued",
+            "running",
+        ):
+            order = engine.apply(order, transition(order.id, target))
+        self.assertEqual(order.status, WorkOrderStatus.RUNNING)
+        store.close()  # il processo "crasha" qui
+
+        reopened = Store(path)
+        try:
+            engine2 = WorkflowEngine(reopened.workflow_store)
+            restored = engine2.restore(order.id)
+            self.assertIsNotNone(restored)
+            self.assertEqual(restored.status, WorkOrderStatus.RUNNING)
+            resumed = engine2.apply(restored, transition(order.id, "self_checked"))
+            self.assertEqual(resumed.status, WorkOrderStatus.SELF_CHECKED)
+            self.assertEqual(replay(reopened.workflow_store, order.id, "draft"), "self_checked")
+        finally:
+            reopened.close()
 
 
 if __name__ == "__main__":

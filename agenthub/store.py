@@ -25,6 +25,7 @@ from pathlib import Path
 
 from .arena import INITIAL, duel
 from .contract_store import ContractRepository
+from .durable import WorkflowStore
 from .knowledge import Knowledge
 from .ledger import open_ledger
 from .memory import Memories
@@ -528,6 +529,7 @@ class Store:
         self.knowledge = Knowledge(self._db, self._lock)
         self.ledger = open_ledger(self.path.parent / "registro.log")
         self.contracts = ContractRepository(self._db, self._lock)
+        self.workflow_store = WorkflowStore(self._db, self._lock)
 
     def _migrate(self) -> None:
         """Adds the columns a database from an older version does not have.
