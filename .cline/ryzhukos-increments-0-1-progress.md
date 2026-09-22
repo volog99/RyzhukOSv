@@ -7,7 +7,7 @@ Piano: `docs/superpowers/plans/2026-09-22-ryzhukos-increments-0-1-foundation.md`
 ## Stato task
 
 - [x] Task 1 - Quality gate (commit 34a72ab) - 3 test OK, ruff pulito.
-- [ ] Task 2 - Store lifecycle
+- [x] Task 2 - Store lifecycle (commit f6e9859) - 3 test OK, suite 651 OK.
 - [ ] Task 3 - CI e baseline
 - [ ] Task 4 - Contratti comuni/codec
 - [ ] Task 5 - WorkOrder/Budget
