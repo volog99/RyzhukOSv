@@ -129,6 +129,18 @@ class TestControlCenter(unittest.TestCase):
         self.assertIn("claude-sonnet-5", snapshot["modelsUsed"])
         self.assertEqual(snapshot["totalCostUsd"], "0.37")
 
+    def test_artifact_breakdown_lists_models_costs_evidence_and_provenance(self):
+        self.repo.save(
+            new_artifact("art-1", model_id="claude-sonnet-5", provider="Anthropic", cost="0.37")
+        )
+        breakdown = self.center.artifact_breakdown()
+        self.assertEqual(len(breakdown), 1)
+        self.assertEqual(breakdown[0]["modelId"], "claude-sonnet-5")
+        self.assertEqual(breakdown[0]["modelProvider"], "Anthropic")
+        self.assertEqual(breakdown[0]["costUsd"], "0.37")
+        self.assertEqual(breakdown[0]["approvalState"], "draft")
+        self.assertIn("artifacts", self.center.snapshot())
+
 
 class TestRecovery(unittest.TestCase):
     def test_state_survives_a_restart(self):

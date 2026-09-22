@@ -5,7 +5,7 @@ from decimal import Decimal
 from agenthub.contracts.common import ContractValidationError
 from agenthub.contracts.work_order import DataClassification, RiskLevel
 from agenthub.model_gateway import ROSTER, Gateway
-from agenthub.model_routing import FreePolicy, RouteRequest, price_per_1k, route
+from agenthub.model_routing import FreePolicy, RouteRequest, price_per_1k, route, route_review
 
 ALL_READY = ("OpenAI", "Anthropic", "Google", "DeepSeek", "OpenRouter")
 
@@ -174,6 +174,13 @@ class TestZdr(unittest.TestCase):
     def test_zdr_is_not_required_by_default(self):
         decision = route(RouteRequest(alias="economy-fast", role="Triage"), ready=ALL_READY)
         self.assertEqual(decision.chosen_id, "openrouter/free")
+
+
+class TestRouteReview(unittest.TestCase):
+    def test_the_reviewer_uses_a_provider_different_from_the_author(self):
+        decision = route_review("Anthropic", ready=ALL_READY)
+        self.assertTrue(decision.diverse_provider)
+        self.assertNotEqual(decision.provider, "Anthropic")
 
 
 if __name__ == "__main__":

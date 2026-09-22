@@ -197,6 +197,18 @@ class TestTransparency(unittest.TestCase):
         with self.assertRaises(ContractValidationError):
             describe_run(entry, role="X", alias="premium", choice_reason="perche")
 
+    def test_a_free_router_records_the_actual_model_id_separately(self):
+        entry = next(item for item in ROSTER if item.model_id == "openrouter/free")
+        record = describe_run(
+            entry,
+            role="Triage",
+            alias="economy-fast",
+            choice_reason="router gratuito",
+            actual_model_id="mistralai/mistral-small",
+        )
+        self.assertEqual(record["modelId"], "openrouter/free")
+        self.assertEqual(record["actualModelId"], "mistralai/mistral-small")
+
 
 if __name__ == "__main__":
     unittest.main()

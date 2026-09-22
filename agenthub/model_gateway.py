@@ -373,13 +373,19 @@ def describe_run(
     actual_cost_usd: str = "0",
     fallbacks: Iterable[str] = (),
     snapshot: str = "",
+    actual_model_id: str = "",
 ) -> dict:
-    """La scheda di trasparenza della sezione 9.1: non bastano etichette come premium."""
+    """La scheda di trasparenza della sezione 9.1: non bastano etichette come premium.
+
+    Per un router come `openrouter/free` il `modelId` registra il router richiesto,
+    mentre `actualModelId` conserva il modello effettivamente restituito dal
+    provider (sezione 9.6): il nome concreto resta sempre visibile.
+    """
     require_text("role", role)
     require_text("choice_reason", choice_reason)
     if alias not in CAPABILITY_ALIASES:
         raise ContractValidationError("unknown capability alias: " + str(alias))
-    return {
+    record = {
         "provider": entry.provider,
         "commercialName": entry.commercial_name,
         "modelId": entry.model_id,
@@ -394,6 +400,9 @@ def describe_run(
         "fallbacks": list(fallbacks),
         "zdr": entry.zdr,
     }
+    if actual_model_id:
+        record["actualModelId"] = actual_model_id
+    return record
 
 
 def missing_transparency_fields(record: Mapping[str, object]) -> tuple[str, ...]:

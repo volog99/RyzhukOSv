@@ -168,3 +168,27 @@ def route(
             entry.model_id for entry in ordered if entry.model_id != chosen.model_id
         ),
     )
+
+
+def route_review(
+    author_provider: str,
+    gateway: Gateway | None = None,
+    ready: tuple[str, ...] | None = None,
+) -> RoutingDecision:
+    """Il reviewer indipendente usa un provider diverso dall'autore (criterio 24).
+
+    Per decisioni ad alto rischio il verifier deve usare una famiglia o un
+    provider diverso: questa scorciatoia instrada l'alias `independent-review`
+    richiedendo esplicitamente la diversita' del provider.
+    """
+    return route(
+        RouteRequest(
+            alias="independent-review",
+            role="Independent Verifier",
+            author_provider=author_provider,
+            require_diverse_provider=True,
+            free_policy=FreePolicy.PAID_ONLY,
+        ),
+        gateway=gateway,
+        ready=ready,
+    )

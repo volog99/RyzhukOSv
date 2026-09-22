@@ -135,6 +135,25 @@ class ControlCenter:
             total_cost_usd=self.costs(project_id),
         )
 
+    def artifact_breakdown(self, project_id: str = "") -> tuple[dict, ...]:
+        """Modelli, provider, snapshot, costi, prove e fonti per ogni artefatto (criterio 25)."""
+        rows = []
+        for artifact in self.artifacts(project_id):
+            rows.append(
+                {
+                    "id": artifact.id,
+                    "kind": artifact.kind,
+                    "modelId": artifact.model_id,
+                    "modelProvider": artifact.model_provider,
+                    "modelSnapshot": artifact.model_snapshot,
+                    "costUsd": str(artifact.environment.get("costUsd", "0")),
+                    "approvalState": artifact.approval_state.value,
+                    "evidence": list(artifact.tests),
+                    "provenance": list(artifact.provenance),
+                }
+            )
+        return tuple(rows)
+
     def snapshot(self, project_id: str = "") -> dict:
         report = self.health(project_id)
         return {
@@ -144,5 +163,6 @@ class ControlCenter:
             "totalCostUsd": str(report.total_cost_usd),
             "failures": [order.id for order in self.failures(project_id)],
             "blocked": [order.id for order in self.blocked(project_id)],
+            "artifacts": self.artifact_breakdown(project_id),
             "audit": self.audit_trail(),
         }
