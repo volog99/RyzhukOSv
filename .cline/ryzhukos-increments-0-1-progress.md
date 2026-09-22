@@ -33,3 +33,10 @@ Piano: `docs/superpowers/plans/2026-09-22-ryzhukos-increments-0-1-foundation.md`
 
 - Config ruff: E/F/W/I; il piano proponeva B/UP/SIM (94 violazioni) - rinviato.
 - ResourceWarning su socket/tempfile in test_agenthub.py: solo in shutdown, non falliscono il gate.
+
+## Fase 11 - Store dei contratti e integrazione runtime
+
+- [x] Contratti ImprovementProposal, ResearchCandidate, ExperimentRecord (fb0d650).
+- [x] Emissione eventi EventEnvelope al salvataggio (1ae54e3).
+- [x] Route HTTP GET /api/contracts/<tipo> e /api/contracts/<tipo>/<id> (1ae54e3).
+- Verifica: 682 test OK, quality gate EXIT 0.
