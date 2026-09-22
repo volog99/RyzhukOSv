@@ -20,6 +20,11 @@ from .common import (
     require_text,
     utc_now,
 )
+from .events import EventEnvelope
+from .models import (
+    ModelDescriptor,
+    ModelLifecycle,
+)
 from .security import (
     CapabilityLease,
     PolicyDecision,
@@ -43,8 +48,11 @@ __all__ = [
     "ContractError",
     "ContractValidationError",
     "DataClassification",
+    "EventEnvelope",
     "Evidence",
     "EvidenceKind",
+    "ModelDescriptor",
+    "ModelLifecycle",
     "Office",
     "PolicyDecision",
     "PolicyOutcome",
