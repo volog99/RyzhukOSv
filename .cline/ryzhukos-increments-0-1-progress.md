@@ -8,8 +8,8 @@ Piano: `docs/superpowers/plans/2026-09-22-ryzhukos-increments-0-1-foundation.md`
 
 - [x] Task 1 - Quality gate (commit 34a72ab) - 3 test OK, ruff pulito.
 - [x] Task 2 - Store lifecycle (commit f6e9859) - 3 test OK, suite 651 OK.
-- [ ] Task 3 - CI e baseline
-- [ ] Task 4 - Contratti comuni/codec
+- [x] Task 3 - CI e baseline (commit 9cb619c) - 4 test OK, benchmark failures 0.
+- [x] Task 4 - Contratti comuni/codec (commit a6d6dd8) - 4 test OK, mypy pulito.
 - [ ] Task 5 - WorkOrder/Budget
 - [ ] Task 6 - Artifact/Evidence
 - [ ] Task 7 - CapabilityLease/PolicyDecision
