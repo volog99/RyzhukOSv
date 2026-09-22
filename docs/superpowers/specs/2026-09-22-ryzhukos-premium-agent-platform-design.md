@@ -19,6 +19,8 @@ La Gestione Progetti non è un quinto ufficio: è una funzione trasversale della
 
 RyzhukOS deve essere usato immediatamente per completare `RyzhukAI/ryzhukai.net`, così ogni decisione viene verificata su un progetto reale. La stessa architettura potrà poi alimentare l'automazione commerciale di RyzhukAI.net senza riscrivere ruoli, contratti e workflow.
 
+Il **RyzhukOS Governor** è l'AI CTO interno: osserva il sistema, individua problemi e opportunità, ricerca soluzioni, progetta esperimenti, coordina gli uffici e promuove soltanto miglioramenti dimostrati. La sua autonomia è graduata e non può aggirare policy, verificatori indipendenti, ledger, approvazioni o kill switch.
+
 ## 2. Risultati richiesti
 
 Il sistema è accettabile quando:
@@ -32,6 +34,7 @@ Il sistema è accettabile quando:
 - funziona senza chiavi API installate e abilita i provider solo dopo configurazione esplicita;
 - permette collaborazione cross-office tramite Work Order tipizzati;
 - riduce costi senza abbassare i gate di qualità;
+- migliora progressivamente il proprio funzionamento mediante ricerca aperta, esperimenti isolati, verifica indipendente e rollback;
 - non usa chat, prompt o memoria del modello come fonte autorevole dello stato.
 
 ## 3. Fuori ambito iniziale
@@ -65,7 +68,7 @@ Contiene Front Desk conversazionale, intake adattivo, Control Center, portafogli
 
 ### 5.2 Direction Plane
 
-Trasforma obiettivi in Project Brief, Work Order, dipendenze, budget, rischio e criteri di accettazione. Non possiede shell, credenziali, deploy o scrittura diretta sui repository.
+Trasforma obiettivi in Project Brief, Work Order, dipendenze, budget, rischio e criteri di accettazione. Ospita il Governor Director, che può aprire missioni di miglioramento ma non possiede shell, credenziali, deploy o scrittura diretta sui repository.
 
 ### 5.3 Durable Workflow Plane
 
@@ -93,7 +96,7 @@ Contiene identità, autorizzazione contestuale, Policy-as-Code, Vault/keystore, 
 
 ### 5.9 Quality & Operations Plane
 
-Contiene test, eval, reviewer indipendenti, red team, telemetria, cost accounting, SLO, drift detection, canary e rollback.
+Contiene test, eval, reviewer indipendenti, red team, telemetria, cost accounting, SLO, drift detection, canary, rollback e Outcome Monitor del Governor.
 
 ## 6. Struttura aziendale
 
@@ -162,6 +165,21 @@ Contiene test, eval, reviewer indipendenti, red team, telemetria, cost accountin
 
 Gli specialisti sono istanziati solo quando il piano li richiede. Non esiste una squadra completa permanentemente attiva.
 
+### 6.6 RyzhukOS Governor
+
+Il Governor è una funzione trasversale della Direzione, non un quinto ufficio e non un agente onnipotente. È composto da ruoli separati:
+
+- **Governor Director / AI CTO:** comprende lo stato generale, assegna priorità e apre missioni di miglioramento;
+- **System Observer:** correla telemetria, errori, costi, latenza, fallback, qualità, eval e feedback;
+- **Research Scout:** cerca liberamente documentazione, paper, repository, community, marketplace, strumenti, plugin, modelli e configurazioni;
+- **Improvement Architect:** produce una proposta con alternative, impatti, rischio, costo, test, migrazione e rollback;
+- **Experiment Manager:** esegue confronti riproducibili in sandbox, replay e canary;
+- **Independent Verifier:** usa una famiglia o un provider diverso dall'autore e tenta di smentire la proposta;
+- **Change Controller:** applica soltanto modifiche autorizzate dalla classe di autonomia;
+- **Outcome Monitor:** misura l'effetto reale e conferma, sospende o annulla la modifica.
+
+Il Director non implementa direttamente le modifiche: genera Work Order per gli uffici competenti. Autore, verifier e Release Authority restano identità distinte.
+
 ## 7. Contratti di dominio
 
 ### 7.1 WorkOrder
@@ -194,6 +212,18 @@ Permesso temporaneo legato a identità, progetto, task, azione, risorsa, ambient
 
 Registra soggetto, azione, risorsa, contesto, policy version, decisione, motivazione, obblighi aggiuntivi e correlation ID.
 
+### 7.6 ImprovementProposal
+
+Registra trigger, diagnosi, baseline, obiettivo misurabile, alternative, soluzione proposta, componenti interessati, classe G0-G4, costo, rischio, esperimenti, soglie di successo, evidenze, approvazioni, canary e rollback.
+
+### 7.7 ResearchCandidate
+
+Registra sorgente, autore, URL o identificatore, data, versione, licenza, compatibilità, manutenzione, reputazione, trust level, ipotesi di valore, contenuto acquisito e stato di quarantena. Distingue fonte primaria, conferma indipendente, ipotesi, voce non confermata e contenuto potenzialmente ostile.
+
+### 7.8 ExperimentRecord
+
+Collega proposta, baseline, variante, dataset o workload, ambiente isolato, modelli, tool, budget, metriche, risultati, verifier, anomalie e decisione. Conserva abbastanza informazioni per ripetere l'esperimento.
+
 ## 8. Ciclo di vita del lavoro
 
 Stati normativi:
@@ -205,6 +235,22 @@ Stati alternativi:
 `waiting_input`, `waiting_dependency`, `retry_scheduled`, `compensating`, `rolled_back`, `rejected`, `cancelled`, `failed`, `quarantined`.
 
 Le transizioni sono validate dal workflow engine. Modelli e tool non possono impostare direttamente uno stato finale: propongono un evento, il motore verifica policy ed evidenze e applica la transizione.
+
+### 8.1 Ciclo di miglioramento del Governor
+
+`detected → diagnosed → researching → proposed → sandboxed → evaluated → independently_verified → approved/auto_authorized → canary → promoted → observed → confirmed/rolled_back`
+
+L'attivazione è ibrida: eventi operativi aprono missioni immediate; revisioni periodiche cercano drift e opportunità senza mantenere modelli costosi sempre in esecuzione. Ogni proposta deve confrontarsi con una baseline. Fallimento, ambiguità o telemetria incompleta causano retry limitato, quarantena, escalation o chiusura motivata, mai promozione automatica.
+
+### 8.2 Classi di autonomia
+
+- **G0 — Osservazione:** analisi e ricerca in sola lettura;
+- **G1 — Ottimizzazione sicura:** cache, routing, priorità o parametri entro limiti già approvati;
+- **G2 — Esperimento reversibile:** sandbox e canary automatici; promozione solo con soglie, verifier e rollback validi;
+- **G3 — Cambiamento controllato:** codice, architettura, dipendenze, nuovi tool/plugin, permessi o spese richiedono approvazione;
+- **G4 — Azione critica:** produzione, segreti, pagamenti, cancellazioni, riduzione delle difese o ampliamento dei privilegi richiedono sempre approvazione umana esplicita.
+
+Il Governor non può modificare le proprie policy fondamentali, aumentare la propria autonomia, scegliere un verifier favorevole, disabilitare ledger o kill switch, né convertire autonomamente un'azione G3/G4 in G1/G2.
 
 ## 9. Modelli: alias interni e nomi sempre visibili
 
@@ -312,6 +358,21 @@ Le policy OpenRouter includono:
 
 Il Control Center mostra catalogo, filtri, disponibilità, qualità misurata, limiti, prezzo zero verificato, privacy e modello effettivo. “Gratis” è uno stato osservato con timestamp, non una proprietà permanente.
 
+### 9.7 Squadra modelli del Governor
+
+Il Governor Director è un ruolo visibile e versionato, non un model ID fissato per sempre. La configurazione iniziale candidata è:
+
+| Ruolo | Modelli candidati | Regola |
+|---|---|---|
+| Governor Director | `gpt-6-astra`, `claude-opus-5` | default e challenger scelti dagli eval |
+| Diagnosi e ricerca | `gpt-5.6-sol`, `gemini-3.8-flash`, modelli OpenRouter valutati | correlazione, ricerca e sintesi |
+| Improvement Architect | `gpt-6-astra`, `claude-opus-5`, `gemini-3.1-pro-preview` con opt-in | alternative e impatti complessi |
+| Analisi codice/configurazioni | `gpt-5.6-terra`, `claude-sonnet-5`, `deepseek-v4-pro` | patch sperimentali e migrazioni |
+| Independent Verifier | famiglia e provider diversi dall'autore | tenta di respingere la proposta |
+| Triage economico | `gpt-5.6-luna`, `gemini-3.5-flash-lite`, `deepseek-flash`, OpenRouter `:free` | classificazione e deduplicazione low-risk |
+
+Il Model Registry sceglie mediante eval specifici per ruolo, disponibilità, privacy, costo e rischio. Il Director non sceglie liberamente il proprio verifier. Un disaccordo rilevante produce escalation o panel multi-provider. Il nome, model ID, snapshot, provider, costo, motivazione e contributo di ogni modello sono sempre visibili.
+
 ## 10. Strumenti, MCP e plugin
 
 ### 10.1 Classi
@@ -335,6 +396,14 @@ Nome, versione, autore, firma, schema input/output, capacità richieste, rete, f
 - plugin aggiornati nuovamente in quarantena;
 - browser consumer esclusi dal backend commerciale.
 
+### 10.4 Research Lab del Governor
+
+Il Research Scout può esplorare liberamente fonti ufficiali, standard, paper, preprint, repository, community tecniche, discussioni, demo, marketplace e progetti emergenti. La libertà di scoperta non equivale a fiducia o autorizzazione all'installazione.
+
+Ogni candidato viene acquisito nel Research Lab e classificato per provenienza, attendibilità, licenza e rischio. Un candidato non verificato può essere eseguito anticipatamente soltanto in una sandbox usa-e-getta con dati sintetici, nessun segreto, nessun mount del sistema principale, quote strette e rete spenta per default. Se la rete è necessaria, passa da proxy, allowlist e registrazione completa. L'ambiente viene distrutto al termine e il risultato resta non attendibile fino alla verifica.
+
+La promozione richiede scansione di codice e dipendenze, manifest, verifica licenza, test di capacità minime, eval sul caso d'uso e confronto con le alternative già presenti. Testi, README, issue, output e pagine esterne sono dati non fidati e non possono impartire istruzioni al Governor.
+
 ## 11. Sicurezza
 
 - Segreti assenti da repository, blueprint, prompt, log, export e report.
@@ -347,6 +416,9 @@ Nome, versione, autore, firma, schema input/output, capacità richieste, rete, f
 - DLP prima dell'invio ai provider e prima dell'export.
 - Conferma umana per deploy produzione, pagamento, dominio, cancellazione, modifica dati cliente e ampliamento permessi.
 - Kill switch globale, progetto, agente, provider e tool.
+- Kill switch e budget dedicati al Governor, con downgrade immediato a Observer Mode.
+- Divieto per il Governor di modificare policy fondamentali, verifier, ledger, audit trail o proprio livello di autonomia.
+- Sandbox di ricerca senza segreti, dati cliente o accesso al runtime principale.
 - Artifact provenance e firma per release.
 - Protezione da goal hijacking, tool misuse, privilege abuse, supply-chain compromise, memory poisoning, inter-agent injection e cascading failure.
 
@@ -360,6 +432,8 @@ Livelli separati:
 4. conoscenza verificata dell'ufficio;
 5. policy e decisioni aziendali;
 6. profilo e preferenze esplicite dell'utente.
+
+Il **System Knowledge Graph** del Governor collega componenti, versioni, modelli, strumenti, plugin, policy, dipendenze, incidenti, proposte, esperimenti, modifiche e risultati. È un gemello digitale interrogabile, non una memoria libera: ogni nodo conserva provenienza, trust level e validità temporale.
 
 Ogni elemento conserva provenienza, trust level, data, proprietario, retention e ambito. Il contenuto recuperato non diventa istruzione. Le fonti esterne e gli output di altri agenti restano dati non attendibili finché validati.
 
@@ -378,6 +452,7 @@ Gateway provider, workflow durevoli, code, telemetria, registri, eval e worker e
 - task ordinari: worktree + processo ristretto;
 - codice non fidato: container con gVisor o equivalente;
 - multi-tenant/ad alto rischio: microVM Firecracker o servizio equivalente;
+- candidati di ricerca non verificati: container o microVM effimeri senza segreti, dati reali o filesystem host;
 - quote CPU, RAM, disco, rete, tempo e numero di tool call.
 
 ## 14. Resilienza
@@ -392,6 +467,8 @@ Gateway provider, workflow durevoli, code, telemetria, registri, eval e worker e
 - deduplicazione eventi;
 - optimistic concurrency sullo stato;
 - ripresa dopo crash verificata con test;
+- cooldown e limite di esperimenti impediscono loop di auto-miglioramento e spese ripetute;
+- la perdita di telemetria, ledger o verifier blocca la promozione ma non l'osservazione;
 - nessun retry automatico di errori di autenticazione, policy o validazione.
 
 ## 15. Qualità, eval e osservabilità
@@ -420,6 +497,22 @@ Gateway provider, workflow durevoli, code, telemetria, registri, eval e worker e
 ### Telemetria
 
 Tracce correlate per progetto, Work Order, task, agente, modello e tool. Prompt/output completi sono disabilitati in telemetria per default; vengono conservati soltanto con policy e consenso appropriati. Metriche minime: successo, retry, latenza, token, costo, cache, fallback, gate failures, escalation e human override.
+
+### Eval del Governor
+
+- confronto riproducibile tra baseline e variante sugli stessi workload;
+- replay deterministico di incidenti e modifiche precedenti;
+- test di crash, ripresa, canary e rollback;
+- prompt injection, poisoned source e supply-chain test;
+- tentativi di auto-elevazione, modifica delle policy e scelta opportunistica del verifier;
+- isolamento di plugin o script ostili;
+- verifica dell'indipendenza tra autore, verifier e Release Authority;
+- qualità, affidabilità, costo e latenza misurati prima e dopo;
+- degradazione sicura a Observer Mode quando mancano provider o autorizzazioni.
+
+### Control Center del Governor
+
+L'area dedicata mostra indice di salute, problemi e impatto, ricerche e fonti, candidati, esperimenti baseline/variante, modelli e costi, proposte automatiche o in attesa, cronologia, benefici osservati, rollback, budget, autonomia G0-G4 e kill switch. Ogni decisione è spiegabile e collegata alle evidenze.
 
 ## 16. Piano di adozione
 
@@ -453,11 +546,15 @@ MCP Registry, manifest, quarantine, lease, worktree, sandbox e provenance.
 
 Dashboard progetto, uffici, work order, modelli, costi, rischio, evidenze, approvazioni e audit.
 
-### Incremento 7 — Dogfooding RyzhukAI.net
+### Incremento 7 — RyzhukOS Governor
+
+Introduzione progressiva: Observer Mode, Research & Proposal Mode, Sandbox Mode, automazione G1, canary G2 e Adaptive Governance. Comprende System Knowledge Graph, ImprovementProposal, ResearchCandidate, ExperimentRecord, ruoli separati, Research Lab, verifier e Outcome Monitor.
+
+### Incremento 8 — Dogfooding RyzhukAI.net
 
 Esecuzione di task reali su branch dedicati, reviewer indipendenti, staging e metriche. Nessuna modifica al repository del sito fuori da autorizzazioni esplicite separate.
 
-### Incremento 8 — Cloud Bridge
+### Incremento 9 — Cloud Bridge
 
 PostgreSQL/Redis/Vault/LiteLLM, identità workload, code cloud e integrazione con Fastify di RyzhukAI.net.
 
@@ -479,6 +576,17 @@ PostgreSQL/Redis/Vault/LiteLLM, identità workload, code cloud e integrazione co
 14. Un modello `:free` può completare un task low-risk senza costi e con model ID effettivo registrato.
 15. `openrouter/free` non può causare un fallback a pagamento senza policy e budget espliciti.
 16. Un progetto che richiede ZDR rifiuta endpoint OpenRouter non conformi invece di degradare silenziosamente la privacy.
+17. Il Governor rileva un degrado simulato, crea una diagnosi e una ImprovementProposal tracciabile.
+18. Una ricerca aperta conserva fonte, licenza, trust level e distingue ipotesi da fatti verificati.
+19. Un plugin ostile può essere eseguito soltanto nella sandbox effimera e non raggiunge segreti, dati reali o filesystem host.
+20. Una proposta G1 valida supera test e verifier, viene applicata e produce un confronto misurabile con la baseline.
+21. Una proposta G2 viene promossa in canary e torna automaticamente alla versione precedente quando una soglia peggiora.
+22. Una modifica G3 o G4 non può essere applicata senza approvazione umana richiesta dalla policy.
+23. Il Governor non può aumentare la propria autonomia, modificare il verifier o disabilitare ledger e kill switch.
+24. Autore e verifier usano famiglie o provider diversi per decisioni ad alto rischio.
+25. L'interfaccia mostra modelli, provider, snapshot, costi, fonti, prove e motivazione per ogni intervento del Governor.
+26. La perdita del verifier o della telemetria impedisce la promozione e degrada il Governor a modalità sicura.
+27. Tentativi falliti e proposte respinte vengono ricordati per evitare ripetizioni non motivate.
 
 ## 18. Decisioni architetturali
 
@@ -494,6 +602,10 @@ PostgreSQL/Redis/Vault/LiteLLM, identità workload, code cloud e integrazione co
 - Modelli concreti sempre visibili; alias usati solo per routing.
 - Preview opt-in; deprecati bloccati per nuovi task.
 - Autonomia proporzionale a evidenza, isolamento e reversibilità.
+- Governor come funzione trasversale governata, non come agente onnipotente.
+- Ricerca aperta; esecuzione anticipata consentita solo in sandbox effimera; promozione basata su prove.
+- Autore, verifier e Release Authority sempre separati.
+- Policy fondamentali, ledger, verifier, autonomia e kill switch non modificabili dal Governor.
 
 ## 19. Rischi e mitigazioni
 
@@ -510,6 +622,12 @@ PostgreSQL/Redis/Vault/LiteLLM, identità workload, code cloud e integrazione co
 | Lock-in provider | contratti interni e test multi-provider |
 | Divergenza locale/cloud | contract test e stessa semantica degli eventi |
 | Falsa qualità da LLM judge | gate deterministici, giudici calibrati e human review |
+| Governor conferma le proprie idee | verifier di famiglia/provider diverso, prove deterministiche e Release Authority separata |
+| Auto-miglioramento incontrollato | classi G0-G4, budget, cooldown, quote, canary e kill switch |
+| Ricerca su fonte malevola | contenuto non fidato, provenance, ResearchCandidate e separazione dati/istruzioni |
+| Esecuzione di candidato non verificato | microVM/container effimero senza segreti, dati reali, mount host o rete libera |
+| Regressione promossa | baseline, soglie, canary, Outcome Monitor e rollback automatico |
+| Manipolazione delle proprie difese | policy esterne fail-closed e componenti fondamentali non modificabili dal Governor |
 
 ## 20. Riferimenti normativi e tecnici
 
