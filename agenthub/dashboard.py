@@ -81,6 +81,48 @@ def governor_roles() -> list[str]:
     return list(GOVERNOR_ROLES)
 
 
+def staffing(agents: list[dict]) -> list[dict]:
+    """Per ogni ufficio, i ruoli e l'agente (modello AI) che li copre.
+
+    Un ruolo e' una specifica (sezione 5.5); l'agente e' l'istanza che lo copre.
+    Il ruolo dell'agente e' "<ufficio> · <ruolo>": cosi' l'assegnazione si legge
+    dallo stato autorevole (gli agenti), senza tabelle in piu'.
+    """
+    by_role: dict[str, dict] = {}
+    for agent in agents:
+        role = (agent.get("role") or "").strip()
+        if role:
+            by_role[role] = agent
+    rows: list[dict] = []
+    for office, profile in OFFICE_PROFILES.items():
+        roles: list[dict] = []
+        for role in profile.roles:
+            assigned = by_role.get(profile.name + " · " + role)
+            roles.append(
+                {
+                    "role": role,
+                    "agentId": assigned["id"] if assigned else "",
+                    "provider": assigned.get("provider", "") if assigned else "",
+                    "model": assigned.get("model", "") if assigned else "",
+                }
+            )
+        rows.append(
+            {
+                "office": office.value,
+                "name": profile.name,
+                "lead": profile.lead,
+                "reviewer": profile.reviewer,
+                "roles": roles,
+            }
+        )
+    return rows
+
+
+def staffed_count(rows: list[dict]) -> dict:
+    """Quanti ruoli sono coperti per ufficio, per un colpo d'occhio."""
+    return {row["office"]: sum(1 for role in row["roles"] if role["agentId"]) for row in rows}
+
+
 def model_aliases() -> list[str]:
     return list(CAPABILITY_ALIASES)
 

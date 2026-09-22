@@ -6,6 +6,7 @@ from agenthub.dashboard import (
     office_generation_prompt,
     offices,
     parse_office_draft,
+    staffing,
 )
 
 
@@ -75,6 +76,31 @@ class TestOfficeGeneration(unittest.TestCase):
 
     def test_garbage_is_not_a_draft(self):
         self.assertIsNone(parse_office_draft("non e' json per niente"))
+
+
+class TestStaffing(unittest.TestCase):
+    def test_every_office_role_is_listed_and_starts_unassigned(self):
+        rows = staffing([])
+        self.assertEqual(len(rows), 5)
+        for row in rows:
+            self.assertTrue(row["roles"])
+            for role in row["roles"]:
+                self.assertEqual(role["agentId"], "")
+
+    def test_an_agent_with_the_role_key_fills_the_slot(self):
+        first = offices()[0]
+        role = first["roles"][0]
+        agent = {
+            "id": "a1",
+            "role": first["name"] + " · " + role,
+            "provider": "OpenAI",
+            "model": "gpt-6-astra",
+        }
+        rows = staffing([agent])
+        slot = next(r for r in rows[0]["roles"] if r["role"] == role)
+        self.assertEqual(slot["agentId"], "a1")
+        self.assertEqual(slot["provider"], "OpenAI")
+        self.assertEqual(slot["model"], "gpt-6-astra")
 
 
 if __name__ == "__main__":

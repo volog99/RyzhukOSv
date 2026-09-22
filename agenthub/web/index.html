@@ -1221,6 +1221,7 @@ async function modelsPanel() {
     <div style="font-size:11px;color:#64748b;margin-bottom:10px">I modelli proposti per ogni servizio, con il prezzo se e' nel listino del ${esc(data.asOf || '?')}. Quelli senza prezzo si usano lo stesso: si contano i token, non i soldi.</div>
     ${body || '<div class="void">Nessun servizio.</div>'}
     <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+}
 
 // --------------------------------------------------------- organizzazione (RyzhukOS)
 // Uffici, modelli AI e Governor: le tendine arrivano da /api/options (options.dashboard).
@@ -1286,31 +1287,85 @@ async function modelliAiPanel() {
   ['fProv', 'fAlias', 'fLife'].forEach(id => { const e = $(id); if (e) e.onchange = modelliAiFiltra; });
 }
 
-}
-
 
 async function ufficiPanel() {
   openModal('<h3>Uffici</h3><div class="void">caricamento…</div>');
-  const data = await api('GET', '/api/offices');
+  const data = await api('GET', '/api/offices/staffing');
   const offices = data.offices || [];
-  const gov = data.governorRoles || [];
-  const cards = offices.map(o => `<div style="border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;background:var(--card)">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px"><b style="font-size:15px">${esc(o.name)}</b><span class="chip">${esc(o.office)}</span></div>
-    <div style="font-size:12px;color:var(--ink-2);margin-bottom:10px">${esc(o.mission)}</div>
-    <div style="display:grid;grid-template-columns:86px 1fr;gap:5px 10px;font-size:12px">
-      <span style="color:var(--muted)">lead</span><span>${esc(o.lead)}</span>
-      <span style="color:var(--muted)">reviewer</span><span>${esc(o.reviewer)}</span>
-      <span style="color:var(--muted)">ruoli</span><span>${o.roles.map(r => `<span class="chip" style="font-size:10px;margin:0 4px 4px 0">${esc(r)}</span>`).join('')}</span>
-      <span style="color:var(--muted)">strumenti</span><span>${o.tools.map(t => `<span class="chip" style="font-size:10px;margin:0 4px 4px 0">${esc(t)}</span>`).join('')}</span>
-      <span style="color:var(--muted)">prompt</span><span style="color:var(--ink-2)">${esc(o.prompt)}</span>
-      <span style="color:var(--muted)">criteri</span><span>${o.acceptanceCriteria.map(c => `· ${esc(c)}`).join('<br>')}</span>
-    </div>
-  </div>`).join('');
+  const staffed = data.staffed || {};
+  ufficiMostra(offices, staffed);
+}
+
+let __modelliUffici = null;
+
+function ufficiModelliRiga() {
+  const roster = (options.dashboard || {}).modelRoster || [];
+  const vistas = new Set();
+  const out = [];
+  for (const m of [...roster, ...(__modelliUffici || [])]) {
+    const key = m.provider + '/' + m.modelId;
+    if (vistas.has(key)) continue;
+    vistas.add(key);
+    out.push(m);
+  }
+  return out;
+}
+
+function ufficiMostra(offices, staffed) {
+  const modelli = ufficiModelliRiga();
+  const opzioni = (scelto) => modelli.map(m => {
+    const v = m.provider + '|' + m.modelId;
+    const label = m.provider + ' · ' + m.modelId + (m.free ? ' (gratis)' : '') + (m.zdr ? ' · zdr' : '');
+    return `<option value="${esc(v)}"${v === scelto ? ' selected' : ''}>${esc(label)}</option>`;
+  }).join('');
+  const cards = offices.map(o => {
+    const coperti = staffed[o.office] || 0;
+    const righe = o.roles.map(r => {
+      const scelto = r.provider && r.model ? r.provider + '|' + r.model : '';
+      const badge = r.agentId
+        ? '<span class="chip" style="font-size:10px;color:var(--ok)">attivo</span>'
+        : '<span class="chip" style="font-size:10px;color:var(--muted)">da assegnare</span>';
+      return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <span style="flex:0 0 180px;font-size:12px">${esc(r.role)}</span>
+        <select data-uo-office="${esc(o.office)}" data-uo-role="${esc(r.role)}" style="flex:1">${opzioni(scelto)}</select>
+        ${badge}
+        <button class="ghost" onclick="ufficiAssegna(this)">salva</button>
+      </div>`;
+    }).join('');
+    return `<div style="border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;background:var(--card)">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+        <b style="font-size:15px">${esc(o.name)}</b>
+        <span class="chip">${coperti}/${o.roles.length} ruoli coperti</span>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:10px">lead: ${esc(o.lead)} · reviewer indipendente: ${esc(o.reviewer)}</div>
+      ${righe}
+    </div>`;
+  }).join('');
   openModal(`<h3>Uffici</h3>
-    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">La struttura aziendale: cinque uffici con lead, reviewer indipendente, ruoli, prompt e criteri di accettazione.</div>
-    <div style="margin-bottom:12px;font-size:12px"><b style="color:var(--muted)">Ruoli del Governor (non un quinto ufficio):</b> ${gov.map(g => `<span class="chip" style="font-size:10px;margin:0 4px 4px 0">${esc(g)}</span>`).join('')}</div>
-    ${cards}
-    <div class="row" style="margin-top:12px"><button class="primary" onclick="creaUfficioPanel()">＋ nuovo ufficio</button><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Ogni ufficio &egrave; composto da pi&ugrave; modelli AI, uno per ruolo. Scegli il modello di ogni ruolo e premi «salva»: diventa un agente operativo (con la sua chiave). Use «aggiorna» per caricare tutti i modelli OpenRouter.</div>
+    <div class="row" style="margin-bottom:12px"><button class="ghost" onclick="ufficiSyncModelli()">↻ aggiorna modelli (OpenRouter)</button><button class="primary" onclick="creaUfficioPanel()">＋ nuovo ufficio</button></div>
+    ${cards || '<div class="void">Nessun ufficio.</div>'}
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+}
+
+async function ufficiAssegna(btn) {
+  const sel = btn.parentElement.querySelector('select');
+  if (!sel) return;
+  const office = sel.dataset.uoOffice;
+  const role = sel.dataset.uoRole;
+  const parti = (sel.value || '').split('|');
+  if (parti.length !== 2 || !parti[0] || !parti[1]) return;
+  const res = await api('POST', '/api/offices/staff', { office, role, provider: parti[0], model: parti[1] });
+  if (res.error) return;
+  alert((res.updated ? 'Modello aggiornato per ' : 'Ruolo coperto da ') + parti[0] + '/' + parti[1] + ' — ' + role);
+  ufficiPanel();
+}
+
+async function ufficiSyncModelli() {
+  const res = await api('POST', '/api/openrouter/sync');
+  if (res.reason) alert(res.reason);
+  if (res.models && res.models.length) __modelliUffici = res.models;
+  ufficiPanel();
 }
 
 async function governorPanel() {

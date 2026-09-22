@@ -2759,6 +2759,38 @@ def _knowledge_graph(_match, _body, query):
     }
 
 
+@route("GET", "/api/offices/staffing")
+def _offices_staffing(_match, _body, _query):
+    """Gli uffici con i ruoli e il modello AI che li copre (sezione 6)."""
+    rows = dashboard.staffing(STORE.agents())
+    return {"offices": rows, "staffed": dashboard.staffed_count(rows)}
+
+
+@route("POST", "/api/offices/staff")
+def _offices_staff(_match, body, _query):
+    """Assegna un modello AI a un ruolo di un ufficio: crea o aggiorna l'agente."""
+    office = (body.get("office") or "").strip()
+    role = (body.get("role") or "").strip()
+    provider = (body.get("provider") or "").strip()
+    model = (body.get("model") or "").strip()
+    if not (office and role and provider and model):
+        return {"error": "servono ufficio, ruolo, provider e modello"}, 400
+    profile = next((item for item in dashboard.offices() if item["office"] == office), None)
+    if profile is None:
+        return {"error": "ufficio sconosciuto: " + office}, 404
+    if role not in profile["roles"]:
+        return {"error": "ruolo sconosciuto per l'ufficio: " + role}, 404
+    key = profile["name"] + " · " + role
+    existing = next((a for a in STORE.agents() if (a.get("role") or "") == key), None)
+    if existing:
+        agent = STORE.update_agent(existing["id"], provider=provider, model=model)
+        _announce_agents()
+        return {"agent": agent, "updated": True}
+    agent = STORE.add_agent(name=role, kind="api", provider=provider, model=model, role=key)
+    _announce_agents()
+    return {"agent": agent, "updated": False}
+
+
 @route("GET", "/api/control-center")
 def _control_center(_match, _body, query):
     """Salute, artefatti, costi e audit: lo stato autorevole del Control Center."""
