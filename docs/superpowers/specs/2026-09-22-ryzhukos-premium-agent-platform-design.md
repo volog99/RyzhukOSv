@@ -384,6 +384,8 @@ Tracce correlate per progetto, Work Order, task, agente, modello e tool. Prompt/
 
 ## 16. Piano di adozione
 
+Questa specifica è la costituzione architetturale del programma, non un singolo piano esecutivo. Ogni incremento è un sottoprogetto con specifica delimitata, piano, test e gate propri. Il primo ciclo esecutivo copre soltanto **Incremento 0** e **Incremento 1**; gli incrementi successivi iniziano dopo le rispettive verifiche d'uscita. Questo impedisce una grande riscrittura non verificabile.
+
 ### Incremento 0 — Baseline affidabile
 
 CI verde, line ending coerenti, ResourceWarning risolti, licenza completata, branch/PR workflow, test riproducibili e baseline prestazionale.
@@ -481,4 +483,4 @@ PostgreSQL/Redis/Vault/LiteLLM, identità workload, code cloud e integrazione co
 
 ## 21. Condizione per il piano esecutivo
 
-Questa specifica autorizza la preparazione del piano d'implementazione soltanto dopo revisione e approvazione esplicita del proprietario. Il piano dovrà indicare file, test, migrazioni, dipendenze, rollback e metodo di esecuzione per ogni incremento.
+Questa specifica autorizza la preparazione del primo piano d'implementazione soltanto dopo revisione e approvazione esplicita del proprietario. Il primo piano coprirà Incremento 0 e Incremento 1 e dovrà indicare file, test, migrazioni, dipendenze, rollback e metodo di esecuzione. Ogni incremento successivo avrà una specifica e un piano separati, coerenti con questa architettura madre.
