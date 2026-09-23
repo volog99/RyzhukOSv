@@ -10,6 +10,10 @@
 
 **Spec:** docs/superpowers/specs/2026-09-23-ryzhukos-office-lab-design.md
 
+## Prerequisite
+
+Plan 00A must be green. Its migration owner, SecretStore, canonical quality gate and UI registry are authoritative.
+
 ## Global Constraints
 
 Seguire il piano 00. Preservare i dati esistenti e rendere ogni migrazione idempotente.
@@ -69,7 +73,7 @@ Aggiungere test rollback su migrazione fallita e rifiuto versione futura.
 
 **Files:**
 - Create: agenthub/contracts/office_lab.py
-- Create: agenthub/office_lab_store.py
+- Create: agenthub/office_lab_store.py (thin typed adapter only; no independent schema or transaction owner)
 - Modify: agenthub/contracts/__init__.py
 - Test: tests/contracts/test_office_lab.py
 - Test: tests/test_office_lab_store.py
