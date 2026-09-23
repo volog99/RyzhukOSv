@@ -7,7 +7,7 @@ percorso frontend o vocale, senza duplicare la logica.
 
 from __future__ import annotations
 
-from agenthub.contracts.model_management import ModelArtifact
+from agenthub.contracts.model_management import DatasetManifest, ModelArtifact
 from agenthub.dataset_factory import DatasetFactory
 from agenthub.experience import ExperienceStore
 from agenthub.model_registry import ModelRegistry
@@ -16,12 +16,28 @@ from agenthub.training import FixtureAdapter, TrainingJob, TrainingOrchestrator
 
 
 class ModelManagementService:
-    def __init__(self) -> None:
-        self.registry = ModelRegistry()
+    def __init__(self, repository=None) -> None:
+        self.repository = repository  # ContractRepository opzionale (persistenza)
+        if repository is not None:
+            self.registry = ModelRegistry.load_from(repository)
+            self.experience = ExperienceStore.load_from(repository)
+        else:
+            self.registry = ModelRegistry()
+            self.experience = ExperienceStore()
         self.training = TrainingOrchestrator(self.registry)
-        self.experience = ExperienceStore()
         self.datasets = DatasetFactory(self.experience)
         self.dataset_manifests: dict[str, dict] = {}
+        if repository is not None:
+            for manifest in repository.list("dataset-manifest"):
+                self.dataset_manifests[manifest.id] = manifest.to_dict()
+
+    def _persist(self) -> None:
+        if self.repository is None:
+            return
+        self.registry.save_to(self.repository)
+        self.experience.save_to(self.repository)
+        for payload in self.dataset_manifests.values():
+            self.repository.save(DatasetManifest.from_dict(payload))
 
     # -- stato ----------------------------------------------------------
 
@@ -42,6 +58,7 @@ class ModelManagementService:
         artifact = ModelArtifact(id=artifact_id, hash=hash_, kind=kind, base_id=base_id)
         self.registry.register(artifact)
         self.registry.set_slot("candidate", artifact_id)
+        self._persist()
         return artifact.to_dict()
 
     def promote(self, artifact_hash: str) -> dict:
@@ -49,12 +66,16 @@ class ModelManagementService:
         token = ApprovalToken(
             id="owner", artifact_hash=artifact_hash, expires_at="9999-12-31T00:00:00Z"
         )
-        return PromotionManager(self.registry, now="2000-01-01T00:00:00Z").promote(
+        result = PromotionManager(self.registry, now="2000-01-01T00:00:00Z").promote(
             token, candidate_id
         )
+        self._persist()
+        return result
 
     def rollback(self) -> dict:
-        return self.registry.rollback()
+        result = self.registry.rollback()
+        self._persist()
+        return result
 
     # -- training e dataset ---------------------------------------------
 
@@ -67,6 +88,7 @@ class ModelManagementService:
     def build_dataset(self, category: str = "") -> dict:
         manifest = self.datasets.build(category)
         self.dataset_manifests[manifest.id] = manifest.to_dict()
+        self._persist()
         return manifest.to_dict()
 
 

@@ -75,7 +75,6 @@ class ModelSlot:
     def __post_init__(self) -> None:
         if self.id not in SLOTS:
             raise ContractValidationError("unknown slot: " + self.id)
-        require_text("artifact_id", self.artifact_id)
 
     def to_dict(self) -> dict:
         return {

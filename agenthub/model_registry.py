@@ -93,3 +93,20 @@ class ModelRegistry:
             raise ContractValidationError("no recovery to roll back to")
         self._slots["stable"] = recovery
         return dict(self._slots)
+
+    # -- persistenza ----------------------------------------------------
+
+    def save_to(self, repository) -> None:
+        for artifact in self._artifacts.values():
+            repository.save(artifact)
+        for slot_id, artifact_id in self._slots.items():
+            repository.save(ModelSlot(id=slot_id, artifact_id=artifact_id))
+
+    @classmethod
+    def load_from(cls, repository) -> "ModelRegistry":
+        registry = cls()
+        for artifact in repository.list(ModelArtifact.CONTRACT_TYPE):
+            registry._artifacts[artifact.id] = artifact
+        for slot in repository.list(ModelSlot.CONTRACT_TYPE):
+            registry._slots[slot.id] = slot.artifact_id
+        return registry

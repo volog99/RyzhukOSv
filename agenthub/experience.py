@@ -9,7 +9,9 @@ esclude un record per sempre. I record scaduti non entrano nel training.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from typing import ClassVar
 
+from agenthub.contracts.codec import register_contract
 from agenthub.contracts.common import ContractValidationError, require_text, utc_now
 
 STATES = (
@@ -43,12 +45,45 @@ class ExperienceRecord:
     created_at: str = field(default_factory=utc_now)
     expires_at: str = ""
     schema_version: str = "1.0"
+    CONTRACT_TYPE: ClassVar[str] = "experience-record"
 
     def __post_init__(self) -> None:
         require_text("id", self.id)
         require_text("category", self.category)
         if self.state not in STATES:
             raise ContractValidationError("unknown state: " + self.state)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "category": self.category,
+            "text": self.text,
+            "scope": self.scope,
+            "model": self.model,
+            "provenance": list(self.provenance),
+            "state": self.state,
+            "createdAt": self.created_at,
+            "expiresAt": self.expires_at,
+            "schemaVersion": self.schema_version,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "ExperienceRecord":
+        return cls(
+            id=str(data.get("id", "")),
+            category=str(data.get("category", "")),
+            text=str(data.get("text", "")),
+            scope=str(data.get("scope", "")),
+            model=str(data.get("model", "")),
+            provenance=tuple(data.get("provenance", ())),
+            state=str(data.get("state", "captured")),
+            created_at=str(data.get("createdAt", utc_now())),
+            expires_at=str(data.get("expiresAt", "")),
+            schema_version=str(data.get("schemaVersion", "1.0")),
+        )
+
+
+register_contract(ExperienceRecord.CONTRACT_TYPE, "1.0", ExperienceRecord)
 
 
 class ExperienceStore:
@@ -112,3 +147,16 @@ class ExperienceStore:
     def _set(self, record_id: str, record: ExperienceRecord) -> ExperienceRecord:
         self._records[record_id] = record
         return record
+
+    # -- persistenza ----------------------------------------------------
+
+    def save_to(self, repository) -> None:
+        for record in self._records.values():
+            repository.save(record)
+
+    @classmethod
+    def load_from(cls, repository) -> "ExperienceStore":
+        store = cls()
+        for record in repository.list(ExperienceRecord.CONTRACT_TYPE):
+            store._records[record.id] = record
+        return store
