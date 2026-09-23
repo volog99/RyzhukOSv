@@ -39,7 +39,7 @@ Questo file è lo stato canonico dell'esecuzione. Aggiornarlo alla fine di ogni 
 | 6 — Governor/Uffici | Completato (verificato, già presente) | — | gate 1137 | `governor.py`+`governor_control.py`+`governor_plan.py`+`offices.py`+`collaboration.py` |
 | 7 — Voce | Completato | 71ddaa3 | 8 test nuovi; gate 1145 | `voice.py` (VoiceSession: stati idle/listening/thinking/speaking/paused/silent, barge-in, stop, pause/resume, dedup senza duplicare tool call) su `stt.py`/`tts.py` esistenti |
 | 8 — Frontend | Completato (verificato, già presente) | — | gate 1145 | voce (`micBtn`+parla+`POST /api/stt`+`stt/tts.available()`), modelli (`modelsPanel`), uffici (`ufficiPanel`), governor, missioni, memoria (`/api/memory/*`), audit (`registro`), rollback (`dogfooding`) |
-| 9 — Gate finale | Non iniziato |  |  |  |
+| 9 — Gate finale | Completato | cd5f525, 1dcb702 | gate 1157 | runbook + accettazione + ledger; saluto configurabile + runtime vocale continuo |
 
 ## Registro decisioni
 

@@ -6,8 +6,8 @@ Il progetto può essere dichiarato completato soltanto quando ogni voce obbligat
 
 - [x] Ryzhuk AI avvia il runtime dell'assistente (`Avvia.cmd` / `python -m agenthub.server`).
 - [x] Health check di microfono, STT, TTS e provider (`stt.available()`, `tts.available()`, `gateway.health()`).
-- [ ] Saluto automatico configurabile (da aggiungere: un'impostazione con testo del saluto).
-- [x] Ascolto attivabile e indicatore visibile (pulsante 🎤 + stato `VoiceSession`).
+- [x] Saluto automatico configurabile (`agenthub/greeting.py` + `POST /api/greeting`, admin-only).
+- [x] Ascolto continuo attivabile e indicatore visibile (`agenthub/voice_runtime.py` con start/stop/pause/resume/mute; stato in `voice.py`).
 - [x] Barge-in, stop, pausa e ripresa (macchina a stati `agenthub/voice.py`, testata).
 - [x] Nessuna duplicazione di tool call dopo un'interruzione (`should_act` dedup, testato).
 
