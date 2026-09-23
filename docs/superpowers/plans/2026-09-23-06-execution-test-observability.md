@@ -90,7 +90,7 @@ Crash fra handoff e commit; reviewer uguale autore; replay con versione mancante
 - [ ] **Step 4:** Test verde.
 - [ ] **Step 5:** Commit `feat: deliver execution and test lab UI`.
 
-### Task 5: Demo finale e gate globale
+### Task 5: Galleria Scopri l'AI, demo finale e gate globale
 
 **Files:**
 - Create: tests/e2e/test_office_lab_workbench.py
