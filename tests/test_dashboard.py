@@ -9,6 +9,7 @@ from agenthub.dashboard import (
     parse_office_draft,
     ready_count,
     staffing,
+    validate_office_draft,
 )
 
 
@@ -195,6 +196,57 @@ class TestCredentialChoice(unittest.TestCase):
         )
         self.assertEqual(credential_for_provider([], "OpenAI"), "")
         self.assertEqual(credential_for_provider([], ""), "")
+
+
+def _valid_draft():
+    return {
+        "name": "Legale",
+        "mission": "Curare contratti e conformita",
+        "lead": "Legal Lead",
+        "reviewer": "Legal Reviewer",
+        "roles": ["Legal Lead", "Legal Reviewer", "Analista Legale"],
+        "tools": ["filesystem", "editor"],
+        "prompt": "Sei il legale della piattaforma",
+        "inputs": ["richieste contrattuali"],
+        "outputs": ["pareri"],
+        "acceptanceCriteria": ["ogni parere cita la fonte"],
+        "evidence": ["pareri firmati"],
+    }
+
+
+class TestValidateOfficeDraft(unittest.TestCase):
+    def test_a_complete_draft_has_no_problems(self):
+        self.assertEqual(validate_office_draft(_valid_draft()), ())
+
+    def test_a_missing_required_field_is_reported(self):
+        draft = _valid_draft()
+        draft["mission"] = ""
+        self.assertIn("manca mission", validate_office_draft(draft))
+
+    def test_the_lead_must_be_among_the_roles(self):
+        draft = _valid_draft()
+        draft["lead"] = "Sconosciuto"
+        self.assertIn("il lead deve essere fra i ruoli", validate_office_draft(draft))
+
+    def test_the_reviewer_must_be_among_the_roles(self):
+        draft = _valid_draft()
+        draft["reviewer"] = "Sconosciuto"
+        self.assertIn("il reviewer deve essere fra i ruoli", validate_office_draft(draft))
+
+    def test_lead_and_reviewer_must_differ(self):
+        draft = _valid_draft()
+        draft["reviewer"] = "Legal Lead"
+        self.assertIn("lead e reviewer devono essere ruoli diversi", validate_office_draft(draft))
+
+    def test_duplicate_roles_are_reported(self):
+        draft = _valid_draft()
+        draft["roles"] = ["Legal Lead", "Legal Lead"]
+        self.assertIn("i ruoli devono essere unici", validate_office_draft(draft))
+
+    def test_an_empty_list_field_is_reported(self):
+        draft = _valid_draft()
+        draft["tools"] = []
+        self.assertIn("manca tools", validate_office_draft(draft))
 
 
 if __name__ == "__main__":

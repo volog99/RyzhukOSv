@@ -2763,6 +2763,7 @@ def _offices_generate(_match, body, _query):
         return {"error": "il modello non ha restituito un JSON valido"}, 502
     return {
         "draft": draft,
+        "problems": dashboard.validate_office_draft(draft),
         "tokensIn": int(usage.get("tokensIn") or 0),
         "tokensOut": int(usage.get("tokensOut") or 0),
     }

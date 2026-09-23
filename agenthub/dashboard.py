@@ -295,3 +295,34 @@ def parse_office_draft(text: str) -> dict | None:
     if not isinstance(data, dict):
         return None
     return {field: data.get(field, "") for field in OFFICE_DRAFT_FIELDS if field in data}
+
+
+def validate_office_draft(draft: dict) -> tuple[str, ...]:
+    """I problemi di una bozza generata: vuoto significa pronta per la promozione.
+
+    Specchia le regole di `OfficeProfile`: lead e reviewer distinti e fra i ruoli,
+    campi obbligatori non vuoti, liste di stringhe non vuote, ruoli unici.
+    """
+    problems: list[str] = []
+    for field in ("name", "mission", "lead", "reviewer", "prompt"):
+        if not isinstance(draft.get(field), str) or not draft[field].strip():
+            problems.append("manca " + field)
+    for field in ("roles", "tools", "inputs", "outputs", "acceptanceCriteria", "evidence"):
+        values = draft.get(field) or []
+        if not isinstance(values, list) or not values:
+            problems.append("manca " + field)
+            continue
+        if not all(isinstance(item, str) and item.strip() for item in values):
+            problems.append(field + " deve essere una lista di stringhe non vuote")
+    roles = [str(r).strip() for r in (draft.get("roles") or [])]
+    lead = (draft.get("lead") or "").strip()
+    reviewer = (draft.get("reviewer") or "").strip()
+    if len(set(roles)) != len(roles):
+        problems.append("i ruoli devono essere unici")
+    if lead and roles and lead not in roles:
+        problems.append("il lead deve essere fra i ruoli")
+    if reviewer and roles and reviewer not in roles:
+        problems.append("il reviewer deve essere fra i ruoli")
+    if lead and reviewer and lead.lower() == reviewer.lower():
+        problems.append("lead e reviewer devono essere ruoli diversi")
+    return tuple(problems)
