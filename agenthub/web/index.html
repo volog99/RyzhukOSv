@@ -4385,7 +4385,7 @@ const SEZIONI = [
     pagine: [['uffici', 'Uffici'], ['modelliai', 'Modelli AI'], ['governor', 'Governor'],
              ['durabile', 'Workflow durevole'], ['grafo', 'Knowledge Graph'], ['centro', 'Control Center'],
              ['strumenti', 'Strumenti'], ['sicurezza', 'Sicurezza'], ['dogfooding', 'Dogfooding'],
-             ['selfmgmt', 'Self-Management']] },
+             ['selfmgmt', 'Self-Management'], ['cognitive', 'Cognitive']] },
   { id: 'impost',    nome: 'Impostazioni',  descr: 'Il programma: aspetto, chiavi, utenti, esportazioni.',
     pagine: [['generale', 'Generale'], ['chiavi', 'Chiavi dei servizi'], ['api', 'Chiavi API'],
              ['utenti', 'Utenti'], ['esporta', 'Esporta']] },
@@ -4429,6 +4429,7 @@ const PAGINE = {
   'org/sicurezza':       { tipo: 'ospitata', apri: () => sicurezzaPanel() },
   'org/dogfooding':      { tipo: 'ospitata', apri: () => dogfoodingPanel() },
   'org/selfmgmt':        { tipo: 'propria',  render: renderModelSelf },
+  'org/cognitive':       { tipo: 'propria',  render: renderCognitive },
   'impost/generale':     { tipo: 'ospitata', apri: () => schedaPannello('generale'), pannello: true },
   'impost/chiavi':       { tipo: 'ospitata', apri: () => keyForm() },
   'impost/api':          { tipo: 'ospitata', apri: () => apiKeysPanel() },
@@ -4746,6 +4747,42 @@ async function renderModelSelf(box) {
     await api('POST', '/api/model/rollback', {});
     renderModelSelf(box);
   };
+}
+
+async function renderCognitive(box) {
+  const data = await api('GET', '/api/cognitive/state');
+  const modes = (data.modes || []).map(m => `<span class="chip">${esc(m)}</span>`).join(' ');
+  const health = Object.entries((data.health && data.health.components) || {}).map(([s, comps]) =>
+    comps.map(c => `<span class="chip">${esc(c)}: ${esc(s)}</span>`).join(' ')).join(' ');
+  const inbox = (data.inbox || []).map(i =>
+    `<div class="row" style="border:1px solid var(--line);border-radius:8px;padding:6px;margin-bottom:6px">
+      <span class="chip">${esc(i.kind)}</span><div style="flex:1"><b>${esc(i.resource_ref)}</b></div>
+      <button class="ghost" data-cog-approve="${esc(i.id)}" data-cog-hash="${esc(i.resource_hash)}">approva</button>
+      <button class="ghost" data-cog-deny="${esc(i.id)}">nega</button></div>`).join('');
+  box.innerHTML = `
+    <div class="row" style="margin-bottom:14px"><span class="sez-etichetta">Cognitive Operating Environment</span></div>
+    <h3>Modalità</h3><div>${modes || '<div class="void">nessuna</div>'}</div>
+    <h3>Salute</h3><div>${health || '<div class="void">nessun controllo</div>'}</div>
+    <h3>Owner Inbox</h3>${inbox || '<div class="void">vuota</div>'}
+    <h3>Comando (Ctrl+K)</h3>
+    <div class="row" style="gap:8px">
+      <input id="cogCmd" placeholder="es. vai squadra" style="flex:1">
+      <button class="primary" data-cog-run type="button">esegui</button>
+    </div>
+    <div id="cogResult" style="margin-top:8px"></div>`;
+  box.querySelector('[data-cog-run]').onclick = async () => {
+    const text = box.querySelector('#cogCmd').value;
+    const result = await api('POST', '/api/cognitive/command', { text });
+    box.querySelector('#cogResult').innerHTML = `<span class="chip">${esc(result.status)}</span> ${esc(result.action || '')}`;
+  };
+  box.querySelectorAll('[data-cog-approve]').forEach(b => b.onclick = async () => {
+    await api('POST', '/api/cognitive/inbox/' + b.dataset.cogApprove + '/approve', { hash: b.dataset.cogHash });
+    renderCognitive(box);
+  });
+  box.querySelectorAll('[data-cog-deny]').forEach(b => b.onclick = async () => {
+    await api('POST', '/api/cognitive/inbox/' + b.dataset.cogDeny + '/deny', {});
+    renderCognitive(box);
+  });
 }
 
 function renderElencoAgenti(box) {

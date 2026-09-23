@@ -75,6 +75,7 @@ from . import evaluate as evaluations
 from . import files as project_files
 from . import mission as missions
 from . import schedule as schedules
+from .cognitive_service import SERVICE as cognitive_service
 from .contracts.common import ContractValidationError
 from .hub import Hub
 from .model_management import SERVICE as model_service
@@ -2316,6 +2317,37 @@ def _model_rollback(_match, _body, _query):
         return {"error": "solo il proprietario ripristina il modello"}, 403
     try:
         return {"slots": model_service.rollback()}
+    except ContractValidationError as exc:
+        return {"error": str(exc)}, 400
+
+
+@route("GET", "/api/cognitive/state")
+def _cognitive_state(_match, _body, _query):
+    """Lo stato del Cognitive Operating Environment: modalità, layout, salute, inbox."""
+    return cognitive_service.state()
+
+
+@route("POST", "/api/cognitive/command")
+def _cognitive_command(_match, body, _query):
+    """Esegue un comando tipizzato (Ctrl+K / voce) passando dal broker."""
+    return cognitive_service.run_command(body.get("text") or "")
+
+
+@route("POST", "/api/cognitive/layout")
+def _cognitive_layout(_match, body, _query):
+    """Imposta e normalizza il profilo layout."""
+    return {"layout": cognitive_service.set_layout(body or {})}
+
+
+@route("POST", "/api/cognitive/inbox/([a-zA-Z0-9_-]+)/(approve|deny|postpone)")
+def _cognitive_inbox_act(match, body, _query):
+    """Agisce su una voce dell'Owner Inbox (binding hash per l'approvazione)."""
+    try:
+        return {
+            "item": cognitive_service.inbox_act(
+                match.group(1), match.group(2), body.get("hash") or ""
+            )
+        }
     except ContractValidationError as exc:
         return {"error": str(exc)}, 400
 
