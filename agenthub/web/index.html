@@ -4385,7 +4385,7 @@ const SEZIONI = [
     pagine: [['uffici', 'Uffici'], ['modelliai', 'Modelli AI'], ['governor', 'Governor'],
              ['durabile', 'Workflow durevole'], ['grafo', 'Knowledge Graph'], ['centro', 'Control Center'],
              ['strumenti', 'Strumenti'], ['sicurezza', 'Sicurezza'], ['dogfooding', 'Dogfooding'],
-             ['selfmgmt', 'Self-Management'], ['cognitive', 'Cognitive']] },
+             ['selfmgmt', 'Self-Management'], ['cognitive', 'Cognitive'], ['datacenter', 'Data Center']] },
   { id: 'impost',    nome: 'Impostazioni',  descr: 'Il programma: aspetto, chiavi, utenti, esportazioni.',
     pagine: [['generale', 'Generale'], ['chiavi', 'Chiavi dei servizi'], ['api', 'Chiavi API'],
              ['utenti', 'Utenti'], ['esporta', 'Esporta']] },
@@ -4430,6 +4430,7 @@ const PAGINE = {
   'org/dogfooding':      { tipo: 'ospitata', apri: () => dogfoodingPanel() },
   'org/selfmgmt':        { tipo: 'propria',  render: renderModelSelf },
   'org/cognitive':       { tipo: 'propria',  render: renderCognitive },
+  'org/datacenter':      { tipo: 'propria',  render: renderDataCenter },
   'impost/generale':     { tipo: 'ospitata', apri: () => schedaPannello('generale'), pannello: true },
   'impost/chiavi':       { tipo: 'ospitata', apri: () => keyForm() },
   'impost/api':          { tipo: 'ospitata', apri: () => apiKeysPanel() },
@@ -4783,6 +4784,30 @@ async function renderCognitive(box) {
     await api('POST', '/api/cognitive/inbox/' + b.dataset.cogDeny + '/deny', {});
     renderCognitive(box);
   });
+}
+
+async function renderDataCenter(box) {
+  const data = await api('GET', '/api/data/state');
+  box.innerHTML = `
+    <div class="row" style="margin-bottom:14px"><span class="sez-etichetta">Data & Learning Center</span></div>
+    <div class="griglia-pagina">
+      <div class="riquadro"><b>Event Vault</b><div style="font-size:12px;color:var(--muted)">${data.vaultSize} eventi</div></div>
+      <div class="riquadro"><b>Integrità</b><div style="font-size:12px;color:${data.vaultIntegrity ? 'var(--ok)' : 'var(--ko)'}">${data.vaultIntegrity ? 'catena valida' : 'manomissione!'}</div></div>
+      <div class="riquadro"><b>Lineage</b><div style="font-size:12px;color:var(--muted)">${data.lineageNodes} nodi</div></div>
+      <div class="riquadro"><b>Feedback</b><div style="font-size:12px;color:var(--muted)">${data.feedbackCount} attivi</div></div>
+    </div>
+    <h3>Cattura evento</h3>
+    <div class="row" style="gap:8px">
+      <input id="dcEventId" placeholder="event_id" style="flex:1">
+      <input id="dcText" placeholder="testo" style="flex:2">
+      <button class="primary" data-dc-capture type="button">cattura</button>
+    </div>
+    <div id="dcResult" style="margin-top:8px"></div>`;
+  box.querySelector('[data-dc-capture]').onclick = async () => {
+    const result = await api('POST', '/api/data/capture', { event_id: box.querySelector('#dcEventId').value, text: box.querySelector('#dcText').value });
+    box.querySelector('#dcResult').innerHTML = `<span class="chip">${esc(result.integrity ? 'integro' : 'manomesso')}</span>`;
+    renderDataCenter(box);
+  };
 }
 
 function renderElencoAgenti(box) {

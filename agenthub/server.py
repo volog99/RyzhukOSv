@@ -77,6 +77,7 @@ from . import mission as missions
 from . import schedule as schedules
 from .cognitive_service import SERVICE as cognitive_service
 from .contracts.common import ContractValidationError
+from .data_center import SERVICE as data_center
 from .hub import Hub
 from .model_management import SERVICE as model_service
 from .store import Store, secret_protection
@@ -2350,6 +2351,18 @@ def _cognitive_inbox_act(match, body, _query):
         }
     except ContractValidationError as exc:
         return {"error": str(exc)}, 400
+
+
+@route("GET", "/api/data/state")
+def _data_state(_match, _body, _query):
+    """Lo stato del Data & Learning Center: vault, lineage, feedback."""
+    return data_center.state()
+
+
+@route("POST", "/api/data/capture")
+def _data_capture(_match, body, _query):
+    """Acquisisce un evento nel vault (idempotente, tamper-evident)."""
+    return data_center.capture(body or {})
 
 
 @route("POST", "/api/tts")
