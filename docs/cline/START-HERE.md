@@ -1,6 +1,6 @@
 # Cline/Clean + DeepSeek V4 Pro — Start Here
 
-This repository contains an approved specification and twelve ordered implementation plans. Use one Cline task per numbered plan. Do not ask DeepSeek to implement all plans in one conversation.
+This repository contains an approved specification and an ordered set of implementation plans, including mandatory corrective plans 00A, 03A and 11A. Use one Cline task per bounded Task; never execute an entire broad plan in one conversation. Do not ask DeepSeek to implement all plans in one conversation.
 
 ## Recommended Cline settings
 
@@ -17,12 +17,12 @@ This repository contains an approved specification and twelve ordered implementa
 Paste exactly this into a new Cline task with DeepSeek V4 Pro:
 
 ```text
-Execute only Plan 01 for RyzhukOS.
+Execute only Task 1 of Plan 00A for RyzhukOS.
 
 Read, in this order:
-1. docs/superpowers/specs/2026-09-23-ryzhukos-office-lab-design.md
-2. docs/superpowers/plans/2026-09-23-00-cline-deepseek-execution-index.md
-3. docs/superpowers/plans/2026-09-23-01-foundation-persistence.md
+1. docs/superpowers/plans/2026-09-23-00-cline-deepseek-execution-index.md
+2. docs/superpowers/plans/2026-09-23-00a-foundation-integrity.md
+3. only the specification sections referenced by that task
 4. .clinerules/00-ryzhukos-core.md
 
 Then inspect only the files named by the first unfinished task, using targeted search before opening large files.
@@ -41,7 +41,7 @@ During execution:
 - update docs/superpowers/checkpoints/office-lab-workbench.md after each task;
 - create the exact small commit requested by the plan.
 
-After Plan 01:
+After the selected Task:
 - run its quality gate;
 - report only RESULT, FILES, TESTS, COMMITS, RISKS and NEXT;
 - stop and wait for my review.
@@ -49,20 +49,23 @@ After Plan 01:
 
 ## Following plans
 
-For each new Cline task, replace both occurrences of Plan 01 and the plan path with the next number. Always keep one numbered plan per task:
+For each new Cline task, name exactly one unfinished Task from the current plan and include only its compact context pack. Required order:
 
-1. 01-foundation-persistence
-2. 02-workbench-workspace-terminal
-3. 03-offices-model-discovery
-4. 04-forms-frontdesk-quote
-5. 05-github-plugins
-6. 06-workbench-studios
-7. 07-execution-test-observability
-8. 08-prompt-engineering-studio
-9. 09-capability-skill-hub
-10. 10-ai-architecture-studio
-11. 11-creative-style-studio
-12. 12-ui-control-acceptance
+1. 00A-foundation-integrity
+2. 01-foundation-persistence
+3. 02-workbench-workspace-terminal
+4. 03-offices-model-discovery
+5. 03A-ai-office-architect
+6. 04-forms-frontdesk-quote
+7. 05-github-plugins
+8. 06-workbench-studios
+9. 07-execution-test-observability
+10. 08-prompt-engineering-studio
+11. 09-capability-skill-hub
+12. 10-ai-architecture-studio
+13. 11-creative-style-studio
+14. 11A-control-plane-completion
+15. 12-ui-control-acceptance
 
 ## Correction prompt
 
