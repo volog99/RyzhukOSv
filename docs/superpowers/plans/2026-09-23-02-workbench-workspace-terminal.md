@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox syntax for tracking.
 
-**Goal:** Rendere home, file, terminale e lavori in background un unico Workbench persistente.
+**Goal:** Rendere Home Workspace, file, terminale e lavori in background un unico Workbench persistente.
 
 **Architecture:** Estendere files.py e terminal.py; introdurre servizi workspace/activity; server.py espone API sottili; index.html usa i vendor CodeMirror e xterm già inclusi.
 
