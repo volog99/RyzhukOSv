@@ -48,8 +48,9 @@
 - [ ] Piano 11 — Creative Style Studio e pipeline riproducibili.
 - [ ] Piano 11A — completamento backend del Control Plane e chiusura parità per capability.
 - [ ] Piano 12 — sola certificazione finale UI, accessibilità, documentazione e gate globale.
+- [ ] Piano 13 — Evolutionary Intelligence, da eseguire solo dopo il gate verde del Piano 12, seguendo `2026-09-23-13-00-evolutionary-intelligence-index.md`.
 
-L'ordine include i suffissi: 00 → 00A → 01 → 02 → 03 → 03A → 04 … 11 → 11A → 12. Non iniziare un piano se il precedente non ha commit, test mirati verdi e checkpoint aggiornato. I piani ampi vanno eseguiti con una task Cline per singolo Task, senza saltare l'ordine.
+L'ordine include i suffissi: 00 → 00A → 01 → 02 → 03 → 03A → 04 … 11 → 11A → 12 → 13-01 → 13-02 → 13-03 → 13-04. Non iniziare un piano se il precedente non ha commit, test mirati verdi e checkpoint aggiornato. I piani ampi vanno eseguiti con una task Cline per singolo Task, senza saltare l'ordine.
 
 ## Protocollo Cline/Cleane + DeepSeek
 
