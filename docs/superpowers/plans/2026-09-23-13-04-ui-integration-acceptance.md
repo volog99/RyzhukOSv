@@ -26,6 +26,20 @@
 - Candidate becomes stale after dependency/model change: promotion disabled.
 - Narrow viewport/200% zoom: primary controls remain reachable.
 
+## Canonical API response
+
+```python
+@dataclass(frozen=True)
+class MutationResponse:
+    request_id: str
+    resource_id: str
+    version: int
+    state: str
+    recovery_actions: tuple[str, ...]
+```
+
+Every handler returns this envelope or a typed read model; HTTP errors include stable code, message, target and recovery action without secrets.
+
 ---
 
 ### Task 1: Evolution API and capability registry
