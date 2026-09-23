@@ -10,6 +10,10 @@
 
 **Spec:** docs/superpowers/specs/2026-09-23-ryzhukos-office-lab-design.md
 
+## Prerequisite
+
+Plans 00A–02 green. Use the canonical `ProviderCredentialRef` from `agenthub/contracts/credentials.py`; persist sync runs/snapshots/diffs. Plan 03A completes research-assisted creation before Plan 04.
+
 ## Global Constraints
 
 Mai applicare bozza AI o riassegnare modelli senza owner. Un provider offline non invalida gli altri.
