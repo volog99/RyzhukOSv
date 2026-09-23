@@ -3370,7 +3370,8 @@ class TestMissionBrief(MissionCase):
         self.assertNotIn("sk-aaaabbbbcccc", brief)
 
     def test_with_nothing_active_the_brief_says_so_instead_of_pretending(self):
-        brief = mission_module.compose_brief(self.store, "obiettivo", mission_module.Limits())
+        with mock.patch("agenthub.providers.models_menu", return_value=[]):
+            brief = mission_module.compose_brief(self.store, "obiettivo", mission_module.Limits())
         self.assertIn("Dillo e fermati", brief)
 
     def test_the_brief_explains_the_shell_only_when_it_was_granted(self):
