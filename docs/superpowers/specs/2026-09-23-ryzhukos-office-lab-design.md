@@ -427,7 +427,71 @@ Ogni nuova capacità deve essere progettata al livello Workbench:
 
 Una funzione tecnicamente presente ma scomoda, invisibile o utilizzabile solo dal terminale è incompleta.
 
-## 34. Regola documentale per Cline/Cleane + DeepSeek V4 Pro
+## 34. Prompt Architect e Prompt Laboratory
+
+Ogni campo che accetta istruzioni AI espone Progetta con AI. Il servizio riceve obiettivo, modello, ruolo, strumenti, schema output, esempi, limiti e policy; chiede soltanto dati mancanti e genera una bozza composta da system prompt, istruzione operativa, variabili, esempi, vincoli, stop condition e casi di test.
+
+Un prompt non è dichiarato perfetto in assoluto. È ottimizzato rispetto a dataset, rubrica, modello e metriche scelti. Prompt Laboratory confronta varianti, modelli e parametri misurando qualità, validità schema, errori, latenza, token e costo. Una variante può diventare baseline soltanto con test ripetibili e approvazione owner.
+
+Prompt Registry conserva PromptDefinition, PromptVersion, PromptAssignment, PromptExperiment e PromptEvaluation. Ogni versione registra hash, autore, origine AI/manuale, modello target, variabili, test, utilizzi, risultati e relazione con la precedente. Modifiche a prompt attivi creano nuove versioni; confronto e rollback sono sempre disponibili.
+
+## 35. Capability Hub e Skill Studio
+
+Capability Hub unifica skill, plugin, MCP, OpenAPI, agenti A2A, prompt pack, workflow pack, strumenti locali, connettori, modelli, importatori, renderer, template ufficio e pacchetti creativi.
+
+Classificazioni: Integrato, Verificato, Community, Sperimentale, Incompatibile e Revocato. Ogni elemento espone provenienza, autore, licenza, firma/hash, versione, manutenzione, compatibilità, permessi, filesystem, rete, segreti, dipendenze, costo, test e uffici assegnati.
+
+Scoperta non equivale a installazione. Ogni capacità passa compatibility scan, permission diff, sandbox test, health check e approvazione. Un aggiornamento che modifica permessi sospende l'abilitazione finché l'owner non approva. Power Pack raggruppano capacità di qualità per sviluppo, ricerca, documenti, dati, GitHub, web/API, design, qualità, project management, automazioni, sicurezza e amministrazione.
+
+Skill Studio crea skill dalla UI: descrizione, trigger, strumenti, fonti, esempi, limiti, output, test e assegnazioni. La pubblicazione produce manifest versionato, test, provenance e rollback; nessun file manuale è obbligatorio.
+
+## 36. AI Architecture Studio
+
+Un canvas visuale configura modelli, agenti, uffici, prompt, skill, plugin, strumenti, memoria, knowledge base, moduli, file, API, condizioni, router, approvazioni, cicli controllati, reviewer, evaluator, timer, eventi, input e output.
+
+Ogni porta e collegamento è tipizzato e dichiara schema dati, permessi, condizione, timeout, retry, fallback, budget, responsabile ed evidenza. Il validatore rileva porte incompatibili, nodi irraggiungibili, cicli non limitati, modelli incapaci, permessi insufficienti/eccessivi, segreti mancanti e assenza di reviewer/gate.
+
+Pattern inclusi: sequenziale, parallelo, router, primary/fallback, maker/reviewer, planner/executor, supervisor/worker, council, debate/judge, map/reduce, specialista, escalation e human-in-the-loop.
+
+Architecture Copilot trasforma una descrizione in bozza modificabile e propone componenti, motivazioni, rischi, test e budget. Il canvas supporta template, import/export, versioni, diff, validazione, stima, dry-run, step execution, breakpoint, checkpoint, replay, Explain Why e pubblicazione. L'esecuzione compila il grafo in contratti persistenti RyzhukOS; non usa logica nascosta nel frontend.
+
+## 37. Creative Style Studio
+
+Style Pack versionati descrivono riferimenti, palette, font, composizione, tono, dimensioni, modelli testuali/visivi, prompt, negative prompt, skill, strumenti, reviewer, rubrica ed esempi accettati/rifiutati.
+
+La UI offre creazione manuale, template, generazione da brief e proposta da riferimenti autorizzati. Le pipeline possono includere brief, art director, prompt architect, generatore, reviewer, correzione limitata ed esportazione. Ogni output registra modello, prompt, seed/parametri disponibili, fonti, licenze e valutazione.
+
+Il sistema consente stili Ryzhuk AI, corporate, minimal, editoriale, luxury, futuristico, social, presentazione, dashboard, illustrazione e personalizzati, senza copiare automaticamente marchi o identità protette.
+
+## 38. Universal Composer
+
+Universal Composer è l'interfaccia comune per configurare funzioni AI:
+
+1. Descrivi il risultato.
+2. Genera una proposta con Prompt Architect.
+3. Configura tramite tendine modello, skill, strumenti, dati e output.
+4. Prova su casi scelti o simulati.
+5. Pubblica una versione con assegnazione e rollback.
+
+La modalità Semplice mostra obiettivo, proposta, prova e risultato. Esperto espone prompt, parametri, schema, routing, permessi, metriche, eventi e provenance. Entrambe modificano gli stessi oggetti versionati.
+
+## 39. Controlli e accettazione aggiuntivi
+
+Il registro UI include almeno: Progetta con AI, Migliora prompt, Confronta varianti, Prova prompt, Promuovi baseline, Ripristina versione, Cerca capability, Installa Power Pack, Crea skill, Test sandbox, Assegna, Revoca, Nuova architettura, Aggiungi nodo, Collega, Valida, Simula, Esegui passo-passo, Breakpoint, Pubblica workflow, Crea Style Pack, Genera da riferimenti e Confronta risultati.
+
+Accettazione:
+
+- un prompt può essere generato, modificato, testato, confrontato, promosso e ripristinato dalla UI;
+- una capacità scoperta non può eseguirsi prima dei gate;
+- una skill può essere creata e testata senza scrivere codice;
+- un workflow multi-modello può essere costruito, validato, simulato, interrotto e ripreso;
+- ogni nodo mostra input, output, permesso, attività e motivo della scelta;
+- uno Style Pack può produrre e revisionare un risultato riproducibile;
+- nessuna di queste operazioni richiede JSON o terminale nel normale utilizzo.
+
+Nuove entità: PromptDefinition, PromptVersion, PromptAssignment, PromptExperiment, PromptEvaluation, CapabilityPackage, CapabilityVersion, CompatibilityReport, SkillDefinition, SkillVersion, ArchitectureDefinition, ArchitectureVersion, GraphNode, GraphEdge, GraphRun, GraphCheckpoint, StylePack, StylePackVersion e CreativeRun.
+
+## 40. Regola documentale per Cline/Cleane + DeepSeek V4 Pro
 
 Dopo l'approvazione di ogni specifica architetturale deve essere creato un documento operativo per Cline + DeepSeek V4 Pro. Deve essere ordinato, preciso e conciso e contenere:
 
