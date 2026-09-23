@@ -22,7 +22,7 @@ FRONT = re.compile(r"^---\s*\n(.*?)\n---\s*\n?(.*)$", re.S)
 
 
 def parse_skill(text: str) -> dict | None:
-    """Uno SKILL.md ridotto a nome, descrizione e corpo."""
+    """Uno SKILL.md ridotto a nome, descrizione, dipendenze e corpo."""
     match = FRONT.match((text or "").lstrip("\ufeff"))
     if not match:
         return None
@@ -36,8 +36,20 @@ def parse_skill(text: str) -> dict | None:
     return {
         "name": meta["name"],
         "description": meta.get("description", ""),
+        "requires": _split_requires(meta.get("requires", "")),
         "body": match.group(2).strip(),
     }
+
+
+def _split_requires(value: str) -> list[str]:
+    """La lista di skill richieste, separate da virgole."""
+    return [word.strip() for word in (value or "").split(",") if word.strip()]
+
+
+def missing_dependencies(skill: dict, root: Path = ROOT) -> list[str]:
+    """Le skill richieste che non sono installate: vuoto significa installabile."""
+    installed = {installed["name"] for installed in list_skills(root)}
+    return [required for required in skill.get("requires", []) if required not in installed]
 
 
 def list_skills(root: Path = ROOT) -> list[dict]:
@@ -99,14 +111,18 @@ def _safe(name: str) -> str:
     return re.sub(r"[^\w\-]+", "-", (name or "").strip()).strip("-")
 
 
-def save_skill(name: str, description: str, body: str, root: Path = ROOT) -> dict:
+def save_skill(name: str, description: str, body: str, root: Path = ROOT, requires=()) -> dict:
     """Scrive (o sostituisce) una skill. Il nome diventa la cartella."""
     name = _safe(name)
     if not name:
         raise ValueError("nome della skill mancante")
     folder = root / name
     folder.mkdir(parents=True, exist_ok=True)
-    text = f"---\nname: {name}\ndescription: {description.strip()}\n---\n\n{body.strip()}\n"
+    requires_line = f"requires: {', '.join(requires)}\n" if requires else ""
+    text = (
+        f"---\nname: {name}\ndescription: {description.strip()}\n"
+        f"{requires_line}---\n\n{body.strip()}\n"
+    )
     (folder / "SKILL.md").write_text(text, encoding="utf-8")
     return {"name": name, "description": description.strip()}
 
