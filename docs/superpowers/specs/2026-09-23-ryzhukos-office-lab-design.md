@@ -1,7 +1,7 @@
 # RyzhukOS Office Lab — specifica di progettazione
 
 **Data:** 23 settembre 2026  
-**Stato:** approvato per pianificazione  
+**Stato:** in revisione scritta dopo ampliamento  
 **Repository:** `RyzhukAI/RyzhukOS`  
 **Ambiente:** applicazione locale; nessuna integrazione con `ryzhukai.net` in questa fase
 
@@ -270,7 +270,89 @@ Una funzione è completa solo se:
 
 Il percorso completo è accettato quando un caso di laboratorio passa da Front Desk a consegna attraverso almeno due uffici, con modelli configurabili, handoff persistenti, reviewer indipendenti, preventivo simulato, gate verificati e report Test Center.
 
-## 16. Regola documentale per Cline + DeepSeek V4 Pro
+## 16. Principio guida del prodotto
+
+RyzhukOS deve dimostrare a persone tecniche e non tecniche l'importanza, la comodità e l'utilità concreta dei modelli AI. Ogni funzione avanzata deve offrire un percorso guidato, linguaggio chiaro, valori preselezionati sicuri, tendine alimentate da cataloghi reali, anteprima, spiegazione delle scelte, annullamento e cronologia. Devono esistere modalità Semplice ed Esperto sullo stesso stato, senza funzioni nascoste o obbligo di inserire identificatori e percorsi quando possono essere rilevati.
+
+## 17. Home Workspace e file locali
+
+La prima pagina contiene sempre Workspace locale. L'owner seleziona una cartella con il selettore nativo del sistema, senza digitare il percorso o aprire una sezione tecnica. La scelta viene ricordata ed è sostituibile, revocabile e riapribile.
+
+La home mostra albero completo, file recenti/aperti/modificati/preferiti, ricerca per nome e contenuto, filtri per estensione/stato Git/dimensione/data, schede, breadcrumb e cronologia. Permette creazione, rinomina, duplicazione, spostamento e trascinamento, con stato salvato e recupero bozze dopo riavvio.
+
+Nessuna estensione viene nascosta. I formati testuali hanno editor integrato con evidenziazione, ricerca/sostituzione, diff, undo/redo e salvataggio configurabile. JSON, YAML, CSV e tabelle hanno viste strutturate; immagini, PDF, audio e video hanno anteprime sicure; i documenti da ufficio hanno anteprima ed estrazione; i binari hanno metadati e vista esadecimale in sola lettura; ogni file può essere aperto con l'app di sistema. Se la modifica affidabile non è possibile, la UI lo dichiara senza fingere supporto.
+
+L'accesso è confinato alle cartelle autorizzate. Segreti, cache, dipendenze e file grandi sono escludibili. Il sistema rileva modifiche esterne, evita sovrascritture silenziose, salva atomicamente e crea recuperi prima di operazioni distruttive. Nessun contenuto locale viene inviato a provider senza autorizzazione visibile. L'indice è locale, incrementale e cancellabile.
+
+## 18. GitHub Workspace
+
+Connessioni → GitHub usa una GitHub App con autorizzazione nel browser; non richiede token incollati. L'owner sceglie account, organizzazione, repository e profilo: sola lettura, analisi e proposte, branch e commit, pull request o personalizzato. La UI mostra i permessi effettivi per contenuti, metadati, issue, pull request, workflow e amministrazione.
+
+Ogni attività segue: analisi read-only, piano, approvazione prevista dalla policy, branch/worktree isolato, modifica, test, diff leggibile, commit o pull request, verifica e rollback. Governor non modifica branch protetti, segreti, policy, CI o amministrazione senza permesso specifico e conferma distinta. Token temporanei non entrano nei prompt. Attività, permesso usato, commit, test ed errori sono registrati.
+
+## 19. Model Discovery multi-provider
+
+Il comando UI si chiama Aggiorna modelli da tutti i provider e non è presentato come funzione OpenRouter. Un contratto comune ModelDiscoveryAdapter interroga OpenRouter, OpenAI, Gemini, Anthropic quando supportato, Ollama, endpoint compatibili OpenAI e provider personalizzati.
+
+Ogni adapter dichiara autenticazione, paginazione, rate limit, capacità e attendibilità dei metadati. Il refresh opera separatamente per provider, mostra avanzamento ed errori, non fallisce globalmente se una sorgente è offline e rileva modelli nuovi, rimossi, rinominati, deprecati o cambiati. Normalizza contesto, modalità input/output, tool calling, output strutturato, streaming e multimodalità; conserva snapshot e diff.
+
+I modelli non vengono riassegnati automaticamente. Una Capability Probe verifica le capacità prima dell'uso e propone migrazioni quando un modello scompare. Le tendine mostrano per impostazione predefinita solo combinazioni compatibili, con visualizzazione completa in modalità Esperto.
+
+## 20. Form Studio e moduli da file
+
+L'owner crea, duplica, modifica, versiona, valida, prova, esporta e collega moduli agli uffici senza codice. L'editor visuale gestisce sezioni, spiegazioni, esempi, validazioni, condizioni, campi calcolati, gruppi ripetibili, allegati e mappatura delle risposte. I campi includono testo, numero, percentuale, data, intervallo, scelte, sì/no, tabella, lista, file, immagine, documento, URL, consenso, firma simulata e valore calcolato.
+
+Crea modulo da file accetta almeno PDF, DOCX, XLSX, CSV, JSON, Markdown e testo. Il processo locale rileva formato e struttura, estrae testo/tabelle/etichette/opzioni, propone la mappatura, evidenzia ambiguità, mostra origine e modulo affiancati, valida e salva una bozza. Le modalità sono Replica fedele, Modulo intelligente ed Estrazione selettiva. Originale, hash, estrattore e decisioni AI restano collegati alla versione. Nulla viene inventato e la pubblicazione richiede approvazione.
+
+## 21. Tool & Plugin Center
+
+Un catalogo unificato gestisce strumenti integrati, server MCP, API OpenAPI, database, cartelle locali, GitHub, ricerca e importatori. La scoperta dal registro MCP propone integrazioni ma non le installa o abilita automaticamente.
+
+Ogni scheda mostra provenienza, versione, licenza, manutenzione, capacità, dati accessibili, permessi, dipendenze, risultato del test, uffici/ruoli autorizzati, policy off/chiedi sempre/consenti nella sessione, revoca e audit. Installazione e aggiornamento passano prima in sandbox. Contenuti esterni non possono ampliare i permessi.
+
+## 22. Qualità, comprensione e dimostrazione
+
+- Recipe Gallery con configurazioni pronte e modificabili.
+- Configuration Coach per ruoli mancanti, incompatibilità, permessi eccessivi e gate assenti.
+- Capability Matrix basata su prove e non solo sui nomi commerciali.
+- Scenario Generator e Replay ripetibile.
+- Baseline Comparator.
+- Cost & Latency Simulator, separando misure, stime e giudizi AI.
+- Office Health Score per prontezza, ruoli, test, fallback e reviewer.
+- Explain Why per routing, moduli, modelli e strumenti.
+- Configuration Pack importabile/esportabile senza segreti.
+- Ricerca universale su file, uffici, modelli, moduli, strumenti, repository e attività.
+
+## 23. Estensioni dati e sicurezza
+
+Aggiungere entità versionate per WorkspaceRoot, WorkspaceFileState, FileDraft, FileIndexEntry, GitHubConnection, RepositoryGrant, RepositoryJob, RepositoryChangeSet, ProviderConnection, ProviderSyncRun, DiscoveredModel, CapabilityProbe, FormDefinition, FormVersion, FormImportRun, FieldMappingDecision, PluginDefinition, PluginVersion, PluginGrant, PluginHealthCheck, Recipe, HealthAssessment ed ExplanationRecord.
+
+Segreti e token non sono memorizzati nelle tabelle applicative: si conservano riferimenti a un secret store locale. Ogni azione sensibile applica least privilege, scadenza, revoca, audit e conferma proporzionata al rischio.
+
+## 24. Incrementi aggiornati
+
+1. Riparare baseline, nove errori mypy e CI.
+2. Introdurre persistenza/versionamento comune e migrare i cinque uffici.
+3. Creare Home Workspace con selettore, albero, editor, anteprime e protezioni.
+4. Completare Office Studio e matrice configurazioni.
+5. Implementare provider registry e Model Discovery multi-provider.
+6. Implementare Form Studio e importazione documenti.
+7. Implementare Front Desk adattivo e collegamento moduli.
+8. Implementare GitHub Workspace e permessi granulari.
+9. Implementare Tool & Plugin Center con sandbox.
+10. Implementare AI Office Architect, fonti ed evidenze.
+11. Implementare preventivo esclusivamente simulato.
+12. Implementare Execution Lab multi-ufficio.
+13. Implementare Test Center, replay, confronti e health score.
+14. Completare E2E, accessibilità, backup, ripristino e documentazione.
+
+Ogni incremento lascia una funzione verticale utilizzabile dalla UI. I piani esecutivi possono separare gli incrementi, ma non eludere dipendenze, test o gate.
+
+## 25. Criteri di accettazione aggiuntivi
+
+Il disegno ampliato è accettato quando la home riapre una cartella autorizzata e mostra ogni file; i formati testuali sono modificabili e gli altri hanno la migliore anteprima sicura; i conflitti non sovrascrivono dati; il refresh interroga tutti i provider configurati con risultati separati; un PDF o DOCX genera una bozza di modulo verificabile; Front Desk usa un modulo configurato; GitHub si collega senza token manuali; repository diversi possono avere permessi differenti; un lavoro GitHub produce piano, branch, test, diff e audit; un plugin può essere provato, limitato a un ufficio e revocato; modalità Semplice ed Esperto condividono lo stesso stato; il normale utilizzo non richiede terminale.
+
+## 26. Regola documentale per Cline + DeepSeek V4 Pro
 
 Dopo l'approvazione di ogni specifica architetturale deve essere creato un documento operativo per Cline + DeepSeek V4 Pro. Deve essere ordinato, preciso e conciso e contenere:
 
