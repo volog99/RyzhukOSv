@@ -40,7 +40,11 @@
 - [ ] Piano 05 — GitHub Workspace e Tool & Plugin Center.
 - [ ] Piano 06 — Command Center, API Studio, Data Studio, Notebook ed Environment Manager.
 - [ ] Piano 07 — Execution Lab, Test Center, osservabilità e demo.
-- [ ] Piano 08 — Parità completa frontend, controlli, accessibilità e gate finale.
+- [ ] Piano 08 — Prompt Architect, Registry, Laboratory e Universal Composer.
+- [ ] Piano 09 — Capability Hub, Power Pack e Skill Studio.
+- [ ] Piano 10 — AI Architecture Studio e runtime visuale.
+- [ ] Piano 11 — Creative Style Studio e pipeline riproducibili.
+- [ ] Piano 12 — Parità completa frontend, controlli, accessibilità e gate finale.
 
 Non iniziare un piano se il precedente non ha commit, test mirati verdi e checkpoint aggiornato.
 
@@ -64,7 +68,7 @@ python -m ruff check agenthub tests
 python -m mypy agenthub
 ```
 
-Al termine del Piano 08:
+Al termine del Piano 12:
 ```bash
 python -m pytest -q
 python -m ruff check agenthub tests
