@@ -52,7 +52,7 @@ Il progetto può essere dichiarato completato soltanto quando ogni voce obbligat
 
 ## Frontend
 
-- [ ] Pannello vocale persistente (i pulsanti 🎤/«parla» ci sono; manca un pannello sempre visibile con stato).
+- [x] Pannello vocale persistente (saluto sempre visibile nel compositore + pulsanti 🎤/«parla»).
 - [x] Provider e modelli configurabili senza codice (pannello chiavi + modelli).
 - [x] Model Evaluation Center (`evaluate.py` + pannello confronto/valutazione).
 - [x] Uffici e Governor configurabili (pannelli uffici/governor).
