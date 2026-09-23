@@ -50,6 +50,7 @@ from . import (
     parsers,
     permissions,
     pricing,
+    prompt_studio,
     providers,
     recipes,
     router,
@@ -1821,6 +1822,21 @@ def _prompt_metrics(match, _body, _query):
     if not owns(STORE.prompt(match.group(1))):
         return {"error": "prompt sconosciuto"}, 404
     return {"metrics": STORE.prompt_metrics(match.group(1))}
+
+
+@route("GET", "/api/prompt-templates")
+def _prompt_templates(_match, _body, _query):
+    """La libreria di template del Prompt Studio, con le variabili richieste."""
+    return {"templates": prompt_studio.list_templates()}
+
+
+@route("POST", "/api/prompt-templates/([a-z]+)/render")
+def _prompt_template_render(match, body, _query):
+    """Compila un template coi valori del contesto."""
+    name = match.group(1)
+    if name not in prompt_studio.TEMPLATES:
+        return {"error": f"template sconosciuto: {name}"}, 404
+    return {"text": prompt_studio.build(name, body.get("context") or {})}
 
 
 def _playground_agent(body: dict) -> dict | None:
