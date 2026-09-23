@@ -181,3 +181,27 @@ class UiCapability:
 - [ ] **Step 3:** Correggere ogni gap; nessuna allowlist generica.
 - [ ] **Step 4:** Eseguire suite completa, ruff, format e mypy.
 - [ ] **Step 5:** Generare matrice finale con stato Verified e commit `test: certify complete frontend control parity`.
+
+### Task 8: Prompt, capability, architecture e style parity
+
+**Files:**
+- Modify: agenthub/ui_registry.py
+- Modify: agenthub/web/index.html
+- Modify: tests/test_ui_registry.py
+- Modify: tests/test_guscio_browser.py
+- Modify: tests/e2e/test_ui_capability_parity.py
+- Modify: docs/ui-control-matrix.md
+
+**Controlli obbligatori:**
+- Prompt: Progetta con AI, migliora, varianti, prova, dataset, metriche, confronto, baseline, assegnazione e rollback.
+- Capability: scopri, filtra, permission diff, sandbox, installa Power Pack, aggiorna, sospendi, assegna e revoca.
+- Skill: crea, trigger, strumenti, fonti, esempi, genera test, prova, pubblica, versione e rollback.
+- Architecture: nuovo, template, Copilot, aggiungi nodo, collega, configura porta/edge, valida, stima, dry-run, step, breakpoint, pausa, riprendi, replay, diff, pubblica e rollback.
+- Style: nuovo pack, template, riferimenti, palette/font/layout, pipeline, prova, reviewer, confronto, esporta, pubblica e rollback.
+- Universal Composer: modalità Semplice/Esperto, stessa versione e nessuna perdita di configurazione.
+
+- [ ] **Step 1:** Registrare tutte le nuove capability e far fallire il parity test.
+- [ ] **Step 2:** Aggiungere test DOM per success/loading/disabled/error/permission/conflict.
+- [ ] **Step 3:** Collegare controlli reali; vietati placeholder, bottoni senza handler e configurazione solo JSON.
+- [ ] **Step 4:** Eseguire test registry, browser ed E2E; atteso PASS.
+- [ ] **Step 5:** Rigenerare la matrice Verified e commit `test: certify ai engineering studio frontend parity`.
