@@ -15,10 +15,10 @@ STAFF = {"id": "u2", "role": "operator"}
 AGENT = {"id": "agent-7", "role": "agent"}
 
 
-def _memory() -> HierarchicalMemory:
+def _memory() -> tuple[sqlite3.Connection, HierarchicalMemory]:
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
-    return HierarchicalMemory(db, threading.RLock())
+    return db, HierarchicalMemory(db, threading.RLock())
 
 
 class TestAcl(unittest.TestCase):
@@ -46,7 +46,10 @@ class TestAcl(unittest.TestCase):
 
 class TestHierarchicalMemory(unittest.TestCase):
     def setUp(self):
-        self.memory = _memory()
+        self.db, self.memory = _memory()
+
+    def tearDown(self):
+        self.db.close()
 
     def test_an_agent_writes_and_recalls_its_own_memory(self):
         self.memory.remember("agent", "agent-7", "il rilascio è venerdì", AGENT)

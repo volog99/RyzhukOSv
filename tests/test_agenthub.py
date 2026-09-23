@@ -3953,7 +3953,10 @@ class ServerCase(unittest.TestCase):
             with urllib.request.urlopen(request, timeout=10) as response:
                 return response.status, json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
-            return error.code, json.loads(error.read().decode("utf-8"))
+            try:
+                return error.code, json.loads(error.read().decode("utf-8"))
+            finally:
+                error.close()
 
 
 class TestServer(ServerCase):
@@ -4511,7 +4514,7 @@ class TestCli(ServerCase):
     def test_a_connector_is_configured_listed_probed_and_removed(self):
         command = _server_command(LEGACY_SERVER)
         code, out = self.cli(
-            "server-add", "--name", "prova", "--command", command, "--env", "TOKEN=abc"
+            "server-add", "--name", "prova", "--command", command, "--env", "TOKEN=xyz"
         )
         self.assertEqual(code, 0, out)
         self.assertIn("configurato", out)
@@ -4520,7 +4523,7 @@ class TestCli(ServerCase):
         self.assertEqual(code, 0)
         self.assertIn("prova", listed)
         self.assertIn("TOKEN", listed, "i nomi delle variabili si vedono")
-        self.assertNotIn("abc", listed, "i valori no")
+        self.assertNotIn("xyz", listed, "i valori no")
 
         code, found = self.cli("server-tools", "prova")
         self.assertEqual(code, 0, found)
