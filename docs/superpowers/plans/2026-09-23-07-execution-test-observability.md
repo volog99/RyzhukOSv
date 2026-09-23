@@ -90,15 +90,15 @@ Crash fra handoff e commit; reviewer uguale autore; replay con versione mancante
 - [ ] **Step 4:** Test verde.
 - [ ] **Step 5:** Commit `feat: deliver execution and test lab UI`.
 
-### Task 5: Galleria Scopri l'AI, demo finale e gate globale
+### Task 5: Galleria Scopri l'AI e gate intermedio Office Lab
 
 **Files:**
 - Create: tests/e2e/test_office_lab_workbench.py
-- Create: docs/office-lab-workbench-user-guide.md
-- Modify: README.md
+- Create: docs/user/office-lab-intermediate-guide.md
+- Modify: docs/user/ui-capability-map.md
 
 - [ ] **Step 1:** E2E: cartella locale → Front Desk → modulo → quote simulata → due uffici → reviewer → gate → report.
 - [ ] **Step 2:** E2E GitHub con fake server: read-only repo e PR-granted repo.
-- [ ] **Step 3:** Eseguire suite completa, ruff, format e mypy.
-- [ ] **Step 4:** Documentare solo comportamento verificato e screenshot aggiornati.
-- [ ] **Step 5:** Commit `docs: complete office lab workbench delivery`.
+- [ ] **Step 3:** Eseguire il gate canonico intermedio; non dichiarare consegna finale.
+- [ ] **Step 4:** Documentare solo comportamento fin qui verificato e marcare esplicitamente i Piani 08–12 come non ancora completati.
+- [ ] **Step 5:** Commit `docs: checkpoint office lab intermediate delivery`.
