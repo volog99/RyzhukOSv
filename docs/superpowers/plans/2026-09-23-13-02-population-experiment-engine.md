@@ -26,6 +26,24 @@
 - Malicious tool output: treat as untrusted data, not optimizer instruction.
 - Concurrent budget exhaustion: no trial starts after the atomic limit.
 
+## Canonical signatures
+
+```python
+class OpportunityDetector:
+    def scan(self, window: str, scopes: tuple[str, ...]) -> tuple[ImprovementOpportunity, ...]: ...
+
+class VariantFactory:
+    def seed(self, campaign: EvolutionCampaign, count: int) -> tuple[Genome, ...]: ...
+    def mutate(self, parent: Genome, feedback: str, seed: int) -> Genome: ...
+    def crossover(self, parents: tuple[Genome, ...], seed: int) -> Genome: ...
+
+class TrialRunner:
+    async def run(self, spec: TrialSpec, genome: Genome, case: EvaluationCase) -> TrialResult: ...
+
+class PopulationEngine:
+    async def advance(self, campaign_id: str) -> GenerationReport: ...
+```
+
 ---
 
 ### Task 1: Opportunity Detector
