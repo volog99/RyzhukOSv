@@ -27,6 +27,7 @@ from .arena import INITIAL, duel
 from .contract_store import ContractRepository
 from .dogfood_store import DogfoodStore
 from .durable import WorkflowStore
+from .hierarchical_memory import HierarchicalMemory
 from .knowledge import Knowledge
 from .knowledge_graph import KnowledgeGraph
 from .ledger import open_ledger
@@ -530,6 +531,7 @@ class Store:
             self._migrate()
             self._db.commit()
         self.memory = Memories(self._db, self._lock)
+        self.shared_memory = HierarchicalMemory(self._db, self._lock)
         self.knowledge = Knowledge(self._db, self._lock)
         self.ledger = open_ledger(self.path.parent / "registro.log")
         self.contracts = ContractRepository(self._db, self._lock)
