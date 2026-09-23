@@ -352,7 +352,82 @@ Ogni incremento lascia una funzione verticale utilizzabile dalla UI. I piani ese
 
 Il disegno ampliato è accettato quando la home riapre una cartella autorizzata e mostra ogni file; i formati testuali sono modificabili e gli altri hanno la migliore anteprima sicura; i conflitti non sovrascrivono dati; il refresh interroga tutti i provider configurati con risultati separati; un PDF o DOCX genera una bozza di modulo verificabile; Front Desk usa un modulo configurato; GitHub si collega senza token manuali; repository diversi possono avere permessi differenti; un lavoro GitHub produce piano, branch, test, diff e audit; un plugin può essere provato, limitato a un ufficio e revocato; modalità Semplice ed Esperto condividono lo stesso stato; il normale utilizzo non richiede terminale.
 
-## 26. Regola documentale per Cline + DeepSeek V4 Pro
+## 26. Ryzhuk Workbench
+
+Ryzhuk Workbench è la superficie persistente che unifica Workspace, Uffici, Governor, GitHub e strumenti. Il layout usa pannelli agganciabili: navigazione a sinistra, lavoro al centro, contesto AI e proprietà a destra, strumenti in basso. Ogni pannello è apribile, ridimensionabile, spostabile, separabile e ripristinabile.
+
+Profili iniziali: Uso semplice, Sviluppo, Uffici, GitHub, Analisi dati, Diagnostica e Personalizzato. I profili modificano il layout, non duplicano lo stato o nascondono capacità.
+
+## 27. Terminale persistente integrato
+
+Il terminale non è una pagina separata. È un pannello disponibile ovunque tramite pulsante, scorciatoia e bordo inferiore. Supporta più sessioni, schede rinominabili, split, shell rilevate automaticamente, ricerca output e apertura nella cartella o repository corrente.
+
+Nascondere il pannello non termina il processo. Il Centro attività mostra sessioni attive e notifica completamenti. Dopo il riavvio vengono ripristinati profilo, cartella, cronologia e output; un processo già terminato non viene dichiarato attivo.
+
+Policy terminale:
+
+- letture autorizzabili per sessione;
+- scrittura confinata al workspace secondo permesso;
+- installazione, rete, processi e sistema richiedono conferma distinta;
+- comandi distruttivi o fuori workspace sono bloccati;
+- anteprima e spiegazione del comando prima dell'esecuzione AI;
+- audit di autore, comando, cartella, durata, esito e permesso;
+- interruzione manuale sempre disponibile;
+- modalità esclusivamente manuale selezionabile.
+
+## 28. Command Center e Task Runner
+
+Il Command Center ricerca ed esegue azioni, file, uffici, repository e strumenti da qualunque vista. Accetta linguaggio naturale ma traduce sempre la richiesta in azioni dichiarate e soggette alla policy; il testo dell'utente non amplia i permessi.
+
+Il Task Runner trasforma operazioni ripetute in ricette visuali: dipendenze, avvio, test, qualità, build, backup, importazione, aggiornamento cataloghi e scenari Office Lab. Ogni attività ha descrizione, prerequisiti, parametri a tendina, timeout, log, risultato e annullamento. Le catene sono versionate e assegnabili agli uffici.
+
+## 29. Git, problemi, test e preview
+
+Il pannello Git include stato, diff, staging, branch, commit assistito, cronologia, confronto, conflitti, stash, issue, pull request, review e CI. Ogni modifica AI è spiegabile a livello sintetico, funzionale e tecnico.
+
+Il pannello Problemi correla sintassi, tipi, lint, test, runtime, configurazione e sicurezza con file e riga. Consente apertura, diagnosi, test mirato, proposta di correzione e confronto prima/dopo.
+
+App Launcher rileva il progetto e propone configurazioni per Python, server locale, sito, frontend, test, script o configurazione personalizzata. Preview integra applicazione, console, rete, screenshot, errori, stato processo, riavvio e arresto.
+
+## 30. API Studio, Data Studio e Notebook
+
+API Studio supporta metodi HTTP, parametri, header, body, autenticazioni, importazione OpenAPI, ambienti, cronologia, confronto risposte e generazione test. I segreti sono scelti dal Secret Store e non copiati nei campi o nei prompt. Una richiesta verificata può diventare uno strumento versionato di un ufficio.
+
+Data Studio parte in sola lettura e offre tabelle, schema, relazioni, filtri, query, esportazione, confronto schema, backup e transazioni di prova. Include una vista comprensibile dello stato di Uffici, Work Order, moduli e Governor.
+
+Notebook Lab combina testo, codice, query, grafici, risposte AI, risultati modello, allegati ed esperimenti. Può essere collegato al Test Center ed esportato come dimostrazione riproducibile.
+
+## 31. Centro attività, osservabilità e ambienti
+
+Il Centro attività raccoglie terminali, sincronizzazioni, indicizzazione, ricerca, test, importazioni, GitHub, Work Order, esperimenti e installazioni. Mostra progresso, log, durata, risorse, pausa quando supportata, annullamento e ripresa idempotente. Cambiare pagina non perde il lavoro.
+
+Il Centro salute correla log, metriche e tracce con CPU, RAM, GPU, disco, latenza modelli, provider, token, code e uffici. Presenta prima una spiegazione comprensibile e poi i dettagli tecnici, distinguendo misure, stime e interpretazioni AI.
+
+Environment Manager gestisce runtime Python, ambienti virtuali, dipendenze, variabili, servizi, porte, Ollama, modelli locali e compatibilità. La UI usa pulsanti e tendine, mostrando il comando sottostante per trasparenza.
+
+## 32. Workspace Trust e dimostrazioni
+
+Ogni nuova cartella parte in Sola visualizzazione e può passare a Affidabile con limiti, Affidabile o Personalizzato. Script, task e strumenti del progetto non vengono eseguiti finché il livello di fiducia non lo consente.
+
+La galleria Scopri l'AI contiene dimostrazioni guidate: organizzazione documenti, PDF in modulo, confronto modelli, creazione ufficio, analisi repository, correzione verificata, collaborazione multi-ufficio e spiegazione Governor. Ogni demo mostra lavoro evitato, tempo, passaggi AI, controlli umani, risultato e limiti.
+
+## 33. Regola di qualità progettuale
+
+Ogni nuova capacità deve essere progettata al livello Workbench:
+
+- integrata nel flusso e non isolata in una pagina;
+- accessibile dalla UI normale;
+- persistente e ripristinabile;
+- configurabile senza codice;
+- dotata di stati vuoto, caricamento, errore e recupero;
+- spiegabile a persone non tecniche;
+- controllabile in dettaglio dall'owner;
+- collegata ad audit, permessi e Test Center;
+- completa di frontend, backend, dati, test e documentazione.
+
+Una funzione tecnicamente presente ma scomoda, invisibile o utilizzabile solo dal terminale è incompleta.
+
+## 34. Regola documentale per Cline/Cleane + DeepSeek V4 Pro
 
 Dopo l'approvazione di ogni specifica architetturale deve essere creato un documento operativo per Cline + DeepSeek V4 Pro. Deve essere ordinato, preciso e conciso e contenere:
 
@@ -369,3 +444,31 @@ Dopo l'approvazione di ogni specifica architetturale deve essere creato un docum
 - divieto di dichiarare completamento senza evidenze fresche.
 
 Il documento esecutivo viene derivato dalla specifica approvata e non può modificarne i requisiti.
+
+### 34.1 Efficienza di contesto e token
+
+Il documento deve far lavorare DeepSeek con il minimo contesto sufficiente, senza ridurre qualità o verifiche:
+
+- un piano separato per ogni incremento verticale;
+- un context pack iniziale con obiettivo, contratti, file esatti e dipendenze;
+- divieto di rileggere l'intero repository quando la mappa dei file è disponibile;
+- lettura di documenti e file soltanto quando necessari al task;
+- nessuna ripetizione integrale della specifica dentro ogni attività;
+- interfacce e firme riportate una volta in forma canonica;
+- output concisi: diff, evidenze, test, rischi e decisioni;
+- nessuna spiegazione estesa di codice invariato;
+- uso di ricerca mirata prima di aprire file grandi;
+- checkpoint persistente dopo ogni task per riprendere senza ricostruire il contesto;
+- massimo due cicli di correzione autonoma per lo stesso errore, poi diagnosi ed escalation;
+- test mirati durante TDD e suite di regressione ai gate;
+- divieto di rigenerare file interi per piccole modifiche;
+- commit piccoli e coerenti, senza mescolare refactoring estranei;
+- stop immediato se requisiti, permessi o stato reale contraddicono il piano.
+
+Il risparmio di token non può eliminare test, controlli di sicurezza, verifica del diff o documentazione necessaria.
+
+### 34.2 Struttura obbligatoria di ogni incarico
+
+Ogni incarico per Cline/Cleane deve contenere: risultato verificabile, fuori perimetro, prerequisiti, file da leggere, file da modificare, contratti, passi TDD, comandi mirati, criteri di accettazione, limiti di autonomia, checkpoint, stop condition e formato del rapporto finale.
+
+DeepSeek deve prima confermare stato e test baseline del solo perimetro interessato, poi implementare, verificare e riportare evidenze. Non deve ampliare autonomamente lo scope, cambiare architettura o dichiarare completamento basandosi su supposizioni.
