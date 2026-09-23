@@ -4758,8 +4758,8 @@ async function renderCognitive(box) {
   const inbox = (data.inbox || []).map(i =>
     `<div class="row" style="border:1px solid var(--line);border-radius:8px;padding:6px;margin-bottom:6px">
       <span class="chip">${esc(i.kind)}</span><div style="flex:1"><b>${esc(i.resource_ref)}</b></div>
-      <button class="ghost" data-cog-approve="${esc(i.id)}" data-cog-hash="${esc(i.resource_hash)}">approva</button>
-      <button class="ghost" data-cog-deny="${esc(i.id)}">nega</button></div>`).join('');
+      <button class="ghost" data-cog-approve="${esc(i.id)}" data-cog-hash="${esc(i.resource_hash)}" aria-label="approva">approva</button>
+      <button class="ghost" data-cog-deny="${esc(i.id)}" aria-label="nega">nega</button></div>`).join('');
   box.innerHTML = `
     <div class="row" style="margin-bottom:14px"><span class="sez-etichetta">Cognitive Operating Environment</span></div>
     <h3>Modalità</h3><div>${modes || '<div class="void">nessuna</div>'}</div>
@@ -4767,8 +4767,8 @@ async function renderCognitive(box) {
     <h3>Owner Inbox</h3>${inbox || '<div class="void">vuota</div>'}
     <h3>Comando (Ctrl+K)</h3>
     <div class="row" style="gap:8px">
-      <input id="cogCmd" placeholder="es. vai squadra" style="flex:1">
-      <button class="primary" data-cog-run type="button">esegui</button>
+      <input id="cogCmd" placeholder="es. vai squadra" aria-label="comando" style="flex:1">
+      <button class="primary" data-cog-run type="button" aria-label="esegui comando">esegui</button>
     </div>
     <div id="cogResult" style="margin-top:8px"></div>`;
   box.querySelector('[data-cog-run]').onclick = async () => {
@@ -4798,9 +4798,9 @@ async function renderDataCenter(box) {
     </div>
     <h3>Cattura evento</h3>
     <div class="row" style="gap:8px">
-      <input id="dcEventId" placeholder="event_id" style="flex:1">
-      <input id="dcText" placeholder="testo" style="flex:2">
-      <button class="primary" data-dc-capture type="button">cattura</button>
+      <input id="dcEventId" placeholder="event_id" aria-label="identificativo evento" style="flex:1">
+      <input id="dcText" placeholder="testo" aria-label="testo evento" style="flex:2">
+      <button class="primary" data-dc-capture type="button" aria-label="cattura evento">cattura</button>
     </div>
     <div id="dcResult" style="margin-top:8px"></div>`;
   box.querySelector('[data-dc-capture]').onclick = async () => {
