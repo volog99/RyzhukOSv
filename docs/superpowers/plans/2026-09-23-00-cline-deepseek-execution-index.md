@@ -33,9 +33,11 @@
 
 ## Ordine vincolante
 
+- [ ] Piano 00A — integrità fondazioni: migrazioni, SecretStore, quality gate e registro UI.
 - [ ] Piano 01 — baseline, migrazioni e contratti persistenti.
 - [ ] Piano 02 — Workbench, Workspace, terminale e Activity Center.
 - [ ] Piano 03 — Office Studio e Model Discovery multi-provider.
+- [ ] Piano 03A — AI Office Architect, provenance e completezza Office Studio.
 - [ ] Piano 04 — Form Studio, Front Desk e preventivo simulato.
 - [ ] Piano 05 — GitHub Workspace e Tool & Plugin Center.
 - [ ] Piano 06 — Command Center, API Studio, Data Studio, Notebook ed Environment Manager.
@@ -44,9 +46,10 @@
 - [ ] Piano 09 — Capability Hub, Power Pack e Skill Studio.
 - [ ] Piano 10 — AI Architecture Studio e runtime visuale.
 - [ ] Piano 11 — Creative Style Studio e pipeline riproducibili.
-- [ ] Piano 12 — Parità completa frontend, controlli, accessibilità e gate finale.
+- [ ] Piano 11A — completamento backend del Control Plane e chiusura parità per capability.
+- [ ] Piano 12 — sola certificazione finale UI, accessibilità, documentazione e gate globale.
 
-Non iniziare un piano se il precedente non ha commit, test mirati verdi e checkpoint aggiornato.
+L'ordine include i suffissi: 00 → 00A → 01 → 02 → 03 → 03A → 04 … 11 → 11A → 12. Non iniziare un piano se il precedente non ha commit, test mirati verdi e checkpoint aggiornato. I piani ampi vanno eseguiti con una task Cline per singolo Task, senza saltare l'ordine.
 
 ## Protocollo Cline/Cleane + DeepSeek
 
@@ -61,20 +64,9 @@ Non iniziare un piano se il precedente non ha commit, test mirati verdi e checkp
 
 ## Quality gates
 
-Per ogni piano:
-```bash
-python -m pytest <test-mirati> -q
-python -m ruff check agenthub tests
-python -m mypy agenthub
-```
+Per ogni piano usare il comando canonico definito dal Piano 00A e da `scripts/quality_gate.py`, con selettori mirati durante TDD.
 
-Al termine del Piano 12:
-```bash
-python -m pytest -q
-python -m ruff check agenthub tests
-python -m ruff format --check agenthub tests
-python -m mypy agenthub
-```
+Al termine del Piano 12 eseguire la modalità acceptance completa: pytest, Ruff check/format su `agenthub tests scripts`, mypy, E2E browser obbligatori con Playwright/Chromium. Il gate fallisce se una suite richiesta viene saltata e registra conteggi executed/pass/fail/skip.
 
 ## Checkpoint canonico
 
