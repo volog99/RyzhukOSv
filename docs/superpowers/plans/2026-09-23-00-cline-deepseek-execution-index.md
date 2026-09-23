@@ -62,6 +62,22 @@ L'ordine include i suffissi: 00 → 00A → 01 → 02 → 03 → 03A → 04 … 
 7. Al termine riportare soltanto commit, file, test, diff funzionale, rischi e blocchi.
 8. Se lo stato reale contraddice firme o percorsi del piano, fermarsi e aggiornare il piano prima del codice.
 
+## Involucro obbligatorio ereditato da ogni Task
+
+Ogni Task dei piani eredita questo incarico, anche quando il file non lo ripete:
+
+- risultato verificabile: completare esclusivamente il comportamento e i test nominati dal Task;
+- fuori perimetro: altri Task/piani, refactor non richiesti, integrazione ryzhukai.net e riduzioni di sicurezza;
+- prerequisiti: tutti i piani/Task precedenti verdi e checkpoint coerente;
+- letture: questo indice, il Task corrente, sole sezioni della specifica citate e file/simboli elencati, trovati prima con ricerca mirata;
+- modifiche: soltanto file elencati; un file aggiuntivo richiede motivazione nel checkpoint;
+- ciclo: baseline → test rosso → implementazione minima → verde → refactor locale → regressione canonica;
+- accettazione: criteri del Task, restart/recovery/permission dove pertinenti e parità registro UI per ogni funzione owner-facing;
+- autonomia: massimo due correzioni dello stesso errore; nessun cambio architetturale o dipendenza non prevista;
+- stop: stato reale incompatibile, permesso mancante, test non riproducibile, segreto esposto o scope necessario non elencato;
+- checkpoint: commit, file, comandi e conteggi, decisioni, rischi e prossimo Task;
+- rapporto finale: RESULT, FILES, TESTS, COMMITS, RISKS, NEXT, senza log lunghi.
+
 ## Quality gates
 
 Per ogni piano usare il comando canonico definito dal Piano 00A e da `scripts/quality_gate.py`, con selettori mirati durante TDD.
