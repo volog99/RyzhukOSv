@@ -4,11 +4,15 @@
 
 **Goal:** Collegare repository e strumenti con autorizzazioni granulari, sandbox e audit.
 
-**Architecture:** GitHub App browser flow; token nel secret store; RepositoryGrant separa repo e capacità. MCP/OpenAPI confluiscono in manifest ToolCatalog e CapabilityRegistry esistenti.
+**Architecture:** GitHub App browser flow; token nel `SecretStore` from Plan 00A; RepositoryGrant separa repo e capacità. MCP/OpenAPI confluiscono in manifest ToolCatalog e CapabilityRegistry esistenti.
 
 **Tech Stack:** Python, httpx, SQLite, MCP connectors esistenti, pytest.
 
 **Spec:** docs/superpowers/specs/2026-09-23-ryzhukos-office-lab-design.md
+
+## Prerequisite
+
+Plan 00A SecretStore is mandatory. GitHub/provider tables persist only opaque secret references; no credential value may enter application SQLite, prompt, log, export or checkpoint.
 
 ## Global Constraints
 
