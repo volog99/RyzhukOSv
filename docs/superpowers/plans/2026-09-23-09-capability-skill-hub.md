@@ -10,6 +10,10 @@
 
 **Spec:** docs/superpowers/specs/2026-09-23-ryzhukos-office-lab-design.md
 
+## Migration boundary
+
+This plan extends the Plan-05 Plugin Center. `CapabilityRecord` and its store/state machine are the single authority; migrate existing plugin records and keep backward-compatible IDs. Do not create a second install registry. `capability_hub.py` is an application service over that authority, and `capability_install.py` delegates to the same lifecycle.
+
 ## Global Constraints
 
 Default non installato e non autorizzato. Aggiornamenti con nuovi permessi sospesi. Licenza e provenienza obbligatorie.
