@@ -666,6 +666,10 @@ class Store:
             (key, json.dumps(value, ensure_ascii=False), _now()),
         )
 
+    def delete_setting(self, key: str) -> None:
+        """Toglie una manopola: chi la legge torna al default (rollback)."""
+        self._write("DELETE FROM settings WHERE key = ?", (key,))
+
     def all_settings(self) -> dict:
         return {
             r["key"]: (json.loads(r["value"]) if r["value"] else None)

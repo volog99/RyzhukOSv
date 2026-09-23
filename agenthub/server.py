@@ -40,6 +40,7 @@ from . import (
     dogfood_store,
     embeddings,
     events,
+    feature_flags,
     guardrails,
     intake,
     lsp,
@@ -57,6 +58,7 @@ from . import (
     skills,
     sso,
     stt,
+    surfaces,
     telemetry,
     terminal,
     tool_catalog,
@@ -1108,6 +1110,43 @@ def _panel(_match, _body, _query):
         "spentToday": STORE.spent_today(),
         "paused": bool(permissions.setting(STORE, "pausa")),
     }
+
+
+@route("GET", "/api/features")
+def _features(_match, _body, _query):
+    """I feature flag: stato effettivo, default e se qualcuno li ha toccati."""
+    return {"features": feature_flags.all_flags(STORE)}
+
+
+@route("POST", "/api/features/([a-z_]+)")
+def _set_feature(match, body, _query):
+    """Accende o spegne un flag: solo il proprietario (admin)."""
+    if not is_admin():
+        return {"error": "solo il proprietario cambia i feature flag"}, 403
+    name = match.group(1)
+    if not feature_flags.known(name):
+        return {"error": f"flag sconosciuto: {name}"}, 404
+    value = bool(body.get("enabled", True))
+    feature_flags.set_flag(STORE, name, value)
+    return {"flag": name, "enabled": value}
+
+
+@route("POST", "/api/features/([a-z_]+)/reset")
+def _reset_feature(match, _body, _query):
+    """Torna al default (rollback): solo il proprietario."""
+    if not is_admin():
+        return {"error": "solo il proprietario cambia i feature flag"}, 403
+    name = match.group(1)
+    if not feature_flags.known(name):
+        return {"error": f"flag sconosciuto: {name}"}, 404
+    feature_flags.reset(STORE, name)
+    return {"flag": name, "enabled": feature_flags.enabled(STORE, name)}
+
+
+@route("GET", "/api/surfaces")
+def _surfaces(_match, _body, _query):
+    """Il registro unico delle superfici UI: sezioni e pagine."""
+    return {"sections": surfaces.sections()}
 
 
 @route("POST", "/api/permissions")
