@@ -66,6 +66,10 @@ For each new Cline task, name exactly one unfinished Task from the current plan 
 13. 11-creative-style-studio
 14. 11A-control-plane-completion
 15. 12-ui-control-acceptance
+16. 13-01-evolution-domain-persistence
+17. 13-02-population-experiment-engine
+18. 13-03-evaluation-promotion-learning
+19. 13-04-ui-integration-acceptance
 
 ## Correction prompt
 
@@ -85,4 +89,4 @@ Review the completed plan against its specification and commits. Check requireme
 
 ## Final completion rule
 
-RyzhukOS is complete only after Plan 12 passes the full pytest, Ruff check, Ruff format check, mypy and UI capability parity gate. A verbal statement from the model is not completion evidence.
+The Office Lab/Workbench baseline is complete only after Plan 12 passes. Evolutionary Intelligence is complete only after Plans 13-01…13-04 pass the full pytest, Ruff check, Ruff format check, mypy and UI capability parity gate. A verbal statement from the model is not completion evidence.
