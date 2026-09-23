@@ -14,6 +14,10 @@
 
 Seguire piano 00. Nessun accesso oltre root autorizzate; nessun processo dichiarato vivo dopo morte reale.
 
+## Frontend structure prerequisite
+
+Prima di espandere la UI, estrarre dal monolite soltanto i moduli toccati in `agenthub/web/app/` (state, api, workbench, workspace, terminal) mantenendo comportamento e test. Aggiornare package-data/static serving per asset annidati e aggiungere un test che costruisce/installla il wheel e verifica gli asset. Nessuna riscrittura totale di `index.html`.
+
 ## Review Focus
 
 Symlink escape; file >2 MB; encoding non UTF-8; conflitto mtime; terminale disconnesso.
