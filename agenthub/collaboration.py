@@ -79,6 +79,7 @@ def cross_office_order(
         raise ContractValidationError(
             "unknown role for office " + owning_office.value + ": " + responsible_role
         )
+    now = utc_now()
     return replace(
         order,
         id=new_id,
@@ -93,8 +94,8 @@ def cross_office_order(
         reviews=(),
         approvals=(),
         revision=0,
-        created_at=utc_now(),
-        updated_at=utc_now(),
+        created_at=now,
+        updated_at=now,
     )
 
 

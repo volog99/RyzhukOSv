@@ -132,7 +132,7 @@ def _script(body: str) -> str:
     handle = tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8")
     handle.write(body)
     handle.close()
-    return f"{sys.executable} {handle.name}"
+    return f'"{sys.executable}" "{handle.name}"'
 
 
 # Il comando che elenca una cartella: `ls` su POSIX. Su Windows `ls` non esiste
@@ -1811,7 +1811,7 @@ def _server_command(body: str) -> str:
     handle = tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8")
     handle.write(body)
     handle.close()
-    return f"{sys.executable} {handle.name}"
+    return f'"{sys.executable}" "{handle.name}"'
 
 
 class TestConnector(unittest.TestCase):
@@ -6926,17 +6926,24 @@ class TestPromptVersioningHttp(ServerCase):
             name="eco", kind="terminal", params={"command": _script(ECHO_SCRIPT)}
         )
         prompt = self.server_module.STORE.add_prompt("p", "testo")
-        _, out = self.call(
-            "POST",
-            "/api/playground",
-            {"agentId": agent["id"], "prompt": "ciao", "promptId": prompt["id"], "version": 1},
-        )
-        self.assertIn("text", out)
-        self.assertEqual(out["run"]["version"], 1)
-        _, metrics = self.call("GET", f"/api/prompts/{prompt['id']}/metrics")
-        self.assertEqual(metrics["metrics"][0]["runs"], 1)
-        self.server_module.STORE.delete_prompt(prompt["id"])
-        self.server_module.STORE.delete_agent(agent["id"])
+        try:
+            _, out = self.call(
+                "POST",
+                "/api/playground",
+                {
+                    "agentId": agent["id"],
+                    "prompt": "ciao",
+                    "promptId": prompt["id"],
+                    "version": 1,
+                },
+            )
+            self.assertIn("text", out)
+            self.assertEqual(out["run"]["version"], 1)
+            _, metrics = self.call("GET", f"/api/prompts/{prompt['id']}/metrics")
+            self.assertEqual(metrics["metrics"][0]["runs"], 1)
+        finally:
+            self.server_module.STORE.delete_prompt(prompt["id"])
+            self.server_module.STORE.delete_agent(agent["id"])
 
 
 class TestProductivityHttp(ServerCase):
