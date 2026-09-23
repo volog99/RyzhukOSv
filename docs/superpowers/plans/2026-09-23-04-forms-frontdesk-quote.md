@@ -43,6 +43,7 @@ PDF senza testo; foglio con formule; campo condizionale ciclico; allegato enorme
 **Files:**
 - Create: agenthub/form_import.py
 - Modify: agenthub/parsers.py
+- Modify: pyproject.toml
 - Test: tests/test_form_import.py
 
 **Interfaces:**
@@ -50,7 +51,7 @@ PDF senza testo; foglio con formule; campo condizionale ciclico; allegato enorme
 
 - [ ] **Step 1:** Fixture minime PDF/DOCX/XLSX/CSV/JSON/MD/TXT e test che nulla venga inventato.
 - [ ] **Step 2:** Test rosso.
-- [ ] **Step 3:** Riutilizzare parsers; dipendenze opzionali dietro capability check.
+- [ ] **Step 3:** Riutilizzare parsers; aggiungere pypdf, python-docx e openpyxl come dipendenze supportate. XLSX distingue valori/formule, limita fogli/celle e non esegue macro; OCR resta dietro capability check.
 - [ ] **Step 4:** Test verde.
 - [ ] **Step 5:** Commit `feat: create form drafts from documents`.
 
