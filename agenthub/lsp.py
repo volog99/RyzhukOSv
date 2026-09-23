@@ -125,12 +125,20 @@ class LspClient:
         return [sys.executable, "-m", "jedi_language_server"]
 
     def close(self) -> None:
-        if self.process:
+        process = self.process
+        if process is not None:
             try:
-                self.process.terminate()
-            except OSError:
-                pass
-            self.process = None
+                process.terminate()
+                process.wait(timeout=5)
+            except (OSError, subprocess.TimeoutExpired):
+                process.kill()
+            for stream in (process.stdin, process.stdout, process.stderr):
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
+        self.process = None
         self.available = False
         self._pending.clear()
         self._results.clear()

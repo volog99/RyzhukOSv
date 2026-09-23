@@ -1599,7 +1599,7 @@ class TestToolRun(unittest.TestCase):
     def test_a_command_that_never_ends_is_cut_short(self):
         started = time.time()
         result = tools.run(
-            f'{sys.executable} -c "import time; time.sleep(30)"', self.dir, timeout=1
+            f'"{sys.executable}" -c "import time; time.sleep(30)"', self.dir, timeout=1
         )
         self.assertIsNone(result["code"])
         self.assertIn("fermato", result["output"])
@@ -3937,6 +3937,7 @@ class ServerCase(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.httpd.shutdown()
+        cls.httpd.server_close()
 
     def call(self, method: str, path: str, payload=None, token=True):
         url = f"http://127.0.0.1:{self.port}{path}"
