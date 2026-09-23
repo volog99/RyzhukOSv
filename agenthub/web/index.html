@@ -644,6 +644,7 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
       <div class="row">
         <span id="roomControls" class="row"></span>
         <span class="spacer"></span>
+        <span id="voiceStatus" class="muted" style="font-size:12px;margin-right:8px" title="saluto dell'assistente"></span>
         <button id="micBtn" class="ghost" title="dettatura vocale" style="display:none">🎤</button>
         <button id="promptBtn" class="ghost" title="prompt riusabili">prompt</button>
         <button id="attachBtn" class="ghost" title="allega file o immagini">allega</button>
@@ -784,8 +785,10 @@ async function loadOptions() {
     if (data.mcpCatalog) options.mcpCatalog = data.mcpCatalog;
     options.tts = !!data.tts;
     options.stt = !!data.stt;
+    if (data.greeting) options.greeting = data.greeting;
     if (data.dashboard) options.dashboard = data.dashboard;
   if ($('micBtn')) $('micBtn').style.display = options.stt ? '' : 'none';
+  if ($('voiceStatus')) $('voiceStatus').textContent = options.greeting || '';
   } catch (_e) { /* senza le opzioni, restano i ripieghi locali */ }
 }
 const clock = (t) => new Date(t * 1000).toLocaleTimeString('it-IT', {hour12: false});
