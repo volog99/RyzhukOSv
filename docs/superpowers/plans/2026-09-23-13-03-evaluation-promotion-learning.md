@@ -26,6 +26,21 @@
 - Canary telemetry delayed/missing: pause, never assume success.
 - Rollback failure: safe-stop and retain previous stable reference.
 
+## Canonical signatures
+
+```python
+class EvaluationCouncil:
+    async def evaluate(self, campaign_id: str, genome_ids: tuple[str, ...], suite_id: str) -> EvaluationReport: ...
+
+class PromotionController:
+    def request_promotion(self, candidate_id: str, scope: PromotionScope) -> PromotionRequest: ...
+    def approve(self, request_id: str, owner_grant: OwnerGrant) -> CanaryDeployment: ...
+    def rollback(self, deployment_id: str, reason: str) -> RollbackRecord: ...
+
+class LearningConsolidator:
+    def extract(self, campaign_id: str) -> tuple[LearnedLesson, ...]: ...
+```
+
 ---
 
 ### Task 1: Evaluation Council and holdout firewall
