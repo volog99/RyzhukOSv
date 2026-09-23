@@ -18,6 +18,14 @@
 - SecretStore and hierarchical memory ACL are operational.
 - No ryzhukai.net integration.
 
+## Review Focus
+
+- A Plan 13 task started before Plan 12 certification must stop without edits.
+- A task loading the entire repository/spec instead of its bounded context must be reduced before work.
+- A required interface absent from the live code must update the plan, not be guessed.
+- A test/browser gate that skips must fail final acceptance.
+- A checkpoint without exact command/count/commit evidence is incomplete.
+
 ## Binding order
 
 1. `13-01-evolution-domain-persistence.md`
