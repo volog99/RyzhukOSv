@@ -22,6 +22,88 @@ from . import templates
 NODE_TYPES = ("agent", "room", "condition", "approval", "end")
 YES, NO = "sì", "no"
 
+# Preset pronti: un punto di partenza da riempire con gli agenti veri.
+PRESETS: dict[str, dict] = {
+    "programmazione": {
+        "name": "Programmazione",
+        "description": "capisci → implementa → verifica",
+        "graph": {
+            "nodes": [
+                {"id": "capisci", "type": "agent", "text": "Capisci il compito e proponi un piano"},
+                {"id": "implementa", "type": "agent", "text": "Implementa la soluzione"},
+                {
+                    "id": "verifica",
+                    "type": "agent",
+                    "text": "Verifica con test e revisione",
+                    "retry": 1,
+                },
+            ],
+            "edges": [
+                {"from": "capisci", "to": "implementa"},
+                {"from": "implementa", "to": "verifica"},
+            ],
+        },
+    },
+    "ricerca": {
+        "name": "Ricerca",
+        "description": "raccogli → sintetizza → rivedi",
+        "graph": {
+            "nodes": [
+                {"id": "raccogli", "type": "agent", "text": "Raccogli le fonti pertinenti"},
+                {"id": "sintetizza", "type": "agent", "text": "Sintetizza i risultati"},
+                {"id": "rivedi", "type": "agent", "text": "Rivedi criticamente la sintesi"},
+            ],
+            "edges": [
+                {"from": "raccogli", "to": "sintetizza"},
+                {"from": "sintetizza", "to": "rivedi"},
+            ],
+        },
+    },
+    "grafica": {
+        "name": "Grafica",
+        "description": "bozza → varianti → approvazione",
+        "graph": {
+            "nodes": [
+                {"id": "bozza", "type": "agent", "text": "Prepara una bozza visiva"},
+                {"id": "varianti", "type": "agent", "text": "Proponi due varianti"},
+                {"id": "approvazione", "type": "approval", "label": "approvo la variante?"},
+            ],
+            "edges": [
+                {"from": "bozza", "to": "varianti"},
+                {"from": "varianti", "to": "approvazione"},
+            ],
+        },
+    },
+    "gestione-uffici": {
+        "name": "Gestione uffici",
+        "description": "assegna → esegui → rendiconta",
+        "graph": {
+            "nodes": [
+                {"id": "assegna", "type": "agent", "text": "Assegna i compiti agli uffici"},
+                {"id": "esegui", "type": "room", "text": "Fai lavorare la squadra", "rounds": 2},
+                {"id": "rendiconta", "type": "agent", "text": "Raccogli gli esiti e riassumi"},
+            ],
+            "edges": [
+                {"from": "assegna", "to": "esegui"},
+                {"from": "esegui", "to": "rendiconta"},
+            ],
+        },
+    },
+}
+
+
+def list_presets() -> list[dict]:
+    """I preset pronti, con id, nome, descrizione e grafo da riempire."""
+    return [
+        {
+            "id": preset_id,
+            "name": preset["name"],
+            "description": preset["description"],
+            "graph": preset["graph"],
+        }
+        for preset_id, preset in PRESETS.items()
+    ]
+
 
 class InvalidGraph(ValueError):
     """Il grafo non e' utilizzabile: lo dice chiaro e subito."""
@@ -48,11 +130,20 @@ def validate(graph: dict) -> None:
             raise InvalidGraph(f"il nodo {node['id']} non ha un agente")
         if node["type"] == "room" and not node.get("roomId"):
             raise InvalidGraph(f"il nodo {node['id']} non ha una stanza")
+        if "retry" in node and (not isinstance(node["retry"], int) or node["retry"] < 0):
+            raise InvalidGraph(f"retry del nodo {node['id']} deve essere un intero non negativo")
+        if "timeout" in node and (
+            not isinstance(node["timeout"], (int, float)) or node["timeout"] < 0
+        ):
+            raise InvalidGraph(f"timeout del nodo {node['id']} deve essere un numero non negativo")
     for edge in edges:
         if not isinstance(edge, dict) or not edge.get("from") or not edge.get("to"):
             raise InvalidGraph("ogni arco deve avere from e to")
         if edge["from"] not in ids or edge["to"] not in ids:
             raise InvalidGraph("un arco punta a un nodo inesistente")
+    budget = graph.get("budget")
+    if budget is not None and (not isinstance(budget, (int, float)) or budget < 0):
+        raise InvalidGraph("il budget deve essere un numero non negativo")
     starts = [n for n in nodes if not any(e["to"] == n["id"] for e in edges)]
     if not starts:
         raise InvalidGraph("il flusso non ha un punto di partenza")
