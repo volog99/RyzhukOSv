@@ -42,6 +42,7 @@ from . import (
     embeddings,
     events,
     feature_flags,
+    greeting,
     guardrails,
     hierarchical_memory,
     intake,
@@ -2263,8 +2264,17 @@ def _options(_match, _body, _query):
         "mcpCatalog": catalog.all_entries(),
         "tts": tts.available(),
         "stt": stt.available(),
+        "greeting": greeting.greeting(STORE),
         "dashboard": dashboard.dashboard_options(),
     }
+
+
+@route("POST", "/api/greeting")
+def _set_greeting(_match, body, _query):
+    """Imposta il saluto dell'assistente; solo il proprietario."""
+    if not is_admin():
+        return {"error": "solo il proprietario cambia il saluto"}, 403
+    return {"greeting": greeting.set_greeting(STORE, body.get("text") or "")}
 
 
 @route("POST", "/api/tts")
