@@ -1,7 +1,7 @@
 # RyzhukOS Office Lab — specifica di progettazione
 
 **Data:** 23 settembre 2026  
-**Stato:** in revisione scritta dopo ampliamento  
+**Stato:** approvata; pacchetto esecutivo revisionato con piani correttivi 00A, 03A e 11A  
 **Repository:** `RyzhukAI/RyzhukOS`  
 **Ambiente:** applicazione locale; nessuna integrazione con `ryzhukai.net` in questa fase
 
