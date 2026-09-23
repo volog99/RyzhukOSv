@@ -37,11 +37,13 @@ from . import (
     connectors,
     control_center,
     dashboard,
+    design_tokens,
     dogfood_store,
     embeddings,
     events,
     feature_flags,
     guardrails,
+    hierarchical_memory,
     intake,
     lsp,
     mcp_server,
@@ -1148,6 +1150,39 @@ def _reset_feature(match, _body, _query):
 def _surfaces(_match, _body, _query):
     """Il registro unico delle superfici UI: sezioni e pagine."""
     return {"sections": surfaces.sections()}
+
+
+@route("GET", "/api/design-tokens")
+def _design_tokens(_match, _body, _query):
+    """I preset di design token riusabili e verificati."""
+    return {"presets": design_tokens.list_presets()}
+
+
+@route("GET", "/api/memory/([a-z]+)/(.+)")
+def _memory_recall(match, _body, _query):
+    """I ricordi condivisi visibili all'utente in un livello/ambito."""
+    actor = current_user() or {"id": "admin", "role": "admin"}
+    try:
+        return {"memories": STORE.shared_memory.recall(actor, match.group(1), match.group(2))}
+    except hierarchical_memory.AccessDenied as error:
+        return {"error": str(error)}, 403
+    except KeyError as error:
+        return {"error": str(error)}, 404
+
+
+@route("POST", "/api/memory/([a-z]+)/(.+)")
+def _memory_remember(match, body, _query):
+    """Scrive un ricordo condiviso, se l'attore ne ha il diritto."""
+    actor = current_user() or {"id": "admin", "role": "admin"}
+    try:
+        entry = STORE.shared_memory.remember(
+            match.group(1), match.group(2), (body.get("text") or "").strip(), actor
+        )
+        return {"memory": entry}
+    except hierarchical_memory.AccessDenied as error:
+        return {"error": str(error)}, 403
+    except KeyError as error:
+        return {"error": str(error)}, 404
 
 
 @route("POST", "/api/permissions")
