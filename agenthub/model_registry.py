@@ -34,6 +34,9 @@ class ModelRegistry:
     def artifact(self, artifact_id: str) -> ModelArtifact | None:
         return self._artifacts.get(artifact_id)
 
+    def artifact_ids(self) -> tuple[str, ...]:
+        return tuple(self._artifacts)
+
     def lineage(self, artifact_id: str) -> tuple[str, ...]:
         """La catena base → … → artefatto, dal più recente al più vecchio."""
         chain: list[str] = []

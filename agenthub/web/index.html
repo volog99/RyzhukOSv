@@ -4384,7 +4384,8 @@ const SEZIONI = [
   { id: 'org',       nome: 'Organizzazione', descr: 'Uffici, modelli AI, Governor, workflow e conoscenza.',
     pagine: [['uffici', 'Uffici'], ['modelliai', 'Modelli AI'], ['governor', 'Governor'],
              ['durabile', 'Workflow durevole'], ['grafo', 'Knowledge Graph'], ['centro', 'Control Center'],
-             ['strumenti', 'Strumenti'], ['sicurezza', 'Sicurezza'], ['dogfooding', 'Dogfooding']] },
+             ['strumenti', 'Strumenti'], ['sicurezza', 'Sicurezza'], ['dogfooding', 'Dogfooding'],
+             ['selfmgmt', 'Self-Management']] },
   { id: 'impost',    nome: 'Impostazioni',  descr: 'Il programma: aspetto, chiavi, utenti, esportazioni.',
     pagine: [['generale', 'Generale'], ['chiavi', 'Chiavi dei servizi'], ['api', 'Chiavi API'],
              ['utenti', 'Utenti'], ['esporta', 'Esporta']] },
@@ -4427,6 +4428,7 @@ const PAGINE = {
   'org/strumenti':       { tipo: 'ospitata', apri: () => strumentiPanel() },
   'org/sicurezza':       { tipo: 'ospitata', apri: () => sicurezzaPanel() },
   'org/dogfooding':      { tipo: 'ospitata', apri: () => dogfoodingPanel() },
+  'org/selfmgmt':        { tipo: 'propria',  render: renderModelSelf },
   'impost/generale':     { tipo: 'ospitata', apri: () => schedaPannello('generale'), pannello: true },
   'impost/chiavi':       { tipo: 'ospitata', apri: () => keyForm() },
   'impost/api':          { tipo: 'ospitata', apri: () => apiKeysPanel() },
@@ -4704,6 +4706,46 @@ async function renderPlancia(box) {
   box.querySelectorAll('[data-plc-no]').forEach(b => b.onclick = async () => { await api('POST', '/api/approvals/' + b.dataset.plcNo, {approved: false}); });
   box.querySelectorAll('[data-plc-stop]').forEach(b => b.onclick = () => api('POST', '/api/jobs/' + b.dataset.plcStop + '/stop', {}));
   box.querySelectorAll('[data-plc-mstop]').forEach(b => b.onclick = () => { if (confirm('Fermare la missione?')) api('POST', '/api/missions/' + b.dataset.plcMstop + '/stop', {}); });
+}
+
+async function renderModelSelf(box) {
+  const data = await api('GET', '/api/model/state');
+  const slots = data.slots || {};
+  const slotRiga = (nome, id) => `<div class="row" style="border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:6px">
+    <span class="chip">${esc(nome)}</span><div style="flex:1"><b>${esc(slots[id] || '—')}</b></div></div>`;
+  const artefatti = (data.artifacts || []).map(a => `<span class="chip">${esc(a)}</span>`).join(' ');
+  const jobs = Object.entries(data.jobs || []).map(([id, s]) =>
+    `<div style="font-size:12px"><b>${esc(id)}</b> <span style="color:var(--muted)">${esc(s)}</span></div>`).join('');
+  box.innerHTML = `
+    <div class="row" style="margin-bottom:14px"><span class="sez-etichetta">Model Self-Management</span></div>
+    <h3>Slot</h3>
+    ${slotRiga('Stable', 'stable')}${slotRiga('Candidate', 'candidate')}${slotRiga('Recovery', 'recovery')}
+    <div class="row" style="gap:8px;margin:10px 0">
+      <button class="primary" data-smgmt-cand type="button">+ Candidato</button>
+      <button class="ghost" data-smgmt-promote type="button">Promuovi</button>
+      <button class="ghost" data-smgmt-rollback type="button">Rollback</button>
+    </div>
+    <h3>Artefatti</h3>
+    <div>${artefatti || '<div class="void">Nessun artefatto.</div>'}</div>
+    <h3>Job di training</h3>
+    ${jobs || '<div class="void">Nessun job.</div>'}
+    <div style="font-size:11px;color:var(--muted);margin-top:10px">Promozione e rollback richiedono il proprietario (admin).</div>`;
+  box.querySelector('[data-smgmt-cand]').onclick = async () => {
+    const id = prompt("Id dell'artefatto candidato (es. lora-1)");
+    if (!id) return;
+    await api('POST', '/api/model/candidate', { id, hash: 'fixture-' + id, kind: 'lora', baseId: slots.stable || '' });
+    renderModelSelf(box);
+  };
+  box.querySelector('[data-smgmt-promote]').onclick = async () => {
+    const hash = prompt("Hash dell'artefatto da promuovere");
+    if (!hash) return;
+    await api('POST', '/api/model/promote', { hash });
+    renderModelSelf(box);
+  };
+  box.querySelector('[data-smgmt-rollback]').onclick = async () => {
+    await api('POST', '/api/model/rollback', {});
+    renderModelSelf(box);
+  };
 }
 
 function renderElencoAgenti(box) {

@@ -122,6 +122,9 @@ class TrainingOrchestrator:
     def job(self, job_id: str) -> TrainingJob:
         return self._require(job_id)
 
+    def job_ids(self) -> tuple[str, ...]:
+        return tuple(self._jobs)
+
     def _require(self, job_id: str) -> TrainingJob:
         job = self._jobs.get(job_id)
         if job is None:

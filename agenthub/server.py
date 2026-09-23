@@ -77,6 +77,7 @@ from . import mission as missions
 from . import schedule as schedules
 from .contracts.common import ContractValidationError
 from .hub import Hub
+from .model_management import SERVICE as model_service
 from .store import Store, secret_protection
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -2275,6 +2276,48 @@ def _set_greeting(_match, body, _query):
     if not is_admin():
         return {"error": "solo il proprietario cambia il saluto"}, 403
     return {"greeting": greeting.set_greeting(STORE, body.get("text") or "")}
+
+
+@route("GET", "/api/model/state")
+def _model_state(_match, _body, _query):
+    """Lo stato del Model Self-Management: slot, artefatti, job, dataset."""
+    return model_service.state()
+
+
+@route("POST", "/api/model/candidate")
+def _model_candidate(_match, body, _query):
+    """Registra un artefatto e lo mette nello slot Candidate."""
+    if not is_admin():
+        return {"error": "solo il proprietario crea un candidato"}, 403
+    artifact = model_service.create_candidate(
+        body.get("id") or "",
+        body.get("hash") or "",
+        body.get("kind") or "lora",
+        body.get("baseId") or "",
+    )
+    return {"artifact": artifact}
+
+
+@route("POST", "/api/model/promote")
+def _model_promote(_match, body, _query):
+    """Promuove Candidate a Stable; solo il proprietario, con hash vincolato."""
+    if not is_admin():
+        return {"error": "solo il proprietario promuove il modello"}, 403
+    try:
+        return {"slots": model_service.promote(body.get("hash") or "")}
+    except ContractValidationError as exc:
+        return {"error": str(exc)}, 400
+
+
+@route("POST", "/api/model/rollback")
+def _model_rollback(_match, _body, _query):
+    """Ripristina Recovery su Stable; solo il proprietario."""
+    if not is_admin():
+        return {"error": "solo il proprietario ripristina il modello"}, 403
+    try:
+        return {"slots": model_service.rollback()}
+    except ContractValidationError as exc:
+        return {"error": str(exc)}, 400
 
 
 @route("POST", "/api/tts")

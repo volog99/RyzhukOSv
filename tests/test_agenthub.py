@@ -7796,7 +7796,7 @@ class TestShellStructure(TestShellBase):
         sez_ids = set(re.findall(r"id:\s*'([^']+)'", sezioni))
         pagine = self.page.split("const PAGINE = {", 1)[1].split("};", 1)[0]
         keys = re.findall(r"'([a-z]+/[a-z]+)':", pagine)
-        self.assertEqual(len(keys), 41, "devono esserci 41 pagine")
+        self.assertEqual(len(keys), 42, "devono esserci 42 pagine")
         for key in keys:
             self.assertIn(key.split("/")[0], sez_ids, f"pagina senza sezione: {key}")
 
