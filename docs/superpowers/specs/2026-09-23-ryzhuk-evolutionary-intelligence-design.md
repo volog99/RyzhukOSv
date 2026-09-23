@@ -1,7 +1,7 @@
 # Ryzhuk Evolutionary Intelligence — Specifica di progettazione
 
 **Data:** 23 settembre 2026  
-**Stato:** approvazione scritta richiesta  
+**Stato:** approvata; piano esecutivo 13-00…13-04 creato e revisionato  
 **Repository:** `RyzhukAI/RyzhukOS`  
 **Fase:** estensione post-implementazione; non interrompe i piani Office Lab/Workbench già approvati
 
