@@ -38,7 +38,8 @@
 - [ ] Piano 03 — Office Studio e Model Discovery multi-provider.
 - [ ] Piano 04 — Form Studio, Front Desk e preventivo simulato.
 - [ ] Piano 05 — GitHub Workspace e Tool & Plugin Center.
-- [ ] Piano 06 — Execution Lab, Test Center, osservabilità e demo.
+- [ ] Piano 06 — Command Center, API Studio, Data Studio, Notebook ed Environment Manager.
+- [ ] Piano 07 — Execution Lab, Test Center, osservabilità e demo.
 
 Non iniziare un piano se il precedente non ha commit, test mirati verdi e checkpoint aggiornato.
 
@@ -62,7 +63,7 @@ python -m ruff check agenthub tests
 python -m mypy agenthub
 ```
 
-Al termine del Piano 06:
+Al termine del Piano 07:
 ```bash
 python -m pytest -q
 python -m ruff check agenthub tests
