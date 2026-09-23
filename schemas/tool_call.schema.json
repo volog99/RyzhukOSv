@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/tool_call.schema.json",
+  "title": "ToolCall",
+  "description": "Una chiamata a uno strumento. Corrisponde al manifest ToolManifestRecord (agenthub/contracts/tools.py), che resta l'autorità di validazione runtime.",
+  "type": "object",
+  "required": ["name", "inputs", "outputs"],
+  "properties": {
+    "name": { "type": "string", "description": "Nome dello strumento, unico nel catalogo" },
+    "version": { "type": "string" },
+    "author": { "type": "string" },
+    "signature": { "type": "string" },
+    "inputs": { "type": "array", "items": { "type": "string" } },
+    "outputs": { "type": "array", "items": { "type": "string" } },
+    "requiredCapabilities": { "type": "array", "items": { "type": "string" } },
+    "network": { "type": "boolean" },
+    "filesystem": { "type": "boolean" },
+    "needsSecrets": { "type": "boolean" },
+    "sideEffects": { "type": "array", "items": { "type": "string" } },
+    "reversible": { "type": "boolean" },
+    "timeoutSeconds": { "type": "integer", "minimum": 1 },
+    "rateLimitPerMinute": { "type": "integer", "minimum": 0 },
+    "riskClass": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+    "toolClass": { "type": "string", "enum": ["core-trusted", "office-pack", "project-pack", "quarantine"] },
+    "description": { "type": "string" }
+  },
+  "additionalProperties": true
+}

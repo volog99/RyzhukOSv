@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/action_plan.schema.json",
+  "title": "ActionPlan",
+  "description": "Un piano d'azione dell'assistente. Corrisponde al contratto WorkOrder (agenthub/contracts/work_order.py), che resta l'autorità di validazione runtime.",
+  "type": "object",
+  "required": ["id", "objective", "owningOffice", "responsibleRole", "acceptanceCriteria", "riskLevel"],
+  "properties": {
+    "id": { "type": "string", "description": "Identificativo stabile del piano" },
+    "projectId": { "type": "string" },
+    "requestingOffice": { "type": "string", "enum": ["direction", "web", "design", "strategy", "content"] },
+    "owningOffice": { "type": "string", "enum": ["direction", "web", "design", "strategy", "content"] },
+    "responsibleRole": { "type": "string" },
+    "objective": { "type": "string", "minLength": 1 },
+    "acceptanceCriteria": { "type": "array", "items": { "type": "string" } },
+    "requiredEvidence": { "type": "array", "items": { "type": "string" } },
+    "riskLevel": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+    "dataClassification": { "type": "string", "enum": ["public", "internal", "confidential", "restricted"] },
+    "budget": {
+      "type": "object",
+      "properties": {
+        "maxUsd": { "type": "string" },
+        "maxTokens": { "type": "integer" },
+        "maxToolCalls": { "type": "integer" }
+      }
+    },
+    "deadline": { "type": "string" },
+    "status": { "type": "string" },
+    "correlationId": { "type": "string", "description": "Chiave di idempotenza/correlazione tra eventi" },
+    "dependencies": { "type": "array", "items": { "type": "string" } },
+    "allowedCapabilities": { "type": "array", "items": { "type": "string" } },
+    "forbiddenCapabilities": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": true
+}
