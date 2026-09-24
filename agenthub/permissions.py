@@ -241,6 +241,28 @@ CAPABILITIES: list[Capability] = [
         default=OFF,
         danger=2,
     ),
+    Capability(
+        "compute",
+        "Computer",
+        "Provisionare macchine e cloud",
+        "Creare VM, sandbox o risorse cloud entro budget e scadenza. Comporta"
+        " spesa e privilegi: richiede sempre policy o conferma del proprietario.",
+        default=OFF,
+        danger=2,
+        ready=False,
+        why="Compute Broker in implementazione (Pacchetto 6)",
+    ),
+    Capability(
+        "performance",
+        "Computer",
+        "Ottimizzare le prestazioni",
+        "Applicare profili prestazionali basati su baseline e rollback. Le"
+        " modifiche BIOS/overclock restano fuori dall'automazione ordinaria.",
+        default=OFF,
+        danger=2,
+        ready=False,
+        why="Performance Governor in implementazione (Pacchetto 6)",
+    ),
 ]
 
 BY_KEY = {capability.key: capability for capability in CAPABILITIES}
