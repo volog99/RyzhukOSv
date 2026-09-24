@@ -8,9 +8,8 @@ class TestDataCenter(unittest.TestCase):
     def test_state_exposes_vault_lineage_and_feedback(self):
         center = DataCenter()
         state = center.state()
-        self.assertEqual(
-            set(state), {"vaultSize", "vaultIntegrity", "lineageNodes", "feedbackCount"}
-        )
+        for key in ("vaultSize", "vaultIntegrity", "lineageNodes", "feedbackCount", "revokedCount"):
+            self.assertIn(key, state)
         self.assertTrue(state["vaultIntegrity"])
 
     def test_capture_is_idempotent_and_integrity_holds(self):

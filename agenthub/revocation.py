@@ -18,6 +18,9 @@ class RevocationTracker:
     def revoke(self, source_id: str) -> None:
         self._revoked.add(source_id)
 
+    def revoked_count(self) -> int:
+        return len(self._revoked)
+
     def is_revoked(self, source_id: str) -> bool:
         return source_id in self._revoked
 

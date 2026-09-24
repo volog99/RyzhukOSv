@@ -2365,6 +2365,35 @@ def _data_capture(_match, body, _query):
     return data_center.capture(body or {})
 
 
+@route("POST", "/api/data/feedback")
+def _data_feedback(_match, body, _query):
+    """Registra un feedback rapido del proprietario."""
+    return data_center.add_feedback(
+        body.get("id") or "",
+        body.get("label") or "",
+        body.get("target") or "",
+        body.get("preferred") or "",
+    )
+
+
+@route("POST", "/api/data/revoke")
+def _data_revoke(_match, body, _query):
+    """Revoca una sorgente dal training."""
+    return data_center.revoke(body.get("source") or "")
+
+
+@route("POST", "/api/data/score")
+def _data_score(_match, body, _query):
+    """Calcola il punteggio qualità di un record."""
+    return data_center.score(body.get("factors") or {})
+
+
+@route("POST", "/api/data/recommend")
+def _data_recommend(_match, body, _query):
+    """Raccomanda l'intervento minimo efficace."""
+    return data_center.recommend(body.get("problem") or "", body.get("fixes") or [])
+
+
 @route("POST", "/api/tts")
 def _tts(_match, body, _query):
     """Legge un testo ad alta voce, con la voce di sistema."""
