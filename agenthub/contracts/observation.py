@@ -132,8 +132,12 @@ def _window_to_dict(window: WindowNode) -> dict:
 def _window_from_dict(data: dict) -> WindowNode:
     raw_rect = data.get("rect", (0, 0, 0, 0))
     if isinstance(raw_rect, (list, tuple)) and len(raw_rect) == 4:
-        rect: tuple[int, int, int, int] = (int(raw_rect[0]), int(raw_rect[1]),
-                                           int(raw_rect[2]), int(raw_rect[3]))
+        rect: tuple[int, int, int, int] = (
+            int(raw_rect[0]),
+            int(raw_rect[1]),
+            int(raw_rect[2]),
+            int(raw_rect[3]),
+        )
     else:
         rect = (0, 0, 0, 0)
     return WindowNode(
