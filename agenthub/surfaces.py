@@ -76,6 +76,7 @@ _SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
             ("durabile", "Workflow durevole"),
             ("grafo", "Knowledge Graph"),
             ("centro", "Control Center"),
+            ("calcolo", "Calcolo & Desktop"),
             ("strumenti", "Strumenti"),
             ("sicurezza", "Sicurezza"),
             ("dogfooding", "Dogfooding"),

@@ -1573,6 +1573,35 @@ async function centroPanel() {
     <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
 }
 
+async function calcoloPanel() {
+  openModal('<h3>Calcolo &amp; Desktop</h3><div class="void">caricamento…</div>');
+  try {
+    const [inv, prof] = await Promise.all([
+      api('GET', '/api/compute/inventory'),
+      api('GET', '/api/compute/profiles'),
+    ]);
+    const chip = (k, v) => `<span class="chip">${esc(k)} <b>${esc(v == null ? 'ignoto' : v)}</b></span>`;
+    const profRows = (prof.profiles || []).map(p =>
+      `<div class="mRow"><span class="mName">${esc(p.label)}</span>` +
+      `<span style="color:var(--muted);font-size:10px">${esc(p.impact || '')}</span>` +
+      `<span class="chip" style="font-size:10px">${p.autoApplicable ? 'automatico' : 'richiede approvazione'}</span></div>`
+    ).join('') || '<div class="void">Nessun profilo.</div>';
+    openModal(`<h3>Calcolo &amp; Desktop</h3>
+      <div style="font-size:12px;color:var(--ink-2);margin-bottom:10px">Inventario hardware e runtime AI (i sensori mancanti sono <b>ignoto</b>, mai zero) e profili prestazionali dichiarativi.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        ${chip('CPU', inv.cpuModel)}${chip('cores', inv.cpuCores)}${chip('RAM GB', inv.ramGb)}
+        ${chip('GPU', inv.gpuModel)}${chip('VRAM GB', inv.vramGb)}${chip('OS', inv.os)}
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Dischi (GB totali)</div>
+      ${Object.entries(inv.disksGb || {}).map(([k, v]) => `<div class="mRow"><span>${esc(k)}</span><span style="color:var(--muted);font-size:11px">${esc(String(v))} GB</span></div>`).join('') || '<div class="void">Nessun disco rilevato.</div>'}
+      <div style="font-size:11px;color:var(--muted);margin:10px 0 6px">Profili prestazionali</div>
+      ${profRows}
+      <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+  } catch (err) {
+    openModal(`<h3>Calcolo &amp; Desktop</h3><div class="void">errore: ${esc(String(err.message || err))}</div>`);
+  }
+}
+
 async function strumentiPanel() {
   openModal('<h3>Strumenti</h3><div class="void">caricamento…</div>');
   const data = await api('GET', '/api/tools');
@@ -4384,6 +4413,7 @@ const SEZIONI = [
   { id: 'org',       nome: 'Organizzazione', descr: 'Uffici, modelli AI, Governor, workflow e conoscenza.',
     pagine: [['uffici', 'Uffici'], ['modelliai', 'Modelli AI'], ['governor', 'Governor'],
              ['durabile', 'Workflow durevole'], ['grafo', 'Knowledge Graph'], ['centro', 'Control Center'],
+             ['calcolo', 'Calcolo & Desktop'],
              ['strumenti', 'Strumenti'], ['sicurezza', 'Sicurezza'], ['dogfooding', 'Dogfooding'],
              ['selfmgmt', 'Self-Management'], ['cognitive', 'Cognitive'], ['datacenter', 'Data Center']] },
   { id: 'impost',    nome: 'Impostazioni',  descr: 'Il programma: aspetto, chiavi, utenti, esportazioni.',
@@ -4425,6 +4455,7 @@ const PAGINE = {
   'org/durabile':        { tipo: 'ospitata', apri: () => workflowDurevolePanel() },
   'org/grafo':           { tipo: 'ospitata', apri: () => grafoPanel() },
   'org/centro':          { tipo: 'ospitata', apri: () => centroPanel() },
+  'org/calcolo':         { tipo: 'ospitata', apri: () => calcoloPanel() },
   'org/strumenti':       { tipo: 'ospitata', apri: () => strumentiPanel() },
   'org/sicurezza':       { tipo: 'ospitata', apri: () => sicurezzaPanel() },
   'org/dogfooding':      { tipo: 'ospitata', apri: () => dogfoodingPanel() },

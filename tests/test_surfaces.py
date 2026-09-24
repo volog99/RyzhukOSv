@@ -8,7 +8,7 @@ class TestSurfaces(unittest.TestCase):
         self.assertEqual(len(surfaces.sections()), 9)
 
     def test_forty_one_surfaces(self):
-        self.assertEqual(len(surfaces.surfaces()), 41)
+        self.assertEqual(len(surfaces.surfaces()), 42)
 
     def test_every_surface_id_is_unique(self):
         ids = [s["id"] for s in surfaces.surfaces()]
@@ -20,10 +20,10 @@ class TestSurfaces(unittest.TestCase):
             self.assertIn(surface["section"], known)
 
     def test_the_owner_sees_everything(self):
-        self.assertEqual(len(surfaces.surfaces_for("owner")), 41)
+        self.assertEqual(len(surfaces.surfaces_for("owner")), 42)
 
     def test_a_staff_member_does_not_see_owner_only_pages(self):
         visible = surfaces.surfaces_for("staff")
         ids = [s["id"] for s in visible]
         self.assertNotIn("impost/utenti", ids)
-        self.assertEqual(len(visible), 40)
+        self.assertEqual(len(visible), 41)
