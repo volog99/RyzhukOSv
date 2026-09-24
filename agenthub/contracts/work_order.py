@@ -40,6 +40,8 @@ class WorkOrderStatus(str, Enum):
     APPROVED = "approved"
     QUEUED = "queued"
     RUNNING = "running"
+    VERIFYING = "verifying"
+    AWAITING_APPROVAL = "awaiting_approval"
     SELF_CHECKED = "self_checked"
     INDEPENDENT_REVIEW = "independent_review"
     INTEGRATION_REVIEW = "integration_review"

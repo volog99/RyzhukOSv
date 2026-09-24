@@ -16,14 +16,17 @@ from .common import (
     utc_now,
 )
 from .dogfood import DogfoodChangeRecord
+from .development import DevelopmentResult, EvidenceRef, StructuredFailure
 from .events import EventEnvelope
 from .graph import KnowledgeEdge, KnowledgeNode
 from .handoff import Handoff, HandoffStatus
 from .improvement import AutonomyClass, ExperimentRecord, ImprovementProposal
 from .models import ModelDescriptor, ModelLifecycle
+from .peer import PeerCapability, PeerCard, PeerIdentity
 from .research import QuarantineState, ResearchCandidate, TrustLevel
 from .security import CapabilityLease, KillSwitchState, PolicyDecision, PolicyOutcome
 from .tools import BreakerStateRecord, ToolManifestRecord
+from .transport import PairingRecord, PeerEnvelope
 from .work_order import (
     Budget,
     DataClassification,
@@ -52,8 +55,10 @@ __all__ = [
     "ContractError",
     "ContractValidationError",
     "DataClassification",
+    "DevelopmentResult",
     "DogfoodChangeRecord",
     "EventEnvelope",
+    "EvidenceRef",
     "Evidence",
     "EvidenceKind",
     "ExperimentRecord",
@@ -68,10 +73,16 @@ __all__ = [
     "Office",
     "PolicyDecision",
     "PolicyOutcome",
+    "PairingRecord",
+    "PeerCapability",
+    "PeerCard",
+    "PeerIdentity",
     "QuarantineState",
     "ResearchCandidate",
     "RiskLevel",
+    "PeerEnvelope",
     "TrustLevel",
+    "StructuredFailure",
     "ToolManifestRecord",
     "UnknownContractType",
     "UnsupportedSchemaVersion",
