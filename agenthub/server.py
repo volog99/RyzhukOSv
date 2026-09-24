@@ -77,10 +77,12 @@ from . import files as project_files
 from . import mission as missions
 from . import schedule as schedules
 from .cognitive_service import SERVICE as cognitive_service
+from .compute import api as compute_api
 from .contracts.common import ContractValidationError
 from .data_center import SERVICE as data_center
 from .hub import Hub
 from .model_management import SERVICE as model_service
+from .performance import inventory as performance_inventory
 from .store import Store, secret_protection
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -358,6 +360,16 @@ def _terminal_sessions_reconnect(match, _body, _query):
         "exitCode": session.exit_code,
         "alive": session.alive,
     }
+
+
+@route("GET", "/api/compute/inventory")
+def _compute_inventory(_match, _body, _query):
+    return performance_inventory.collect_inventory().to_dict()
+
+
+@route("GET", "/api/compute/profiles")
+def _compute_profiles(_match, _body, _query):
+    return compute_api.profiles_state()
 
 
 @route("GET", "/api/messages")
