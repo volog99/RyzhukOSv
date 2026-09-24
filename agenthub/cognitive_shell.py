@@ -87,12 +87,16 @@ def density_for(width: int) -> str:
     return "technical"
 
 
-def normalize_layout(data: dict, available_monitors: tuple[str, ...], profile_id: str = "default") -> LayoutProfile:
+def normalize_layout(
+    data: dict, available_monitors: tuple[str, ...], profile_id: str = "default"
+) -> LayoutProfile:
     """Carica un profilo corrotto (dict) e lo riporta a un contratto valido."""
     raw_mode = data.get("mode")
     mode = raw_mode if isinstance(raw_mode, str) and raw_mode in MODES else "focus"
     raw_density = data.get("density")
-    density = raw_density if isinstance(raw_density, str) and raw_density in DENSITIES else "comfortable"
+    density = (
+        raw_density if isinstance(raw_density, str) and raw_density in DENSITIES else "comfortable"
+    )
     raw_detail = data.get("detail")
     detail = raw_detail if isinstance(raw_detail, str) and raw_detail in DETAILS else "simple"
     monitors = tuple(m for m in data.get("monitors", ()) if m in available_monitors)

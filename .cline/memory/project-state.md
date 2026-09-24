@@ -1,0 +1,26 @@
+# Project State
+
+## Progetto
+- Nome: agenthub / Ryzhuk OS
+- Repository: `C:\Users\volob\Desktop\Ryzhuk OS`
+- Branch: `master`
+- Commit baseline: `a1628c9`
+- Stack: Python 3.14.7 (`.venv`), setuptools, unittest (pytest non installato), ruff, mypy
+- Comandi ufficiali: `python -m scripts.quality_gate`, `python -m scripts.benchmark_baseline --iterations 25`, `python -m agenthub.server`
+
+## Stato
+- Ultimo gate completato: quality gate verde + benchmark 0 failure (2026-09-23).
+- Test baseline: 1048 test, 0 falliti / 0 errori / 8 skipped.
+- Problemi noti: nessuno. ResourceWarning su socket/file risolti (commit `fb0ee66`). Restano solo `ConnectionAbortedError` fisiologici allo shutdown del server di test.
+- Modifiche preesistenti da preservare: regole `.clinerules/00-08`, `.cline/memory/`, documenti pacchetto `.cline/00-04*` (non committate).
+
+## Vincoli permanenti
+- Nessun segreto nei file.
+- Nessun push/merge/deploy senza autorizzazione.
+- Ogni funzione utente richiede frontend o comando vocale.
+
+## Backlog (lavori da finire)
+- **Router locale → GPU cloud**: resource estimator VRAM/RAM → se il job non sta negli 8GB della RTX 5060, delega a `RemoteExecutor` (RunPod/SSH) entro `RemoteComputeLease`. Adapter reali SSH/RunPod mancanti (ora fixture in `agenthub/remote_executor.py`).
+- **Training locale reale**: sostituire i `FixtureAdapter` di `agenthub/training.py` con PEFT/TRL veri (fallback a fixture senza torch). Da fare dopo installazione librerie.
+- **Weight Lab reale**: GGUF + quantizzazione via `llama-cpp-python`.
+- **Ambiente**: RTX 5060 8GB (Blackwell) presente; driver 616.92, CUDA 13.4. Python 3.14 ha wheel `cp314` per torch 2.11.0+cu128 e stack HF. Installare: `torch` (indice cu128) + `transformers peft trl accelerate bitsandbytes safetensors datasets`.
