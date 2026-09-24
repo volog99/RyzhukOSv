@@ -24,6 +24,8 @@ il pannello lo mostra spento con il motivo invece di fingere che funzioni.
 
 from __future__ import annotations
 
+__authoritative_service__ = "policy"
+
 OFF, ASK, ON = "off", "ask", "on"
 STATES = (OFF, ASK, ON)
 

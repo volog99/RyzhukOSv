@@ -22,6 +22,8 @@ import uuid
 
 from . import alerts, permissions
 
+__authoritative_service__ = "approval"
+
 
 class Denied(Exception):
     """Un'azione che non si fa, con il motivo che l'agente deve leggere."""

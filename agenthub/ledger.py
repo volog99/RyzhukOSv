@@ -33,6 +33,8 @@ import threading
 import time
 from pathlib import Path
 
+__authoritative_service__ = "audit"
+
 VERSION = "v1"
 GENESIS = "0" * 64
 

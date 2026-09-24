@@ -12,6 +12,8 @@ import json
 import os
 from pathlib import Path
 
+__authoritative_service__ = "secrets"
+
 try:
     from cryptography.fernet import Fernet, InvalidToken
 except ImportError:  # pragma: no cover - opzionale
