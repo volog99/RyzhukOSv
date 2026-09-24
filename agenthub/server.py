@@ -65,6 +65,7 @@ from . import (
     surfaces,
     telemetry,
     terminal,
+    terminal_sessions,
     tool_catalog,
     tts,
     workflows,
@@ -167,6 +168,7 @@ def publish(message: dict) -> None:
 
 HUB = Hub(STORE, publish)
 LSP = lsp.LspClient()
+TERMINAL_SESSIONS = terminal_sessions.TerminalSessionManager()
 
 # -- utenti e sessioni -------------------------------------------------
 
@@ -318,6 +320,44 @@ def route(method: str, pattern: str):
 @route("GET", "/api/state")
 def _state(_match, _body, _query):
     return snapshot()
+
+
+# ------------------------------------------------- terminal sessions (Task 2)
+
+
+@route("GET", "/api/terminal-sessions")
+def _terminal_sessions_list(_match, _body, _query):
+    return {"sessions": TERMINAL_SESSIONS.list_sessions()}
+
+
+@route("POST", "/api/terminal-sessions")
+def _terminal_sessions_create(_match, body, _query):
+    profile = (body.get("profile") or "powershell").strip()
+    cwd = (body.get("cwd") or "").strip()
+    try:
+        session_id = TERMINAL_SESSIONS.create(profile, cwd=cwd)
+    except terminal.TerminalError as error:
+        return {"error": str(error)}, 503
+    return {"id": session_id, "profile": profile}
+
+
+@route("DELETE", "/api/terminal-sessions/([a-f0-9]+)")
+def _terminal_sessions_close(match, _body, _query):
+    TERMINAL_SESSIONS.close(match.group(1))
+    return {"closed": match.group(1)}
+
+
+@route("GET", "/api/terminal-sessions/([a-f0-9]+)/reconnect")
+def _terminal_sessions_reconnect(match, _body, _query):
+    session = TERMINAL_SESSIONS.get(match.group(1))
+    if session is None:
+        return {"error": "sessione sconosciuta"}, 404
+    return {
+        "id": match.group(1),
+        "cursor": session.reconnect_cursor,
+        "exitCode": session.exit_code,
+        "alive": session.alive,
+    }
 
 
 @route("GET", "/api/messages")
