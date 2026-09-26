@@ -1,10 +1,10 @@
 import unittest
 
-from agenthub.model_gateway import Gateway
-from agenthub.model_routing import FreePolicy, RouteRequest, route
-from agenthub.release import release_ready
-from agenthub.security_controls import KillSwitch
-from agenthub.web_quality import assess
+from ryzhuk_os.model_gateway import Gateway
+from ryzhuk_os.model_routing import FreePolicy, RouteRequest, route
+from ryzhuk_os.release import release_ready
+from ryzhuk_os.security_controls import KillSwitch
+from ryzhuk_os.web_quality import assess
 
 
 def green_quality():

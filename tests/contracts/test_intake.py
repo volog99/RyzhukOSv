@@ -1,8 +1,8 @@
 import unittest
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.work_order import RiskLevel, WorkOrderStatus
-from agenthub.intake import intake_from_request
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.work_order import RiskLevel, WorkOrderStatus
+from ryzhuk_os.intake import intake_from_request
 
 
 class TestIntake(unittest.TestCase):

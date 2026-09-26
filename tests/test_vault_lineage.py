@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.lineage import LineageGraph
-from agenthub.vault import EventVault
+from ryzhuk_os.lineage import LineageGraph
+from ryzhuk_os.vault import EventVault
 
 
 class TestEventVault(unittest.TestCase):

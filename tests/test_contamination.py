@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.contamination import GoldenEvaluationSet, jaccard, tokenize
+from ryzhuk_os.contamination import GoldenEvaluationSet, jaccard, tokenize
 
 
 class TestJaccard(unittest.TestCase):

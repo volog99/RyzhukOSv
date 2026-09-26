@@ -58,7 +58,7 @@ Senza questa fase il prezzo resta basso.
 
 **1.2 Backup e ripristino dall'interfaccia** — `BASE`. Taglia S.
 
-* Oggi esistono solo i comandi `agenthub backup` e `agenthub restore`, e
+* Oggi esistono solo i comandi `ryzhuk_os backup` e `ryzhuk_os restore`, e
   `store._migrate()`.
 * Da fare:
   * pagina Impostazioni › Dati con «Crea copia», elenco delle copie e
@@ -74,7 +74,7 @@ Senza questa fase il prezzo resta basso.
   registro firmato valido.
 
 **1.3 Pacchetto Windows con installatore** — `BASE` (esiste la finestra
-nativa `agenthub desktop`, con PySide6 facoltativo). Taglia L.
+nativa `ryzhuk_os desktop`, con PySide6 facoltativo). Taglia L.
 
 * Da fare:
   * programma impacchettato con PyInstaller in modalità **cartella** (non un
@@ -238,7 +238,7 @@ Taglia M.
 **3.1 Server di squadra** — `BASE` (esistono utenti, login, SSO, chiavi API
 e proprietà delle risorse). Taglia L.
 
-* Modalità `agenthub serve --team`:
+* Modalità `ryzhuk_os serve --team`:
   * ascolta nella rete locale;
   * login obbligatorio;
   * HTTPS (certificato proprio o dietro un proxy, con guida).

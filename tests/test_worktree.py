@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agenthub.worktree import PathEscapeError, Worktree
+from ryzhuk_os.worktree import PathEscapeError, Worktree
 
 
 class TestWorktree(unittest.TestCase):

@@ -7,7 +7,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from agenthub.store import Store
+from ryzhuk_os.store import Store
 
 LIMITS_MS = {"storeOpenP95Ms": 2_000.0, "messageRoundTripP95Ms": 500.0}
 

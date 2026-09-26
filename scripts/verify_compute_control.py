@@ -14,7 +14,7 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 
-from agenthub import server as server_module
+from ryzhuk_os import server as server_module
 
 PASS: list[str] = []
 FAIL: list[str] = []

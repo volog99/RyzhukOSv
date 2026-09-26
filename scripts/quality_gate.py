@@ -14,11 +14,11 @@ class Check:
 
 def build_checks(python: str = sys.executable) -> tuple[Check, ...]:
     return (
-        Check("ruff", (python, "-m", "ruff", "check", "agenthub", "scripts", "tests")),
+        Check("ruff", (python, "-m", "ruff", "check", "ryzhuk_os", "scripts", "tests")),
         Check(
-            "format", (python, "-m", "ruff", "format", "--check", "agenthub", "scripts", "tests")
+            "format", (python, "-m", "ruff", "format", "--check", "ryzhuk_os", "scripts", "tests")
         ),
-        Check("mypy", (python, "-m", "mypy", "agenthub", "scripts")),
+        Check("mypy", (python, "-m", "mypy", "ryzhuk_os", "scripts")),
         Check(
             "unittest",
             (

@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.voice import VoiceState
-from agenthub.voice_runtime import VoiceRuntime
+from ryzhuk_os.voice import VoiceState
+from ryzhuk_os.voice_runtime import VoiceRuntime
 
 
 def _runtime(listen, respond=None, speak=None, greeting=""):

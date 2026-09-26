@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.capability_registry import CapabilityRegistry, ToolClass, ToolManifest
-from agenthub.contracts.common import ContractValidationError
+from ryzhuk_os.capability_registry import CapabilityRegistry, ToolClass, ToolManifest
+from ryzhuk_os.contracts.common import ContractValidationError
 
 
 def manifest(name="fs-read", **overrides):

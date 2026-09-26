@@ -2,10 +2,10 @@ import unittest
 from dataclasses import replace
 from decimal import Decimal
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.work_order import DataClassification, RiskLevel
-from agenthub.model_gateway import ROSTER, Gateway
-from agenthub.model_routing import FreePolicy, RouteRequest, price_per_1k, route, route_review
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.work_order import DataClassification, RiskLevel
+from ryzhuk_os.model_gateway import ROSTER, Gateway
+from ryzhuk_os.model_routing import FreePolicy, RouteRequest, price_per_1k, route, route_review
 
 ALL_READY = ("OpenAI", "Anthropic", "Google", "DeepSeek", "OpenRouter")
 

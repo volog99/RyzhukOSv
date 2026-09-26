@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.governor_plan import (
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.governor_plan import (
     MissionPlan,
     PlanStep,
     advance,

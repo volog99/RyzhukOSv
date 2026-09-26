@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.emergency import EmergencyController, ReplayCursor
+from ryzhuk_os.emergency import EmergencyController, ReplayCursor
 
 
 class _Broker:

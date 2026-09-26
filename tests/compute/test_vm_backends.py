@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import unittest
 
-from agenthub.compute.adapters.vm_backends import (
+from ryzhuk_os.compute.adapters.vm_backends import (
     BackendUnavailable,
     HypervisorKind,
     VmBackend,
@@ -15,7 +15,7 @@ from agenthub.compute.adapters.vm_backends import (
     hyperv_probe,
     proxmox_probe,
 )
-from agenthub.contracts.compute import ComponentStatus
+from ryzhuk_os.contracts.compute import ComponentStatus
 
 
 class TestUnavailableBackendIsExplicit(unittest.TestCase):

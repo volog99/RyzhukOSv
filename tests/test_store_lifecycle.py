@@ -5,7 +5,7 @@ import unittest
 import warnings
 from pathlib import Path
 
-from agenthub.store import Store
+from ryzhuk_os.store import Store
 
 
 class TestStoreLifecycle(unittest.TestCase):

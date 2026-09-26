@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.observatory import anomaly_only, group_by_agent, label_event, sort_timeline
+from ryzhuk_os.observatory import anomaly_only, group_by_agent, label_event, sort_timeline
 
 
 class TestObservatory(unittest.TestCase):

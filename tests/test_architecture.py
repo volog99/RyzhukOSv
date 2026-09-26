@@ -2,7 +2,7 @@
 
 The Engineering Fabric (01A) requires a single authoritative service for policy,
 audit and secrets. New capability packs must *extend* these, never fork a second
-engine. This test scans the ``agenthub`` package for modules that declare
+engine. This test scans the ``ryzhuk_os`` package for modules that declare
 themselves authoritative for one of those three concerns via the
 ``__authoritative_service__`` marker and fails if more than one exists per
 concern. A pack that reimplements policy/audit/secrets must remove its marker
@@ -15,7 +15,7 @@ import ast
 import unittest
 from pathlib import Path
 
-PACKAGE = Path(__file__).resolve().parents[1] / "agenthub"
+PACKAGE = Path(__file__).resolve().parents[1] / "ryzhuk_os"
 
 # concern -> canonical module (the single authority that others extend)
 CANONICAL = {
@@ -72,5 +72,5 @@ class TestSingleAuthoritativeServices(unittest.TestCase):
         for canonical in CANONICAL.values():
             self.assertTrue(
                 (PACKAGE / f"{canonical}.py").is_file(),
-                f"il servizio canonico {canonical!r} non esiste più in agenthub/",
+                f"il servizio canonico {canonical!r} non esiste più in ryzhuk_os/",
             )

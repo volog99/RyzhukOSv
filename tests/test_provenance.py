@@ -1,8 +1,8 @@
 import unittest
 
-from agenthub.contracts.artifacts import ApprovalState, EvidenceKind
-from agenthub.contracts.common import ContractValidationError
-from agenthub.provenance import (
+from ryzhuk_os.contracts.artifacts import ApprovalState, EvidenceKind
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.provenance import (
     ArtifactPipeline,
     ProvenanceRecord,
     checksum,

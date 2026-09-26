@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from tests.test_agenthub import ServerCase
+from tests.test_ryzhuk_os import ServerCase
 
 
 class TestTerminalSessionsHttp(ServerCase):

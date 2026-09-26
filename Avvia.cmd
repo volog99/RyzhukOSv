@@ -1,12 +1,12 @@
 @echo off
 setlocal
-rem AgentHub: la plancia degli agenti. Solo libreria standard di Python.
+rem Ryzhuk OS: la plancia degli agenti. Solo libreria standard di Python.
 cd /d "%~dp0"
 
-set "PORT=%AGENTHUB_PORT%"
+set "PORT=%RYZHUK_OS_PORT%"
 if "%PORT%"=="" set "PORT=8801"
 
-echo AgentHub su http://localhost:%PORT%
+echo Ryzhuk OS su http://localhost:%PORT%
 start "" "http://localhost:%PORT%"
-python -m agenthub.server
+python -m ryzhuk_os.server
 endlocal

@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.contracts.improvement import AutonomyClass
-from agenthub.governor_control import (
+from ryzhuk_os.contracts.improvement import AutonomyClass
+from ryzhuk_os.governor_control import (
     GovernanceState,
     GovernorMode,
     Outcome,

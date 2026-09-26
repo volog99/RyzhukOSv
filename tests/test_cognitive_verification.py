@@ -1,12 +1,12 @@
 import unittest
 
-from agenthub.cognitive_verification import (
+from ryzhuk_os.cognitive_verification import (
     detect_anomalies,
     false_success,
     plan_action_divergence,
     require_decision,
 )
-from agenthub.contracts.cognitive import DecisionRecord
+from ryzhuk_os.contracts.cognitive import DecisionRecord
 
 
 class TestCognitiveVerification(unittest.TestCase):

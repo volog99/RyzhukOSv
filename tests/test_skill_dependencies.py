@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agenthub.skills import list_skills, missing_dependencies, parse_skill, save_skill
+from ryzhuk_os.skills import list_skills, missing_dependencies, parse_skill, save_skill
 
 
 class TestSkillDependencies(unittest.TestCase):

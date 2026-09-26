@@ -1,8 +1,8 @@
 import pytest
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.model_lab.contracts import TrainingRecipe
-from agenthub.model_lab.service import ModelLabService
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.model_lab.contracts import TrainingRecipe
+from ryzhuk_os.model_lab.service import ModelLabService
 
 
 def ready_lab():

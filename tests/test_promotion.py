@@ -1,9 +1,9 @@
 import unittest
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.model_management import ModelArtifact
-from agenthub.model_registry import ModelRegistry
-from agenthub.promotion import ApprovalToken, PromotionManager
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.model_management import ModelArtifact
+from ryzhuk_os.model_registry import ModelRegistry
+from ryzhuk_os.promotion import ApprovalToken, PromotionManager
 
 NOW = "2029-01-01T00:00:00Z"
 FUTURE = "2030-01-01T00:00:00Z"

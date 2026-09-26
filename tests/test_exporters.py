@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.experience import ExperienceRecord
-from agenthub.exporters import export, export_dpo
+from ryzhuk_os.experience import ExperienceRecord
+from ryzhuk_os.exporters import export, export_dpo
 
 
 def _records(texts):

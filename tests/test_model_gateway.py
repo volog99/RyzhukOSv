@@ -1,9 +1,9 @@
 import unittest
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.models import ModelLifecycle
-from agenthub.guardrails import leaked_secrets
-from agenthub.model_gateway import (
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.models import ModelLifecycle
+from ryzhuk_os.guardrails import leaked_secrets
+from ryzhuk_os.model_gateway import (
     CAPABILITY_ALIASES,
     ROSTER,
     CatalogEntry,

@@ -1,9 +1,9 @@
 import unittest
 
-from agenthub.contracts import decode_contract, encode_contract
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.events import EventEnvelope
-from agenthub.contracts.models import ModelDescriptor, ModelLifecycle
+from ryzhuk_os.contracts import decode_contract, encode_contract
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.events import EventEnvelope
+from ryzhuk_os.contracts.models import ModelDescriptor, ModelLifecycle
 
 
 class TestModelsAndEvents(unittest.TestCase):
@@ -27,7 +27,7 @@ class TestModelsAndEvents(unittest.TestCase):
     def test_event_is_cloudevents_compatible(self):
         event = EventEnvelope.new(
             event_type="ryzhukos.work_order.created.v1",
-            source="ryzhukos://agenthub",
+            source="ryzhukos://ryzhuk_os",
             subject="work-order/wo-1",
             data={"workOrderId": "wo-1"},
             correlation_id="corr-1",
@@ -38,4 +38,4 @@ class TestModelsAndEvents(unittest.TestCase):
 
     def test_event_without_type_is_rejected(self):
         with self.assertRaisesRegex(ContractValidationError, "event_type"):
-            EventEnvelope.new("", "ryzhukos://agenthub", "subject", {}, "corr")
+            EventEnvelope.new("", "ryzhukos://ryzhuk_os", "subject", {}, "corr")

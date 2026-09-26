@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.command_center import CommandCenter
+from ryzhuk_os.command_center import CommandCenter
 
 
 class _Broker:

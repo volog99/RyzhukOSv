@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.compute_router import ComputeRouter, decide, estimate_training_vram
+from ryzhuk_os.compute_router import ComputeRouter, decide, estimate_training_vram
 
 
 class TestComputeRouter(unittest.TestCase):

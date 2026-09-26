@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import unittest
 
-from agenthub.contracts import decode_contract, encode_contract
-from agenthub.contracts.observation import ObservationResult, ScopedFrame, WindowNode
-from agenthub.desktop_observers import (
+from ryzhuk_os.contracts import decode_contract, encode_contract
+from ryzhuk_os.contracts.observation import ObservationResult, ScopedFrame, WindowNode
+from ryzhuk_os.desktop_observers import (
     DesktopObserver,
     ObservationError,
     ObservationScope,

@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-HTML = (Path(__file__).resolve().parent.parent / "agenthub" / "web" / "index.html").read_text(
+HTML = (Path(__file__).resolve().parent.parent / "ryzhuk_os" / "web" / "index.html").read_text(
     encoding="utf-8"
 )
 

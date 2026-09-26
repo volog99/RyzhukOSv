@@ -4,10 +4,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.security import KillSwitchState
-from agenthub.security_state import SecurityState
-from agenthub.store import Store
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.security import KillSwitchState
+from ryzhuk_os.security_state import SecurityState
+from ryzhuk_os.store import Store
 
 
 class TestSecurityState(unittest.TestCase):

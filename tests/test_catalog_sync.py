@@ -1,8 +1,8 @@
 import unittest
 
-from agenthub.catalog_sync import entry_from_models_api, sync_catalog
-from agenthub.contracts.common import ContractValidationError
-from agenthub.model_gateway import ModelLifecycle
+from ryzhuk_os.catalog_sync import entry_from_models_api, sync_catalog
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.model_gateway import ModelLifecycle
 
 
 class TestCatalogSync(unittest.TestCase):

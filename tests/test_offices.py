@@ -1,10 +1,10 @@
 import unittest
 from dataclasses import replace
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.work_order import Office, RiskLevel, WorkOrder
-from agenthub.intake import intake_from_request
-from agenthub.offices import (
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.work_order import Office, RiskLevel, WorkOrder
+from ryzhuk_os.intake import intake_from_request
+from ryzhuk_os.offices import (
     CONTENT,
     DESIGN,
     DIRECTION,

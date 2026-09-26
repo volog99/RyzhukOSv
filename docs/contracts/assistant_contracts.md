@@ -1,7 +1,7 @@
 # Contratti dell'assistente vocale
 
 Questo documento mappa gli schemi richiesti dalla specifica dell'assistente sui
-contratti già esistenti in `agenthub/contracts/`. Le JSON Schema in `schemas/`
+contratti già esistenti in `ryzhuk_os/contracts/`. Le JSON Schema in `schemas/`
 sono artefatti di documentazione/interoperabilità; **l'autorità di validazione
 runtime resta nei dataclass Python** (`__post_init__` alza `ContractValidationError`).
 
@@ -9,17 +9,17 @@ runtime resta nei dataclass Python** (`__post_init__` alza `ContractValidationEr
 
 | Schema assistente | Contratto esistente | File |
 |---|---|---|
-| `ActionPlan` | `WorkOrder` | `agenthub/contracts/work_order.py` |
-| `ToolCall` | `ToolManifestRecord` | `agenthub/contracts/tools.py` |
-| `ConfirmationRequest` | `ImprovementProposal` + `Gate.Request` | `agenthub/contracts/improvement.py`, `agenthub/gate.py` |
-| `MissionState` | `WorkflowCheckpoint` + `WorkOrder.status` | `agenthub/contracts/workflow.py`, `agenthub/contracts/work_order.py` |
-| `ProviderModelProfile` | `ModelDescriptor` + `CatalogEntry` | `agenthub/contracts/models.py`, `agenthub/catalog.py` |
+| `ActionPlan` | `WorkOrder` | `ryzhuk_os/contracts/work_order.py` |
+| `ToolCall` | `ToolManifestRecord` | `ryzhuk_os/contracts/tools.py` |
+| `ConfirmationRequest` | `ImprovementProposal` + `Gate.Request` | `ryzhuk_os/contracts/improvement.py`, `ryzhuk_os/gate.py` |
+| `MissionState` | `WorkflowCheckpoint` + `WorkOrder.status` | `ryzhuk_os/contracts/workflow.py`, `ryzhuk_os/contracts/work_order.py` |
+| `ProviderModelProfile` | `ModelDescriptor` + `CatalogEntry` | `ryzhuk_os/contracts/models.py`, `ryzhuk_os/catalog.py` |
 
 ## Chiavi di idempotenza
 
 - `WorkOrder.correlation_id` — correla un piano e i suoi artefatti/eventi nella stessa catena.
-- `EventEnvelope.correlation_id` / `causation_id` — tracciano causa ed effetto (`agenthub/contracts/events.py`).
-- `idempotency_key` nel `WorkflowStore` (`agenthub/durable.py`) — dedup delle operazioni ripetute, così una ripresa dopo crash non ripete gli effetti collaterali.
+- `EventEnvelope.correlation_id` / `causation_id` — tracciano causa ed effetto (`ryzhuk_os/contracts/events.py`).
+- `idempotency_key` nel `WorkflowStore` (`ryzhuk_os/durable.py`) — dedup delle operazioni ripetute, così una ripresa dopo crash non ripete gli effetti collaterali.
 
 ## Categorie di errore
 

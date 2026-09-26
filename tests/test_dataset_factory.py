@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.dataset_factory import DatasetFactory, deduplicate, split
-from agenthub.experience import ExperienceRecord, ExperienceStore
+from ryzhuk_os.dataset_factory import DatasetFactory, deduplicate, split
+from ryzhuk_os.experience import ExperienceRecord, ExperienceStore
 
 
 def _seed(store, texts):

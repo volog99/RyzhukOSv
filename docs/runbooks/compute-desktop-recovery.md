@@ -2,7 +2,7 @@
 
 > Prodotti da Task 16. Ogni scenario elenca risposta, evidenza attesa e risorsa
 > da verificare. Le procedure non contengono credenziali: i segreti restano nel
-> Secrets Broker (`agenthub/vault.py` + `store.seal`).
+> Secrets Broker (`ryzhuk_os/vault.py` + `store.seal`).
 
 ## 1. Principi
 

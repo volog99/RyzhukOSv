@@ -4,12 +4,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agenthub.capability_registry import CapabilityRegistry
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.tools import BreakerStateRecord
-from agenthub.resilience import CircuitOpenError
-from agenthub.store import Store
-from agenthub.tool_catalog import ToolCatalog, ToolManifestRecord, builtin_records
+from ryzhuk_os.capability_registry import CapabilityRegistry
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.tools import BreakerStateRecord
+from ryzhuk_os.resilience import CircuitOpenError
+from ryzhuk_os.store import Store
+from ryzhuk_os.tool_catalog import ToolCatalog, ToolManifestRecord, builtin_records
 
 
 class FakeClock:

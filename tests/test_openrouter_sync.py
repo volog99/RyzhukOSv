@@ -2,7 +2,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from agenthub.openrouter_sync import (
+from ryzhuk_os.openrouter_sync import (
     KEY_ENV,
     MissingApiKey,
     fetch_models,

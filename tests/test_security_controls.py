@@ -1,8 +1,8 @@
 import unittest
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.security import PolicyOutcome
-from agenthub.security_controls import (
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.security import PolicyOutcome
+from ryzhuk_os.security_controls import (
     ApprovalGate,
     KillSwitch,
     dlp,

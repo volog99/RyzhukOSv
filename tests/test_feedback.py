@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.feedback import Feedback, FeedbackStore
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.feedback import Feedback, FeedbackStore
 
 
 class TestFeedback(unittest.TestCase):

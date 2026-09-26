@@ -2,16 +2,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agenthub.capability_registry import CapabilityRegistry, ToolClass, ToolManifest
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.improvement import AutonomyClass, ImprovementProposal
-from agenthub.contracts.research import TrustLevel
-from agenthub.contracts.work_order import Office
-from agenthub.governor import Governor
-from agenthub.model_gateway import Gateway, ProviderKind, ProviderSpec
-from agenthub.resilience import CircuitRegistry
-from agenthub.store import Store
-from agenthub.user_tools import EditEngine
+from ryzhuk_os.capability_registry import CapabilityRegistry, ToolClass, ToolManifest
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.improvement import AutonomyClass, ImprovementProposal
+from ryzhuk_os.contracts.research import TrustLevel
+from ryzhuk_os.contracts.work_order import Office
+from ryzhuk_os.governor import Governor
+from ryzhuk_os.model_gateway import Gateway, ProviderKind, ProviderSpec
+from ryzhuk_os.resilience import CircuitRegistry
+from ryzhuk_os.store import Store
+from ryzhuk_os.user_tools import EditEngine
 
 
 class _Clock:

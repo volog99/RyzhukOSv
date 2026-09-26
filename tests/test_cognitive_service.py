@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.cognitive_service import CognitiveService
-from tests.test_agenthub import ServerCase
+from ryzhuk_os.cognitive_service import CognitiveService
+from tests.test_ryzhuk_os import ServerCase
 
 
 class TestCognitiveService(unittest.TestCase):

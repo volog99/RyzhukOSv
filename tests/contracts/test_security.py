@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.contracts import decode_contract, encode_contract
-from agenthub.contracts.security import (
+from ryzhuk_os.contracts import decode_contract, encode_contract
+from ryzhuk_os.contracts.security import (
     CapabilityLease,
     PolicyDecision,
     PolicyOutcome,

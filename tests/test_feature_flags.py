@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agenthub import feature_flags
-from agenthub.store import Store
+from ryzhuk_os import feature_flags
+from ryzhuk_os.store import Store
 
 
 def _temp_store() -> Store:

@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.improvement_recommender import proposal, recommend, requires_justification
+from ryzhuk_os.improvement_recommender import proposal, recommend, requires_justification
 
 
 class TestImprovementRecommender(unittest.TestCase):

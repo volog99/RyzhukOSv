@@ -19,13 +19,13 @@ import time
 import unittest
 from decimal import Decimal
 
-from agenthub.action_executor import DesktopActionExecutor
-from agenthub.compute.broker import ComputeBroker
-from agenthub.compute.control import ControlError, ControlService, WatchdogScheduler
-from agenthub.compute.lease_manager import LeaseManager
-from agenthub.compute.provider import ProviderRegistry
-from agenthub.contracts.compute import ComputeLease, LeaseState
-from agenthub.store import Store
+from ryzhuk_os.action_executor import DesktopActionExecutor
+from ryzhuk_os.compute.broker import ComputeBroker
+from ryzhuk_os.compute.control import ControlError, ControlService, WatchdogScheduler
+from ryzhuk_os.compute.lease_manager import LeaseManager
+from ryzhuk_os.compute.provider import ProviderRegistry
+from ryzhuk_os.contracts.compute import ComputeLease, LeaseState
+from ryzhuk_os.store import Store
 
 from .test_control_service import FakeProvider, _AllowGate, desktop_action, request
 
@@ -381,7 +381,7 @@ class TestRealExecutorWiring(unittest.TestCase):
     """L'executor reale è iniettato: niente più `ControlError` a runtime."""
 
     def test_desktop_executor_factory_returns_a_real_executor(self):
-        from agenthub.compute.api import desktop_executor
+        from ryzhuk_os.compute.api import desktop_executor
 
         executor = desktop_executor(_AllowGate())
 
@@ -394,7 +394,7 @@ class TestRealExecutorWiring(unittest.TestCase):
             gate=_AllowGate(), executor=DesktopActionExecutor(gate=_AllowGate())
         )
 
-        with mock.patch("agenthub.desktop.act", return_value={"detail": "clic fatto"}):
+        with mock.patch("ryzhuk_os.desktop.act", return_value={"detail": "clic fatto"}):
             result = service.execute_action(desktop_action())
 
         self.assertTrue(result["ok"])
@@ -430,7 +430,7 @@ class TestRealExecutorWiring(unittest.TestCase):
         service.kill_switch(reason="operatore")
         service.release_kill_switch()
 
-        with mock.patch("agenthub.desktop.act", return_value={"detail": "ok"}):
+        with mock.patch("ryzhuk_os.desktop.act", return_value={"detail": "ok"}):
             result = service.execute_action(desktop_action())
 
         self.assertTrue(result["ok"])

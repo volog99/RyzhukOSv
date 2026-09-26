@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.dashboard import (
+from ryzhuk_os.dashboard import (
     credential_for_provider,
     dashboard_options,
     model_roster,

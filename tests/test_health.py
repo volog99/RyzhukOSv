@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.health import HealthCheck, overall_status, summarize
+from ryzhuk_os.health import HealthCheck, overall_status, summarize
 
 
 class TestHealth(unittest.TestCase):

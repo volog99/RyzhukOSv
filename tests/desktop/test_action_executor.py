@@ -10,15 +10,15 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from agenthub.action_executor import DesktopActionExecutor
-from agenthub.contracts.desktop_actions import (
+from ryzhuk_os.action_executor import DesktopActionExecutor
+from ryzhuk_os.contracts.desktop_actions import (
     DesktopAction,
     DesktopActionKind,
     DesktopActionStatus,
     DesktopTarget,
 )
-from agenthub.contracts.work_order import RiskLevel
-from agenthub.human_arbiter import HumanArbiter
+from ryzhuk_os.contracts.work_order import RiskLevel
+from ryzhuk_os.human_arbiter import HumanArbiter
 
 
 def action(**overrides) -> DesktopAction:
@@ -105,7 +105,7 @@ class TestExecutor(unittest.TestCase):
 
     def test_success_collects_before_after_evidence(self):
         executor = DesktopActionExecutor(gate=_AllowGate())
-        with mock.patch("agenthub.desktop.act", return_value={"detail": "clic fatto"}):
+        with mock.patch("ryzhuk_os.desktop.act", return_value={"detail": "clic fatto"}):
             result = executor.execute(action())
         self.assertTrue(result["ok"])
         self.assertEqual(result["status"], DesktopActionStatus.SUCCEEDED.value)
@@ -113,11 +113,11 @@ class TestExecutor(unittest.TestCase):
         self.assertIn("at", result["evidenceAfter"])
 
     def test_desktop_error_compensates(self):
-        from agenthub.desktop import DesktopError
+        from ryzhuk_os.desktop import DesktopError
 
         act = action(compensation=("undo-click",))
         executor = DesktopActionExecutor(gate=_AllowGate())
-        with mock.patch("agenthub.desktop.act", side_effect=DesktopError("fuori schermo")):
+        with mock.patch("ryzhuk_os.desktop.act", side_effect=DesktopError("fuori schermo")):
             result = executor.execute(act)
         self.assertFalse(result["ok"])
         self.assertEqual(result["status"], DesktopActionStatus.FAILED.value)

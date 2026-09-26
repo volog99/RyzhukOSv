@@ -1,14 +1,14 @@
 import unittest
 from dataclasses import dataclass
 
-from agenthub.contracts.codec import (
+from ryzhuk_os.contracts.codec import (
     UnknownContractType,
     UnsupportedSchemaVersion,
     decode_contract,
     encode_contract,
     register_contract,
 )
-from agenthub.contracts.common import ContractValidationError, canonical_json, require_text
+from ryzhuk_os.contracts.common import ContractValidationError, canonical_json, require_text
 
 
 class TestCommonContracts(unittest.TestCase):

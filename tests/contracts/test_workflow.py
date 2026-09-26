@@ -1,8 +1,8 @@
 import unittest
 
-from agenthub.contracts.codec import decode_contract, encode_contract
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.workflow import (
+from ryzhuk_os.contracts.codec import decode_contract, encode_contract
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.workflow import (
     CompensationRecord,
     CompensationState,
     WorkflowCheckpoint,

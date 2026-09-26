@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.owner_inbox import InboxItem, OwnerInbox, inspect_resource
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.owner_inbox import InboxItem, OwnerInbox, inspect_resource
 
 
 def _item(item_id="i1", resource_hash="h1", expires_at=""):

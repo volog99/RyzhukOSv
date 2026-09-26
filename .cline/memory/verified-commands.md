@@ -22,7 +22,7 @@ Registrare solo comandi eseguiti con risultato osservato.
 | Desktop suite | `python -m unittest discover -s tests/desktop -p test_*.py` | 49 test OK |
 | Performance suite | `python -m unittest discover -s tests/performance -p test_*.py` | 17 test OK |
 | Suite completa | `python -m unittest discover -s tests` | **1559 test OK (skip=8)** |
-| Lint/format/typecheck | `ruff check` / `ruff format --check` / `mypy agenthub scripts` | verdi |
+| Lint/format/typecheck | `ruff check` / `ruff format --check` / `mypy ryzhuk_os scripts` | verdi |
 
 ## Pacchetto 6 — chiusura gap (2026-09-26)
 
@@ -31,11 +31,11 @@ Registrare solo comandi eseguiti con risultato osservato.
 | Servizio di controllo | `python -m unittest tests.compute.test_control_service` | 20 test OK |
 | API di controllo | `python -m unittest tests.api.test_compute_desktop_api` | 10 test OK |
 | Control Center frontend | `python -m unittest tests.test_compute_control_center` | 17 test OK |
-| Shell/registro superfici | `python -m unittest tests.test_surfaces tests.test_agenthub.TestShellStructure tests.test_agenthub.TestShellCrlf` | 13 test OK |
+| Shell/registro superfici | `python -m unittest tests.test_surfaces tests.test_ryzhuk_os.TestShellStructure tests.test_ryzhuk_os.TestShellCrlf` | 13 test OK |
 | Suite completa | `python -m unittest discover -s tests` | **1612 test OK (skip=8)**, anche con `-W error::ResourceWarning` |
-| Lint | `python -m ruff check agenthub scripts tests` | All checks passed |
-| Format | `python -m ruff format --check agenthub scripts tests` | 307 file già formattati |
-| Typecheck | `python -m ruff format --check agenthub scripts tests` / `python -m mypy agenthub scripts` | 308 file formattati; Success (176 file) |
+| Lint | `python -m ruff check ryzhuk_os scripts tests` | All checks passed |
+| Format | `python -m ruff format --check ryzhuk_os scripts tests` | 307 file già formattati |
+| Typecheck | `python -m ruff format --check ryzhuk_os scripts tests` / `python -m mypy ryzhuk_os scripts` | 308 file formattati; Success (176 file) |
 | Journey di controllo E2E | `python -m scripts.verify_compute_control` | **PASS 19 — FAIL 0**, exit 0 |
 
 Nota d'ambiente: in PowerShell `python -m unittest … | Select-Object` perde lo

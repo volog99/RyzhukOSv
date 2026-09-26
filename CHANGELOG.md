@@ -1,4 +1,4 @@
-# AgentHub — registro delle modifiche
+# Ryzhuk OS — registro delle modifiche
 
 ## 1.15.0 - 22 settembre 2026
 
@@ -12,7 +12,7 @@
 
 ### Incremento 1 - contratti versionati
 
-- Package `agenthub.contracts`: contratti immutabili, tipizzati e JSON con
+- Package `ryzhuk_os.contracts`: contratti immutabili, tipizzati e JSON con
   `schema_version` per WorkOrder, Artifact, Evidence, CapabilityLease,
   PolicyDecision, ModelDescriptor ed EventEnvelope.
 - `ContractRepository` SQLite non distruttivo: le tabelle `contract_records` e
@@ -27,11 +27,11 @@ lascia le nuove tabelle inutilizzate, senza rimuoverle.
 
 ## 1.14.0 — 21 settembre 2026
 
-### AgentHub e' anche un server MCP
+### Ryzhuk OS e' anche un server MCP
 
-Finora AgentHub era solo un **client** MCP: parlava con server esterni per dare
+Finora Ryzhuk OS era solo un **client** MCP: parlava con server esterni per dare
 strumenti ai suoi agenti. Ora fa anche il giro opposto ed **espone se stesso
-come server**, cosi' Claude Desktop, Cursor o un altro AgentHub possono chiamare
+come server**, cosi' Claude Desktop, Cursor o un altro Ryzhuk OS possono chiamare
 i suoi agenti e le sue stanze come strumenti qualunque.
 
 - **`mcp_server.py`.** Gli strumenti `elenca_agenti`, `elenca_stanze`,
@@ -44,7 +44,7 @@ i suoi agenti e le sue stanze come strumenti qualunque.
   altra rotta: valgono permessi, freno e registro.
 - **Manopola.** «Server MCP» nel pannello (Canali), accesa di suo: da li' si
   spegne del tutto l'endpoint.
-- **CLI.** `python -m agenthub.cli mcp-server` stampa endpoint, stato e
+- **CLI.** `python -m ryzhuk_os.cli mcp-server` stampa endpoint, stato e
   strumenti, con le istruzioni per il client.
 
 ### Ritentativi sugli errori transitori
@@ -80,7 +80,7 @@ nome o chiave doppia.
   la colonna `documents.url` conserva la fonte, che torna nelle citazioni
   (`search`, `context_for`, `full_context`) accanto al titolo.
 - **Rotte.** `POST /api/knowledge/ingest` (`url` o `urls`, con errori per
-  singolo indirizzo) e comando `python -m agenthub.cli knowledge-ingest <url>`.
+  singolo indirizzo) e comando `python -m ryzhuk_os.cli knowledge-ingest <url>`.
 
 7 test nuovi (RAG da URL, citazioni, strip dell'HTML).
 
@@ -145,9 +145,9 @@ finestre di oggi restano e vengono **ospitate come pagine**, non riscritte.
 - **Pagine proprie**: Plancia › Oggi, Squadra › Agenti, Squadra › Stanze,
   Automazioni › Missioni. **Coda dei compiti** spostata in basso, sempre
   visibile.
-- **`server.py`**: lo snapshot espone `version` (`agenthub.__version__`).
+- **`server.py`**: lo snapshot espone `version` (`ryzhuk_os.__version__`).
 
-Versione 1.14.0 in `pyproject.toml` e `agenthub/__init__.py`; il titolo della
+Versione 1.14.0 in `pyproject.toml` e `ryzhuk_os/__init__.py`; il titolo della
 pagina diventa RyzhukOS. 9 test nuovi sul guscio (struttura, copertura dei
 vecchi comandi, nessun binding appeso, id preservati, CRLF, versione).
 
@@ -253,7 +253,7 @@ dell'agente.
   contribuisce alla classifica per modello; due agenti con lo stesso modello
   non si affrontano (sarebbe vincere contro se stessi). Gli agenti
   `terminal`/`browser` restano fuori: il loro «modello» non e' stabile.
-- **`GET /api/arena?kind=model`** e comando `python -m agenthub.cli arena
+- **`GET /api/arena?kind=model`** e comando `python -m ryzhuk_os.cli arena
   --modelli`.
 - **UI.** Scheda «metrica» e modale del confronto mostrano entrambe le
   classifiche: per agenti e per modelli.
@@ -269,7 +269,7 @@ dell'agente.
   conosce la card.
 - **Rotte.** `GET /api/a2a/cards` (gli agenti locali esposti) e
   `POST /api/a2a/rpc` (JSON-RPC `message/send` verso un agente locale, con
-  risposta sincrona). Comandi `python -m agenthub.cli a2a-cards` e `a2a-send`.
+  risposta sincrona). Comandi `python -m ryzhuk_os.cli a2a-cards` e `a2a-send`.
 
 ### SSO anche dalla pagina
 
@@ -289,7 +289,7 @@ delle semantic conventions OpenTelemetry.
   (agente, modello, strumenti) nel formato OTLP/JSON; `export` le invia a un
   collettore OTLP/HTTP (Jaeger, Tempo, Langfuse).
 - **Rotte.** `GET /api/otel/traces` e `POST /api/otel/export`; comando
-  `python -m agenthub.cli otel-export --url http://localhost:4318`.
+  `python -m ryzhuk_os.cli otel-export --url http://localhost:4318`.
 
 ### Si entra anche col provider (SSO/OIDC)
 
@@ -306,7 +306,7 @@ delle semantic conventions OpenTelemetry.
   dipendenze opzionali caricate solo quando servono; i file di testo si
   leggono sempre.
 - **Rotta** `POST /api/knowledge/import` e comando
-  `python -m agenthub.cli knowledge-add <file>`; `GET /api/knowledge/parsers`
+  `python -m ryzhuk_os.cli knowledge-add <file>`; `GET /api/knowledge/parsers`
   dice quali parser sono disponibili.
 
 ### Avviso sul tasso di errori
@@ -332,7 +332,7 @@ degli altri.
   niente rete, niente stato, verificabile da sola.
 - **Tabella `ratings`.** Rating, incontri, vittorie e sconfitte per agente,
   aggiornati da `decide_comparison`; un vincitore sconosciuto non tocca nulla.
-- **Rotta `GET /api/arena`** e comando `python -m agenthub.cli arena`: la
+- **Rotta `GET /api/arena`** e comando `python -m ryzhuk_os.cli arena`: la
   classifica ordinata, con modello e numero di incontri.
 - **UI.** Il rating compare accanto a ogni risposta nel confronto; la
   classifica sta nella modale del confronto e nella scheda «metrica».
@@ -687,7 +687,7 @@ non avviene. Il silenzio non e' un si'.
 - Nuovi moduli `permissions.py` e `gate.py`; comandi `panel`, `allow`,
   `set-limit`, `stop-all`, `audit`.
 
-### Gli agenti modificano AgentHub
+### Gli agenti modificano Ryzhuk OS
 
 Con il permesso `codice`, un agente legge il proprio sorgente, propone
 modifiche e lancia i test. Si lavora a proposte: una proposta mostra la
@@ -711,7 +711,7 @@ Nuovo modulo `selfedit.py`, tabella `proposals`, scheda «codice» nel pannello.
 
 ## 1.2.0 — 20 settembre 2026
 
-### Connettori: AgentHub e' un client MCP
+### Connettori: Ryzhuk OS e' un client MCP
 
 Configuri un server MCP una volta — comando, ambiente, cartella — decidi quali
 agenti possono usarlo, e quegli agenti si ritrovano nel prompt il catalogo dei
@@ -869,7 +869,7 @@ cancellazione, al massimo uno spegnimento; un tetto su agenti creabili, mosse e
 giri di stanza. Ogni azione e ogni rifiuto sono scritti nel filo della
 missione.
 
-- Nuovo modulo `agenthub/mission.py`, rotta `POST /api/missions`, comando
+- Nuovo modulo `ryzhuk_os/mission.py`, rotta `POST /api/missions`, comando
   `mission` nella CLI, elenco delle missioni e modulo di avvio nella pagina.
 - `Hub.ask()` e `Hub.room_turn_now()`: una domanda su un filo qualsiasi e un
   giro di stanza che si puo' attendere.
@@ -955,7 +955,7 @@ aggiunto e il parametro `timeoutSeconds`.
 
 ### Interfaccia e strumenti
 
-- **`agenthub.cli set`**: fino a ora la riga di comando sapeva creare un
+- **`ryzhuk_os.cli set`**: fino a ora la riga di comando sapeva creare un
   agente ma non modificarlo, mentre l'API lo permetteva. I parametri passati
   con `--param` si aggiungono a quelli esistenti e i numeri restano numeri.
 - **Costo "non dichiarato"** al posto di `$0.000` quando il servizio non

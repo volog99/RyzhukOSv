@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.workflows import InvalidGraph, list_presets, validate
+from ryzhuk_os.workflows import InvalidGraph, list_presets, validate
 
 
 def _graph(**overrides):

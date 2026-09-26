@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from tests.test_agenthub import ServerCase
+from tests.test_ryzhuk_os import ServerCase
 
 _SENSITIVE = ("secret", "password", "token", "credential", "apikey", "api_key")
 

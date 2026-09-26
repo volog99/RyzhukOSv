@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agenthub.vault import EventVault
+from ryzhuk_os.vault import EventVault
 
 
 class TestEventVaultPersistence(unittest.TestCase):

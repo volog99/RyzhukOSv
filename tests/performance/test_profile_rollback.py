@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import unittest
 
-from agenthub.performance.profile_transaction import ProfileTransaction
-from agenthub.performance.profiles import (
+from ryzhuk_os.performance.profile_transaction import ProfileTransaction
+from ryzhuk_os.performance.profiles import (
     ProfileKind,
     profile,
     safe_changes,

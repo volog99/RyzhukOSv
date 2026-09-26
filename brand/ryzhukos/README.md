@@ -99,4 +99,4 @@ scheda in modo affidabile.
 La stessa animazione è la **schermata di avvio del programma**: compare una
 volta ogni volta che lo apri, si salta con un clic o un tasto e si spegne dal
 pannello (Aspetto → Schermata di avvio animata). Il file che usa il programma
-è `agenthub/web/vendor/brand/ryzhukos-avvio.svg`.
+è `ryzhuk_os/web/vendor/brand/ryzhukos-avvio.svg`.

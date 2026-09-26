@@ -10,10 +10,10 @@ from __future__ import annotations
 import unittest
 from decimal import Decimal
 
-from agenthub.compute.broker import BrokerError, ComputeBroker
-from agenthub.compute.lease_manager import LeaseManager
-from agenthub.compute.provider import ProviderRegistry
-from agenthub.contracts.compute import (
+from ryzhuk_os.compute.broker import BrokerError, ComputeBroker
+from ryzhuk_os.compute.lease_manager import LeaseManager
+from ryzhuk_os.compute.provider import ProviderRegistry
+from ryzhuk_os.contracts.compute import (
     ComponentStatus,
     ComputeLease,
     ComputeOffer,
@@ -21,7 +21,7 @@ from agenthub.contracts.compute import (
     ComputeResources,
     LeaseState,
 )
-from agenthub.contracts.work_order import RiskLevel
+from ryzhuk_os.contracts.work_order import RiskLevel
 
 
 def resources() -> ComputeResources:
@@ -131,7 +131,7 @@ class TestLeaseStateMachineIdempotency(unittest.TestCase):
         self.assertIs(a, b)
 
     def test_forbidden_transition_raises(self):
-        from agenthub.contracts.common import ContractValidationError
+        from ryzhuk_os.contracts.common import ContractValidationError
 
         manager = LeaseManager()
         manager.put(_lease(LeaseState.QUOTED))

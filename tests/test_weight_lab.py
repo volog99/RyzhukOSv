@@ -1,9 +1,9 @@
 import unittest
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.model_management import ModelArtifact
-from agenthub.model_registry import ModelRegistry
-from agenthub.weight_lab import WeightLab, checksum, has_nan
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.model_management import ModelArtifact
+from ryzhuk_os.model_registry import ModelRegistry
+from ryzhuk_os.weight_lab import WeightLab, checksum, has_nan
 
 
 class TestWeightLab(unittest.TestCase):

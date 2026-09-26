@@ -37,7 +37,7 @@ setx OPENAI_API_KEY "sk-..."   # Windows (persistente, fuori dal repo)
 Verifica con la checklist:
 
 ```python
-from agenthub.onboarding import report
+from ryzhuk_os.onboarding import report
 print(report().ready, report().missing_keys)
 ```
 
@@ -48,7 +48,7 @@ non ammette etichette come "premium" o "coding" da sole.
 ## 3. I quattro uffici
 
 Ogni ufficio ha ruoli, prompt, tool, input/output e criteri di accettazione
-propri, in `agenthub/offices.py`:
+propri, in `ryzhuk_os/offices.py`:
 
 1. **Sviluppo Web** (`web`) — codice, build, test, performance e accessibilita.
 2. **Design e Grafica** (`design`) — flussi, design system, asset, contrasto.
@@ -62,10 +62,10 @@ piano li richiede (`specialists_for`).
 ## 4. Primo giro completo
 
 ```python
-from agenthub.intake import intake_from_request
-from agenthub.governor import Governor
-from agenthub.offices import specialists_for
-from agenthub.collaboration import propose_handoff
+from ryzhuk_os.intake import intake_from_request
+from ryzhuk_os.governor import Governor
+from ryzhuk_os.offices import specialists_for
+from ryzhuk_os.collaboration import propose_handoff
 
 order = intake_from_request({"id": "wo-1", "objective": "Pubblicare la landing"}).work_order
 print(specialists_for(order, requested=("SDET/QA Engineer",)))
@@ -81,7 +81,7 @@ print(specialists_for(order, requested=("SDET/QA Engineer",)))
 | Task in `waiting_dependency` | dipendenze aperte | chiudere le dipendenze; `with_dependency_status` applica la transizione |
 | Spesa rifiutata | budget esaurito | autorizzare un budget o usare un modello gratuito ammesso |
 
-La funzione `agenthub.onboarding.diagnose` risponde ai casi noti; per gli altri
+La funzione `ryzhuk_os.onboarding.diagnose` risponde ai casi noti; per gli altri
 controlla il registro degli eventi (`ContractRepository.events`).
 
 ## 6. Formazione

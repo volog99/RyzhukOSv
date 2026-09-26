@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agenthub.greeting import DEFAULT_GREETING, greeting, set_greeting
-from agenthub.store import Store
+from ryzhuk_os.greeting import DEFAULT_GREETING, greeting, set_greeting
+from ryzhuk_os.store import Store
 
 
 def _store() -> Store:

@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.experience import ExperienceRecord, ExperienceStore, contains_secret
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.experience import ExperienceRecord, ExperienceStore, contains_secret
 
 
 def _record(record_id, text="", category="conversazione", expires_at=""):

@@ -4,9 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.dogfood import DogfoodChangeRecord
-from agenthub.store import Store
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.dogfood import DogfoodChangeRecord
+from ryzhuk_os.store import Store
 
 
 class TestDogfoodStore(unittest.TestCase):

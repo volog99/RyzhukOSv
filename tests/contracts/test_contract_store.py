@@ -4,15 +4,15 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from agenthub.contracts.common import ContractConflict
-from agenthub.contracts.handoff import Handoff, HandoffStatus
-from agenthub.contracts.work_order import (
+from ryzhuk_os.contracts.common import ContractConflict
+from ryzhuk_os.contracts.handoff import Handoff, HandoffStatus
+from ryzhuk_os.contracts.work_order import (
     DataClassification,
     Office,
     RiskLevel,
     WorkOrder,
 )
-from agenthub.store import Store
+from ryzhuk_os.store import Store
 
 
 def new_order() -> WorkOrder:

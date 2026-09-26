@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from agenthub.agent_daemon import (
+from ryzhuk_os.agent_daemon import (
     AgentDaemon,
     ProtocolError,
     checksum_bytes,

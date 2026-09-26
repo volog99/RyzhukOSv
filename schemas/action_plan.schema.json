@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "schemas/action_plan.schema.json",
   "title": "ActionPlan",
-  "description": "Un piano d'azione dell'assistente. Corrisponde al contratto WorkOrder (agenthub/contracts/work_order.py), che resta l'autorità di validazione runtime.",
+  "description": "Un piano d'azione dell'assistente. Corrisponde al contratto WorkOrder (ryzhuk_os/contracts/work_order.py), che resta l'autorità di validazione runtime.",
   "type": "object",
   "required": ["id", "objective", "owningOffice", "responsibleRole", "acceptanceCriteria", "riskLevel"],
   "properties": {

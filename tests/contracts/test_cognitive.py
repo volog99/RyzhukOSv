@@ -1,13 +1,13 @@
 import unittest
 
-from agenthub.contracts.codec import UnsupportedSchemaVersion, decode_contract, encode_contract
-from agenthub.contracts.cognitive import (
+from ryzhuk_os.contracts.codec import UnsupportedSchemaVersion, decode_contract, encode_contract
+from ryzhuk_os.contracts.cognitive import (
     DecisionRecord,
     EvidenceReference,
     Verification,
     reasoning_label,
 )
-from agenthub.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.common import ContractValidationError
 
 
 class TestCognitiveContracts(unittest.TestCase):

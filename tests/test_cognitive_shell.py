@@ -1,13 +1,13 @@
 import unittest
 
-from agenthub.cognitive_shell import (
+from ryzhuk_os.cognitive_shell import (
     LayoutProfile,
     NavigationState,
     density_for,
     normalize_layout,
     resolve_route,
 )
-from agenthub.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.common import ContractValidationError
 
 
 class TestLayoutProfile(unittest.TestCase):

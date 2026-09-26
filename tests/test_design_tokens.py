@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.design_tokens import PRESETS, get_preset, list_presets, validate_tokens
+from ryzhuk_os.design_tokens import PRESETS, get_preset, list_presets, validate_tokens
 
 
 class TestDesignTokens(unittest.TestCase):

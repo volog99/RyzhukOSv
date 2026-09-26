@@ -1,10 +1,10 @@
 import unittest
 from decimal import Decimal
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.improvement import AutonomyClass, ImprovementProposal
-from agenthub.contracts.work_order import Budget, Office, RiskLevel
-from agenthub.governor import (
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.improvement import AutonomyClass, ImprovementProposal
+from ryzhuk_os.contracts.work_order import Budget, Office, RiskLevel
+from ryzhuk_os.governor import (
     CYCLE,
     Governor,
     ImprovementStage,

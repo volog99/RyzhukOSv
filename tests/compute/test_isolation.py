@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from agenthub.compute.isolation import (
+from ryzhuk_os.compute.isolation import (
     FairScheduler,
     WorkspaceBinding,
     WorkspaceConflictError,

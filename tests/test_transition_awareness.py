@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.transition_awareness import build_brief, create_transition_event, summarize
+from ryzhuk_os.transition_awareness import build_brief, create_transition_event, summarize
 
 
 class TestTransitionAwareness(unittest.TestCase):

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from agenthub.compute.recovery import (
+from ryzhuk_os.compute.recovery import (
     ManifestExporter,
     RecoveryError,
     recover,

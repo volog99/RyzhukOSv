@@ -2,9 +2,9 @@ import json
 import unittest
 from pathlib import Path
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.tools import ToolManifestRecord
-from agenthub.contracts.work_order import WorkOrder
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.tools import ToolManifestRecord
+from ryzhuk_os.contracts.work_order import WorkOrder
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMAS = ROOT / "schemas"

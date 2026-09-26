@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.contracts.model_management import RemoteComputeLease
-from agenthub.remote_executor import (
+from ryzhuk_os.contracts.model_management import RemoteComputeLease
+from ryzhuk_os.remote_executor import (
     LeaseError,
     RemoteExecutor,
     checksum_bytes,
@@ -71,7 +71,7 @@ class TestRemoteExecutor(unittest.TestCase):
             executor.download(lease, "deadbeef", b"checkpoint-bytes")
 
     def test_an_operation_without_a_lease_is_refused(self):
-        from agenthub.contracts.common import ContractValidationError
+        from ryzhuk_os.contracts.common import ContractValidationError
 
         with self.assertRaises(ContractValidationError):
             require_lease(None)

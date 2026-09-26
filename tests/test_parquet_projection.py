@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.parquet_projection import from_parquet, parquet_available, to_parquet
+from ryzhuk_os.parquet_projection import from_parquet, parquet_available, to_parquet
 
 
 @unittest.skipUnless(parquet_available(), "pyarrow non installato")

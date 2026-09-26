@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.event_buffer import EventBuffer, validate_event
+from ryzhuk_os.event_buffer import EventBuffer, validate_event
 
 
 class TestEventBuffer(unittest.TestCase):

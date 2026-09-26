@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.onboarding import diagnose, report, steps_for
+from ryzhuk_os.onboarding import diagnose, report, steps_for
 
 
 class TestOnboarding(unittest.TestCase):
@@ -13,7 +13,7 @@ class TestOnboarding(unittest.TestCase):
         self.assertIn("providers-ready", step_ids)
 
     def test_a_present_key_completes_that_provider_step(self):
-        from agenthub.model_gateway import Gateway
+        from ryzhuk_os.model_gateway import Gateway
 
         steps = steps_for(Gateway(environ={"OPENAI_API_KEY": "sk-1234567890"}))
         openai = next(step for step in steps if step.id == "provider-openai")
@@ -21,7 +21,7 @@ class TestOnboarding(unittest.TestCase):
         self.assertIn("chiave presente", openai.detail)
 
     def test_missing_keys_list_only_the_unconfigured_ones(self):
-        from agenthub.model_gateway import Gateway
+        from ryzhuk_os.model_gateway import Gateway
 
         onboarding = report(Gateway(environ={"OPENAI_API_KEY": "sk-1234567890"}))
         self.assertNotIn("OPENAI_API_KEY", onboarding.missing_keys)

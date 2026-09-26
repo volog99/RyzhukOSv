@@ -1,4 +1,4 @@
-# AgentHub
+# Ryzhuk OS
 
 Una plancia per gli agenti: li aggiungi da dove vuoi, ognuno ha la sua chat, e
 quando serve li metti nella stessa stanza a discutere fra loro.
@@ -81,8 +81,8 @@ I prezzi di OpenRouter si scaricano dal servizio stesso, con un pulsante o con
 programma, e per quei modelli non ha senso tenerne una copia che invecchia.
 
 ```
-python -m agenthub.cli costs
-python -m agenthub.cli server-add --name progetti --command "npx -y ..." 
+python -m ryzhuk_os.cli costs
+python -m ryzhuk_os.cli server-add --name progetti --command "npx -y ..." 
 ```
 
 Dalla pagina: il pulsante «costi», con il conto per agente e per giorno. Se
@@ -96,7 +96,7 @@ materiale che serve per addestrare o — piu' utile ancora — per **misurare** 
 modelli. Pannello, scheda «materiale», oppure:
 
 ```
-python -m agenthub.cli export-dataset
+python -m ryzhuk_os.cli export-dataset
 ```
 
 Quattro file in `data/dataset/`:
@@ -146,7 +146,7 @@ una risposta normale:
 
 Si nominano per titolo o per identificativo. Ogni movimento finisce nel
 registro firmato. Il potere si chiama `compiti` nel pannello ed e' acceso di
-suo, perche' non tocca niente fuori da AgentHub.
+suo, perche' non tocca niente fuori da Ryzhuk OS.
 
 ## Riserva, ricerca, avvisi
 
@@ -184,8 +184,8 @@ come coppia gia' etichettata (`preferenze.jsonl`, fonte `confronti`).
 Dal terminale, la stessa domanda su scala piu' grande:
 
 ```
-python -m agenthub.cli valuta Dora Bruno --compiti 10
-python -m agenthub.cli valuta Dora Bruno --chiedi "riassumi questo verbale"
+python -m ryzhuk_os.cli valuta Dora Bruno --compiti 10
+python -m ryzhuk_os.cli valuta Dora Bruno --chiedi "riassumi questo verbale"
 ```
 
 Rifa' i compiti presi da `valutazione.jsonl` (o quelli che scrivi tu) con ogni
@@ -207,7 +207,7 @@ nella scheda «metrica» e nella modale del confronto, mette in ordine i modelli
 per come rispondono davvero al tuo lavoro, non per il listino.
 
 ```
-python -m agenthub.cli valuta Dora Bruno --dataset <id> --judge Censore
+python -m ryzhuk_os.cli valuta Dora Bruno --dataset <id> --judge Censore
 ```
 
 ## Agenti su orario, e missioni che riprendono
@@ -255,7 +255,7 @@ scritto un agente — e `data/` resta invisibile anche dentro la cartella,
 perche' li' ci sono le chiavi, non il lavoro.
 
 La cartella si sceglie nel pannello, scheda «limiti» → «Cartella del
-progetto». Vuota vuol dire: la cartella di AgentHub stesso.
+progetto». Vuota vuol dire: la cartella di Ryzhuk OS stesso.
 
 ## Il registro firmato
 
@@ -301,14 +301,14 @@ Il pannello ha cinque schede:
 - **generale** — tutti i poteri, con la spiegazione di cosa comportano:
   rispondere, ricordare, scriversi la memoria, riassumere, usare la cache,
   parlare nelle stanze, dirigere missioni, creare agenti, usare i connettori,
-  eseguire comandi, modificare AgentHub, vedere lo schermo, mouse, tastiera.
+  eseguire comandi, modificare Ryzhuk OS, vedere lo schermo, mouse, tastiera.
 - **agenti** — gli stessi poteri per singolo agente, con «come il generale»
   per tornare a seguire l'impostazione comune.
 - **limiti** — freno, tetti di spesa (giorno e missione), secondi di attesa per
   un'approvazione, giri massimi di stanza, mosse massime di una missione,
   riprese per turno, budget di contesto.
 - **registro** — cosa ha chiesto ogni agente e com'e' finita, rifiuti compresi.
-- **codice** — le modifiche che gli agenti propongono ad AgentHub stesso.
+- **codice** — le modifiche che gli agenti propongono ad Ryzhuk OS stesso.
 
 In cima, sempre visibile: **ferma tutto** e quanto hai speso oggi.
 
@@ -319,22 +319,22 @@ funzionano solo su Windows.
 Lo stesso da riga di comando:
 
 ```
-python -m agenthub.cli panel
-python -m agenthub.cli allow comandi ask
-python -m agenthub.cli allow codice on --agent Sviluppatore
-python -m agenthub.cli set-limit tetto_giorno 5
-python -m agenthub.cli stop-all
-python -m agenthub.cli audit
+python -m ryzhuk_os.cli panel
+python -m ryzhuk_os.cli allow comandi ask
+python -m ryzhuk_os.cli allow codice on --agent Sviluppatore
+python -m ryzhuk_os.cli set-limit tetto_giorno 5
+python -m ryzhuk_os.cli stop-all
+python -m ryzhuk_os.cli audit
 ```
 
-## Gli agenti modificano AgentHub
+## Gli agenti modificano Ryzhuk OS
 
 Un agente con il permesso `codice` legge il proprio sorgente, propone
 modifiche, lancia i test. Si lavora **a proposte**:
 
 ```codice
-{"azione": "leggi", "file": "agenthub/hub.py", "da": 1, "a": 120}
-{"azione": "proponi", "file": "agenthub/hub.py", "cerca": "<testo esatto>", "sostituisci": "<nuovo>", "perche": "..."}
+{"azione": "leggi", "file": "ryzhuk_os/hub.py", "da": 1, "a": 120}
+{"azione": "proponi", "file": "ryzhuk_os/hub.py", "cerca": "<testo esatto>", "sostituisci": "<nuovo>", "perche": "..."}
 {"azione": "prova"}
 ```
 
@@ -352,16 +352,16 @@ indovinare.
 
 ## Connettori: gli strumenti che gia' usi
 
-AgentHub e' un **client MCP**. Un server MCP e' un programma che espone
+Ryzhuk OS e' un **client MCP**. Un server MCP e' un programma che espone
 strumenti — leggere file, interrogare un database, cercare in un repository — e
 li descrive da solo: chi li chiama non deve sapere niente di quel programma.
 Quindi i connettori che hai gia' configurato altrove li usi anche qui, senza
 scrivere una riga di codice per ciascuno.
 
 ```
-python -m agenthub.cli server-add --name progetti \
+python -m ryzhuk_os.cli server-add --name progetti \
     --command "npx -y @modelcontextprotocol/server-filesystem C:\progetti"
-python -m agenthub.cli server-tools progetti
+python -m ryzhuk_os.cli server-tools progetti
 ```
 
 Dalla pagina: il pulsante «connettori» in basso a sinistra, con il tasto
@@ -384,17 +384,17 @@ il motivo: non vengono chiamati.
 **Due ere, un client.** Il protocollo ha cambiato forma: fino alla revisione
 2025-11-25 il client apriva una sessione con `initialize`, dalla 2026-07-28 non
 c'e' piu' handshake e ogni richiesta porta versione e capacita' nel campo
-`_meta`. AgentHub sonda con `server/discover` e, se dall'altra parte non c'e'
+`_meta`. Ryzhuk OS sonda con `server/discover` e, se dall'altra parte non c'e'
 un server moderno, ripiega su `initialize` — quindi funziona sia con i server
 nuovi sia con quelli che hai installato l'anno scorso.
 
 L'ambiente di un connettore (`TOKEN=...`) viene protetto come una chiave: la
 pagina e l'API ne mostrano solo i nomi, mai i valori.
 
-## AgentHub come server MCP
+## Ryzhuk OS come server MCP
 
-AgentHub non e' solo un client: puo' fare anche il giro opposto e **esporsi
-come server MCP**, cosi' Claude Desktop, Cursor o un altro AgentHub chiamano i
+Ryzhuk OS non e' solo un client: puo' fare anche il giro opposto e **esporsi
+come server MCP**, cosi' Claude Desktop, Cursor o un altro Ryzhuk OS chiamano i
 suoi agenti e le sue stanze come strumenti qualunque. Gli strumenti esposti
 sono `elenca_agenti`, `elenca_stanze`, `invia_a_agente`, `scrivi_in_stanza` e
 `cerca_conversazioni`, tutti passati da `store` e `hub` come qualunque rotta:
@@ -404,7 +404,7 @@ L'endpoint parla JSON-RPC 2.0 su HTTP (lo stesso trasporto del client), una
 richiesta per POST. Il comando
 
 ```
-python -m agenthub.cli mcp-server
+python -m ryzhuk_os.cli mcp-server
 ```
 
 stampa l'indirizzo, lo stato e gli strumenti. Il client deve mandare il token
@@ -438,7 +438,7 @@ quindi non sempre e' farina del suo sacco. Il recinto:
 Dalla pagina: sezione «Comandi» nella scheda dell'agente. Da riga di comando:
 
 ```
-python -m agenthub.cli set Operaio --param shell=si \
+python -m ryzhuk_os.cli set Operaio --param shell=si \
     --param shellCwd=C:\Users\tu\progetto \
     --param "shellAllow=git, python -m pytest, dir"
 ```
@@ -468,8 +468,8 @@ Se le scrive da solo, dentro una risposta normale:
 Le vedi e le correggi nella scheda dell'agente, o da riga di comando:
 
 ```
-python -m agenthub.cli memory Dora --remember "non usare grafici"
-python -m agenthub.cli memory Dora --forget "grafici"
+python -m ryzhuk_os.cli memory Dora --remember "non usare grafici"
+python -m ryzhuk_os.cli memory Dora --forget "grafici"
 ```
 
 La ricerca usa FTS5 quando SQLite ce l'ha e `LIKE` quando non c'e': la memoria
@@ -506,7 +506,7 @@ ruolo e capacita', li mette in una stanza, li fa lavorare, legge cosa e' uscito
 e decide la mossa dopo.
 
 ```
-python -m agenthub.cli mission "prepara la recensione del progetto" \
+python -m ryzhuk_os.cli mission "prepara la recensione del progetto" \
     --boss Capo --max-agents 4 --max-rounds 6
 ```
 
@@ -597,7 +597,7 @@ risponde indicando a quale provider/modello/chiave girarla. Il codice valida la
 scelta e la inoltra, con fallback prudente se il router tace.
 
 ```python
-python -m agenthub.cli route "riassumi questo file" --router Router
+python -m ryzhuk_os.cli route "riassumi questo file" --router Router
 ```
 
 Da codice o dal pannello: `POST /api/route` con `{"text": "...", "router":
@@ -607,20 +607,20 @@ stesso scopo. Il permesso si chiama `instradare` (spento di default).
 ## Dal terminale
 
 ```
-python -m agenthub.cli agents
-python -m agenthub.cli add-key --provider deepseek --secret sk-...
-python -m agenthub.cli add --name Dora --kind api --provider deepseek \
+python -m ryzhuk_os.cli agents
+python -m ryzhuk_os.cli add-key --provider deepseek --secret sk-...
+python -m ryzhuk_os.cli add --name Dora --kind api --provider deepseek \
     --model deepseek-v4-pro --key <id-chiave> \
     --role "critica le proposte" --cap analisi --cap sicurezza
-python -m agenthub.cli say Dora "che rischi vedi qui?"
-python -m agenthub.cli room-new "Sala progetto" --member Bruno --member Dora
-python -m agenthub.cli room-say "Sala progetto" "partiamo" --turn --rounds 2
-python -m agenthub.cli mission "obiettivo" --boss Capo
-python -m agenthub.cli route "domanda da girare al modello giusto" --router Router
-python -m agenthub.cli costs
-python -m agenthub.cli server-add --name progetti --command "npx -y ..." 
-python -m agenthub.cli memory Dora --remember "una cosa da non dimenticare"
-python -m agenthub.cli valuta Dora Bruno --compiti 10
+python -m ryzhuk_os.cli say Dora "che rischi vedi qui?"
+python -m ryzhuk_os.cli room-new "Sala progetto" --member Bruno --member Dora
+python -m ryzhuk_os.cli room-say "Sala progetto" "partiamo" --turn --rounds 2
+python -m ryzhuk_os.cli mission "obiettivo" --boss Capo
+python -m ryzhuk_os.cli route "domanda da girare al modello giusto" --router Router
+python -m ryzhuk_os.cli costs
+python -m ryzhuk_os.cli server-add --name progetti --command "npx -y ..." 
+python -m ryzhuk_os.cli memory Dora --remember "una cosa da non dimenticare"
+python -m ryzhuk_os.cli valuta Dora Bruno --compiti 10
 ```
 
 ## Dall'API
@@ -734,7 +734,7 @@ invece di far finta di essere intera.
 Per un modello con una finestra piccola, si abbassa per singolo agente:
 
 ```
-python -m agenthub.cli set Dora --param contextBudget=8000
+python -m ryzhuk_os.cli set Dora --param contextBudget=8000
 ```
 
 ## Cosa non si ripaga due volte

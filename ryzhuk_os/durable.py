@@ -1,0 +1,758 @@
+"""Il piano di lavoro durevole: macchina a stati, checkpoint, retry e compensazioni.
+
+L'Incremento 2 della specifica (§5.3) chiede macchine a stati durevoli, code con
+priorita', checkpoint, retry, compensazioni, timeout e recupero. La sezione 8
+stabilisce che le transizioni sono validate dal workflow engine: modelli e tool
+non impostano direttamente uno stato finale, propongono un evento e il motore
+verifica policy ed evidenze prima di applicare la transizione. La sezione 14
+aggiunge idempotency key, retry con backoff e jitter solo per errori transienti,
+dead-letter queue, compensazione esplicita, deduplicazione, optimistic
+concurrency e ripresa da crash verificata.
+
+Temporal resta un adapter cloud opzionale: qui c'e' soltanto un motore locale
+con stato autorevole in SQLite, senza framework di workflow, broker o ORM.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import sqlite3
+import time
+import uuid
+from dataclasses import dataclass, replace
+from typing import Any, Callable, TypeVar
+
+from ryzhuk_os.contracts.codec import decode_contract, encode_contract
+from ryzhuk_os.contracts.common import (
+    ContractConflict,
+    ContractValidationError,
+    canonical_json,
+    utc_now,
+)
+from ryzhuk_os.contracts.events import EventEnvelope
+from ryzhuk_os.contracts.work_order import WorkOrder, WorkOrderStatus
+from ryzhuk_os.contracts.workflow import (
+    CompensationRecord,
+    CompensationState,
+    WorkflowCheckpoint,
+    WorkflowTransition,
+)
+
+# ---------------------------------------------------------------- errori
+
+
+class WorkflowError(Exception):
+    """Errore del motore di workflow: transizione o esecuzione non valida."""
+
+
+class TransientError(WorkflowError):
+    """Un errore temporaneo: si puo' ritentare con backoff e jitter."""
+
+
+class PermanentError(WorkflowError):
+    """Un errore definitivo: nessun retry automatico."""
+
+
+class AuthenticationError(PermanentError):
+    """Autenticazione fallita: mai ritentata in automatico."""
+
+
+class PolicyError(PermanentError):
+    """Una policy vieta l'azione: mai ritentata in automatico."""
+
+
+class ValidationError(PermanentError):
+    """Input o evidenza non valida: mai ritentata in automatico."""
+
+
+def is_transient(error: BaseException) -> bool:
+    """Solo gli errori esplicitamente transitori si ritentano."""
+    return isinstance(error, TransientError) and not isinstance(error, PermanentError)
+
+
+# ------------------------------------------------------- macchina a stati
+
+NORMATIVE_ORDER: tuple[str, ...] = tuple(status.value for status in WorkOrderStatus)[:16]
+
+TERMINAL_STATUSES: frozenset[str] = frozenset(
+    {
+        WorkOrderStatus.CLOSED.value,
+        WorkOrderStatus.REJECTED.value,
+        WorkOrderStatus.CANCELLED.value,
+        WorkOrderStatus.FAILED.value,
+        WorkOrderStatus.QUARANTINED.value,
+    }
+)
+
+# Da ogni stato, gli stati raggiungibili. Il percorso normativo (§8) avanza di
+# uno stato alla volta; gli stati alternativi entrano e rientrano solo dai punti
+# previsti. Gli stati terminali non hanno uscite.
+TRANSITIONS: dict[str, frozenset[str]] = {
+    "draft": frozenset({"clarified", "waiting_input", "rejected", "cancelled", "quarantined"}),
+    "clarified": frozenset({"scoped", "waiting_input", "rejected", "cancelled", "quarantined"}),
+    "scoped": frozenset({"risk_assessed", "waiting_input", "rejected", "cancelled", "quarantined"}),
+    "risk_assessed": frozenset({"planned", "rejected", "cancelled", "quarantined"}),
+    "planned": frozenset(
+        {"approved", "waiting_dependency", "rejected", "cancelled", "quarantined"}
+    ),
+    "approved": frozenset({"queued", "cancelled", "quarantined"}),
+    "queued": frozenset({"running", "cancelled", "quarantined"}),
+    "running": frozenset(
+        {"self_checked", "retry_scheduled", "compensating", "failed", "cancelled", "quarantined"}
+    ),
+    "self_checked": frozenset({"independent_review", "failed", "cancelled", "quarantined"}),
+    "independent_review": frozenset({"integration_review", "failed", "cancelled", "quarantined"}),
+    "integration_review": frozenset({"release_candidate", "failed", "cancelled", "quarantined"}),
+    "release_candidate": frozenset(
+        {"human_approval", "rolled_back", "rejected", "cancelled", "quarantined"}
+    ),
+    "human_approval": frozenset({"released", "rejected", "cancelled", "quarantined"}),
+    "released": frozenset({"verified", "rolled_back", "quarantined"}),
+    "verified": frozenset({"closed", "rolled_back", "quarantined"}),
+    "closed": frozenset(),
+    "waiting_input": frozenset({"clarified", "scoped"}),
+    "waiting_dependency": frozenset({"planned"}),
+    "retry_scheduled": frozenset({"running", "failed"}),
+    "compensating": frozenset({"rolled_back", "failed"}),
+    "rolled_back": frozenset({"planned", "cancelled"}),
+    "rejected": frozenset(),
+    "cancelled": frozenset(),
+    "failed": frozenset(),
+    "quarantined": frozenset(),
+}
+
+ALL_STATUSES: frozenset[str] = frozenset(status.value for status in WorkOrderStatus)
+
+
+def normalize_status(status: WorkOrderStatus | str) -> str:
+    """Riduce un enum o una stringa al valore canonico dello stato."""
+    value = status.value if isinstance(status, WorkOrderStatus) else str(status)
+    if value not in ALL_STATUSES:
+        raise ValidationError("unknown workflow status: " + value)
+    return value
+
+
+def is_terminal(status: WorkOrderStatus | str) -> bool:
+    return normalize_status(status) in TERMINAL_STATUSES
+
+
+def allowed_targets(current: WorkOrderStatus | str) -> frozenset[str]:
+    return TRANSITIONS[normalize_status(current)]
+
+
+def can_transition(current: WorkOrderStatus | str, target: WorkOrderStatus | str) -> bool:
+    return normalize_status(target) in allowed_targets(current)
+
+
+def next_normative(current: WorkOrderStatus | str) -> str | None:
+    """Lo stato successivo nel percorso normativo, o None se e' finito o alternativo."""
+    value = normalize_status(current)
+    if value not in NORMATIVE_ORDER:
+        return None
+    index = NORMATIVE_ORDER.index(value)
+    if index + 1 >= len(NORMATIVE_ORDER):
+        return None
+    return NORMATIVE_ORDER[index + 1]
+
+
+# ---------------------------------------------------------------- retry
+
+
+@dataclass(frozen=True)
+class RetryPolicy:
+    """Retry con backoff esponenziale e jitter, solo per errori transitori."""
+
+    max_attempts: int = 3
+    base_delay: float = 0.1
+    max_delay: float = 5.0
+    jitter: float = 0.2
+
+    def __post_init__(self) -> None:
+        if self.max_attempts < 1:
+            raise ContractValidationError("max_attempts must be at least 1")
+        if self.base_delay < 0 or self.max_delay < 0 or self.jitter < 0:
+            raise ContractValidationError("delays and jitter must be non-negative")
+
+    def delay_for(self, attempt: int) -> float:
+        """L'attesa per il tentativo indicato, con backoff e jitter."""
+        delay = self.base_delay * (2 ** max(0, attempt - 1))
+        delay = min(delay, self.max_delay)
+        if self.jitter:
+            delay += delay * self.jitter * random.random()
+        return delay
+
+
+T = TypeVar("T")
+
+
+def retry(
+    callable_fn: Callable[[], T],
+    policy: RetryPolicy,
+    sleep: Callable[[float], None] = time.sleep,
+) -> T:
+    """Esegue la funzione ritentando solo gli errori transitori.
+
+    Un errore definitivo (autenticazione, policy, validazione o qualunque altro
+    errore non marcato transitorio) non viene mai ritentato e si propaga subito.
+    """
+    last: BaseException | None = None
+    for attempt in range(1, policy.max_attempts + 1):
+        try:
+            return callable_fn()
+        except TransientError as error:
+            last = error
+            if attempt == policy.max_attempts:
+                break
+            sleep(policy.delay_for(attempt))
+    assert last is not None
+    raise last
+
+
+# ------------------------------------------------------- store durevole
+
+WORKFLOW_SCHEMA = """
+CREATE TABLE IF NOT EXISTS workflow_checkpoints (
+    id TEXT PRIMARY KEY,
+    work_order_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    payload TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_checkpoints_order_position
+    ON workflow_checkpoints (work_order_id, position);
+CREATE TABLE IF NOT EXISTS workflow_transitions (
+    id TEXT PRIMARY KEY,
+    work_order_id TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    target_status TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL,
+    correlation_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_transitions_order
+    ON workflow_transitions (work_order_id, created_at);
+CREATE TABLE IF NOT EXISTS compensation_records (
+    id TEXT PRIMARY KEY,
+    work_order_id TEXT NOT NULL,
+    operation_id TEXT NOT NULL,
+    undo_action TEXT NOT NULL,
+    state TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_compensations_order
+    ON compensation_records (work_order_id, created_at);
+CREATE TABLE IF NOT EXISTS workflow_queue (
+    id TEXT PRIMARY KEY,
+    work_order_id TEXT NOT NULL,
+    priority INTEGER NOT NULL,
+    payload TEXT NOT NULL,
+    status TEXT NOT NULL,
+    heartbeat_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_queue_status
+    ON workflow_queue (status, priority, created_at);
+CREATE TABLE IF NOT EXISTS dead_letter (
+    id TEXT PRIMARY KEY,
+    work_order_id TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS domain_events (
+    id TEXT PRIMARY KEY,
+    event_type TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    correlation_id TEXT NOT NULL,
+    occurred_at TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_domain_events_correlation
+    ON domain_events (correlation_id, occurred_at);
+"""
+
+
+@dataclass(frozen=True)
+class QueueItem:
+    """Un elemento nella coda durevole, con priorita' e heartbeat."""
+
+    id: str
+    work_order_id: str
+    priority: int
+    payload: dict
+    status: str
+    heartbeat_at: str
+    created_at: str
+
+
+class WorkflowStore:
+    """Lo stato durevole del motore: checkpoint, transizioni, code e compensazioni.
+
+    Usa la stessa connessione SQLite e lo stesso lock dello Store principale, per
+    cui lo stato e' autorevole e sopravvive a un crash del processo.
+    """
+
+    def __init__(self, db: sqlite3.Connection, lock: Any) -> None:
+        self._db = db
+        self._lock = lock
+        with self._lock:
+            self._db.executescript(WORKFLOW_SCHEMA)
+
+    # -- checkpoint -----------------------------------------------------
+
+    def next_position(self, work_order_id: str) -> int:
+        row = self._db.execute(
+            "SELECT MAX(position) AS m FROM workflow_checkpoints WHERE work_order_id=?",
+            (work_order_id,),
+        ).fetchone()
+        return int(row["m"] or 0) + 1
+
+    def checkpoint(self, checkpoint: WorkflowCheckpoint) -> WorkflowCheckpoint:
+        with self._lock:
+            try:
+                self._db.execute(
+                    "INSERT INTO workflow_checkpoints"
+                    " (id, work_order_id, status, position, payload, revision, created_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        checkpoint.id,
+                        checkpoint.work_order_id,
+                        checkpoint.status,
+                        checkpoint.position,
+                        canonical_json(checkpoint.to_dict()),
+                        checkpoint.revision,
+                        checkpoint.created_at,
+                    ),
+                )
+                self._db.commit()
+            except sqlite3.IntegrityError as error:
+                raise ContractConflict(
+                    "concurrent checkpoint for " + checkpoint.work_order_id
+                ) from error
+        return checkpoint
+
+    def latest_checkpoint(self, work_order_id: str) -> WorkflowCheckpoint | None:
+        row = self._db.execute(
+            "SELECT payload FROM workflow_checkpoints WHERE work_order_id=? ORDER BY position DESC LIMIT 1",
+            (work_order_id,),
+        ).fetchone()
+        if not row:
+            return None
+        return WorkflowCheckpoint.from_dict(json.loads(row["payload"]))
+
+    def checkpoints(self, work_order_id: str) -> list[WorkflowCheckpoint]:
+        rows = self._db.execute(
+            "SELECT payload FROM workflow_checkpoints WHERE work_order_id=? ORDER BY position",
+            (work_order_id,),
+        ).fetchall()
+        return [WorkflowCheckpoint.from_dict(json.loads(r["payload"])) for r in rows]
+
+    # -- transizioni ----------------------------------------------------
+
+    def record_transition(self, transition: WorkflowTransition) -> WorkflowTransition:
+        with self._lock:
+            if transition.idempotency_key:
+                existing = self.transition_by_idempotency(transition.idempotency_key)
+                if existing is not None:
+                    return existing
+            try:
+                self._db.execute(
+                    "INSERT INTO workflow_transitions"
+                    " (id, work_order_id, actor, target_status, evidence, reason,"
+                    " idempotency_key, correlation_id, revision, created_at, payload)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        transition.id,
+                        transition.work_order_id,
+                        transition.actor,
+                        transition.target_status,
+                        canonical_json(transition.evidence),
+                        transition.reason,
+                        transition.idempotency_key,
+                        transition.correlation_id,
+                        transition.revision,
+                        transition.created_at,
+                        canonical_json(transition.to_dict()),
+                    ),
+                )
+                self._emit_transition_event(transition)
+                self._db.commit()
+            except sqlite3.IntegrityError:
+                existing = self._transition_by_id(transition.id)
+                if existing is not None:
+                    return existing
+                raise
+        return transition
+
+    def _emit_transition_event(self, transition: WorkflowTransition) -> None:
+        """Ogni transizione applicata diventa un evento di dominio versionato."""
+        event = EventEnvelope.new(
+            event_type="ryzhukos.workflow.transitioned.v1",
+            source="ryzhukos://ryzhuk_os",
+            subject="work-order/" + transition.work_order_id,
+            data={
+                "workOrderId": transition.work_order_id,
+                "targetStatus": transition.target_status,
+                "actor": transition.actor,
+            },
+            correlation_id=transition.correlation_id or transition.work_order_id,
+        )
+        self._db.execute(
+            "INSERT INTO domain_events (id, event_type, subject, correlation_id,"
+            " occurred_at, payload) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                event.id,
+                event.event_type,
+                event.subject,
+                event.correlation_id,
+                event.time,
+                canonical_json(encode_contract(event)),
+            ),
+        )
+
+    def events(self, correlation_id: str = "") -> list[EventEnvelope]:
+        """Gli eventi di dominio emessi dalle transizioni."""
+        if correlation_id:
+            rows = self._db.execute(
+                "SELECT payload FROM domain_events WHERE correlation_id=? ORDER BY occurred_at",
+                (correlation_id,),
+            ).fetchall()
+        else:
+            rows = self._db.execute(
+                "SELECT payload FROM domain_events ORDER BY occurred_at"
+            ).fetchall()
+        return [decode_contract(json.loads(r["payload"])) for r in rows]
+
+    def _transition_by_id(self, transition_id: str) -> WorkflowTransition | None:
+        row = self._db.execute(
+            "SELECT payload FROM workflow_transitions WHERE id=?",
+            (transition_id,),
+        ).fetchone()
+        if not row:
+            return None
+        return WorkflowTransition.from_dict(json.loads(row["payload"]))
+
+    def transition_by_idempotency(self, idempotency_key: str) -> WorkflowTransition | None:
+        row = self._db.execute(
+            "SELECT payload FROM workflow_transitions WHERE idempotency_key=?",
+            (idempotency_key,),
+        ).fetchone()
+        if not row:
+            return None
+        return WorkflowTransition.from_dict(json.loads(row["payload"]))
+
+    def transitions(self, work_order_id: str) -> list[WorkflowTransition]:
+        rows = self._db.execute(
+            "SELECT payload FROM workflow_transitions WHERE work_order_id=? ORDER BY created_at, id",
+            (work_order_id,),
+        ).fetchall()
+        return [WorkflowTransition.from_dict(json.loads(r["payload"])) for r in rows]
+
+    # -- compensazioni --------------------------------------------------
+
+    def save_compensation(self, record: CompensationRecord) -> CompensationRecord:
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO compensation_records"
+                " (id, work_order_id, operation_id, undo_action, state, idempotency_key,"
+                " revision, created_at, updated_at, payload)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    record.id,
+                    record.work_order_id,
+                    record.operation_id,
+                    record.undo_action,
+                    record.state.value,
+                    record.idempotency_key,
+                    record.revision,
+                    record.created_at,
+                    record.updated_at,
+                    canonical_json(record.to_dict()),
+                ),
+            )
+            self._db.commit()
+        return record
+
+    def compensations(self, work_order_id: str) -> list[CompensationRecord]:
+        rows = self._db.execute(
+            "SELECT payload FROM compensation_records WHERE work_order_id=? ORDER BY created_at, id",
+            (work_order_id,),
+        ).fetchall()
+        return [CompensationRecord.from_dict(json.loads(r["payload"])) for r in rows]
+
+    def pending_compensations(self, work_order_id: str) -> list[CompensationRecord]:
+        return [
+            record
+            for record in self.compensations(work_order_id)
+            if record.state is CompensationState.PENDING
+        ]
+
+    def mark_compensation(self, record_id: str, state: CompensationState) -> None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT payload FROM compensation_records WHERE id=?", (record_id,)
+            ).fetchone()
+            if not row:
+                return
+            record = CompensationRecord.from_dict(json.loads(row["payload"]))
+            updated = replace(record, state=state, updated_at=utc_now())
+            self._db.execute(
+                "UPDATE compensation_records SET state=?, updated_at=?, payload=? WHERE id=?",
+                (state.value, updated.updated_at, canonical_json(updated.to_dict()), record_id),
+            )
+            self._db.commit()
+
+    # -- coda con priorita' --------------------------------------------
+
+    def enqueue(self, work_order_id: str, priority: int, payload: dict) -> QueueItem:
+        item = QueueItem(
+            id=uuid.uuid4().hex,
+            work_order_id=work_order_id,
+            priority=priority,
+            payload=payload,
+            status="pending",
+            heartbeat_at=utc_now(),
+            created_at=utc_now(),
+        )
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO workflow_queue (id, work_order_id, priority, payload, status,"
+                " heartbeat_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    item.id,
+                    item.work_order_id,
+                    item.priority,
+                    canonical_json(item.payload),
+                    item.status,
+                    item.heartbeat_at,
+                    item.created_at,
+                ),
+            )
+            self._db.commit()
+        return item
+
+    def dequeue(self) -> QueueItem | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT id, work_order_id, priority, payload, status, heartbeat_at, created_at"
+                " FROM workflow_queue WHERE status='pending'"
+                " ORDER BY priority DESC, created_at ASC, rowid ASC LIMIT 1"
+            ).fetchone()
+            if not row:
+                return None
+            self._db.execute(
+                "UPDATE workflow_queue SET status='dequeued', heartbeat_at=? WHERE id=?",
+                (utc_now(), row["id"]),
+            )
+            self._db.commit()
+        return QueueItem(
+            id=row["id"],
+            work_order_id=row["work_order_id"],
+            priority=int(row["priority"]),
+            payload=json.loads(row["payload"]),
+            status="dequeued",
+            heartbeat_at=row["heartbeat_at"],
+            created_at=row["created_at"],
+        )
+
+    def dead_letter(self, item_id: str, reason: str) -> None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT work_order_id, payload FROM workflow_queue WHERE id=?", (item_id,)
+            ).fetchone()
+            if not row:
+                return
+            self._db.execute(
+                "INSERT INTO dead_letter (id, work_order_id, reason, payload, created_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (item_id, row["work_order_id"], reason, row["payload"], utc_now()),
+            )
+            self._db.execute("DELETE FROM workflow_queue WHERE id=?", (item_id,))
+            self._db.commit()
+
+    def dead_letters(self) -> list[dict]:
+        rows = self._db.execute(
+            "SELECT id, work_order_id, reason, payload, created_at"
+            " FROM dead_letter ORDER BY created_at"
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def stale_items(self, timeout_seconds: float) -> list[QueueItem]:
+        rows = self._db.execute(
+            "SELECT id, work_order_id, priority, payload, status, heartbeat_at, created_at"
+            " FROM workflow_queue WHERE status='dequeued'"
+        ).fetchall()
+        stale: list[QueueItem] = []
+        for row in rows:
+            if heartbeat_age(row["heartbeat_at"]) > timeout_seconds:
+                stale.append(
+                    QueueItem(
+                        id=row["id"],
+                        work_order_id=row["work_order_id"],
+                        priority=int(row["priority"]),
+                        payload=json.loads(row["payload"]),
+                        status=row["status"],
+                        heartbeat_at=row["heartbeat_at"],
+                        created_at=row["created_at"],
+                    )
+                )
+        return stale
+
+
+def heartbeat_age(iso_timestamp: str) -> float:
+    """I secondi passati da un timestamp ISO, per riconoscere un activity fermo."""
+    from datetime import datetime, timezone
+
+    try:
+        at = datetime.fromisoformat(iso_timestamp.replace("Z", "+00:00"))
+    except ValueError:
+        return 0.0
+    now = datetime.now(timezone.utc)
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=timezone.utc)
+    return (now - at).total_seconds()
+
+
+def replay(store: WorkflowStore, work_order_id: str, initial_status: str) -> str:
+    """Riapplica il log delle transizioni in modo deterministico.
+
+    Partendo dallo stato iniziale, verifica che ogni transizione registrata sia
+    ancora legale e ricostruisce lo stato finale. Se il log diverge dallo stato
+    salvato, solleva PolicyError: il replay deve essere riproducibile.
+    """
+    current = normalize_status(initial_status)
+    for transition in store.transitions(work_order_id):
+        target = normalize_status(transition.target_status)
+        if not can_transition(current, target):
+            raise PolicyError(
+                "replay diverged: cannot move from "
+                + current
+                + " to "
+                + target
+                + " for "
+                + work_order_id
+            )
+        current = target
+    return current
+
+
+# ------------------------------------------------------- motore
+
+REASON_REQUIRED: frozenset[str] = frozenset(
+    {
+        WorkOrderStatus.REJECTED.value,
+        WorkOrderStatus.CANCELLED.value,
+        WorkOrderStatus.FAILED.value,
+        WorkOrderStatus.QUARANTINED.value,
+    }
+)
+
+
+def _new_id() -> str:
+    return uuid.uuid4().hex
+
+
+class WorkflowEngine:
+    """Applica le transizioni proposte da modelli e tool, con policy ed evidenze.
+
+    Il motore non lascia impostare uno stato direttamente: riceve un
+    WorkflowTransition (l'evento), valida la macchina a stati e la policy, poi
+    applica la transizione, registra l'evento e scrive un checkpoint durevole.
+    """
+
+    def __init__(self, store: WorkflowStore, repository: Any = None) -> None:
+        self.store = store
+        self.repository = repository  # ContractRepository opzionale per il WorkOrder
+        self._undo_handlers: dict[str, Callable[[], None]] = {}
+
+    def register_compensation(self, operation_id: str, undo: Callable[[], None]) -> None:
+        """Associa a un'operazione la sua azione di annullamento."""
+        self._undo_handlers[operation_id] = undo
+
+    def restore(self, work_order_id: str) -> WorkOrder | None:
+        """Riprende dall'ultimo checkpoint: lo stato sopravvive al crash."""
+        checkpoint = self.store.latest_checkpoint(work_order_id)
+        if checkpoint is None:
+            return None
+        return WorkOrder.from_dict(checkpoint.payload)
+
+    def apply(self, order: WorkOrder, transition: WorkflowTransition) -> WorkOrder:
+        """Valida e applica una transizione, poi scrive il checkpoint."""
+        if transition.work_order_id != order.id:
+            raise PolicyError("the transition belongs to a different work order")
+
+        if transition.idempotency_key:
+            prior = self.store.transition_by_idempotency(transition.idempotency_key)
+            if prior is not None:
+                restored = self.restore(order.id)
+                return restored if restored is not None else order
+
+        target = normalize_status(transition.target_status)
+        current = normalize_status(order.status)
+        if not can_transition(current, target):
+            raise PolicyError(
+                "invalid transition for " + order.id + ": " + current + " -> " + target
+            )
+        self._check_policy(order, transition, target)
+
+        new_order = replace(
+            order,
+            status=WorkOrderStatus(target),
+            revision=order.revision + 1,
+            updated_at=utc_now(),
+        )
+        if self.repository is not None:
+            self.repository.save(new_order, expected_revision=order.revision)
+
+        self.store.record_transition(transition)
+        self.store.checkpoint(
+            WorkflowCheckpoint(
+                id=_new_id(),
+                work_order_id=order.id,
+                status=target,
+                position=self.store.next_position(order.id),
+                payload=new_order.to_dict(),
+                revision=new_order.revision,
+            )
+        )
+        return new_order
+
+    def _check_policy(self, order: WorkOrder, transition: WorkflowTransition, target: str) -> None:
+        if target == WorkOrderStatus.RELEASED.value:
+            if not order.reviews:
+                raise PolicyError("release requires an independent review")
+            missing = [item for item in order.required_evidence if item not in transition.evidence]
+            if missing:
+                raise PolicyError("release is missing evidence: " + ", ".join(missing))
+        if target in REASON_REQUIRED and not transition.reason.strip():
+            raise PolicyError("a " + target + " transition needs a reason")
+
+    def compensate(self, order: WorkOrder, actor: str = "workflow-engine") -> WorkOrder:
+        """Esegue le compensazioni in sospeso e porta l'ordine in rolled_back."""
+        if normalize_status(order.status) != WorkOrderStatus.COMPENSATING.value:
+            raise PolicyError("only a compensating order can be compensated")
+        for record in self.store.pending_compensations(order.id):
+            undo = self._undo_handlers.get(record.operation_id)
+            if undo is None:
+                raise PolicyError("no undo handler for operation " + record.operation_id)
+            undo()
+            self.store.mark_compensation(record.id, CompensationState.COMPLETED)
+        transition = WorkflowTransition(
+            id=_new_id(),
+            work_order_id=order.id,
+            actor=actor,
+            target_status=WorkOrderStatus.ROLLED_BACK.value,
+            reason="compensation completed",
+        )
+        return self.apply(order, transition)

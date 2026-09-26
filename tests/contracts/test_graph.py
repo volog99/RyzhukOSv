@@ -1,8 +1,8 @@
 import unittest
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.graph import KnowledgeEdge, KnowledgeNode
-from agenthub.contracts.research import TrustLevel
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.graph import KnowledgeEdge, KnowledgeNode
+from ryzhuk_os.contracts.research import TrustLevel
 
 
 class TestKnowledgeNode(unittest.TestCase):

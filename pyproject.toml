@@ -3,12 +3,12 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agenthub"
+name = "ryzhuk-os"
 version = "1.15.0"
 description = "Una plancia per gli agenti: li aggiungi da dove vuoi, ognuno ha la sua chat, e quando serve li metti nella stessa stanza a discutere fra loro."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "LicenseRef-AgentHub-Proprietary"
+license = "LicenseRef-RyzhukOS-Proprietary"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [{ name = "Volodymyr Ryzhuk" }]
 classifiers = [
@@ -30,17 +30,17 @@ qt = ["PySide6>=6.6"]
 dev = ["pytest", "ruff", "mypy", "coverage", "tomli>=2; python_version < '3.11'"]
 
 [project.scripts]
-agenthub = "agenthub.cli:main"
+ryzhuk-os = "ryzhuk_os.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["agenthub*"]
+include = ["ryzhuk_os*"]
 
 [tool.setuptools.package-data]
-agenthub = ["web/*"]
+ryzhuk_os = ["web/*"]
 
 [tool.mypy]
 python_version = "3.12"
 ignore_missing_imports = true
 check_untyped_defs = true
 warn_unused_ignores = true
-exclude = ["agenthub/web", "brand"]
+exclude = ["ryzhuk_os/web", "brand"]

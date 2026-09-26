@@ -5,13 +5,13 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from agenthub.performance.benchmarks import (
+from ryzhuk_os.performance.benchmarks import (
     BenchmarkRun,
     BenchmarkSuite,
     params_digest,
     run_benchmark,
 )
-from agenthub.performance.inventory import HardwareInventory, collect_inventory
+from ryzhuk_os.performance.inventory import HardwareInventory, collect_inventory
 
 
 class TestInventoryUnknownNotZero(unittest.TestCase):

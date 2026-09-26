@@ -2,7 +2,7 @@ import sqlite3
 import threading
 import unittest
 
-from agenthub.hierarchical_memory import (
+from ryzhuk_os.hierarchical_memory import (
     AccessDenied,
     Conflict,
     HierarchicalMemory,

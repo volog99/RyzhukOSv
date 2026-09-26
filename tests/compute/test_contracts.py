@@ -10,9 +10,9 @@ from __future__ import annotations
 import unittest
 from decimal import Decimal
 
-from agenthub.contracts import decode_contract, encode_contract
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.compute import (
+from ryzhuk_os.contracts import decode_contract, encode_contract
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.compute import (
     ApprovalReceipt,
     BillingState,
     ComponentStatus,
@@ -25,7 +25,7 @@ from agenthub.contracts.compute import (
     can_transition_lease,
     is_terminal_lease,
 )
-from agenthub.contracts.work_order import RiskLevel
+from ryzhuk_os.contracts.work_order import RiskLevel
 
 
 def resources() -> ComputeResources:

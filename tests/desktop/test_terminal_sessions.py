@@ -10,8 +10,8 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from agenthub.terminal import default_shell as terminal_default_shell
-from agenthub.terminal_sessions import (
+from ryzhuk_os.terminal import default_shell as terminal_default_shell
+from ryzhuk_os.terminal_sessions import (
     TerminalSession,
     TerminalSessionManager,
     profile_argv,
@@ -70,7 +70,7 @@ class TestTerminalSessionManager(unittest.TestCase):
 
     def test_close_removes_session_and_cleans_process(self):
         mgr = self._manager()
-        with mock.patch("agenthub.terminal_sessions.terminal.Terminal") as fake_term:
+        with mock.patch("ryzhuk_os.terminal_sessions.terminal.Terminal") as fake_term:
             fake_term.return_value.alive.return_value = True
             sid = mgr.create("cmd")
             session = mgr.get(sid)

@@ -3,21 +3,21 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from agenthub.contracts.common import ContractConflict
-from agenthub.contracts.work_order import (
+from ryzhuk_os.contracts.common import ContractConflict
+from ryzhuk_os.contracts.work_order import (
     DataClassification,
     Office,
     RiskLevel,
     WorkOrder,
     WorkOrderStatus,
 )
-from agenthub.contracts.workflow import (
+from ryzhuk_os.contracts.workflow import (
     CompensationRecord,
     CompensationState,
     WorkflowCheckpoint,
     WorkflowTransition,
 )
-from agenthub.durable import (
+from ryzhuk_os.durable import (
     AuthenticationError,
     PermanentError,
     PolicyError,
@@ -35,7 +35,7 @@ from agenthub.durable import (
     replay,
     retry,
 )
-from agenthub.store import Store
+from ryzhuk_os.store import Store
 
 
 class TestStateMachine(unittest.TestCase):

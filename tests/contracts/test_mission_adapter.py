@@ -4,13 +4,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from agenthub.contracts.work_order import WorkOrderStatus
-from agenthub.mission import Limits, start
-from agenthub.mission_contracts import (
+from ryzhuk_os.contracts.work_order import WorkOrderStatus
+from ryzhuk_os.mission import Limits, start
+from ryzhuk_os.mission_contracts import (
     update_from_mission_result,
     work_order_for_mission,
 )
-from agenthub.store import Store
+from ryzhuk_os.store import Store
 
 
 class TestMissionAdapter(unittest.TestCase):

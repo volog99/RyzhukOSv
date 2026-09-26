@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.resilience import (
+from ryzhuk_os.resilience import (
     CircuitBreaker,
     CircuitOpenError,
     CircuitRegistry,

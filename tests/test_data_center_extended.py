@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.data_center import DataCenter
-from tests.test_agenthub import ServerCase
+from ryzhuk_os.data_center import DataCenter
+from tests.test_ryzhuk_os import ServerCase
 
 
 class TestDataCenterExtended(unittest.TestCase):

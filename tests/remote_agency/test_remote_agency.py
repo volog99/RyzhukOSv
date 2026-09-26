@@ -1,10 +1,10 @@
 import pytest
 
-from agenthub.agency_contracts import DataLabel, TaintedValue
-from agenthub.contracts.common import ContractValidationError
-from agenthub.local_vault import CredentialUseIntent, LocalAccessVault, api_egress
-from agenthub.perception_fabric import PerceptionGraph, PerceptionNode
-from agenthub.remote_hosts import RemoteHostProfile, RemoteHostRegistry, SshConfig
+from ryzhuk_os.agency_contracts import DataLabel, TaintedValue
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.local_vault import CredentialUseIntent, LocalAccessVault, api_egress
+from ryzhuk_os.perception_fabric import PerceptionGraph, PerceptionNode
+from ryzhuk_os.remote_hosts import RemoteHostProfile, RemoteHostRegistry, SshConfig
 
 
 def test_changed_host_key_quarantines_and_config_round_trips_unknown_lines():

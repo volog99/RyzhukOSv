@@ -8,7 +8,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-from agenthub.compute.adapters.mounts import (
+from ryzhuk_os.compute.adapters.mounts import (
     MountValidationError,
     authorize_mount,
     detect_backend,

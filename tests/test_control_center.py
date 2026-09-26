@@ -3,17 +3,17 @@ import unittest
 from decimal import Decimal
 from pathlib import Path
 
-from agenthub.contracts import EventEnvelope
-from agenthub.contracts.artifacts import Artifact
-from agenthub.contracts.work_order import (
+from ryzhuk_os.contracts import EventEnvelope
+from ryzhuk_os.contracts.artifacts import Artifact
+from ryzhuk_os.contracts.work_order import (
     DataClassification,
     Office,
     RiskLevel,
     WorkOrder,
     WorkOrderStatus,
 )
-from agenthub.control_center import ControlCenter
-from agenthub.store import Store
+from ryzhuk_os.control_center import ControlCenter
+from ryzhuk_os.store import Store
 
 
 def new_order(order_id="wo-1", status=WorkOrderStatus.RUNNING, correlation="corr-1"):
@@ -112,7 +112,7 @@ class TestControlCenter(unittest.TestCase):
     def test_audit_trail_lists_domain_events(self):
         event = EventEnvelope.new(
             event_type="ryzhukos.work-order.saved.v1",
-            source="ryzhukos://agenthub",
+            source="ryzhukos://ryzhuk_os",
             subject="work-order/wo-1",
             data={},
             correlation_id="corr-1",

@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.voice import VoiceSession, VoiceState
+from ryzhuk_os.voice import VoiceSession, VoiceState
 
 
 class TestVoiceTurnFlow(unittest.TestCase):

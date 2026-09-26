@@ -9,11 +9,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from test_agenthub import ServerCase  # noqa: E402
+from test_ryzhuk_os import ServerCase  # noqa: E402
 
-from agenthub import permissions  # noqa: E402
+from ryzhuk_os import permissions  # noqa: E402
 
-WEB = Path(__file__).resolve().parents[1] / "agenthub" / "web"
+WEB = Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web"
 LOGO = WEB / "vendor" / "brand" / "ryzhukos-avvio.svg"
 
 

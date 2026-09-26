@@ -5,14 +5,14 @@ from __future__ import annotations
 import unittest
 from decimal import Decimal
 
-from agenthub.compute.adapters.cloud_backends import (
+from ryzhuk_os.compute.adapters.cloud_backends import (
     CloudAdapter,
     CloudProviderError,
     CloudQuote,
     IaCPlan,
     normalize_quote,
 )
-from agenthub.contracts.compute import ComponentStatus, ComputeRequest, ComputeResources
+from ryzhuk_os.contracts.compute import ComponentStatus, ComputeRequest, ComputeResources
 
 
 def resources() -> ComputeResources:
@@ -20,7 +20,7 @@ def resources() -> ComputeResources:
 
 
 def request() -> ComputeRequest:
-    from agenthub.contracts.work_order import RiskLevel
+    from ryzhuk_os.contracts.work_order import RiskLevel
 
     return ComputeRequest(
         id="req-1",

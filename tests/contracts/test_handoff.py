@@ -1,10 +1,10 @@
 import unittest
 from dataclasses import FrozenInstanceError
 
-from agenthub.contracts import decode_contract, encode_contract
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.handoff import Handoff, HandoffStatus
-from agenthub.contracts.work_order import Office
+from ryzhuk_os.contracts import decode_contract, encode_contract
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.handoff import Handoff, HandoffStatus
+from ryzhuk_os.contracts.work_order import Office
 
 
 def make_handoff(**overrides):

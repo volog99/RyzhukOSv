@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.real_training import RealLoRAAdapter, make_adapter, real_available
+from ryzhuk_os.real_training import RealLoRAAdapter, make_adapter, real_available
 
 
 @unittest.skipUnless(real_available(), "torch/peft non installati")
@@ -39,7 +39,7 @@ class TestAdapterFactory(unittest.TestCase):
         if real_available():
             self.assertIsInstance(adapter, RealLoRAAdapter)
         else:
-            from agenthub.training import FixtureAdapter
+            from ryzhuk_os.training import FixtureAdapter
 
             self.assertIsInstance(adapter, FixtureAdapter)
 

@@ -19,7 +19,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from agenthub import surfaces
+from ryzhuk_os import surfaces
 
 try:
     from playwright.sync_api import sync_playwright
@@ -95,7 +95,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         cls.db_path = Path(tempfile.mkdtemp()) / "hub.sqlite3"
         cls.token_dir = tempfile.mkdtemp()
 
-        from agenthub import store
+        from ryzhuk_os import store
 
         original = store.Store
 
@@ -104,9 +104,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 super().__init__(cls.db_path)
 
         store.Store = TempStore
-        os.environ["AGENTHUB_PORT"] = "0"
+        os.environ["RYZHUK_OS_PORT"] = "0"
         try:
-            from agenthub import server as server_module
+            from ryzhuk_os import server as server_module
         finally:
             store.Store = original
         cls.server_module = server_module

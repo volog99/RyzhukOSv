@@ -1,12 +1,12 @@
 import unittest
 
-from agenthub.cloud_bridge import (
+from ryzhuk_os.cloud_bridge import (
     CloudBridgeConfig,
     WorkloadIdentity,
     event_parity,
     mint_identity,
 )
-from agenthub.contracts.events import EventEnvelope
+from ryzhuk_os.contracts.events import EventEnvelope
 
 
 class TestCloudBridgeConfig(unittest.TestCase):
@@ -38,7 +38,7 @@ class TestEventParity(unittest.TestCase):
     def test_a_full_envelope_has_common_semantics(self):
         event = EventEnvelope.new(
             event_type="ryzhukos.work-order.saved.v1",
-            source="ryzhukos://agenthub",
+            source="ryzhukos://ryzhuk_os",
             subject="work-order/wo-1",
             data={},
             correlation_id="corr-1",

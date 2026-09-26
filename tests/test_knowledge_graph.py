@@ -2,10 +2,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agenthub.contracts.graph import KnowledgeEdge, KnowledgeNode
-from agenthub.contracts.research import TrustLevel
-from agenthub.knowledge_graph import KnowledgeGraph
-from agenthub.store import Store
+from ryzhuk_os.contracts.graph import KnowledgeEdge, KnowledgeNode
+from ryzhuk_os.contracts.research import TrustLevel
+from ryzhuk_os.knowledge_graph import KnowledgeGraph
+from ryzhuk_os.store import Store
 
 
 def node(node_id: str, kind: str, label: str) -> KnowledgeNode:

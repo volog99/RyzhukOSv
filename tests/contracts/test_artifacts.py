@@ -1,13 +1,13 @@
 import unittest
 
-from agenthub.contracts import decode_contract, encode_contract
-from agenthub.contracts.artifacts import (
+from ryzhuk_os.contracts import decode_contract, encode_contract
+from ryzhuk_os.contracts.artifacts import (
     ApprovalState,
     Artifact,
     Evidence,
     EvidenceKind,
 )
-from agenthub.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.common import ContractValidationError
 
 HASH = "a" * 64
 

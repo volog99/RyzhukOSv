@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.dogfooding import (
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.dogfooding import (
     ChangeStage,
     approve,
     assert_safe_branch,

@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.experiments import (
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.experiments import (
     ExperimentStatus,
     measure,
     new_experiment,

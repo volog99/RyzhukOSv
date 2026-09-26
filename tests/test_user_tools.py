@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.user_tools import EditEngine, is_risky
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.user_tools import EditEngine, is_risky
 
 
 class TestEditEngine(unittest.TestCase):

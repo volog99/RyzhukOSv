@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.contracts.model_management import DatasetManifest
-from agenthub.revocation import RevocationTracker
+from ryzhuk_os.contracts.model_management import DatasetManifest
+from ryzhuk_os.revocation import RevocationTracker
 
 
 def _manifest(manifest_id="d1", sources=("s1", "s2")):

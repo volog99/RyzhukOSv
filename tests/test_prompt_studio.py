@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.prompt_studio import build, list_templates
+from ryzhuk_os.prompt_studio import build, list_templates
 
 
 class TestPromptStudio(unittest.TestCase):

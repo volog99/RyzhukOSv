@@ -8,8 +8,8 @@ from __future__ import annotations
 import unittest
 from decimal import Decimal
 
-from agenthub.compute.watchdog import CostTracker, ResidueScanner, Watchdog
-from agenthub.contracts.compute import BillingState, LeaseState
+from ryzhuk_os.compute.watchdog import CostTracker, ResidueScanner, Watchdog
+from ryzhuk_os.contracts.compute import BillingState, LeaseState
 
 
 class TestCostTracker(unittest.TestCase):
@@ -56,7 +56,7 @@ class TestCloudWatchdogSurvivesClientDisconnect(unittest.TestCase):
 class TestBillingFinalizedDistinctFromTerminated(unittest.TestCase):
     def test_terminated_lease_billing_is_distinct(self):
         # `terminated` (stato lease) ≠ `finalized` (stato fatturazione).
-        from agenthub.contracts.compute import ComputeLease
+        from ryzhuk_os.contracts.compute import ComputeLease
 
         lease = ComputeLease(
             id="l1",

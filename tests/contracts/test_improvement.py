@@ -1,8 +1,8 @@
 import unittest
 
-from agenthub.contracts import decode_contract, encode_contract
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.improvement import (
+from ryzhuk_os.contracts import decode_contract, encode_contract
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.improvement import (
     AutonomyClass,
     ExperimentRecord,
     ImprovementProposal,

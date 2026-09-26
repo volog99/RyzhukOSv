@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from agenthub.performance.benchmarks import BenchmarkRun, run_benchmark
+from ryzhuk_os.performance.benchmarks import BenchmarkRun, run_benchmark
 
 
 class TestBenchmarkRunSerialization(unittest.TestCase):

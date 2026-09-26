@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.collector import Collector, RedactionGateway
+from ryzhuk_os.collector import Collector, RedactionGateway
 
 
 class TestCollector(unittest.TestCase):

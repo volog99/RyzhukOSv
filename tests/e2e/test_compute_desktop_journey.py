@@ -12,11 +12,11 @@ from __future__ import annotations
 import unittest
 from decimal import Decimal
 
-from agenthub.agent_daemon import AgentDaemon
-from agenthub.compute.broker import ComputeBroker
-from agenthub.compute.provider import ProviderRegistry
-from agenthub.compute.watchdog import CostTracker, Watchdog
-from agenthub.contracts.compute import (
+from ryzhuk_os.agent_daemon import AgentDaemon
+from ryzhuk_os.compute.broker import ComputeBroker
+from ryzhuk_os.compute.provider import ProviderRegistry
+from ryzhuk_os.compute.watchdog import CostTracker, Watchdog
+from ryzhuk_os.contracts.compute import (
     BillingState,
     ComponentStatus,
     ComputeOffer,
@@ -24,7 +24,7 @@ from agenthub.contracts.compute import (
     ComputeResources,
     LeaseState,
 )
-from agenthub.contracts.work_order import RiskLevel
+from ryzhuk_os.contracts.work_order import RiskLevel
 
 
 def resources() -> ComputeResources:
@@ -83,7 +83,7 @@ class TestComputeDesktopJourney(unittest.TestCase):
 
         # approval (policy: risk <= MEDIUM richiede approvazione umana nel broker reale;
         # qui si simula l'approvazione esplicita del proprietario)
-        from agenthub.contracts.compute import ApprovalReceipt
+        from ryzhuk_os.contracts.compute import ApprovalReceipt
 
         receipt = ApprovalReceipt(id="r1", subject_id=req.id, owner_id=req.owner_id, approved=True)
         self.assertTrue(receipt.approved)
@@ -120,7 +120,7 @@ class TestComputeDesktopJourney(unittest.TestCase):
 
 class TestReviewFocusCoverage(unittest.TestCase):
     def test_secure_desktop_and_human_preempt(self):
-        from agenthub.human_arbiter import HumanArbiter
+        from ryzhuk_os.human_arbiter import HumanArbiter
 
         arbiter = HumanArbiter(secure_detector=lambda: True)
         arbiter.should_preempt()
@@ -130,7 +130,7 @@ class TestReviewFocusCoverage(unittest.TestCase):
         self.assertEqual(arbiter.holder, "human")
 
     def test_mount_rejects_symlink_escape(self):
-        from agenthub.compute.adapters.mounts import MountValidationError, authorize_mount
+        from ryzhuk_os.compute.adapters.mounts import MountValidationError, authorize_mount
 
         def resolver(value: str) -> str:
             if value == "/root/link":
@@ -141,7 +141,7 @@ class TestReviewFocusCoverage(unittest.TestCase):
             authorize_mount("/root/link", ("/root",), resolve=resolver)
 
     def test_unavailable_backend_is_explicit(self):
-        from agenthub.compute.adapters.vm_backends import (
+        from ryzhuk_os.compute.adapters.vm_backends import (
             BackendUnavailable,
             HypervisorKind,
             VmBackend,

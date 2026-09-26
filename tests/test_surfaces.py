@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub import surfaces
+from ryzhuk_os import surfaces
 
 
 class TestSurfaces(unittest.TestCase):

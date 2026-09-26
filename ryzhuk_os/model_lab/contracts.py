@@ -1,0 +1,64 @@
+"""Contratti additivi del Model Lab, indipendenti dagli adapter opzionali."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from hashlib import sha256
+
+from ryzhuk_os.contracts.common import (
+    ContractValidationError,
+    canonical_json,
+    require_text,
+    utc_now,
+)
+
+RECIPE_KINDS = frozenset(("sft", "lora", "qlora", "dpo", "reward", "merge", "distill", "prune", "quantize", "convert"))
+EXPERIMENT_STATUSES = frozenset(("planned", "running", "completed", "failed", "cancelled"))
+
+
+@dataclass(frozen=True)
+class TrainingRecipe:
+    id: str
+    kind: str
+    base_artifact_id: str
+    dataset_id: str = ""
+    tokenizer_id: str = ""
+    parameters: dict = field(default_factory=dict)
+    schema_version: int = 1
+
+    def __post_init__(self) -> None:
+        require_text("recipe id", self.id)
+        if self.kind not in RECIPE_KINDS:
+            raise ContractValidationError("unknown recipe kind: " + self.kind)
+        require_text("base artifact", self.base_artifact_id)
+        if self.kind in {"sft", "lora", "qlora", "dpo", "reward"}:
+            require_text("dataset", self.dataset_id)
+        if self.schema_version != 1:
+            raise ContractValidationError("unsupported recipe schema")
+
+    def fingerprint(self) -> str:
+        return sha256(canonical_json(self.to_dict()).encode()).hexdigest()
+
+    def to_dict(self) -> dict:
+        return {"id": self.id, "kind": self.kind, "baseArtifactId": self.base_artifact_id, "datasetId": self.dataset_id, "tokenizerId": self.tokenizer_id, "parameters": self.parameters, "schemaVersion": self.schema_version}
+
+
+@dataclass(frozen=True)
+class ExperimentRun:
+    id: str
+    recipe_id: str
+    idempotency_key: str
+    status: str = "planned"
+    seed: int = 0
+    artifact_id: str = ""
+    metrics: dict = field(default_factory=dict)
+    created_at: str = field(default_factory=utc_now)
+
+    def __post_init__(self) -> None:
+        for name, value in (("experiment id", self.id), ("recipe id", self.recipe_id), ("idempotency key", self.idempotency_key)):
+            require_text(name, value)
+        if self.status not in EXPERIMENT_STATUSES:
+            raise ContractValidationError("unknown experiment status: " + self.status)
+
+    def to_dict(self) -> dict:
+        return {"id": self.id, "recipeId": self.recipe_id, "idempotencyKey": self.idempotency_key, "status": self.status, "seed": self.seed, "artifactId": self.artifact_id, "metrics": self.metrics, "createdAt": self.created_at}

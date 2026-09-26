@@ -1,7 +1,7 @@
 import unittest
 from dataclasses import replace
 
-from agenthub.collaboration import (
+from ryzhuk_os.collaboration import (
     accept_handoff,
     blocked_orders,
     can_release,
@@ -16,10 +16,10 @@ from agenthub.collaboration import (
     unsatisfied_dependencies,
     with_dependency_status,
 )
-from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.handoff import HandoffStatus
-from agenthub.contracts.work_order import Office, WorkOrderStatus
-from agenthub.intake import intake_from_request
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.handoff import HandoffStatus
+from ryzhuk_os.contracts.work_order import Office, WorkOrderStatus
+from ryzhuk_os.intake import intake_from_request
 
 
 def make_order(

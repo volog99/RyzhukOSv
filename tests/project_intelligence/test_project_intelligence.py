@@ -2,15 +2,15 @@ from pathlib import Path
 
 import pytest
 
-from agenthub.project_intelligence.contracts import (
+from ryzhuk_os.project_intelligence.contracts import (
     ChangeSet,
     KnowledgeClaim,
     KnowledgeEntity,
     KnowledgeRelation,
     ProjectIntelligenceError,
 )
-from agenthub.project_intelligence.documents import DocumentTransactionEngine
-from agenthub.project_intelligence.service import ProjectIntelligenceService
+from ryzhuk_os.project_intelligence.documents import DocumentTransactionEngine
+from ryzhuk_os.project_intelligence.service import ProjectIntelligenceService
 
 
 def test_verified_claim_needs_evidence():

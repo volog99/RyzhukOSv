@@ -1,7 +1,7 @@
 import unittest
 
-from agenthub.contracts.work_order import RiskLevel
-from agenthub.web_quality import assess
+from ryzhuk_os.contracts.work_order import RiskLevel
+from ryzhuk_os.web_quality import assess
 
 
 def healthy(risk=RiskLevel.LOW):

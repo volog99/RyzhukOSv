@@ -19,10 +19,10 @@ import json
 import unittest
 from decimal import Decimal
 
-from agenthub.compute.broker import ComputeBroker
-from agenthub.compute.control import ControlService
-from agenthub.compute.provider import ProviderRegistry
-from agenthub.contracts.compute import (
+from ryzhuk_os.compute.broker import ComputeBroker
+from ryzhuk_os.compute.control import ControlService
+from ryzhuk_os.compute.provider import ProviderRegistry
+from ryzhuk_os.contracts.compute import (
     BillingState,
     ComponentStatus,
     ComputeOffer,
@@ -30,13 +30,13 @@ from agenthub.contracts.compute import (
     ComputeResources,
     LeaseState,
 )
-from agenthub.contracts.desktop_actions import (
+from ryzhuk_os.contracts.desktop_actions import (
     DesktopAction,
     DesktopActionKind,
     DesktopActionStatus,
     DesktopTarget,
 )
-from agenthub.contracts.work_order import RiskLevel
+from ryzhuk_os.contracts.work_order import RiskLevel
 
 
 def resources() -> ComputeResources:
@@ -279,7 +279,7 @@ class TestPrivilegedActionsAndApproval(unittest.TestCase):
         self.assertEqual(result["status"], DesktopActionStatus.CANCELLED.value)
 
     def test_human_holder_is_reported_when_input_detected(self):
-        from agenthub.human_arbiter import HumanArbiter
+        from ryzhuk_os.human_arbiter import HumanArbiter
 
         service = ControlService(
             gate=_AllowGate(), arbiter=HumanArbiter(human_detector=lambda: True)

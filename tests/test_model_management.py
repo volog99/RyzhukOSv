@@ -1,8 +1,8 @@
 import unittest
 
-from agenthub.contracts.common import ContractValidationError
-from agenthub.model_management import ModelManagementService
-from tests.test_agenthub import ServerCase
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.model_management import ModelManagementService
+from tests.test_ryzhuk_os import ServerCase
 
 
 class TestModelManagementService(unittest.TestCase):

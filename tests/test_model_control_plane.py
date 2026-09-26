@@ -1,8 +1,8 @@
 import unittest
 
-from agenthub.contracts.model_management import ModelArtifact
-from agenthub.model_control_plane import Denied, ModelControlPlane
-from agenthub.model_registry import ModelRegistry
+from ryzhuk_os.contracts.model_management import ModelArtifact
+from ryzhuk_os.model_control_plane import Denied, ModelControlPlane
+from ryzhuk_os.model_registry import ModelRegistry
 
 
 class _Allow:

@@ -1,14 +1,14 @@
 # Componenti di terzi / Third-party components
 
-AgentHub e' distribuito con una licenza proprietaria (vedi `LICENSE`). Usa i
+Ryzhuk OS e' distribuito con una licenza proprietaria (vedi `LICENSE`). Usa i
 componenti elencati qui sotto, ognuno regolato dalla propria licenza, che per
-quel componente prevale sulla licenza di AgentHub. Tutte le licenze elencate
+quel componente prevale sulla licenza di Ryzhuk OS. Tutte le licenze elencate
 consentono l'uso in un programma proprietario, a condizione di riportarne gli
 avvisi.
 
-AgentHub is distributed under a proprietary license (see `LICENSE`). It uses
+Ryzhuk OS is distributed under a proprietary license (see `LICENSE`). It uses
 the components listed below, each governed by its own license, which prevails
-over the AgentHub license for that component.
+over the Ryzhuk OS license for that component.
 
 Licenze verificate sui metadati dei pacchetti installati il 21/09/2026.
 
@@ -52,7 +52,7 @@ Installate solo da chi le richiede (`pip install -e '.[browser]'`,
 Le licenze MIT, BSD e Apache chiedono che il testo integrale accompagni ogni
 copia distribuita. Quando si prepara il pacchetto di installazione, il file
 `THIRD_PARTY_LICENSES.txt` va generato dalle versioni esatte incluse, in un
-ambiente virtuale pulito dove sono installate solo le dipendenze di AgentHub
+ambiente virtuale pulito dove sono installate solo le dipendenze di Ryzhuk OS
 (altrimenti finiscono nell'elenco anche gli strumenti di sviluppo):
 
 ```

@@ -1,9 +1,9 @@
-# [TASK DEEPSEEK: agenthub.licenza]
+# [TASK DEEPSEEK: ryzhuk_os.licenza]
 
 ## 0. IDENTIFICATIVO E STATO DI PARTENZA
 
 * **Incarico**: 02 — piani e chiavi di attivazione.
-* **Base**: cartella `AgentHub` al 21/09/2026, versione 1.8.0 (`pyproject.toml`),
+* **Base**: cartella `Ryzhuk OS` al 21/09/2026, versione 1.8.0 (`pyproject.toml`),
   357 test verdi. Letta e verificata dall'architetto su quella base.
 * **Gia' presenti e da NON riscrivere**: `LICENSE`, `THIRD_PARTY_NOTICES.md`, i
   campi `license` / `license-files` in `pyproject.toml`.
@@ -22,31 +22,31 @@ sparsi.
 ## 2. MAPPA DI RIFERIMENTO FILE
 
 * **Target Create**
-  * `agenthub/licenza.py` — piani, stato, verifica, backend. (nuovo)
+  * `ryzhuk_os/licenza.py` — piani, stato, verifica, backend. (nuovo)
 * **Target Edit** (tutti **confermati**)
-  * `agenthub/permissions.py` — `state()` e `panel()`: una capacita' fuori piano
+  * `ryzhuk_os/permissions.py` — `state()` e `panel()`: una capacita' fuori piano
     e' `off`, con `lockedBy` e `why`.
-  * `agenthub/store.py` — `add_agent()`, `add_room()`: chiamano un gancio
+  * `ryzhuk_os/store.py` — `add_agent()`, `add_room()`: chiamano un gancio
     `self.limit_hook` prima di inserire.
-  * `agenthub/server.py` — rotte `/api/licenza*`; `402` sulle funzioni fuori
+  * `ryzhuk_os/server.py` — rotte `/api/licenza*`; `402` sulle funzioni fuori
     piano; il filo di verifica periodica accanto a `WATCHER` e `SCHEDULER`;
     `licenza` dentro `snapshot()`.
-  * `agenthub/hub.py` — `backup_for()` restituisce `None` se il piano non ha
+  * `ryzhuk_os/hub.py` — `backup_for()` restituisce `None` se il piano non ha
     `riserva`.
-  * `agenthub/schedule.py` — `Scheduler.fire()` controlla la funzione `orari`
+  * `ryzhuk_os/schedule.py` — `Scheduler.fire()` controlla la funzione `orari`
     e scrive il motivo in `lastWhy`.
-  * `agenthub/alerts.py` — webhook e ntfy solo con `avvisi_esterni`.
-  * `agenthub/mission.py` — `_create_agent()` trasforma `LimiteRaggiunto` in
+  * `ryzhuk_os/alerts.py` — webhook e ntfy solo con `avvisi_esterni`.
+  * `ryzhuk_os/mission.py` — `_create_agent()` trasforma `LimiteRaggiunto` in
     `"errore: ..."` leggibile dal capo.
-  * `agenthub/cli.py` — comandi `license`, `activate`, `deactivate`.
-  * `agenthub/web/index.html` — scheda «Licenza» nel pannello, chip del piano
+  * `ryzhuk_os/cli.py` — comandi `license`, `activate`, `deactivate`.
+  * `ryzhuk_os/web/index.html` — scheda «Licenza» nel pannello, chip del piano
     in testata, lucchetti.
-  * `tests/test_agenthub.py` — classi nuove (vedi §7).
+  * `tests/test_ryzhuk_os.py` — classi nuove (vedi §7).
 * **Moduli correlati da leggere prima** (non modificare)
-  * `agenthub/gate.py` — `Gate.check()`, `Denied`.
-  * `agenthub/store.py` — `seal()` / `unseal()` per cifrare la chiave,
+  * `ryzhuk_os/gate.py` — `Gate.check()`, `Denied`.
+  * `ryzhuk_os/store.py` — `seal()` / `unseal()` per cifrare la chiave,
     `setting()` / `set_setting()` per lo stato.
-  * `agenthub/alerts.py` — `notify()` per avvisare quando il piano scade.
+  * `ryzhuk_os/alerts.py` — `notify()` per avvisare quando il piano scade.
 
 ## 3. CONTRATTI DI INTERFACCIA E FLUSSO DATI
 
@@ -271,7 +271,7 @@ codice; installer; prezzi; testi della `LICENSE`; multi-utente.
 
 ## 8. MATERIALE DA RESTITUIRE
 
-* `agenthub/licenza.py` completo.
+* `ryzhuk_os/licenza.py` completo.
 * I diff (non i file interi) di ogni file in «Target Edit».
 * Le nuove classi di test.
 * Ultime 20 righe di `python -m unittest discover -s tests -v`.

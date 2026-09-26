@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.artifact_store import ArtifactStore, content_hash
+from ryzhuk_os.artifact_store import ArtifactStore, content_hash
 
 
 class TestArtifactStore(unittest.TestCase):

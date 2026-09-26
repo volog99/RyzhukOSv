@@ -12,7 +12,7 @@ import re
 import unittest
 from pathlib import Path
 
-PAGE = (Path(__file__).resolve().parents[1] / "agenthub" / "web" / "index.html").read_text(
+PAGE = (Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "index.html").read_text(
     encoding="utf-8"
 )
 

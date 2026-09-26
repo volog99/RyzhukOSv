@@ -2,11 +2,11 @@ import sqlite3
 import threading
 import unittest
 
-from agenthub.contract_store import ContractRepository
-from agenthub.contracts.model_management import ModelArtifact
-from agenthub.experience import ExperienceRecord, ExperienceStore
-from agenthub.model_management import ModelManagementService
-from agenthub.model_registry import ModelRegistry
+from ryzhuk_os.contract_store import ContractRepository
+from ryzhuk_os.contracts.model_management import ModelArtifact
+from ryzhuk_os.experience import ExperienceRecord, ExperienceStore
+from ryzhuk_os.model_management import ModelManagementService
+from ryzhuk_os.model_registry import ModelRegistry
 
 
 class TestModelPersistence(unittest.TestCase):

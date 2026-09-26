@@ -1,6 +1,6 @@
 import unittest
 
-from agenthub.model_evaluation import blocks_promotion, build_profile, compare
+from ryzhuk_os.model_evaluation import blocks_promotion, build_profile, compare
 
 
 class TestModelEvaluation(unittest.TestCase):
