@@ -56,9 +56,21 @@ CATALOG = {
     "anthropic": ["claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5-20251001"],
     "deepseek": ["deepseek-v4-pro", "deepseek-flash"],
     "openrouter": [
+        # I gratuiti (:free) sono il rimpiazzo di DeepSeek quando si vuole
+        # spendere zero. L'elenco e' osservato, non inventato: cambia, quindi
+        # e' datato. I modelli a pagamento restano come seconda scelta.
+        # osservato 2026-09-23: 24 gratuiti su 460 modelli totali.
+        "poolside/laguna-s-2.1:free",
+        "cohere/north-mini-code:free",
+        "nvidia/nemotron-3.5-lightning:free",
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "qwen/qwen3.8-27b:free",
+        "google/gemma-4-31b-it:free",
+        "thinkingmachines/inkling:free",
+        "liquid/lfm-2.5-2.6b:free",
+        "z-ai/glm-5.2:free",
+        "openrouter/free",
         "anthropic/claude-sonnet-5",
-        "qwen/qwen3-32b",
-        "meta-llama/llama-3.3-70b-instruct",
     ],
     "openai": ["gpt-4o", "gpt-4o-mini"],
     "ollama": [],
@@ -88,9 +100,20 @@ MODEL_GUIDE = {
         "deepseek-flash": "economico e rapido: bozze, pulizia, compiti semplici",
     },
     "openrouter": {
-        "anthropic/claude-sonnet-5": "equilibrato via OpenRouter",
-        "qwen/qwen3-32b": "economico e capace, buon rapporto qualita'/prezzo",
-        "meta-llama/llama-3.3-70b-instruct": "solido per compiti generali",
+        # Gratuiti: costo zero, ma con limiti giornalieri di richieste. Buoni
+        # per bozze, classificazione, estrazione e come rete di sicurezza
+        # quando una chiave a pagamento non risponde.
+        "poolside/laguna-s-2.1:free": "gratuito, specializzato sul codice: e' il rimpiazzo diretto di deepseek",
+        "cohere/north-mini-code:free": "gratuito, codice: alternativa quando laguna e' saturo",
+        "nvidia/nemotron-3.5-lightning:free": "gratuito e veloce, contesto di un milione: alto volume",
+        "nvidia/nemotron-3-ultra-550b-a55b:free": "gratuito, 550B e contesto di un milione: ragionamento lungo",
+        "qwen/qwen3.8-27b:free": "gratuito, multimodale e con contesto ampio",
+        "google/gemma-4-31b-it:free": "gratuito e multimodale (testo, immagini, video): visione",
+        "thinkingmachines/inkling:free": "gratuito, contesto di un milione: lavoro generale",
+        "liquid/lfm-2.5-2.6b:free": "gratuito e minuscolo: compiti banali, risposte corte",
+        "z-ai/glm-5.2:free": "gratuito, ma non accetta i tool: solo conversazione",
+        "openrouter/free": "il router gratuito di OpenRouter: sceglie lui il modello, a rischio di variabilita'",
+        "anthropic/claude-sonnet-5": "a pagamento via OpenRouter: equilibrato, per quando serve qualita'",
     },
     "openai": {
         "gpt-4o": "equilibrato, multimodale",

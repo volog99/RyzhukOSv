@@ -1573,33 +1573,115 @@ async function centroPanel() {
     <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
 }
 
+// Intestazione di sezione riusabile in tutti i pannelli (titolo + una riga di guida).
+const sez = (t, testo) => `<div style="font-size:12px;font-weight:700;color:var(--ink);margin:16px 0 4px">${t}</div><div style="font-size:11px;color:var(--muted);margin-bottom:8px">${testo}</div>`;
+
 async function calcoloPanel() {
   openModal('<h3>Calcolo &amp; Desktop</h3><div class="void">caricamento…</div>');
   try {
-    const [inv, prof] = await Promise.all([
+    const [inv, prof, ctl] = await Promise.all([
       api('GET', '/api/compute/inventory'),
       api('GET', '/api/compute/profiles'),
+      api('GET', '/api/compute/control-state'),
     ]);
+    if (ctl.error === 'offline' || ctl.offline) {
+      openModal(`<h3>Calcolo &amp; Desktop</h3><div class="void">server offline: l&rsquo;ultimo stato noto non &egrave; mostrato per non fingere una lettura fresca.</div>`);
+      return;
+    }
     const chip = (k, v) => `<span class="chip">${esc(k)} <b>${esc(v == null ? 'ignoto' : v)}</b></span>`;
     const profRows = (prof.profiles || []).map(p =>
       `<div class="mRow"><span class="mName">${esc(p.label)}</span>` +
       `<span style="color:var(--muted);font-size:10px">${esc(p.impact || '')}</span>` +
       `<span class="chip" style="font-size:10px">${p.autoApplicable ? 'automatico' : 'richiede approvazione'}</span></div>`
     ).join('') || '<div class="void">Nessun profilo.</div>';
+    const ks = ctl.killSwitch || {};
+    const wd = ctl.watchdog || {};
+    const leases = ctl.leases || [];
+    const leaseRows = leases.map(l =>
+      `<div class="mRow"><span class="mName">${esc(l.id)}</span>` +
+      `<span style="color:var(--muted);font-size:10px">${esc(l.provider)}</span>` +
+      `<span class="chip" style="font-size:10px">${esc(l.state)}</span>` +
+      `<span class="chip" style="font-size:10px">${esc(l.billingState)}</span>` +
+      `<span style="color:var(--gold);font-size:10px">$${esc(l.estimatedUsd)} / $${esc(l.budgetUsd)}</span></div>`
+    ).join('') || '<div class="void">Nessuna lease attiva: nessun costo in corso.</div>';
+    const leaks = ctl.residueLeaks || [];
+    const recRows = (ctl.recovery || []).map(r =>
+      `<div class="mRow"><span class="mName">${esc(r.kind)}</span>` +
+      `<span style="color:var(--muted);font-size:10px">${esc(r.detail)}</span>` +
+      `<span class="chip" style="font-size:10px">${r.recovered ? 'recuperabile' : 'da decidere'}</span></div>`
+    ).join('') || '<div class="void">Nessuno scenario di recovery.</div>';
+    const holderEtichetta = { agent: 'agente', human: 'umano', uac: 'UAC / secure desktop' };
     openModal(`<h3>Calcolo &amp; Desktop</h3>
-      <div style="font-size:12px;color:var(--ink-2);margin-bottom:10px">Inventario hardware e runtime AI (i sensori mancanti sono <b>ignoto</b>, mai zero) e profili prestazionali dichiarativi.</div>
+      <div style="font-size:12px;color:var(--ink-2);margin-bottom:10px">Inventario hardware e runtime AI (i sensori mancanti sono <b>ignoto</b>, mai zero), profili prestazionali dichiarativi, sorveglianza delle lease e kill switch. <b>${esc(holderEtichetta[ctl.holder] || ctl.holder || '—')}</b> detiene il controllo adesso.</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
         ${chip('CPU', inv.cpuModel)}${chip('cores', inv.cpuCores)}${chip('RAM GB', inv.ramGb)}
         ${chip('GPU', inv.gpuModel)}${chip('VRAM GB', inv.vramGb)}${chip('OS', inv.os)}
+        ${chip('automazione', ctl.automationPaused ? 'in pausa' : 'attiva')}
       </div>
-      <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Dischi (GB totali)</div>
+      ${sez('Kill switch', 'Revoca le lease, ferma l&rsquo;automazione e impedisce nuove azioni privilegiate. Resta reversibile solo dal proprietario.')}
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span class="chip">stato <b>${ks.active ? 'attivo' : 'inattivo'}</b></span>
+        ${ks.reason ? `<span style="color:var(--muted);font-size:11px">motivo: ${esc(ks.reason)}</span>` : ''}
+        <button class="${ks.active ? 'ghost' : 'danger'}" onclick="calcoloKillSwitch(${ks.active ? 'false' : 'true'})">${ks.active ? 'riabilita automazione' : 'arresto d’emergenza'}</button>
+      </div>
+      ${sez('Lease sotto sorveglianza', 'Il watchdog &egrave; indipendente da questa pagina: una disconnessione locale non lascia una risorsa cloud senza controllo.')}
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <span class="chip">watchdog <b>${wd.running ? 'attivo' : 'fermo'}</b></span>
+        <span class="chip">giri <b>${esc(String(wd.ticks ?? 0))}</b></span>
+        <span class="chip">ogni <b>${esc(String(wd.intervalSeconds ?? 30))}s</b></span>
+        <span class="chip">lease <b>${ctl.persistent ? 'persistenti' : 'in memoria'}</b></span>
+        <button class="ghost" onclick="calcoloWatchdogTick()">forza un giro</button>
+      </div>
+      ${wd.lastError ? `<div class="void">ultimo errore del watchdog: ${esc(wd.lastError)}</div>` : ''}
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <input id="clLeaseId" placeholder="id lease da sorvegliare" style="flex:1;min-width:180px">
+        <input id="clHourly" placeholder="$/ora" style="width:90px">
+        <input id="clBudget" placeholder="budget $" style="width:100px">
+        <button class="ghost" onclick="calcoloRegistraLease()">metti sotto sorveglianza</button>
+      </div>
+      ${leaseRows}
+      ${leaks.length ? `<div class="void">risorse residue da verificare: ${esc(leaks.join(', '))}</div>` : ''}
+      ${sez('Inventario dischi', 'GB totali per volume.')}
       ${Object.entries(inv.disksGb || {}).map(([k, v]) => `<div class="mRow"><span>${esc(k)}</span><span style="color:var(--muted);font-size:11px">${esc(String(v))} GB</span></div>`).join('') || '<div class="void">Nessun disco rilevato.</div>'}
-      <div style="font-size:11px;color:var(--muted);margin:10px 0 6px">Profili prestazionali</div>
+      ${sez('Profili prestazionali', 'Ogni profilo dichiara impatto e reversibilit&agrave;.')}
       ${profRows}
+      ${sez('Recovery', 'Cosa succede quando qualcosa si rompe, e come si torna in piedi.')}
+      ${recRows}
       <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
   } catch (err) {
     openModal(`<h3>Calcolo &amp; Desktop</h3><div class="void">errore: ${esc(String(err.message || err))}</div>`);
   }
+}
+
+async function calcoloKillSwitch(activate) {
+  const attiva = activate === true || activate === 'true';
+  const motivo = attiva
+    ? (prompt('Motivo dell’arresto d’emergenza:', 'arresto dal Control Center') || '')
+    : '';
+  if (attiva && !motivo.trim()) return;
+  const percorso = attiva ? '/api/compute/kill-switch' : '/api/compute/kill-switch/release';
+  const res = await api('POST', percorso, { confirm: true, reason: motivo.trim() });
+  if (res.error) { alert('Kill switch rifiutato: ' + res.error); return; }
+  calcoloPanel();
+}
+
+async function calcoloWatchdogTick() {
+  const res = await api('POST', '/api/compute/watchdog/tick', { elapsedHours: 0 });
+  if (res.error) { alert('Giro del watchdog rifiutato: ' + res.error); return; }
+  calcoloPanel();
+}
+
+async function calcoloRegistraLease() {
+  const leaseId = ($('clLeaseId') ? $('clLeaseId').value : '').trim();
+  const hourlyUsd = ($('clHourly') ? $('clHourly').value : '').trim() || '0';
+  const budgetUsd = ($('clBudget') ? $('clBudget').value : '').trim();
+  if (!leaseId || !budgetUsd) {
+    alert('Servono l’id della lease e un budget: senza budget non c’è sorveglianza.');
+    return;
+  }
+  const res = await api('POST', '/api/compute/leases', { leaseId, hourlyUsd, budgetUsd });
+  if (res.error) { alert('Lease non registrata: ' + res.error); return; }
+  calcoloPanel();
 }
 
 async function strumentiPanel() {
@@ -1834,6 +1916,68 @@ async function grafoPanel() {
 }
 
 
+
+async function remoteAgencyPanel() {
+  openModal('<h3>Remote Agency & Vault</h3><div class="void">caricamento…</div>');
+  const data = await api('GET', '/api/remote-agency/state');
+  if (data.error) { openModal(`<h3>Remote Agency & Vault</h3><div class="void">errore: ${esc(data.error)}</div>`); return; }
+  const hosts = data.hosts || [], sessions = data.browserSessions || [], vault = data.vault || {}, perception = data.perception || {};
+  openModal(`<h3>Remote Agency & Vault</h3>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">SSH, browser e credenziali locali restano governati: nessun valore segreto viene mostrato, inviato a modelli API o copiato nei log.</div>
+    <div class="chips"><span class="chip">Vault: ${esc(vault.storage || 'offline')}</span><span class="chip">Modelli API: ${esc(vault.apiModels || 'forbidden')}</span><span class="chip">Percezione: ${esc(perception.actionability || 'offline')}</span></div>
+    <div style="margin:12px 0 6px"><b>Host remoti</b></div>
+    ${hosts.map(h => `<div class="mRow"><span class="mName">${esc(h.hostname)}</span><span class="chip">${esc(h.state)}</span><span style="font-size:10px;color:var(--muted)">${esc(h.group || 'nessun gruppo')}</span></div>`).join('') || '<div class="void">Nessun host configurato. Le host key cambiate vengono messe in quarantena.</div>'}
+    <div style="margin:12px 0 6px"><b>Browser isolati</b></div>
+    ${sessions.map(s => `<div class="mRow"><span class="mName">${esc(s.id)}</span><span class="chip">${esc(s.engine)}</span><span style="font-size:10px;color:var(--muted)">${s.paused ? 'in pausa / takeover umano' : 'attivo'}</span></div>`).join('') || '<div class="void">Nessuna sessione browser.</div>'}
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+}
+
+async function modelLabPanel() {
+  openModal('<h3>Model Lab</h3><div class="void">caricamento…</div>');
+  const data = await api('GET', '/api/model-lab/state');
+  if (data.error) { openModal(`<h3>Model Lab</h3><div class="void">errore: ${esc(data.error)}</div>`); return; }
+  const rt = data.runtimes || {}, recipes = data.recipes || [], experiments = data.experiments || [];
+  openModal(`<h3>Model Lab</h3>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Ricette riproducibili, preflight prima della GPU, esperimenti idempotenti e promozione governata nel Piano Modelli esistente.</div>
+    <div class="chips">${Object.entries(rt).map(([name, state]) => `<span class="chip">${esc(name)}: ${esc(state)}</span>`).join('')}</div>
+    <div style="margin:12px 0 6px"><b>Ricette (${recipes.length})</b></div>
+    ${recipes.map(r => `<div class="mRow"><span class="mName">${esc(r.id)}</span><span class="chip">${esc(r.kind)}</span><span style="font-size:10px;color:var(--muted)">${esc(r.baseArtifactId)}</span></div>`).join('') || '<div class="void">Nessuna ricetta salvata.</div>'}
+    <div style="margin:12px 0 6px"><b>Esperimenti (${experiments.length})</b></div>
+    ${experiments.map(x => `<div class="mRow"><span class="mName">${esc(x.id)}</span><span class="chip">${esc(x.status)}</span><span style="font-size:10px;color:var(--muted)">${esc(x.artifactId || 'nessun artefatto')}</span></div>`).join('') || '<div class="void">Nessun esperimento avviato.</div>'}
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+}
+
+async function projectBrainPanel() {
+  openModal('<h3>Project Brain</h3><div class="void">caricamento…</div>');
+  const data = await api('GET', '/api/project-intelligence/state');
+  if (data.error) { openModal(`<h3>Project Brain</h3><div class="void">errore: ${esc(data.error)}</div>`); return; }
+  const projects = data.projects || [], caps = data.capabilities || {};
+  openModal(`<h3>Project Brain</h3>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Conoscenza locale e verificabile. I file esclusi o sensibili non vengono letti.</div>
+    <div class="chips">${Object.entries(caps).map(([name, state]) => `<span class="chip">${esc(name)}: ${esc(state)}</span>`).join('')}</div>
+    <div style="margin:12px 0 6px"><b>Progetti collegati</b></div>
+    ${projects.map(p => `<div class="mRow"><span class="mName">${esc(p.id)}</span><span style="font-size:10px;color:var(--muted)">${esc(p.root)}</span><span class="chip">${p.readOnly ? 'sola lettura' : 'scrittura autorizzata'}</span><button class="ghost" onclick="projectBrainScan('${esc(p.id)}')">analizza</button></div>`).join('') || '<div class="void">Nessun progetto collegato.</div>'}
+    <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">
+      <div class="field"><label>ID progetto</label><input id="piId" placeholder="es. ryzhuk-os"></div>
+      <div class="field"><label>Cartella locale</label><input id="piRoot" placeholder="C:\\progetti\\mio-progetto"></div>
+      <div class="row"><button class="primary" onclick="projectBrainConnect()">collega in sola lettura</button><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>
+    </div>`);
+}
+
+async function projectBrainConnect() {
+  const projectId = ($('piId')?.value || '').trim(), root = ($('piRoot')?.value || '').trim();
+  if (!projectId || !root) { alert('Servono ID progetto e cartella locale.'); return; }
+  const result = await api('POST', '/api/project-intelligence/connect', {projectId, root, readOnly: true});
+  if (result.error) { alert(result.error); return; }
+  projectBrainPanel();
+}
+
+async function projectBrainScan(projectId) {
+  const result = await api('POST', '/api/project-intelligence/scan', {projectId});
+  if (result.error) { alert(result.error); return; }
+  alert(`Analisi terminata: ${result.included} inclusi, ${result.excluded} esclusi.`);
+  projectBrainPanel();
+}
 
 async function observabilityPanel() {
   openModal('<h3>Osservabilita\'</h3><div class="void">sto leggendo il tracciato...</div>');
@@ -4389,37 +4533,42 @@ function connect() {
 }
 
 // -------------------------------------------------------------- guscio (shell)
-// La struttura e' un dato in un posto solo: SEZIONI elenca le 8 sezioni e le
-// loro pagine, PAGINE dice come si monta ciascuna, COMANDI alimenta la ricerca.
+// La struttura e' un dato in un posto solo: SEZIONI arriva da `/api/surfaces`
+// (registro autorevole in `surfaces.py`), PAGINE dice come si monta ciascuna,
+// COMANDI alimenta la ricerca. Qui non si tiene una seconda copia: una pagina
+// nuova si dichiara nel registro e appare nel menu senza toccare questo file.
+// `SEZIONI` resta una costante perche' i lettori sono sincroni (menu, testata,
+// navigazione); il contenuto lo scrive `caricaSezioni()` prima di avviare.
 
-const SEZIONI = [
-  { id: 'plancia',   nome: 'Plancia',       descr: 'Tutto quello che chiede attenzione adesso.',
-    pagine: [['oggi', 'Oggi']] },
-  { id: 'conv',      nome: 'Conversazioni', descr: 'Agenti, stanze e missioni, con la chat al centro.',
-    pagine: [['chat', 'Chat'], ['cerca', 'Cerca']] },
-  { id: 'squadra',   nome: 'Squadra',       descr: 'Chi lavora per te e con quali strumenti.',
-    pagine: [['agenti', 'Agenti'], ['stanze', 'Stanze'], ['modelli', 'Modelli'], ['connettori', 'Connettori']] },
-  { id: 'auto',      nome: 'Automazioni',   descr: 'Lavoro che parte da solo.',
-    pagine: [['missioni', 'Missioni'], ['flussi', 'Flussi'], ['orari', 'Orari'], ['prompt', 'Prompt']] },
-  { id: 'progetto',  nome: 'Progetto',      descr: 'I file, il terminale e ciò che gli agenti sanno.',
-    pagine: [['file', 'File'], ['terminale', 'Terminale'], ['codice', 'Cerca nel codice'],
-             ['conoscenza', 'Conoscenza'], ['proposte', 'Proposte di modifica'], ['materiale', 'Materiale']] },
-  { id: 'qualita',   nome: 'Qualità',       descr: 'Chi lavora meglio: prove, confronti, classifica, tracce.',
-    pagine: [['valutazione', 'Valutazione'], ['confronto', 'Confronto'], ['arena', 'Arena e metrica'],
-             ['tracce', 'Tracce'], ['osservabilita', 'Osservabilità']] },
-  { id: 'controllo', nome: 'Controllo',     descr: 'Freno, permessi, limiti di spesa e registri.',
-    pagine: [['permessi', 'Permessi'], ['limiti', 'Limiti'], ['costi', 'Costi'],
-             ['registro', 'Registro'], ['firmato', 'Registro firmato']] },
-  { id: 'org',       nome: 'Organizzazione', descr: 'Uffici, modelli AI, Governor, workflow e conoscenza.',
-    pagine: [['uffici', 'Uffici'], ['modelliai', 'Modelli AI'], ['governor', 'Governor'],
-             ['durabile', 'Workflow durevole'], ['grafo', 'Knowledge Graph'], ['centro', 'Control Center'],
-             ['calcolo', 'Calcolo & Desktop'],
-             ['strumenti', 'Strumenti'], ['sicurezza', 'Sicurezza'], ['dogfooding', 'Dogfooding'],
-             ['selfmgmt', 'Self-Management'], ['cognitive', 'Cognitive'], ['datacenter', 'Data Center']] },
-  { id: 'impost',    nome: 'Impostazioni',  descr: 'Il programma: aspetto, chiavi, utenti, esportazioni.',
-    pagine: [['generale', 'Generale'], ['chiavi', 'Chiavi dei servizi'], ['api', 'Chiavi API'],
-             ['utenti', 'Utenti'], ['esporta', 'Esporta']] },
-];
+let SEZIONI = [];
+
+// Le descrizioni delle sezioni sono l'unica cosa che non arriva dal registro:
+// servono solo come sottotitolo nel menu. Una sezione senza descrizione resta
+// comunque utilizzabile, quindi il registro non deve conoscerle.
+const DESCRIZIONI_SEZIONE = {
+  plancia: 'Tutto quello che chiede attenzione adesso.',
+  conv: 'Agenti, stanze e missioni, con la chat al centro.',
+  squadra: 'Chi lavora per te e con quali strumenti.',
+  auto: 'Lavoro che parte da solo.',
+  progetto: 'I file, il terminale e ciò che gli agenti sanno.',
+  qualita: 'Chi lavora meglio: prove, confronti, classifica, tracce.',
+  controllo: 'Freno, permessi, limiti di spesa e registri.',
+  org: 'Uffici, modelli AI, Governor, workflow e conoscenza.',
+  impost: 'Il programma: aspetto, chiavi, utenti, esportazioni.',
+};
+
+// Le sezioni arrivano dal registro autorevole. Se la rete non risponde il menu
+// resta vuoto e lo dice, invece di mostrare una copia che invecchia da sola.
+async function caricaSezioni() {
+  const dati = await api('GET', '/api/surfaces');
+  SEZIONI = (dati.sections || []).map((s) => ({
+    id: s.id,
+    nome: s.name,
+    descr: DESCRIZIONI_SEZIONE[s.id] || '',
+    pagine: (s.surfaces || []).map((p) => [p.id.split('/')[1], p.title]),
+  }));
+  return SEZIONI.length;
+}
 
 const PAGINE = {
   'plancia/oggi':        { tipo: 'propria',  render: renderPlancia },
@@ -4451,11 +4600,14 @@ const PAGINE = {
   'controllo/firmato':   { tipo: 'ospitata', apri: () => schedaPannello('firmato'), pannello: true },
   'org/uffici':          { tipo: 'ospitata', apri: () => ufficiPanel() },
   'org/modelliai':       { tipo: 'ospitata', apri: () => modelliAiPanel() },
+  'org/modellab':        { tipo: 'ospitata', apri: () => modelLabPanel() },
   'org/governor':        { tipo: 'ospitata', apri: () => governorPanel() },
   'org/durabile':        { tipo: 'ospitata', apri: () => workflowDurevolePanel() },
   'org/grafo':           { tipo: 'ospitata', apri: () => grafoPanel() },
   'org/centro':          { tipo: 'ospitata', apri: () => centroPanel() },
   'org/calcolo':         { tipo: 'ospitata', apri: () => calcoloPanel() },
+  'org/projectbrain':    { tipo: 'ospitata', apri: () => projectBrainPanel() },
+  'org/agency':          { tipo: 'ospitata', apri: () => remoteAgencyPanel() },
   'org/strumenti':       { tipo: 'ospitata', apri: () => strumentiPanel() },
   'org/sicurezza':       { tipo: 'ospitata', apri: () => sicurezzaPanel() },
   'org/dogfooding':      { tipo: 'ospitata', apri: () => dogfoodingPanel() },
@@ -4575,6 +4727,12 @@ const icona = (id) => `<svg width="18" height="18" viewBox="0 0 24 24" aria-hidd
 function renderMenu() {
   const voci = $('menuVoci');
   if (!voci) return;
+  if (!SEZIONI.length) {
+    voci.innerHTML = '<div class="menu-errore" role="status">Menu non disponibile: registro delle superfici non raggiungibile. <button class="ghost" id="menuRiprova" type="button">riprova</button></div>';
+    const riprova = $('menuRiprova');
+    if (riprova) riprova.onclick = () => caricaSezioni().catch(() => 0).then(() => { renderMenu(); vai('plancia', 'oggi'); });
+    return;
+  }
   const attive = (state.missions || []).filter(m => m.running).length;
   const vivi = live.size;
   voci.innerHTML = SEZIONI.map((s, i) => {
@@ -5100,7 +5258,12 @@ $('expertToggle').onchange = () => {
 applyExpert();
 loadOptions();
 connect();
-avviaGuscio();
+// Il menu ha bisogno del registro prima di disegnarsi: se la chiamata fallisce,
+// il guscio parte lo stesso e `renderMenu` mostra l'errore invece di un menu
+// vuoto e silenzioso.
+caricaSezioni()
+  .catch(() => 0)
+  .then(() => avviaGuscio());
 </script>
 </body>
 </html>

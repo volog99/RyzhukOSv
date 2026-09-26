@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from decimal import Decimal
+from typing import Any
 
 from agenthub.compute.lease_manager import LeaseManager
 from agenthub.compute.provider import ProviderError, ProviderRegistry
@@ -30,6 +31,12 @@ class BrokerError(RuntimeError):
 class ComputeBroker:
     registry: ProviderRegistry
     leases: LeaseManager = field(default_factory=LeaseManager)
+    store: Any = None
+
+    def __post_init__(self) -> None:
+        # Lo store è opzionale: senza, le lease restano in memoria.
+        if self.store is not None:
+            self.leases = LeaseManager(self.store)
 
     def discover(self) -> list[dict]:
         """Inventario dei backend, ognuno con il proprio stato reale."""

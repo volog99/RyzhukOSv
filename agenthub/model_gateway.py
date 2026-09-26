@@ -315,7 +315,81 @@ ROSTER = (
         commercial_name="OpenRouter Free Router",
         model_id="openrouter/free",
         capabilities=("economy-fast",),
-        context_window=128_000,
+        context_window=200_000,
+        cost_tier="free",
+        free=True,
+    ),
+    CatalogEntry(
+        provider="OpenRouter",
+        commercial_name="Poolside Laguna S 2.1",
+        model_id="poolside/laguna-s-2.1:free",
+        capabilities=("coding-strong", "economy-fast"),
+        context_window=262_144,
+        cost_tier="free",
+        free=True,
+    ),
+    CatalogEntry(
+        provider="OpenRouter",
+        commercial_name="Cohere North Mini Code",
+        model_id="cohere/north-mini-code:free",
+        capabilities=("coding-strong",),
+        context_window=256_000,
+        cost_tier="free",
+        free=True,
+    ),
+    CatalogEntry(
+        provider="OpenRouter",
+        commercial_name="NVIDIA Nemotron 3.5 Lightning",
+        model_id="nvidia/nemotron-3.5-lightning:free",
+        capabilities=("economy-fast", "balanced-general"),
+        context_window=1_000_000,
+        cost_tier="free",
+        free=True,
+    ),
+    CatalogEntry(
+        provider="OpenRouter",
+        commercial_name="NVIDIA Nemotron 3 Ultra",
+        model_id="nvidia/nemotron-3-ultra-550b-a55b:free",
+        capabilities=("reasoning-premium",),
+        context_window=1_000_000,
+        cost_tier="free",
+        free=True,
+    ),
+    CatalogEntry(
+        provider="OpenRouter",
+        commercial_name="Qwen3.8 27B",
+        model_id="qwen/qwen3.8-27b:free",
+        capabilities=("balanced-general", "vision-design"),
+        context_window=262_144,
+        cost_tier="free",
+        free=True,
+        modalities=("text", "image"),
+    ),
+    CatalogEntry(
+        provider="OpenRouter",
+        commercial_name="Gemma 4 31B",
+        model_id="google/gemma-4-31b-it:free",
+        capabilities=("vision-design", "economy-fast"),
+        context_window=262_144,
+        cost_tier="free",
+        free=True,
+        modalities=("text", "image"),
+    ),
+    CatalogEntry(
+        provider="OpenRouter",
+        commercial_name="Thinking Machines Inkling",
+        model_id="thinkingmachines/inkling:free",
+        capabilities=("balanced-general",),
+        context_window=1_000_000,
+        cost_tier="free",
+        free=True,
+    ),
+    CatalogEntry(
+        provider="OpenRouter",
+        commercial_name="LiquidAI LFM2.5 2.6B",
+        model_id="liquid/lfm-2.5-2.6b:free",
+        capabilities=("economy-fast",),
+        context_window=65_536,
         cost_tier="free",
         free=True,
     ),
@@ -329,9 +403,18 @@ ALIAS_PREFERENCES = {
         "gemini-3.5-flash-lite",
         "deepseek-flash",
         "openrouter/free",
+        "nvidia/nemotron-3.5-lightning:free",
+        "liquid/lfm-2.5-2.6b:free",
     ),
     "balanced-general": ("gpt-5.6-sol", "claude-sonnet-5", "gemini-3.8-flash"),
-    "coding-strong": ("gpt-5.6-terra", "claude-sonnet-5", "deepseek-v4-pro", "gpt-6-astra"),
+    "coding-strong": (
+        "poolside/laguna-s-2.1:free",
+        "cohere/north-mini-code:free",
+        "gpt-5.6-terra",
+        "claude-sonnet-5",
+        "deepseek-v4-pro",
+        "gpt-6-astra",
+    ),
     "vision-design": ("gemini-3.8-flash", "gemini-3-pro-image"),
     "research-grounded": ("gpt-5.6-sol", "gpt-6-astra", "gemini-3.8-flash"),
     "reasoning-premium": (
@@ -504,15 +587,33 @@ class Gateway:
         return tuple(entry for entry in self._roster if entry.lifecycle in allowed)
 
     def candidates(self, alias: str, preview_opt_in: bool = False) -> tuple[CatalogEntry, ...]:
-        """I modelli che espongono l alias, nell ordine di preferenza dichiarato."""
+        """I modelli che espongono l alias, nell ordine di preferenza dichiarato.
+
+        L'ordine esplicito di ALIAS_PREFERENCES viene prima; dietro finiscono,
+        nell'ordine in cui sono dichiarati nella rosa, i modelli che espongono
+        l'alias ma non compaiono in quella lista. Cosi' un modello nuovo entra
+        nel routing appena lo si aggiunge alla rosa, senza restare scollegato
+        in attesa che qualcuno si ricordi di elencarlo due volte.
+        """
         if alias not in CAPABILITY_ALIASES:
             raise ContractValidationError("unknown capability alias: " + str(alias))
         available = {entry.model_id: entry for entry in self.selectable(preview_opt_in)}
-        ordered = []
+        allowed_lifecycles = {ModelLifecycle.STABLE}
+        if preview_opt_in:
+            allowed_lifecycles.add(ModelLifecycle.PREVIEW)
+        ordered: list[CatalogEntry] = []
+        seen: set[str] = set()
         for model_id in ALIAS_PREFERENCES.get(alias, ()):
             entry = available.get(model_id)
-            if entry is not None and alias in entry.capabilities:
+            if entry is not None and alias in entry.capabilities and model_id not in seen:
                 ordered.append(entry)
+                seen.add(model_id)
+        for entry in self._roster:
+            if entry.model_id in seen or alias not in entry.capabilities:
+                continue
+            if entry.lifecycle in allowed_lifecycles:
+                ordered.append(entry)
+                seen.add(entry.model_id)
         return tuple(ordered)
 
     def fallback_chain(

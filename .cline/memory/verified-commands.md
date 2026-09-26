@@ -6,10 +6,6 @@ Registrare solo comandi eseguiti con risultato osservato.
 |---|---|---|---|---|
 | Quality gate completo | `python -m scripts.quality_gate` | `.venv` Python 3.14.7 | EXIT 0 (ruff/format/mypy/unittest verdi) | 2026-09-23 |
 | Baseline test | `python -m unittest discover -s tests` | `.venv` Python 3.14.7 | 1048 test OK (skipped=8) | 2026-09-23 |
-| Benchmark store | `python -m scripts.benchmark_baseline --iterations 25` | `.venv` Python 3.14.7 | 0 failure; storeOpenP95=16.4ms, msgP95=0.34ms | 2026-09-23 |
-| Lint | `python -m ruff check agenthub scripts tests` | `.venv` | All checks passed | 2026-09-23 |
-| Formattazione | `python -m ruff format --check agenthub scripts tests` | `.venv` | 149 files already formatted | 2026-09-23 |
-| Typecheck | `python -m mypy agenthub scripts` | `.venv` | Success (102 source files) | 2026-09-23 |
 
 ## Note
 
@@ -17,3 +13,31 @@ Registrare solo comandi eseguiti con risultato osservato.
 - Aggiornare se il comando cambia o smette di funzionare.
 - pytest NON è installato nel venv: il runner ufficiale è `unittest`.
 - Aggiornamento 2026-09-23: `pytest 9.1.1` installato nel venv (era una dipendenza dev dichiarata in `pyproject.toml`); il runner canonico del gate resta comunque `unittest`.
+
+## Pacchetto 6 (2026-09-24)
+
+| Scopo | Comando | Esito |
+|---|---|---|
+| Compute suite | `python -m unittest discover -s tests/compute -p test_*.py` | 82 test OK |
+| Desktop suite | `python -m unittest discover -s tests/desktop -p test_*.py` | 49 test OK |
+| Performance suite | `python -m unittest discover -s tests/performance -p test_*.py` | 17 test OK |
+| Suite completa | `python -m unittest discover -s tests` | **1559 test OK (skip=8)** |
+| Lint/format/typecheck | `ruff check` / `ruff format --check` / `mypy agenthub scripts` | verdi |
+
+## Pacchetto 6 — chiusura gap (2026-09-26)
+
+| Scopo | Comando | Esito |
+|---|---|---|
+| Servizio di controllo | `python -m unittest tests.compute.test_control_service` | 20 test OK |
+| API di controllo | `python -m unittest tests.api.test_compute_desktop_api` | 10 test OK |
+| Control Center frontend | `python -m unittest tests.test_compute_control_center` | 17 test OK |
+| Shell/registro superfici | `python -m unittest tests.test_surfaces tests.test_agenthub.TestShellStructure tests.test_agenthub.TestShellCrlf` | 13 test OK |
+| Suite completa | `python -m unittest discover -s tests` | **1612 test OK (skip=8)**, anche con `-W error::ResourceWarning` |
+| Lint | `python -m ruff check agenthub scripts tests` | All checks passed |
+| Format | `python -m ruff format --check agenthub scripts tests` | 307 file già formattati |
+| Typecheck | `python -m ruff format --check agenthub scripts tests` / `python -m mypy agenthub scripts` | 308 file formattati; Success (176 file) |
+| Journey di controllo E2E | `python -m scripts.verify_compute_control` | **PASS 19 — FAIL 0**, exit 0 |
+
+Nota d'ambiente: in PowerShell `python -m unittest … | Select-Object` perde lo
+stdout di unittest (finisce su stderr). Per catturare l'esito serve
+`cmd /c "… 2>&1"` oppure la redirezione `Start-Process -RedirectStandardError`.

@@ -89,15 +89,33 @@ class TestRouting(unittest.TestCase):
             )
 
     def test_a_price_cap_that_excludes_everything_raises(self):
+        """Un tetto che nessun modello a pagamento rispetta, con la politica
+        che vieta i gratuiti, non trova candidati: meglio un errore che una
+        spesa non autorizzata."""
         with self.assertRaises(ContractValidationError):
             route(
                 RouteRequest(
                     alias="reasoning-premium",
                     role="Director",
                     max_price_per_1k=Decimal("4.00"),
+                    free_policy=FreePolicy.PAID_ONLY,
                 ),
                 ready=ALL_READY,
             )
+
+    def test_a_price_cap_can_still_be_satisfied_by_a_free_model(self):
+        """Con i gratuiti ammessi, lo stesso tetto trova un candidato a costo
+        zero invece di fallire: e' il motivo per cui il pool gratuito esiste."""
+        decision = route(
+            RouteRequest(
+                alias="reasoning-premium",
+                role="Director",
+                max_price_per_1k=Decimal("4.00"),
+            ),
+            ready=ALL_READY,
+        )
+        self.assertTrue(decision.free)
+        self.assertEqual(decision.chosen_id, "nvidia/nemotron-3-ultra-550b-a55b:free")
 
     def test_an_unready_provider_is_skipped(self):
         decision = route(
@@ -139,6 +157,13 @@ class TestPricingNominal(unittest.TestCase):
     def test_free_models_have_zero_price(self):
         free_entry = next(entry for entry in ROSTER if entry.free)
         self.assertEqual(price_per_1k(free_entry), Decimal("0"))
+
+    def test_every_free_model_in_the_roster_has_zero_price(self):
+        free_entries = [entry for entry in ROSTER if entry.free]
+        self.assertGreater(len(free_entries), 1, "il pool gratuito non e' piu' solo il router")
+        for entry in free_entries:
+            with self.subTest(model_id=entry.model_id):
+                self.assertEqual(price_per_1k(entry), Decimal("0"))
 
     def test_premium_cost_more_than_economy(self):
         premium = next(entry for entry in ROSTER if entry.cost_tier == "premium")

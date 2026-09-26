@@ -21,6 +21,7 @@ import threading
 import time
 import urllib.parse
 import uuid
+from decimal import Decimal, InvalidOperation
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
@@ -78,11 +79,16 @@ from . import mission as missions
 from . import schedule as schedules
 from .cognitive_service import SERVICE as cognitive_service
 from .compute import api as compute_api
+from .compute.control import ControlService
 from .contracts.common import ContractValidationError
 from .data_center import SERVICE as data_center
 from .hub import Hub
+from .model_lab import ModelLabService
 from .model_management import SERVICE as model_service
 from .performance import inventory as performance_inventory
+from .project_intelligence import ProjectIntelligenceService
+from .project_intelligence.contracts import ProjectIntelligenceError
+from .remote_agency import RemoteAgencyService
 from .store import Store, secret_protection
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -171,6 +177,9 @@ def publish(message: dict) -> None:
 HUB = Hub(STORE, publish)
 LSP = lsp.LspClient()
 TERMINAL_SESSIONS = terminal_sessions.TerminalSessionManager()
+PROJECT_INTELLIGENCE = ProjectIntelligenceService()
+MODEL_LAB = ModelLabService(model_service)
+REMOTE_AGENCY = RemoteAgencyService()
 
 # -- utenti e sessioni -------------------------------------------------
 
@@ -370,6 +379,132 @@ def _compute_inventory(_match, _body, _query):
 @route("GET", "/api/compute/profiles")
 def _compute_profiles(_match, _body, _query):
     return compute_api.profiles_state()
+
+
+# ------------------------------------------------- compute control (Task 17b)
+#
+# Il servizio di controllo riusa gate (policy/approvazione) e ledger (audit):
+# nessun secondo motore viene introdotto. Lo stato è una proiezione, non una
+# seconda fonte di verità.
+
+COMPUTE_CONTROL = ControlService(
+    gate=HUB.gate,
+    leases=compute_api.broker().leases,
+    executor=compute_api.desktop_executor(HUB.gate),
+    store=STORE,
+)
+
+
+def _audit_control(action: str, outcome: str, detail: str) -> None:
+    """Scrive sull'audit esistente senza mai impedire l'azione richiesta."""
+    try:
+        STORE.ledger.write(action, outcome, actor="operatore", detail=detail)
+    except Exception:  # noqa: BLE001 - l'audit non blocca un arresto d'emergenza
+        pass
+
+
+def _confirmed(body) -> bool:
+    """`_body()` può restituire qualsiasi JSON: solo un oggetto con confirm=True conta."""
+    return isinstance(body, dict) and body.get("confirm") is True
+
+
+@route("GET", "/api/compute/control-state")
+def _compute_control_state(_match, _body, _query):
+    return COMPUTE_CONTROL.control_state()
+
+
+@route("POST", "/api/compute/kill-switch")
+def _compute_kill_switch(_match, body, _query):
+    if not _confirmed(body):
+        return {"error": "il kill switch richiede confirm=true"}, 400
+    reason = str(body.get("reason") or "arresto dal Control Center").strip()
+    _audit_control("comando/kill-switch", "attivato", reason)
+    return COMPUTE_CONTROL.kill_switch(reason=reason)
+
+
+@route("POST", "/api/compute/kill-switch/release")
+def _compute_kill_switch_release(_match, body, _query):
+    if not _confirmed(body):
+        return {"error": "la riabilitazione richiede confirm=true"}, 400
+    COMPUTE_CONTROL.release_kill_switch()
+    _audit_control("comando/kill-switch", "riabilitato", "")
+    return {"active": False}
+
+
+@route("GET", "/api/compute/recovery")
+def _compute_recovery(_match, _body, query):
+    scenario = (query.get("scenario") or [""])[0]
+    if not scenario:
+        return {"scenarios": COMPUTE_CONTROL.control_state()["recovery"]}
+    try:
+        return COMPUTE_CONTROL.recover(scenario)
+    except Exception as error:  # noqa: BLE001 - scenario sconosciuto
+        return {"error": str(error)}, 400
+
+
+@route("GET", "/api/compute/watchdog")
+def _compute_watchdog(_match, _body, _query):
+    """Stato del tick autonomo: la sorveglianza non dipende dal client."""
+    return COMPUTE_CONTROL.watchdog_status()
+
+
+@route("POST", "/api/compute/watchdog/tick")
+def _compute_watchdog_tick(_match, body, _query):
+    """Forza un giro di sorveglianza con l'orologio indicato (operatore)."""
+    hours = 0.0
+    if isinstance(body, dict):
+        try:
+            hours = float(body.get("elapsedHours") or 0.0)
+        except (TypeError, ValueError):
+            return {"error": "elapsedHours deve essere un numero"}, 400
+    outcome = COMPUTE_CONTROL.sweep(elapsed_hours=max(hours, 0.0))
+    _audit_control("comando/watchdog", "giro", str(outcome))
+    return outcome
+
+
+@route("GET", "/api/compute/leases")
+def _compute_leases(_match, _body, _query):
+    """Le lease del processo, con costo, budget e stato di fatturazione."""
+    state = COMPUTE_CONTROL.control_state()
+    return {
+        "leases": state["leases"],
+        "persistent": state["persistent"],
+        "billingStates": state["billingStates"],
+    }
+
+
+@route("POST", "/api/compute/leases")
+def _compute_lease_register(_match, body, _query):
+    """Iscrive una lease esistente alla sorveglianza del watchdog."""
+    if not isinstance(body, dict) or not str(body.get("leaseId") or "").strip():
+        return {"error": "serve leaseId"}, 400
+    lease_id = str(body["leaseId"]).strip()
+    try:
+        hourly = Decimal(str(body.get("hourlyUsd") or "0"))
+        budget = Decimal(str(body.get("budgetUsd") or "0"))
+    except (InvalidOperation, ValueError):
+        return {"error": "hourlyUsd e budgetUsd devono essere numeri"}, 400
+    if budget <= 0:
+        return {"error": "budgetUsd deve essere positivo: senza budget non c'e' sorveglianza"}, 400
+    try:
+        # La sorveglianza deve poter muovere una lease vera: se il broker non la
+        # conosce, la iscrive ora invece di sorvegliare un fantasma.
+        lease = COMPUTE_CONTROL.ensure_lease(
+            lease_id,
+            hourly_usd=hourly,
+            budget_usd=budget,
+            provider=str(body.get("provider") or "manual"),
+            owner_id=str(body.get("ownerId") or "operatore"),
+        )
+    except Exception as error:  # noqa: BLE001 - nessun manager = rifiuto esplicito
+        return {"error": str(error)}, 503
+    watched = COMPUTE_CONTROL.register_lease(lease_id, hourly_usd=hourly, budget_usd=budget)
+    _audit_control("comando/lease", "sorvegliata", lease_id)
+    return {
+        "leaseId": watched.lease_id,
+        "budgetUsd": str(watched.watchdog.budget_usd),
+        "state": lease.state.value,
+    }
 
 
 @route("GET", "/api/messages")
@@ -2374,6 +2509,63 @@ def _model_rollback(_match, _body, _query):
         return {"error": str(exc)}, 400
 
 
+@route("GET", "/api/model-lab/state")
+def _model_lab_state(_match, _body, _query):
+    return MODEL_LAB.state()
+
+
+@route("GET", "/api/remote-agency/state")
+def _remote_agency_state(_match, _body, _query):
+    """Stato redatto: non include valori, cookie o identificatori di credenziale."""
+    return REMOTE_AGENCY.state()
+
+
+# ----------------------------------------------- Project Intelligence (P7)
+
+@route("GET", "/api/project-intelligence/state")
+def _project_intelligence_state(_match, _body, _query):
+    return PROJECT_INTELLIGENCE.state()
+
+
+@route("POST", "/api/project-intelligence/connect")
+def _project_intelligence_connect(_match, body, _query):
+    if not is_admin():
+        return {"error": "solo il proprietario collega un progetto"}, 403
+    try:
+        project = PROJECT_INTELLIGENCE.connect(
+            str(body.get("projectId") or "").strip(),
+            str(body.get("root") or "").strip(),
+            bool(body.get("readOnly", True)),
+            str(body.get("branch") or "main").strip(),
+        )
+        _audit_control("project-intelligence/connect", "ok", project["id"])
+        return {"project": project}
+    except (ProjectIntelligenceError, OSError) as exc:
+        return {"error": str(exc)}, 400
+
+
+@route("POST", "/api/project-intelligence/scan")
+def _project_intelligence_scan(_match, body, _query):
+    try:
+        result = PROJECT_INTELLIGENCE.scan(str(body.get("projectId") or ""))
+        _audit_control("project-intelligence/scan", "ok", result["project"])
+        return result
+    except ProjectIntelligenceError as exc:
+        return {"error": str(exc)}, 400
+
+
+@route("POST", "/api/project-intelligence/context")
+def _project_intelligence_context(_match, body, _query):
+    try:
+        return PROJECT_INTELLIGENCE.compile_context(
+            str(body.get("projectId") or ""),
+            int(body.get("budgetTokens") or 1200),
+            str(body.get("branch") or "main"),
+        )
+    except (ProjectIntelligenceError, TypeError, ValueError) as exc:
+        return {"error": str(exc)}, 400
+
+
 @route("GET", "/api/cognitive/state")
 def _cognitive_state(_match, _body, _query):
     """Lo stato del Cognitive Operating Environment: modalità, layout, salute, inbox."""
@@ -3356,6 +3548,9 @@ def main() -> None:
     WATCHER.start()
     SCHEDULER.start()
     TELEGRAM.start()
+    # Il watchdog delle lease di calcolo gira da solo: budget e scadenza valgono
+    # anche se nessun client locale e' aperto.
+    COMPUTE_CONTROL.start_watchdog()
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     server.daemon_threads = True
     print("AgentHub su http://localhost:" + str(PORT))

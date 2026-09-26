@@ -92,6 +92,7 @@ from agenthub import memory as memory_module  # noqa: E402
 from agenthub import mission as mission_module  # noqa: E402
 from agenthub import schedule as schedule_module  # noqa: E402
 from agenthub import stt as stt_module  # noqa: E402
+from agenthub import surfaces as surfaces  # noqa: E402
 from agenthub import tasks as task_queue  # noqa: E402
 from agenthub.hub import (  # noqa: E402
     Hub,
@@ -7784,16 +7785,24 @@ class TestShellBase(unittest.TestCase):
 
 
 class TestShellStructure(TestShellBase):
-    """SEZIONI e PAGINE sono un dato unico, coerente e completo."""
+    """PAGINE e' coerente con il registro autorevole delle superfici.
 
-    def test_sezioni_has_nine_sections(self):
-        block = self.page.split("const SEZIONI = [", 1)[1].split("];", 1)[0]
-        ids = re.findall(r"id:\s*'([^']+)'", block)
-        self.assertEqual(len(ids), 9, "devono esserci 9 sezioni")
+    Il menu non tiene piu' una copia delle sezioni: le legge da `/api/surfaces`
+    (`surfaces.py`). Queste prove confrontano il guscio con il registro, cosi'
+    una pagina che vive solo in `index.html` viene notata.
+    """
+
+    def test_the_menu_reads_the_registry_instead_of_a_local_copy(self):
+        self.assertIn("caricaSezioni", self.page, "il menu deve caricare il registro")
+        self.assertIn("/api/surfaces", self.page, "la fonte deve essere l'API")
+        self.assertNotIn(
+            "const SEZIONI = [",
+            self.page,
+            "il guscio non deve tornare a duplicare le sezioni",
+        )
 
     def test_every_page_key_lives_in_a_section(self):
-        sezioni = self.page.split("const SEZIONI = [", 1)[1].split("];", 1)[0]
-        sez_ids = set(re.findall(r"id:\s*'([^']+)'", sezioni))
+        sez_ids = {s["id"] for s in surfaces.sections()}
         pagine = self.page.split("const PAGINE = {", 1)[1].split("};", 1)[0]
         keys = re.findall(r"'([a-z]+/[a-z]+)':", pagine)
         self.assertEqual(len(keys), 45, "devono esserci 45 pagine")
@@ -7801,13 +7810,17 @@ class TestShellStructure(TestShellBase):
             self.assertIn(key.split("/")[0], sez_ids, f"pagina senza sezione: {key}")
 
     def test_the_section_pages_are_all_in_pagine(self):
-        sezioni = self.page.split("const SEZIONI = [", 1)[1].split("];", 1)[0]
         pagine = self.page.split("const PAGINE = {", 1)[1].split("};", 1)[0]
-        # ogni coppia id + pagina della griglia SEZIONI deve comparire in PAGINE
-        for m in re.finditer(r"id:\s*'([^']+)'.*?pagine:\s*\[(.*?)\]", sezioni, re.S):
-            sez = m.group(1)
-            for page in re.findall(r"\['([a-z]+)',", m.group(2)):
-                self.assertIn(f"'{sez}/{page}':", pagine, f"manca {sez}/{page} in PAGINE")
+        for surface in surfaces.surfaces():
+            self.assertIn(f"'{surface['id']}':", pagine, f"manca {surface['id']} in PAGINE")
+
+    def test_the_shell_and_the_registry_declare_the_same_pages(self):
+        """Nessuna pagina puo' esistere da una parte sola."""
+        pagine = self.page.split("const PAGINE = {", 1)[1].split("};", 1)[0]
+        nel_guscio = set(re.findall(r"'([a-z]+/[a-z]+)':", pagine))
+        nel_registro = {s["id"] for s in surfaces.surfaces()}
+        self.assertEqual(nel_guscio - nel_registro, set(), "pagine fuori dal registro")
+        self.assertEqual(nel_registro - nel_guscio, set(), "superfici senza pagina")
 
 
 class TestShellCoversOldButtons(TestShellBase):

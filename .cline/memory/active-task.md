@@ -1,15 +1,13 @@
 # Active Task
 
-- Obiettivo: Pacchetto 1 (Task 1–8) — fondazioni, workspace, Office Lab.
-- Criterio di completamento: `04_ACCEPTANCE.md` interamente spuntato.
-- Stato: **completato** — baseline riparata e Task 1–8 verificati (funzionalità già presente).
-- Ultimo passo verificato: gate verde (1048 test), benchmark 0 failure, frontend con route per tutte le funzioni.
-- File modificati: `.gitignore`, `agenthub/collaboration.py`, `tests/test_agenthub.py`, `tests/__init__.py` (commit `b0f8076`); ledger/acceptance/memory aggiornati.
-- Test eseguiti: quality gate (ruff/format/mypy/unittest) verde; benchmark 25 iterazioni 0 failure.
-- Risultati: baseline rossa (30 problemi) → verde; 16/16 criteri di accettazione verificati.
+- Obiettivo: Pacchetto 6 (Task 0-17) - Compute & Desktop Agency Fabric.
+- Criterio di completamento: `06_FINAL_ACCEPTANCE.md` + `07_REQUIREMENT_TRACEABILITY_MATRIX.md` con evidenze reali.
+- Stato: **Task 0-17c completati**. I tre limiti residui del Task 17b (lease non persistenti, watchdog senza scheduler, executor non iniettato) sono stati **risolti**, non solo documentati.
+- File modificati (Task 17c): `agenthub/store.py` (tabelle `compute_leases` e `compute_control` + accessor), `agenthub/compute/lease_manager.py` (persistenza opzionale iniettata), `agenthub/compute/broker.py` (`store`), `agenthub/compute/control.py` (`WatchdogScheduler`, `ensure_lease`, `threading.RLock`, persistenza di kill switch e costo), `agenthub/compute/api.py` (`broker()`, `desktop_executor()`), `agenthub/server.py` (route watchdog/lease, executor e store iniettati, scheduler avviato in `main`), `agenthub/web/index.html` (stato watchdog, registrazione lease), `tests/compute/test_lease_persistence.py` (nuovo), `tests/api/test_compute_desktop_api.py`, `tests/test_compute_control_center.py`, `scripts/verify_compute_control.py`.
+- Test eseguiti: `unittest discover -s tests` con `-W error::ResourceWarning`; `tests.compute.test_lease_persistence` (31 OK), `tests.api.test_compute_desktop_api` (19 OK), `tests.test_compute_control_center` (22 OK), `tests.compute.test_control_service` (20 OK); `python -m scripts.verify_compute_control` (PASS 30 / FAIL 0).
 - Blocchi: nessuno.
-- Decisioni temporanee: funzionalità già implementata → verifica, non riscrittura.
-- Primo passo successivo: nessuno (pacchetto completato); eventuale Pacchetto 2.
+- Decisioni temporanee: package reale `agenthub` (non `ryzhuk_os`); riuso `gate`/`permissions`/`ledger`/`guardrails`/`terminal`/`desktop`; nessuna duplicazione di policy/audit/secrets. La persistenza e **opzionale e iniettata**: senza store i moduli restano in memoria, cosi i test di contratto non toccano il database. Il kill switch, una volta attivo, sopravvive al riavvio e solo l'operatore lo riabilita.
+- Primo passo successivo: nessuno; il pacchetto e chiuso con evidenze reali.
 
 ## Chiusura
 

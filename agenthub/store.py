@@ -354,6 +354,32 @@ CREATE TABLE IF NOT EXISTS event_hooks (
     secret      TEXT DEFAULT '',
     created_at  REAL NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS compute_leases (
+    id            TEXT PRIMARY KEY,
+    request_id    TEXT NOT NULL DEFAULT '',
+    offer_id      TEXT NOT NULL DEFAULT '',
+    provider      TEXT NOT NULL DEFAULT '',
+    owner_id      TEXT NOT NULL DEFAULT '',
+    budget_usd    TEXT NOT NULL DEFAULT '0',
+    expires_at    TEXT NOT NULL DEFAULT '',
+    operations    TEXT DEFAULT '[]',
+    state         TEXT NOT NULL DEFAULT 'draft',
+    billing_state TEXT NOT NULL DEFAULT 'not_started',
+    resource_id   TEXT DEFAULT '',
+    watchdog_id   TEXT DEFAULT '',
+    hourly_usd    TEXT DEFAULT '0',
+    elapsed_hours REAL NOT NULL DEFAULT 0,
+    created_at    TEXT NOT NULL DEFAULT '',
+    contract      TEXT NOT NULL DEFAULT '{}',
+    updated_at    REAL NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS compute_control (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL DEFAULT '',
+    updated_at REAL NOT NULL DEFAULT 0
+);
 """
 
 
@@ -677,6 +703,101 @@ class Store:
             r["key"]: (json.loads(r["value"]) if r["value"] else None)
             for r in self._rows("SELECT key, value FROM settings")
         }
+
+    # -- lease di calcolo (Task 17c) ------------------------------------
+
+    def save_lease(self, lease) -> None:
+        """Rispecchia una `ComputeLease` su SQLite: un riavvio non la perde.
+
+        Il contratto intero resta nel campo `contract` (JSON): le colonne sono
+        una proiezione comoda per le query, non una seconda verità.
+        """
+        payload = lease.to_dict()
+        self._write(
+            "INSERT INTO compute_leases (id, request_id, offer_id, provider, owner_id,"
+            " budget_usd, expires_at, operations, state, billing_state, resource_id,"
+            " watchdog_id, created_at, contract, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(id) DO UPDATE SET"
+            " request_id = excluded.request_id, offer_id = excluded.offer_id,"
+            " provider = excluded.provider, owner_id = excluded.owner_id,"
+            " budget_usd = excluded.budget_usd, expires_at = excluded.expires_at,"
+            " operations = excluded.operations, state = excluded.state,"
+            " billing_state = excluded.billing_state, resource_id = excluded.resource_id,"
+            " watchdog_id = excluded.watchdog_id, created_at = excluded.created_at,"
+            " contract = excluded.contract, updated_at = excluded.updated_at",
+            (
+                lease.id,
+                lease.request_id,
+                lease.offer_id,
+                lease.provider,
+                lease.owner_id,
+                str(lease.budget_usd),
+                lease.expires_at,
+                json.dumps(list(lease.allowed_operations), ensure_ascii=False),
+                lease.state.value,
+                lease.billing_state.value,
+                lease.resource_id,
+                lease.watchdog_id,
+                lease.created_at,
+                json.dumps(payload, ensure_ascii=False),
+                _now(),
+            ),
+        )
+
+    def leases(self) -> list:
+        """Le lease salvate, ricostruite come contratti. Una riga illeggibile si salta."""
+        from .contracts.compute import ComputeLease
+
+        out = []
+        for row in self._rows("SELECT contract FROM compute_leases ORDER BY updated_at"):
+            try:
+                out.append(ComputeLease.from_dict(json.loads(row["contract"])))
+            except (ValueError, TypeError, KeyError, json.JSONDecodeError):
+                continue
+        return out
+
+    def delete_lease(self, lease_id: str) -> None:
+        self._write("DELETE FROM compute_leases WHERE id = ?", (lease_id,))
+
+    # -- sorveglianza delle lease (Task 17c) ----------------------------
+
+    def save_lease_watch(self, lease_id: str, *, hourly_usd, elapsed_hours: float) -> None:
+        """Persiste il costo corrente, così un riavvio non riparte da zero."""
+        self._write(
+            "UPDATE compute_leases SET hourly_usd = ?, elapsed_hours = ?, updated_at = ?"
+            " WHERE id = ?",
+            (str(hourly_usd), float(elapsed_hours), _now(), lease_id),
+        )
+
+    def lease_watches(self) -> list[dict]:
+        return self._rows(
+            "SELECT id, hourly_usd, elapsed_hours FROM compute_leases"
+            " WHERE CAST(hourly_usd AS REAL) > 0 OR elapsed_hours > 0"
+        )
+
+    # -- stato del controllo (kill switch, holder) ----------------------
+
+    def save_control(self, key: str, value) -> None:
+        """Persiste una manopola del controllo (es. il motivo del kill switch)."""
+        self._write(
+            "INSERT INTO compute_control (key, value, updated_at) VALUES (?, ?, ?)"
+            " ON CONFLICT(key) DO UPDATE SET value = excluded.value,"
+            " updated_at = excluded.updated_at",
+            (key, json.dumps(value, ensure_ascii=False), _now()),
+        )
+
+    def control(self, key: str):
+        row = self._row("SELECT value FROM compute_control WHERE key = ?", (key,))
+        if not row or not row["value"]:
+            return None
+        try:
+            return json.loads(row["value"])
+        except json.JSONDecodeError:
+            return None
+
+    def delete_control(self, key: str) -> None:
+        self._write("DELETE FROM compute_control WHERE key = ?", (key,))
 
     def note_action(
         self,

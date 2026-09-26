@@ -19,6 +19,8 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from agenthub import surfaces
+
 try:
     from playwright.sync_api import sync_playwright
 
@@ -169,7 +171,15 @@ class TestGuscioNelBrowser(unittest.TestCase):
     def test_B1_ogni_pagina_monta_nel_suo_contenitore(self):
         self._apri()
         chiavi = self.page.evaluate("Object.keys(PAGINE)")
-        self.assertEqual(len(chiavi), 41, "devono esserci 41 pagine")
+        # Il numero di pagine non si scrive a mano: cresce (38 -> 41 -> 45) e
+        # una costante lasciata indietro fa fallire il gate per una ragione
+        # falsa. La fonte autorevole e' surfaces.py, che la stessa pagina usa.
+        attese = {s["id"] for s in surfaces.surfaces()}
+        self.assertEqual(
+            set(chiavi) - attese,
+            set(),
+            "ogni pagina deve corrispondere a una superficie dichiarata",
+        )
         for chiave in chiavi:
             sez, pag = chiave.split("/")
             self.page.evaluate(f"vai({sez!r}, {pag!r})")

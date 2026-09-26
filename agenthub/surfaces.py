@@ -72,14 +72,20 @@ _SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
         (
             ("uffici", "Uffici"),
             ("modelliai", "Modelli AI"),
+            ("modellab", "Model Lab"),
             ("governor", "Governor"),
             ("durabile", "Workflow durevole"),
             ("grafo", "Knowledge Graph"),
             ("centro", "Control Center"),
             ("calcolo", "Calcolo & Desktop"),
+            ("projectbrain", "Project Brain"),
+            ("agency", "Remote Agency & Vault"),
             ("strumenti", "Strumenti"),
             ("sicurezza", "Sicurezza"),
             ("dogfooding", "Dogfooding"),
+            ("selfmgmt", "Self-Management"),
+            ("cognitive", "Cognitive"),
+            ("datacenter", "Data Center"),
         ),
     ),
     (
@@ -96,7 +102,12 @@ _SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
 )
 
 # Pagine che vede solo il proprietario (amministratore).
-_OWNER_ONLY: frozenset[str] = frozenset({"impost/utenti"})
+#
+# `org/cognitive` espone `POST /api/cognitive/command`, cioe' l'esecuzione di
+# comandi tipizzati sul sistema. `org/datacenter` amministra ambienti e dati.
+# Sono superfici operative, non informative: restano fuori dalla vista di uno
+# staff, mentre l'API continua a proteggerle per conto suo.
+_OWNER_ONLY: frozenset[str] = frozenset({"impost/utenti", "org/cognitive", "org/datacenter"})
 
 
 def sections() -> list[dict]:

@@ -52,12 +52,12 @@
 | `ryzhuk_os/desktop/domain/actions.*` | `agenthub/contracts/desktop_actions.py` (contratto tipizzato) |
 | `ryzhuk_os/compute/domain/contracts.*` | `agenthub/contracts/compute.py` |
 | `ryzhuk_os/desktop/services/terminal_sessions.*` | `agenthub/terminal_sessions.py` (estende `terminal.py`) |
-| `ryzhuk_os/desktop/adapters/*` | `agenthub/desktop_adapters/` (screen/uia/ocr/input) |
+| `ryzhuk_os/desktop/adapters/*` | `agenthub/desktop.py` (cattura schermo e input) + `agenthub/desktop_observers.py` (scope/negazione) + `agenthub/action_executor.py` (esecuzione) + `agenthub/human_arbiter.py` (arbitro). Nessuna directory `desktop_adapters/` viene creata: gli adapter dello schermo vivono dietro i protocolli `WindowSource`/`executor` iniettabili. |
 | `ryzhuk_os/performance/**` | `agenthub/performance/` |
 | `ryzhuk_os/compute/services/*` | `agenthub/compute/` |
 | `ryzhuk_os/compute/adapters/*` | `agenthub/compute/adapters/` |
-| `ryzhuk_os/api/compute.py`, `desktop.py` | route in `agenthub/server.py` + `agenthub/compute/api.py`, `agenthub/desktop/api.py` |
-| `ryzhuk_os/events/compute.py` | `agenthub/contracts/events.py` (EventEnvelope) + `agenthub/compute/events.py` |
+| `ryzhuk_os/api/compute.py`, `desktop.py` | route in `agenthub/server.py` + `agenthub/compute/api.py`, `agenthub/compute/control.py` |
+| `ryzhuk_os/events/compute.py` | `agenthub/contracts/events.py` (EventEnvelope) + audit via `agenthub/ledger.py` |
 | `frontend/src/features/compute-control/` | superfici `controllo/*` in `agenthub/surfaces.py` + sezione `index.html` |
 | `tests/compute|desktop|performance/` | `tests/compute/`, `tests/desktop/`, `tests/performance/` |
 | `agent_daemon/` | `agenthub/agent_daemon/` |
@@ -66,11 +66,28 @@
 
 `store.py` non usa un framework: lo schema è creato se mancante e alterato con
 step espliciti (vedi `SCHEMA` e le istruzioni `ALTER TABLE`/`CREATE TABLE IF NOT
-EXISTS`). Le nuove tabelle (compute_leases, compute_requests, desktop_actions,
-terminal_sessions, performance_profiles, snapshot, cost_events, agent_daemons)
-saranno aggiunte come `CREATE TABLE IF NOT EXISTS` idempotenti, con colonne
-nuove via `ALTER TABLE` guardato da `PRAGMA table_info`. Nessun dato esistente
-viene toccato; i file di backup restano sotto `data/backup/`.
+EXISTS`).
+
+**Stato effettivo del Pacchetto 6 (dopo Task 17c):** è stata aggiunta **una sola
+tabella**, `compute_leases`, creata con `CREATE TABLE IF NOT EXISTS` dentro
+`SCHEMA` — quindi idempotente al primo avvio su un database esistente, senza
+toccare dati preesistenti e senza `ALTER TABLE`.
+
+La persistenza è **opzionale e iniettata**: `LeaseManager(store)` rispecchia ogni
+`put`/`transition` su SQLite e ricostruisce i contratti al riavvio; senza store
+resta in memoria. Le colonne sono una proiezione comoda per le query, mentre il
+contratto intero vive nel campo `contract` (JSON): una sola verità. Lo stesso
+vale per `compute_control` (kill switch, holder, ultimo giro del watchdog) e per
+il costo corrente (`hourly_usd`, `elapsed_hours`), così un riavvio non azzera
+budget né sorveglianza.
+
+Azioni desktop, sessioni terminale e profili prestazionali restano in memoria di
+dominio; l'**audit** di ogni operazione sensibile passa da `ledger.py` (catena
+firmata su file) e non richiede schema.
+
+Per estensioni future la regola resta: `CREATE TABLE IF NOT EXISTS` idempotente,
+colonne nuove via `ALTER TABLE` guardato da `PRAGMA table_info`, nessun dato
+esistente toccato, backup sotto `data/backup/`.
 
 ## 6. Vincoli di integrazione
 

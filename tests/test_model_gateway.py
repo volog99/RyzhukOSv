@@ -133,6 +133,46 @@ class TestCatalog(unittest.TestCase):
             )
 
 
+class TestOpenRouterFreePool(unittest.TestCase):
+    """I gratuiti di OpenRouter sono il rimpiazzo di DeepSeek: devono restare
+    dichiarati come tali, senza costo e senza perdere le capacita'."""
+
+    FREE_POOL = (
+        "poolside/laguna-s-2.1:free",
+        "cohere/north-mini-code:free",
+        "nvidia/nemotron-3.5-lightning:free",
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "qwen/qwen3.8-27b:free",
+        "google/gemma-4-31b-it:free",
+        "thinkingmachines/inkling:free",
+        "liquid/lfm-2.5-2.6b:free",
+    )
+
+    def _entry(self, model_id: str) -> CatalogEntry:
+        return next(entry for entry in ROSTER if entry.model_id == model_id)
+
+    def test_every_free_model_is_in_the_roster_and_costs_nothing(self):
+        for model_id in self.FREE_POOL:
+            with self.subTest(model_id=model_id):
+                entry = self._entry(model_id)
+                self.assertEqual(entry.provider, "OpenRouter")
+                self.assertTrue(entry.free)
+                self.assertEqual(entry.cost_tier, "free")
+
+    def test_the_free_coding_replacements_cover_the_coding_alias(self):
+        coding = [entry.model_id for entry in Gateway(environ={}).candidates("coding-strong")]
+        self.assertIn("poolside/laguna-s-2.1:free", coding)
+        self.assertIn("cohere/north-mini-code:free", coding)
+
+    def test_the_free_pool_declares_capabilities_in_the_known_vocabulary(self):
+        for model_id in self.FREE_POOL:
+            with self.subTest(model_id=model_id):
+                entry = self._entry(model_id)
+                self.assertTrue(entry.capabilities)
+                for capability in entry.capabilities:
+                    self.assertIn(capability, CAPABILITY_ALIASES)
+
+
 class TestCandidates(unittest.TestCase):
     def test_every_alias_is_known(self):
         gateway = Gateway(environ={})
@@ -148,12 +188,40 @@ class TestCandidates(unittest.TestCase):
         candidates = Gateway(environ={}).candidates("coding-strong")
         self.assertEqual(
             [entry.model_id for entry in candidates],
-            ["gpt-5.6-terra", "claude-sonnet-5", "deepseek-v4-pro", "gpt-6-astra"],
+            [
+                "poolside/laguna-s-2.1:free",
+                "cohere/north-mini-code:free",
+                "gpt-5.6-terra",
+                "claude-sonnet-5",
+                "deepseek-v4-pro",
+                "gpt-6-astra",
+            ],
         )
 
-    def test_the_free_router_is_the_last_economy_candidate(self):
+    def test_a_model_added_to_the_roster_enters_its_alias_by_itself(self):
+        """Non basta dichiarare un modello: deve entrare davvero nel routing."""
+        roster = ROSTER + (
+            CatalogEntry(
+                provider="OpenRouter",
+                commercial_name="Nuovo",
+                model_id="finto/nuovo:free",
+                capabilities=("coding-strong",),
+                context_window=1000,
+                cost_tier="free",
+                free=True,
+            ),
+        )
+        candidates = Gateway(roster=roster, environ={}).candidates("coding-strong")
+        self.assertIn("finto/nuovo:free", [entry.model_id for entry in candidates])
+
+    def test_the_free_router_stays_the_first_free_economy_candidate(self):
+        """Il router gratuito resta la prima scelta gratuita, ma non l'ultima
+        voce in assoluto: i gratuiti specifici lo seguono come rete di
+        sicurezza, cosi' un tetto di prezzo trova comunque un candidato."""
         candidates = Gateway(environ={}).candidates("economy-fast")
-        self.assertEqual(candidates[-1].model_id, "openrouter/free")
+        free = [entry.model_id for entry in candidates if entry.free]
+        self.assertEqual(free[0], "openrouter/free")
+        self.assertGreater(len(free), 1)
 
     def test_realtime_voice_has_no_model_in_the_initial_roster(self):
         self.assertEqual(Gateway(environ={}).candidates("realtime-voice"), ())
@@ -180,9 +248,9 @@ class TestTransparency(unittest.TestCase):
             fallbacks=("claude-sonnet-5",),
         )
         self.assertEqual(missing_transparency_fields(record), ())
-        self.assertEqual(record["provider"], "OpenAI")
-        self.assertEqual(record["commercialName"], "GPT-5.6 Terra")
-        self.assertEqual(record["modelId"], "gpt-5.6-terra")
+        self.assertEqual(record["provider"], "OpenRouter")
+        self.assertEqual(record["commercialName"], "Poolside Laguna S 2.1")
+        self.assertEqual(record["modelId"], "poolside/laguna-s-2.1:free")
         self.assertEqual(record["fallbacks"], ["claude-sonnet-5"])
 
     def test_a_label_alone_is_not_enough(self):

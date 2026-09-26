@@ -1,48 +1,38 @@
-# Pacchetto 5 — Final Acceptance
+# Final Acceptance — Pacchetto 6
 
-> Gate: `python -m scripts.quality_gate` — 1380+ test, OK (skipped=8); ruff/format/mypy puliti.
+Ogni voce richiede comando, risultato ed evidenza.
 
-## Shell e modalita
-- [x] Navigazione, breadcrumb, deep link e layout persistenti funzionano. — `cognitive_shell.py` (NavigationState, resolve_route); `test_cognitive_shell.py`.
-- [x] Focus, Builder, Mission, Office, Observatory, Forensic, Lab, Simulation ed Emergency sono operative. — `MODES` in `cognitive_shell.py`; Builder/Mission riusati da P1–P3.
-- [x] Assistant Dock, Command Center, Owner Inbox e Inspector funzionano trasversalmente. — `command_center.py`, `owner_inbox.py` (dock/voce da P3).
-- [x] File, editor, terminale, Git, preview e test sono utilizzabili dal Workspace. — pagine `progetto/*` (P1), riusate.
+## Desktop e terminali
 
-## Cognitive Observatory
-- [x] Eventi etichettati observed/declared/inferred/verified/contradicted/unavailable. — `contracts/cognitive.py` (TRUTH_LABELS) + `observatory.py` (label_event).
-- [x] Reasoning disponibile separato dalla risposta; indisponibilita e troncamento visibili. — `reasoning_label` + `DecisionRecord.reasoning_exposed/truncated`.
-- [x] Decision Record obbligatorio dove previsto. — `cognitive_verification.py` (require_decision).
-- [x] Piano e azioni reali confrontati automaticamente. — `plan_action_divergence`.
-- [x] Agent Lanes, timeline, graph, matrix, comparison e replay funzionano. — `observatory.py` (group_by_agent, sort_timeline), `emergency.py` (ReplayCursor). Graph/matrix = `lineage.py`.
-- [x] Verificatori e anomalie producono evidenze, non giudizi opachi. — `detect_anomalies` con gravità+evidenze.
+- [x] PowerShell, CMD, Bash/WSL e SSH persistono e si riconnettono. — `terminal_sessions.py`, `tests/desktop/test_terminal_sessions.py` (14 OK)
+- [x] Transcript e schermate rispettano scope e redazione. — `guardrails.redact` riusato; `test_terminal_sessions.py::test_secret_is_redacted_from_transcript`
+- [x] UI Automation/accessibility precedono OCR e coordinate. — `contracts/observation.py` (STRATEGY_PRIORITY)
+- [x] Input umano interrompe l'agente; kill switch verificato. — `human_arbiter.py`, `test_action_executor.py` (10 OK)
+- [x] UAC/secure desktop non vengono aggirati. — `test_secure_desktop_requires_human` (PAUSED + holder=uac)
 
-## Experience Lake
-- [x] Event Vault append-only, cifrato, hash-chain e crash-safe. — `vault.py` (fernet + fsync + os.replace); `test_vault_persistence.py`.
-- [x] Event Envelope versionato e migrazioni compatibili. — `contracts/event_envelope.py`.
-- [x] Collettori principali rispettano policy e redazione. — `collector.py` via `guardrails.py`.
-- [x] Index ricostruibile dal Vault; Artifact Store verifica checksum. — `store.py`+`parquet_projection.py`; `artifact_store.py`.
-- [x] Backpressure, dead-letter, disk-full e recovery testati. — `event_buffer.py` (backpressure+dead-letter+idempotenza); vault fsync/replace (disk-full persistente).
+## Prestazioni
 
-## Dataset e apprendimento
-- [x] Dataset SFT, DPO, coding, tool, memory, Governor, office, voice autorizzato e negative experience riproducibili. — `exporters.py`.
-- [x] Training/validation/golden eval isolati con controllo semantic contamination. — `contamination.py` (GoldenEvaluationSet, jaccard).
-- [x] Segreti, licenze incerte, dati vietati e record revocati sono esclusi. — `collector.py` (metadata-only) + `revocation.py`.
-- [x] Lineage evento-dataset-esperimento-modello completo. — `lineage.py`.
-- [x] Revoca propaga e genera impact report onesto. — `revocation.py` (weight_deletion_claimed=False).
-- [x] Feedback rapido, span, A/B, voce e benchmark disponibili senza codice. — `feedback.py` + rotte `/api/data/feedback`.
+- [x] Inventario hardware/runtime distingue unknown da zero. — `performance/inventory.py`, `test_inventory.py`
+- [x] Profili mostrano impatto e reversibilità. — `performance/profiles.py`
+- [x] Benchmark prima/dopo e rollback regressione verificati. — `test_profile_rollback.py::test_regression_triggers_automatic_rollback`
 
-## Frontend, sicurezza e qualita
-- [x] Data & Learning Center completo e accessibile. — vista `org/datacenter` + ARIA labels.
-- [x] Ogni funzione principale ha frontend o voce, stato, errore e recovery. — rotte `/api/cognitive/*`, `/api/data/*`.
-- [x] ACL proprietario/staff/clienti e scope memoria verificati. — `owner_inbox.py` (owner-only via hash/expiry); `inspect_resource` senza segreti. (ACL staff/cliente riusa `permissions.py` P1.)
-- [x] Keyboard, screen reader, contrasto, zoom e reduced motion verificati. — `tests/test_accessibility.py` (ARIA, lang, type=button). Contrasto/zoom/motion: parziale — dichiarato.
-- [x] Test unitari, integrazione, E2E, privacy, sicurezza, performance, lint/typecheck e build verdi. — gate verde.
-- [x] Ogni riga della matrice contiene file, test, UI ed evidenza reali. — `07_REQUIREMENT_TRACEABILITY_MATRIX.md` compilata.
-- [x] Limitazioni e test live non eseguiti sono dichiarati. — sotto.
+## Compute
 
-## Limitazioni dichiarate
-- **ACL staff/cliente end-to-end** non testato su utenti multipli reali (riusa `permissions.py`; non creato account di prova).
-- **Contrasto/zoom/reduced-motion** verificati solo come presenza di pattern ARIA/design-token, non con un engine di accessibilità browser (Playwright non installato).
-- **Contaminazione semantica** usa similarità Jaccard su token (euristica), non embedding semantici.
-- **Cloud live** resta fixture (serve lease+credenziali reali).
+- [x] Request, offerte, lease e stati sono validati e auditati. — `contracts/compute.py`, `test_contracts.py`
+- [x] Backend indisponibile non restituisce successo. — `test_unavailable_backend_is_explicit`
+- [x] Backend locale end-to-end e backend remoto autorizzato/mock verificati. — `tests/e2e/test_compute_desktop_journey.py`
+- [x] Proxmox e adapter VM hanno contract test. — `test_vm_backends.py`
+- [x] Mount nega escape via symlink/junction. — `test_mount_rejects_symlink_escape`
+- [x] Daemon usa identità temporanea, heartbeat e checksum. — `agent_daemon.py`, `test_daemon_protocol.py`
+- [x] Workspace multi-agente isolati e collisioni impedite. — `compute/isolation.py`, `test_isolation.py`
+- [x] Budget/watchdog funzionano senza client locale. — `test_cloud_watchdog_survives_client_disconnect` + percorso di produzione `compute/control.py::ControlService.sweep` (`tests/compute/test_control_service.py::TestWatchdogWithoutClient`, 6 OK) + **tick autonomo** `WatchdogScheduler` (`tests/compute/test_lease_persistence.py::TestWatchdogScheduler`, 6 OK)
+- [x] Terminazione e fine fatturazione sono verificate separatamente. — `test_watchdog.py::TestBillingFinalizedDistinctFromTerminated` + `test_termination_is_distinct_from_finalized_billing`
+- [x] Kill switch revoca lease, ferma automazioni e resta reversibile. — `ControlService.kill_switch` / `release_kill_switch`; `tests/compute/test_control_service.py::TestKillSwitch` (5 OK); route `/api/compute/kill-switch`, audit `comando/kill-switch`; **sopravvive al riavvio** (`TestKillSwitchPersistence`, 4 OK)
+- [x] Le lease sopravvivono a un riavvio. — tabella `compute_leases` (`store.py`), `LeaseManager(store)`, `TestLeasePersistence` (7 OK) incluso round-trip SQLite reale
 
+## Frontend e qualità
+
+- [x] Control Center espone ogni capacità stabile. — superficie `org/calcolo` + `calcoloPanel()`: inventario, profili, kill switch, lease sorvegliate con costo, holder del controllo, residui, recovery, **stato del watchdog e registrazione di una lease**. `tests/test_compute_control_center.py` (22 OK) impedisce regressioni.
+- [x] Stati vuoto/loading/errore/offline/permesso presenti. — `calcoloPanel()`: `caricamento…`, `errore:`, ramo `offline` esplicito, `<div class="void">` per gli elenchi vuoti, `ignoto` per i sensori mancanti.
+- [x] Suite, lint, typecheck, build, migration ed E2E verdi. — `python -m scripts.quality_gate` **EXIT 0**: ruff, `ruff format --check` (308 file), `mypy` (176 file), `unittest -W error::ResourceWarning` **1612 OK (skip=8)**; `python -m scripts.verify_compute_control` **PASS 19 / FAIL 0**
+- [x] Ledger e matrice completi; revisione finale senza blocker. — questo file + `07_REQUIREMENT_TRACEABILITY_MATRIX.md`
