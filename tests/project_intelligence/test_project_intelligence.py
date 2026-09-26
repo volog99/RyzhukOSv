@@ -53,7 +53,9 @@ def test_context_obeys_budget_and_change_is_deterministic(tmp_path: Path):
     service = ProjectIntelligenceService()
     service.connect("p", str(tmp_path))
     evidence = service.add_evidence(b"passing test", "test")
-    service.record_claim(KnowledgeClaim("c", "p", "a fact " * 20, "verified", confidence=1, evidence=(evidence,)))
+    service.record_claim(
+        KnowledgeClaim("c", "p", "a fact " * 20, "verified", confidence=1, evidence=(evidence,))
+    )
     assert service.compile_context("p", 1)["usedTokens"] == 0
     change = ChangeSet("p", "change", ("src/a.py",))
     assert change.fingerprint() == change.fingerprint()

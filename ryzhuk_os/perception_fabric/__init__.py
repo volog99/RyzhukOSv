@@ -34,6 +34,12 @@ class PerceptionGraph:
 
     def require_actionable(self, node_id: str, observed_revision: int) -> PerceptionNode:
         node = self._nodes.get(node_id)
-        if node is None or node.revision != observed_revision or not node.visible or not node.actionable or node.confidence < 0.75:
+        if (
+            node is None
+            or node.revision != observed_revision
+            or not node.visible
+            or not node.actionable
+            or node.confidence < 0.75
+        ):
             raise ContractValidationError("perception node is stale or not actionable")
         return node

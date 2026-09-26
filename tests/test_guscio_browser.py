@@ -282,6 +282,53 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.keyboard.press("Enter")
             self.page.wait_for_function(f"location.hash === '#/{sez}/{pag}'", timeout=5000)
 
+    def test_B7_mobile_topbar_e_dropdown_nuovo_restano_nello_schermo(self):
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self._apri()
+        for selector in ("#permBtn", "#alertBtn", "#frenoBtn"):
+            box = self.page.locator(selector).bounding_box()
+            self.assertIsNotNone(box, selector)
+            self.assertGreaterEqual(box["x"], 0, selector)
+            self.assertLessEqual(box["x"] + box["width"], 390, selector)
+        self.page.click("#nuovoBtn")
+        self.page.wait_for_selector("#nuovoDrop", timeout=2000)
+        box = self.page.locator("#nuovoDrop").bounding_box()
+        self.assertIsNotNone(box)
+        self.assertGreaterEqual(box["x"], 0)
+        self.assertLessEqual(box["x"] + box["width"], 390)
+
+    def test_B8_mobile_chat_columns_are_scrollable_instead_of_trapped(self):
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self._apri()
+        self.page.evaluate("vai('conv', 'chat')")
+        scrolled = self.page.evaluate(
+            """
+            () => {
+              const p = document.getElementById('paginaCorpo');
+              p.scrollLeft = p.scrollWidth;
+              return p.scrollLeft > 0 && getComputedStyle(p).overflowX !== 'hidden';
+            }
+            """
+        )
+        self.assertTrue(scrolled, "le colonne a destra devono essere raggiungibili")
+
+    def test_B9_schede_lunghe_si_possono_scorrere_e_aprire(self):
+        self.page.set_viewport_size({"width": 900, "height": 700})
+        self._apri()
+        self.page.evaluate("vai('org', 'uffici')")
+        tablist_scrollable = self.page.evaluate(
+            """
+            () => {
+              const s = document.querySelector('.schede');
+              return s && s.scrollWidth > s.clientWidth && getComputedStyle(s).overflowX !== 'visible';
+            }
+            """
+        )
+        self.assertTrue(tablist_scrollable, "le schede Organizzazione devono essere scorribili")
+        self.page.evaluate("document.querySelector('.schede').scrollLeft = 9999")
+        self.page.get_by_role("tab", name="DATA CENTER").click()
+        self.page.wait_for_function("location.hash === '#/org/datacenter'", timeout=2000)
+
     def test_Z_nessun_pageerror_nell_intera_sessione(self):
         self.assertEqual(
             self.page_errors, [], "pageerror nel browser: " + " | ".join(self.page_errors)

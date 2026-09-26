@@ -52,7 +52,9 @@ class ProjectScanner:
             try:
                 size = candidate.stat().st_size
                 if size > self.max_file_bytes:
-                    found.append(InventoryEntry(relative, size, "excluded", "file exceeds size limit"))
+                    found.append(
+                        InventoryEntry(relative, size, "excluded", "file exceeds size limit")
+                    )
                     continue
                 raw = candidate.read_bytes()
             except OSError:
@@ -71,10 +73,19 @@ class ProjectScanner:
         for name in (".gitignore", ".ryzhukignore"):
             path = root / name
             if path.is_file():
-                out.extend(line.strip().rstrip("/") for line in path.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip() and not line.startswith("#"))
+                out.extend(
+                    line.strip().rstrip("/")
+                    for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
+                    if line.strip() and not line.startswith("#")
+                )
         return tuple(out)
 
     @staticmethod
     def _excluded(relative: str, patterns: tuple[str, ...]) -> bool:
         parts = relative.split("/")
-        return any(pattern in parts or fnmatch.fnmatch(relative, pattern) or fnmatch.fnmatch(parts[-1], pattern) for pattern in patterns)
+        return any(
+            pattern in parts
+            or fnmatch.fnmatch(relative, pattern)
+            or fnmatch.fnmatch(parts[-1], pattern)
+            for pattern in patterns
+        )

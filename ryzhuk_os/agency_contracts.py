@@ -64,7 +64,13 @@ class ActionIntent:
     created_at: str = field(default_factory=utc_now)
 
     def __post_init__(self) -> None:
-        for name, value in (("intent id", self.id), ("intent kind", self.kind), ("target", self.target), ("lease", self.lease_id), ("expected delta", self.expected_delta)):
+        for name, value in (
+            ("intent id", self.id),
+            ("intent kind", self.kind),
+            ("target", self.target),
+            ("lease", self.lease_id),
+            ("expected delta", self.expected_delta),
+        ):
             require_text(name, value)
 
     def fingerprint(self) -> str:

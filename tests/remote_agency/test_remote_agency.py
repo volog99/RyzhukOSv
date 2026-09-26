@@ -12,7 +12,9 @@ def test_changed_host_key_quarantines_and_config_round_trips_unknown_lines():
     first = registry.trust(RemoteHostProfile("h", "host"), "key-a")
     assert first.state == "trusted"
     assert registry.trust(first, "key-b").state == "quarantined"
-    source = "# comment\nInclude conf.d/*\nHost app\n    ProxyJump jump\n    UnknownDirective keep\n"
+    source = (
+        "# comment\nInclude conf.d/*\nHost app\n    ProxyJump jump\n    UnknownDirective keep\n"
+    )
     rendered = SshConfig(source).preview_option("app", "Port", "2222")
     assert "# comment\nInclude conf.d/*\n" in rendered and "UnknownDirective keep\n" in rendered
 
@@ -29,13 +31,18 @@ def test_vault_blocks_homograph_redirect_and_never_returns_plaintext():
     vault = LocalAccessVault()
     vault.put("c", "https://example.com", "super-secret")
     with pytest.raises(ContractValidationError, match="origin"):
-        vault.use(CredentialUseIntent("c", "https://example.com", "login", "fill"), redirect_origin="https://exаmple.com")
+        vault.use(
+            CredentialUseIntent("c", "https://example.com", "login", "fill"),
+            redirect_origin="https://exаmple.com",
+        )
     result = vault.use(CredentialUseIntent("c", "https://example.com", "login", "fill"))
     assert result == {"credentialId": "c", "applied": True, "result": "redacted"}
 
 
 def test_taint_survives_derivation_and_blocks_api_egress():
-    credential = TaintedValue("split-a", frozenset({DataLabel("credential"), DataLabel("local_only")}))
+    credential = TaintedValue(
+        "split-a", frozenset({DataLabel("credential"), DataLabel("local_only")})
+    )
     derived = credential.derive("split-a" + "split-b")
     with pytest.raises(ContractValidationError, match="cannot cross"):
         api_egress(derived)

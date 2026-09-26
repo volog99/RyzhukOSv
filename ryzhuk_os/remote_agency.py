@@ -16,4 +16,19 @@ class RemoteAgencyService:
         self.vault = LocalAccessVault()
 
     def state(self) -> dict:
-        return {"hosts": [{"id": h.id, "hostname": h.hostname, "state": h.state, "group": h.group} for h in self.hosts.profiles()], "browserSessions": [{"id": s.id, "engine": s.engine, "paused": s.paused} for s in self.browser.sessions()], "vault": {"storage": "local-only", "modelAccess": "secretless", "apiModels": "forbidden"}, "perception": {"actionability": "requires fresh multi-sensor evidence"}}
+        return {
+            "hosts": [
+                {"id": h.id, "hostname": h.hostname, "state": h.state, "group": h.group}
+                for h in self.hosts.profiles()
+            ],
+            "browserSessions": [
+                {"id": s.id, "engine": s.engine, "paused": s.paused}
+                for s in self.browser.sessions()
+            ],
+            "vault": {
+                "storage": "local-only",
+                "modelAccess": "secretless",
+                "apiModels": "forbidden",
+            },
+            "perception": {"actionability": "requires fresh multi-sensor evidence"},
+        }

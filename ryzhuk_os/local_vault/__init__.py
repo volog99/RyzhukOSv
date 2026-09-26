@@ -27,12 +27,18 @@ class LocalAccessVault:
         require_text("secret", secret)
         self._entries[credential_id] = (origin, secret)
 
-    def use(self, intent: CredentialUseIntent, *, redirect_origin: str = "", frame_origin: str = "") -> dict:
+    def use(
+        self, intent: CredentialUseIntent, *, redirect_origin: str = "", frame_origin: str = ""
+    ) -> dict:
         entry = self._entries.get(intent.credential_id)
         if entry is None:
             raise ContractValidationError("unknown local credential")
         origin, _secret = entry
-        if intent.origin != origin or redirect_origin not in {"", origin} or frame_origin not in {"", origin}:
+        if (
+            intent.origin != origin
+            or redirect_origin not in {"", origin}
+            or frame_origin not in {"", origin}
+        ):
             raise ContractValidationError("credential origin binding denied")
         self._validate_origin(intent.origin)
         return {"credentialId": intent.credential_id, "applied": True, "result": "redacted"}
@@ -40,7 +46,12 @@ class LocalAccessVault:
     @staticmethod
     def _validate_origin(origin: str) -> None:
         parsed = urlparse(origin)
-        if parsed.scheme != "https" or not parsed.netloc or parsed.hostname is None or not parsed.hostname.isascii():
+        if (
+            parsed.scheme != "https"
+            or not parsed.netloc
+            or parsed.hostname is None
+            or not parsed.hostname.isascii()
+        ):
             raise ContractValidationError("credential requires an exact HTTPS ASCII origin")
 
 

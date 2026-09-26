@@ -45,6 +45,7 @@ body{
   color:var(--ink);
   background:radial-gradient(120% 70% at 20% 0%, #101B2C 0%, #070C15 45%, #03060B 100%);
   background-attachment:fixed;
+  max-width:100%;overflow-x:hidden;
 }
 a{color:var(--cyan-soft);text-decoration:none}
 a:hover{color:#8FE3FF;text-decoration:underline}
@@ -419,10 +420,10 @@ label{cursor:pointer}
 .testata h1{font-family:var(--display);font-size:28px;font-weight:600;margin:6px 0 0}
 .testata .descr{margin-top:8px;font-size:12.5px;color:var(--muted)}
 .testata .descr::before{content:"#";color:#C084FC;margin-right:6px;font-family:var(--mono)}
-.schede{display:flex;gap:2px;margin-top:14px;border-bottom:1px solid var(--line)}
+.schede{display:flex;gap:2px;margin-top:14px;border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
 .schede button{background:transparent;border:none;border-top:2px solid transparent;padding:7px 12px;
   font-family:var(--label);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
-  color:var(--muted);cursor:pointer}
+  color:var(--muted);cursor:pointer;flex:0 0 auto}
 .schede button.on{color:var(--ink);border-top-color:var(--cyan)}
 .pagina-corpo{flex:1;min-height:0;position:relative;overflow:hidden}
 .pagina-corpo .app{height:100%}
@@ -508,6 +509,29 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
   .menu{width:60px}.menu-item span,.menu-label,.nuovo span{display:none}
   .menu-item .cnt{display:none}.menu-versione{display:none}
   .menu-item{justify-content:center}
+}
+@media (max-width:900px){
+  .griglia-pagina{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
+  .stato{overflow-x:auto;white-space:nowrap}
+  .stato .spinta{margin-left:0}
+}
+@media (max-width:700px){
+  .topbar{height:auto;min-height:56px;flex-wrap:wrap;gap:8px;padding:8px 10px}
+  .topbar .spacer{display:none}
+  .marca-top{font-size:12px}
+  .cmd{order:2;width:100%;max-width:none;flex:1 0 100%}
+  .topbar .spesa{margin-left:auto}
+  #paginaCorpo{overflow:auto}
+  #app{min-width:720px}
+  #coda{flex-wrap:wrap;gap:8px;overflow-x:hidden}
+  .codaTesta{flex:1 0 100%;min-width:0;flex-direction:row;align-items:center;justify-content:space-between}
+  .codaConti{flex-wrap:wrap;justify-content:flex-end}
+  .codaLista{flex:1 0 100%}
+  .codaAggiungi{flex:1 0 100%;min-width:0}
+  .codaAggiungi input{width:auto;min-width:0;flex:1}
+  .griglia-pagina{grid-template-columns:1fr !important}
+  #sheet.in-pagina{padding:16px}
+  .testata{padding:16px}
 }
 </style>
 <link rel="stylesheet" href="/vendor/xterm/xterm.css">
@@ -5196,7 +5220,7 @@ function avviaGuscio() {
     const elenco = (dati.alerts || []).slice(0, 10);
     const d = document.createElement('div');
     d.id = 'alertDrop';
-    d.style.cssText = 'position:fixed;top:60px;right:16px;z-index:130;width:320px;background:var(--card);border:1px solid var(--line-strong);border-radius:10px;padding:12px;box-shadow:0 20px 50px -20px rgba(0,0,0,.9)';
+    d.style.cssText = 'position:fixed;top:60px;right:16px;z-index:130;width:min(320px, calc(100vw - 32px));background:var(--card);border:1px solid var(--line-strong);border-radius:10px;padding:12px;box-shadow:0 20px 50px -20px rgba(0,0,0,.9)';
     d.innerHTML = `<div style="font-family:var(--label);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px">Avvisi</div>
       ${elenco.map(a => `<div style="border-top:1px solid var(--line);padding:6px 0;font-size:12px"><b>${esc(a.tipo)}</b> <span style="color:var(--muted)">${esc(a.testo)}</span></div>`).join('') || '<div class="void">Nessun avviso.</div>'}
       <button class="ghost" style="margin-top:8px" id="alertSvuota">svuota</button>`;
@@ -5216,7 +5240,9 @@ function avviaGuscio() {
     const d0 = $('nuovoDrop'); if (d0) { d0.remove(); return; }
     const d = document.createElement('div');
     d.id = 'nuovoDrop';
-    d.style.cssText = 'position:fixed;left:250px;bottom:60px;z-index:130;width:220px;background:var(--card);border:1px solid var(--line-strong);border-radius:10px;padding:8px;box-shadow:0 20px 50px -20px rgba(0,0,0,.9)';
+    const menuRight = $('menu') ? $('menu').getBoundingClientRect().right : 0;
+    const left = Math.max(8, Math.min(window.innerWidth - 228, menuRight + 8));
+    d.style.cssText = `position:fixed;left:${left}px;bottom:60px;z-index:130;width:220px;max-width:calc(100vw - 16px);background:var(--card);border:1px solid var(--line-strong);border-radius:10px;padding:8px;box-shadow:0 20px 50px -20px rgba(0,0,0,.9)`;
     d.innerHTML = NUOVO.map((n, i) => `<button class="menu-item" data-nuovo="${i}" type="button"><span>${esc(n.etichetta)}</span></button>`).join('');
     document.body.appendChild(d);
     d.querySelectorAll('[data-nuovo]').forEach(b => b.onclick = () => { d.remove(); NUOVO[Number(b.dataset.nuovo)].azione(); });

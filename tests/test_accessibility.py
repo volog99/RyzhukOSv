@@ -23,6 +23,13 @@ class TestAccessibility(unittest.TestCase):
     def test_buttons_declare_their_type(self):
         self.assertIn('type="button"', HTML)
 
+    def test_the_shell_declares_responsive_operability_rules(self):
+        self.assertIn(".schede{display:flex", HTML)
+        self.assertIn("overflow-x:auto", HTML)
+        self.assertIn("@media (max-width:700px)", HTML)
+        self.assertIn("#paginaCorpo{overflow:auto}", HTML)
+        self.assertIn(".topbar{height:auto", HTML)
+
 
 if __name__ == "__main__":
     unittest.main()

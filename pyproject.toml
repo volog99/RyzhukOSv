@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ryzhuk-os"
-version = "1.15.0"
+version = "1.16.0"
 description = "Una plancia per gli agenti: li aggiungi da dove vuoi, ognuno ha la sua chat, e quando serve li metti nella stessa stanza a discutere fra loro."
 readme = "README.md"
 requires-python = ">=3.10"

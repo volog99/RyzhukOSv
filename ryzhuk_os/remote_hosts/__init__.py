@@ -42,6 +42,7 @@ class RemoteHostRegistry:
 
 class SshConfig:
     """Parser minimo che conserva righe/commenti sconosciuti byte per byte."""
+
     def __init__(self, text: str) -> None:
         self.lines = text.splitlines(keepends=True)
 
@@ -59,13 +60,21 @@ class SshConfig:
                     output.append(f"    {key} {value}\n")
                     patched = True
                 in_host = host in stripped.split()[1:]
-            if in_host and stripped and not stripped.startswith("#") and stripped.split(maxsplit=1)[0].lower() == key.lower():
+            if (
+                in_host
+                and stripped
+                and not stripped.startswith("#")
+                and stripped.split(maxsplit=1)[0].lower() == key.lower()
+            ):
                 output.append(f"    {key} {value}\n")
                 patched = True
             else:
                 output.append(line)
         if in_host and not patched:
             output.append(f"    {key} {value}\n")
-        if not any(line.strip().lower().startswith("host ") and host in line.split()[1:] for line in self.lines):
+        if not any(
+            line.strip().lower().startswith("host ") and host in line.split()[1:]
+            for line in self.lines
+        ):
             output.extend([f"Host {host}\n", f"    {key} {value}\n"])
         return "".join(output)

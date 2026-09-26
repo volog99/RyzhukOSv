@@ -778,13 +778,44 @@ sempre non serve a niente.
 Per gli agenti `api` valgono invece `maxTokens`, `temperature`, `contextBudget`
 e `cache` (`no` per non chiedere la cache del prompt).
 
+## Model self-management
+
+Un solo punto di controllo per tutto il ciclo di vita dei modelli: registro,
+lago di esperienza, fabbrica di dataset, addestramento e promozione. La facciata
+è `ryzhuk_os/model_management.py` (compone registry, experience, dataset,
+training e promozione per frontend e voce); gateway e routing restano in
+`ryzhuk_os/model_gateway.py` e `ryzhuk_os/model_routing.py`. Vedi
+`ryzhuk_os/model_control_plane.py` per il piano di controllo.
+
+## Calcolo e desktop
+
+Lease di calcolo tarate su budget e scadenza, watchdog che sorveglia anche senza
+client aperto, kill switch a due passi, isolamento per agente e azioni desktop
+(schermo, mouse, tastiera) tutte sotto il Gate. Codice in `ryzhuk_os/compute/`,
+stato persistito nelle tabelle `compute_leases` e `compute_control` di
+`ryzhuk_os/store.py`. Vedi `docs/runbooks/compute-desktop-recovery.md`.
+
+## Project intelligence
+
+Il Project Brain scansiona un repository, esclude i segreti prima di indicizzare
+e registra claim verificati solo con evidenza. Codice in
+`ryzhuk_os/project_intelligence/`. Vedi
+`docs/implementation/project-intelligence-integration-map.md`.
+
+## Model lab
+
+Laboratorio di fine-tuning: ricette di addestramento, preflight che rifiuta base
+quantizzate o dataset revocati, e merge che rifiuta tokenizer incompatibili.
+Codice in `ryzhuk_os/model_lab/`. Vedi
+`docs/implementation/model-lab-integration-map.md`.
+
 ## Test
 
 ```
 python -m unittest discover -s tests -v
 ```
 
-457 test: niente rete, niente chiavi, niente database reale. L'unico agente che
+1664 test: niente rete, niente chiavi, niente database reale. L'unico agente che
 risponde davvero e' un `terminal` puntato a uno script di eco, e copre il
 percorso completo dalla chiamata HTTP fino alla riga scritta su SQLite.
 

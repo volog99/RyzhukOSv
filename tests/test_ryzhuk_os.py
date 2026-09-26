@@ -7256,7 +7256,9 @@ class TestPerPathRules(unittest.TestCase):
 
     def test_rules_of_the_cited_directory_are_collected(self):
         (self.root / "ryzhuk_os").mkdir()
-        (self.root / "ryzhuk_os" / "regole.md").write_text("regola di ryzhuk_os\n", encoding="utf-8")
+        (self.root / "ryzhuk_os" / "regole.md").write_text(
+            "regola di ryzhuk_os\n", encoding="utf-8"
+        )
         out = rules.path_rules("@file:ryzhuk_os/hub.py", self.root)
         self.assertIn("REGOLE PER ryzhuk_os", out)
         self.assertIn("regola di ryzhuk_os", out)
@@ -7805,7 +7807,7 @@ class TestShellStructure(TestShellBase):
         sez_ids = {s["id"] for s in surfaces.sections()}
         pagine = self.page.split("const PAGINE = {", 1)[1].split("};", 1)[0]
         keys = re.findall(r"'([a-z]+/[a-z]+)':", pagine)
-        self.assertEqual(len(keys), 45, "devono esserci 45 pagine")
+        self.assertEqual(len(keys), 48, "devono esserci 48 pagine")
         for key in keys:
             self.assertIn(key.split("/")[0], sez_ids, f"pagina senza sezione: {key}")
 

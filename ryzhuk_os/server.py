@@ -2522,6 +2522,7 @@ def _remote_agency_state(_match, _body, _query):
 
 # ----------------------------------------------- Project Intelligence (P7)
 
+
 @route("GET", "/api/project-intelligence/state")
 def _project_intelligence_state(_match, _body, _query):
     return PROJECT_INTELLIGENCE.state()

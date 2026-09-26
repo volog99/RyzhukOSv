@@ -29,14 +29,22 @@ class DocumentTransactionEngine:
         try:
             return self._history[document_id][-1]
         except KeyError as exc:
-            raise ProjectIntelligenceError("PI_VALIDATION", "unknown document: " + document_id) from exc
+            raise ProjectIntelligenceError(
+                "PI_VALIDATION", "unknown document: " + document_id
+            ) from exc
 
-    def patch(self, document_id: str, expected_revision: int, updates: dict[str, str]) -> DocumentRevision:
+    def patch(
+        self, document_id: str, expected_revision: int, updates: dict[str, str]
+    ) -> DocumentRevision:
         current = self.current(document_id)
         if current.revision != expected_revision:
             raise ProjectIntelligenceError("PI_STALE_REVISION", "document revision is stale")
-        if not updates or any(not key or not isinstance(value, str) for key, value in updates.items()):
-            raise ProjectIntelligenceError("PI_VALIDATION", "document patch must contain named text sections")
+        if not updates or any(
+            not key or not isinstance(value, str) for key, value in updates.items()
+        ):
+            raise ProjectIntelligenceError(
+                "PI_VALIDATION", "document patch must contain named text sections"
+            )
         next_sections = {**current.sections, **updates}
         revision = DocumentRevision(document_id, current.revision + 1, next_sections)
         self._history[document_id].append(revision)
@@ -45,7 +53,9 @@ class DocumentTransactionEngine:
     def rollback(self, document_id: str, revision: int) -> DocumentRevision:
         for item in self._history.get(document_id, []):
             if item.revision == revision:
-                restored = DocumentRevision(document_id, self.current(document_id).revision + 1, dict(item.sections))
+                restored = DocumentRevision(
+                    document_id, self.current(document_id).revision + 1, dict(item.sections)
+                )
                 self._history[document_id].append(restored)
                 return restored
         raise ProjectIntelligenceError("PI_VALIDATION", "unknown document revision")

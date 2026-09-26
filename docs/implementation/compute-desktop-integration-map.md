@@ -68,10 +68,10 @@
 step espliciti (vedi `SCHEMA` e le istruzioni `ALTER TABLE`/`CREATE TABLE IF NOT
 EXISTS`).
 
-**Stato effettivo del Pacchetto 6 (dopo Task 17c):** è stata aggiunta **una sola
-tabella**, `compute_leases`, creata con `CREATE TABLE IF NOT EXISTS` dentro
-`SCHEMA` — quindi idempotente al primo avvio su un database esistente, senza
-toccare dati preesistenti e senza `ALTER TABLE`.
+**Stato effettivo del Pacchetto 6 (dopo Task 17c):** sono state aggiunte **due
+tabelle**, `compute_leases` e `compute_control`, create con `CREATE TABLE IF NOT
+EXISTS` dentro `SCHEMA` — quindi idempotenti al primo avvio su un database
+esistente, senza toccare dati preesistenti e senza `ALTER TABLE`.
 
 La persistenza è **opzionale e iniettata**: `LeaseManager(store)` rispecchia ogni
 `put`/`transition` su SQLite e ricostruisce i contratti al riavvio; senza store

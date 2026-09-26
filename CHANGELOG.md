@@ -1,5 +1,21 @@
 # Ryzhuk OS — registro delle modifiche
 
+## 1.16.0 — 26 settembre 2026
+
+### Rinomina e pacchetti 4–9
+
+- Rinomina `agenthub` in `ryzhuk_os` (package, comando `ryzhuk-os`, variabili
+  `RYZHUK_OS_*`, nome visibile «Ryzhuk OS»; ADR-059).
+- Pacchetti registrati con superfici reali: **Model self-management**
+  (`ryzhuk_os/model_management.py`, `model_gateway.py`, `model_routing.py`),
+  **Compute & Desktop** (`ryzhuk_os/compute/`, tabelle `compute_leases` e
+  `compute_control`), **Project Intelligence** (`ryzhuk_os/project_intelligence/`),
+  **Model Lab** (`ryzhuk_os/model_lab/`) e **Remote Agency**
+  (`ryzhuk_os/remote_agency.py`).
+- Quality gate verde su `.venv` Python 3.14.7: ruff, format e mypy verdi;
+  `unittest` esegue 1664 test (OK, skipped=11).
+  `python -m scripts.verify_compute_control` → PASS 30, FAIL 0.
+
 ## 1.15.0 - 22 settembre 2026
 
 ### Incremento 0 - fondamenta riproducibili

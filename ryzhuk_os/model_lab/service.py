@@ -37,7 +37,12 @@ class ModelLabService:
                 raise ContractValidationError("quantized-only artifact cannot be used for training")
         if recipe.kind == "merge" and recipe.tokenizer_id and recipe.tokenizer_id != artifact.id:
             raise ContractValidationError("merge rejects a tokenizer incompatible with its base")
-        return {"recipe": recipe.to_dict(), "fingerprint": recipe.fingerprint(), "ready": True, "compute": "local fixture or governed Compute Broker"}
+        return {
+            "recipe": recipe.to_dict(),
+            "fingerprint": recipe.fingerprint(),
+            "ready": True,
+            "compute": "local fixture or governed Compute Broker",
+        }
 
     def save_recipe(self, recipe: TrainingRecipe) -> dict:
         self.preflight(recipe)
@@ -53,14 +58,27 @@ class ModelLabService:
         self.preflight(recipe)
         run = ExperimentRun(experiment_id, recipe_id, idempotency_key, status="running", seed=seed)
         artifact_id = f"experiment-{experiment_id}"
-        artifact = ModelArtifact(id=artifact_id, hash=recipe.fingerprint(), kind="lora" if recipe.kind in {"sft", "lora", "qlora"} else "checkpoint", base_id=recipe.base_artifact_id, provenance=(recipe.base_artifact_id, recipe.id))
+        artifact = ModelArtifact(
+            id=artifact_id,
+            hash=recipe.fingerprint(),
+            kind="lora" if recipe.kind in {"sft", "lora", "qlora"} else "checkpoint",
+            base_id=recipe.base_artifact_id,
+            provenance=(recipe.base_artifact_id, recipe.id),
+        )
         self.control_plane.registry.register(artifact)
-        completed = replace(run, status="completed", artifact_id=artifact_id, metrics={"loss": round(1 / (seed + 1), 4), "recipeFingerprint": recipe.fingerprint()})
+        completed = replace(
+            run,
+            status="completed",
+            artifact_id=artifact_id,
+            metrics={"loss": round(1 / (seed + 1), 4), "recipeFingerprint": recipe.fingerprint()},
+        )
         self.experiments[experiment_id] = completed
         self._by_key[idempotency_key] = experiment_id
         return completed.to_dict()
 
-    def transform(self, kind: str, base_id: str, output_id: str, *, tokenizer_id: str = "", bits: int = 4) -> dict:
+    def transform(
+        self, kind: str, base_id: str, output_id: str, *, tokenizer_id: str = "", bits: int = 4
+    ) -> dict:
         base = self.control_plane.registry.artifact(base_id)
         if base is None:
             raise ContractValidationError("unknown base artifact: " + base_id)
@@ -75,7 +93,24 @@ class ModelLabService:
 
     def transition_probe(self, from_id: str, to_id: str, before: dict, after: dict) -> dict:
         brief = build_brief(from_id, to_id, before, after)
-        return {"summary": summarize(brief), "compatible": brief.compatible, "gains": brief.gains, "losses": brief.losses, "uncertainty": brief.uncertainty}
+        return {
+            "summary": summarize(brief),
+            "compatible": brief.compatible,
+            "gains": brief.gains,
+            "losses": brief.losses,
+            "uncertainty": brief.uncertainty,
+        }
 
     def state(self) -> dict:
-        return {"base": self.control_plane.state(), "recipes": [r.to_dict() for r in self.recipes.values()], "experiments": [x.to_dict() for x in self.experiments.values()], "datasets": [{"id": key, **value} for key, value in self.dataset_policy.items()], "runtimes": {"fixture": "available", "transformers": "optional", "peft": "optional", "remoteCompute": "governed"}}
+        return {
+            "base": self.control_plane.state(),
+            "recipes": [r.to_dict() for r in self.recipes.values()],
+            "experiments": [x.to_dict() for x in self.experiments.values()],
+            "datasets": [{"id": key, **value} for key, value in self.dataset_policy.items()],
+            "runtimes": {
+                "fixture": "available",
+                "transformers": "optional",
+                "peft": "optional",
+                "remoteCompute": "governed",
+            },
+        }

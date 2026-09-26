@@ -35,8 +35,27 @@ Registrare solo comandi eseguiti con risultato osservato.
 | Suite completa | `python -m unittest discover -s tests` | **1612 test OK (skip=8)**, anche con `-W error::ResourceWarning` |
 | Lint | `python -m ruff check ryzhuk_os scripts tests` | All checks passed |
 | Format | `python -m ruff format --check ryzhuk_os scripts tests` | 307 file già formattati |
-| Typecheck | `python -m ruff format --check ryzhuk_os scripts tests` / `python -m mypy ryzhuk_os scripts` | 308 file formattati; Success (176 file) |
+| Typecheck | `python -m mypy ryzhuk_os scripts` | Success (176 file) |
 | Journey di controllo E2E | `python -m scripts.verify_compute_control` | **PASS 19 — FAIL 0**, exit 0 |
+
+## T-002 — pacchetti 7–9 e rinomina (2026-09-26)
+
+| Scopo | Comando | Esito |
+|---|---|---|
+| Install dev | `python -m pip install -e .[dev]` | Successfully installed ryzhuk-os 1.16.0 |
+| Quality gate | `python -m scripts.quality_gate` | ruff ok, format 327 file, mypy 190 file, unittest **1664 test → OK (skipped=11)**, exit 0 |
+| Suite completa | `python -m unittest discover -s tests` | Ran 1664 tests, OK (skipped=11) |
+| Overhead di controllo | `python -m scripts.verify_compute_control` | **PASS 30 — FAIL 0**, exit 0 |
+| Pacchetto 7 — Project Intelligence | `pytest tests/project_intelligence` | 5 passed |
+| Pacchetto 8 — Model Lab | `pytest tests/model_lab` | 4 passed |
+| Pacchetto 9 — superfici API | `pytest tests/api/test_package_789_api.py` | 3 passed |
+| Pacchetto 9 — Remote Agency | `pytest tests/remote_agency` | 4 passed |
+
+I 2 fallimenti iniziali (`test_no_bare_newlines` e
+`test_every_page_key_lives_in_a_section`) sono stati risolti: il conteggio delle
+pagine è passato da 45 a 48 (coerente con il registro `surfaces.surfaces()` che
+il proprietario aveva esteso con `org/selfmgmt`, `org/cognitive`,
+`org/datacenter`) e `index.html` è stato normalizzato a CRLF.
 
 Nota d'ambiente: in PowerShell `python -m unittest … | Select-Object` perde lo
 stdout di unittest (finisce su stderr). Per catturare l'esito serve

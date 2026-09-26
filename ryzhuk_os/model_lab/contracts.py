@@ -12,7 +12,9 @@ from ryzhuk_os.contracts.common import (
     utc_now,
 )
 
-RECIPE_KINDS = frozenset(("sft", "lora", "qlora", "dpo", "reward", "merge", "distill", "prune", "quantize", "convert"))
+RECIPE_KINDS = frozenset(
+    ("sft", "lora", "qlora", "dpo", "reward", "merge", "distill", "prune", "quantize", "convert")
+)
 EXPERIMENT_STATUSES = frozenset(("planned", "running", "completed", "failed", "cancelled"))
 
 
@@ -40,7 +42,15 @@ class TrainingRecipe:
         return sha256(canonical_json(self.to_dict()).encode()).hexdigest()
 
     def to_dict(self) -> dict:
-        return {"id": self.id, "kind": self.kind, "baseArtifactId": self.base_artifact_id, "datasetId": self.dataset_id, "tokenizerId": self.tokenizer_id, "parameters": self.parameters, "schemaVersion": self.schema_version}
+        return {
+            "id": self.id,
+            "kind": self.kind,
+            "baseArtifactId": self.base_artifact_id,
+            "datasetId": self.dataset_id,
+            "tokenizerId": self.tokenizer_id,
+            "parameters": self.parameters,
+            "schemaVersion": self.schema_version,
+        }
 
 
 @dataclass(frozen=True)
@@ -55,10 +65,23 @@ class ExperimentRun:
     created_at: str = field(default_factory=utc_now)
 
     def __post_init__(self) -> None:
-        for name, value in (("experiment id", self.id), ("recipe id", self.recipe_id), ("idempotency key", self.idempotency_key)):
+        for name, value in (
+            ("experiment id", self.id),
+            ("recipe id", self.recipe_id),
+            ("idempotency key", self.idempotency_key),
+        ):
             require_text(name, value)
         if self.status not in EXPERIMENT_STATUSES:
             raise ContractValidationError("unknown experiment status: " + self.status)
 
     def to_dict(self) -> dict:
-        return {"id": self.id, "recipeId": self.recipe_id, "idempotencyKey": self.idempotency_key, "status": self.status, "seed": self.seed, "artifactId": self.artifact_id, "metrics": self.metrics, "createdAt": self.created_at}
+        return {
+            "id": self.id,
+            "recipeId": self.recipe_id,
+            "idempotencyKey": self.idempotency_key,
+            "status": self.status,
+            "seed": self.seed,
+            "artifactId": self.artifact_id,
+            "metrics": self.metrics,
+            "createdAt": self.created_at,
+        }
