@@ -16,6 +16,7 @@ import time
 from dataclasses import dataclass
 from typing import Protocol
 
+from ryzhuk_os.contracts.common import ContractValidationError
 from ryzhuk_os.contracts.events import EventEnvelope
 
 
@@ -79,8 +80,19 @@ class SecretStore(Protocol):
 
 
 def event_parity(event: EventEnvelope) -> bool:
-    """Un evento rispetta la semantica comune locale/cloud (CloudEvents-compatibile)."""
-    return all(
+    """Un evento rispetta la semantica comune locale/cloud (CloudEvents-compatibile).
+
+    Due verifiche, in quest'ordine:
+
+    1. i campi obbligatori dell'envelope interno sono valorizzati;
+    2. se l'evento è **trasferibile** (ha `dataschema`, obbligatorio nel formato
+       comune) allora il giro `to_cloudevent` → `from_cloudevent` deve restituire
+       l'evento identico. Un evento senza `dataschema` resta valido all'interno di
+       Ryzhuk OS (com'era nella 1.0): la parità verifica il giro quando il
+       trasferimento è possibile, e `to_cloudevent` è il punto che pretende
+       `dataschema` con un errore esplicito.
+    """
+    if not all(
         (
             event.specversion,
             event.event_type,
@@ -89,4 +101,12 @@ def event_parity(event: EventEnvelope) -> bool:
             event.source,
             event.subject,
         )
-    )
+    ):
+        return False
+    try:
+        payload = event.to_cloudevent()
+    except ContractValidationError:
+        # Non trasferibile (per esempio `dataschema` vuoto): la parità sul
+        # formato interno è comunque rispettata.
+        return event.dataschema.strip() == ""
+    return EventEnvelope.from_cloudevent(payload) == event

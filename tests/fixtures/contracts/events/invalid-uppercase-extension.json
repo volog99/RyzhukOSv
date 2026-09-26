@@ -1,0 +1,27 @@
+{
+  "specversion": "1.0",
+  "datacontenttype": "application/json",
+  "rzschemaversion": "1.0",
+  "id": "bad-uppercase-ext",
+  "source": "ryzhukai.net/api",
+  "type": "quote.accepted",
+  "time": "2026-09-27T09:15:00Z",
+  "subject": "quotes/7b9e1f20-8c1d-4c55-9a0e-2f4b6d8e1a33",
+  "dataschema": "rz.event.quote_accepted/1.0",
+  "rzactortype": "client",
+  "rzactorid": "u_3f2a9c",
+  "rzvisibility": "client",
+  "rzrisk": "low",
+  "rzproject": "c0a8012e-5d7f-4a3b-8e21-9c6d4b2f7a10",
+  "rzdivision": "sviluppo-web",
+  "data": {
+    "quote_id": "7b9e1f20-8c1d-4c55-9a0e-2f4b6d8e1a33",
+    "project_id": "c0a8012e-5d7f-4a3b-8e21-9c6d4b2f7a10",
+    "quote_version": 1,
+    "price_x": "120.00",
+    "price_y": "180.00",
+    "currency": "EUR",
+    "withdrawal_waiver_accepted": true
+  },
+  "correlationId": "c0a8012e-5d7f-4a3b-8e21-9c6d4b2f7a10"
+}

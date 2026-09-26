@@ -1,0 +1,37 @@
+{
+  "specversion": "1.0",
+  "datacontenttype": "application/json",
+  "rzschemaversion": "1.0",
+  "id": "3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b",
+  "source": "ryzhuk-os",
+  "type": "ai.run.completed",
+  "time": "2026-09-27T10:40:00Z",
+  "subject": "missions/m_42",
+  "dataschema": "rz.event.ai_run_completed/1.0",
+  "correlationid": "m_42",
+  "causationid": "2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a",
+  "rzactortype": "ai",
+  "rzactorid": "office.web.generator",
+  "rzvisibility": "restricted",
+  "rzrisk": "low",
+  "rzdivision": "web",
+  "data": {
+    "phase_code": "build",
+    "actor_role": "generatore",
+    "input_class": "internal",
+    "output_class": "internal",
+    "qa_result": "n/a",
+    "human_intervention": "",
+    "cost": {
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "input_tokens": 12000,
+      "output_tokens": 3000,
+      "cached_tokens": 8000,
+      "price_window": "off_peak",
+      "amount": "0.008756",
+      "currency": "USD"
+    },
+    "payload": {}
+  }
+}

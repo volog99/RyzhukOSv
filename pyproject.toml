@@ -27,7 +27,7 @@ llm = ["litellm"]
 term = ["pywinpty>=2.0; platform_system == 'Windows'"]
 lsp = ["jedi-language-server>=0.41"]
 qt = ["PySide6>=6.6"]
-dev = ["pytest", "ruff", "mypy", "coverage", "tomli>=2; python_version < '3.11'"]
+dev = ["pytest", "ruff", "mypy", "coverage", "jsonschema", "tomli>=2; python_version < '3.11'"]
 
 [project.scripts]
 ryzhuk-os = "ryzhuk_os.cli:main"
