@@ -1,0 +1,204 @@
+"""Le 4 rotte `/api/assistant/v1/<resto>` viste dall'HTTP reale (T-014/AS-2).
+
+`test_assistant_proxy.py` verifica il modulo puro (`assistant_proxy.py`)
+isolato; questo file verifica che `server.py` le colleghi correttamente:
+solo il proprietario (`is_admin()`), il degrado a 503 quando il servizio
+Assistant non risponde o non e' configurato, e l'inoltro SSE di
+`/api/assistant/v1/events` (token in query, come `/events`).
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from test_ryzhuk_os import ServerCase  # noqa: E402
+
+_ENV_KEYS = ("RYZHUK_ASSISTANT_DATA", "RYZHUK_ASSISTANT_PORT", "LOCALAPPDATA")
+
+
+class _FakeAssistantService(BaseHTTPRequestHandler):
+    """Un finto Ryzhuk Assistant Service: registra le intestazioni ricevute."""
+
+    protocol_version = "HTTP/1.1"
+    received: list[dict] = []
+
+    def log_message(self, *_args) -> None:
+        pass
+
+    def _record_and_reply(self, payload: dict) -> None:
+        length = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(length) if length else b""
+        type(self).received.append(
+            {
+                "method": self.command,
+                "path": self.path,
+                "headers": dict(self.headers.items()),
+                "body": body,
+            }
+        )
+        out = json.dumps(payload).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
+    def do_GET(self) -> None:  # noqa: N802
+        if self.path == "/v1/assistant/events":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(b"retry: 2000\n\n")
+            self.wfile.write(b'data: {"kind": "ping"}\n\n')
+            self.close_connection = True
+            return
+        self._record_and_reply({"state": "online", "autonomy_mode": "supervised"})
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._record_and_reply({"ok": True})
+
+    def do_PATCH(self) -> None:  # noqa: N802
+        self._record_and_reply({"ok": True})
+
+
+class TestAssistantProxyRoutes(ServerCase):
+    """Boots il server reale di Ryzhuk OS; l'Assistant e' un finto servizio."""
+
+    def setUp(self):
+        self._env_backup = {key: os.environ.get(key) for key in _ENV_KEYS}
+        os.environ.pop("RYZHUK_ASSISTANT_DATA", None)
+        os.environ.pop("RYZHUK_ASSISTANT_PORT", None)
+        os.environ.pop("LOCALAPPDATA", None)
+        _FakeAssistantService.received = []
+        self.server_module._ensure_admin()
+
+    def tearDown(self):
+        for key, value in self._env_backup.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+    def _configure_owner_token(self, value: str = "segreto-di-prova") -> Path:
+        data_dir = Path(tempfile.mkdtemp())
+        (data_dir / "owner.token").write_text(value, encoding="utf-8")
+        os.environ["RYZHUK_ASSISTANT_DATA"] = str(data_dir)
+        return data_dir
+
+    def _start_fake_assistant(self) -> int:
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), _FakeAssistantService)
+        httpd.daemon_threads = True
+        port = httpd.server_address[1]
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.shutdown)
+        self.addCleanup(httpd.server_close)
+        os.environ["RYZHUK_ASSISTANT_PORT"] = str(port)
+        return port
+
+    # -- accesso --------------------------------------------------------
+
+    def test_only_the_owner_can_use_the_proxy(self):
+        self._configure_owner_token()
+        self._start_fake_assistant()
+        status, body = self.call(
+            "POST",
+            "/api/users",
+            {"username": "operatore_assistente", "password": "pw", "role": "operator"},
+        )
+        self.assertEqual(status, 200)
+        status, body = self.call(
+            "POST",
+            "/api/login",
+            {"username": "operatore_assistente", "password": "pw"},
+            token=False,
+        )
+        self.assertEqual(status, 200)
+        session = body["token"]
+        status, body = self.call("GET", "/api/assistant/v1/status", token=session)
+        self.assertEqual(status, 403)
+
+    def test_the_owner_reaches_the_assistant_status(self):
+        self._configure_owner_token()
+        self._start_fake_assistant()
+        status, body = self.call("GET", "/api/assistant/v1/status")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["state"], "online")
+        received = _FakeAssistantService.received[-1]
+        self.assertEqual(received["path"], "/v1/assistant/status")
+        self.assertEqual(received["headers"]["Authorization"], "Bearer segreto-di-prova")
+        self.assertEqual(received["headers"]["X-Ryzhuk-Origin-Type"], "owner_command")
+        self.assertEqual(received["headers"]["X-Ryzhuk-Origin-Channel"], "ryzhuk_os_panel_token")
+
+    def test_a_patch_body_reaches_the_assistant(self):
+        self._configure_owner_token()
+        self._start_fake_assistant()
+        status, body = self.call(
+            "PATCH", "/api/assistant/v1/config", {"autonomy_mode": "safe_mode"}
+        )
+        self.assertEqual(status, 200)
+        received = _FakeAssistantService.received[-1]
+        self.assertEqual(received["path"], "/v1/assistant/config")
+        self.assertEqual(json.loads(received["body"]), {"autonomy_mode": "safe_mode"})
+
+    # -- degrado (D7) -----------------------------------------------------
+
+    def test_offline_service_degrades_to_503_not_an_error(self):
+        self._configure_owner_token()
+        closed = ThreadingHTTPServer(("127.0.0.1", 0), _FakeAssistantService)
+        closed_port = closed.server_address[1]
+        closed.server_close()
+        os.environ["RYZHUK_ASSISTANT_PORT"] = str(closed_port)
+        status, body = self.call("GET", "/api/assistant/v1/status")
+        self.assertEqual(status, 503)
+        self.assertEqual(body["state"], "assistant_offline")
+
+    def test_missing_token_degrades_to_503_not_configured(self):
+        self._start_fake_assistant()  # il servizio risponde: il problema e' solo il token
+        status, body = self.call("GET", "/api/assistant/v1/status")
+        self.assertEqual(status, 503)
+        self.assertEqual(body["state"], "assistant_not_configured")
+
+    # -- SSE --------------------------------------------------------------
+
+    def test_events_are_forwarded_line_by_line(self):
+        self._configure_owner_token()
+        self._start_fake_assistant()
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            conn.request("GET", f"/api/assistant/v1/events?token={self.server_module.TOKEN}")
+            response = conn.getresponse()
+            self.assertEqual(response.status, 200)
+            self.assertIn("text/event-stream", response.getheader("Content-Type", ""))
+            body = response.read()
+        finally:
+            conn.close()
+        self.assertIn(b"retry: 2000", body)
+        self.assertIn(b'"kind": "ping"', body)
+
+    def test_events_reject_a_wrong_token(self):
+        self._configure_owner_token()
+        self._start_fake_assistant()
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            conn.request("GET", "/api/assistant/v1/events?token=sbagliato")
+            response = conn.getresponse()
+            self.assertEqual(response.status, 403)
+            response.read()
+        finally:
+            conn.close()
+
+
+if __name__ == "__main__":
+    import unittest
+
+    unittest.main()

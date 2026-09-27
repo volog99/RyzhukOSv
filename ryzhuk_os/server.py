@@ -30,6 +30,7 @@ from . import (
     __version__,
     a2a,
     alerts,
+    assistant_proxy,
     auth,
     catalog,
     channels,
@@ -1377,8 +1378,70 @@ def _reset_feature(match, _body, _query):
 
 @route("GET", "/api/surfaces")
 def _surfaces(_match, _body, _query):
-    """Il registro unico delle superfici UI: sezioni e pagine."""
-    return {"sections": surfaces.sections()}
+    """Il registro unico delle superfici UI: sezioni e pagine.
+
+    Filtrato per ruolo (T-014): una sezione le cui pagine sono tutte
+    owner-only (`assistente`, oggi) non compare affatto per chi non e' il
+    proprietario, invece di restare visibile ma con la pagina inaccessibile.
+    """
+    role = "owner" if is_admin() else "staff"
+    return {"sections": surfaces.sections_for(role)}
+
+
+def _assistant_forward(method: str, match, body: dict, query: dict) -> tuple[dict, int]:
+    """Un solo posto per le 4 rotte proxy sotto (T-014): stessa politica di
+    accesso, stesso degrado a 503 quando il servizio non risponde o non e'
+    configurato (D7 - mai un errore bloccante per il pannello)."""
+    if not is_admin():
+        return {"error": "solo il proprietario puo' usare Ryzhuk Assistant"}, 403
+    sub_path = match.group(1)
+    payload = (
+        json.dumps(body, ensure_ascii=False).encode("utf-8")
+        if method in ("POST", "PATCH") and body
+        else None
+    )
+    try:
+        status, _headers, content = assistant_proxy.forward(method, sub_path, payload, query)
+    except assistant_proxy.AssistantNotConfigured:
+        return {"state": "assistant_not_configured"}, 503
+    except assistant_proxy.AssistantOffline:
+        return {"state": "assistant_offline"}, 503
+    if not content:
+        return {}, status
+    try:
+        return json.loads(content.decode("utf-8")), status
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return {"error": "risposta non valida dal servizio Assistant"}, 502
+
+
+@route("GET", "/api/assistant/v1/(.+)")
+def _assistant_proxy_get(match, body, query):
+    """Inoltra a GET /v1/assistant/<resto> del servizio .NET separato (T-013).
+
+    Nessuna logica dell'assistente qui (ADR-077): solo proprietario, solo
+    inoltro (`assistant_proxy.py`). Copre /status, /config, /graph, /models,
+    ecc. - tutto cio' che T-013 e i blocchi successivi (T-015...T-020)
+    espongono sotto lo stesso prefisso, senza una nuova rotta per ciascuno.
+    """
+    return _assistant_forward("GET", match, body, query)
+
+
+@route("POST", "/api/assistant/v1/(.+)")
+def _assistant_proxy_post(match, body, query):
+    """Inoltra a POST /v1/assistant/<resto> (start/pause/stop e successivi)."""
+    return _assistant_forward("POST", match, body, query)
+
+
+@route("PATCH", "/api/assistant/v1/(.+)")
+def _assistant_proxy_patch(match, body, query):
+    """Inoltra a PATCH /v1/assistant/<resto> (config e successivi)."""
+    return _assistant_forward("PATCH", match, body, query)
+
+
+@route("DELETE", "/api/assistant/v1/(.+)")
+def _assistant_proxy_delete(match, body, query):
+    """Inoltra a DELETE /v1/assistant/<resto> (blocchi successivi, T-016+)."""
+    return _assistant_forward("DELETE", match, body, query)
 
 
 @route("GET", "/api/design-tokens")
@@ -3137,6 +3200,18 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._terminal_ws(query)
             return
+        if path == "/api/assistant/v1/events":
+            # EventSource non puo' mandare intestazioni: stesso schema di
+            # /events, token nella query (T-014). Il body di errore resta
+            # comunque JSON, mai testo, cosi' il pannello lo distingue.
+            if not self._local_host_header():
+                self._json({"error": "host non consentito"}, 403)
+                return
+            if (query.get("token") or [""])[0] != TOKEN:
+                self._json({"error": "token mancante o errato"}, 403)
+                return
+            self._assistant_events()
+            return
         if path.startswith("/vendor/"):
             self._static(path)
             return
@@ -3373,6 +3448,41 @@ class Handler(BaseHTTPRequestHandler):
             with SUBSCRIBERS_LOCK:
                 if channel in SUBSCRIBERS:
                     SUBSCRIBERS.remove(channel)
+
+    def _assistant_events(self) -> None:
+        """Inoltra /v1/assistant/events del servizio Assistant, riga per riga.
+
+        Le intestazioni SSE partono solo DOPO che la connessione a monte e'
+        gia' aperta: se manca il token o il servizio non risponde, la
+        risposta resta un 503 JSON (mai testo), come richiede D7 - un
+        degrado di funzione, mai un errore bloccante per il pannello.
+        """
+        try:
+            stream = assistant_proxy.open_event_stream()
+        except assistant_proxy.AssistantNotConfigured:
+            self._json({"state": "assistant_not_configured"}, 503)
+            return
+        except assistant_proxy.AssistantOffline:
+            self._json({"state": "assistant_offline"}, 503)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+        try:
+            for line in stream.lines():
+                self.wfile.write(line)
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            stream.close()
+            # Nessun Content-Length ne' chunked: se il flusso a monte finisce
+            # (o si rompe), il client deve saperlo dalla chiusura della
+            # connessione, non restare in attesa di altri byte che non
+            # arrivano piu'.
+            self.close_connection = True
 
     def _terminal_ws(self, query) -> None:
         """Il terminale: un WebSocket che porta i byte da e verso un PTY.
