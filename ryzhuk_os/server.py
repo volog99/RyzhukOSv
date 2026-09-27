@@ -1585,6 +1585,30 @@ def _adapter_audit(_match, body, _query):
     return {"audit": row, "commandId": origin.command_id}, 201
 
 
+@route("POST", "/api/assistant-adapter/v1/models/route")
+def _adapter_models_route(match, body, query):
+    """Espone `POST /api/models/route` con l'autenticazione dell'Adapter (T-018a2,
+    RFC-009 §3.4): stessa origine/emergenza delle altre rotte dell'Adapter,
+    STESSA funzione (`_models_route`) della rotta generale - nessuna logica
+    duplicata, cosi' la risposta e' per costruzione identica sugli stessi input."""
+    _origin, error = _adapter_guard()
+    if error:
+        return error
+    return _models_route(match, body, query)
+
+
+@route("POST", "/api/assistant-adapter/v1/context/build")
+def _adapter_context_build(match, body, query):
+    """Espone `POST /api/context/build` con l'autenticazione dell'Adapter (T-018a2,
+    RFC-009 §3.3): stessa origine/emergenza delle altre rotte dell'Adapter, STESSA
+    funzione (`_context_build`) della rotta generale - il run viene salvato come
+    per una chiamata diretta, nessuna logica duplicata."""
+    _origin, error = _adapter_guard()
+    if error:
+        return error
+    return _context_build(match, body, query)
+
+
 @route("GET", "/api/memory/([a-z]+)/(.+)")
 def _memory_recall(match, _body, _query):
     """I ricordi condivisi visibili all'utente in un livello/ambito."""
