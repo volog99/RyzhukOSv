@@ -3277,7 +3277,7 @@ async function controlPanel(keepScroll) {
       <button class="primary" data-yes="${w.id}">permetti</button>
       <button class="ghost" data-no="${w.id}">nega</button></div>`).join('')}` : '';
 
-  const tabs = ['generale', 'agenti', 'limiti', 'registro', 'firmato', 'codice', 'materiale', 'valutazione', 'tracce', 'metrica'];
+  const tabs = ['generale', 'agenti', 'limiti', 'comportamento', 'registro', 'firmato', 'codice', 'materiale', 'valutazione', 'tracce', 'metrica'];
   if (data.me && data.me.role === 'admin') tabs.push('utenti');
   const tabBar = `<div class="row pannelloSchede" style="margin:12px 0 4px">${tabs.map(t =>
     `<button class="${panelTab === t ? 'primary' : 'ghost'}" data-tab="${t}">${t}</button>`).join('')}</div>`;
@@ -3317,6 +3317,43 @@ async function controlPanel(keepScroll) {
               ? `<input type="text" data-txt="${row.key}" value="${esc(row.value || '')}" placeholder="C:\\Users\\tu\\progetto" style="width:280px">`
               : row.type === 'select' ? `<select data-txt="${row.key}">${(row.options || []).map(o => `<option value="${esc(o)}" ${row.value === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` : `<input type="number" step="any" data-num="${row.key}" value="${row.value}" style="width:120px">`}
         </div>`).join('')).join('');
+  } else if (panelTab === 'comportamento') {
+    // T-008 (RFC-005): registro dei Behavior Profile, anteprima dell'ereditarieta'
+    // ed editor con conferma prima del salvataggio (solo il proprietario).
+    const [behList, behOwner] = await Promise.all([
+      api('GET', '/api/behavior/profiles'), api('GET', '/api/behavior/owner')]);
+    const behProfiles = behList.profiles || [];
+    const behOptions = (selected) => `<option value="">(nessuno)</option>` + behProfiles.map(p =>
+      `<option value="${esc(p.profile_id)}" ${selected === p.profile_id ? 'selected' : ''}>${esc(p.name)} (${esc(p.profile_id)}, v${esc(p.version)})</option>`).join('');
+    body = `<div style="font-size:11px;color:#64748b;margin-bottom:8px">
+        Il profilo globale del proprietario e' <b>${esc((behOwner.profile && behOwner.profile.profile_id) || 'non ancora configurato')}</b>.
+        Ogni task eredita: globale → assistente → progetto → task → emergenza; il livello piu' specifico
+        vince, ma non puo' superare un limite imposto da un livello meno specifico.</div>
+      <h3 style="margin:10px 0 4px">Registro profili</h3>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px">
+        ${behProfiles.map(p => `<tr style="border-top:1px solid #1e293b">
+          <td style="padding:4px 6px">${esc(p.name)}</td>
+          <td style="color:#64748b">${esc(p.profile_id)}</td>
+          <td style="color:#64748b">v${esc(p.version)}</td></tr>`).join('') || '<tr><td class="void">Ancora nessun profilo salvato.</td></tr>'}
+      </table>
+      <h3 style="margin:10px 0 4px">Anteprima profilo risolto</h3>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:6px">
+        <div class="field"><label>assistente</label><select id="behAssistant">${behOptions('')}</select></div>
+        <div class="field"><label>progetto</label><select id="behProject">${behOptions('')}</select></div>
+        <div class="field"><label>task</label><select id="behTask">${behOptions('')}</select></div>
+        <button class="primary" id="behResolveBtn" style="align-self:flex-end">calcola</button>
+      </div>
+      <div id="behPreview" style="font-size:12px"></div>
+      ${data.me && data.me.role === 'admin' ? `
+      <h3 style="margin:14px 0 4px">Modifica profilo</h3>
+      <div class="row" style="gap:8px;margin-bottom:6px">
+        <select id="behEditSelect">${behOptions('')}</select>
+        <input id="behEditId" placeholder="id nuovo profilo (es. mio_profilo)" style="flex:1">
+      </div>
+      <textarea id="behEditJson" rows="10" style="width:100%;font-family:monospace;font-size:12px" placeholder='{"profile_id":"...","name":"...","scope":"task", ...}'></textarea>
+      <div class="row" style="margin-top:6px"><span class="spacer"></span>
+        <button class="primary" id="behSaveBtn">salva (con conferma)</button></div>
+      <div id="behSaveOut" style="font-size:11px;color:#64748b;margin-top:4px"></div>` : ''}`;
   } else if (panelTab === 'registro') {
     body = data.audit.length ? `<table style="width:100%;border-collapse:collapse;font-size:12px">
       ${data.audit.map(r => `<tr style="border-top:1px solid #1e293b">
@@ -3573,6 +3610,39 @@ async function controlPanel(keepScroll) {
     };
   }
   if ($('panelWho')) $('panelWho').onchange = () => { panelAgent = $('panelWho').value; controlPanel(false); };
+  if ($('behResolveBtn')) $('behResolveBtn').onclick = async () => {
+    const out = await api('POST', '/api/behavior/resolve', {
+      assistantProfileId: $('behAssistant').value,
+      projectProfileId: $('behProject').value,
+      taskProfileId: $('behTask').value,
+    });
+    if (out.error) { $('behPreview').innerHTML = `<div class="void">${esc(out.error)}</div>`; return; }
+    $('behPreview').innerHTML = `<div style="margin-bottom:4px">profilo attivo: <b>${esc(out.label)}</b></div>
+      <table style="width:100%;border-collapse:collapse">
+        ${Object.keys(out.parameters).map(k => `<tr style="border-top:1px solid #1e293b">
+          <td style="padding:3px 6px;color:#64748b">${esc(k)}</td>
+          <td>${esc(String(out.parameters[k]))}</td>
+          <td style="color:#64748b;text-align:right">${esc(out.origins[k] || '')}</td></tr>`).join('')}
+      </table>`;
+  };
+  if ($('behEditSelect')) $('behEditSelect').onchange = async () => {
+    const id = $('behEditSelect').value;
+    if (!id) { $('behEditJson').value = ''; return; }
+    const out = await api('GET', '/api/behavior/profiles/' + id);
+    if (!out.error) { $('behEditId').value = id; $('behEditJson').value = JSON.stringify(out.profile, null, 2); }
+  };
+  if ($('behSaveBtn')) $('behSaveBtn').onclick = async () => {
+    const id = ($('behEditId').value || $('behEditSelect').value || '').trim();
+    if (!id) { alert('serve un id di profilo'); return; }
+    let payload;
+    try { payload = JSON.parse($('behEditJson').value || '{}'); }
+    catch (error) { alert('JSON non valido: ' + error.message); return; }
+    if (!confirm(`Salvare il profilo comportamento "${id}"? Vale per tutti i task che lo useranno.`)) return;
+    const out = await api('PUT', '/api/behavior/profiles/' + id, payload);
+    if (out.error) { $('behSaveOut').textContent = out.error; return; }
+    $('behSaveOut').textContent = `salvato: v${out.profile.version}`;
+    controlPanel(true);
+  };
   if ($('dsGo')) $('dsGo').onclick = async () => {
     $('dsGo').textContent = 'esporto...';
     const out = await api('POST', '/api/dataset/export', {});

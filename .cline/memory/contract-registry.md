@@ -8,17 +8,20 @@ Fonti e verifica:
 - **Data/Event Contract**: le entry effettive di `register_contract` in
   `ryzhuk_os/contracts/**`, lette dal registro runtime
   `ryzhuk_os.contracts.codec._REGISTRY` con l'interprete del progetto (`.venv`,
-  Python 3.14.7): **41 entry, tutte a `1.0`**. Conteggio statico di
-  `register_contract(` con `Select-String`: 38 chiamate esplicite nei moduli di
-  contratto più 2 cicli `for _cls in (...)` che ne registrano 6 — coerente con le
-  41 entry runtime (T-006, RFC-003: `+3` in `ryzhuk_os/contracts/costs.py`;
+  Python 3.14.7): **44 entry, tutte a `1.0`** dopo T-008 (RFC-005: `+3` in
+  `ryzhuk_os/contracts/behavior.py`: `behavior-profile`, `resolved-profile`,
+  `behavior-audit`). Conteggio statico di `register_contract(` con
+  `Select-String`: 38 chiamate esplicite nei moduli di contratto più 2 cicli
+  `for _cls in (...)` che ne registrano 6 — coerente con le 41 entry runtime
+  prima di T-008 (T-006, RFC-003: `+3` in `ryzhuk_os/contracts/costs.py`;
   T-009, RFC-006: `+2` in `ryzhuk_os/contracts/code_memory.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
-  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **240 decoratori,
-  212 path distinti** al 2026-09-27 dopo T-006 (3 path: `/api/costs/report`,
-  `/api/pricing/calendar`, `/api/pricing/calendar/verify`) e T-009 (`/api/code-memory/*`).
-  `scripts.verify_contract_registry` confronta il codice, non questo testo. Il numero
-  di righe della tabella deve restare 212.
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **244 decoratori,
+  215 path distinti** al 2026-09-27 dopo T-008 (3 path in più: `/api/behavior/profiles`,
+  `/api/behavior/profiles/([a-z0-9_]+)` con GET e PUT, `/api/behavior/resolve`;
+  `do_PUT` aggiunto all'handler HTTP, prima assente). `scripts.verify_contract_registry`
+  confronta il codice, non questo testo. Il numero di righe della tabella deve
+  restare 215.
 
 Convenzioni:
 
@@ -193,6 +196,9 @@ richiesto, solo loopback».
 | rz.api.model_state | GET | /api/model/state | token/sessione | implemented |
 | rz.api.models | GET | /api/models | token/sessione | implemented |
 | rz.api.behavior_owner | GET | /api/behavior/owner | token/sessione | implemented |
+| rz.api.behavior_profiles | GET | /api/behavior/profiles | token/sessione | implemented |
+| rz.api.behavior_profiles_item | GET, PUT | /api/behavior/profiles/([a-z0-9_]+) | token/sessione + solo-admin (PUT) | implemented |
+| rz.api.behavior_resolve | POST | /api/behavior/resolve | token/sessione | implemented |
 | rz.api.models_roster | GET | /api/models/roster | token/sessione | implemented |
 | rz.api.models_local_refresh | POST | /api/models/local/refresh | token/sessione | implemented |
 | rz.api.models_table | GET | /api/models/table | token/sessione | implemented |
@@ -299,6 +305,9 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.pricing_calendar | pricing-calendar | PricingCalendarRow | ryzhuk_os/contracts/costs.py | 1.0 | implemented | codec |
 | rz.data.cost_ledger_entry | cost-ledger-entry | CostLedgerEntry | ryzhuk_os/contracts/costs.py | 1.0 | implemented | codec |
 | rz.data.cost_estimate | cost-estimate | CostEstimate | ryzhuk_os/contracts/costs.py | 1.0 | implemented | codec |
+| rz.data.behavior_profile | behavior-profile | BehaviorProfileRecord | ryzhuk_os/contracts/behavior.py | 1.0 | implemented | codec |
+| rz.data.resolved_profile | resolved-profile | ResolvedProfile | ryzhuk_os/contracts/behavior.py | 1.0 | implemented | codec |
+| rz.data.behavior_audit | behavior-audit | BehaviorAuditEntry | ryzhuk_os/contracts/behavior.py | 1.0 | implemented | codec |
 | rz.data.compute_request | compute-request | ComputeRequest | ryzhuk_os/contracts/compute.py | 1.0 | implemented | codec, work_order (RiskLevel) |
 | rz.data.compute_offer | compute-offer | ComputeOffer | ryzhuk_os/contracts/compute.py | 1.0 | implemented | codec |
 | rz.data.compute_lease | compute-lease | ComputeLease | ryzhuk_os/contracts/compute.py | 1.0 | implemented | codec |
