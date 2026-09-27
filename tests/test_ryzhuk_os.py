@@ -4068,7 +4068,9 @@ class TestChunkedRequestBody(ServerCase):
         # TestServer.test_end_to_end_a_terminal_agent_answers_through_the_api
         # si vedeva rifiutare il messaggio con "tutto fermo: il freno e'
         # tirato dal pannello".
-        self.addCleanup(lambda: self.call("POST", "/api/settings", {"key": "pausa", "value": False}))
+        self.addCleanup(
+            lambda: self.call("POST", "/api/settings", {"key": "pausa", "value": False})
+        )
         status, body = self._post_chunked("/api/settings", {"key": "pausa", "value": True})
         self.assertEqual(status, 200)
         self.assertEqual(body, {"ok": True, "key": "pausa", "value": True})
