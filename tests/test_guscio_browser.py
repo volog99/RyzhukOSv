@@ -133,8 +133,23 @@ class TestGuscioNelBrowser(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls.browser.close()
-        cls.playwright.stop()
+        # L'ordine conta: il contesto va chiuso prima del browser, e il driver di
+        # Playwright va fermato per ultimo anche se il browser non risponde piu'.
+        # Chiudere il browser per primo lasciava il driver in attesa e faceva
+        # morire la connessione ("Connection closed while reading from the
+        # driver"), facendo fallire la chiusura e lasciando processi vivi.
+        try:
+            cls.context.close()
+        except Exception:  # noqa: BLE001 - la chiusura non deve mai far fallire i test
+            pass
+        try:
+            cls.browser.close()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            cls.playwright.stop()
+        except Exception:  # noqa: BLE001
+            pass
         cls.httpd.shutdown()
 
     def call(self, method: str, path: str, payload=None):

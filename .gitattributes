@@ -7,6 +7,10 @@
 *.json text eol=lf
 *.cmd text eol=crlf
 *.bat text eol=crlf
+# Il guscio e' servito al browser e i test pretendono CRLF (TestShellCrlf in
+# tests/test_ryzhuk_os.py): senza questa riga la fine riga dipende da
+# core.autocrlf della macchina e il test fallisce su un clone senza conversione.
+ryzhuk_os/web/index.html text eol=crlf
 *.png binary
 *.jpg binary
 *.ico binary

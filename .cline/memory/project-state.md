@@ -10,7 +10,10 @@
 
 ## Stato
 - Ultimo gate completato: quality gate EXIT 0 con il nuovo check `registry` (2026-09-27).
-- Test baseline: 1678 test, 0 falliti / 0 errori / 11 skipped.
+- Test baseline: 1678 test, 0 falliti / 0 errori / **0 skipped** (2026-09-27).
+  Gli 11 skip precedenti sono stati eliminati: 9 erano `Playwright o Chromium non
+  disponibili` (Playwright installato, extra `browser`) e 1 era `needs /proc`
+  (`test_repeated_calls_do_not_leak_file_descriptors`, ora portabile e con controprova).
 - Registro contratti: `.cline/memory/contract-registry.md` (T-004) — 190 rotte di
   `ryzhuk_os/server.py` e 36 contratti di `register_contract`, verificati da
   `python -m scripts.verify_contract_registry`.

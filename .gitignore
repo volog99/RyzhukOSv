@@ -17,3 +17,7 @@ _*.py
 
 # I marker di pacchetto non sono file di servizio: vanno tracciati.
 !__init__.py
+
+# Script locali di diagnostica del proprietario (non versionati)
+rz_*.ps1
+rz_*.bat

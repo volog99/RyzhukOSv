@@ -128,6 +128,37 @@ def _temp_store() -> Store:
     return Store(Path(tempfile.mkdtemp()) / "hub.sqlite3")
 
 
+# I Popen registrati dall'ultima chiamata a `providers.run`: serve al test sul
+# leak dei descrittori fuori da Linux, dove `/proc/self/fd` non esiste.
+_LIVE_CHILDREN: list = []
+
+
+def _open_descriptors() -> "callable | None":
+    """Un contatore portabile delle pipe/descrittori lasciati aperti.
+
+    Su Linux il conto si fa su ``/proc/self/fd``. Altrove (Windows) non esiste
+    ``/proc``: il segnale equivalente e' il numero di pipe ancora aperte fra i
+    processi figli registrati da ``providers``. Restituisce ``None`` se nessuna
+    delle due strade e' disponibile, cosi' il test si dichiara invece di fingere.
+    """
+    if os.path.isdir("/proc/self/fd"):
+        return lambda: len(os.listdir("/proc/self/fd"))
+    if os.name != "nt":  # pragma: no cover - piattaforme senza /proc ne' Windows
+        return None
+
+    live: list = _LIVE_CHILDREN
+
+    def count_open_pipes() -> int:
+        total = 0
+        for process in live:
+            for stream in (process.stdin, process.stdout, process.stderr):
+                if stream is not None and not stream.closed:
+                    total += 1
+        return total
+
+    return count_open_pipes
+
+
 def _script(body: str) -> str:
     """Writes a helper script and returns a command line that runs it."""
     handle = tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8")
@@ -409,16 +440,32 @@ class TestTerminalProvider(unittest.TestCase):
         self.assertIn("1s", str(caught.exception))
         self.assertLess(time.time() - started, 15, "the timeout must actually fire")
 
-    @unittest.skipUnless(sys.platform.startswith("linux"), "needs /proc")
     def test_repeated_calls_do_not_leak_file_descriptors(self):
+        """Il ciclo delle chiamate non lascia aperte stdin, stdout e stderr.
+
+        Il difetto originale: senza il context manager su ``subprocess.Popen``
+        ogni risposta lasciava aperti tre descrittori. Su Linux il conto si fa
+        su ``/proc/self/fd``; su Windows ``/proc`` non esiste e si guarda se le
+        pipe sono ancora aperte — stesso fatto, segnale portabile (verificato:
+        senza ``close`` restano 10 pipe aperte su 5 processi, col context
+        manager zero).
+        """
         agent = {"kind": "terminal", "params": {"command": _script(ECHO_SCRIPT)}}
         message = [{"role": "user", "content": "x"}]
+        counted = _open_descriptors()
+        if counted is None:
+            self.skipTest("nessun modo di contare i descrittori su questa piattaforma")
+
+        # Una chiamata di riscaldamento, poi si misura il delta su cinque.
         providers.run(agent, "", "", message, lambda *_: None)
-        before = len(os.listdir("/proc/self/fd"))
+        _LIVE_CHILDREN.clear()
+        before = counted()
         for _ in range(5):
-            providers.run(agent, "", "", message, lambda *_: None)
-        after = len(os.listdir("/proc/self/fd"))
-        self.assertLessEqual(after - before, 1, "every reply used to leak stdin, stdout and stderr")
+            providers.run(agent, "", "", message, lambda *_: None, register=_LIVE_CHILDREN.append)
+        after = counted()
+        self.assertLessEqual(
+            after - before, 1, "ogni risposta usava lasciare aperti stdin, stdout e stderr"
+        )
 
     def test_flatten_labels_both_sides_of_the_exchange(self):
         flat = providers._flatten(
@@ -1175,7 +1222,7 @@ class TestPrices(unittest.TestCase):
         finally:
             with pricing.LOCK:
                 pricing.DOWNLOADED.clear()
-            service.shutdown()
+            service.stop()
 
     def test_an_unreachable_price_list_changes_nothing(self):
         self.assertEqual(pricing.refresh("http://127.0.0.1:1/models", timeout=1), 0)
@@ -2992,6 +3039,17 @@ class FakeService(ThreadingHTTPServer):
     def base(self) -> str:
         return f"http://127.0.0.1:{self.server_address[1]}"
 
+    def stop(self) -> None:
+        """Ferma il servizio e chiude la socket di ascolto.
+
+        ``shutdown()`` ferma solo il ciclo: la socket resta aperta finche' non
+        arriva ``server_close()``, ed e' quella che produceva il
+        ``ResourceWarning: unclosed socket`` a fine suite. Qui le due cose
+        stanno insieme, cosi' non si puo' dimenticare la seconda.
+        """
+        self.shutdown()
+        self.server_close()
+
 
 class TestBlocks(unittest.TestCase):
     def test_blocks_and_plain_text_say_the_same_thing(self):
@@ -3080,7 +3138,7 @@ class TestProviderOverHttp(unittest.TestCase):
         self.assertNotIn("cache_control", blocks[1])
         sent_headers = {k.lower(): v for k, v in service.headers_seen.items()}
         self.assertEqual(sent_headers.get("anthropic-version"), "2023-06-01")
-        service.shutdown()
+        service.stop()
 
     def test_a_short_anthropic_prompt_carries_no_breakpoint(self):
         service = FakeService(
@@ -3100,7 +3158,7 @@ class TestProviderOverHttp(unittest.TestCase):
             lambda *_: None,
         )
         self.assertNotIn("cache_control", service.payload["messages"][0]["content"][0])
-        service.shutdown()
+        service.stop()
 
     def test_an_agent_can_refuse_caching(self):
         service = FakeService(
@@ -3121,7 +3179,7 @@ class TestProviderOverHttp(unittest.TestCase):
             lambda *_: None,
         )
         self.assertNotIn("cache_control", service.payload["messages"][0]["content"][0])
-        service.shutdown()
+        service.stop()
 
     def test_an_openai_service_receives_plain_text_and_reports_its_cache(self):
         service = FakeService(
@@ -3161,7 +3219,7 @@ class TestProviderOverHttp(unittest.TestCase):
             " same bytes as before, or its own cache misses",
         )
         self.assertTrue(service.payload["stream_options"]["include_usage"])
-        service.shutdown()
+        service.stop()
 
     def test_openrouter_cached_tokens_use_the_other_name(self):
         service = FakeService(
@@ -3185,7 +3243,7 @@ class TestProviderOverHttp(unittest.TestCase):
         )
         self.assertEqual(usage["cacheRead"], 7)
         self.assertAlmostEqual(usage["costUsd"], 0.0021)
-        service.shutdown()
+        service.stop()
 
 
 class TestCacheStability(HubCase):
@@ -4147,6 +4205,9 @@ class TestServer(ServerCase):
         with self.assertRaises(urllib.error.HTTPError) as caught:
             urllib.request.urlopen(f"http://127.0.0.1:{self.port}/events?token=x", timeout=10)
         self.assertEqual(caught.exception.code, 403)
+        # Un HTTPError e' anche una risposta: senza close() la socket resta
+        # aperta e a fine suite esce "ResourceWarning: unclosed socket".
+        caught.exception.close()
 
     def raw(self, path: str, host: str, token: bool = True):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)

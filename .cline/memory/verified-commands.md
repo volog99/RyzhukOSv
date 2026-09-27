@@ -52,10 +52,10 @@ Registrare solo comandi eseguiti con risultato osservato.
 | Pacchetto 9 — Remote Agency | `pytest tests/remote_agency` | 4 passed |
 
 I 2 fallimenti iniziali (`test_no_bare_newlines` e
-`test_every_page_key_lives_in_a_section`) sono stati risolti: il conteggio delle
-pagine è passato da 45 a 48 (coerente con il registro `surfaces.surfaces()` che
-il proprietario aveva esteso con `org/selfmgmt`, `org/cognitive`,
-`org/datacenter`) e `index.html` è stato normalizzato a CRLF.
+`test_every_page_key_lives_in_a_section`) erano stati risolti normalizzando
+`index.html` a CRLF, ma la dipendenza restava implicita: la fine riga seguiva
+`core.autocrlf` della macchina. Chiusa in modo esplicito il 2026-09-27 con
+`ryzhuk_os/web/index.html text eol=crlf` in `.gitattributes` (vedi sotto).
 
 Nota d'ambiente: in PowerShell `python -m unittest … | Select-Object` perde lo
 stdout di unittest (finisce su stderr). Per catturare l'esito serve
@@ -78,3 +78,36 @@ Il check `registry` è stato aggiunto a `scripts/quality_gate.py` (dopo `mypy`, 
 `.cline/memory/contract-registry.md` omette una rotta di `ryzhuk_os/server.py`, un tipo
 di `register_contract`, se un ID è fuori formato `rz.<tipo>.<nome>` o se due righe API
 condividono l'ID.
+
+## Chiusura skip e igiene dei test (2026-09-27)
+
+| Scopo | Comando | Esito |
+|---|---|---|
+| Playwright + Chromium | `pip install playwright` + `python -m playwright install chromium` | `CHROMIUM_OK = True` |
+| Test del guscio nel browser | `python -m unittest discover -s tests -p test_guscio_browser.py` | **10 test OK**, 0 processi residui (3 run) |
+| Controprova leak descrittori | guasto su `providers.run` (chiusura del `with` disattivata) | **10 not less than or equal to 1** → il test fallisce davvero |
+| Controprova CRLF | clone con `core.autocrlf=false` senza la riga `eol=crlf` | 5295 LF nudi, `test_no_bare_newlines` **FAILED**; con la riga: 0 LF nudi, **passed** |
+| Quality gate finale | `python -m scripts.quality_gate` | ruff ok, format 329 file, mypy 191 file, registry 36/36 + 190/190, unittest **1678 test → OK (skipped=0)**, exit 0 |
+
+Correzioni applicate, tutte con controprova:
+
+1. `.gitattributes` — `ryzhuk_os/web/index.html text eol=crlf`. Senza questa riga la
+   fine riga dipendeva da `core.autocrlf` della macchina e `test_no_bare_newlines`
+   falliva su un clone senza conversione (i "2 fallimenti su index.html" dichiarati
+   risolti erano invece latenti, non riproducibili sulla macchina del proprietario).
+2. `tests/test_guscio_browser.py` — `tearDownClass` chiude il contesto, poi il
+   browser, poi ferma il driver, ognuno in `try/except`. L'ordine precedente lasciava
+   il driver in attesa e faceva morire la connessione, lasciando 8 processi vivi.
+   **Non** va aggiunto `server_close()` qui: chiudere la socket di ascolto mentre
+   Chromium ha connessioni keep-alive uccide la connessione al driver (osservato:
+   4 errori su B7/B8/B9 + `tearDownClass`).
+3. `tests/test_ryzhuk_os.py` — `test_repeated_calls_do_not_leak_file_descriptors`
+   non è più `skipUnless(linux)`: su Windows conta le pipe ancora aperte dei Popen
+   registrati via `register`. `FakeService.stop()` (6 call site) chiude la socket
+   (`shutdown()` da solo la lasciava aperta); `HTTPError` chiuso nel test 403.
+
+Nota residua: a fine suite può restare **1** `ResourceWarning: unclosed socket`
+intermittente, emesso dopo il riepilogo (finalizzazione dell'interprete). È
+preesistente (osservato anche su HEAD pulito con `skipped=1`) e non fa fallire il
+gate, che passa `-W error::ResourceWarning` solo sui test. Sorgente non ancora
+individuata: un probe con `gc.get_referrers()` si è bloccato ed è stato scartato.
