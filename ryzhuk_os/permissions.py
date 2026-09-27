@@ -312,6 +312,19 @@ SETTINGS: list[dict] = [
         "danger": 0,
     },
     {
+        "key": "router_modello",
+        "group": "Spesa",
+        "label": "Router locale (T-012)",
+        "help": "Nome del modello Ollama che classifica le richieste instradate"
+        " (es. «qwen3.5:9b»), cosi' la classificazione costa zero. Vuoto:"
+        " la classificazione resta sul router configurato, come prima di"
+        " questa impostazione. Se il router locale non risponde, si ricade"
+        " sul modello deterministico.",
+        "type": "text",
+        "default": "",
+        "danger": 0,
+    },
+    {
         "key": "soglia_conferma_costo",
         "group": "Spesa",
         "label": "Soglia di conferma per chiamata ($)",
