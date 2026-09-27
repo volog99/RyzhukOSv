@@ -21,6 +21,7 @@ import httpx
 
 DEFAULT_PORT = 8802
 TOKEN_FILENAME = "owner.token"
+PEER_TOKEN_FILENAME = "ryzhuk_os_peer.token"
 PREFIX = "/v1/assistant/"
 
 # Origine di ogni richiesta inoltrata dal pannello: e' sempre il proprietario
@@ -73,6 +74,15 @@ def _data_dir() -> Path | None:
     return None
 
 
+def data_dir() -> Path | None:
+    """Accesso pubblico alla stessa risoluzione di `_data_dir()` (T-017).
+
+    L'adattatore Ryzhuk OS -> Assistant (`assistant_adapter.py`) deve scrivere
+    il proprio token peer nella STESSA cartella che questo modulo legge:
+    riusa questa funzione invece di duplicare la logica di risoluzione."""
+    return _data_dir()
+
+
 # -- decifratura DPAPI (solo Windows) --------------------------------------
 #
 # Import e funzione sotto un `if sys.platform == "win32":` a livello di modulo:
@@ -104,10 +114,35 @@ if sys.platform == "win32":
         finally:
             kernel32.LocalFree(blob_out.pbData)
 
+    def _encrypt_dpapi(plain: str) -> bytes:
+        """Cifra `plain` con CryptProtectData (DPAPI, ambito utente corrente).
+
+        Simmetrica a `_decrypt_dpapi`: qui e' Ryzhuk OS a scrivere un segreto
+        (il token peer, T-017) per l'Assistant Service, invece di leggerne uno
+        suo come nel resto del modulo."""
+        data = plain.encode("utf-8")
+        buf_in = ctypes.create_string_buffer(data, len(data))
+        blob_in = _DataBlob(len(data), ctypes.cast(buf_in, ctypes.POINTER(ctypes.c_char)))
+        blob_out = _DataBlob()
+        crypt32 = ctypes.windll.crypt32
+        kernel32 = ctypes.windll.kernel32
+        ok = crypt32.CryptProtectData(
+            ctypes.byref(blob_in), None, None, None, None, 0, ctypes.byref(blob_out)
+        )
+        if not ok:
+            raise OSError("DPAPI CryptProtectData ha fallito: token peer non scritto")
+        try:
+            return ctypes.string_at(blob_out.pbData, blob_out.cbData)
+        finally:
+            kernel32.LocalFree(blob_out.pbData)
+
 else:
 
     def _decrypt_dpapi(raw: bytes) -> str:  # pragma: no cover - mai chiamata fuori Windows
         raise AssistantNotConfigured("la decifratura DPAPI e' disponibile solo su Windows")
+
+    def _encrypt_dpapi(plain: str) -> bytes:  # pragma: no cover - mai chiamata fuori Windows
+        raise AssistantNotConfigured("la cifratura DPAPI e' disponibile solo su Windows")
 
 
 def owner_token() -> str:
@@ -127,6 +162,32 @@ def owner_token() -> str:
     if sys.platform == "win32":
         return _decrypt_dpapi(raw)
     return raw.decode("utf-8").strip()
+
+
+def write_peer_token_for_assistant(token: str) -> None:
+    """Scrive il token peer di Ryzhuk OS nella cartella dati dell'Assistant (T-017).
+
+    Direzione opposta a `owner_token()`: qui e' Ryzhuk OS che lascia un segreto
+    suo per l'Assistant Service, nella stessa cartella (`data_dir()`, riusata,
+    non duplicata) e con la stessa protezione — DPAPI su Windows, permessi
+    0600 altrove. Nessuna cartella dati configurata (`RYZHUK_ASSISTANT_DATA` e
+    `LOCALAPPDATA` entrambe assenti) -> non fa nulla: un degrado silenzioso
+    (D7), mai un avvio che fallisce perche' l'Assistant non e' ancora
+    installato su questa macchina. Il token non viene mai loggato ne' incluso
+    in un errore."""
+    target = data_dir()
+    if target is None:
+        return
+    target.mkdir(parents=True, exist_ok=True)
+    path = target / PEER_TOKEN_FILENAME
+    if sys.platform == "win32":
+        path.write_bytes(_encrypt_dpapi(token))
+        return
+    path.write_text(token, encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass  # filesystem che non supporta i permessi POSIX: nessun errore bloccante
 
 
 def _origin_headers(token: str) -> dict[str, str]:
