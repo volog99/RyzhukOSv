@@ -8,13 +8,16 @@ Fonti e verifica:
 - **Data/Event Contract**: le entry effettive di `register_contract` in
   `ryzhuk_os/contracts/**`, lette dal registro runtime
   `ryzhuk_os.contracts.codec._REGISTRY` con l'interprete del progetto (`.venv`,
-  Python 3.14.7): **36 entry, tutte a `1.0`**. Conteggio statico di
-  `register_contract(` con `Select-String`: 33 chiamate esplicite nei moduli di
-  contratto più 2 cicli `for _cls in (...)` che ne registrano 6 — coerente con le
-  36 entry runtime.
+  Python 3.14.7): **38 entry, tutte a `1.0`** (36 dal T-004 più `code-piece` e
+  `code-piece-usage` del T-009). Conteggio statico di `register_contract(` con
+  `Select-String`: 35 chiamate esplicite nei moduli di contratto più 2 cicli
+  `for _cls in (...)` che ne registrano 6 — coerente con le 38 entry runtime.
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
-  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **218 decoratori,
-  190 path distinti**. Il numero di righe della tabella deve restare 190.
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **209 path
+  distinti** (verificato con `scripts.verify_contract_registry`; il numero
+  è cresciuto oltre le 190 del T-004 con gli incarichi successivi, e include
+  le 11 rotte `/api/code-memory/*` del T-009). Il numero di righe della
+  tabella deve restare 209.
 
 Convenzioni:
 
@@ -49,7 +52,7 @@ Voci esterne già registrate nel registro dell'ecosistema (non verificate qui su
 codice): `rz.api.intake_guest`, `rz.api.quotes`, `rz.api.admin_quote_validate`,
 `rz.api.pricing`, `rz.api.wallet`, `rz.api.divisions`.
 
-### 1.1 Rotte locali di `ryzhuk_os/server.py` — 190 righe, 218 decoratori
+### 1.1 Rotte locali di `ryzhuk_os/server.py` — 209 righe (path distinti)
 
 Righe non-`/api` montate prima di `_dispatch` (nessuna riga nella tabella perché non
 sono rotte `/api`): `/`, `/index.html` (pagina), `/events` (SSE, token in query),
@@ -76,6 +79,17 @@ richiesto, solo loopback».
 | rz.api.catalog | GET | /api/catalog | token/sessione | implemented |
 | rz.api.channels_status | GET | /api/channels/status | token/sessione | implemented |
 | rz.api.code_definitions | GET | /api/code/definitions | token/sessione | implemented |
+| rz.api.code_memory_adapters | GET | /api/code-memory/adapters | token/sessione | implemented |
+| rz.api.code_memory_components | GET | /api/code-memory/components | token/sessione | implemented |
+| rz.api.code_memory_customer_safe | GET | /api/code-memory/customer-safe | token/sessione | implemented |
+| rz.api.code_memory_error_fixes | GET | /api/code-memory/error-fixes | token/sessione | implemented |
+| rz.api.code_memory_feature_packs | GET | /api/code-memory/feature-packs | token/sessione | implemented |
+| rz.api.code_memory_pieces | GET | /api/code-memory/pieces | token/sessione | implemented |
+| rz.api.code_memory_pieces_item | GET | /api/code-memory/pieces/([^/]+) | token/sessione | implemented |
+| rz.api.code_memory_pieces_transition | POST | /api/code-memory/pieces/([^/]+)/transition | token/sessione | implemented |
+| rz.api.code_memory_pieces_usage | POST | /api/code-memory/pieces/([^/]+)/usage | token/sessione | implemented |
+| rz.api.code_memory_reindex | POST | /api/code-memory/reindex | token/sessione | implemented |
+| rz.api.code_memory_test_templates | GET | /api/code-memory/test-templates | token/sessione | implemented |
 | rz.api.code_search | GET | /api/code/search | token/sessione | implemented |
 | rz.api.code_symbols | GET | /api/code/symbols | token/sessione | implemented |
 | rz.api.cognitive_command | POST | /api/cognitive/command | token/sessione | implemented |
@@ -272,6 +286,8 @@ Tutti i contratti sono registrati a runtime con
 | ID | Tipo | Classe | Modulo | Versione schema | Stato | Dipendenze |
 |---|---|---|---|---|---|---|
 | rz.data.artifact | artifact | Artifact | ryzhuk_os/contracts/artifacts.py | 1.0 | implemented | codec |
+| rz.data.code_piece | code-piece | CodePiece | ryzhuk_os/contracts/code_memory.py | 1.0 | implemented | codec |
+| rz.data.code_piece_usage | code-piece-usage | CodePieceUsage | ryzhuk_os/contracts/code_memory.py | 1.0 | implemented | codec |
 | rz.data.evidence | evidence | Evidence | ryzhuk_os/contracts/artifacts.py | 1.0 | implemented | codec |
 | rz.data.evidence_reference | evidence-reference | EvidenceReference | ryzhuk_os/contracts/cognitive.py | 1.0 | implemented | codec |
 | rz.data.verification | verification | Verification | ryzhuk_os/contracts/cognitive.py | 1.0 | implemented | codec |
@@ -308,10 +324,11 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.workflow_checkpoint | workflow-checkpoint | WorkflowCheckpoint | ryzhuk_os/contracts/workflow.py | 1.0 | implemented | codec |
 | rz.data.compensation_record | compensation-record | CompensationRecord | ryzhuk_os/contracts/workflow.py | 1.0 | implemented | codec |
 
-Totale: **36 contratti** — 36 entry in `_REGISTRY`, 36 ID distinti (33 chiamate
+Totale: **38 contratti** — 38 entry in `_REGISTRY`, 38 ID distinti (35 chiamate
 `register_contract` esplicite su `ryzhuk_os/contracts/` più i 3 tipi registrati dal
 ciclo `for _cls in (...)` di `model_management.py`: `capability-profile`,
-`model-descriptor`, `model-transition-event`).
+`model-descriptor`, `model-transition-event`). Le 2 in più rispetto al T-004 sono
+`code-piece` e `code-piece-usage`, aggiunte dal T-009 in `contracts/code_memory.py`.
 
 Nota sugli eventi: in questo repository gli unici envelope evento registrati sono
 `rz.event.domain_event` e `rz.event.experience_event`; il registro dell'ecosistema usa

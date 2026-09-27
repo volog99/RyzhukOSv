@@ -24,6 +24,7 @@ import uuid
 from pathlib import Path
 
 from .arena import INITIAL, duel
+from .code_memory import CodeMemory, default_root
 from .contract_store import ContractRepository
 from .dogfood_store import DogfoodStore
 from .durable import WorkflowStore
@@ -559,6 +560,7 @@ class Store:
         self.memory = Memories(self._db, self._lock)
         self.shared_memory = HierarchicalMemory(self._db, self._lock)
         self.knowledge = Knowledge(self._db, self._lock)
+        self.code_memory = CodeMemory(self._db, self._lock)
         self.ledger = open_ledger(self.path.parent / "registro.log")
         self.contracts = ContractRepository(self._db, self._lock)
         self.workflow_store = WorkflowStore(self._db, self._lock)
@@ -697,6 +699,15 @@ class Store:
     def delete_setting(self, key: str) -> None:
         """Toglie una manopola: chi la legge torna al default (rollback)."""
         self._write("DELETE FROM settings WHERE key = ?", (key,))
+
+    def code_memory_root(self) -> Path:
+        """La cartella `pieces/` da (re)indicizzare: l'impostazione
+        `code_memory_root`, se l'operatore l'ha scelta, altrimenti il
+        default (repository del sito se e' un vicino noto, sennò locale)."""
+        configured = self.setting("code_memory_root")
+        if configured:
+            return Path(str(configured))
+        return default_root()
 
     def all_settings(self) -> dict:
         return {

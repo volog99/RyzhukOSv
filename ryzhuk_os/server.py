@@ -80,6 +80,7 @@ from . import schedule as schedules
 from .cognitive_service import SERVICE as cognitive_service
 from .compute import api as compute_api
 from .compute.control import ControlService
+from .contracts.code_memory import CodePieceUsage
 from .contracts.common import ContractValidationError
 from .data_center import SERVICE as data_center
 from .hub import Hub
@@ -2806,6 +2807,98 @@ def _code_symbols(_match, _body, query):
 def _code_definitions(_match, _body, query):
     name = (query.get("q") or [""])[0]
     return {"definitions": HUB.code_index.definitions(name)}
+
+
+@route("POST", "/api/code-memory/reindex")
+def _code_memory_reindex(_match, _body, _query):
+    """Rilegge `docs/code-memory/pieces/` del sito e rigenera l'indice."""
+    return STORE.code_memory.reindex(STORE.code_memory_root())
+
+
+@route("GET", "/api/code-memory/pieces")
+def _code_memory_pieces(_match, _body, query):
+    filters = {
+        key: (query.get(key) or [""])[0]
+        for key in ("type", "status", "language", "framework", "runtime", "project_scope")
+        if (query.get(key) or [""])[0]
+    }
+    text = (query.get("q") or [""])[0]
+    return {"candidates": STORE.code_memory.search(filters, text)}
+
+
+@route("GET", "/api/code-memory/pieces/([^/]+)")
+def _code_memory_piece_item(match, _body, _query):
+    piece = STORE.code_memory.find_exact_piece(match.group(1))
+    if piece is None:
+        return {"error": "pezzo sconosciuto"}, 404
+    return piece
+
+
+@route("GET", "/api/code-memory/feature-packs")
+def _code_memory_feature_packs(_match, _body, query):
+    use_case = (query.get("use_case") or [""])[0]
+    stack = (query.get("stack") or [""])[0]
+    status = (query.get("status") or [""])[0]
+    return {"candidates": STORE.code_memory.find_feature_pack(use_case, stack, status)}
+
+
+@route("GET", "/api/code-memory/components")
+def _code_memory_components(_match, _body, query):
+    domain = (query.get("domain") or [""])[0]
+    framework = (query.get("framework") or [""])[0]
+    raw = (query.get("client_export_allowed") or [""])[0]
+    allowed = {"true": True, "false": False}.get(raw)
+    return {"candidates": STORE.code_memory.find_component(domain, framework, allowed)}
+
+
+@route("GET", "/api/code-memory/test-templates")
+def _code_memory_test_templates(_match, _body, query):
+    language = (query.get("language") or [""])[0]
+    framework = (query.get("framework") or [""])[0]
+    feature_type = (query.get("feature_type") or [""])[0]
+    return {"candidates": STORE.code_memory.find_test_template(language, framework, feature_type)}
+
+
+@route("GET", "/api/code-memory/adapters")
+def _code_memory_adapters(_match, _body, query):
+    provider = (query.get("provider") or [""])[0]
+    runtime = (query.get("runtime") or [""])[0]
+    status = (query.get("status") or [""])[0]
+    return {"candidates": STORE.code_memory.find_adapter(provider, runtime, status)}
+
+
+@route("GET", "/api/code-memory/error-fixes")
+def _code_memory_error_fixes(_match, _body, query):
+    error_signature = (query.get("error_signature") or [""])[0]
+    stack = (query.get("stack") or [""])[0]
+    return {"candidates": STORE.code_memory.find_error_fix(error_signature, stack)}
+
+
+@route("GET", "/api/code-memory/customer-safe")
+def _code_memory_customer_safe(_match, _body, query):
+    use_case = (query.get("use_case") or [""])[0]
+    stack = (query.get("stack") or [""])[0]
+    return {"candidates": STORE.code_memory.find_customer_safe_assets(use_case, stack)}
+
+
+@route("POST", "/api/code-memory/pieces/([^/]+)/transition")
+def _code_memory_transition(match, body, _query):
+    try:
+        piece = STORE.code_memory.transition(match.group(1), str(body.get("status") or ""))
+    except (ValueError, ContractValidationError) as error:
+        return {"error": str(error)}, 400
+    return piece
+
+
+@route("POST", "/api/code-memory/pieces/([^/]+)/usage")
+def _code_memory_usage(match, body, _query):
+    payload = {**body, "pieceId": match.group(1)}
+    try:
+        usage = CodePieceUsage.from_dict(payload)
+        piece = STORE.code_memory.record_usage(usage)
+    except (ValueError, ContractValidationError) as error:
+        return {"error": str(error)}, 400
+    return piece
 
 
 @route("GET", "/api/mentions")
