@@ -4019,6 +4019,53 @@ class ServerCase(unittest.TestCase):
                 error.close()
 
 
+class TestChunkedRequestBody(ServerCase):
+    """`Transfer-Encoding: chunked` (T-015/AS-3, trovato con la prova end-to-end
+    reale contro il vero `HttpClient` .NET, non un client di prova): quel
+    client non calcola `Content-Length` in anticipo per un payload
+    serializzato al volo e manda sempre un corpo chunked - `_body()` (prima
+    di questa correzione, solo `Content-Length`) tornava `{}` per qualunque
+    richiesta cosi', corpo valido compreso. Nessun client di test esistente
+    (urllib, httpx, http.client) lo riproduceva: tutti calcolano da soli
+    `Content-Length`, quindi serve un socket grezzo per costruire la
+    richiesta a mano."""
+
+    def _post_chunked(self, path: str, payload: dict) -> tuple[int, dict]:
+        body = json.dumps(payload).encode("utf-8")
+        chunked = f"{len(body):x}\r\n".encode("ascii") + body + b"\r\n0\r\n\r\n"
+        request = (
+            f"POST {path} HTTP/1.1\r\n"
+            f"Host: 127.0.0.1:{self.port}\r\n"
+            f"X-Hub-Token: {self.server_module.TOKEN}\r\n"
+            "Content-Type: application/json\r\n"
+            "Transfer-Encoding: chunked\r\n"
+            "Connection: close\r\n"
+            "\r\n"
+        ).encode("ascii") + chunked
+        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as sock:
+            sock.sendall(request)
+            raw = b""
+            while True:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                raw += chunk
+        head, _, rest = raw.partition(b"\r\n\r\n")
+        status = int(head.split(b" ", 2)[1])
+        # La risposta stessa non e' chunked (le rotte rispondono sempre con
+        # Content-Length, vedi _json): il corpo e' gia' tutto in `rest`.
+        return status, json.loads(rest.decode("utf-8"))
+
+    def test_a_chunked_body_is_parsed_like_a_content_length_one(self):
+        status, body = self._post_chunked("/api/settings", {"key": "pausa", "value": True})
+        self.assertEqual(status, 200)
+        self.assertEqual(body, {"ok": True, "key": "pausa", "value": True})
+        _, panel = self.call("GET", "/api/panel")
+        self.assertTrue(
+            panel["paused"], "il corpo chunked deve aver aggiornato l'impostazione vera"
+        )
+
+
 class TestServer(ServerCase):
     """The API as a script sees it, with a real socket and a real subprocess."""
 

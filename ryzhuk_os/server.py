@@ -3401,12 +3401,40 @@ class Handler(BaseHTTPRequestHandler):
 
     def _body(self) -> dict:
         try:
-            length = int(self.headers.get("Content-Length") or 0)
-            if not length:
+            if (self.headers.get("Transfer-Encoding") or "").strip().lower() == "chunked":
+                raw = self._read_chunked_body()
+            else:
+                length = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(length) if length else b""
+            if not raw:
                 return {}
-            return json.loads(self.rfile.read(length).decode("utf-8"))
+            return json.loads(raw.decode("utf-8"))
         except (ValueError, json.JSONDecodeError):
             return {}
+
+    def _read_chunked_body(self) -> bytes:
+        """Decodifica un corpo `Transfer-Encoding: chunked` (RFC 9112 §7.1).
+
+        Trovato con la prova end-to-end reale T-015/AS-3 (parte D, contro il
+        vero binario .NET, non un client di prova): `HttpClient`/`JsonContent`
+        non calcola `Content-Length` in anticipo per un payload serializzato al
+        volo, quindi manda sempre un corpo chunked - `_body()` (solo
+        `Content-Length`) tornava `{}` per ogni richiesta cosi', corpo valido
+        compreso, e non solo per l'endpoint di audit dell'Assistant: qualunque
+        client HTTP/1.1 conforme che preferisca chunked avrebbe lo stesso
+        problema silenzioso su qualunque rotta POST/PATCH/PUT."""
+        chunks: list[bytes] = []
+        while True:
+            size_line = self.rfile.readline().strip()
+            if not size_line:
+                break
+            size = int(size_line.split(b";", 1)[0], 16)
+            if size == 0:
+                self.rfile.readline()  # CRLF finale dopo il chunk di terminazione
+                break
+            chunks.append(self.rfile.read(size))
+            self.rfile.readline()  # CRLF dopo ogni chunk
+        return b"".join(chunks)
 
     def _local_host_header(self) -> bool:
         """Is the Host header one of this machine's own names?
