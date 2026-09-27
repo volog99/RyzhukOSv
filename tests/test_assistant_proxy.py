@@ -205,6 +205,20 @@ class TestSubPathValidation(unittest.TestCase):
                 url = assistant_proxy._base_url(sub_path)
                 self.assertIn(f"/v1/assistant/{sub_path}", url)
 
+    def test_node_ids_with_a_colon_are_accepted(self):
+        # T-015/AS-3: gli id del grafo unificato sono "tipo:id" (model:llama3,
+        # tool:shell.run, os:ryzhuk_os): senza questo, GET/POST /nodes/{id} dal
+        # tab Neural Core fallirebbe sempre con InvalidPath.
+        for sub_path in (
+            "nodes/model:llama3",
+            "nodes/tool:shell.run",
+            "nodes/os:ryzhuk_os",
+            "nodes/os:ryzhuk_os/actions/test",
+        ):
+            with self.subTest(sub_path=sub_path):
+                url = assistant_proxy._base_url(sub_path)
+                self.assertIn(f"/v1/assistant/{sub_path}", url)
+
     def test_dot_segments_are_rejected(self):
         for sub_path in ("..", ".", "a/../b", "a/./b", "../../secret-escape", "a/.."):
             with self.subTest(sub_path=sub_path):

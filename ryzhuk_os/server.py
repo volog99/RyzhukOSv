@@ -3342,6 +3342,22 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._assistant_events()
             return
+        if path == "/api/assistant/v1/graph/events":
+            # T-015/AS-3 (Neural Core): stesso schema esatto di
+            # /api/assistant/v1/events qui sopra - senza questo caso apposito
+            # la rotta generica @route("GET", "/api/assistant/v1/(.+)") la
+            # inoltrerebbe con `assistant_proxy.forward` (bufferizzato, non in
+            # streaming), che per un flusso SSE infinito (heartbeat compreso)
+            # non ritornerebbe MAI: il tab Neural Core resterebbe in
+            # caricamento per sempre.
+            if not self._local_host_header():
+                self._json({"error": "host non consentito"}, 403)
+                return
+            if (query.get("token") or [""])[0] != TOKEN:
+                self._json({"error": "token mancante o errato"}, 403)
+                return
+            self._assistant_graph_events()
+            return
         if path == assistant_adapter.ASSISTANT_ADAPTER_PREFIX + "events":
             # A differenza delle 2 SSE sopra, qui il chiamante e' un
             # servizio (l'Assistant .NET), non un browser: puo' mandare
@@ -3385,12 +3401,40 @@ class Handler(BaseHTTPRequestHandler):
 
     def _body(self) -> dict:
         try:
-            length = int(self.headers.get("Content-Length") or 0)
-            if not length:
+            if (self.headers.get("Transfer-Encoding") or "").strip().lower() == "chunked":
+                raw = self._read_chunked_body()
+            else:
+                length = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(length) if length else b""
+            if not raw:
                 return {}
-            return json.loads(self.rfile.read(length).decode("utf-8"))
+            return json.loads(raw.decode("utf-8"))
         except (ValueError, json.JSONDecodeError):
             return {}
+
+    def _read_chunked_body(self) -> bytes:
+        """Decodifica un corpo `Transfer-Encoding: chunked` (RFC 9112 §7.1).
+
+        Trovato con la prova end-to-end reale T-015/AS-3 (parte D, contro il
+        vero binario .NET, non un client di prova): `HttpClient`/`JsonContent`
+        non calcola `Content-Length` in anticipo per un payload serializzato al
+        volo, quindi manda sempre un corpo chunked - `_body()` (solo
+        `Content-Length`) tornava `{}` per ogni richiesta cosi', corpo valido
+        compreso, e non solo per l'endpoint di audit dell'Assistant: qualunque
+        client HTTP/1.1 conforme che preferisca chunked avrebbe lo stesso
+        problema silenzioso su qualunque rotta POST/PATCH/PUT."""
+        chunks: list[bytes] = []
+        while True:
+            size_line = self.rfile.readline().strip()
+            if not size_line:
+                break
+            size = int(size_line.split(b";", 1)[0], 16)
+            if size == 0:
+                self.rfile.readline()  # CRLF finale dopo il chunk di terminazione
+                break
+            chunks.append(self.rfile.read(size))
+            self.rfile.readline()  # CRLF dopo ogni chunk
+        return b"".join(chunks)
 
     def _local_host_header(self) -> bool:
         """Is the Host header one of this machine's own names?
@@ -3643,6 +3687,40 @@ class Handler(BaseHTTPRequestHandler):
             # (o si rompe), il client deve saperlo dalla chiusura della
             # connessione, non restare in attesa di altri byte che non
             # arrivano piu'.
+            self.close_connection = True
+
+    def _assistant_graph_events(self) -> None:
+        """Inoltra /v1/assistant/graph/events del servizio Assistant, riga per riga.
+
+        Identico a `_assistant_events` (T-015/AS-3, requisito C.8: aggiornamento
+        in tempo reale del tab Neural Core), solo il sotto-percorso cambia:
+        stesso degrado 503 JSON se il token manca o l'Assistant non risponde
+        (D7), mai un errore bloccante per il pannello.
+        """
+        try:
+            stream = assistant_proxy.open_event_stream("graph/events")
+        except assistant_proxy.InvalidPath:
+            self._json({"error": "invalid_path"}, 400)
+            return
+        except assistant_proxy.AssistantNotConfigured:
+            self._json({"state": "assistant_not_configured"}, 503)
+            return
+        except assistant_proxy.AssistantOffline:
+            self._json({"state": "assistant_offline"}, 503)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+        try:
+            for line in stream.lines():
+                self.wfile.write(line)
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            stream.close()
             self.close_connection = True
 
     def _assistant_adapter_events(self) -> None:

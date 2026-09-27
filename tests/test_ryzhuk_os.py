@@ -4019,6 +4019,53 @@ class ServerCase(unittest.TestCase):
                 error.close()
 
 
+class TestChunkedRequestBody(ServerCase):
+    """`Transfer-Encoding: chunked` (T-015/AS-3, trovato con la prova end-to-end
+    reale contro il vero `HttpClient` .NET, non un client di prova): quel
+    client non calcola `Content-Length` in anticipo per un payload
+    serializzato al volo e manda sempre un corpo chunked - `_body()` (prima
+    di questa correzione, solo `Content-Length`) tornava `{}` per qualunque
+    richiesta cosi', corpo valido compreso. Nessun client di test esistente
+    (urllib, httpx, http.client) lo riproduceva: tutti calcolano da soli
+    `Content-Length`, quindi serve un socket grezzo per costruire la
+    richiesta a mano."""
+
+    def _post_chunked(self, path: str, payload: dict) -> tuple[int, dict]:
+        body = json.dumps(payload).encode("utf-8")
+        chunked = f"{len(body):x}\r\n".encode("ascii") + body + b"\r\n0\r\n\r\n"
+        request = (
+            f"POST {path} HTTP/1.1\r\n"
+            f"Host: 127.0.0.1:{self.port}\r\n"
+            f"X-Hub-Token: {self.server_module.TOKEN}\r\n"
+            "Content-Type: application/json\r\n"
+            "Transfer-Encoding: chunked\r\n"
+            "Connection: close\r\n"
+            "\r\n"
+        ).encode("ascii") + chunked
+        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as sock:
+            sock.sendall(request)
+            raw = b""
+            while True:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                raw += chunk
+        head, _, rest = raw.partition(b"\r\n\r\n")
+        status = int(head.split(b" ", 2)[1])
+        # La risposta stessa non e' chunked (le rotte rispondono sempre con
+        # Content-Length, vedi _json): il corpo e' gia' tutto in `rest`.
+        return status, json.loads(rest.decode("utf-8"))
+
+    def test_a_chunked_body_is_parsed_like_a_content_length_one(self):
+        status, body = self._post_chunked("/api/settings", {"key": "pausa", "value": True})
+        self.assertEqual(status, 200)
+        self.assertEqual(body, {"ok": True, "key": "pausa", "value": True})
+        _, panel = self.call("GET", "/api/panel")
+        self.assertTrue(
+            panel["paused"], "il corpo chunked deve aver aggiornato l'impostazione vera"
+        )
+
+
 class TestServer(ServerCase):
     """The API as a script sees it, with a real socket and a real subprocess."""
 
@@ -7657,6 +7704,30 @@ class TestTerminalHttp(ServerCase):
                 self.assertEqual(response.status, 200)
                 self.assertEqual(response.headers["Content-Type"].split(";")[0], "text/javascript")
                 self.assertIn(marker, response.read())
+
+    def test_the_vendored_cytoscape_asset_is_served_and_matches_its_provenance(self):
+        """T-015/AS-3 (tab Neural Core): cytoscape.js va servito come gli altri
+        pacchetti vendorizzati, con LICENSE e checksum coerenti - nessuno sha256
+        scritto a mano qui, si ricontrolla quello gia' dichiarato in
+        PROVENANCE.txt cosi' un file sostituito senza aggiornare la
+        provenienza fa fallire il test invece di passare in silenzio."""
+        root = Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "vendor" / "cytoscape"
+        provenance = (root / "PROVENANCE.txt").read_text(encoding="utf-8")
+        atteso = re.search(r"sha256:\s*([0-9a-f]{64})", provenance)
+        self.assertIsNotNone(atteso, "PROVENANCE.txt deve dichiarare uno sha256")
+        url = f"http://127.0.0.1:{self.port}/vendor/cytoscape/cytoscape.min.js"
+        with urllib.request.urlopen(url, timeout=10) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers["Content-Type"].split(";")[0], "text/javascript")
+            corpo = response.read()
+        self.assertEqual(hashlib.sha256(corpo).hexdigest(), atteso.group(1))
+        self.assertIn(b"cytoscape", corpo[:2000].lower())
+        for nome in ("LICENSE", "PROVENANCE.txt"):
+            self.assertGreater((root / nome).stat().st_size, 100, nome)
+        index_html = (
+            Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "index.html"
+        ).read_text(encoding="utf-8")
+        self.assertIn('<script src="/vendor/cytoscape/cytoscape.min.js"></script>', index_html)
 
 
 # --------------------------------------------- correzioni dalla mappa (1.13.1)

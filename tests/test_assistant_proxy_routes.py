@@ -25,6 +25,29 @@ from test_ryzhuk_os import ServerCase  # noqa: E402
 
 _ENV_KEYS = ("RYZHUK_ASSISTANT_DATA", "RYZHUK_ASSISTANT_PORT", "LOCALAPPDATA")
 
+# Stessi due nodi di `/v1/assistant/graph` sotto, indicizzati per id: usati
+# anche da `/v1/assistant/nodes/<id>` (T-015/AS-3, tab Neural Core) cosi' il
+# pannello dei dettagli vede lo stesso oggetto che il grafo gia' mostra,
+# invece della risposta generica di stato.
+_GRAPH_NODES = {
+    "assistant_core": {
+        "id": "assistant_core",
+        "type": "assistant_core",
+        "label": "Ryzhuk Assistant",
+        "owner": "assistant",
+        "status": "online",
+        "mock": False,
+    },
+    "os:ryzhuk_os": {
+        "id": "os:ryzhuk_os",
+        "type": "ryzhuk_os",
+        "label": "Ryzhuk OS",
+        "owner": "ryzhuk_os",
+        "status": "online",
+        "mock": False,
+    },
+}
+
 
 class _FakeAssistantService(BaseHTTPRequestHandler):
     """Un finto Ryzhuk Assistant Service: registra le intestazioni ricevute."""
@@ -61,6 +84,41 @@ class _FakeAssistantService(BaseHTTPRequestHandler):
             self.wfile.write(b"retry: 2000\n\n")
             self.wfile.write(b'data: {"kind": "ping"}\n\n')
             self.close_connection = True
+            return
+        if self.path == "/v1/assistant/graph/events":
+            # T-015/AS-3: stesso schema esatto di /v1/assistant/events qui
+            # sopra, sotto-percorso diverso.
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(b"retry: 2000\n\n")
+            self.wfile.write(
+                b'event: rz.assistant.graph.node_changed\ndata: {"node_id": "tool:shell.run"}\n\n'
+            )
+            self.close_connection = True
+            return
+        if self.path == "/v1/assistant/graph":
+            self._record_and_reply(
+                {
+                    "nodes": list(_GRAPH_NODES.values()),
+                    "edges": [
+                        {
+                            "id": "e1",
+                            "type": "observes",
+                            "source": "assistant_core",
+                            "target": "os:ryzhuk_os",
+                            "mock": False,
+                        },
+                    ],
+                }
+            )
+            return
+        if self.path.startswith("/v1/assistant/nodes/"):
+            # T-015/AS-3: stesso oggetto gia' visto in /graph, non lo stato
+            # generico qui sotto - il pannello dei dettagli del tab Neural
+            # Core legge tipo/owner/stato del nodo, non un `autonomy_mode`.
+            node_id = self.path[len("/v1/assistant/nodes/") :]
+            self._record_and_reply(_GRAPH_NODES.get(node_id, {"error": "not_found"}))
             return
         self._record_and_reply({"state": "online", "autonomy_mode": "supervised"})
 
@@ -216,6 +274,62 @@ class TestAssistantProxyRoutes(ServerCase):
             response.read()
         finally:
             conn.close()
+
+    # -- Neural Core (T-015/AS-3): grafo e SSE dedicata ---------------------
+
+    def test_the_graph_is_forwarded_with_both_sides_nodes(self):
+        self._configure_owner_token()
+        self._start_fake_assistant()
+        status, body = self.call("GET", "/api/assistant/v1/graph")
+        self.assertEqual(status, 200)
+        node_ids = {n["id"] for n in body["nodes"]}
+        self.assertIn("assistant_core", node_ids)
+        self.assertIn("os:ryzhuk_os", node_ids)
+
+    def test_graph_events_are_forwarded_line_by_line(self):
+        # Senza il caso apposito in server.py, questa richiesta passerebbe
+        # dalla rotta generica (bufferizzata) e non tornerebbe mai per un
+        # flusso SSE infinito: qui il finto servizio chiude subito, quindi il
+        # test da solo non lo dimostra, ma verifica che il contenuto arrivi
+        # davvero in streaming (Content-Type corretto, righe intatte).
+        self._configure_owner_token()
+        self._start_fake_assistant()
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            conn.request("GET", f"/api/assistant/v1/graph/events?token={self.server_module.TOKEN}")
+            response = conn.getresponse()
+            self.assertEqual(response.status, 200)
+            self.assertIn("text/event-stream", response.getheader("Content-Type", ""))
+            body = response.read()
+        finally:
+            conn.close()
+        self.assertIn(b"retry: 2000", body)
+        self.assertIn(b"event: rz.assistant.graph.node_changed", body)
+        self.assertIn(b'"node_id": "tool:shell.run"', body)
+
+    def test_graph_events_reject_a_wrong_token(self):
+        self._configure_owner_token()
+        self._start_fake_assistant()
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            conn.request("GET", "/api/assistant/v1/graph/events?token=sbagliato")
+            response = conn.getresponse()
+            self.assertEqual(response.status, 403)
+            response.read()
+        finally:
+            conn.close()
+
+    def test_graph_events_degrade_to_503_when_the_assistant_is_off(self):
+        self._configure_owner_token()
+        closed = ThreadingHTTPServer(("127.0.0.1", 0), _FakeAssistantService)
+        closed_port = closed.server_address[1]
+        closed.server_close()
+        os.environ["RYZHUK_ASSISTANT_PORT"] = str(closed_port)
+        status, body = self.call(
+            "GET", f"/api/assistant/v1/graph/events?token={self.server_module.TOKEN}"
+        )
+        self.assertEqual(status, 503)
+        self.assertEqual(body["state"], "assistant_offline")
 
 
 if __name__ == "__main__":

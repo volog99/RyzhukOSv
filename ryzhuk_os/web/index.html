@@ -733,6 +733,7 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
 
 <script src="/vendor/xterm/xterm.js"></script>
 <script src="/vendor/xterm/addon-fit.js"></script>
+<script src="/vendor/cytoscape/cytoscape.min.js"></script>
 
 <script type="module">
   import * as CM from '/vendor/codemirror/cm6.bundle.js';
@@ -5130,6 +5131,11 @@ function montaPagina(chiave, sez, pagina) {
     // Idem per lo stream SSE della scheda Overview di Ryzhuk Assistant: senza
     // chiuderlo qui la connessione resta aperta anche lasciando la pagina.
     if (assistantEventSource) { assistantEventSource.close(); assistantEventSource = null; }
+    // Idem per lo stream SSE e l'istanza Cytoscape del tab Neural Core
+    // (T-015/AS-3): senza chiuderli qui restano vivi anche lasciando la
+    // pagina, come sopra per Overview.
+    if (neuralEventSource) { neuralEventSource.close(); neuralEventSource = null; }
+    if (neuralCy) { neuralCy.destroy(); neuralCy = null; }
     sheet.classList.remove('in-pagina', 'mostra-comune');
     sheet.innerHTML = '';
     if (sheet.parentElement !== modal) modal.appendChild(sheet);
@@ -5474,7 +5480,7 @@ async function renderDataCenter(box) {
 // (regola permanente del proprietario).
 const ASST_SCHEDE = [
   { id: 'overview',      nome: 'Overview' },
-  { id: 'neuralcore',    nome: 'Neural Core',       prossimo: 'T-015' },
+  { id: 'neuralcore',    nome: 'Neural Core' },
   { id: 'models',        nome: 'Models',            prossimo: 'T-016' },
   { id: 'tools',         nome: 'Tools',             prossimo: 'T-016' },
   { id: 'memory',        nome: 'Memory',            prossimo: 'T-018' },
@@ -5607,6 +5613,7 @@ function assistantMontaScheda(box) {
   const scheda = ASST_SCHEDE.find((s) => s.id === assistantTab);
   const contenuto = box.querySelector('#asstContenuto');
   if (assistantTab === 'overview') { assistantMontaOverview(contenuto); return; }
+  if (assistantTab === 'neuralcore') { assistantMontaNeuralCore(contenuto); return; }
   const testo = scheda.prossimo
     ? `Disponibile con ${esc(scheda.prossimo)}.`
     : 'Disponibile con un incarico futuro (non ancora assegnato).';
@@ -5791,6 +5798,354 @@ function assistantEventiHtml() {
   return assistantEventi.length
     ? assistantEventi.map((r) => `<div>${esc(r)}</div>`).join('')
     : '<div class="void">Nessun evento ancora.</div>';
+}
+
+// ============================================================================
+// Neural Core (T-015/AS-3, RFC-008 D9/D10/D11): grafo unificato Assistant +
+// Ryzhuk OS via Cytoscape.js (vendorizzato, vendor/cytoscape/, MIT). Stessa
+// convenzione delle altre schede (ADR-077): nessuna logica qui, solo
+// GET/POST verso /api/assistant/v1/graph[/events] e
+// /api/assistant/v1/nodes/{id}[/actions/{action}] (proxy verso il servizio
+// .NET separato). Il browser non vede mai il token dell'assistente.
+
+// Colore per stato (D11): idle grigio, running/starting blu, waiting_approval
+// giallo, online verde (successo/salute), blocked arancio, error rosso.
+// "critical" non e' un valore di stato dello schema (rz.data.neural_core_node):
+// e' risk_level=critical, gestito a parte come bordo pulsante sopra il
+// colore del proprio stato reale (mai un colore/stato inventato).
+const NEURAL_COLORI_STATO = {
+  idle: '#9ca3af',
+  offline: '#6b7280',
+  starting: '#3b82f6',
+  running: '#3b82f6',
+  online: '#22c55e',
+  waiting_approval: '#f59e0b',
+  blocked: '#f97316',
+  error: '#ef4444',
+};
+
+// Forma per tipo di nodo (D9, 34 tipi in tutto): solo i piu' frequenti hanno
+// una forma dedicata, il resto resta sull'ellisse di default - mai un
+// significato che lo schema non da'.
+const NEURAL_FORME = {
+  assistant_core: 'star', governor: 'star',
+  model: 'round-rectangle', provider: 'rectangle', model_router: 'round-rectangle',
+  tool: 'hexagon', mcp_server: 'round-hexagon',
+  memory: 'barrel', memory_engine: 'barrel', memory_agent: 'barrel', knowledge_graph: 'barrel',
+  agent: 'diamond', subagent: 'round-diamond', mission: 'diamond',
+  task: 'vee', workflow: 'pentagon',
+  permission: 'triangle',
+  ryzhuk_os: 'octagon', ryzhuk_os_module: 'round-octagon',
+  voice: 'round-tag', repo: 'rectangle', file_scope: 'rectangle',
+  event: 'ellipse',
+};
+
+// Solo i 4 tipi di nodo che T-016 (NodesEndpoints) sa davvero eseguire:
+// mostrare un'azione per un tipo diverso mostrerebbe un bottone che risponde
+// sempre 404/409, mai un'azione inventata sull'interfaccia.
+const NEURAL_AZIONI_PER_TIPO = {
+  model: ['test', 'enable', 'disable'],
+  tool: ['test', 'enable', 'disable'],
+  mcp_server: ['test', 'enable', 'disable'],
+  permission: ['enable', 'disable'],
+};
+
+let neuralGraph = null;
+let neuralCy = null;
+let neuralEventSource = null;
+let neuralFiltroTipo = '';
+let neuralFiltroOwner = '';
+let neuralRicerca = '';
+let neuralVistaLista = false;
+let neuralNodoSelezionato = null;
+
+async function assistantMontaNeuralCore(el) {
+  if (neuralCy) { neuralCy.destroy(); neuralCy = null; }
+  assistantRenderNeuralCore(el, 'loading');
+  const { status, data } = await assistantFetch('GET', '/api/assistant/v1/graph');
+  if (status === 503) {
+    neuralGraph = null;
+    assistantRenderNeuralCore(el, (data && data.state) || 'assistant_offline');
+    return;
+  }
+  if (status === 0 || status >= 400) {
+    neuralGraph = null;
+    assistantRenderNeuralCore(el, 'error', (data && (data.message || data.error)) || `Errore (${status}).`);
+    return;
+  }
+  neuralGraph = data;
+  assistantRenderNeuralCore(el, 'ok');
+  if (neuralNodoSelezionato) assistantNeuralApriDettaglio(neuralNodoSelezionato);
+  assistantNeuralApriEventi();
+}
+
+function assistantRenderNeuralCore(el, stato, erroreTesto) {
+  if (stato === 'loading') {
+    el.innerHTML = `<div class="void">${assistantBadge('loading')} caricamento grafo...</div>`;
+    return;
+  }
+  if (stato === 'assistant_offline' || stato === 'assistant_not_configured') {
+    const messaggio = stato === 'assistant_not_configured'
+      ? "L'Assistant non e' ancora configurato su questo PC (nessun token del proprietario)."
+      : "L'Assistant non risponde: il servizio e' probabilmente spento.";
+    el.innerHTML = `<div class="void" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+      ${assistantBadge('assistant-offline')}<div>${esc(messaggio)}</div>
+      <div style="font-size:11px;color:var(--muted)">Nessun grafo e' disponibile finche' l'Assistant non torna
+        raggiungibile (RFC-008 D7): questo e' un degrado, non un errore bloccante.</div></div>`;
+    return;
+  }
+  if (stato === 'error') {
+    el.innerHTML = `<div class="void">${assistantBadge('error')} ${esc(erroreTesto || 'errore sconosciuto.')}</div>`;
+    return;
+  }
+  const grafo = neuralGraph || { nodes: [], edges: [] };
+  if (!grafo.nodes.length) {
+    el.innerHTML = `<div class="void">${assistantBadge('empty')} il grafo e' vuoto.</div>`;
+    return;
+  }
+  const tipi = [...new Set(grafo.nodes.map((n) => n.type))].sort();
+  const owner = [...new Set(grafo.nodes.map((n) => n.owner))].sort();
+  el.innerHTML = `
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center">
+      ${assistantBadge('connected')}
+      <select id="ncFiltroTipo" style="font-size:12px" aria-label="Filtra per tipo"><option value="">Tutti i tipi</option>
+        ${tipi.map((t) => `<option value="${esc(t)}"${t === neuralFiltroTipo ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+      <select id="ncFiltroOwner" style="font-size:12px" aria-label="Filtra per owner"><option value="">Tutti gli owner</option>
+        ${owner.map((o) => `<option value="${esc(o)}"${o === neuralFiltroOwner ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>
+      <input id="ncRicerca" type="search" placeholder="Cerca id o etichetta..." value="${esc(neuralRicerca)}"
+        aria-label="Cerca nel grafo" style="font-size:12px;min-width:160px">
+      <span class="spacer"></span>
+      <button class="ghost" id="ncFit" type="button" title="Adatta alla vista">Adatta</button>
+      <button class="ghost" id="ncZoomIn" type="button" title="Zoom avanti">+</button>
+      <button class="ghost" id="ncZoomOut" type="button" title="Zoom indietro">-</button>
+      <button class="ghost" id="ncVista" type="button">${neuralVistaLista ? 'Vista grafo' : 'Vista lista'}</button>
+    </div>
+    <div class="row" style="gap:10px;align-items:flex-start;flex-wrap:wrap">
+      <div style="flex:1;min-width:260px">
+        <div id="neuralGrafoBox" style="height:420px;border:1px solid rgba(148,163,184,.25);border-radius:8px;background:rgba(255,255,255,.02);${neuralVistaLista ? 'display:none' : ''}"></div>
+        <div id="neuralListaBox" role="list" aria-label="Nodi del grafo (vista lista)" style="max-height:420px;overflow:auto;${neuralVistaLista ? '' : 'display:none'}"></div>
+      </div>
+      <div id="neuralDettaglio" class="riquadro" style="width:260px;flex:none;font-size:12px">
+        <div class="void">Seleziona un nodo per vedere i dettagli.</div>
+      </div>
+    </div>`;
+
+  $('ncFiltroTipo').onchange = (e) => { neuralFiltroTipo = e.target.value; assistantNeuralApplicaFiltri(); };
+  $('ncFiltroOwner').onchange = (e) => { neuralFiltroOwner = e.target.value; assistantNeuralApplicaFiltri(); };
+  $('ncRicerca').oninput = (e) => { neuralRicerca = e.target.value; assistantNeuralApplicaFiltri(); };
+  $('ncFit').onclick = () => { if (neuralCy) neuralCy.fit(undefined, 30); };
+  $('ncZoomIn').onclick = () => { if (neuralCy) neuralCy.zoom(neuralCy.zoom() * 1.25); };
+  $('ncZoomOut').onclick = () => { if (neuralCy) neuralCy.zoom(neuralCy.zoom() / 1.25); };
+  $('ncVista').onclick = () => { neuralVistaLista = !neuralVistaLista; assistantRenderNeuralCore(el, 'ok'); };
+
+  if (neuralVistaLista) assistantNeuralRenderLista();
+  else assistantNeuralInizializzaCytoscape(grafo);
+}
+
+function assistantNeuralInizializzaCytoscape(grafo) {
+  const box = $('neuralGrafoBox');
+  if (!box) return;
+  if (typeof cytoscape !== 'function') {
+    box.innerHTML = `<div class="void">${assistantBadge('error')} libreria del grafo (Cytoscape) non disponibile.</div>`;
+    return;
+  }
+  const elementi = [
+    ...grafo.nodes.map((n) => ({
+      data: { id: n.id, label: n.label, tipo: n.type, owner: n.owner, status: n.status, risk: n.risk_level || '' },
+      classes: 'nc-stato-' + (n.status || 'idle') + (n.risk_level === 'critical' ? ' nc-critical' : ''),
+    })),
+    ...grafo.edges.map((e) => ({ data: { id: e.id, source: e.source, target: e.target, label: e.type } })),
+  ];
+  neuralCy = cytoscape({
+    container: box,
+    elements: elementi,
+    style: neuralStileCytoscape(),
+    layout: { name: 'cose', animate: false, fit: true, padding: 20 },
+    wheelSensitivity: 0.2,
+  });
+  neuralCy.on('tap', 'node', (ev) => assistantNeuralApriDettaglio(ev.target.id()));
+  assistantNeuralAvviaPulsazione();
+  assistantNeuralApplicaFiltri();
+}
+
+function neuralStileCytoscape() {
+  const regoleStato = Object.entries(NEURAL_COLORI_STATO).map(([stato, colore]) => ({
+    selector: `node.nc-stato-${stato}`,
+    style: { 'background-color': colore },
+  }));
+  const regoleForma = Object.entries(NEURAL_FORME).map(([tipo, forma]) => ({
+    selector: `node[tipo = "${tipo}"]`,
+    style: { shape: forma },
+  }));
+  return [
+    { selector: 'node', style: {
+      shape: 'ellipse', 'background-color': '#9ca3af', label: 'data(label)',
+      'font-size': 9, color: '#e5e7eb', 'text-valign': 'bottom', 'text-margin-y': 4,
+      'text-wrap': 'ellipsis', 'text-max-width': '80px', width: 26, height: 26,
+      'border-width': 1.5, 'border-color': 'rgba(0,0,0,.35)',
+    } },
+    ...regoleForma,
+    ...regoleStato,
+    { selector: 'node.nc-critical', style: { 'border-width': 3, 'border-color': '#ef4444' } },
+    { selector: 'node:selected', style: { 'border-width': 3, 'border-color': '#38bdf8' } },
+    { selector: 'edge', style: {
+      width: 1.4, 'line-color': 'rgba(148,163,184,.55)', 'target-arrow-color': 'rgba(148,163,184,.55)',
+      'target-arrow-shape': 'triangle', 'curve-style': 'bezier', label: 'data(label)',
+      'font-size': 7, color: 'rgba(148,163,184,.9)', 'text-rotation': 'autorotate',
+    } },
+    { selector: '.nc-hidden', style: { display: 'none' } },
+  ];
+}
+
+// "critical pulsante" (requisito C.8): niente CSS/keyframes possibile su un
+// canvas Cytoscape, si anima lo stile stesso avanti/indietro in loop finche'
+// l'istanza esiste e ha almeno un nodo critico.
+function assistantNeuralAvviaPulsazione() {
+  const cy = neuralCy;
+  if (!cy) return;
+  function ciclo() {
+    if (!cy || cy.destroyed()) return;
+    const critici = cy.nodes('.nc-critical');
+    if (!critici.length) return;
+    critici.animate({ style: { 'border-width': 5 } }, { duration: 550, complete: () => {
+      if (!cy || cy.destroyed()) return;
+      cy.nodes('.nc-critical').animate({ style: { 'border-width': 2 } }, { duration: 550, complete: ciclo });
+    } });
+  }
+  ciclo();
+}
+
+function assistantNeuralCorrisponde(nodo) {
+  if (neuralFiltroTipo && nodo.type !== neuralFiltroTipo) return false;
+  if (neuralFiltroOwner && nodo.owner !== neuralFiltroOwner) return false;
+  if (neuralRicerca) {
+    const ago = neuralRicerca.toLowerCase();
+    if (!nodo.id.toLowerCase().includes(ago) && !(nodo.label || '').toLowerCase().includes(ago)) return false;
+  }
+  return true;
+}
+
+function assistantNeuralApplicaFiltri() {
+  const grafo = neuralGraph || { nodes: [], edges: [] };
+  const visibili = new Set(grafo.nodes.filter(assistantNeuralCorrisponde).map((n) => n.id));
+  if (neuralCy) {
+    neuralCy.nodes().forEach((n) => n.toggleClass('nc-hidden', !visibili.has(n.id())));
+    neuralCy.edges().forEach((e) => e.toggleClass('nc-hidden', !(visibili.has(e.data('source')) && visibili.has(e.data('target')))));
+  }
+  if (neuralVistaLista) assistantNeuralRenderLista();
+}
+
+// Vista lista (requisito C.8): stessa scelta ("tipo:id") gia' fatta per la
+// scheda Agenti - <button> nativi, navigabili da tastiera (Tab/Invio),
+// nessun listener di tastiera scritto a mano.
+function assistantNeuralRenderLista() {
+  const box = $('neuralListaBox');
+  if (!box) return;
+  const grafo = neuralGraph || { nodes: [], edges: [] };
+  const nodi = grafo.nodes.filter(assistantNeuralCorrisponde);
+  box.innerHTML = nodi.length ? nodi.map((n) => `
+    <button class="riquadro clic" role="listitem" data-nc-nodo="${esc(n.id)}" type="button"
+      style="display:block;width:100%;text-align:left;margin-bottom:4px">
+      <b>${esc(n.label)}</b>
+      <div style="font-size:11px;color:var(--muted)">${esc(n.type)} · ${esc(n.owner)} ·
+        <span style="color:${NEURAL_COLORI_STATO[n.status] || 'inherit'}">${esc(n.status)}</span></div>
+    </button>`).join('') : '<div class="void">Nessun nodo corrisponde ai filtri.</div>';
+  box.querySelectorAll('[data-nc-nodo]').forEach((b) => {
+    b.onclick = () => assistantNeuralApriDettaglio(b.dataset.ncNodo);
+  });
+}
+
+async function assistantNeuralApriDettaglio(id) {
+  neuralNodoSelezionato = id;
+  const box = $('neuralDettaglio');
+  if (!box) return;
+  box.innerHTML = `<div class="void">${assistantBadge('loading')} nodo...</div>`;
+  const { status, data } = await assistantFetch('GET', '/api/assistant/v1/nodes/' + id);
+  if (status !== 200) {
+    box.innerHTML = `<div class="void">${assistantBadge('error')} ${esc((data && (data.message || data.error)) || 'nodo non trovato.')}</div>`;
+    return;
+  }
+  assistantNeuralRenderDettaglio(box, data);
+}
+
+function assistantNeuralRenderDettaglio(box, nodo, esito) {
+  const azioni = NEURAL_AZIONI_PER_TIPO[nodo.type] || [];
+  const righe = [
+    ['Tipo', nodo.type], ['Owner', nodo.owner], ['Stato', nodo.status],
+    ['Rischio', nodo.risk_level || '—'], ["Modalita'", nodo.autonomy_mode || '—'],
+  ];
+  const messaggioEsito = esito
+    ? `<div style="font-size:11px;margin:6px 0;color:${esito.tipo === 'pending' ? '#f59e0b' : (esito.tipo === 'saved' ? 'var(--ok)' : 'var(--ko)')}">${esc(esito.testo)}</div>`
+    : '';
+  box.innerHTML = `
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <b style="word-break:break-all">${esc(nodo.label)}</b>
+      <button class="ghost" id="ncChiudiDettaglio" type="button" title="Chiudi" style="padding:0 6px">×</button>
+    </div>
+    <div style="font-size:11px;color:var(--muted);word-break:break-all;margin-bottom:6px">${esc(nodo.id)}</div>
+    ${righe.map(([k, v]) => `<div style="margin-bottom:3px"><span style="color:var(--muted)">${esc(k)}:</span> ${esc(String(v))}</div>`).join('')}
+    ${messaggioEsito}
+    ${azioni.length ? `<div class="row" style="gap:4px;margin-top:8px;flex-wrap:wrap">
+      ${azioni.map((a) => `<button class="ghost" data-nc-azione="${esc(a)}" type="button" style="font-size:11px">${esc(a)}</button>`).join('')}
+    </div>` : '<div style="font-size:11px;color:var(--muted);margin-top:8px">Nessuna azione disponibile per questo tipo di nodo.</div>'}`;
+  $('ncChiudiDettaglio').onclick = () => {
+    neuralNodoSelezionato = null;
+    box.innerHTML = '<div class="void">Seleziona un nodo per vedere i dettagli.</div>';
+  };
+  box.querySelectorAll('[data-nc-azione]').forEach((b) => {
+    b.onclick = () => assistantNeuralEseguiAzione(box, nodo, b.dataset.ncAzione);
+  });
+}
+
+// Mostra la decisione reale del Control Plane Gate (requisito C.8: "allow/
+// require_approval/deny/sandbox_only"), riusando assistantInterpretaEsito
+// gia' scritto per Overview - stessa forma di risposta (GateResult).
+async function assistantNeuralEseguiAzione(box, nodo, azione) {
+  box.querySelectorAll('[data-nc-azione]').forEach((b) => { b.disabled = true; });
+  const { status, data } = await assistantFetch('POST', `/api/assistant/v1/nodes/${nodo.id}/actions/${azione}`, {});
+  const esito = assistantInterpretaEsito(status, data);
+  const aggiornato = await assistantFetch('GET', '/api/assistant/v1/nodes/' + nodo.id);
+  assistantNeuralRenderDettaglio(box, aggiornato.status === 200 ? aggiornato.data : nodo, esito);
+  // Il nodo potrebbe essere cambiato davvero: un piccolo ritardo per lasciare
+  // che l'evento di GET /graph/events arrivi, poi un refresh silenzioso se
+  // siamo ancora su questa scheda.
+  setTimeout(() => {
+    if (assistantTab === 'neuralcore' && paginaCorrente === 'assistente/pannello') {
+      const el = $('asstContenuto');
+      if (el) assistantMontaNeuralCore(el);
+    }
+  }, 600);
+}
+
+function assistantNeuralApriEventi() {
+  if (neuralEventSource) return;
+  assistantNeuralConnettiEventi();
+}
+
+function assistantNeuralConnettiEventi() {
+  let src;
+  try {
+    src = new EventSource('/api/assistant/v1/graph/events?token=' + encodeURIComponent(TOKEN));
+  } catch (e) { return; }
+  neuralEventSource = src;
+  src.onmessage = () => {
+    // Qualunque evento rilevante per il grafo (T-015 requisito B.5): niente
+    // patch fine lato client, si ricarica il grafo intero - costo
+    // trascurabile per grafi di queste dimensioni, mai uno stato client
+    // disallineato dal server.
+    if (assistantTab === 'neuralcore' && paginaCorrente === 'assistente/pannello') {
+      const el = $('asstContenuto');
+      if (el) assistantMontaNeuralCore(el);
+    }
+  };
+  src.onerror = () => {
+    if (src.readyState === EventSource.CLOSED) {
+      neuralEventSource = null;
+      setTimeout(() => {
+        if (assistantTab === 'neuralcore' && paginaCorrente === 'assistente/pannello') assistantNeuralConnettiEventi();
+      }, 4000);
+    }
+  };
 }
 
 function renderElencoAgenti(box) {
