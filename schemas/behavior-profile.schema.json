@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.behavior.profile/1.0",
+  "type": "object",
+  "required": [
+    "profile_id",
+    "name",
+    "scope",
+    "research_depth",
+    "code_reuse_aggressiveness",
+    "local_first",
+    "paid_api_policy",
+    "confirmation_mode",
+    "risk_tolerance",
+    "speed_vs_quality",
+    "documentation_level",
+    "testing_level",
+    "search_sources",
+    "sandbox_required",
+    "reuse_requires_owner_confirmation",
+    "max_sources_per_task",
+    "max_estimated_cost",
+    "stop_when_uncertain"
+  ],
+  "properties": {
+    "profile_id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "scope": {
+      "enum": [
+        "global",
+        "assistant",
+        "project",
+        "task",
+        "feature",
+        "research",
+        "coding"
+      ]
+    },
+    "research_depth": {
+      "enum": [
+        "none",
+        "light",
+        "normal",
+        "deep",
+        "exhaustive"
+      ]
+    },
+    "code_reuse_aggressiveness": {
+      "enum": [
+        "none",
+        "low",
+        "normal",
+        "high",
+        "maximum"
+      ]
+    },
+    "local_first": {
+      "type": "boolean"
+    },
+    "paid_api_policy": {
+      "enum": [
+        "forbidden",
+        "ask",
+        "budget_limited",
+        "allowed"
+      ]
+    },
+    "confirmation_mode": {
+      "enum": [
+        "always",
+        "risky_only",
+        "cost_threshold",
+        "autonomous"
+      ]
+    },
+    "risk_tolerance": {
+      "enum": [
+        "low",
+        "normal",
+        "high"
+      ]
+    },
+    "speed_vs_quality": {
+      "enum": [
+        "speed",
+        "balanced",
+        "quality",
+        "maximum_quality"
+      ]
+    },
+    "documentation_level": {
+      "enum": [
+        "minimal",
+        "normal",
+        "detailed",
+        "contract_first"
+      ]
+    },
+    "testing_level": {
+      "enum": [
+        "smoke",
+        "normal",
+        "strict",
+        "exhaustive"
+      ]
+    },
+    "search_sources": {
+      "enum": [
+        "local_only",
+        "allowlist",
+        "web_general",
+        "owner_provided"
+      ]
+    },
+    "sandbox_required": {
+      "type": "boolean"
+    },
+    "reuse_requires_owner_confirmation": {
+      "type": "boolean"
+    },
+    "max_sources_per_task": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "max_estimated_cost": {
+      "type": "number",
+      "minimum": 0
+    },
+    "stop_when_uncertain": {
+      "type": "boolean"
+    }
+  }
+}

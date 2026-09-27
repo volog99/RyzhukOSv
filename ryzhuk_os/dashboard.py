@@ -42,12 +42,36 @@ def catalog_entry_dict(entry: CatalogEntry) -> dict:
         "free": entry.free,
         "zdr": entry.zdr,
         "snapshot": entry.snapshot,
+        # "local" quando il modello gira su questo PC (Ollama, T-011a): la
+        # scelta del router lo tiene come provider "Ollama" (kind ProviderKind.LOCAL
+        # in model_gateway.py, indispensabile perche' resti "pronto" senza
+        # chiave), ma la pagina e chi consuma il roster vogliono un modo
+        # diretto per riconoscerlo senza conoscere quella mappa.
+        "kind": "local" if entry.provider == "Ollama" else "api",
+        "warning": entry.warning,
     }
 
 
-def model_roster() -> list[dict]:
-    """La rosa iniziale dei modelli (sezione 9.2), senza rete."""
-    return [catalog_entry_dict(entry) for entry in ROSTER]
+def model_roster(
+    installed: list[dict] | None = None,
+    capabilities: dict[str, tuple[str, ...]] | None = None,
+    vram_gb: float | None = None,
+) -> list[dict]:
+    """La rosa dei modelli (sezione 9.2) piu' i modelli Ollama installati.
+
+    Con `installed=None` interroga davvero Ollama: spento o irraggiungibile
+    non aggiunge nulla e non solleva errori (criterio 7 di T-011a). La stima
+    VRAM resta opt-in (`vram_gb`): il chiamante che vuole l'avviso la passa
+    esplicitamente, cosi' una GET qualunque non paga il costo di leggere
+    l'inventario hardware ad ogni richiesta.
+    """
+    from ryzhuk_os import local_catalog_sync
+    from ryzhuk_os import providers as _providers
+
+    raw = installed if installed is not None else _providers.installed_models_detailed()
+    caps = capabilities if capabilities is not None else local_catalog_sync.load_capabilities()
+    local_entries = local_catalog_sync.local_catalog_entries(raw, caps, vram_gb)
+    return [catalog_entry_dict(entry) for entry in (*ROSTER, *local_entries)]
 
 
 def offices() -> list[dict]:

@@ -3198,6 +3198,27 @@ def _models_roster(_match, _body, _query):
     return {"models": dashboard.model_roster()}
 
 
+@route("POST", "/api/models/local/refresh")
+def _models_local_refresh(_match, _body, _query):
+    """Ricostruisce le voci locali (Ollama) del catalogo, con la stima VRAM (T-011a)."""
+    from ryzhuk_os.performance import inventory as performance_inventory
+
+    vram_gb = performance_inventory.collect_inventory().vram_gb
+    return {"models": dashboard.model_roster(vram_gb=vram_gb)}
+
+
+@route("GET", "/api/behavior/owner")
+def _behavior_owner(_match, _body, _query):
+    """Il profilo del proprietario per il Local Setter, in sola lettura (T-011a)."""
+    from ryzhuk_os import behavior_profile
+
+    try:
+        profile = behavior_profile.load_owner_profile()
+    except behavior_profile.ProfileValidationError as error:
+        return {"profile": None, "error": str(error)}
+    return {"profile": profile, "error": ""}
+
+
 @route("POST", "/api/openrouter/sync")
 def _openrouter_sync(_match, _body, _query):
     """Sincronizza il catalogo OpenRouter se la chiave e' presente (rete opt-in)."""

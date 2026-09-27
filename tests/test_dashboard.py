@@ -49,6 +49,19 @@ class TestDashboardOptions(unittest.TestCase):
         for key in ("modelId", "provider", "capabilities", "free", "zdr", "costTier", "lifecycle"):
             self.assertIn(key, first)
 
+    def test_model_roster_includes_installed_ollama_models(self):
+        installed = [{"name": "qwen3.5:9b", "size": 6 * 1024**3}]
+        roster = model_roster(installed=installed, capabilities={}, vram_gb=8)
+        local = [row for row in roster if row["provider"] == "Ollama"]
+        self.assertEqual(len(local), 1)
+        self.assertTrue(local[0]["free"])
+        self.assertTrue(local[0]["zdr"])
+        self.assertEqual(local[0]["kind"], "local")
+
+    def test_model_roster_has_no_local_entries_when_ollama_is_off(self):
+        roster = model_roster(installed=[], capabilities={}, vram_gb=None)
+        self.assertFalse([row for row in roster if row["provider"] == "Ollama"])
+
 
 class TestOfficeGeneration(unittest.TestCase):
     def test_the_prompt_asks_for_all_fields_and_the_template(self):

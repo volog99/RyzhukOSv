@@ -1263,6 +1263,8 @@ function __modelliAiRighe(lista) {
     <span class="chip" style="font-size:10px">${esc(m.costTier)}</span>
     ${m.free ? '<span class="chip" style="font-size:10px">free</span>' : ''}
     ${m.zdr ? '<span class="chip" style="font-size:10px">zdr</span>' : ''}
+    ${m.kind === 'local' ? '<span class="chip" style="font-size:10px">locale · gratis</span>' : ''}
+    ${m.warning ? `<span class="chip" style="font-size:10px;color:#f59e0b">${esc(m.warning)}</span>` : ''}
     <span style="color:var(--muted-2);font-size:10px;flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${(m.capabilities || []).map(esc).join(', ')}</span>
   </div>`).join('');
 }
@@ -3167,7 +3169,7 @@ async function controlPanel(keepScroll) {
             ? `<button class="${row.value ? 'danger' : 'ghost'}" data-flag="${row.key}">${row.value ? 'acceso' : 'spento'}</button>`
             : row.type === 'text'
               ? `<input type="text" data-txt="${row.key}" value="${esc(row.value || '')}" placeholder="C:\\Users\\tu\\progetto" style="width:280px">`
-              : `<input type="number" step="any" data-num="${row.key}" value="${row.value}" style="width:120px">`}
+              : row.type === 'select' ? `<select data-txt="${row.key}">${(row.options || []).map(o => `<option value="${esc(o)}" ${row.value === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` : `<input type="number" step="any" data-num="${row.key}" value="${row.value}" style="width:120px">`}
         </div>`).join('')).join('');
   } else if (panelTab === 'registro') {
     body = data.audit.length ? `<table style="width:100%;border-collapse:collapse;font-size:12px">

@@ -1,27 +1,39 @@
 # Active Task
 
-- Obiettivo: T-004 — Contract Registry completo (Step 201).
+- Obiettivo: T-011a — Routing local-first, modalita costi, profilo del proprietario.
 - Stato: **completato, gate verde** (2026-09-27).
-- Prodotto: `.cline/memory/contract-registry.md` — 190 righe API (una per path di
-  `ryzhuk_os/server.py`, 218 decoratori `@route`), 36 righe Data/Event Contract (le 36
-  entry di `register_contract` in `ryzhuk_os/contracts/`), ID nel formato
-  `rz.<tipo>.<nome>`.
-- Nota di perimetro: il registro autorevole per Ryzhuk OS è nel repository
-  (`.cline/memory/contract-registry.md`); il registro del sito `docs/contracts/registry.md`
-  resta la vista cross-repository. Nota aggiunta in `docs/contracts/assistant_contracts.md`.
-- Guardia: `scripts/verify_contract_registry.py` ricontrolla il registro leggendo il
-  codice; aggiunto come check `registry` in `scripts/quality_gate.py` (dopo `mypy`,
-  prima di `unittest`) e a `tests/test_quality_gate.py`.
-- Test eseguiti: `python -m scripts.verify_contract_registry` → 36/36 contratti, 190/190
-  rotte, exit 0; `python -m scripts.quality_gate` → ruff ok, format 328 file, mypy 191
-  file, registry ok, unittest **1664 test OK (skipped=11)**, exit 0.
-- File modificati: `.cline/memory/contract-registry.md` (nuovo),
-  `scripts/verify_contract_registry.py` (nuovo), `scripts/quality_gate.py`,
-  `tests/test_quality_gate.py`, `docs/contracts/assistant_contracts.md`,
-  `.cline/memory/{project-state,architecture-map,verified-commands}.md`.
-- Blocchi/limiti: le rotte Fastify del sito (`apps/api/src/routes/**`) non sono
-  verificabili qui (repository assente): dichiarato, non inventato.
-
+- Prodotto:
+  - `ryzhuk_os/providers.py`: `installed_models_detailed()` (dati grezzi Ollama /api/tags).
+  - `ryzhuk_os/local_catalog_sync.py` (nuovo): converte i modelli Ollama installati in
+    `CatalogEntry` locali, gratis, ZDR, con capacita' da `data/local_models.json`
+    (auto-creato con default `qwen3.5:9b`); avviso VRAM `parzialmente su CPU, lento`.
+  - `ryzhuk_os/model_gateway.py`: campo `warning` su `CatalogEntry`; estese
+    `CAPABILITY_ALIASES` con `italian`, `summarization`, `classification`,
+    `coding-light` (richieste dai default RFC-002 §3.1, decisione non bloccante).
+  - `ryzhuk_os/model_routing.py`: `CostMode` (`zero_budget`/`budget_protetto`/`premium`)
+    su `RouteRequest.cost_mode`; `purpose="final_setting"` forza modelli locali;
+    `zero_budget` esclude i modelli a pagamento; `budget_protetto` preferisce il locale
+    a parita' di tier; `premium` invariato byte-per-byte (regressione testata).
+  - `ryzhuk_os/behavior_profile.py` (nuovo): validazione + caricamento
+    `data/behavior/owner_default.json` da `schemas/behavior-profile.schema.json`.
+  - `ryzhuk_os/permissions.py`: aggiunta SOLO la voce `modalita_costi` a `SETTINGS`.
+  - `ryzhuk_os/server.py`: nuove rotte `POST /api/models/local/refresh`,
+    `GET /api/behavior/owner`.
+  - `ryzhuk_os/dashboard.py`: `model_roster()` include i modelli locali installati
+    (`kind`, `warning` nel dict).
+  - `ryzhuk_os/web/index.html`: selettore "Modalita costi" nel pannello impostazioni,
+    etichetta "locale - gratis" sui modelli Ollama (CRLF preservato, verificato).
+  - `.cline/memory/contract-registry.md`: righe per le 2 nuove rotte.
+- Test eseguiti: nuovi `tests/test_local_catalog_sync.py`,
+  `tests/test_model_routing_cost_mode.py`, `tests/test_behavior_profile.py`; estesi
+  `tests/test_dashboard.py`. `python -m scripts.quality_gate` → ruff ok, format ok,
+  mypy ok (193 file), registry ok, unittest **1707 test OK**, exit 0.
+- Verifica criterio 1 (live): server riavviato, `GET /api/models/roster` con
+  `X-Hub-Token` mostra `ollama/qwen3.5:9b`, `ollama/RyzhukAI:latest`,
+  `ollama/rz-spike:0.1` con `kind: "local"`, `free: true`, `zdr: true`.
+- Blocchi/limiti: manca il file sorgente `data/behavior/owner_default.json` (solo lo
+  schema esiste in `docs/behavior-profiles/`); `GET /api/behavior/owner` degrada a
+  `{"profile": null, "error": "..."}` finche' il proprietario non fornisce il file.
 
 ## Chiusura
 

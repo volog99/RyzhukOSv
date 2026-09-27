@@ -128,6 +128,13 @@ CAPABILITY_ALIASES = (
     "security-adversarial",
     "image-production",
     "realtime-voice",
+    # Aggiunte per il catalogo locale (T-011a): le dichiara il default di
+    # `data/local_models.json` per `qwen3.5:9b`, ma sono alias come gli altri
+    # e qualunque modello, locale o meno, puo' dichiararle.
+    "italian",
+    "summarization",
+    "classification",
+    "coding-light",
 )
 
 CATALOG_SOURCE = "spec-2026-09-22"
@@ -149,6 +156,7 @@ class CatalogEntry:
     snapshot: str = ""
     free: bool = False
     zdr: bool = False
+    warning: str = ""
 
     def __post_init__(self):
         require_text("provider", self.provider)

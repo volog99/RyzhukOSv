@@ -170,7 +170,9 @@ richiesto, solo loopback».
 | rz.api.model_rollback | POST | /api/model/rollback | token/sessione + solo-admin | implemented |
 | rz.api.model_state | GET | /api/model/state | token/sessione | implemented |
 | rz.api.models | GET | /api/models | token/sessione | implemented |
+| rz.api.behavior_owner | GET | /api/behavior/owner | token/sessione | implemented |
 | rz.api.models_roster | GET | /api/models/roster | token/sessione | implemented |
+| rz.api.models_local_refresh | POST | /api/models/local/refresh | token/sessione | implemented |
 | rz.api.models_table | GET | /api/models/table | token/sessione | implemented |
 | rz.api.observability | GET | /api/observability | token/sessione | implemented |
 | rz.api.offices | GET | /api/offices | token/sessione | implemented |

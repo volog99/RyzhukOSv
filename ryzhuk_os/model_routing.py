@@ -15,7 +15,7 @@ from enum import Enum
 
 from ryzhuk_os.contracts.common import ContractValidationError
 from ryzhuk_os.contracts.work_order import DataClassification, RiskLevel
-from ryzhuk_os.model_gateway import CAPABILITY_ALIASES, CatalogEntry, Gateway
+from ryzhuk_os.model_gateway import CAPABILITY_ALIASES, CatalogEntry, Gateway, ProviderKind
 
 
 class FreePolicy(str, Enum):
@@ -24,6 +24,20 @@ class FreePolicy(str, Enum):
     PAID_ONLY = "paid_only"
     SPECIFIC_FREE = "specific_free"
     FREE_ROUTER_LOW_RISK = "free_router_low_risk"
+
+
+class CostMode(str, Enum):
+    """Modalita' costi (T-011a, `rz.data.cost_mode` 1.0): l'effetto e' in `route()`.
+
+    `zero_budget` ammette solo modelli gratuiti (locali o meno); nessuno a
+    pagamento parte mai. `budget_protetto` (predefinita) prova prima i modelli
+    locali, poi ammette il resto entro il tetto gia' esistente. `premium` non
+    aggiunge nessuna preferenza: il comportamento resta quello di prima.
+    """
+
+    ZERO_BUDGET = "zero_budget"
+    BUDGET_PROTETTO = "budget_protetto"
+    PREMIUM = "premium"
 
 
 TIER_RANK = {"free": 0, "economy": 1, "standard": 2, "premium": 3}
@@ -56,6 +70,8 @@ class RouteRequest:
     require_diverse_provider: bool = False
     max_price_per_1k: Decimal | None = None
     budget_usd: Decimal | None = None
+    cost_mode: CostMode = CostMode.BUDGET_PROTETTO
+    purpose: str = ""
 
     def __post_init__(self):
         if self.alias not in CAPABILITY_ALIASES:
@@ -80,6 +96,7 @@ class RoutingDecision:
     diverse_provider: bool
     reason: str
     alternatives: tuple[str, ...]
+    warning: str = ""
 
 
 def route(
@@ -91,10 +108,22 @@ def route(
     gateway = gateway if gateway is not None else Gateway(environ={})
     ready_set = set(ready) if ready is not None else set(gateway.ready_providers())
 
+    def is_local(entry: CatalogEntry) -> bool:
+        try:
+            return gateway.provider(entry.provider).kind is ProviderKind.LOCAL
+        except ContractValidationError:
+            return False
+
     def allowed(entry: CatalogEntry) -> bool:
         if entry.provider not in ready_set:
             return False
         if request.zdr_required and not entry.zdr:
+            return False
+        if request.purpose == "final_setting" and not is_local(entry):
+            # Il proprietario decide il comportamento finale: nessun modello a
+            # pagamento puo' deciderlo al suo posto (paid_api_can_decide_final_behavior=false).
+            return False
+        if request.cost_mode is CostMode.ZERO_BUDGET and not entry.free:
             return False
         policy = request.free_policy
         if policy is FreePolicy.FREE_ONLY and not entry.free:
@@ -113,11 +142,21 @@ def route(
             return False
         return True
 
+    def local_rank(entry: CatalogEntry) -> int:
+        # In `premium` nessuna preferenza per il locale: il comportamento resta
+        # quello di prima (criterio 4, regressione). Nelle altre modalita' un
+        # modello locale vince a parita' di fascia (criterio 3).
+        if request.cost_mode is CostMode.PREMIUM:
+            return 0
+        return 0 if is_local(entry) else 1
+
     ranked = list(gateway.candidates(request.alias))
     if not ranked:
         raise ContractValidationError("no candidate for alias " + request.alias)
     allowed_entries = [entry for entry in ranked if allowed(entry)]
-    ordered = sorted(allowed_entries, key=lambda entry: TIER_RANK[entry.cost_tier])
+    ordered = sorted(
+        allowed_entries, key=lambda entry: (TIER_RANK[entry.cost_tier], local_rank(entry))
+    )
     if not ordered:
         if request.zdr_required:
             raise ContractValidationError(
@@ -167,6 +206,7 @@ def route(
         alternatives=tuple(
             entry.model_id for entry in ordered if entry.model_id != chosen.model_id
         ),
+        warning=chosen.warning,
     )
 
 

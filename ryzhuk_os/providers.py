@@ -849,10 +849,18 @@ def run(
 
 def installed_models(base: str = "") -> list[str]:
     """The models Ollama actually has on this machine. Empty when it is off."""
+    return [str(m.get("name")) for m in installed_models_detailed(base) if m.get("name")]
+
+
+def installed_models_detailed(base: str = "") -> list[dict]:
+    """I modelli Ollama installati con le informazioni grezze di `/api/tags`
+    (nome e dimensione in byte), per chi deve costruirci un catalogo (T-011a).
+    Vuota se Ollama e' spento o irraggiungibile: non e' un errore, e' un fatto.
+    """
     url = (base or DEFAULT_BASE["ollama"]).rstrip("/") + "/api/tags"
     try:
         data = httpx.get(url, timeout=3).json()
-        return [m.get("name") for m in data.get("models") or [] if m.get("name")]
+        return [m for m in data.get("models") or [] if m.get("name")]
     except Exception:  # noqa: BLE001 - spento e' una risposta valida
         return []
 

@@ -298,6 +298,20 @@ SETTINGS: list[dict] = [
         "danger": 0,
     },
     {
+        "key": "modalita_costi",
+        "group": "Spesa",
+        "label": "Modalita' costi",
+        "help": "«zero_budget»: solo modelli locali o gratuiti, nessuna spesa,"
+        " a pagamento rifiutato con errore esplicito. «budget_protetto»"
+        " (predefinita): i modelli locali vincono a parita' di capacita', il"
+        " resto entro i tetti sopra. «premium»: nessuna preferenza per il"
+        " locale, come prima di questa impostazione.",
+        "type": "select",
+        "options": ["zero_budget", "budget_protetto", "premium"],
+        "default": "budget_protetto",
+        "danger": 0,
+    },
+    {
         "key": "attesa_approvazione",
         "group": "Approvazioni",
         "label": "Secondi di attesa per una risposta",
