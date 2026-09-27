@@ -175,7 +175,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.bring_to_front()
         self.page.goto(self.url + "?_=" + str(time.time_ns()), wait_until="domcontentloaded")
         self.page.wait_for_function(
-            "document.getElementById('menuVoci') && document.getElementById('menuVoci').children.length === 9",
+            "document.getElementById('menuVoci') && document.getElementById('menuVoci').children.length === 10",
             timeout=10000,
         )
 
@@ -343,6 +343,18 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.evaluate("document.querySelector('.schede').scrollLeft = 9999")
         self.page.get_by_role("tab", name="DATA CENTER").click()
         self.page.wait_for_function("location.hash === '#/org/datacenter'", timeout=2000)
+
+    def test_B10_assistant_panel_shows_offline_when_unreachable(self):
+        """T-014/AS-2: nessun `RYZHUK_ASSISTANT_DATA` in questo processo di
+        test, quindi il proxy risponde sempre 503 `assistant_not_configured`
+        - il pannello deve mostrarlo come degrado («assistant offline», D7),
+        mai come errore bloccante."""
+        self._apri()
+        self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.wait_for_selector("text=Assistant offline", timeout=8000)
+        testo = self.page.inner_text("#paginaPropria")
+        self.assertIn("Assistant offline", testo)
+        self.assertNotIn("undefined", testo)
 
     def test_Z_nessun_pageerror_nell_intera_sessione(self):
         self.assertEqual(
