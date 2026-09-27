@@ -1958,19 +1958,47 @@ async function remoteAgencyPanel() {
     <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
 }
 
+let modelLabPollTimer = null;
+
 async function modelLabPanel() {
   openModal('<h3>Model Lab</h3><div class="void">caricamento…</div>');
+  await modelLabRender();
+}
+
+async function modelLabRender() {
   const data = await api('GET', '/api/model-lab/state');
+  if (modelLabPollTimer) { clearTimeout(modelLabPollTimer); modelLabPollTimer = null; }
   if (data.error) { openModal(`<h3>Model Lab</h3><div class="void">errore: ${esc(data.error)}</div>`); return; }
   const rt = data.runtimes || {}, recipes = data.recipes || [], experiments = data.experiments || [];
+  const anyRunning = experiments.some(x => x.status === 'running');
   openModal(`<h3>Model Lab</h3>
-    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Ricette riproducibili, preflight prima della GPU, esperimenti idempotenti e promozione governata nel Piano Modelli esistente.</div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Ricette riproducibili, preflight prima della GPU, esperimenti idempotenti e promozione governata nel Piano Modelli esistente. L'addestramento reale su GPU locale (executor <code>local_gpu</code>) richiede conferma esplicita del proprietario.</div>
     <div class="chips">${Object.entries(rt).map(([name, state]) => `<span class="chip">${esc(name)}: ${esc(state)}</span>`).join('')}</div>
     <div style="margin:12px 0 6px"><b>Ricette (${recipes.length})</b></div>
-    ${recipes.map(r => `<div class="mRow"><span class="mName">${esc(r.id)}</span><span class="chip">${esc(r.kind)}</span><span style="font-size:10px;color:var(--muted)">${esc(r.baseArtifactId)}</span></div>`).join('') || '<div class="void">Nessuna ricetta salvata.</div>'}
+    ${recipes.map(r => `<div class="mRow"><span class="mName">${esc(r.id)}</span><span class="chip">${esc(r.kind)}</span><span class="chip" style="font-size:10px">${esc(r.executor || 'fixture')}</span><span style="font-size:10px;color:var(--muted)">${esc(r.baseArtifactId)}</span><button class="ghost" onclick="modelLabRun('${esc(r.id)}','${esc(r.executor || 'fixture')}')">avvia</button></div>`).join('') || '<div class="void">Nessuna ricetta salvata.</div>'}
     <div style="margin:12px 0 6px"><b>Esperimenti (${experiments.length})</b></div>
-    ${experiments.map(x => `<div class="mRow"><span class="mName">${esc(x.id)}</span><span class="chip">${esc(x.status)}</span><span style="font-size:10px;color:var(--muted)">${esc(x.artifactId || 'nessun artefatto')}</span></div>`).join('') || '<div class="void">Nessun esperimento avviato.</div>'}
+    ${experiments.map(x => modelLabExperimentRow(x)).join('') || '<div class="void">Nessun esperimento avviato.</div>'}
     <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+  if (anyRunning) { modelLabPollTimer = setTimeout(modelLabRender, 2000); }
+}
+
+function modelLabExperimentRow(x) {
+  const metrics = x.metrics || {};
+  const progress = metrics.progress || [];
+  const steps = progress.filter(p => 'step' in p);
+  const last = steps[steps.length - 1];
+  const bar = last ? `<div style="font-size:10px;color:var(--ink-2);margin-top:2px">passo ${esc(String(last.step))} · loss ${esc(String(last.loss))} · VRAM ${esc(String(last.vramPeakGb ?? '—'))} GB</div>` : '';
+  return `<div class="mRow"><span class="mName">${esc(x.id)}</span><span class="chip">${esc(x.status)}</span><span style="font-size:10px;color:var(--muted)">${esc(x.artifactId || 'nessun artefatto')}</span></div>${bar}`;
+}
+
+async function modelLabRun(recipeId, executor) {
+  if (executor === 'local_gpu' && !confirm('Avviare un addestramento reale sulla GPU locale? Userà risorse del PC fino al completamento o al kill switch.')) return;
+  const experimentId = recipeId + '-' + Date.now();
+  const result = await api('POST', '/api/model-lab/run', {
+    recipeId, experimentId, idempotencyKey: experimentId, confirm: executor === 'local_gpu',
+  });
+  if (result.error) { alert(result.error); return; }
+  modelLabRender();
 }
 
 async function projectBrainPanel() {

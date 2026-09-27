@@ -24,6 +24,19 @@ def device_name() -> str:
     return "cuda" if torch.cuda.is_available() else "cpu"
 
 
+def cuda_available() -> bool:
+    """False anche quando torch manca: mai un'eccezione al chiamante."""
+    if importlib.util.find_spec("torch") is None:
+        return False
+    import torch
+
+    return bool(torch.cuda.is_available())
+
+
+def bitsandbytes_available() -> bool:
+    return importlib.util.find_spec("bitsandbytes") is not None
+
+
 class RealLoRAAdapter:
     """Applica LoRA reale a un modello torch e fa passi di training veri."""
 

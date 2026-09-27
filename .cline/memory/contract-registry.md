@@ -165,6 +165,9 @@ richiesto, solo loopback».
 | rz.api.missions_resume_item | POST | /api/missions/([a-f0-9]+)/resume | token/sessione | implemented |
 | rz.api.missions_stop_item | POST | /api/missions/([a-f0-9]+)/stop | token/sessione | implemented |
 | rz.api.model_lab_state | GET | /api/model-lab/state | token/sessione | implemented |
+| rz.api.model_lab_recipe | POST | /api/model-lab/recipe | token/sessione + solo-admin | implemented |
+| rz.api.model_lab_dataset | POST | /api/model-lab/dataset | token/sessione + solo-admin | implemented |
+| rz.api.model_lab_run | POST | /api/model-lab/run | token/sessione + solo-admin | implemented |
 | rz.api.model_candidate | POST | /api/model/candidate | token/sessione + solo-admin | implemented |
 | rz.api.model_promote | POST | /api/model/promote | token/sessione + solo-admin | implemented |
 | rz.api.model_rollback | POST | /api/model/rollback | token/sessione + solo-admin | implemented |

@@ -2,24 +2,45 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
+from decimal import Decimal
+from pathlib import Path
 
+from ryzhuk_os import real_training
 from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.compute import LeaseState
 from ryzhuk_os.contracts.model_management import ModelArtifact
 from ryzhuk_os.model_management import ModelManagementService
 from ryzhuk_os.transition_awareness import build_brief, summarize
 from ryzhuk_os.weight_lab import WeightLab
 
 from .contracts import ExperimentRun, TrainingRecipe
+from .local_executor import LocalGpuExecutor
+
+DEFAULT_RUNS_DIR = Path("data") / "model_lab" / "runs"
+DEFAULT_MAX_DURATION_SECONDS = 3600.0
 
 
 class ModelLabService:
-    def __init__(self, control_plane: ModelManagementService | None = None) -> None:
+    def __init__(
+        self,
+        control_plane: ModelManagementService | None = None,
+        *,
+        control_service: object | None = None,
+        local_executor: LocalGpuExecutor | None = None,
+        runs_dir: Path = DEFAULT_RUNS_DIR,
+        max_duration_seconds: float = DEFAULT_MAX_DURATION_SECONDS,
+    ) -> None:
         self.control_plane = control_plane or ModelManagementService()
         self.recipes: dict[str, TrainingRecipe] = {}
         self.experiments: dict[str, ExperimentRun] = {}
         self._by_key: dict[str, str] = {}
         self.dataset_policy: dict[str, dict] = {}
+        self.control_service = control_service
+        self.local_executor = local_executor
+        self.runs_dir = Path(runs_dir)
+        self.max_duration_seconds = max_duration_seconds
 
     def register_dataset(self, dataset_id: str, *, approved: bool, revoked: bool = False) -> dict:
         self.dataset_policy[dataset_id] = {"approved": approved, "revoked": revoked}
@@ -56,7 +77,14 @@ class ModelLabService:
         if recipe is None:
             raise ContractValidationError("unknown recipe: " + recipe_id)
         self.preflight(recipe)
-        run = ExperimentRun(experiment_id, recipe_id, idempotency_key, status="running", seed=seed)
+        if recipe.executor == "local_gpu":
+            return self._run_local_gpu(recipe, experiment_id, idempotency_key, seed)
+        return self._run_fixture(recipe, experiment_id, idempotency_key, seed)
+
+    def _run_fixture(
+        self, recipe: TrainingRecipe, experiment_id: str, idempotency_key: str, seed: int
+    ) -> dict:
+        run = ExperimentRun(experiment_id, recipe.id, idempotency_key, status="running", seed=seed)
         artifact_id = f"experiment-{experiment_id}"
         artifact = ModelArtifact(
             id=artifact_id,
@@ -71,6 +99,85 @@ class ModelLabService:
             status="completed",
             artifact_id=artifact_id,
             metrics={"loss": round(1 / (seed + 1), 4), "recipeFingerprint": recipe.fingerprint()},
+        )
+        self.experiments[experiment_id] = completed
+        self._by_key[idempotency_key] = experiment_id
+        return completed.to_dict()
+
+    def _run_local_gpu(
+        self, recipe: TrainingRecipe, experiment_id: str, idempotency_key: str, seed: int
+    ) -> dict:
+        if not (real_training.real_available() and real_training.cuda_available()):
+            raise ContractValidationError(
+                "local_gpu executor requires torch+peft and a CUDA device; stack not available"
+            )
+        resume_from = str(recipe.parameters.get("resumeFrom") or "")
+        output_dir = self.runs_dir / (resume_from or experiment_id)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        recipe_path = output_dir / "recipe.json"
+        recipe_path.write_text(json.dumps(recipe.to_dict()), encoding="utf-8")
+
+        lease_id = f"model-lab-{experiment_id}"
+        ensure_lease = getattr(self.control_service, "ensure_lease", None)
+        if callable(ensure_lease):
+            ensure_lease(
+                lease_id,
+                hourly_usd=Decimal("0"),
+                budget_usd=Decimal("0"),
+                provider="local_gpu",
+                owner_id="operatore",
+                state=LeaseState.RUNNING,
+            )
+
+        run = ExperimentRun(experiment_id, recipe.id, idempotency_key, status="running", seed=seed)
+        self.experiments[experiment_id] = run  # visibile a GET /api/model-lab/state durante il run
+
+        def _on_progress(entry: dict) -> None:
+            live = self.experiments.get(experiment_id)
+            if live is None or live.status != "running":
+                return
+            progress = list(live.metrics.get("progress", [])) + [entry]
+            self.experiments[experiment_id] = replace(
+                live, metrics={**live.metrics, "progress": progress}
+            )
+
+        executor = self.local_executor or LocalGpuExecutor(control_service=self.control_service)
+        result = executor.run(
+            recipe_path=recipe_path,
+            output_dir=output_dir,
+            lease_id=lease_id,
+            max_duration_seconds=float(
+                recipe.parameters.get("maxDurationSeconds", self.max_duration_seconds)
+            ),
+            on_progress=_on_progress,
+        )
+
+        artifact_id = f"experiment-{experiment_id}"
+        status = result["status"]
+        if status == "completed":
+            artifact = ModelArtifact(
+                id=artifact_id,
+                hash=recipe.fingerprint(),
+                kind="lora" if recipe.kind in {"sft", "lora", "qlora"} else "checkpoint",
+                base_id=recipe.base_artifact_id,
+                provenance=(recipe.base_artifact_id, recipe.id),
+            )
+            self.control_plane.registry.register(artifact)
+        else:
+            artifact_id = ""
+        completed = replace(
+            run,
+            status=status,
+            artifact_id=artifact_id,
+            metrics={
+                "loss": result.get("final_loss"),
+                "recipeFingerprint": recipe.fingerprint(),
+                "progress": result.get("progress", []),
+                "adapterPath": result.get("adapter_path", ""),
+                "vramPeakGb": result.get("vram_peak_gb"),
+                "checkpointValid": result.get("checkpoint_valid", False),
+                "reason": result.get("reason", ""),
+            },
         )
         self.experiments[experiment_id] = completed
         self._by_key[idempotency_key] = experiment_id

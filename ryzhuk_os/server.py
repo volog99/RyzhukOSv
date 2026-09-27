@@ -84,6 +84,7 @@ from .contracts.common import ContractValidationError
 from .data_center import SERVICE as data_center
 from .hub import Hub
 from .model_lab import ModelLabService
+from .model_lab.contracts import TrainingRecipe
 from .model_management import SERVICE as model_service
 from .performance import inventory as performance_inventory
 from .project_intelligence import ProjectIntelligenceService
@@ -178,7 +179,19 @@ HUB = Hub(STORE, publish)
 LSP = lsp.LspClient()
 TERMINAL_SESSIONS = terminal_sessions.TerminalSessionManager()
 PROJECT_INTELLIGENCE = ProjectIntelligenceService()
-MODEL_LAB = ModelLabService(model_service)
+
+# Il servizio di controllo riusa gate (policy/approvazione) e ledger (audit):
+# nessun secondo motore viene introdotto. Lo stato è una proiezione, non una
+# seconda fonte di verità. Costruito qui (prima del Model Lab) perché il
+# training reale su GPU locale (T-011b) riusa lo stesso lease/watchdog/kill
+# switch, mai reimplementati.
+COMPUTE_CONTROL = ControlService(
+    gate=HUB.gate,
+    leases=compute_api.broker().leases,
+    executor=compute_api.desktop_executor(HUB.gate),
+    store=STORE,
+)
+MODEL_LAB = ModelLabService(model_service, control_service=COMPUTE_CONTROL)
 REMOTE_AGENCY = RemoteAgencyService()
 
 # -- utenti e sessioni -------------------------------------------------
@@ -383,16 +396,8 @@ def _compute_profiles(_match, _body, _query):
 
 # ------------------------------------------------- compute control (Task 17b)
 #
-# Il servizio di controllo riusa gate (policy/approvazione) e ledger (audit):
-# nessun secondo motore viene introdotto. Lo stato è una proiezione, non una
-# seconda fonte di verità.
-
-COMPUTE_CONTROL = ControlService(
-    gate=HUB.gate,
-    leases=compute_api.broker().leases,
-    executor=compute_api.desktop_executor(HUB.gate),
-    store=STORE,
-)
+# COMPUTE_CONTROL è costruito piu' in alto (prima di MODEL_LAB): qui restano
+# solo le rotte che lo usano.
 
 
 def _audit_control(action: str, outcome: str, detail: str) -> None:
@@ -2512,6 +2517,67 @@ def _model_rollback(_match, _body, _query):
 @route("GET", "/api/model-lab/state")
 def _model_lab_state(_match, _body, _query):
     return MODEL_LAB.state()
+
+
+@route("POST", "/api/model-lab/recipe")
+def _model_lab_recipe(_match, body, _query):
+    """Salva una ricetta di addestramento; solo il proprietario."""
+    if not is_admin():
+        return {"error": "solo il proprietario salva una ricetta"}, 403
+    try:
+        recipe = TrainingRecipe.from_dict(body if isinstance(body, dict) else {})
+        return {"recipe": MODEL_LAB.save_recipe(recipe)}
+    except ContractValidationError as exc:
+        return {"error": str(exc)}, 400
+
+
+@route("POST", "/api/model-lab/dataset")
+def _model_lab_dataset(_match, body, _query):
+    """Approva o revoca un dataset per il Model Lab; solo il proprietario."""
+    if not is_admin():
+        return {"error": "solo il proprietario governa i dataset"}, 403
+    dataset_id = str((body or {}).get("id") or "").strip()
+    if not dataset_id:
+        return {"error": "id dataset mancante"}, 400
+    approved = bool((body or {}).get("approved", True))
+    revoked = bool((body or {}).get("revoked", False))
+    return {"dataset": MODEL_LAB.register_dataset(dataset_id, approved=approved, revoked=revoked)}
+
+
+@route("POST", "/api/model-lab/run")
+def _model_lab_run(_match, body, _query):
+    """Avvia un esperimento; l'addestramento reale richiede conferma esplicita.
+
+    `executor=local_gpu` avvia il processo figlio in un thread separato: la
+    richiesta ritorna subito e l'avanzamento si legge da `GET
+    /api/model-lab/state` (regola 00.6: percorso frontend con conferma e
+    barra di avanzamento).
+    """
+    if not is_admin():
+        return {"error": "solo il proprietario avvia un esperimento"}, 403
+    body = body if isinstance(body, dict) else {}
+    recipe_id = str(body.get("recipeId") or "").strip()
+    experiment_id = str(body.get("experimentId") or "").strip()
+    idempotency_key = str(body.get("idempotencyKey") or experiment_id).strip()
+    if not recipe_id or not experiment_id:
+        return {"error": "recipeId ed experimentId sono obbligatori"}, 400
+    recipe = MODEL_LAB.recipes.get(recipe_id)
+    if recipe is not None and recipe.executor == "local_gpu" and not _confirmed(body):
+        return {"error": "l'addestramento reale su GPU richiede confirm=true"}, 400
+    try:
+        seed = int(body.get("seed") or 0)
+        if recipe is not None and recipe.executor == "local_gpu":
+            _audit_control("model-lab/run", "avviato", experiment_id)
+            thread = threading.Thread(
+                target=MODEL_LAB.run,
+                args=(recipe_id, experiment_id, idempotency_key, seed),
+                daemon=True,
+            )
+            thread.start()
+            return {"started": True, "experimentId": experiment_id}
+        return {"experiment": MODEL_LAB.run(recipe_id, experiment_id, idempotency_key, seed)}
+    except ContractValidationError as exc:
+        return {"error": str(exc)}, 400
 
 
 @route("GET", "/api/remote-agency/state")
