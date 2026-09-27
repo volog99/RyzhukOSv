@@ -47,6 +47,15 @@ Installate solo da chi le richiede (`pip install -e '.[browser]'`,
 | playwright | Apache-2.0 | https://github.com/microsoft/playwright-python |
 | litellm | MIT | https://github.com/BerriAI/litellm |
 
+## Componenti frontend vendorizzati (JS) / Vendored frontend components
+
+Vendorizzati sotto `ryzhuk_os/web/vendor/` (nessuna build: SPA a file unico),
+provenienza e sha256 nel `PROVENANCE.txt` di ciascuna cartella.
+
+| Componente | Versione | Licenza | Sorgente |
+|---|---|---|---|
+| cytoscape.js | 3.34.3 | MIT | https://github.com/cytoscape/cytoscape.js |
+
 ## Testi integrali / Full license texts
 
 Le licenze MIT, BSD e Apache chiedono che il testo integrale accompagni ogni
