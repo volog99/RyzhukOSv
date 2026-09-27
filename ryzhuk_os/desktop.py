@@ -229,6 +229,10 @@ def _ensure_windows() -> None:
 def _virtual_bounds() -> tuple[int, int, int, int]:
     """Origine e dimensioni dello schermo virtuale (tutti i monitor)."""
     _ensure_windows()
+    if not sys.platform.startswith("win"):  # narrowing per mypy, garantito a runtime da _ensure_windows
+        raise DesktopError(
+            "piattaforma non supportata: lo schermo e il mouse si controllano solo su Windows"
+        )
     user32 = ctypes.windll.user32
     x = user32.GetSystemMetrics(SM_XVIRTUALSCREEN)
     y = user32.GetSystemMetrics(SM_YVIRTUALSCREEN)
@@ -288,6 +292,10 @@ def _send(*inputs: INPUT) -> None:
     """Consegna gli eventi a SendInput e pretende che arrivino tutti."""
     if not inputs:
         return
+    if not sys.platform.startswith("win"):  # narrowing per mypy, garantito a runtime da _ensure_windows
+        raise DesktopError(
+            "piattaforma non supportata: lo schermo e il mouse si controllano solo su Windows"
+        )
     array = (INPUT * len(inputs))(*inputs)
     sent = ctypes.windll.user32.SendInput(len(inputs), array, ctypes.sizeof(INPUT))
     if sent != len(inputs):
@@ -433,6 +441,10 @@ def _wait(duration: float) -> None:
 
 
 def _cursor_position() -> tuple[int, int]:
+    if not sys.platform.startswith("win"):  # narrowing per mypy, garantito a runtime da _ensure_windows
+        raise DesktopError(
+            "piattaforma non supportata: lo schermo e il mouse si controllano solo su Windows"
+        )
     pt = POINT()
     ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
     return int(pt.x), int(pt.y)
@@ -510,6 +522,10 @@ def _bgra_to_rgb(buf: bytes, width: int, height: int) -> bytes:
 
 def _capture_win(region: tuple[int, int, int, int] | None, max_edge: int) -> dict:
     """Cattura con ctypes su user32/gdi32, riducendo il lato lungo a max_edge."""
+    if not sys.platform.startswith("win"):  # narrowing per mypy, garantito a runtime da _ensure_windows
+        raise DesktopError(
+            "piattaforma non supportata: lo schermo e il mouse si controllano solo su Windows"
+        )
     user32 = ctypes.windll.user32
     gdi32 = ctypes.windll.gdi32
     bx, by, bw, bh = _virtual_bounds()

@@ -160,7 +160,7 @@ def _load_base(base_model: str, device: str, quantized: bool, torch_module):
         return prepare_model_for_kbit_training(base)
     dtype = torch_module.bfloat16 if device == "cuda" else torch_module.float32
     base = AutoModelForCausalLM.from_pretrained(base_model, torch_dtype=dtype)
-    return base.to(device)  # type: ignore[arg-type]
+    return base.to(device)
 
 
 def _append_progress_file(output_dir: Path, progress: dict) -> None:
