@@ -1,4 +1,5 @@
 from .artifacts import ApprovalState, Artifact, Evidence, EvidenceKind
+from .code_memory import CodePiece, CodePieceUsage
 from .codec import (
     UnknownContractType,
     UnsupportedSchemaVersion,
@@ -46,6 +47,8 @@ __all__ = [
     "Budget",
     "BreakerStateRecord",
     "CapabilityLease",
+    "CodePiece",
+    "CodePieceUsage",
     "CompensationRecord",
     "CompensationState",
     "ContractConflict",

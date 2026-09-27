@@ -315,6 +315,16 @@ def main(argv: list[str] | None = None) -> int:
     king.add_argument("url", help="indirizzo da scaricare")
     king.add_argument("--title", default="", help="titolo del documento (default: l'indirizzo)")
 
+    cm = sub.add_parser(
+        "code-memory", help="RYZHUK Code Memory: reindicizza o cerca pezzi riusabili (T-009)"
+    )
+    cm.add_argument("action", choices=["reindex", "find"])
+    cm.add_argument("query", nargs="?", default="", help="testo da cercare (solo con find)")
+    cm.add_argument("--type", default="")
+    cm.add_argument("--status", default="")
+    cm.add_argument("--language", default="")
+    cm.add_argument("--framework", default="")
+
     sub.add_parser("a2a-cards", help="le card A2A degli agenti locali")
 
     a2a_send = sub.add_parser("a2a-send", help="manda un messaggio a un agente A2A esterno")
@@ -806,6 +816,31 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         for doc in result["documents"]:
             print(f"ingestito «{doc['title']}» ({doc['chunks']} pezzi)")
+        return 0
+
+    if args.command == "code-memory":
+        if args.action == "reindex":
+            result = call(args, "POST", "/api/code-memory/reindex")
+            print(f"indicizzati {result['indexed']}, rimossi {result['removed']}")
+            for err in result.get("errors") or []:
+                print(f"  ! {err['path']}: {err['error']}")
+            return 0
+        params = {
+            "type": args.type,
+            "status": args.status,
+            "language": args.language,
+            "framework": args.framework,
+            "q": args.query,
+        }
+        query_string = "&".join(f"{k}={v}" for k, v in params.items() if v)
+        path = "/api/code-memory/pieces" + (f"?{query_string}" if query_string else "")
+        data = call(args, "GET", path)
+        candidates = data["candidates"]
+        if not candidates:
+            print("nessun pezzo trovato")
+            return 0
+        for cand in candidates:
+            print(f"{cand['score']:>3}  {cand['pieceId']:<45} {cand['status']:<10} {cand['name']}")
         return 0
 
     if args.command == "a2a-cards":

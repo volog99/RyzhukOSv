@@ -20,6 +20,7 @@ SERVER = pathlib.Path("ryzhuk_os/server.py")
 CONTRACT_MODULES = (
     "artifacts",
     "cognitive",
+    "code_memory",
     "compute",
     "costs",
     "desktop_actions",
