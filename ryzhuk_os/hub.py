@@ -36,6 +36,7 @@ from . import (
     permissions,
     pricing,
     providers,
+    router,
     rules,
     selfedit,
     skills,
@@ -1295,6 +1296,18 @@ class Hub:
         times, never more, because a loop that decides for itself when to stop
         is a loop that sometimes does not.
         """
+        if (agent.get("model") or "").strip() == "auto":
+            # T-012, requisito 6: la scelta e' della stessa politica del
+            # router (`router.resolve_model`), mai una seconda logica di
+            # costo. Un agente a modello fisso non passa mai di qui.
+            resolved = router.resolve_model(self.store)
+            if resolved is None:
+                self._fail(
+                    job, agent, "nessun modello disponibile per la scelta automatica (model=auto)"
+                )
+                return
+            provider, model, credential_id = resolved
+            agent = {**agent, "provider": provider, "model": model, "credentialId": credential_id}
         if permissions.state(self.store, agent, "cache") == permissions.OFF:
             agent = {**agent, "params": {**(agent.get("params") or {}), "cache": False}}
         if tools.enabled(agent) and self.gate.enabled(agent, "comandi"):

@@ -346,6 +346,7 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.model_descriptor | model-descriptor | ModelDescriptor | ryzhuk_os/contracts/models.py | 1.0 | implemented | codec |
 | rz.data.desktop_observation | desktop-observation | ObservationResult | ryzhuk_os/contracts/observation.py | 1.0 | implemented | codec |
 | rz.data.research_candidate | research-candidate | ResearchCandidate | ryzhuk_os/contracts/research.py | 1.0 | implemented | codec |
+| rz.data.routing_decision | routing-decision | RoutingDecisionRecord | ryzhuk_os/contracts/routing.py | 1.0 | implemented | codec |
 | rz.data.capability_lease | capability-lease | CapabilityLease | ryzhuk_os/contracts/security.py | 1.0 | implemented | codec |
 | rz.data.policy_decision | policy-decision | PolicyDecision | ryzhuk_os/contracts/security.py | 1.0 | implemented | codec |
 | rz.data.kill_switch_state | kill-switch-state | KillSwitchState | ryzhuk_os/contracts/security.py | 1.0 | implemented | codec |
@@ -358,14 +359,15 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.scheduled_job | scheduled-job | ScheduledJob | ryzhuk_os/contracts/schedule.py | 1.0 | implemented | codec |
 | rz.event.scheduled_job_rescheduled | scheduled-job-rescheduled | ScheduledJobRescheduled | ryzhuk_os/contracts/schedule.py | 1.0 | implemented | codec |
 
-Totale: **46 contratti** — 46 entry in `_REGISTRY`, 46 ID distinti (43 chiamate
+Totale: **47 contratti** — 47 entry in `_REGISTRY`, 47 ID distinti (44 chiamate
 `register_contract` esplicite su `ryzhuk_os/contracts/` più i 3 tipi registrati dal
 ciclo `for _cls in (...)` di `model_management.py`: `capability-profile`,
 `model-descriptor`, `model-transition-event`). Nuovi del 27/09: `pricing-calendar`,
 `cost-ledger-entry`, `cost-estimate` (T-006, `contracts/costs.py`); `code-piece`,
 `code-piece-usage` (T-009, `contracts/code_memory.py`); `scheduled-job`,
 `scheduled-job-rescheduled` (T-007, `contracts/schedule.py`); `behavior-profile`,
-`resolved-profile`, `behavior-audit` (T-008, `contracts/behavior.py`).
+`resolved-profile`, `behavior-audit` (T-008, `contracts/behavior.py`); `routing-decision`
+(T-012, `contracts/routing.py`).
 
 Nota sugli eventi: in questo repository gli envelope evento registrati sono
 `rz.event.domain_event`, `rz.event.experience_event` e, da T-007,

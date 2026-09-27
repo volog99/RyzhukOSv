@@ -24,6 +24,7 @@ from .handoff import Handoff, HandoffStatus
 from .improvement import AutonomyClass, ExperimentRecord, ImprovementProposal
 from .models import ModelDescriptor, ModelLifecycle
 from .research import QuarantineState, ResearchCandidate, TrustLevel
+from .routing import RoutingDecisionRecord
 from .security import CapabilityLease, KillSwitchState, PolicyDecision, PolicyOutcome
 from .tools import BreakerStateRecord, ToolManifestRecord
 from .work_order import (
@@ -78,6 +79,7 @@ __all__ = [
     "ResearchCandidate",
     "ResolvedProfile",
     "RiskLevel",
+    "RoutingDecisionRecord",
     "TrustLevel",
     "ToolManifestRecord",
     "UnknownContractType",
