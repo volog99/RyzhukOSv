@@ -19,6 +19,7 @@ dependencies = [
     "tiktoken>=0.7",
     "cryptography>=42",
     "httpx>=0.27",
+    "jsonschema>=4",
 ]
 
 [project.optional-dependencies]
@@ -28,7 +29,7 @@ term = ["pywinpty>=2.0; platform_system == 'Windows'"]
 lsp = ["jedi-language-server>=0.41"]
 qt = ["PySide6>=6.6"]
 train = ["bitsandbytes>=0.50", "accelerate>=0.30", "sentencepiece>=0.2"]
-dev = ["pytest", "ruff", "mypy", "coverage", "jsonschema", "tomli>=2; python_version < '3.11'"]
+dev = ["pytest", "ruff", "mypy", "coverage", "tomli>=2; python_version < '3.11'"]
 
 [project.scripts]
 ryzhuk-os = "ryzhuk_os.cli:main"

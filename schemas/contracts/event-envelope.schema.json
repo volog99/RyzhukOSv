@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ryzhukai.net/schemas/rz.event.envelope/1.1.json",
+  "title": "rz.event.envelope 1.1 (CloudEvents 1.0 + estensioni RYZHUK)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "specversion",
+    "id",
+    "source",
+    "type",
+    "time",
+    "subject",
+    "datacontenttype",
+    "dataschema",
+    "data",
+    "correlationid",
+    "rzactortype",
+    "rzactorid",
+    "rzvisibility",
+    "rzrisk",
+    "rzschemaversion"
+  ],
+  "properties": {
+    "specversion": {
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "source": {
+      "enum": [
+        "ryzhukai.net/api",
+        "ryzhuk-os",
+        "ryzhuk-assistant"
+      ]
+    },
+    "type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,4}$"
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "subject": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "datacontenttype": {
+      "const": "application/json"
+    },
+    "dataschema": {
+      "type": "string",
+      "pattern": "^rz\\.event\\.[a-z0-9_]+/[0-9]+\\.[0-9]+$"
+    },
+    "data": {
+      "type": "object"
+    },
+    "correlationid": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "causationid": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "rzactortype": {
+      "enum": [
+        "client",
+        "ai",
+        "owner",
+        "tool",
+        "system"
+      ]
+    },
+    "rzactorid": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "not": {
+        "pattern": "@"
+      }
+    },
+    "rzvisibility": {
+      "enum": [
+        "client",
+        "owner",
+        "ai",
+        "restricted"
+      ]
+    },
+    "rzrisk": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "rzproject": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "rzdivision": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "rzschemaversion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "pattern": "^ai\\."
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "required": [
+              "cost"
+            ],
+            "properties": {
+              "cost": {
+                "$ref": "#/$defs/cost"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "model",
+        "input_tokens",
+        "output_tokens",
+        "cached_tokens",
+        "price_window",
+        "amount",
+        "currency"
+      ],
+      "properties": {
+        "provider": {
+          "enum": [
+            "anthropic",
+            "deepseek",
+            "openrouter",
+            "openai",
+            "google",
+            "local"
+          ]
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cached_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "price_window": {
+          "enum": [
+            "peak",
+            "off_peak",
+            "flat"
+          ]
+        },
+        "amount": {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]{1,6})?$"
+        },
+        "currency": {
+          "enum": [
+            "EUR",
+            "USD"
+          ]
+        }
+      }
+    }
+  }
+}
