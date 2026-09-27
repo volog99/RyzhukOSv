@@ -55,7 +55,9 @@ class TestTerminalSessionManager(unittest.TestCase):
     def _manager(self):
         return TerminalSessionManager(max_transcript=2048)
 
-    @unittest.skipUnless(_HAS_POWERSHELL_EXE, "powershell.exe non presente su questa macchina (profilo Windows)")
+    @unittest.skipUnless(
+        _HAS_POWERSHELL_EXE, "powershell.exe non presente su questa macchina (profilo Windows)"
+    )
     def test_create_and_get_session(self):
         mgr = self._manager()
         session_id = mgr.create("powershell")
