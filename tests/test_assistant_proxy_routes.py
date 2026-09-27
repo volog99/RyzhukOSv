@@ -150,6 +150,26 @@ class TestAssistantProxyRoutes(ServerCase):
         self.assertEqual(received["path"], "/v1/assistant/config")
         self.assertEqual(json.loads(received["body"]), {"autonomy_mode": "safe_mode"})
 
+    # -- validazione del percorso (path traversal, revisione del Director) --
+
+    def test_path_traversal_is_rejected_before_reaching_the_service(self):
+        self._configure_owner_token()
+        self._start_fake_assistant()
+        status, body = self.call("GET", "/api/assistant/v1/../../secret-escape")
+        self.assertEqual(status, 400)
+        self.assertEqual(body, {"error": "invalid_path"})
+        # Il finto servizio non deve aver visto NULLA: niente contatto di rete
+        # quando il percorso e' gia' respinto localmente.
+        self.assertEqual(_FakeAssistantService.received, [])
+
+    def test_percent_encoded_traversal_is_also_rejected(self):
+        self._configure_owner_token()
+        self._start_fake_assistant()
+        status, body = self.call("GET", "/api/assistant/v1/..%2f..%2fsecret-escape")
+        self.assertEqual(status, 400)
+        self.assertEqual(body, {"error": "invalid_path"})
+        self.assertEqual(_FakeAssistantService.received, [])
+
     # -- degrado (D7) -----------------------------------------------------
 
     def test_offline_service_degrades_to_503_not_an_error(self):

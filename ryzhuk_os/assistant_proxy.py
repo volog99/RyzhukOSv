@@ -12,6 +12,7 @@ quella sessione.
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Iterator
@@ -20,6 +21,7 @@ import httpx
 
 DEFAULT_PORT = 8802
 TOKEN_FILENAME = "owner.token"
+PREFIX = "/v1/assistant/"
 
 # Origine di ogni richiesta inoltrata dal pannello: e' sempre il proprietario
 # che preme un pulsante nella plancia di Ryzhuk OS (rz.data.action_origin,
@@ -38,6 +40,14 @@ class AssistantOffline(Exception):
 
 class AssistantNotConfigured(Exception):
     """Nessun token del proprietario trovato (owner.token assente o illeggibile)."""
+
+
+class InvalidPath(Exception):
+    """Il <resto> non e' un percorso valido sotto /v1/assistant/: mai inoltrato.
+
+    Sollevata PRIMA di contattare il servizio (revisione del Director,
+    2026-09-27): un path traversal come `../../secret-escape` non deve mai
+    raggiungere l'assistente, nemmeno come richiesta rifiutata da lui."""
 
 
 def assistant_port() -> int:
@@ -127,8 +137,52 @@ def _origin_headers(token: str) -> dict[str, str]:
     }
 
 
+# Un segmento valido e' fatto solo di caratteri "non furbi": niente separatori,
+# niente encoding, niente spazi. Volutamente restrittivo (allow-list, non
+# deny-list) - qualunque cosa il servizio Assistant esponga in futuro deve
+# comunque essere fatta di segmenti cosi'.
+_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._~-]+$")
+
+# Sotto-stringhe vietate ovunque nel <resto>, indipendentemente dai segmenti:
+# encoding percentuale dei separatori (anche maiuscolo), lo schema di un URL
+# assoluto, il separatore Windows. Un controllo a stringa, non solo a
+# segmento, perche' "%2e%2e" non contiene "/" ma decodifica a "..".
+_FORBIDDEN_SUBSTRINGS = ("://", "\\", "//", "%2e", "%2f", "%5c")
+
+
+def _validate_sub_path(sub_path: str) -> str:
+    """Il <resto> della richiesta, validato come sequenza di segmenti sicuri.
+
+    Solleva `InvalidPath` per qualunque cosa che non sia ovviamente un
+    percorso letterale sotto `/v1/assistant/`: niente `.`/`..`, niente
+    separatori diversi da `/`, niente encoding percentuale dei separatori
+    (in nessuna capitalizzazione), niente caratteri di controllo. Non tocca
+    mai il servizio per decidere questo: e' puro controllo di stringa.
+    """
+    candidate = sub_path.strip("/")
+    if not candidate:
+        raise InvalidPath("percorso vuoto")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in candidate):
+        raise InvalidPath("carattere di controllo nel percorso")
+    lowered = candidate.lower()
+    for forbidden in _FORBIDDEN_SUBSTRINGS:
+        if forbidden in lowered:
+            raise InvalidPath(f"sotto-stringa vietata nel percorso: {forbidden!r}")
+    segments = candidate.split("/")
+    for segment in segments:
+        if segment in ("", ".", ".."):
+            raise InvalidPath(f"segmento non valido nel percorso: {segment!r}")
+        if not _SEGMENT_RE.match(segment):
+            raise InvalidPath(f"segmento non valido nel percorso: {segment!r}")
+    return "/".join(segments)
+
+
 def _base_url(sub_path: str) -> str:
-    return f"http://127.0.0.1:{assistant_port()}/v1/assistant/{sub_path.lstrip('/')}"
+    validated = _validate_sub_path(sub_path)
+    path = f"{PREFIX}{validated}"
+    if not path.startswith(PREFIX):
+        raise InvalidPath("il percorso finale non inizia con /v1/assistant/")
+    return f"http://127.0.0.1:{assistant_port()}{path}"
 
 
 def forward(
@@ -139,17 +193,19 @@ def forward(
 ) -> tuple[int, dict[str, str], bytes]:
     """Inoltra una richiesta non in streaming a `/v1/assistant/<sub_path>`.
 
-    Ritorna `(status, headers, corpo)`. Solleva `AssistantNotConfigured` se
-    manca il token, `AssistantOffline` se il servizio non risponde in tempo.
-    Non bufferizza nulla di piu' del necessario: il corpo qui e' comunque
-    l'intera risposta JSON, mai uno stream (per quello c'e' `open_event_stream`).
+    Ritorna `(status, headers, corpo)`. Solleva `InvalidPath` se `sub_path` non
+    e' un percorso letterale sicuro (controllato PRIMA di leggere il token o
+    toccare la rete), `AssistantNotConfigured` se manca il token,
+    `AssistantOffline` se il servizio non risponde in tempo. Non bufferizza
+    nulla di piu' del necessario: il corpo qui e' comunque l'intera risposta
+    JSON, mai uno stream (per quello c'e' `open_event_stream`).
     """
+    url = _base_url(sub_path)
     token = owner_token()
     headers = _origin_headers(token)
     headers["Accept"] = "application/json"
     if payload is not None:
         headers["Content-Type"] = "application/json"
-    url = _base_url(sub_path)
     try:
         response = httpx.request(
             method,
@@ -191,14 +247,15 @@ class EventStream:
 def open_event_stream(sub_path: str = "events") -> EventStream:
     """Apre lo stream SSE verso `/v1/assistant/<sub_path>`.
 
-    Le eccezioni (`AssistantNotConfigured`/`AssistantOffline`) arrivano PRIMA
-    di restituire qualunque cosa: chi chiama puo' ancora rispondere con lo
-    status corretto (503) invece di aver gia' scritto le intestazioni SSE.
+    Le eccezioni (`InvalidPath`/`AssistantNotConfigured`/`AssistantOffline`)
+    arrivano PRIMA di restituire qualunque cosa: chi chiama puo' ancora
+    rispondere con lo status corretto (400/503) invece di aver gia' scritto
+    le intestazioni SSE.
     """
+    url = _base_url(sub_path)
     token = owner_token()
     headers = _origin_headers(token)
     headers["Accept"] = "text/event-stream"
-    url = _base_url(sub_path)
     # Timeout di sola connessione: una volta aperto, lo stream resta in vita
     # finche' il client lo tiene aperto (nessun timeout di lettura, D7).
     client = httpx.Client(timeout=httpx.Timeout(CONNECT_TIMEOUT, read=None))

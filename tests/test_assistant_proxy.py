@@ -177,6 +177,74 @@ class TestAssistantProxy(unittest.TestCase):
         with self.assertRaises(assistant_proxy.AssistantNotConfigured):
             assistant_proxy.open_event_stream()
 
+    # -- validazione del percorso (path traversal, revisione del Director) --
+
+    def test_forward_blocks_the_reported_traversal_without_contacting_the_service(self):
+        with self.assertRaises(assistant_proxy.InvalidPath):
+            assistant_proxy.forward("GET", "../../secret-escape")
+        # Il servizio finto non deve aver ricevuto NULLA: la validazione
+        # avviene prima di aprire qualunque connessione.
+        self.assertEqual(_FakeAssistant.received, [])
+
+    def test_event_stream_blocks_traversal_before_opening_any_connection(self):
+        with self.assertRaises(assistant_proxy.InvalidPath):
+            assistant_proxy.open_event_stream("../../secret-escape")
+        self.assertEqual(_FakeAssistant.received, [])
+
+
+class TestSubPathValidation(unittest.TestCase):
+    """Solo la funzione pura, nessun servizio finto necessario."""
+
+    def test_base_url_always_starts_with_the_prefix(self):
+        url = assistant_proxy._base_url("status")
+        self.assertTrue(url.split("127.0.0.1:8802", 1)[1].startswith("/v1/assistant/"))
+
+    def test_ordinary_segments_are_accepted(self):
+        for sub_path in ("status", "a/b/c", "config", "policy/evaluate", "resume"):
+            with self.subTest(sub_path=sub_path):
+                url = assistant_proxy._base_url(sub_path)
+                self.assertIn(f"/v1/assistant/{sub_path}", url)
+
+    def test_dot_segments_are_rejected(self):
+        for sub_path in ("..", ".", "a/../b", "a/./b", "../../secret-escape", "a/.."):
+            with self.subTest(sub_path=sub_path):
+                with self.assertRaises(assistant_proxy.InvalidPath):
+                    assistant_proxy._validate_sub_path(sub_path)
+
+    def test_separator_variants_are_rejected(self):
+        for sub_path in ("a//b", "a\\b", "http://evil", "a\\..\\b"):
+            with self.subTest(sub_path=sub_path):
+                with self.assertRaises(assistant_proxy.InvalidPath):
+                    assistant_proxy._validate_sub_path(sub_path)
+
+    def test_percent_encoded_separators_are_rejected_case_insensitively(self):
+        for sub_path in ("a%2eb", "a%2Eb", "a%2fb", "a%2Fb", "a%5cb", "a%5Cb", "..%2f..%2fsecret"):
+            with self.subTest(sub_path=sub_path):
+                with self.assertRaises(assistant_proxy.InvalidPath):
+                    assistant_proxy._validate_sub_path(sub_path)
+
+    def test_control_characters_are_rejected(self):
+        for sub_path in ("a\x00b", "a\tb", "a\nb", "a\rb"):
+            with self.subTest(sub_path=sub_path):
+                with self.assertRaises(assistant_proxy.InvalidPath):
+                    assistant_proxy._validate_sub_path(sub_path)
+
+    def test_empty_path_is_rejected(self):
+        for sub_path in ("", "/", "///"):
+            with self.subTest(sub_path=sub_path):
+                with self.assertRaises(assistant_proxy.InvalidPath):
+                    assistant_proxy._validate_sub_path(sub_path)
+
+    def test_spaces_and_other_odd_characters_are_rejected(self):
+        for sub_path in ("a b", "a?b", "a#b", "a<b", "a>b", "a|b", 'a"b'):
+            with self.subTest(sub_path=sub_path):
+                with self.assertRaises(assistant_proxy.InvalidPath):
+                    assistant_proxy._validate_sub_path(sub_path)
+
+    def test_leading_and_trailing_slashes_are_tolerated(self):
+        self.assertEqual(assistant_proxy._validate_sub_path("/status/"), "status")
+        self.assertEqual(assistant_proxy._validate_sub_path("status"), "status")
+
 
 if __name__ == "__main__":
     unittest.main()

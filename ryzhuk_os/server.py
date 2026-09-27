@@ -1402,6 +1402,8 @@ def _assistant_forward(method: str, match, body: dict, query: dict) -> tuple[dic
     )
     try:
         status, _headers, content = assistant_proxy.forward(method, sub_path, payload, query)
+    except assistant_proxy.InvalidPath:
+        return {"error": "invalid_path"}, 400
     except assistant_proxy.AssistantNotConfigured:
         return {"state": "assistant_not_configured"}, 503
     except assistant_proxy.AssistantOffline:
@@ -3459,6 +3461,9 @@ class Handler(BaseHTTPRequestHandler):
         """
         try:
             stream = assistant_proxy.open_event_stream()
+        except assistant_proxy.InvalidPath:
+            self._json({"error": "invalid_path"}, 400)
+            return
         except assistant_proxy.AssistantNotConfigured:
             self._json({"state": "assistant_not_configured"}, 503)
             return
