@@ -4340,10 +4340,42 @@ document.addEventListener('click', (ev) => {
 // partenze perse mentre il programma era spento non si recuperano.
 
 function quando(r) {
+  if (r.kind === 'economy') return statoEconomy(r);
   if (r.atHhmm) return 'ogni giorno alle ' + esc(r.atHhmm);
   const m = r.everyMin || 0;
   if (m >= 60 && m % 60 === 0) return `ogni ${m / 60} ore`;
   return m ? `ogni ${m} minuti` : 'mai';
+}
+
+// T-007 (RFC-004): un lavoro in fascia economica parte alla prima finestra
+// compatibile con la scadenza, non a un orario fisso. Il fuso mostrato e'
+// quello scelto dal proprietario (default Europe/Rome); l'orario resta in
+// UTC nel database.
+const STATI_ECONOMY = {
+  draft: 'bozza', priced: 'prezzato', scheduled_economy_window: 'in fascia economica',
+  waiting_confirmation: 'conferma richiesta', ready_to_run: 'pronto', running: 'in corso',
+  completed: 'completato', failed: 'fallito', cancelled: 'annullato', rescheduled: 'riprogrammato',
+};
+
+function statoEconomy(r) {
+  return STATI_ECONOMY[r.status] || r.status || 'in attesa';
+}
+
+function localeOra(epoch, tz) {
+  if (!epoch) return 'ferma';
+  try {
+    return new Date(epoch * 1000).toLocaleString('it-IT', {timeZone: tz || 'Europe/Rome'});
+  } catch (e) {
+    return new Date(epoch * 1000).toLocaleString('it-IT');
+  }
+}
+
+function costiEconomy(r) {
+  if (!r.provider || !r.model) return '';
+  const ora = (r.estimatedCostNow || 0).toFixed(4);
+  const fascia = (r.estimatedCostScheduled || 0).toFixed(4);
+  const risparmio = (r.estimatedSavings || 0).toFixed(4);
+  return `costo ora $${ora} · in fascia $${fascia} · risparmio $${risparmio}`;
 }
 
 async function orariPanel() {
@@ -4352,13 +4384,16 @@ async function orariPanel() {
   const agenti = (state.agents || []).filter(a => a.enabled !== false);
   const righe = state.schedules.map(r => {
     const a = (state.agents || []).find(x => x.id === r.agentId) || {};
+    const economy = r.kind === 'economy';
     return `<div class="trovato" style="cursor:default">
       <div class="q"><span>${esc(a.name || 'agente sparito')}</span><span>${quando(r)}</span>
-        <span>${r.nextRun ? 'prossima: ' + new Date(r.nextRun * 1000).toLocaleString('it-IT') : 'ferma'}</span>
+        <span>${r.nextRun ? 'prossima: ' + localeOra(r.nextRun, r.userTimezone) : 'ferma'}</span>
         ${r.lastWhy ? `<span>ultima: ${esc(r.lastWhy)}</span>` : ''}</div>
+      ${economy ? `<div class="q" style="color:var(--muted)"><span>${esc(r.provider)}/${esc(r.model)}</span><span>${esc(costiEconomy(r))}</span></div>` : ''}
       <div style="display:flex;gap:8px;align-items:center">
         <div style="flex:1">${esc(r.prompt)}</div>
-        <button class="ghost" data-ora-now="${r.id}">adesso</button>
+        <button class="ghost" data-ora-now="${r.id}">Esegui ora</button>
+        ${economy ? `<button class="ghost" data-ora-local="${r.id}">Usa locale/gratis</button>` : ''}
         <button class="ghost" data-ora-sw="${r.id}">${r.enabled ? 'sospendi' : 'riattiva'}</button>
         <button class="ghost" data-ora-del="${r.id}">×</button>
       </div></div>`;
@@ -4369,22 +4404,60 @@ async function orariPanel() {
     <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <select id="oraAgente">${agenti.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>
+        <select id="oraTipo">
+          <option value="">orario semplice</option>
+          <option value="economy">fascia economica</option>
+        </select>
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
         <input type="text" id="oraOgni" placeholder="ogni N minuti" style="width:130px">
         <input type="text" id="oraHhmm" placeholder="oppure HH:MM" style="width:130px">
+      </div>
+      <div class="row" id="oraEconomyCampi" style="gap:8px;flex-wrap:wrap;margin-top:8px;display:none">
+        <input type="text" id="oraProvider" placeholder="provider (es. deepseek)" style="width:160px">
+        <input type="text" id="oraModel" placeholder="modello (es. deepseek-v4-pro)" style="width:200px">
+        <input type="datetime-local" id="oraDeadline" title="scadenza (opzionale)">
+        <input type="number" id="oraMaxCosto" placeholder="tetto $" step="0.01" style="width:100px">
+        <select id="oraPriorita">
+          <option value="normal">normale</option>
+          <option value="low">bassa</option>
+          <option value="high">alta</option>
+          <option value="urgent">urgente — esegui subito</option>
+        </select>
+        <button class="ghost" id="oraLocaleGratis">Usa locale/gratis</button>
       </div>
       <textarea id="oraPrompt" placeholder="Cosa gli chiedo a quell'ora" style="margin-top:8px"></textarea>
       <div class="row" style="margin-top:8px"><span class="spacer"></span>
         <button class="ghost" onclick="closeModal()">chiudi</button>
-        <button class="primary" id="oraVia">metti in orario</button></div>
+        <button class="primary" id="oraVia">Programma in fascia economica / metti in orario</button></div>
     </div>`);
 
+  $('oraTipo').onchange = () => {
+    $('oraEconomyCampi').style.display = $('oraTipo').value === 'economy' ? 'flex' : 'none';
+  };
+  $('oraLocaleGratis').onclick = () => {
+    $('oraProvider').value = 'local';
+    $('oraModel').value = 'qwen3.5:9b';
+  };
   $('oraVia').onclick = async () => {
-    const out = await api('POST', '/api/schedules', {
+    const economy = $('oraTipo').value === 'economy';
+    const body = economy ? {
+      agentId: $('oraAgente').value,
+      prompt: $('oraPrompt').value,
+      kind: 'economy',
+      provider: $('oraProvider').value.trim(),
+      model: $('oraModel').value.trim(),
+      deadlineUtc: $('oraDeadline').value ? new Date($('oraDeadline').value).toISOString() : '',
+      maxEstimatedCost: parseFloat($('oraMaxCosto').value || '0') || 0,
+      priority: $('oraPriorita').value,
+    } : {
       agentId: $('oraAgente').value,
       prompt: $('oraPrompt').value,
       everyMin: parseInt($('oraOgni').value || '0', 10) || 0,
       atHhmm: $('oraHhmm').value.trim(),
-    });
+    };
+    const out = await api('POST', '/api/schedules', body);
+    if (out.error) { alert(out.error); return; }
     if (out.schedule) orariPanel();
   };
   $('sheet').querySelectorAll('[data-ora-del]').forEach(b => b.onclick = async () => {
@@ -4398,6 +4471,11 @@ async function orariPanel() {
   $('sheet').querySelectorAll('[data-ora-now]').forEach(b => b.onclick = async () => {
     const out = await api('POST', `/api/schedules/${b.dataset.oraNow}/now`, {});
     if (out.why && out.why !== 'partito') alert(out.why);
+    orariPanel();
+  });
+  $('sheet').querySelectorAll('[data-ora-local]').forEach(b => b.onclick = async () => {
+    const out = await api('PATCH', '/api/schedules/' + b.dataset.oraLocal, {provider: 'local', model: 'qwen3.5:9b'});
+    if (out.error) alert(out.error);
     orariPanel();
   });
 }

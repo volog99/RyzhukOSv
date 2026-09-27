@@ -34,6 +34,7 @@ CONTRACT_MODULES = (
     "models",
     "observation",
     "research",
+    "schedule",
     "security",
     "tools",
     "work_order",

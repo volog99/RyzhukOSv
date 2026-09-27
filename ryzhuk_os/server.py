@@ -1637,6 +1637,28 @@ def _add_schedule(_match, body, _query):
     prompt = (body.get("prompt") or "").strip()
     if not prompt:
         return {"error": "serve la richiesta da fargli a quell'ora"}, 400
+    kind = (body.get("kind") or "").strip()
+    if kind == "economy":
+        provider = (body.get("provider") or "").strip()
+        model = (body.get("model") or "").strip()
+        if not provider or not model:
+            return {"error": "un lavoro in fascia economica richiede provider e modello"}, 400
+        row = STORE.add_schedule(
+            agent["id"],
+            prompt,
+            kind="economy",
+            priority=schedules.valid_priority(body.get("priority")),
+            deadline_utc=(body.get("deadlineUtc") or "").strip(),
+            provider=provider,
+            model=model,
+            max_estimated_cost=float(body.get("maxEstimatedCost") or 0),
+            user_timezone=(body.get("userTimezone") or "Europe/Rome").strip(),
+        )
+        row = SCHEDULER.schedule_economy(row)
+        STORE.note_action(
+            "orario", "fatto", agent, f"in fascia economica: {prompt[:100]}", row.get("status", "")
+        )
+        return {"schedule": row}
     every = int(body.get("everyMin") or 0)
     clock = (body.get("atHhmm") or "").strip()
     if not clock and every < schedules.MIN_MINUTI:
@@ -1654,6 +1676,18 @@ def _patch_schedule(match, body, _query):
     row = STORE.update_schedule(match.group(1), **body)
     if not row:
         return {"error": "orario sconosciuto"}, 404
+    if row.get("kind") == "economy":
+        # I campi propri dell'economy scheduling non toccano nextRun/everyMin:
+        # un ricalcolo esplicito passa da schedule_economy, non da qui.
+        if (
+            body.get("provider")
+            or body.get("model")
+            or body.get("deadlineUtc")
+            or body.get("priority")
+        ):
+            row = SCHEDULER.schedule_economy(row)
+        publish({"kind": "schedules", "schedules": STORE.schedules()})
+        return {"schedule": row}
     if "everyMin" in body or "atHhmm" in body or body.get("enabled"):
         row = STORE.update_schedule(row["id"], nextRun=schedules.next_run(row))
     publish({"kind": "schedules", "schedules": STORE.schedules()})
