@@ -287,6 +287,72 @@ class TestAudit(AdapterRouteCase):
         self.assertEqual(status, 400)
 
 
+class TestModelsRouteAndContextBuild(AdapterRouteCase):
+    """T-018a2 (RFC-009 §3.3/§3.4): le 2 nuove rotte dell'Adapter riusano la
+    STESSA funzione della rotta generale - qui si verifica solo cio' che
+    l'Adapter aggiunge (autenticazione peer, origine, emergenza), non la
+    logica di routing/context gia' coperta da `test_model_router_routes.py`/
+    `test_context_builder_routes.py`."""
+
+    def test_models_route_same_response_as_the_general_route(self):
+        payload = {
+            "alias": "economy-fast",
+            "role": "Triage",
+            "ready": ["OpenAI", "Anthropic", "Google", "DeepSeek", "OpenRouter"],
+        }
+        general_status, general_body = self.call("POST", "/api/models/route", payload)
+        self.assertEqual(general_status, 200)
+        status, body = self.adapter_call("POST", "/api/assistant-adapter/v1/models/route", payload)
+        self.assertEqual(status, 200)
+        self.assertEqual(body, general_body)
+
+    def test_models_route_needs_the_peer_token(self):
+        status, _body = self.adapter_call(
+            "POST",
+            "/api/assistant-adapter/v1/models/route",
+            {"alias": "economy-fast", "role": "x"},
+            bearer=None,
+        )
+        self.assertEqual(status, 401)
+
+    def test_models_route_without_origin_is_400(self):
+        status, _body = self.adapter_call(
+            "POST",
+            "/api/assistant-adapter/v1/models/route",
+            {"alias": "economy-fast", "role": "x"},
+            origin=None,
+        )
+        self.assertEqual(status, 400)
+
+    def test_context_build_same_response_shape_as_the_general_route(self):
+        status, body = self.adapter_call(
+            "POST",
+            "/api/assistant-adapter/v1/context/build",
+            {"query": "come funziona il routing dei modelli?"},
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("id", body["run"])
+        self.assertIn("token_budget", body["run"])
+
+    def test_context_build_needs_the_peer_token(self):
+        status, _body = self.adapter_call(
+            "POST",
+            "/api/assistant-adapter/v1/context/build",
+            {"query": "prova"},
+            bearer=None,
+        )
+        self.assertEqual(status, 401)
+
+    def test_context_build_without_origin_is_400(self):
+        status, _body = self.adapter_call(
+            "POST",
+            "/api/assistant-adapter/v1/context/build",
+            {"query": "prova"},
+            origin=None,
+        )
+        self.assertEqual(status, 400)
+
+
 class TestEmergency(AdapterRouteCase):
     """Revisione Director (decisione 1): il 423 deve riflettere l'emergenza
     REALE - qui si tirano DAVVERO i kill switch di Ryzhuk OS con le rotte
@@ -301,6 +367,12 @@ class TestEmergency(AdapterRouteCase):
             {"path": "README.md", "search": "x", "replace": "y"},
         ),
         ("POST", "/api/assistant-adapter/v1/audit", TestAudit.ENVELOPE),
+        (
+            "POST",
+            "/api/assistant-adapter/v1/models/route",
+            {"alias": "economy-fast", "role": "Triage"},
+        ),
+        ("POST", "/api/assistant-adapter/v1/context/build", {"query": "prova emergenza"}),
     )
 
     def test_the_real_security_kill_switch_blocks_every_write_with_423_then_releases(self):
