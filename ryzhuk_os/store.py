@@ -279,7 +279,20 @@ CREATE TABLE IF NOT EXISTS schedules (
     enabled     INTEGER NOT NULL DEFAULT 1,
     last_run    REAL DEFAULT 0,
     next_run    REAL DEFAULT 0,
-    last_why    TEXT DEFAULT ''
+    last_why    TEXT DEFAULT '',
+    kind                    TEXT DEFAULT '',              -- '' = orario semplice, 'economy' = fascia economica
+    priority                TEXT DEFAULT 'normal',         -- low/normal/high/urgent (T-007)
+    deadline_utc            TEXT DEFAULT '',               -- ISO 8601 UTC, entro quando deve partire
+    provider                TEXT DEFAULT '',
+    model                   TEXT DEFAULT '',
+    max_estimated_cost      REAL DEFAULT 0,                -- tetto in dollari, 0 = nessun tetto
+    estimated_cost_now      REAL DEFAULT 0,
+    estimated_cost_scheduled REAL DEFAULT 0,
+    estimated_savings       REAL DEFAULT 0,
+    requires_confirmation   INTEGER NOT NULL DEFAULT 0,
+    user_timezone           TEXT DEFAULT 'Europe/Rome',    -- IANA, per la vista
+    provider_timezone       TEXT DEFAULT 'UTC',
+    status                  TEXT DEFAULT ''                -- vuoto per gli orari semplici (T-007 §3)
 );
 
 CREATE TABLE IF NOT EXISTS comparisons (
@@ -626,6 +639,19 @@ class Store:
             ("rooms", "owner", "TEXT DEFAULT ''"),
             ("prompts", "owner", "TEXT DEFAULT ''"),
             ("documents", "url", "TEXT DEFAULT ''"),
+            ("schedules", "kind", "TEXT DEFAULT ''"),
+            ("schedules", "priority", "TEXT DEFAULT 'normal'"),
+            ("schedules", "deadline_utc", "TEXT DEFAULT ''"),
+            ("schedules", "provider", "TEXT DEFAULT ''"),
+            ("schedules", "model", "TEXT DEFAULT ''"),
+            ("schedules", "max_estimated_cost", "REAL DEFAULT 0"),
+            ("schedules", "estimated_cost_now", "REAL DEFAULT 0"),
+            ("schedules", "estimated_cost_scheduled", "REAL DEFAULT 0"),
+            ("schedules", "estimated_savings", "REAL DEFAULT 0"),
+            ("schedules", "requires_confirmation", "INTEGER DEFAULT 0"),
+            ("schedules", "user_timezone", "TEXT DEFAULT 'Europe/Rome'"),
+            ("schedules", "provider_timezone", "TEXT DEFAULT 'UTC'"),
+            ("schedules", "status", "TEXT DEFAULT ''"),
         )
         for table, column, declaration in steps:
             existing = {
@@ -2485,6 +2511,21 @@ class Store:
             "lastRun": row["last_run"],
             "nextRun": row["next_run"],
             "lastWhy": row["last_why"],
+            # T-007 (RFC-004): campi dei lavori pianificati in fascia economica.
+            # Vuoti/zero per gli orari semplici, che restano invariati.
+            "kind": row["kind"] or "",
+            "priority": row["priority"] or "normal",
+            "deadlineUtc": row["deadline_utc"] or "",
+            "provider": row["provider"] or "",
+            "model": row["model"] or "",
+            "maxEstimatedCost": row["max_estimated_cost"] or 0,
+            "estimatedCostNow": row["estimated_cost_now"] or 0,
+            "estimatedCostScheduled": row["estimated_cost_scheduled"] or 0,
+            "estimatedSavings": row["estimated_savings"] or 0,
+            "requiresConfirmation": bool(row["requires_confirmation"]),
+            "userTimezone": row["user_timezone"] or "Europe/Rome",
+            "providerTimezone": row["provider_timezone"] or "UTC",
+            "status": row["status"] or "",
         }
 
     def schedules(self) -> list[dict]:
@@ -2495,12 +2536,26 @@ class Store:
         return self._schedule_view(row) if row else None
 
     def add_schedule(
-        self, agent_id: str, prompt: str, every_min: int = 0, at_hhmm: str = "", next_run: float = 0
+        self,
+        agent_id: str,
+        prompt: str,
+        every_min: int = 0,
+        at_hhmm: str = "",
+        next_run: float = 0,
+        kind: str = "",
+        priority: str = "normal",
+        deadline_utc: str = "",
+        provider: str = "",
+        model: str = "",
+        max_estimated_cost: float = 0.0,
+        user_timezone: str = "Europe/Rome",
+        status: str = "",
     ) -> dict:
         new_id = _id()
         self._write(
-            "INSERT INTO schedules (id, at, agent_id, prompt, every_min,"
-            " at_hhmm, next_run) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO schedules (id, at, agent_id, prompt, every_min, at_hhmm, next_run,"
+            " kind, priority, deadline_utc, provider, model, max_estimated_cost,"
+            " user_timezone, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 new_id,
                 _now(),
@@ -2509,6 +2564,14 @@ class Store:
                 int(every_min or 0),
                 at_hhmm or "",
                 float(next_run or 0),
+                kind or "",
+                priority or "normal",
+                deadline_utc or "",
+                provider or "",
+                model or "",
+                float(max_estimated_cost or 0),
+                user_timezone or "Europe/Rome",
+                status or "",
             ),
         )
         return _found(self.schedule(new_id))
@@ -2525,13 +2588,26 @@ class Store:
             "nextRun": "next_run",
             "lastWhy": "last_why",
             "agentId": "agent_id",
+            "kind": "kind",
+            "priority": "priority",
+            "deadlineUtc": "deadline_utc",
+            "provider": "provider",
+            "model": "model",
+            "maxEstimatedCost": "max_estimated_cost",
+            "estimatedCostNow": "estimated_cost_now",
+            "estimatedCostScheduled": "estimated_cost_scheduled",
+            "estimatedSavings": "estimated_savings",
+            "requiresConfirmation": "requires_confirmation",
+            "userTimezone": "user_timezone",
+            "providerTimezone": "provider_timezone",
+            "status": "status",
         }
         sets, args = [], []
         for key, column in allowed.items():
             if key not in fields:
                 continue
             value = fields[key]
-            if key == "enabled":
+            if key in ("enabled", "requiresConfirmation"):
                 value = 1 if value else 0
             sets.append(column + " = ?")
             args.append(value)

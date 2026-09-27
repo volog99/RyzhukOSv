@@ -8,11 +8,12 @@ Fonti e verifica:
 - **Data/Event Contract**: le entry effettive di `register_contract` in
   `ryzhuk_os/contracts/**`, lette dal registro runtime
   `ryzhuk_os.contracts.codec._REGISTRY` con l'interprete del progetto (`.venv`,
-  Python 3.14.7): **41 entry, tutte a `1.0`**. Conteggio statico di
-  `register_contract(` con `Select-String`: 38 chiamate esplicite nei moduli di
+  Python 3.14.7): **43 entry, tutte a `1.0`**. Conteggio statico di
+  `register_contract(` con `Select-String`: 40 chiamate esplicite nei moduli di
   contratto più 2 cicli `for _cls in (...)` che ne registrano 6 — coerente con le
-  41 entry runtime (T-006, RFC-003: `+3` in `ryzhuk_os/contracts/costs.py`;
-  T-009, RFC-006: `+2` in `ryzhuk_os/contracts/code_memory.py`).
+  43 entry runtime (T-006, RFC-003: `+3` in `ryzhuk_os/contracts/costs.py`;
+  T-009, RFC-006: `+2` in `ryzhuk_os/contracts/code_memory.py`; T-007, RFC-004:
+  `+2` in `ryzhuk_os/contracts/schedule.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
   estratte dal decoratore `@route("<METODO>", "<pattern>")`: **240 decoratori,
   212 path distinti** al 2026-09-27 dopo T-006 (3 path: `/api/costs/report`,
@@ -330,18 +331,23 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.workflow_transition | workflow-transition | WorkflowTransition | ryzhuk_os/contracts/workflow.py | 1.0 | implemented | codec |
 | rz.data.workflow_checkpoint | workflow-checkpoint | WorkflowCheckpoint | ryzhuk_os/contracts/workflow.py | 1.0 | implemented | codec |
 | rz.data.compensation_record | compensation-record | CompensationRecord | ryzhuk_os/contracts/workflow.py | 1.0 | implemented | codec |
+| rz.data.scheduled_job | scheduled-job | ScheduledJob | ryzhuk_os/contracts/schedule.py | 1.0 | implemented | codec |
+| rz.event.scheduled_job_rescheduled | scheduled-job-rescheduled | ScheduledJobRescheduled | ryzhuk_os/contracts/schedule.py | 1.0 | implemented | codec |
 
-Totale: **41 contratti** — 41 entry in `_REGISTRY`, 41 ID distinti (38 chiamate
+Totale: **43 contratti** — 43 entry in `_REGISTRY`, 43 ID distinti (40 chiamate
 `register_contract` esplicite su `ryzhuk_os/contracts/` più i 3 tipi registrati dal
 ciclo `for _cls in (...)` di `model_management.py`: `capability-profile`,
 `model-descriptor`, `model-transition-event`). Nuovi del 27/09: `pricing-calendar`,
 `cost-ledger-entry`, `cost-estimate` (T-006, `contracts/costs.py`); `code-piece`,
-`code-piece-usage` (T-009, `contracts/code_memory.py`).
+`code-piece-usage` (T-009, `contracts/code_memory.py`); `scheduled-job`,
+`scheduled-job-rescheduled` (T-007, `contracts/schedule.py`).
 
-Nota sugli eventi: in questo repository gli unici envelope evento registrati sono
-`rz.event.domain_event` e `rz.event.experience_event`; il registro dell'ecosistema usa
-`rz.event.envelope` per lo stesso `EventEnvelope`. La riconciliazione dei due nomi è
-una decisione del Director e non viene presa qui.
+Nota sugli eventi: in questo repository gli envelope evento registrati sono
+`rz.event.domain_event`, `rz.event.experience_event` e, da T-007,
+`rz.event.scheduled_job_rescheduled` (un evento di dominio specifico, non un
+envelope generico); il registro dell'ecosistema usa `rz.event.envelope` per lo
+stesso `EventEnvelope`. La riconciliazione dei due nomi è una decisione del
+Director e non viene presa qui.
 
 ## 3. Componenti non registrate come contratto
 
