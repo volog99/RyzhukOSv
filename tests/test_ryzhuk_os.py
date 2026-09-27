@@ -4057,6 +4057,18 @@ class TestChunkedRequestBody(ServerCase):
         return status, json.loads(rest.decode("utf-8"))
 
     def test_a_chunked_body_is_parsed_like_a_content_length_one(self):
+        # Igiene: questo test accende davvero il freno globale per provare che
+        # il corpo chunked e' stato applicato (non un finto {}). Ogni classe
+        # `ServerCase` del modulo condivide pero' lo stesso STORE di processo
+        # (l'import di `ryzhuk_os.server` in `setUpClass` avviene una sola
+        # volta: per le classi successive e' un no-op sulla cache di
+        # `sys.modules`, quindi "il proprio database" vale solo per la prima
+        # che gira) - senza questo ripristino il freno resta tirato per ogni
+        # classe `ServerCase` che gira dopo in questo processo, ad es.
+        # TestServer.test_end_to_end_a_terminal_agent_answers_through_the_api
+        # si vedeva rifiutare il messaggio con "tutto fermo: il freno e'
+        # tirato dal pannello".
+        self.addCleanup(lambda: self.call("POST", "/api/settings", {"key": "pausa", "value": False}))
         status, body = self._post_chunked("/api/settings", {"key": "pausa", "value": True})
         self.assertEqual(status, 200)
         self.assertEqual(body, {"ok": True, "key": "pausa", "value": True})

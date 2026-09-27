@@ -232,6 +232,45 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 )
                 self.assertTrue(dentro, f"#sheet non ospitato su {chiave}")
 
+    def test_B1_bis_un_pannello_lento_non_apre_il_modale_su_unaltra_pagina(self):
+        """Difetto preesistente (non T-015, riprodotto anche prima del merge di
+        T-015 con `git worktree` su cf68b5a): `squadra/connettori` carica i
+        suoi dati in modo asincrono prima di chiamare `openModal()`; se nel
+        frattempo si e' gia' passati a una pagina 'app'/'propria' (si e' persa
+        la modalita' "in pagina"), quella chiamata in ritardo mostrava il
+        modale sopra la pagina sbagliata - il bug intermittente dietro B1
+        (`#modal visibile su auto/flussi`, o su `org/cognitive`, a seconda di
+        quale pagina capitava subito dopo `squadra/connettori` nell'ordine
+        d'iterazione). Qui il ritardo e' reso deterministico intercettando la
+        richiesta, invece di sperare in una finestra di corsa reale."""
+        self._apri()
+        sblocca = threading.Event()
+
+        def rallenta(route):
+            sblocca.wait(timeout=5)
+            route.continue_()
+
+        self.page.route("**/api/servers", rallenta)
+        try:
+            self.page.evaluate("vai('squadra', 'connettori')")
+            # Via subito verso una pagina 'propria' prima che /api/servers
+            # risponda: e' esattamente la corsa di B1 (li' capitava per la
+            # velocita' del ciclo, qui la si forza).
+            self.page.evaluate("vai('auto', 'missioni')")
+            sblocca.set()
+            self.page.wait_for_timeout(300)  # da' tempo alla risposta ritardata
+            nascosto = self.page.evaluate(
+                "document.getElementById('modal').classList.contains('hidden')"
+            )
+            self.assertTrue(
+                nascosto,
+                "un caricamento lento di squadra/connettori non deve mostrare"
+                " il modale sopra auto/missioni",
+            )
+            self.assertEqual(self.page.evaluate("paginaCorrente"), "auto/missioni")
+        finally:
+            self.page.unroute("**/api/servers", rallenta)
+
     def test_B2_il_freno_si_tira_e_si_toglie(self):
         self._apri()
         self.call("POST", "/api/settings", {"key": "pausa", "value": False})

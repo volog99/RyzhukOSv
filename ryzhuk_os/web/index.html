@@ -5163,7 +5163,23 @@ function montaPagina(chiave, sez, pagina) {
   if (sheet.parentElement !== ospitata) ospitata.appendChild(sheet);
   sheet.classList.add('in-pagina');
   sheet.classList.toggle('mostra-comune', !!voce.comune);
-  voce.apri();
+  const risultato = voce.apri();
+  if (risultato && typeof risultato.finally === 'function') {
+    // Difetto preesistente (non T-015): un pannello 'ospitata' che carica
+    // dati in modo asincrono (es. serversPanel) chiama openModal() solo a
+    // caricamento finito - se nel frattempo si e' gia' lasciata la modalita'
+    // "in pagina" (navigazione verso una pagina 'app'/'propria'), quella
+    // chiamata in ritardo mostra il modale sopra una pagina che non c'entra
+    // (mai visto da un utente che aspetta il caricamento, ma riproducibile
+    // navigando in fretta, come fa il test B1). Si ripristina qui lo stato
+    // coerente invece di lasciare il modale a galleggiare.
+    const miaChiave = chiave;
+    risultato.finally(() => {
+      if (paginaCorrente !== miaChiave && !modoPagina()) {
+        $('modal').classList.add('hidden');
+      }
+    });
+  }
 }
 
 function ospita(sezione, pagina, funzione) {
