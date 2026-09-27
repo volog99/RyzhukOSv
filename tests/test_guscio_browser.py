@@ -271,6 +271,29 @@ class TestGuscioNelBrowser(unittest.TestCase):
         finally:
             self.page.unroute("**/api/servers", rallenta)
 
+    def test_B1_ter_openmodal_in_ritardo_non_copre_la_pagina_nuova(self):
+        """Causa generale di B1 (diagnosi 28/09 con openModal strumentato):
+        molti pannelli ospitati (centroPanel, sicurezzaPanel, calcoloPanel,
+        projectBrainPanel, remoteAgencyPanel...) chiamano openModal() dopo un
+        await; se si e' gia' su un'altra pagina e l'utente non ha piu' toccato
+        nulla, il modale non deve apparire. Un openModal dopo un clic
+        dell'utente, invece, deve restare visibile come prima."""
+        self._apri()
+        self.page.evaluate("vai('squadra', 'connettori')")
+        self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.evaluate("openModal('<h3>chiamata in ritardo</h3>')")
+        self.assertTrue(
+            self.page.evaluate("document.getElementById('modal').classList.contains('hidden')"),
+            "un openModal in ritardo di un pannello lasciato non deve coprire assistente/pannello",
+        )
+        self.page.mouse.click(5, 5)
+        self.page.evaluate("openModal('<h3>aperto dall utente</h3>')")
+        self.assertFalse(
+            self.page.evaluate("document.getElementById('modal').classList.contains('hidden')"),
+            "dopo un input dell'utente openModal deve mostrare il modale",
+        )
+        self.page.evaluate("closeModal()")
+
     def test_B2_il_freno_si_tira_e_si_toglie(self):
         self._apri()
         self.call("POST", "/api/settings", {"key": "pausa", "value": False})

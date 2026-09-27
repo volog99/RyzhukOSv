@@ -3671,6 +3671,16 @@ let term = null;
 let termSocket = null;
 let termTimer = null;
 
+// Un pannello 'ospitata' carica spesso i dati in modo asincrono e chiama
+// openModal() a caricamento finito. Se nel frattempo si e' lasciata la pagina
+// ospitata (navigazione verso una pagina 'app'/'propria') senza che l'utente
+// abbia piu' toccato nulla, quella chiamata in ritardo non deve mostrare il
+// modale sopra la pagina nuova: riscrive #sheet (nascosto) e basta. Qualunque
+// input dell'utente (clic, tasto) azzera la condizione, quindi i modali aperti
+// da un'azione dell'utente si comportano come prima.
+let ospitataLasciataSenzaInput = false;
+document.addEventListener('pointerdown', () => { ospitataLasciataSenzaInput = false; }, true);
+document.addEventListener('keydown', () => { ospitataLasciataSenzaInput = false; }, true);
 function openModal(html) {
   confrontoAperto = null;
   // Il terminale vive dentro #sheet: riscrivere quel contenitore ne distrugge
@@ -3679,6 +3689,7 @@ function openModal(html) {
   if (term) disposeTerminal();
   $('sheet').innerHTML = html;
   if (modoPagina()) return;
+  if (ospitataLasciataSenzaInput) return;
   $('modal').classList.remove('hidden');
 }
 function closeModal() {
@@ -5136,6 +5147,7 @@ function montaPagina(chiave, sez, pagina) {
     // pagina, come sopra per Overview.
     if (neuralEventSource) { neuralEventSource.close(); neuralEventSource = null; }
     if (neuralCy) { neuralCy.destroy(); neuralCy = null; }
+    if (sheet.classList.contains('in-pagina')) ospitataLasciataSenzaInput = true;
     sheet.classList.remove('in-pagina', 'mostra-comune');
     sheet.innerHTML = '';
     if (sheet.parentElement !== modal) modal.appendChild(sheet);
@@ -5160,6 +5172,7 @@ function montaPagina(chiave, sez, pagina) {
   }
   propria.hidden = true;
   ospitata.hidden = false;
+  ospitataLasciataSenzaInput = false;
   if (sheet.parentElement !== ospitata) ospitata.appendChild(sheet);
   sheet.classList.add('in-pagina');
   sheet.classList.toggle('mostra-comune', !!voce.comune);
@@ -5191,6 +5204,7 @@ function ospita(sezione, pagina, funzione) {
   sheet.classList.remove('in-pagina', 'mostra-comune');
   if (sheet.parentElement !== ospitata) ospitata.appendChild(sheet);
   sheet.classList.add('in-pagina');
+  ospitataLasciataSenzaInput = false;
   funzione();
 }
 
