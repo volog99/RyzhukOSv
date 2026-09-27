@@ -581,6 +581,19 @@ SETTINGS: list[dict] = [
         "default": "",
         "danger": 0,
     },
+    {
+        "key": "code_memory_root",
+        "group": "Conoscenza",
+        "label": "Radice Code Memory",
+        "help": "Cartella `pieces/` da (re)indicizzare (es. il repository del"
+        " sito, `.../docs/code-memory/pieces`). Vuota: si usa la variabile"
+        " d'ambiente RYZHUK_OS_CODE_MEMORY_ROOT; se manca anche quella, le"
+        " rotte di Code Memory rispondono con un errore esplicito invece di"
+        " indovinare una cartella.",
+        "type": "text",
+        "default": "",
+        "danger": 0,
+    },
 ]
 
 SETTINGS_BY_KEY = {row["key"]: row for row in SETTINGS}

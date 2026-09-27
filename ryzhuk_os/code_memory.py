@@ -17,6 +17,7 @@ Le sette query predefinite (SS4.35.17 / RFC-006 SS3) sono funzioni sopra
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import threading
@@ -238,17 +239,14 @@ def piece_from_yaml_text(text: str) -> CodePiece:
     return CodePiece.from_dict(payload)
 
 
-def default_root() -> Path:
-    """La cartella `pieces` del sito, se e' un vicino conosciuto sul disco
-    dell'operatore; altrimenti una cartella locale (utile per i test e per un
-    ambiente senza il checkout del sito). L'impostazione `code_memory_root`
-    ha sempre l'ultima parola."""
-    desktop = Path.home() / "Desktop"
-    for candidate in desktop.glob("www.*yzhuk*i.net*"):
-        pieces = candidate / "ryzhukai_github" / "ryzhukai.net" / "docs" / "code-memory" / "pieces"
-        if pieces.exists():
-            return pieces
-    return Path(__file__).resolve().parents[1] / "data" / "code-memory" / "pieces"
+def default_root() -> Path | None:
+    """Nessuna euristica sul disco: mai indovinare una cartella da
+    indicizzare (correzione T-009b). L'impostazione `code_memory_root` ha
+    sempre l'ultima parola (vedi `Store.code_memory_root`); come ripiego
+    resta solo la variabile d'ambiente `RYZHUK_OS_CODE_MEMORY_ROOT`. Senza
+    nessuna delle due, nessuna radice: le rotte lo dicono esplicitamente."""
+    env = os.environ.get("RYZHUK_OS_CODE_MEMORY_ROOT")
+    return Path(env) if env else None
 
 
 def rank_piece(piece: dict, filters: dict | None = None) -> int:
@@ -619,6 +617,7 @@ class CodeMemory:
             "whenNotToUse": piece.get("when_not_to_use", ""),
             "tests": piece.get("tests", []),
             "testStatus": piece.get("test_status", ""),
+            "files": piece.get("files", []),
         }
 
     # -- le sette query predefinite (RFC-006 SS3 / SS4.35.17) -------------

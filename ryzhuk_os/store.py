@@ -765,10 +765,11 @@ class Store:
         """Toglie una manopola: chi la legge torna al default (rollback)."""
         self._write("DELETE FROM settings WHERE key = ?", (key,))
 
-    def code_memory_root(self) -> Path:
-        """La cartella `pieces/` da (re)indicizzare: l'impostazione
-        `code_memory_root`, se l'operatore l'ha scelta, altrimenti il
-        default (repository del sito se e' un vicino noto, sennò locale)."""
+    def code_memory_root(self) -> Path | None:
+        """La cartella `pieces/` da (re)indicizzare, in ordine: l'impostazione
+        `code_memory_root` se valorizzata; altrimenti la variabile d'ambiente
+        `RYZHUK_OS_CODE_MEMORY_ROOT` (`default_root`); altrimenti `None` (mai
+        indovinare una cartella sul disco: correzione T-009b)."""
         configured = self.setting("code_memory_root")
         if configured:
             return Path(str(configured))

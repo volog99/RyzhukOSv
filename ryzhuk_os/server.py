@@ -2871,7 +2871,10 @@ def _code_definitions(_match, _body, query):
 @route("POST", "/api/code-memory/reindex")
 def _code_memory_reindex(_match, _body, _query):
     """Rilegge `docs/code-memory/pieces/` del sito e rigenera l'indice."""
-    return STORE.code_memory.reindex(STORE.code_memory_root())
+    root = STORE.code_memory_root()
+    if root is None:
+        return {"error": "radice Code Memory non configurata"}, 400
+    return STORE.code_memory.reindex(root)
 
 
 @route("GET", "/api/code-memory/pieces")
@@ -2942,8 +2945,13 @@ def _code_memory_customer_safe(_match, _body, query):
 
 @route("POST", "/api/code-memory/pieces/([^/]+)/transition")
 def _code_memory_transition(match, body, _query):
+    """Ciclo di vita del pezzo: `approved` la propone per l'integrazione
+    stabile (RFC-006 SS3), quindi solo il proprietario puo' deciderlo."""
+    new_status = str(body.get("status") or "")
+    if new_status == "approved" and not is_admin():
+        return {"error": "solo il proprietario promuove un pezzo ad approved"}, 403
     try:
-        piece = STORE.code_memory.transition(match.group(1), str(body.get("status") or ""))
+        piece = STORE.code_memory.transition(match.group(1), new_status)
     except (ValueError, ContractValidationError) as error:
         return {"error": str(error)}, 400
     return piece
