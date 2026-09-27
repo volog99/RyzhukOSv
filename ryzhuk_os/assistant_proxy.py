@@ -201,8 +201,16 @@ def _origin_headers(token: str) -> dict[str, str]:
 # Un segmento valido e' fatto solo di caratteri "non furbi": niente separatori,
 # niente encoding, niente spazi. Volutamente restrittivo (allow-list, non
 # deny-list) - qualunque cosa il servizio Assistant esponga in futuro deve
-# comunque essere fatta di segmenti cosi'.
-_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._~-]+$")
+# comunque essere fatta di segmenti cosi'. ":" e' ammesso (T-015/AS-3,
+# Neural Core): gli id del grafo unificato sono "tipo:id" (es. "model:llama3",
+# "os:ryzhuk_os"), e GET/POST /nodes/{id}[/actions/{action}] li passano cosi'
+# come sono nell'URL - senza ":" ogni chiamata del pannello a un nodo reale
+# fallirebbe con InvalidPath prima ancora di raggiungere l'Assistant. Non
+# riapre alcun rischio di traversal: ":" non e' un separatore di percorso qui
+# (il risultato resta un segmento HTTP inoltrato cosi' com'e', mai un percorso
+# di filesystem), e resta comunque negato ogni "..", "/", "\\" o encoding di
+# separatore (controlli separati sopra e sotto).
+_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._~:-]+$")
 
 # Sotto-stringhe vietate ovunque nel <resto>, indipendentemente dai segmenti:
 # encoding percentuale dei separatori (anche maiuscolo), lo schema di un URL
