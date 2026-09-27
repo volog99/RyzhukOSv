@@ -7,6 +7,7 @@ e redatto, e pulizia dei processi.
 
 from __future__ import annotations
 
+import shutil
 import unittest
 from unittest import mock
 
@@ -17,6 +18,13 @@ from ryzhuk_os.terminal_sessions import (
     profile_argv,
     redact_transcript,
 )
+
+# I profili "cmd"/"powershell" mappano su eseguibili Windows (cmd.exe,
+# powershell.exe): su una macchina che non li ha (es. il runner Linux della
+# CI) avviare davvero quella sessione non e' possibile, non e' un difetto
+# della ricerca della shell (che su Linux trova /bin/bash regolarmente).
+_HAS_CMD_EXE = shutil.which("cmd.exe") is not None
+_HAS_POWERSHELL_EXE = shutil.which("powershell.exe") is not None
 
 
 class TestProfiles(unittest.TestCase):
@@ -47,6 +55,7 @@ class TestTerminalSessionManager(unittest.TestCase):
     def _manager(self):
         return TerminalSessionManager(max_transcript=2048)
 
+    @unittest.skipUnless(_HAS_POWERSHELL_EXE, "powershell.exe non presente su questa macchina (profilo Windows)")
     def test_create_and_get_session(self):
         mgr = self._manager()
         session_id = mgr.create("powershell")
@@ -54,6 +63,7 @@ class TestTerminalSessionManager(unittest.TestCase):
         self.assertIsNotNone(session)
         self.assertEqual(session.profile, "powershell")
 
+    @unittest.skipUnless(_HAS_CMD_EXE, "cmd.exe non presente su questa macchina (profilo Windows)")
     def test_session_persists_across_reconnect(self):
         mgr = self._manager()
         sid = mgr.create("cmd")
@@ -62,6 +72,10 @@ class TestTerminalSessionManager(unittest.TestCase):
         # Stesso oggetto sottostante: lo stato sopravvive a una "riconnessione".
         self.assertIs(first, second)
 
+    @unittest.skipUnless(
+        _HAS_POWERSHELL_EXE and _HAS_CMD_EXE,
+        "cmd.exe/powershell.exe non presenti su questa macchina (profili Windows)",
+    )
     def test_list_sessions(self):
         mgr = self._manager()
         mgr.create("powershell")
