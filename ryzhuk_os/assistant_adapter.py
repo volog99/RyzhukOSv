@@ -14,15 +14,17 @@ di dominio, cosi' e' testabile senza un server reale in ascolto."""
 from __future__ import annotations
 
 import hmac
+import json
 import os
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import jsonschema
+
 from . import assistant_proxy
 from .contracts.common import ContractValidationError
-from .emergency import EmergencyController
 from .governor_control import AutonomyClass, GovernanceState, GovernorMode, mode_for
 from .health import HealthCheck, summarize
 from .owner_inbox import InboxItem
@@ -37,6 +39,19 @@ ASSISTANT_ADAPTER_PREFIX = "/api/assistant-adapter/v1/"
 
 ROOT = Path(__file__).resolve().parents[1]
 PEER_TOKEN_FILE = ROOT / "data" / "assistant_peer_token.txt"
+
+# Copia locale dello schema canonico (revisione Director, decisione 2): il
+# file vero vive nel repository del sito (`schemas/contracts/README.md` dice
+# dove); questa copia esiste perche' il processo non deve dipendere da un
+# percorso fuori dal proprio albero per validare a runtime.
+EVENT_ENVELOPE_SCHEMA_PATH = ROOT / "schemas" / "contracts" / "event-envelope.schema.json"
+
+
+def _load_event_envelope_schema() -> dict:
+    return json.loads(EVENT_ENVELOPE_SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+EVENT_ENVELOPE_SCHEMA = _load_event_envelope_schema()
 
 # Le 3 origini di ogni azione (rz.data.action_origin, RFC-008 D2). Solo queste
 # 3: nessun'altra stringa e' un'origine valida.
@@ -153,30 +168,57 @@ def verify_bearer(header_value: str) -> bool:
 
 
 # -------------------------------------------------------------- emergenza
+#
+# Revisione del Director (decisione 1): il 423 deve riflettere l'emergenza
+# REALE di Ryzhuk OS, non un'istanza privata dell'adattatore che nessun altro
+# controllo puo' mai attivare da solo (l'`_AllowAllBroker`/`_EMERGENCY` di
+# prima non erano mai collegati a nulla di vero). Qui si leggono i controlli
+# che ESISTONO GIA' e che il pannello reale usa - nessuno stato secondo.
+#
+# Verificato (T-017, revisione): `emergency.py` (`EmergencyController`) non ha
+# un'istanza condivisa usata dal resto dell'applicazione - solo l'adattatore
+# ne creava una privata, ora eliminata; e l'`_emergency_stop` privato di
+# `action_executor.DesktopActionExecutor` non ha un getter pubblico ed e'
+# sempre e solo attivato da `compute.control.ControlService` (mai in modo
+# indipendente) - controllarlo equivarrebbe a controllare due volte lo stesso
+# segnale (`computeKillSwitch` sotto). Per questo compaiono qui sotto come
+# indicatori "non interrogabili" (`active=None` con motivo), mai inventati a
+# `True`/`False`.
 
 
-class _AllowAllBroker:
-    """Nessun capability broker dedicato ancora esiste per l'adattatore: fino
-    a quando `permissions.py` (in lavorazione su un'altra sessione) espone un
-    broker condiviso, l'EmergencyController dell'adattatore usa questo, che
-    non nega mai un'azione di emergenza da solo - la decisione di bloccare le
-    scritture resta comunque esplicita (`block_writes()`), non implicita."""
+def emergency_indicators(store: Any, compute_control: Any) -> dict[str, dict[str, Any]]:
+    """Ogni indicatore di emergenza reale che le scritture dell'adattatore
+    rispettano: `active` e' un booleano solo quando esiste uno stato
+    interrogabile davvero a sostegno; altrimenti None con `reason`."""
+    return {
+        "securityKillSwitch": {"active": bool(store.security.active())},
+        "computeKillSwitch": {
+            "active": bool(compute_control.control_state()["killSwitch"]["active"])
+        },
+        "actionExecutorEmergencyStop": {
+            "active": None,
+            "reason": (
+                "nessuno stato pubblico interrogabile su DesktopActionExecutor: "
+                "il suo arresto d'emergenza e' sempre e solo un riflesso di "
+                "computeKillSwitch, mai attivato in modo indipendente"
+            ),
+        },
+        "emergencyModuleWriteBlock": {
+            "active": None,
+            "reason": (
+                "emergency.py (EmergencyController) non ha un'istanza condivisa "
+                "usata dall'applicazione: nessuno stato reale da leggere"
+            ),
+        },
+    }
 
-    def check(self, action: str) -> None:
-        return None
 
-
-_EMERGENCY = EmergencyController(_AllowAllBroker())
-
-
-def emergency_controller() -> EmergencyController:
-    """L'EmergencyController dell'adattatore (singleton di modulo)."""
-    return _EMERGENCY
-
-
-def writes_blocked() -> bool:
-    """Ryzhuk OS ha bloccato le scritture per l'Assistant (`emergency.py`)?"""
-    return bool(_EMERGENCY.state.get("writes_blocked"))
+def writes_blocked(store: Any, compute_control: Any) -> bool:
+    """Vero se UNO QUALSIASI dei controlli di emergenza REALI e' attivo (D1)."""
+    return any(
+        bool(indicator["active"])
+        for indicator in emergency_indicators(store, compute_control).values()
+    )
 
 
 # ------------------------------------------------------------------ identity
@@ -216,12 +258,26 @@ def governor_mode(store: Any) -> GovernorMode:
     return mode_for(_BASELINE_AUTONOMY, _governance_state(store))
 
 
-def state_summary(store: Any, version: str) -> dict:
+def governor_modes_by_class(store: Any) -> dict[str, str]:
+    """«Modalita' per classe» (D3): la modalita' risultante di `mode_for()` per
+    ciascuna delle 5 classi G0-G4, con gli STESSI segnali reali di
+    `_governance_state()` - non un valore fisso. G0 (`OBSERVATION`) e G4
+    (`CRITICAL_ACTION`) restano sempre `observer` per come `MODE_BY_AUTONOMY`
+    li definisce: riportarli comunque, invece di ometterli, mostra che non
+    dipendono dalla salute dell'infrastruttura, a differenza di G1-G3."""
+    state = _governance_state(store)
+    return {cls.value: mode_for(cls, state).value for cls in AutonomyClass}
+
+
+def state_summary(store: Any, version: str, compute_control: Any) -> dict:
     """Il riepilogo reale di GET /state: salute, versione, Governor, uffici,
     flussi, modelli, tool, task attivi - tutto da registri gia' esistenti."""
     from . import dashboard  # importazione tardiva: evita un giro con server.py
 
     mode = governor_mode(store)
+    governance = _governance_state(store)
+    emergency = emergency_indicators(store, compute_control)
+    blocked = any(bool(indicator["active"]) for indicator in emergency.values())
     tasks = store.tasks()
     active_tasks = sum(1 for task in tasks if task.get("state") != "fatta")
     workflows = store.workflows()
@@ -234,13 +290,22 @@ def state_summary(store: Any, version: str) -> dict:
             "healthy" if mode in (GovernorMode.AUTONOMOUS, GovernorMode.SANDBOX) else "degraded",
         ),
         HealthCheck("tool", "degraded" if tool_summary.get("breakerOpen") else "healthy"),
-        HealthCheck("emergenza", "unavailable" if writes_blocked() else "healthy"),
+        HealthCheck("emergenza", "unavailable" if blocked else "healthy"),
     ]
     return {
         "ryzhukOsVersion": version,
         "health": summarize(checks),
         "governorMode": mode.value,
-        "emergency": {"writesBlocked": writes_blocked()},
+        "governorSignals": {
+            "telemetryOk": governance.telemetry_ok,
+            "ledgerOk": governance.ledger_ok,
+            "verifierOk": governance.verifier_ok,
+            "verifierReason": (
+                "selfedit.run_tests e' codice in-process, sempre presente in questo processo"
+            ),
+        },
+        "governorModeByClass": governor_modes_by_class(store),
+        "emergency": {"writesBlocked": blocked, "indicators": emergency},
         "offices": {
             "count": len(dashboard.offices()),
             "staffedRoles": dashboard.ready_count(staffing_rows),
@@ -503,56 +568,30 @@ def create_proposal(
 
 # ------------------------------------------------------------------- audit
 
-_REQUIRED_ENVELOPE_FIELDS = (
-    "specversion",
-    "id",
-    "source",
-    "type",
-    "time",
-    "subject",
-    "datacontenttype",
-    "dataschema",
-    "data",
-    "correlationid",
-    "rzactortype",
-    "rzactorid",
-    "rzvisibility",
-    "rzrisk",
-    "rzschemaversion",
-)
+_ENVELOPE_VALIDATOR = jsonschema.Draft202012Validator(EVENT_ENVELOPE_SCHEMA)
 
 
 def validate_event_envelope(data: dict) -> None:
     """I vincoli di `rz.event.envelope` 1.1 che contano per l'audit (§2 requisito).
 
-    Reimplementato in Python invece di caricare lo schema JSON a runtime: lo
-    schema vive nel repository del sito (`ryzhukai.net`), non in questo
-    repository, e questo processo non deve dipendere da un percorso fuori
-    dal proprio albero per funzionare in produzione."""
+    Revisione Director (decisione 2): validato con lo schema JSON canonico
+    reale (`jsonschema`, Draft 2020-12) - non piu' una reimplementazione
+    manuale che poteva divergere in silenzio dallo schema vero (es. accettava
+    `ai.*` senza `data.cost`, che lo schema invece impone)."""
     if not isinstance(data, dict):
         raise ContractValidationError("l'evento deve essere un oggetto JSON")
-    missing = [name for name in _REQUIRED_ENVELOPE_FIELDS if name not in data]
-    if missing:
-        raise ContractValidationError("campi mancanti nell'evento: " + ", ".join(missing))
-    if data.get("specversion") != "1.0":
-        raise ContractValidationError('specversion deve essere "1.0"')
+    errors = sorted(_ENVELOPE_VALIDATOR.iter_errors(data), key=lambda error: list(error.path))
+    if errors:
+        detail = "; ".join(
+            (".".join(str(part) for part in error.path) or "<root>") + ": " + error.message
+            for error in errors
+        )
+        raise ContractValidationError("evento non conforme a rz.event.envelope 1.1: " + detail)
+    # Regola di questa rotta soltanto, non dello schema generico (che ammette
+    # anche source=ryzhukai.net/api e source=ryzhuk-os): qui scrive solo
+    # l'Assistant.
     if data.get("source") != "ryzhuk-assistant":
         raise ContractValidationError('source deve essere "ryzhuk-assistant" per questa rotta')
-    if data.get("datacontenttype") != "application/json":
-        raise ContractValidationError('datacontenttype deve essere "application/json"')
-    if not isinstance(data.get("data"), dict):
-        raise ContractValidationError("data deve essere un oggetto")
-    actor_type = data.get("rzactortype")
-    if actor_type not in ("client", "ai", "owner", "tool", "system"):
-        raise ContractValidationError("rzactortype sconosciuto: " + str(actor_type))
-    visibility = data.get("rzvisibility")
-    if visibility not in ("client", "owner", "ai", "restricted"):
-        raise ContractValidationError("rzvisibility sconosciuta: " + str(visibility))
-    risk = data.get("rzrisk")
-    if risk not in ("low", "medium", "high", "critical"):
-        raise ContractValidationError("rzrisk sconosciuto: " + str(risk))
-    if "@" in str(data.get("rzactorid", "")):
-        raise ContractValidationError("rzactorid non puo' contenere '@'")
 
 
 def annotate_audit(store: Any, envelope: dict) -> dict:

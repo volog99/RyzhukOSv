@@ -1478,7 +1478,7 @@ def _adapter_guard() -> tuple[Any, tuple[dict, int] | None]:
     Ritorna `(origin, None)` se la richiesta puo' proseguire, oppure
     `(None, (corpo, status))` con la risposta d'errore gia' pronta - le rotte
     di sola lettura (identity/state/graph) non lo chiamano affatto."""
-    if assistant_adapter.writes_blocked():
+    if assistant_adapter.writes_blocked(STORE, COMPUTE_CONTROL):
         return None, ({"error": "Ryzhuk OS ha bloccato le scritture (emergenza attiva)"}, 423)
     try:
         origin = assistant_adapter.parse_origin(current_headers())
@@ -1499,7 +1499,7 @@ def _adapter_identity(_match, _body, _query):
 @route("GET", "/api/assistant-adapter/v1/state")
 def _adapter_state(_match, _body, _query):
     """Riepilogo reale: salute, Governor, uffici, flussi, modelli, tool, task."""
-    return assistant_adapter.state_summary(STORE, __version__)
+    return assistant_adapter.state_summary(STORE, __version__, COMPUTE_CONTROL)
 
 
 @route("GET", "/api/assistant-adapter/v1/graph")
@@ -3664,7 +3664,10 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(b"retry: " + str(RETRY_MS).encode("ascii") + b"\n\n")
             self._send(
                 json.dumps(
-                    {"kind": "state", **assistant_adapter.state_summary(STORE, __version__)},
+                    {
+                        "kind": "state",
+                        **assistant_adapter.state_summary(STORE, __version__, COMPUTE_CONTROL),
+                    },
                     ensure_ascii=False,
                 )
             )
