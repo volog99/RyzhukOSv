@@ -79,11 +79,18 @@ class TestComputeControlApi(ServerCase):
 
     def test_kill_switch_is_audited(self):
         self.call("POST", "/api/compute/kill-switch", {"confirm": True, "reason": "audit"})
-
-        status, body = self.call("GET", "/api/ledger?limit=20")
-        self.assertEqual(status, 200)
-        actions = {row.get("action") for row in body["rows"]}
-        self.assertIn("comando/kill-switch", actions)
+        try:
+            status, body = self.call("GET", "/api/ledger?limit=20")
+            self.assertEqual(status, 200)
+            actions = {row.get("action") for row in body["rows"]}
+            self.assertIn("comando/kill-switch", actions)
+        finally:
+            # Come `test_kill_switch_activates_and_releases`: il kill switch e'
+            # uno stato di processo condiviso da ogni `ServerCase` (T-017,
+            # revisione Director - `assistant_adapter.writes_blocked()` ora lo
+            # legge per davvero), quindi un test non puo' lasciarlo attivo per
+            # i test successivi.
+            self.call("POST", "/api/compute/kill-switch/release", {"confirm": True})
 
     def test_recovery_lists_scenarios(self):
         status, body = self.call("GET", "/api/compute/recovery")

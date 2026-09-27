@@ -12,12 +12,13 @@ Fonti e verifica:
   `ryzhuk_os/contracts/costs.py`; T-009 `+2` in `contracts/code_memory.py`; T-007 `+2`
   in `contracts/schedule.py`; T-008 `+3` in `contracts/behavior.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
-  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **248 decoratori,
-  216 path distinti** al 2026-09-27 dopo T-014 (1 path in più: `/api/assistant/v1/(.+)`,
-  4 decoratori GET/POST/PATCH/DELETE — il proxy verso il Ryzhuk Assistant Service,
-  T-013/AS-1, di `assistant_proxy.py`; prima di T-014 erano 244/215 dopo T-008).
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **254 decoratori,
+  222 path distinti** al 2026-09-27 dopo T-017 (6 path in più: le rotte
+  dell'adattatore Ryzhuk OS -> Ryzhuk Assistant sotto `/api/assistant-adapter/v1/`
+  — identity/state/graph/tasks/proposals/audit, T-017/AS-5, di
+  `assistant_adapter.py`; prima di T-017 erano 248/216 dopo T-014).
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
-  numero di righe della tabella deve restare 216.
+  numero di righe della tabella deve restare 222.
 
 Convenzioni:
 
@@ -52,17 +53,29 @@ Voci esterne già registrate nel registro dell'ecosistema (non verificate qui su
 codice): `rz.api.intake_guest`, `rz.api.quotes`, `rz.api.admin_quote_validate`,
 `rz.api.pricing`, `rz.api.wallet`, `rz.api.divisions`.
 
-### 1.1 Rotte locali di `ryzhuk_os/server.py` — 216 righe, 248 decoratori
+### 1.1 Rotte locali di `ryzhuk_os/server.py` — 222 righe, 254 decoratori
 
 Righe non-`/api` montate prima di `_dispatch` (nessuna riga nella tabella perché non
 sono rotte `/api`): `/`, `/index.html` (pagina), `/events` (SSE, token in query),
 `/terminal` (websocket, token in query), `/vendor/*` (statici). Tutte richiedono Host
 loopback.
 
+`GET /api/assistant-adapter/v1/events` (T-017) è anch'essa intercettata in `do_GET`
+prima di `_dispatch`, come le due SSE sopra — ma qui il chiamante è un servizio (il
+Ryzhuk Assistant .NET), non un browser: l'autenticazione resta quella di tutte le
+altre rotte dell'adattatore (token peer, `Authorization: Bearer`, mai un token in
+query). Nessun decoratore `@route` per questo path: non è mai raggiunto da
+`_dispatch`, quindi non compare né qui né nel conteggio sopra (coerente con
+`scripts.verify_contract_registry`, che confronta solo i path decorati con `@route`).
+
 Uniche rotte esenti dal token in `_dispatch`: `POST /api/login` e tutte le `/api/sso/*`
 (porta d'ingresso; restano comunque legate a Host loopback). Hanno una riga nella
 tabella come tutte le altre, ma la loro autenticazione effettiva è «nessun token
-richiesto, solo loopback».
+richiesto, solo loopback». Le rotte `/api/assistant-adapter/v1/*` (T-017) hanno
+anch'esse una riga nella tabella, con autenticazione «token peer (Bearer)»: non è né
+il token/sessione del pannello né «nessun token» — è la terza forma di
+autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Service
+(`assistant_adapter.py`, confronto a tempo costante).
 
 | ID | Metodo | Path | Auth | Stato |
 |---|---|---|---|---|
@@ -75,6 +88,12 @@ richiesto, solo loopback».
 | rz.api.alerts_clear | POST | /api/alerts/clear | token/sessione | implemented |
 | rz.api.approvals_item | POST | /api/approvals/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.arena | GET | /api/arena | token/sessione | implemented |
+| rz.api.assistant_adapter_identity | GET | /api/assistant-adapter/v1/identity | token peer (Bearer) | implemented |
+| rz.api.assistant_adapter_state | GET | /api/assistant-adapter/v1/state | token peer (Bearer) | implemented |
+| rz.api.assistant_adapter_graph | GET | /api/assistant-adapter/v1/graph | token peer (Bearer) | implemented |
+| rz.api.assistant_adapter_tasks | POST | /api/assistant-adapter/v1/tasks | token peer (Bearer) | implemented |
+| rz.api.assistant_adapter_proposals | POST | /api/assistant-adapter/v1/proposals | token peer (Bearer) | implemented |
+| rz.api.assistant_adapter_audit | POST | /api/assistant-adapter/v1/audit | token peer (Bearer) | implemented |
 | rz.api.assistant_proxy | GET, POST, PATCH, DELETE | /api/assistant/v1/(.+) | token/sessione + solo-admin | implemented |
 | rz.api.audit | GET | /api/audit | token/sessione | implemented |
 | rz.api.catalog | GET | /api/catalog | token/sessione | implemented |

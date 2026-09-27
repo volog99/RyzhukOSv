@@ -30,6 +30,7 @@ from . import (
     __version__,
     a2a,
     alerts,
+    assistant_adapter,
     assistant_proxy,
     auth,
     catalog,
@@ -222,6 +223,13 @@ ADMIN_USERNAME = "admin"
 
 def current_user() -> dict | None:
     return getattr(_ctx, "user", None)
+
+
+def current_headers() -> Any:
+    """Le intestazioni della richiesta in corso (T-017): solo le rotte
+    dell'adattatore Assistant le leggono (origine dell'azione, D2) - il resto
+    del server continua a passare tutto per `match`/`body`/`query`."""
+    return getattr(_ctx, "headers", None)
 
 
 def current_user_id() -> str:
@@ -1450,6 +1458,126 @@ def _assistant_proxy_delete(match, body, query):
 def _design_tokens(_match, _body, _query):
     """I preset di design token riusabili e verificati."""
     return {"presets": design_tokens.list_presets()}
+
+
+# --------------------------------- Ryzhuk Assistant Adapter (T-017/AS-5) --
+#
+# Direzione opposta al proxy T-013/T-014 qui sopra: li' e' il pannello
+# (browser, token/sessione del proprietario) a inoltrare verso l'Assistant
+# Service; qui e' l'Assistant Service a osservare/usare/comandare Ryzhuk OS
+# (RFC-008 §3.2, §5). Autenticazione diversa e gestita in `_dispatch`
+# (token peer, `Authorization: Bearer`, mai il token del pannello): nessuna
+# di queste funzioni chiama `is_admin()` o legge `current_user()`. Nessuna
+# logica dell'assistente vive qui: solo esposizione controllata di funzioni
+# di Ryzhuk OS gia' esistenti (`assistant_adapter.py`).
+
+
+def _adapter_guard() -> tuple[Any, tuple[dict, int] | None]:
+    """Il controllo comune a ogni rotta che scrive: emergenza, poi origine (D2).
+
+    Ritorna `(origin, None)` se la richiesta puo' proseguire, oppure
+    `(None, (corpo, status))` con la risposta d'errore gia' pronta - le rotte
+    di sola lettura (identity/state/graph) non lo chiamano affatto."""
+    if assistant_adapter.writes_blocked(STORE, COMPUTE_CONTROL):
+        return None, ({"error": "Ryzhuk OS ha bloccato le scritture (emergenza attiva)"}, 423)
+    try:
+        origin = assistant_adapter.parse_origin(current_headers())
+        assistant_adapter.guard_not_untrusted(origin)
+    except assistant_adapter.UntrustedOrigin as error:
+        return None, ({"error": str(error)}, 403)
+    except assistant_adapter.MissingOrigin as error:
+        return None, ({"error": str(error)}, 400)
+    return origin, None
+
+
+@route("GET", "/api/assistant-adapter/v1/identity")
+def _adapter_identity(_match, _body, _query):
+    """La peer card (`rz.integration.peer` 1.0): chi risponde, cosa espone."""
+    return assistant_adapter.identity(__version__)
+
+
+@route("GET", "/api/assistant-adapter/v1/state")
+def _adapter_state(_match, _body, _query):
+    """Riepilogo reale: salute, Governor, uffici, flussi, modelli, tool, task."""
+    return assistant_adapter.state_summary(STORE, __version__, COMPUTE_CONTROL)
+
+
+@route("GET", "/api/assistant-adapter/v1/graph")
+def _adapter_graph(_match, _body, _query):
+    """Nodi e archi (`rz.data.neural_core_node`/`edge`) da registri reali."""
+    return assistant_adapter.build_graph(STORE, __version__)
+
+
+@route("POST", "/api/assistant-adapter/v1/tasks")
+def _adapter_create_task(_match, body, _query):
+    """Crea un task per un ufficio - o, su `self_initiative`, lo mette in
+    attesa nell'Owner Inbox invece di eseguirlo (202, D2)."""
+    origin, error = _adapter_guard()
+    if error:
+        return error
+    office = str(body.get("office") or "").strip()
+    title = str(body.get("title") or "").strip()
+    detail = str(body.get("detail") or "").strip()
+    if not office or not title:
+        return {"error": "servono office e title"}, 400
+    if origin.type == "self_initiative":
+        item = assistant_adapter.queue_task_for_approval(
+            cognitive_service.enqueue, office, title, detail
+        )
+        return {"inbox": item}, 202
+    try:
+        task = assistant_adapter.create_task(STORE, office, title, detail)
+    except ContractValidationError as error:
+        return {"error": str(error)}, 400
+    _announce_tasks("aperto da Ryzhuk Assistant: " + task["title"])
+    return {"task": task}, 201
+
+
+@route("POST", "/api/assistant-adapter/v1/proposals")
+def _adapter_create_proposal(_match, body, _query):
+    """Una proposta di miglioramento (`selfedit`), mai applicata da qui."""
+    origin, error = _adapter_guard()
+    if error:
+        return error
+    try:
+        occurrences = int(body.get("occurrences") or 1)
+    except (TypeError, ValueError):
+        return {"error": "occurrences deve essere un intero"}, 400
+    editor = selfedit.Editor(STORE)
+    try:
+        proposal = assistant_adapter.create_proposal(
+            editor,
+            str(body.get("agentName") or ""),
+            str(body.get("path") or ""),
+            str(body.get("search") or ""),
+            str(body.get("replace") or ""),
+            why=str(body.get("why") or ""),
+            occorrenze=occurrences,
+        )
+    except selfedit.EditError as error:
+        return {"error": str(error)}, 400
+    STORE.note_action(
+        "codice",
+        "proposto",
+        {"id": "ryzhuk-assistant", "name": "Ryzhuk Assistant"},
+        "proposta di Ryzhuk Assistant: " + proposal["path"],
+        origin.command_id,
+    )
+    publish({"kind": "panel"})
+    return {"proposal": proposal}, 201
+
+
+@route("POST", "/api/assistant-adapter/v1/audit")
+def _adapter_audit(_match, body, _query):
+    """Riceve un evento `rz.event.envelope` 1.1 e lo annota nel registro firmato."""
+    origin, error = _adapter_guard()
+    if error:
+        return error
+    try:
+        row = assistant_adapter.annotate_audit(STORE, body or {})
+    except ContractValidationError as error:
+        return {"error": str(error)}, 400
+    return {"audit": row, "commandId": origin.command_id}, 201
 
 
 @route("GET", "/api/memory/([a-z]+)/(.+)")
@@ -3214,6 +3342,20 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._assistant_events()
             return
+        if path == assistant_adapter.ASSISTANT_ADAPTER_PREFIX + "events":
+            # A differenza delle 2 SSE sopra, qui il chiamante e' un
+            # servizio (l'Assistant .NET), non un browser: puo' mandare
+            # intestazioni, quindi l'autenticazione resta quella di tutte le
+            # altre rotte dell'adattatore (token peer, Bearer), mai un token
+            # in query (T-017).
+            if not self._local_request_ok():
+                self._json({"error": "host non consentito"}, 403)
+                return
+            if not assistant_adapter.verify_bearer(self.headers.get("Authorization") or ""):
+                self._json({"error": "token peer mancante o errato"}, 401)
+                return
+            self._assistant_adapter_events()
+            return
         if path.startswith("/vendor/"):
             self._static(path)
             return
@@ -3316,9 +3458,22 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def _dispatch(self, method: str, path: str, query: dict, body: dict) -> None:
+        # L'adattatore Ryzhuk Assistant (T-017) e' un'API da servizio a
+        # servizio: il chiamante e' il processo .NET separato, non un
+        # browser con una sessione. Autenticazione a parte (token peer,
+        # confronto a tempo costante), mai il token/sessione del pannello.
+        if path.startswith(assistant_adapter.ASSISTANT_ADAPTER_PREFIX):
+            if not self._local_request_ok():
+                self._json({"error": "host non consentito"}, 403)
+                return
+            if not assistant_adapter.verify_bearer(self.headers.get("Authorization") or ""):
+                self._json({"error": "token peer mancante o errato"}, 401)
+                return
+            _ctx.user = None
+            _ctx.headers = self.headers
         # Il login e' l'unica rotta senza token: e' la porta d'ingresso con
         # nome utente e password. Resta comunque legata a questa macchina.
-        if (method == "POST" and path == "/api/login") or path.startswith("/api/sso/"):
+        elif (method == "POST" and path == "/api/login") or path.startswith("/api/sso/"):
             if not self._local_request_ok():
                 self._json({"error": "host non consentito"}, 403)
                 return
@@ -3361,6 +3516,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "rotta sconosciuta: " + method + " " + path}, 404)
         finally:
             _ctx.user = None
+            _ctx.headers = None
 
     def _json(self, payload: dict, status: int = 200) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -3488,6 +3644,54 @@ class Handler(BaseHTTPRequestHandler):
             # connessione, non restare in attesa di altri byte che non
             # arrivano piu'.
             self.close_connection = True
+
+    def _assistant_adapter_events(self) -> None:
+        """SSE degli eventi di Ryzhuk OS rilevanti per l'Assistant (T-017).
+
+        Riusa lo stesso canale pub/sub di `/events` (`SUBSCRIBERS`/`publish`),
+        filtrato a `assistant_adapter.RELEVANT_EVENT_KINDS`: l'Assistant non
+        deve vedere il rumore interno del pannello (ogni digitazione, ogni
+        redraw), solo cio' che conta per il suo grafo e il suo stato."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+        channel: queue.Queue = queue.Queue(maxsize=256)
+        with SUBSCRIBERS_LOCK:
+            SUBSCRIBERS.append(channel)
+        try:
+            self.wfile.write(b"retry: " + str(RETRY_MS).encode("ascii") + b"\n\n")
+            self._send(
+                json.dumps(
+                    {
+                        "kind": "state",
+                        **assistant_adapter.state_summary(STORE, __version__, COMPUTE_CONTROL),
+                    },
+                    ensure_ascii=False,
+                )
+            )
+            while True:
+                try:
+                    message = channel.get(timeout=15)
+                except queue.Empty:
+                    self.wfile.write(b": keepalive\n\n")
+                    self.wfile.flush()
+                    continue
+                if message is RESYNC:
+                    return
+                try:
+                    parsed = json.loads(message)
+                except json.JSONDecodeError:
+                    continue
+                if assistant_adapter.is_relevant_event(parsed):
+                    self._send(message)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            with SUBSCRIBERS_LOCK:
+                if channel in SUBSCRIBERS:
+                    SUBSCRIBERS.remove(channel)
 
     def _terminal_ws(self, query) -> None:
         """Il terminale: un WebSocket che porta i byte da e verso un PTY.
