@@ -90,6 +90,44 @@ class TestSeedAndRegistry(unittest.TestCase):
             self.assertEqual(bp.list_profiles(Path(tmp) / "profiles"), [])
 
 
+class TestSeedIfEmpty(unittest.TestCase):
+    """T-008b, punto 2: nessuna invocazione manuale, ma solo se il registro e'
+    davvero vuoto — un profilo gia' scritto (anche solo uno) non si tocca."""
+
+    def test_a_missing_registry_directory_gets_seeded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "profiles.json"
+            source.write_text(json.dumps(PREDEFINED_SAMPLE), encoding="utf-8")
+            dest = Path(tmp) / "profiles"
+            written = bp.seed_if_empty(source, dest)
+            self.assertEqual(len(written), 3)
+            self.assertIsNotNone(bp.get_profile("builder", dest))
+
+    def test_an_empty_existing_directory_gets_seeded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "profiles.json"
+            source.write_text(json.dumps(PREDEFINED_SAMPLE), encoding="utf-8")
+            dest = Path(tmp) / "profiles"
+            dest.mkdir()
+            written = bp.seed_if_empty(source, dest)
+            self.assertEqual(len(written), 3)
+
+    def test_a_registry_with_even_one_profile_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "profiles.json"
+            source.write_text(json.dumps(PREDEFINED_SAMPLE), encoding="utf-8")
+            dest = Path(tmp) / "profiles"
+            dest.mkdir()
+            bp.save_profile(_profile(profile_id="only_mine", name="Solo mio"), dest)
+            written = bp.seed_if_empty(source, dest)
+            self.assertEqual(written, [])
+            self.assertIsNone(bp.get_profile("builder", dest))
+
+    def test_the_default_source_lists_all_seven_predefined_ids(self):
+        data = json.loads(bp.DEFAULT_SOURCE_PATH.read_text(encoding="utf-8"))
+        self.assertEqual({entry["profile_id"] for entry in data}, set(bp.PREDEFINED_PROFILE_IDS))
+
+
 class TestSaveProfileSemVer(unittest.TestCase):
     def test_new_profile_starts_at_the_given_version(self):
         with tempfile.TemporaryDirectory() as tmp:

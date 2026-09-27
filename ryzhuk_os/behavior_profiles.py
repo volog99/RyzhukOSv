@@ -169,6 +169,29 @@ def seed_predefined_profiles(
     return written
 
 
+DEFAULT_SOURCE_PATH = (
+    Path(__file__).resolve().parent.parent / "schemas" / "behavior-profiles.default.json"
+)
+
+
+def seed_if_empty(
+    source_path: Path | str = DEFAULT_SOURCE_PATH, dest_dir: Path | str = DEFAULT_PROFILES_DIR
+) -> list[dict]:
+    """Semina i 7 profili predefiniti all'avvio, se il registro e' ancora vuoto.
+
+    Nessuna invocazione manuale (T-008b, punto 2): un registro vuoto (prima
+    installazione, o volume dati appena creato) non deve lasciare il
+    proprietario senza profili predefiniti finche' qualcuno non se ne
+    ricorda. Un registro gia' popolato — anche solo in parte, anche solo con
+    un profilo del proprietario — non viene toccato: seminare non e' mai un
+    sovrascrivere.
+    """
+    directory = Path(dest_dir)
+    if directory.exists() and any(directory.glob("*.json")):
+        return []
+    return seed_predefined_profiles(source_path, directory)
+
+
 def _semver_tuple(version: str) -> tuple[int, int, int]:
     parts = (version or "0.0.0").split(".")
     values = [int(part) if part.isdigit() else 0 for part in (parts + ["0", "0", "0"])[:3]]

@@ -115,6 +115,22 @@ STORE = Store()
 embeddings.configure(STORE)
 
 
+def _seed_behavior_profiles() -> None:
+    """All'avvio: se il registro dei Behavior Profile e' vuoto, lo si semina
+    con i 7 predefiniti (T-008b, punto 2) — nessuna invocazione manuale. Una
+    fonte mancante o corrotta non deve mai impedire al server di partire.
+    """
+    from ryzhuk_os import behavior_profiles
+
+    try:
+        behavior_profiles.seed_if_empty()
+    except behavior_profiles.ProfileRegistryError:
+        pass
+
+
+_seed_behavior_profiles()
+
+
 def _index_sync(changes: list[dict] | None = None) -> None:
     """Aggiorna l'indice del codice: tutto il progetto, o solo i file cambiati."""
     try:

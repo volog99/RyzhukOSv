@@ -1,4 +1,5 @@
 from .artifacts import ApprovalState, Artifact, Evidence, EvidenceKind
+from .behavior import BehaviorAuditEntry, BehaviorProfileRecord, ResolvedProfile
 from .code_memory import CodePiece, CodePieceUsage
 from .codec import (
     UnknownContractType,
@@ -44,6 +45,8 @@ __all__ = [
     "ApprovalState",
     "Artifact",
     "AutonomyClass",
+    "BehaviorAuditEntry",
+    "BehaviorProfileRecord",
     "Budget",
     "BreakerStateRecord",
     "CapabilityLease",
@@ -73,6 +76,7 @@ __all__ = [
     "PolicyOutcome",
     "QuarantineState",
     "ResearchCandidate",
+    "ResolvedProfile",
     "RiskLevel",
     "TrustLevel",
     "ToolManifestRecord",

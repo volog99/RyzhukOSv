@@ -249,6 +249,7 @@ CREATE TABLE IF NOT EXISTS cost_ledger (
     result_quality    TEXT NOT NULL DEFAULT 'unknown',
     escalated         INTEGER NOT NULL DEFAULT 0,
     reason            TEXT DEFAULT '',
+    behavior_audit    TEXT DEFAULT '',
     event_id          TEXT DEFAULT ''
 );
 
@@ -652,6 +653,7 @@ class Store:
             ("schedules", "user_timezone", "TEXT DEFAULT 'Europe/Rome'"),
             ("schedules", "provider_timezone", "TEXT DEFAULT 'UTC'"),
             ("schedules", "status", "TEXT DEFAULT ''"),
+            ("cost_ledger", "behavior_audit", "TEXT DEFAULT ''"),
         )
         for table, column, declaration in steps:
             existing = {
@@ -1433,6 +1435,7 @@ class Store:
         model: str = "",
         task_id: str = "",
         behavior_profile: str = "",
+        behavior_audit: str = "",
         price_window: str = "",
         escalated: bool = False,
         reason: str = "",
@@ -1475,8 +1478,8 @@ class Store:
                     "INSERT INTO cost_ledger (id, created_at, task_id, behavior_profile, role,"
                     " provider, model, input_tokens, output_tokens, cached_tokens,"
                     " price_window, estimated_cost, actual_cost, currency, result_quality,"
-                    " escalated, reason, event_id)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', 'unknown', ?, ?, '')",
+                    " escalated, reason, behavior_audit, event_id)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', 'unknown', ?, ?, ?, '')",
                     (
                         _id(),
                         created,
@@ -1493,6 +1496,7 @@ class Store:
                         str(round(cost_usd, 6)),
                         1 if escalated else 0,
                         reason,
+                        behavior_audit,
                     ),
                 )
             self._db.commit()

@@ -28,6 +28,7 @@ from . import (
     code_index,
     cognitive_service,
     connectors,
+    contracts,
     cost_governor,
     desktop,
     events,
@@ -746,12 +747,15 @@ class Hub:
         self._terminals[agent["id"]] = session
         return session
 
-    def edit_code(self, agent: dict, operations: list[dict]) -> str:
+    def edit_code(self, agent: dict, operations: list[dict], sandbox_required: bool = False) -> str:
         """Le operazioni sul sorgente: leggere, proporre, provare, applicare.
 
         Leggere e proporre non cambiano niente, quindi passano con il permesso
         acceso; applicare e' l'unico passo che tocca davvero un file, e chiede
-        ogni volta quando il permesso e' su «chiede».
+        ogni volta quando il permesso e' su «chiede». `sandbox_required`
+        (T-008b, requisito 3: `sandbox_required_effective`) aggiunge una
+        seconda conferma solo per «applica»: il profilo comportamento risolto
+        dell'agente, non un nuovo permesso globale.
         """
         editor = selfedit.Editor(self.store)
         lines = []
@@ -765,13 +769,18 @@ class Hub:
                 continue
             try:
                 lines.append(
-                    "→ codice/" + action + "\n" + self._one_edit(editor, agent, action, operation)
+                    "→ codice/"
+                    + action
+                    + "\n"
+                    + self._one_edit(editor, agent, action, operation, sandbox_required)
                 )
             except selfedit.EditError as error:
                 lines.append(f"→ codice/{action}\n[errore] {error}")
         return "\n\n".join(lines)
 
-    def _one_edit(self, editor, agent: dict, action: str, operation: dict) -> str:
+    def _one_edit(
+        self, editor, agent: dict, action: str, operation: dict, sandbox_required: bool = False
+    ) -> str:
         if action == "elenco":
             return "file modificabili:\n" + "\n".join(editor.listing())
         if action == "leggi":
@@ -808,6 +817,23 @@ class Hub:
         if action == "diagnostica":
             return editor.diagnostics()
         if action == "applica":
+            if sandbox_required and not operation.get("sandbox_confermato"):
+                cognitive_service.SERVICE.enqueue(
+                    InboxItem(
+                        id=uuid.uuid4().hex[:12],
+                        kind="approval",
+                        resource_ref=f"agent:{agent.get('id', '')}",
+                        detail=(
+                            f"{agent.get('name', '')}: applicazione di codice in attesa"
+                            " di conferma (profilo comportamento: sandbox_required)"
+                        ),
+                    )
+                )
+                return (
+                    "bloccato: il profilo comportamento richiede la sandbox — in attesa"
+                    ' della conferma del proprietario: {"azione": "applica",'
+                    ' "proposta": "...", "sandbox_confermato": true}'
+                )
             outcome = editor.apply(operation.get("proposta") or "")
             self.publish({"kind": "proposals"})
             if outcome["applied"]:
@@ -1464,6 +1490,10 @@ class Hub:
                     )
                 )
             if edits:
+                sandbox_needed = bool(
+                    resolved_behavior
+                    and behavior_profiles.sandbox_required_effective(resolved_behavior)
+                )
                 pieces.append(
                     self._tool_span(
                         trace_id,
@@ -1472,7 +1502,7 @@ class Hub:
                         "codice",
                         agent,
                         job.thread,
-                        lambda: self.edit_code(agent, edits),
+                        lambda: self.edit_code(agent, edits, sandbox_required=sandbox_needed),
                     )
                 )
             if actions:
@@ -1552,6 +1582,22 @@ class Hub:
         price_window = pricing.calendar_window_for(
             biller.get("provider") or "", biller.get("model") or "", _utcnow()
         )
+        behavior_audit_json = ""
+        if behavior_label:
+            # Audit del profilo comportamento per task (T-008b, requisito 4): non
+            # nel registro azioni testuale (quello racconta cosa un agente ha
+            # fatto, non e' un log di ogni turno prezzato — e mischiarlo rompe
+            # l'ordine per i test che leggono `audit()[0]`), ma come istanza
+            # serializzata del contratto `rz.data.behavior_audit`, nella stessa
+            # riga append-only del costo che descrive.
+            audit_entry = contracts.BehaviorAuditEntry(
+                task_id=job.thread,
+                profile_used=behavior_label,
+                model_used=f"{biller.get('provider') or ''}/{biller.get('model') or ''}",
+                cost_usd=spent,
+                result="ok",
+            )
+            behavior_audit_json = contracts.canonical_json(contracts.encode_contract(audit_entry))
         message = self.store.add_message(
             job.thread,
             "agent",
@@ -1568,21 +1614,11 @@ class Hub:
             provider=biller.get("provider") or "",
             model=biller.get("model") or "",
             behavior_profile=behavior_label,
+            behavior_audit=behavior_audit_json,
             price_window=price_window,
             escalated=bool(usage.get("riserva")),
             reason="riserva: " + str(usage.get("riserva")) if usage.get("riserva") else "",
         )
-        if behavior_label:
-            # Audit del profilo comportamento per task (T-008, requisito 4): il
-            # ledger costi porta gia' `behavior_profile`, questo e' "l'evento
-            # del task" nel registro firmato (`note_action` scrive in entrambi).
-            self.store.note_action(
-                "behavior",
-                "risolto",
-                agent,
-                detail=f"profilo {behavior_label} · {job.thread}",
-                why=f"{biller.get('provider') or ''}/{biller.get('model') or ''} · {spent:.6f}$",
-            )
         message["trace"] = job.trace[-4000:]
         self.publish({"kind": "message", "message": message})
         self._remember(agent, text)
