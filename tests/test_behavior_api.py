@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -43,6 +44,36 @@ _TASK_PROFILE = {
 }
 
 _PROFILE_PATH = Path("data") / "behavior" / "profiles" / f"{_TASK_ID}.json"
+
+# Il profilo globale del proprietario (`data/behavior/owner_default.json`) non
+# viene mai seminato con un default: e' un file che il proprietario scrive di
+# persona (su una macchina appena clonata semplicemente non c'e' ancora). I
+# test che devono risolvere l'ereditarieta' non possono dipendere da quel file
+# reale (ne' leggerlo se c'e' gia', ne' scriverci sopra e rischiare di
+# alterare i dati veri sulla macchina del proprietario): sostituiscono
+# `behavior_profile.load_owner_profile` con questo profilo isolato solo per la
+# durata del test.
+_GLOBAL_OWNER_PROFILE = {
+    "profile_id": "owner_default",
+    "name": "Owner Default (fixture di test)",
+    "scope": "global",
+    "version": "1.0.0",
+    "research_depth": "normal",
+    "code_reuse_aggressiveness": "normal",
+    "local_first": False,
+    "paid_api_policy": "budget_limited",
+    "confirmation_mode": "risky_only",
+    "risk_tolerance": "normal",
+    "speed_vs_quality": "balanced",
+    "documentation_level": "normal",
+    "testing_level": "normal",
+    "search_sources": "allowlist",
+    "sandbox_required": False,
+    "reuse_requires_owner_confirmation": False,
+    "max_sources_per_task": 15,
+    "max_estimated_cost": 50.0,
+    "stop_when_uncertain": False,
+}
 
 
 class TestBehaviorProfilesPutIsOwnerOnly(ServerCase):
@@ -103,7 +134,11 @@ class TestBehaviorProfilesReadRoutes(ServerCase):
         self.assertEqual(status, 404)
 
     def test_resolve_reports_the_origin_of_each_field(self):
-        status, body = self.call("POST", "/api/behavior/resolve", {"taskProfileId": _TASK_ID})
+        with mock.patch(
+            "ryzhuk_os.behavior_profile.load_owner_profile",
+            return_value=_GLOBAL_OWNER_PROFILE,
+        ):
+            status, body = self.call("POST", "/api/behavior/resolve", {"taskProfileId": _TASK_ID})
         self.assertEqual(status, 200)
         origins = body["origins"]
         # Il task voleva paid_api_policy="allowed", piu' permissivo del

@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -24,13 +25,47 @@ from test_ryzhuk_os import FakeProvider, HubCase, _wait_for  # noqa: E402
 
 from ryzhuk_os.contracts import decode_contract  # noqa: E402
 
+# Il profilo globale del proprietario (`data/behavior/owner_default.json`) non
+# ha un default seminato: e' un file che il proprietario scrive di persona, e
+# su una macchina appena clonata non c'e' ancora. Per non dipendere da quel
+# file reale (ne' rischiare di scriverci sopra sulla macchina del
+# proprietario), il test sostituisce `behavior_profile.load_owner_profile` con
+# questo profilo isolato solo per la durata della chiamata.
+_GLOBAL_OWNER_PROFILE = {
+    "profile_id": "owner_default",
+    "name": "Owner Default (fixture di test)",
+    "scope": "global",
+    "version": "1.0.0",
+    "research_depth": "normal",
+    "code_reuse_aggressiveness": "normal",
+    "local_first": False,
+    "paid_api_policy": "budget_limited",
+    "confirmation_mode": "risky_only",
+    "risk_tolerance": "normal",
+    "speed_vs_quality": "balanced",
+    "documentation_level": "normal",
+    "testing_level": "normal",
+    "search_sources": "allowlist",
+    "sandbox_required": False,
+    "reuse_requires_owner_confirmation": False,
+    "max_sources_per_task": 15,
+    "max_estimated_cost": 50.0,
+    "stop_when_uncertain": False,
+}
+
 
 class TestBehaviorAuditIsSerializedNotLogged(HubCase):
     def test_a_priced_turn_writes_a_serialized_audit_in_the_cost_ledger(self):
         self.install(FakeProvider())
         agent = self.store.add_agent(name="Dora", provider="anthropic", model="claude-sonnet-5")
-        self.hub.say_to_agent(agent["id"], "ciao")
-        self.assertTrue(_wait_for(lambda: bool(self.store._rows("SELECT * FROM cost_ledger")), 5))
+        with mock.patch(
+            "ryzhuk_os.behavior_profile.load_owner_profile",
+            return_value=_GLOBAL_OWNER_PROFILE,
+        ):
+            self.hub.say_to_agent(agent["id"], "ciao")
+            self.assertTrue(
+                _wait_for(lambda: bool(self.store._rows("SELECT * FROM cost_ledger")), 5)
+            )
         rows = self.store._rows("SELECT * FROM cost_ledger")
         self.assertEqual(len(rows), 1)
         row = rows[0]
