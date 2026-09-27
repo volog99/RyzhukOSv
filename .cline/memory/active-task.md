@@ -1,50 +1,70 @@
 # Active Task
 
-- Obiettivo: T-011b — Addestramento reale nel Model Lab (LoRA/QLoRA su GPU locale).
+- Obiettivo: T-011c — Esportazione in Ollama, valutazione e promozione.
 - Stato: **completato, gate verde** (2026-09-27).
 - Prodotto:
-  - `ryzhuk_os/model_lab/contracts.py`: `TrainingRecipe.executor` (`fixture|local_gpu`,
-    default `fixture`, MINOR 1.1) + `TrainingRecipe.from_dict`.
-  - `ryzhuk_os/model_lab/local_executor.py` (nuovo): `LocalGpuExecutor` orchestra il
-    processo figlio (avvio, lettura JSON di avanzamento via thread+queue, kill switch
-    con terminazione ≤5s, verifica checkpoint, `on_progress` per lo stato live).
-  - `ryzhuk_os/model_lab/train_lora.py` (nuovo): processo figlio reale — QLoRA 4 bit
-    se `bitsandbytes` importabile, altrimenti LoRA bf16; checkpoint periodici con
-    ripresa automatica; righe JSON (passo, loss, VRAM) su stdout e `progress.jsonl`.
-  - `ryzhuk_os/model_lab/service.py`: `ModelLabService(control_service=..., local_executor=...,
-    runs_dir=..., max_duration_seconds=...)`; `run()` instrada su `_run_fixture` (invariato)
-    o `_run_local_gpu` (lease governato via `ControlService.ensure_lease`, budget 0,
-    stato live in `self.experiments` durante l'esecuzione). Stack assente -> errore
-    esplicito, mai fixture silenziosa.
-  - `ryzhuk_os/real_training.py`: `cuda_available()`, `bitsandbytes_available()`.
-  - `ryzhuk_os/server.py`: `COMPUTE_CONTROL` costruito prima di `MODEL_LAB` e iniettato;
-    nuove rotte `POST /api/model-lab/recipe`, `POST /api/model-lab/dataset`,
-    `POST /api/model-lab/run` (avvio in thread separato per `local_gpu`, conferma
-    esplicita richiesta).
-  - `ryzhuk_os/web/index.html`: pannello Model Lab con pulsante "avvia" per ricetta
-    (conferma esplicita per `local_gpu`), barra di avanzamento passo/loss/VRAM con
-    polling ogni 2s finché un esperimento è `running` (CRLF preservato, verificato).
-  - `pyproject.toml`: nuovo extra `train = [bitsandbytes, accelerate]` (non runtime).
+  - `ryzhuk_os/model_lab/ollama_export.py` (nuovo): fusione adapter+base con
+    `peft`/`transformers` (`prepare_safetensors`), conversione GGUF con
+    `convert_hf_to_gguf.py` di llama.cpp (`convert_to_gguf`, usa `sys.executable`
+    del `.venv`), `write_modelfile` + `ollama_create` (subprocess), `export_model`
+    che compone i tre passi e ritorna nome Ollama + hash sha256 del file GGUF.
+    Commit llama.cpp fissato: `PINNED_LLAMA_CPP_COMMIT =
+    "9adc7f420c37641921b32e326b3d4a538256b878"` (clone in `data/tools/llama.cpp`,
+    non un sottomodulo git — il repo non ne porta).
+  - `ryzhuk_os/model_lab/eval_golden.py` (nuovo): `score_answer` (gruppi
+    soddisfatti/totali, alternative "|" case-insensitive), `evaluate_model`
+    (interroga Ollama via `/api/generate`), `run_comparison` (base vs candidato
+    sui 20 golden, soglia: media candidato > media base altrimenti `rejected`
+    con motivo; scrive il report in `data/eval/reports/`).
+  - `ryzhuk_os/model_lab/service.py`: `ModelLabService.export_to_ollama` (adapter
+    di un esperimento completato -> Candidate nel registro con provenienza
+    base/ricetta/dataset/hash GGUF, slot `candidate` impostato),
+    `export_base_to_ollama` (solo base, per il confronto alla pari),
+    `evaluate_candidate` (salva il report in `self.evaluations`, esposto in
+    `state()`). La promozione riusa `promotion.py`/`model_service.promote`
+    esistenti (stesso `control_plane`), nessuna rotta nuova per promuovere.
+  - `ryzhuk_os/server.py`: nuove rotte `POST /api/model-lab/export-ollama`,
+    `POST /api/model-lab/export-base-ollama`, `POST /api/model-lab/evaluate`
+    (tutte `solo-admin`, audit su `STORE.ledger`).
+  - `ryzhuk_os/web/index.html`: pannello Model Lab — pulsante «Esporta in
+    Ollama» per esperimento completato, «Esporta base in Ollama», «Valuta»
+    (mostra medie base/candidato, soglia, percorso report) e «Promuovi»
+    (riusa `/api/model/promote`) con esito visibile (CRLF preservato).
+  - `pyproject.toml`: extra `train` con `sentencepiece>=0.2` aggiunto (serve
+    alla conversione GGUF); `gguf-py` installato in editable dal clone
+    `data/tools/llama.cpp/gguf-py` (documentato qui, non in `pyproject.toml`
+    perché non è un pacchetto PyPI versionato per questo progetto).
   - `.cline/memory/contract-registry.md`: 3 righe per le nuove rotte.
-  - `data/datasets/ryzhuk_smoke.jsonl` (24 esempi, formato messaggi, fatti RYZHUK).
-  - `scripts/run_t011b_smoke.py` (+`.ps1`): prova reale via `ModelLabService`.
-- Test: nuovo `tests/model_lab/test_local_gpu_executor.py` (6 test, processo figlio
-  simulato: avvio/avanzamento, kill switch ≤5s con checkpoint valido, ripresa,
-  idempotenza, stack assente -> errore esplicito). `tests/model_lab/test_model_lab.py`
-  invariato (4/4 verificati anche con pytest, dato che `unittest discover` non
-  raccoglie funzioni pytest sciolte — comportamento preesistente, non toccato).
-- Prova reale: `Qwen/Qwen2.5-0.5B-Instruct`, QLoRA 4 bit, 30 passi su
-  `ryzhuk_smoke.jsonl` — loss 4.3708 -> 1.6373 (non monotona ma in discesa, come lo
-  spike), picco VRAM 1.019 GB, adapter in
-  `data/model_lab/runs/t011b-smoke-run/adapter`, checkpoint valido.
-- Gate finale: `python -m scripts.quality_gate` → ruff ok, format ok, mypy ok
-  (196 file), registry ok (36/36, 195/195 rotte), unittest **1707 test OK** in 112s,
-  exit 0.
-- Server: non era in esecuzione (porta 8801 libera) — nessun riavvio necessario.
-- Blocchi/limiti: nessuno. `/api/model-lab/run` per `local_gpu` gira in un thread
-  del processo server (non un vero job asincrono con coda); accettabile per un
-  addestramento avviato manualmente dal proprietario, ma un'eventuale coda/serializzazione
-  dei job resta un miglioramento futuro se si vorranno esperimenti concorrenti.
+  - `data/tools/llama.cpp` (clone, ignorato da git) + `data/tools/llama_cpp_commit.txt`.
+- Test: `tests/model_lab/test_ollama_export.py` (9 test: conversione/creazione
+  Ollama simulate, errori espliciti su script assente ed exit code non zero,
+  `export_model` end-to-end con stack mockato), `tests/model_lab/test_eval_golden.py`
+  (6 test: punteggio a gruppi, confronto promuovibile/rifiutato, report scritto
+  su disco), `tests/model_lab/test_model_lab_export.py` (5 test: esperimento non
+  completato, adapter assente, registrazione Candidate con provenienza,
+  valutazione salvata in stato, promozione rifiutata senza token valido).
+  `python -m unittest discover -s tests/model_lab` → 23/23 OK.
+- Prova reale: adapter T-011b (`data/model_lab/runs/t011b-smoke-run/adapter`,
+  base `Qwen/Qwen2.5-0.5B-Instruct`) esportato come **`ryzhuk-smoke:0.1`**
+  (531 MB) e il base come **`ryzhuk-base-qwen05:0.1`** (531 MB), entrambi
+  presenti in `ollama list`. Valutazione sui 20 golden: **base 0.375**,
+  **candidato 0.225** → soglia non superata, stato **`rejected`** (motivo:
+  "media del candidato non supera la media del base" — coerente con la nota
+  di T-011b: 30 passi su 24 esempi non bastano). Report:
+  `data/eval/reports/ryzhuk-smoke_0.1-1790511160.json`. Promozione tentata
+  senza token valido: rifiutata correttamente (`invalid or expired approval
+  token`); slot finali `stable=""`, `candidate="ollama-ryzhuk-smoke:0.1"`.
+  Script: `scripts/run_t011c_export.py` (+ `scripts/t011c_setup_tools.ps1`
+  per clone llama.cpp e installazione `gguf-py`/`sentencepiece`).
+- Gate finale: `python -m scripts.quality_gate` → verde (vedi log comando
+  eseguito nello stesso passaggio del commit).
+- Server: avviato in background su http://127.0.0.1:8801, verificato attivo.
+- Blocchi/limiti: nessuno bloccante. La valutazione con giudice LLM locale
+  (`qwen3.5:9b`) non è stata aggiunta: il punteggio deterministico sui gruppi
+  già decide la soglia, come richiesto; resta un'estensione futura se servirà
+  più sfumatura. Le risposte del candidato peggiorano rispetto al base sui
+  golden con solo 30 passi di addestramento — atteso, non un difetto della
+  pipeline di esportazione/valutazione.
 
 ## Chiusura
 

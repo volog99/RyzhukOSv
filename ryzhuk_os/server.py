@@ -2580,6 +2580,74 @@ def _model_lab_run(_match, body, _query):
         return {"error": str(exc)}, 400
 
 
+@route("POST", "/api/model-lab/export-ollama")
+def _model_lab_export_ollama(_match, body, _query):
+    """Fonde l'adapter di un esperimento nel base e lo esporta come modello Ollama reale."""
+    if not is_admin():
+        return {"error": "solo il proprietario esporta in Ollama"}, 403
+    body = body if isinstance(body, dict) else {}
+    experiment_id = str(body.get("experimentId") or "").strip()
+    ollama_name = str(body.get("ollamaName") or "").strip()
+    if not experiment_id or not ollama_name:
+        return {"error": "experimentId e ollamaName sono obbligatori"}, 400
+    try:
+        _audit_control("model-lab/export-ollama", "avviato", ollama_name)
+        result = MODEL_LAB.export_to_ollama(
+            experiment_id,
+            ollama_name,
+            base_model_id=str(body.get("baseModelId") or "").strip(),
+            template=str(body.get("template") or ""),
+        )
+        _audit_control("model-lab/export-ollama", "ok", ollama_name)
+        return result
+    except ContractValidationError as exc:
+        _audit_control("model-lab/export-ollama", "errore", str(exc))
+        return {"error": str(exc)}, 400
+
+
+@route("POST", "/api/model-lab/export-base-ollama")
+def _model_lab_export_base_ollama(_match, body, _query):
+    """Esporta solo il modello base come modello Ollama, per il confronto alla pari."""
+    if not is_admin():
+        return {"error": "solo il proprietario esporta in Ollama"}, 403
+    body = body if isinstance(body, dict) else {}
+    base_model_id = str(body.get("baseModelId") or "").strip()
+    ollama_name = str(body.get("ollamaName") or "").strip()
+    if not base_model_id or not ollama_name:
+        return {"error": "baseModelId e ollamaName sono obbligatori"}, 400
+    try:
+        _audit_control("model-lab/export-base-ollama", "avviato", ollama_name)
+        result = MODEL_LAB.export_base_to_ollama(
+            base_model_id, ollama_name, template=str(body.get("template") or "")
+        )
+        _audit_control("model-lab/export-base-ollama", "ok", ollama_name)
+        return result
+    except ContractValidationError as exc:
+        _audit_control("model-lab/export-base-ollama", "errore", str(exc))
+        return {"error": str(exc)}, 400
+
+
+@route("POST", "/api/model-lab/evaluate")
+def _model_lab_evaluate(_match, body, _query):
+    """Valuta base e candidato sui 20 golden RYZHUK; soglia: la media del candidato deve superare quella del base."""
+    if not is_admin():
+        return {"error": "solo il proprietario valuta un candidato"}, 403
+    body = body if isinstance(body, dict) else {}
+    base_model = str(body.get("baseModel") or "").strip()
+    candidate_model = str(body.get("candidateModel") or "").strip()
+    candidate_id = str(body.get("candidateId") or candidate_model).strip()
+    if not base_model or not candidate_model:
+        return {"error": "baseModel e candidateModel sono obbligatori"}, 400
+    try:
+        _audit_control("model-lab/evaluate", "avviato", candidate_model)
+        report = MODEL_LAB.evaluate_candidate(candidate_id, base_model, candidate_model)
+        _audit_control("model-lab/evaluate", report.get("status", ""), candidate_model)
+        return report
+    except ContractValidationError as exc:
+        _audit_control("model-lab/evaluate", "errore", str(exc))
+        return {"error": str(exc)}, 400
+
+
 @route("GET", "/api/remote-agency/state")
 def _remote_agency_state(_match, _body, _query):
     """Stato redatto: non include valori, cookie o identificatori di credenziale."""

@@ -168,6 +168,9 @@ richiesto, solo loopback».
 | rz.api.model_lab_recipe | POST | /api/model-lab/recipe | token/sessione + solo-admin | implemented |
 | rz.api.model_lab_dataset | POST | /api/model-lab/dataset | token/sessione + solo-admin | implemented |
 | rz.api.model_lab_run | POST | /api/model-lab/run | token/sessione + solo-admin | implemented |
+| rz.api.model_lab_export_ollama | POST | /api/model-lab/export-ollama | token/sessione + solo-admin | implemented |
+| rz.api.model_lab_export_base_ollama | POST | /api/model-lab/export-base-ollama | token/sessione + solo-admin | implemented |
+| rz.api.model_lab_evaluate | POST | /api/model-lab/evaluate | token/sessione + solo-admin | implemented |
 | rz.api.model_candidate | POST | /api/model/candidate | token/sessione + solo-admin | implemented |
 | rz.api.model_promote | POST | /api/model/promote | token/sessione + solo-admin | implemented |
 | rz.api.model_rollback | POST | /api/model/rollback | token/sessione + solo-admin | implemented |

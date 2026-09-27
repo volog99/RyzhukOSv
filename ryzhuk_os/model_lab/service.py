@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -15,11 +16,13 @@ from ryzhuk_os.model_management import ModelManagementService
 from ryzhuk_os.transition_awareness import build_brief, summarize
 from ryzhuk_os.weight_lab import WeightLab
 
+from . import eval_golden, ollama_export
 from .contracts import ExperimentRun, TrainingRecipe
 from .local_executor import LocalGpuExecutor
 
 DEFAULT_RUNS_DIR = Path("data") / "model_lab" / "runs"
 DEFAULT_MAX_DURATION_SECONDS = 3600.0
+DEFAULT_GOLDEN_PATH = Path("data") / "eval" / "ryzhuk_golden.jsonl"
 
 
 class ModelLabService:
@@ -41,6 +44,7 @@ class ModelLabService:
         self.local_executor = local_executor
         self.runs_dir = Path(runs_dir)
         self.max_duration_seconds = max_duration_seconds
+        self.evaluations: dict[str, dict] = {}
 
     def register_dataset(self, dataset_id: str, *, approved: bool, revoked: bool = False) -> dict:
         self.dataset_policy[dataset_id] = {"approved": approved, "revoked": revoked}
@@ -198,6 +202,99 @@ class ModelLabService:
             return lab.convert_to_gguf(base_id, output_id).to_dict()
         raise ContractValidationError("unsupported transformation: " + kind)
 
+    def export_to_ollama(
+        self,
+        experiment_id: str,
+        ollama_name: str,
+        *,
+        base_model_id: str = "",
+        template: str = "",
+        llama_cpp_dir: Path = ollama_export.DEFAULT_LLAMA_CPP_DIR,
+        exporter: Callable[..., dict] = ollama_export.export_model,
+    ) -> dict:
+        """Esporta l'adapter di un esperimento completato come modello Ollama reale.
+
+        Fusione adapter+base -> GGUF -> `ollama create` (via `ollama_export`);
+        l'artefatto GGUF risultante entra nel registro come Candidate, con
+        provenienza (base, ricetta, dataset, hash GGUF).
+        """
+        experiment = self.experiments.get(experiment_id)
+        if experiment is None or experiment.status != "completed":
+            raise ContractValidationError("experiment not completed: " + experiment_id)
+        adapter_path = str(experiment.metrics.get("adapterPath") or "")
+        if not adapter_path or not Path(adapter_path).exists():
+            raise ContractValidationError("adapter not found for experiment: " + experiment_id)
+        recipe = self.recipes.get(experiment.recipe_id)
+        recipe_params = recipe.parameters if recipe else {}
+        resolved_base = (
+            base_model_id
+            or str(recipe_params.get("baseModelId") or "")
+            or str(recipe_params.get("baseModel") or "")
+        )
+        if not resolved_base:
+            raise ContractValidationError("baseModelId missing: pass it or set it in the recipe")
+        output_dir = self.runs_dir / experiment_id / "export"
+        result = exporter(
+            resolved_base,
+            output_dir,
+            ollama_name,
+            adapter_dir=Path(adapter_path),
+            template=template,
+            llama_cpp_dir=llama_cpp_dir,
+        )
+        gguf_hash = result["ggufHash"]
+        artifact_id = f"ollama-{ollama_name}"
+        artifact = ModelArtifact(
+            id=artifact_id,
+            hash=gguf_hash,
+            kind="gguf",
+            base_id=recipe.base_artifact_id if recipe else resolved_base,
+            path=ollama_name,
+            provenance=(
+                recipe.base_artifact_id if recipe else resolved_base,
+                recipe.id if recipe else "",
+                recipe.dataset_id if recipe else "",
+                gguf_hash,
+            ),
+        )
+        self.control_plane.registry.register(artifact)
+        self.control_plane.registry.set_slot("candidate", artifact_id)
+        return {"artifact": artifact.to_dict(), **result}
+
+    def export_base_to_ollama(
+        self,
+        base_model_id: str,
+        ollama_name: str,
+        *,
+        template: str = "",
+        llama_cpp_dir: Path = ollama_export.DEFAULT_LLAMA_CPP_DIR,
+        exporter: Callable[..., dict] = ollama_export.export_model,
+    ) -> dict:
+        """Esporta il solo modello base come modello Ollama, per il confronto alla pari."""
+        output_dir = self.runs_dir / "base-export" / ollama_name.replace(":", "_")
+        return exporter(
+            base_model_id,
+            output_dir,
+            ollama_name,
+            adapter_dir=None,
+            template=template,
+            llama_cpp_dir=llama_cpp_dir,
+        )
+
+    def evaluate_candidate(
+        self,
+        candidate_id: str,
+        base_model: str,
+        candidate_model: str,
+        *,
+        golden_path: Path = DEFAULT_GOLDEN_PATH,
+        comparator: Callable[..., dict] = eval_golden.run_comparison,
+    ) -> dict:
+        """Valuta base e candidato sui 20 golden; soglia: la media del candidato deve superare quella del base."""
+        report = comparator(golden_path, base_model, candidate_model)
+        self.evaluations[candidate_id] = report
+        return report
+
     def transition_probe(self, from_id: str, to_id: str, before: dict, after: dict) -> dict:
         brief = build_brief(from_id, to_id, before, after)
         return {
@@ -214,6 +311,7 @@ class ModelLabService:
             "recipes": [r.to_dict() for r in self.recipes.values()],
             "experiments": [x.to_dict() for x in self.experiments.values()],
             "datasets": [{"id": key, **value} for key, value in self.dataset_policy.items()],
+            "evaluations": list(self.evaluations.values()),
             "runtimes": {
                 "fixture": "available",
                 "transformers": "optional",

@@ -1978,6 +1978,16 @@ async function modelLabRender() {
     ${recipes.map(r => `<div class="mRow"><span class="mName">${esc(r.id)}</span><span class="chip">${esc(r.kind)}</span><span class="chip" style="font-size:10px">${esc(r.executor || 'fixture')}</span><span style="font-size:10px;color:var(--muted)">${esc(r.baseArtifactId)}</span><button class="ghost" onclick="modelLabRun('${esc(r.id)}','${esc(r.executor || 'fixture')}')">avvia</button></div>`).join('') || '<div class="void">Nessuna ricetta salvata.</div>'}
     <div style="margin:12px 0 6px"><b>Esperimenti (${experiments.length})</b></div>
     ${experiments.map(x => modelLabExperimentRow(x)).join('') || '<div class="void">Nessun esperimento avviato.</div>'}
+    <div style="margin:12px 0 6px"><b>Valutazioni (${(data.evaluations || []).length})</b></div>
+    ${(data.evaluations || []).map(e => `<div class="mRow"><span class="mName">${esc(e.candidateModel.model)}</span><span class="chip">base ${e.baseModel.average}</span><span class="chip">cand ${e.candidateModel.average}</span><span class="chip">${esc(e.status)}</span></div>`).join('') || '<div class="void">Nessuna valutazione ancora.</div>'}
+    <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">
+      <div style="font-size:11px;color:var(--muted);margin-bottom:8px">Esportazione in Ollama (T-011c): fusione adapter+base → GGUF (llama.cpp, commit fissato) → <code>ollama create</code>. Registra il candidato con provenienza; la promozione resta a Stable solo con il token del proprietario.</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <button class="ghost" onclick="modelLabExportBaseOllama()">Esporta base in Ollama</button>
+        <button class="ghost" onclick="modelLabEvaluate()">Valuta</button>
+        <button class="ghost" onclick="modelLabPromote()">Promuovi</button>
+      </div>
+    </div>
     <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
   if (anyRunning) { modelLabPollTimer = setTimeout(modelLabRender, 2000); }
 }
@@ -1988,7 +1998,50 @@ function modelLabExperimentRow(x) {
   const steps = progress.filter(p => 'step' in p);
   const last = steps[steps.length - 1];
   const bar = last ? `<div style="font-size:10px;color:var(--ink-2);margin-top:2px">passo ${esc(String(last.step))} · loss ${esc(String(last.loss))} · VRAM ${esc(String(last.vramPeakGb ?? '—'))} GB</div>` : '';
-  return `<div class="mRow"><span class="mName">${esc(x.id)}</span><span class="chip">${esc(x.status)}</span><span style="font-size:10px;color:var(--muted)">${esc(x.artifactId || 'nessun artefatto')}</span></div>${bar}`;
+  const exportBtn = (x.status === 'completed' && x.artifactId) ? `<button class="ghost" onclick="modelLabExportOllama('${esc(x.id)}')">Esporta in Ollama</button>` : '';
+  return `<div class="mRow"><span class="mName">${esc(x.id)}</span><span class="chip">${esc(x.status)}</span><span style="font-size:10px;color:var(--muted)">${esc(x.artifactId || 'nessun artefatto')}</span>${exportBtn}</div>${bar}`;
+}
+
+async function modelLabExportOllama(experimentId) {
+  const ollamaName = prompt('Nome modello Ollama (es. ryzhuk-smoke:0.1)', 'ryzhuk-smoke:0.1');
+  if (!ollamaName) return;
+  const baseModelId = prompt('ID modello base HuggingFace (vuoto = preso dalla ricetta)', '') || '';
+  const result = await api('POST', '/api/model-lab/export-ollama', {experimentId, ollamaName, baseModelId});
+  if (result.error) { alert(result.error); return; }
+  alert(`Esportato in Ollama: ${result.ollamaName} (hash GGUF ${String(result.ggufHash || '').slice(0, 12)}…)`);
+  modelLabRender();
+}
+
+async function modelLabExportBaseOllama() {
+  const baseModelId = prompt('ID modello base HuggingFace', 'Qwen/Qwen2.5-0.5B-Instruct') || '';
+  const ollamaName = prompt('Nome modello Ollama per il base', 'ryzhuk-base-qwen05:0.1') || '';
+  if (!baseModelId || !ollamaName) return;
+  const result = await api('POST', '/api/model-lab/export-base-ollama', {baseModelId, ollamaName});
+  if (result.error) { alert(result.error); return; }
+  alert(`Base esportato in Ollama: ${result.ollamaName}`);
+}
+
+async function modelLabEvaluate() {
+  const baseModel = prompt('Modello base già importato in Ollama', 'ryzhuk-base-qwen05:0.1') || '';
+  const candidateModel = prompt('Modello candidato già importato in Ollama', 'ryzhuk-smoke:0.1') || '';
+  if (!baseModel || !candidateModel) return;
+  openModal('<h3>Valutazione</h3><div class="void">valutazione sui 20 golden in corso…</div>');
+  const result = await api('POST', '/api/model-lab/evaluate', {candidateId: candidateModel, baseModel, candidateModel});
+  if (result.error) { openModal(`<h3>Valutazione</h3><div class="void">errore: ${esc(result.error)}</div><div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="modelLabPanel()">torna al Model Lab</button></div>`); return; }
+  openModal(`<h3>Valutazione sui 20 golden</h3>
+    <div class="chips"><span class="chip">base: ${result.baseModel.average}</span><span class="chip">candidato: ${result.candidateModel.average}</span><span class="chip">${esc(result.status)}</span></div>
+    <div style="font-size:11px;color:var(--muted);margin-top:8px">${esc(result.reason || 'candidato promuovibile: media superiore al base')}</div>
+    <div style="font-size:10px;color:var(--muted);margin-top:6px">report: ${esc(result.reportPath || '')}</div>
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="modelLabPanel()">torna al Model Lab</button></div>`);
+}
+
+async function modelLabPromote() {
+  const hash = prompt("Hash dell'artefatto Candidate da promuovere a Stable (richiede il token del proprietario)", '') || '';
+  if (!hash) return;
+  const result = await api('POST', '/api/model/promote', {hash});
+  if (result.error) { alert(result.error); return; }
+  alert('Promosso a Stable.');
+  modelLabRender();
 }
 
 async function modelLabRun(recipeId, executor) {
