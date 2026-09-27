@@ -34,7 +34,13 @@ class TestContextBuildRoutes(ServerCase):
         self.assertEqual(status, 200)
         run = body["run"]
         self.assertIn("id", run)
-        for field in ("system_context", "task_context", "relevant_files", "tool_set", "token_budget"):
+        for field in (
+            "system_context",
+            "task_context",
+            "relevant_files",
+            "tool_set",
+            "token_budget",
+        ):
             self.assertIn(field, run)
 
     def test_preview_does_not_create_a_run(self):

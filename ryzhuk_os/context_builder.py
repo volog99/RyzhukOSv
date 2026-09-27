@@ -115,7 +115,10 @@ def build_context(
     used += cost
     if truncated:
         excluded.append(
-            {"item": "system_context (coda)", "reason": "budget token esaurito (priorita' system_context)"}
+            {
+                "item": "system_context (coda)",
+                "reason": "budget token esaurito (priorita' system_context)",
+            }
         )
 
     # 2. constraints: dichiarati dal chiamante, inclusi nell'ordine dato
@@ -124,7 +127,10 @@ def build_context(
         item_cost = _estimate_tokens(item)
         if used + item_cost > token_budget_max:
             excluded.append(
-                {"item": f"constraint: {item}", "reason": "budget token esaurito (priorita' constraints)"}
+                {
+                    "item": f"constraint: {item}",
+                    "reason": "budget token esaurito (priorita' constraints)",
+                }
             )
             continue
         included_constraints.append(item)
@@ -136,7 +142,10 @@ def build_context(
     used += cost
     if truncated:
         excluded.append(
-            {"item": "task_context (domanda)", "reason": "budget token esaurito (priorita' task_context)"}
+            {
+                "item": "task_context (domanda)",
+                "reason": "budget token esaurito (priorita' task_context)",
+            }
         )
     knowledge_block = sources.search_knowledge(query, k_files) if query else ""
     if knowledge_block:
@@ -185,7 +194,9 @@ def build_context(
     for name in sources.list_tools():
         item_cost = _estimate_tokens(name)
         if used + item_cost > token_budget_max:
-            excluded.append({"item": f"tool: {name}", "reason": "budget token esaurito (priorita' tool_set)"})
+            excluded.append(
+                {"item": f"tool: {name}", "reason": "budget token esaurito (priorita' tool_set)"}
+            )
             continue
         tool_set.append(name)
         used += item_cost

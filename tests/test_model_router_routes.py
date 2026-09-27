@@ -18,8 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_ryzhuk_os import ServerCase  # noqa: E402
 
 from ryzhuk_os.model_evaluation import blocks_promotion, compare  # noqa: E402
-from ryzhuk_os.model_routing import FreePolicy, RouteRequest, price_per_1k, route  # noqa: E402
 from ryzhuk_os.model_gateway import Gateway  # noqa: E402
+from ryzhuk_os.model_routing import FreePolicy, RouteRequest, price_per_1k, route  # noqa: E402
 
 ALL_READY = ("OpenAI", "Anthropic", "Google", "DeepSeek", "OpenRouter")
 
@@ -48,7 +48,9 @@ class TestModelsRouteParity(ServerCase):
             direct.alternatives[0] if direct.alternatives else None,
         )
         gateway = Gateway(environ={})
-        entry = next(e for e in gateway.candidates("economy-fast") if e.model_id == direct.chosen_id)
+        entry = next(
+            e for e in gateway.candidates("economy-fast") if e.model_id == direct.chosen_id
+        )
         self.assertEqual(body["expectedCost"], str(price_per_1k(entry)))
 
     def test_route_defaults_match_a_bare_direct_call_even_on_failure(self):
@@ -79,7 +81,9 @@ class TestModelsRouteParity(ServerCase):
         self.assertIn("error", body)
 
     def test_unknown_alias_is_a_client_error(self):
-        status, body = self.call("POST", "/api/models/route", {"alias": "not-an-alias", "role": "x"})
+        status, body = self.call(
+            "POST", "/api/models/route", {"alias": "not-an-alias", "role": "x"}
+        )
         self.assertEqual(status, 400)
         self.assertIn("error", body)
 

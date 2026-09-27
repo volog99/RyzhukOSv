@@ -4062,7 +4062,9 @@ def _models_route(_match, body, _query):
         decision = model_routing.route(request, ready=ready_tuple)
     except ContractValidationError as error:
         return {"error": str(error)}, 400
-    gateway = Gateway(environ={})  # stesso default usato da route() quando non gli si passa un gateway
+    gateway = Gateway(
+        environ={}
+    )  # stesso default usato da route() quando non gli si passa un gateway
     entry = next(
         (e for e in gateway.candidates(request.alias) if e.model_id == decision.chosen_id), None
     )
