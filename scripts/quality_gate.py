@@ -37,6 +37,18 @@ def build_checks(python: str = sys.executable) -> tuple[Check, ...]:
                 "-v",
             ),
         ),
+        Check(
+            "pytest",
+            (
+                python,
+                "-m",
+                "pytest",
+                "-q",
+                "tests/model_lab/test_model_lab.py",
+                "tests/project_intelligence/test_project_intelligence.py",
+                "tests/remote_agency/test_remote_agency.py",
+            ),
+        ),
     )
 
 
