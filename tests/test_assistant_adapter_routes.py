@@ -33,7 +33,6 @@ class AdapterRouteCase(ServerCase):
 
     def setUp(self) -> None:
         self.server_module._ensure_admin()
-        self.addCleanup(self.server_module.assistant_adapter.emergency_controller().state.clear)
 
     def peer_token(self) -> str:
         return self.server_module.assistant_adapter.PEER_TOKEN
@@ -123,6 +122,26 @@ class TestIdentityStateGraph(AdapterRouteCase):
         self.assertIn(body["governorMode"], ("observer", "research", "sandbox", "autonomous"))
         self.assertIn("tasks", body)
         self.assertIn("tools", body)
+
+    def test_state_reports_the_governor_mode_per_class_and_the_real_signals(self):
+        status, body = self.adapter_call("GET", "/api/assistant-adapter/v1/state")
+        self.assertEqual(status, 200)
+        by_class = body["governorModeByClass"]
+        self.assertEqual(set(by_class), {"g0", "g1", "g2", "g3", "g4"})
+        for mode in by_class.values():
+            self.assertIn(mode, ("observer", "research", "sandbox", "autonomous"))
+        self.assertIn("telemetryOk", body["governorSignals"])
+        self.assertIn("ledgerOk", body["governorSignals"])
+        self.assertIn("verifierOk", body["governorSignals"])
+
+    def test_state_emergency_lists_the_real_indicators(self):
+        status, body = self.adapter_call("GET", "/api/assistant-adapter/v1/state")
+        self.assertEqual(status, 200)
+        indicators = body["emergency"]["indicators"]
+        self.assertIn("securityKillSwitch", indicators)
+        self.assertIn("computeKillSwitch", indicators)
+        self.assertFalse(indicators["securityKillSwitch"]["active"])
+        self.assertFalse(indicators["computeKillSwitch"]["active"])
 
     def test_graph_has_the_ryzhuk_os_node_and_no_unlabelled_mock(self):
         status, body = self.adapter_call("GET", "/api/assistant-adapter/v1/graph")
@@ -233,7 +252,20 @@ class TestAudit(AdapterRouteCase):
         "subject": "assistant/core",
         "datacontenttype": "application/json",
         "dataschema": "rz.event.domain_event/1.0",
-        "data": {"note": "prova http"},
+        # `type` inizia per "ai.": lo schema canonico impone `data.cost`.
+        "data": {
+            "note": "prova http",
+            "cost": {
+                "provider": "anthropic",
+                "model": "claude-opus-5",
+                "input_tokens": 120,
+                "output_tokens": 340,
+                "cached_tokens": 0,
+                "price_window": "flat",
+                "amount": "0.0042",
+                "currency": "USD",
+            },
+        },
         "correlationid": "corr-http-1",
         "rzactortype": "ai",
         "rzactorid": "ryzhuk-assistant",
@@ -256,29 +288,77 @@ class TestAudit(AdapterRouteCase):
 
 
 class TestEmergency(AdapterRouteCase):
-    def test_emergency_blocks_every_write_with_423(self):
-        self.server_module.assistant_adapter.emergency_controller().block_writes()
-        for method, path, payload in (
-            (
-                "POST",
-                "/api/assistant-adapter/v1/tasks",
-                {"office": "web", "title": "Bloccato"},
-            ),
-            (
-                "POST",
-                "/api/assistant-adapter/v1/proposals",
-                {"path": "README.md", "search": "x", "replace": "y"},
-            ),
-            ("POST", "/api/assistant-adapter/v1/audit", TestAudit.ENVELOPE),
-        ):
-            with self.subTest(path=path):
-                status, body = self.adapter_call(method, path, payload)
-                self.assertEqual(status, 423)
+    """Revisione Director (decisione 1): il 423 deve riflettere l'emergenza
+    REALE - qui si tirano DAVVERO i kill switch di Ryzhuk OS con le rotte
+    reali (`ServerCase.call`, token del pannello), non un controller privato
+    dell'adattatore che nessun'altra parte del sistema puo' mai attivare."""
+
+    WRITE_ROUTES = (
+        ("POST", "/api/assistant-adapter/v1/tasks", {"office": "web", "title": "Bloccato"}),
+        (
+            "POST",
+            "/api/assistant-adapter/v1/proposals",
+            {"path": "README.md", "search": "x", "replace": "y"},
+        ),
+        ("POST", "/api/assistant-adapter/v1/audit", TestAudit.ENVELOPE),
+    )
+
+    def test_the_real_security_kill_switch_blocks_every_write_with_423_then_releases(self):
+        status, _ = self.call(
+            "POST", "/api/security/killswitch", {"action": "pull", "scope": "global"}
+        )
+        self.assertEqual(status, 200)
+        try:
+            for method, path, payload in self.WRITE_ROUTES:
+                with self.subTest(path=path):
+                    status, _ = self.adapter_call(method, path, payload)
+                    self.assertEqual(status, 423)
+        finally:
+            status, _ = self.call(
+                "POST", "/api/security/killswitch", {"action": "release", "scope": "global"}
+            )
+            self.assertEqual(status, 200)
+        # Freno tolto per davvero: la scrittura torna a passare (200/201/202).
+        status, body = self.adapter_call(
+            "POST",
+            "/api/assistant-adapter/v1/tasks",
+            {"office": "web", "title": "Sbloccato dopo il rilascio"},
+        )
+        self.assertEqual(status, 201)
+
+    def test_the_real_compute_kill_switch_blocks_every_write_with_423_then_releases(self):
+        status, _ = self.call(
+            "POST", "/api/compute/kill-switch", {"confirm": True, "reason": "prova T-017"}
+        )
+        self.assertEqual(status, 200)
+        try:
+            for method, path, payload in self.WRITE_ROUTES:
+                with self.subTest(path=path):
+                    status, _ = self.adapter_call(method, path, payload)
+                    self.assertEqual(status, 423)
+        finally:
+            status, _ = self.call("POST", "/api/compute/kill-switch/release", {"confirm": True})
+            self.assertEqual(status, 200)
+        status, body = self.adapter_call(
+            "POST",
+            "/api/assistant-adapter/v1/tasks",
+            {"office": "web", "title": "Sbloccato dopo il rilascio del calcolo"},
+        )
+        self.assertEqual(status, 201)
 
     def test_emergency_does_not_block_reads(self):
-        self.server_module.assistant_adapter.emergency_controller().block_writes()
-        status, _body = self.adapter_call("GET", "/api/assistant-adapter/v1/state", origin=None)
+        status, _ = self.call(
+            "POST", "/api/security/killswitch", {"action": "pull", "scope": "global"}
+        )
         self.assertEqual(status, 200)
+        try:
+            status, _body = self.adapter_call("GET", "/api/assistant-adapter/v1/state", origin=None)
+            self.assertEqual(status, 200)
+        finally:
+            status, _ = self.call(
+                "POST", "/api/security/killswitch", {"action": "release", "scope": "global"}
+            )
+            self.assertEqual(status, 200)
 
 
 if __name__ == "__main__":

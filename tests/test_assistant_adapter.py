@@ -182,18 +182,61 @@ class TestOrigin(unittest.TestCase):
             assistant_adapter.guard_not_untrusted(origin)  # non solleva
 
 
-class TestEmergency(unittest.TestCase):
-    def tearDown(self) -> None:
-        # Ogni test riparte da uno stato pulito: il controller e' un singleton
-        # di modulo, condiviso con `server.py`.
-        assistant_adapter.emergency_controller().state.clear()
+class _FakeSecurity:
+    """Solo cio' che `emergency_indicators` legge: `store.security.active()`."""
 
-    def test_writes_are_not_blocked_by_default(self):
-        self.assertFalse(assistant_adapter.writes_blocked())
+    def __init__(self, active: tuple = ()) -> None:
+        self._active = active
 
-    def test_block_writes_is_observed_by_writes_blocked(self):
-        assistant_adapter.emergency_controller().block_writes()
-        self.assertTrue(assistant_adapter.writes_blocked())
+    def active(self) -> list:
+        return list(self._active)
+
+
+class _FakeComputeControl:
+    """Solo cio' che `emergency_indicators` legge da `ControlService` vera:
+    `control_state()["killSwitch"]["active"]` - stessa forma del reale
+    `compute.control.ControlService.control_state()`."""
+
+    def __init__(self, kill_active: bool = False) -> None:
+        self._kill_active = kill_active
+
+    def control_state(self) -> dict:
+        return {"killSwitch": {"active": self._kill_active}}
+
+
+class TestEmergencyIndicators(unittest.TestCase):
+    """Revisione Director (decisione 1): niente piu' `_AllowAllBroker`/
+    `_EMERGENCY` privati - qui si controllano i 2 controlli REALI che
+    esistono davvero (kill switch di sicurezza e del calcolo), con dei fake
+    che rispettano la forma delle API vere (`store.security.active()`,
+    `compute_control.control_state()`), non un doppio del modulo stesso."""
+
+    def test_writes_are_not_blocked_when_no_real_kill_switch_is_active(self):
+        store = _FakeStore()
+        store.security = _FakeSecurity()
+        self.assertFalse(assistant_adapter.writes_blocked(store, _FakeComputeControl()))
+
+    def test_the_security_kill_switch_alone_blocks_writes(self):
+        store = _FakeStore()
+        store.security = _FakeSecurity((("global", "*"),))
+        self.assertTrue(assistant_adapter.writes_blocked(store, _FakeComputeControl()))
+
+    def test_the_compute_kill_switch_alone_blocks_writes(self):
+        store = _FakeStore()
+        store.security = _FakeSecurity()
+        self.assertTrue(
+            assistant_adapter.writes_blocked(store, _FakeComputeControl(kill_active=True))
+        )
+
+    def test_the_two_unqueryable_checks_are_reported_as_null_with_a_reason_never_invented(self):
+        store = _FakeStore()
+        store.security = _FakeSecurity()
+        indicators = assistant_adapter.emergency_indicators(store, _FakeComputeControl())
+        for key in ("actionExecutorEmergencyStop", "emergencyModuleWriteBlock"):
+            self.assertIsNone(indicators[key]["active"])
+            self.assertTrue(indicators[key]["reason"])
+        # Nessuno dei due, essendo None (non True), fa scattare il blocco da solo.
+        self.assertFalse(assistant_adapter.writes_blocked(store, _FakeComputeControl()))
 
 
 class TestIdentity(unittest.TestCase):
@@ -269,13 +312,57 @@ class TestGovernorMode(unittest.TestCase):
 
 
 class TestStateSummary(unittest.TestCase):
+    def _store(self, **kwargs) -> _FakeStore:
+        store = _FakeStore(**kwargs)
+        store.security = _FakeSecurity()
+        return store
+
     def test_state_summary_is_never_marked_mock(self):
-        summary = assistant_adapter.state_summary(_FakeStore(messages=[{"ms": 1}]), "9.9.9")
+        summary = assistant_adapter.state_summary(
+            self._store(messages=[{"ms": 1}]), "9.9.9", _FakeComputeControl()
+        )
         self.assertFalse(summary["mock"])
         self.assertEqual(summary["ryzhukOsVersion"], "9.9.9")
         self.assertIn("governorMode", summary)
         self.assertIn("emergency", summary)
         self.assertIn("tasks", summary)
+
+    def test_emergency_reflects_the_real_indicators_not_a_private_flag(self):
+        summary = assistant_adapter.state_summary(
+            self._store(messages=[{"ms": 1}]),
+            "9.9.9",
+            _FakeComputeControl(kill_active=True),
+        )
+        self.assertTrue(summary["emergency"]["writesBlocked"])
+        self.assertTrue(summary["emergency"]["indicators"]["computeKillSwitch"]["active"])
+        self.assertFalse(summary["emergency"]["indicators"]["securityKillSwitch"]["active"])
+
+    def test_governor_mode_by_class_reports_all_five_classes_from_real_signals(self):
+        summary = assistant_adapter.state_summary(
+            self._store(ledger_ok=True, messages=[{"ms": 1}]), "9.9.9", _FakeComputeControl()
+        )
+        by_class = summary["governorModeByClass"]
+        self.assertEqual(set(by_class), {"g0", "g1", "g2", "g3", "g4"})
+        # Segnali tutti sani: g1 autonomo, g0/g4 restano observer per definizione.
+        self.assertEqual(by_class["g1"], "autonomous")
+        self.assertEqual(by_class["g0"], "observer")
+        self.assertEqual(by_class["g4"], "observer")
+
+    def test_governor_mode_by_class_degrades_with_a_broken_ledger_like_governor_mode(self):
+        summary = assistant_adapter.state_summary(
+            self._store(ledger_ok=False, messages=[{"ms": 1}]), "9.9.9", _FakeComputeControl()
+        )
+        self.assertTrue(all(mode == "observer" for mode in summary["governorModeByClass"].values()))
+
+    def test_governor_signals_are_reported_not_only_the_derived_mode(self):
+        summary = assistant_adapter.state_summary(
+            self._store(ledger_ok=False, messages=[]), "9.9.9", _FakeComputeControl()
+        )
+        signals = summary["governorSignals"]
+        self.assertFalse(signals["telemetryOk"])
+        self.assertFalse(signals["ledgerOk"])
+        self.assertIn("verifierOk", signals)
+        self.assertTrue(signals["verifierReason"])
 
 
 class TestBuildGraphWithRealStore(unittest.TestCase):
@@ -427,6 +514,18 @@ class TestCreateProposal(unittest.TestCase):
             )
 
 
+_VALID_COST = {
+    "provider": "anthropic",
+    "model": "claude-opus-5",
+    "input_tokens": 120,
+    "output_tokens": 340,
+    "cached_tokens": 0,
+    "price_window": "flat",
+    "amount": "0.0042",
+    "currency": "USD",
+}
+
+
 class TestAudit(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -440,7 +539,8 @@ class TestAudit(unittest.TestCase):
             "subject": "assistant/core",
             "datacontenttype": "application/json",
             "dataschema": "rz.event.domain_event/1.0",
-            "data": {"note": "prova"},
+            # `type` inizia per "ai.": lo schema canonico impone `data.cost` (§2 requisito).
+            "data": {"note": "prova", "cost": dict(_VALID_COST)},
             "correlationid": "corr-1",
             "rzactortype": "ai",
             "rzactorid": "ryzhuk-assistant",
@@ -471,6 +571,44 @@ class TestAudit(unittest.TestCase):
         with self.assertRaises(ContractValidationError):
             assistant_adapter.validate_event_envelope(broken)
 
+    def test_an_ai_type_event_without_cost_is_rejected(self):
+        # Revisione Director (decisione 2): la reimplementazione manuale
+        # accettava un evento `ai.*` senza `data.cost` - lo schema canonico
+        # reale no. Questo test deve fallire con la vecchia validazione.
+        broken = dict(self.envelope, data={"note": "prova senza costo"})
+        with self.assertRaises(ContractValidationError):
+            assistant_adapter.validate_event_envelope(broken)
+
+    def test_a_non_ai_type_event_does_not_need_cost(self):
+        ok = dict(self.envelope, type="task.created", data={"note": "prova"})
+        assistant_adapter.validate_event_envelope(ok)  # non solleva
+
+    def test_a_malformed_time_is_rejected(self):
+        broken = dict(self.envelope, time="27-09-2026 12:00")
+        with self.assertRaises(ContractValidationError):
+            assistant_adapter.validate_event_envelope(broken)
+
+    def test_a_time_without_the_required_z_suffix_is_rejected(self):
+        broken = dict(self.envelope, time="2026-09-27T12:00:00+02:00")
+        with self.assertRaises(ContractValidationError):
+            assistant_adapter.validate_event_envelope(broken)
+
+    def test_a_type_that_does_not_match_the_dotted_pattern_is_rejected(self):
+        broken = dict(self.envelope, type="TipoConMaiuscole")
+        with self.assertRaises(ContractValidationError):
+            assistant_adapter.validate_event_envelope(broken)
+
+    def test_a_type_with_a_single_segment_is_rejected(self):
+        # Il pattern richiede almeno un punto (2-5 segmenti): "ai" da solo no.
+        broken = dict(self.envelope, type="ai", data={"note": "senza segmenti"})
+        with self.assertRaises(ContractValidationError):
+            assistant_adapter.validate_event_envelope(broken)
+
+    def test_an_unknown_extra_field_is_rejected_by_additional_properties_false(self):
+        broken = dict(self.envelope, unexpectedField="qualcosa")
+        with self.assertRaises(ContractValidationError):
+            assistant_adapter.validate_event_envelope(broken)
+
     def test_annotate_audit_writes_to_the_signed_ledger_with_the_assistant_actor(self):
         row = assistant_adapter.annotate_audit(self.store, self.envelope)
         self.assertEqual(row["agentId"], "ryzhuk-assistant")
@@ -484,6 +622,28 @@ class TestAudit(unittest.TestCase):
             assistant_adapter.annotate_audit(self.store, {})
         after = self.store.ledger.read(limit=1)
         self.assertEqual(before, after)
+
+
+class TestEnvelopeSchemaCopy(unittest.TestCase):
+    """Requisito 2: la copia locale dello schema deve restare uguale alla
+    fonte canonica del sito - se il checkout non ce l'ha accanto (CI
+    isolata), il test si salta invece di fallire per un ambiente incompleto."""
+
+    CANONICAL = (
+        Path(__file__).resolve().parents[2]
+        / "ryzhukai.net"
+        / "docs"
+        / "contracts"
+        / "data"
+        / "event-envelope.schema.json"
+    )
+
+    @unittest.skipUnless(
+        CANONICAL.is_file(), "schema canonico del sito non disponibile in questo checkout"
+    )
+    def test_local_copy_matches_the_canonical_schema_byte_for_byte(self):
+        canonical = json.loads(self.CANONICAL.read_text(encoding="utf-8"))
+        self.assertEqual(assistant_adapter.EVENT_ENVELOPE_SCHEMA, canonical)
 
 
 class TestRelevantEvents(unittest.TestCase):
