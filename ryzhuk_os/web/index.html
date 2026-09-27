@@ -5010,6 +5010,7 @@ const DESCRIZIONI_SEZIONE = {
   controllo: 'Freno, permessi, limiti di spesa e registri.',
   org: 'Uffici, modelli AI, Governor, workflow e conoscenza.',
   impost: 'Il programma: aspetto, chiavi, utenti, esportazioni.',
+  assistente: 'Il secondo soggetto autonomo (T-013): stato, modelli, missioni, permessi.',
 };
 
 // Le sezioni arrivano dal registro autorevole. Se la rete non risponde il menu
@@ -5074,6 +5075,7 @@ const PAGINE = {
   'impost/api':          { tipo: 'ospitata', apri: () => apiKeysPanel() },
   'impost/utenti':       { tipo: 'ospitata', apri: () => schedaPannello('utenti'), pannello: true },
   'impost/esporta':      { tipo: 'ospitata', apri: () => exportPanel() },
+  'assistente/pannello': { tipo: 'propria',  render: renderAssistantPanel },
 };
 
 const NUOVO = [
@@ -5125,6 +5127,9 @@ function montaPagina(chiave, sez, pagina) {
     // Svuotare #sheet distrugge il DOM del terminale: senza smontarlo prima,
     // i callback di xterm restano in volo su un render service gia' smontato.
     if (term) disposeTerminal();
+    // Idem per lo stream SSE della scheda Overview di Ryzhuk Assistant: senza
+    // chiuderlo qui la connessione resta aperta anche lasciando la pagina.
+    if (assistantEventSource) { assistantEventSource.close(); assistantEventSource = null; }
     sheet.classList.remove('in-pagina', 'mostra-comune');
     sheet.innerHTML = '';
     if (sheet.parentElement !== modal) modal.appendChild(sheet);
@@ -5176,6 +5181,7 @@ const ICONE = {
   qualita: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   controllo: '<path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
   impost: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  assistente: '<path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/><circle cx="12" cy="12" r="4"/>',
 };
 const icona = (id) => `<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONE[id] || ''}</svg>`;
 
@@ -5452,6 +5458,339 @@ async function renderDataCenter(box) {
     box.querySelector('#dcResult').innerHTML = `<span class="chip">${esc(result.integrity ? 'integro' : 'manomesso')}</span>`;
     renderDataCenter(box);
   };
+}
+
+// ============================================================================
+// Ryzhuk Assistant - voce sidebar e pannello client (T-014/AS-2, RFC-008 SS7-8)
+//
+// Nessuna logica dell'assistente qui (ADR-077): questo blocco chiama solo
+// /api/assistant/v1/* (proxy di Ryzhuk OS verso il servizio .NET separato).
+// Il browser non vede mai il token dell'assistente: lo aggiunge il server.
+
+// Le 17 schede di RFC-008 SS8. "prossimo" e' l'incarico che porta i dati reali
+// di quella scheda (mappa T-015...T-020 di 10_NEXT_TASKS_FOR_CLINE.md); senza
+// "prossimo" non esiste ancora un incarico assegnato. Finche' non arriva, la
+// scheda resta in stato "empty" con il testo che lo dice: mai dati inventati
+// (regola permanente del proprietario).
+const ASST_SCHEDE = [
+  { id: 'overview',      nome: 'Overview' },
+  { id: 'neuralcore',    nome: 'Neural Core',       prossimo: 'T-015' },
+  { id: 'models',        nome: 'Models',            prossimo: 'T-016' },
+  { id: 'tools',         nome: 'Tools',             prossimo: 'T-016' },
+  { id: 'memory',        nome: 'Memory',            prossimo: 'T-018' },
+  { id: 'agents',        nome: 'Agents',            prossimo: 'T-019' },
+  { id: 'missions',      nome: 'Missions',          prossimo: 'T-019' },
+  { id: 'ryzhukos',      nome: 'Ryzhuk OS Access',  prossimo: 'T-017' },
+  { id: 'voice',         nome: 'Voice' },
+  { id: 'permissions',   nome: 'Permissions',       prossimo: 'T-016' },
+  { id: 'approvals',     nome: 'Approvals',         prossimo: 'T-016' },
+  { id: 'audit',         nome: 'Audit' },
+  { id: 'snapshots',     nome: 'Snapshots',         prossimo: 'T-016' },
+  { id: 'quality',       nome: 'Quality',           prossimo: 'T-018' },
+  { id: 'observability', nome: 'Observability',     prossimo: 'T-018' },
+  { id: 'skills',        nome: 'Skills' },
+  { id: 'developer',     nome: 'Developer',         prossimo: 'T-020' },
+];
+
+// I 9 stati di D11, gestiti in modo generico (badge unico per tutte le
+// schede): solo Overview ne attraversa la maggior parte davvero (le altre 16
+// schede restano su "empty" finche' non hanno un endpoint reale).
+const ASST_STATI = {
+  loading:              { etichetta: 'Caricamento...' },
+  empty:                { etichetta: 'Non disponibile' },
+  error:                { etichetta: 'Errore', colore: '#ef4444' },
+  'no-permission':      { etichetta: 'Non autorizzato', colore: '#ef4444' },
+  'assistant-offline':  { etichetta: 'Assistant offline', colore: '#f59e0b' },
+  connected:            { etichetta: 'Connesso', colore: 'var(--ok)' },
+  saving:               { etichetta: 'Salvataggio...' },
+  saved:                { etichetta: 'Salvato', colore: 'var(--ok)' },
+  'rollback-available': { etichetta: 'Rollback disponibile' },
+};
+
+function assistantBadge(stato) {
+  const s = ASST_STATI[stato] || ASST_STATI.empty;
+  const stile = s.colore ? ` style="color:${s.colore};border-color:${s.colore}"` : '';
+  return `<span class="chip"${stile}>${esc(s.etichetta)}</span>`;
+}
+
+let assistantTab = 'overview';
+let assistantOverview = null;
+let assistantEventi = [];
+let assistantEventSource = null;
+let assistantAzioneInCorso = '';
+let assistantEsitoUltimo = null; // { tipo: 'saved'|'pending'|'errore', testo } oppure null
+
+// Client dedicato a questo pannello (revisione del Director, 2026-09-27):
+// espone lo status HTTP, cosa che l'helper globale `api()` non fa (parsa solo
+// il corpo e fa da solo `alert()` su `.error`). Non tocca `api()`: il resto
+// dell'app continua a usarlo com'era.
+async function assistantFetch(method, path, body) {
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: body === undefined
+        ? { 'X-Hub-Token': TOKEN }
+        : { 'Content-Type': 'application/json', 'X-Hub-Token': TOKEN },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (e) {
+    return { status: 0, data: { error: String(e) } };
+  }
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
+}
+
+// Legge l'esito reale di una risposta dell'Assistant (RFC-008): il corpo di
+// /start, /pause, /stop, /resume, /config e' `{decision: {decision: allow|
+// require_approval|deny|sandbox_only, reason, ...}, result}` (ActionResult/
+// PendingApproval). Il pannello non deve MAI mostrare "Salvato" perche' la
+// richiesta HTTP e' andata a buon fine: deve leggere `decision.decision`.
+function assistantInterpretaEsito(status, data) {
+  if (status === 503) {
+    return {
+      tipo: 'errore',
+      testo: data && data.state === 'assistant_not_configured'
+        ? "L'Assistant non e' configurato su questo PC (nessun token del proprietario)."
+        : "L'Assistant non risponde: il servizio e' probabilmente spento.",
+    };
+  }
+  if (status === 401) {
+    return { tipo: 'errore', testo: (data && (data.message || data.error)) || 'Non autorizzato.' };
+  }
+  if (status === 409) {
+    return {
+      tipo: 'errore',
+      testo: (data && (data.message || data.error)) || "Stato incompatibile con l'azione richiesta.",
+    };
+  }
+  if (status === 400) {
+    return { tipo: 'errore', testo: (data && (data.message || data.error)) || 'Richiesta non valida.' };
+  }
+  if (data && data.decision && data.decision.decision) {
+    const d = data.decision.decision;
+    if (d === 'allow') return { tipo: 'saved', testo: 'Salvato' };
+    if (d === 'require_approval') {
+      return { tipo: 'pending', testo: data.decision.reason || 'Richiede conferma del proprietario.' };
+    }
+    if (d === 'deny') {
+      return { tipo: 'errore', testo: data.decision.reason || "Azione rifiutata dall'Assistant." };
+    }
+  }
+  if (status >= 200 && status < 300) return { tipo: 'saved', testo: 'Salvato' };
+  return { tipo: 'errore', testo: (data && (data.message || data.error)) || `Errore inatteso (${status}).` };
+}
+
+function renderAssistantPanel(box) {
+  box.innerHTML = `
+    <div class="row" style="margin-bottom:14px"><span class="sez-etichetta">Ryzhuk Assistant</span></div>
+    <div class="row" id="asstSchede" style="margin:0 0 12px;flex-wrap:wrap;gap:4px"></div>
+    <div id="asstContenuto"></div>`;
+  assistantRenderSchede(box);
+  assistantMontaScheda(box);
+}
+
+function assistantRenderSchede(box) {
+  const barra = box.querySelector('#asstSchede');
+  barra.innerHTML = ASST_SCHEDE.map((s) => `<button class="${assistantTab === s.id ? 'primary' : 'ghost'}"
+    data-asst-scheda="${s.id}" type="button" style="font-size:12px">${esc(s.nome)}</button>`).join('');
+  barra.querySelectorAll('[data-asst-scheda]').forEach((b) => {
+    b.onclick = () => {
+      assistantTab = b.dataset.asstScheda;
+      assistantRenderSchede(box);
+      assistantMontaScheda(box);
+    };
+  });
+}
+
+function assistantMontaScheda(box) {
+  const scheda = ASST_SCHEDE.find((s) => s.id === assistantTab);
+  const contenuto = box.querySelector('#asstContenuto');
+  if (assistantTab === 'overview') { assistantMontaOverview(contenuto); return; }
+  const testo = scheda.prossimo
+    ? `Disponibile con ${esc(scheda.prossimo)}.`
+    : 'Disponibile con un incarico futuro (non ancora assegnato).';
+  contenuto.innerHTML = `<div class="void" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+    ${assistantBadge('empty')}<div>${testo}</div></div>`;
+}
+
+async function assistantMontaOverview(el) {
+  el.innerHTML = `<div class="void">${assistantBadge('loading')} caricamento stato...</div>`;
+  const { status, data } = await assistantFetch('GET', '/api/assistant/v1/status');
+  if (status === 503) {
+    assistantOverview = null;
+    assistantRenderOverview(el, (data && data.state) || 'assistant_offline');
+    return;
+  }
+  if (status === 0 || status >= 400) {
+    assistantOverview = null;
+    assistantRenderOverview(el, null, (data && (data.message || data.error)) || `Errore (${status}).`);
+    return;
+  }
+  assistantOverview = data;
+  assistantRenderOverview(el);
+  assistantApriEventi(el);
+}
+
+function assistantRenderOverview(el, degrado, erroreTesto) {
+  if (degrado) {
+    const messaggio = degrado === 'assistant_not_configured'
+      ? "L'Assistant non e' ancora configurato su questo PC (nessun token del proprietario)."
+      : "L'Assistant non risponde: il servizio e' probabilmente spento.";
+    el.innerHTML = `<div class="void" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+      ${assistantBadge('assistant-offline')}<div>${esc(messaggio)}</div>
+      <div style="font-size:11px;color:var(--muted)">Nessuna azione e' disponibile finche' l'Assistant non torna
+        raggiungibile (RFC-008 D7): questo e' un degrado, non un errore bloccante.</div></div>`;
+    return;
+  }
+  if (erroreTesto) {
+    el.innerHTML = `<div class="void">${assistantBadge('error')} ${esc(erroreTesto)}</div>`;
+    return;
+  }
+  const s = assistantOverview || {};
+  const modo = s.autonomy_mode || '—';
+  const inPausa = s.state === 'paused';
+  const inEmergenza = modo === 'emergency_stop';
+  // Resume esce sia da `paused` che da `emergency_stop` (RFC-008 SS4.3: stato
+  // del runtime e modalita' sono indipendenti, POST /resume serve a entrambi).
+  const mostraResume = inPausa || inEmergenza;
+  let extra = '';
+  if (assistantAzioneInCorso) {
+    extra = assistantBadge('saving');
+  } else if (inPausa) {
+    extra = `<span class="chip" style="color:#f59e0b;border-color:#f59e0b">In pausa</span>`;
+  }
+  if (assistantEsitoUltimo && !assistantAzioneInCorso) {
+    if (assistantEsitoUltimo.tipo === 'saved') extra += assistantBadge('saved');
+    else if (assistantEsitoUltimo.tipo === 'pending') {
+      extra += `<span class="chip" style="color:#f59e0b;border-color:#f59e0b">In attesa di approvazione</span>`;
+    } else if (assistantEsitoUltimo.tipo === 'errore') extra += assistantBadge('error');
+  }
+  const messaggioEsito = (assistantEsitoUltimo && assistantEsitoUltimo.tipo !== 'saved' && !assistantAzioneInCorso)
+    ? `<div style="font-size:12px;margin:4px 0 10px;color:${assistantEsitoUltimo.tipo === 'pending' ? '#f59e0b' : 'var(--ko)'}">${esc(assistantEsitoUltimo.testo)}</div>`
+    : '';
+  el.innerHTML = `
+    <div style="margin-bottom:10px;display:flex;gap:6px">${assistantBadge('connected')}${extra}</div>
+    ${messaggioEsito}
+    <div class="griglia-pagina">
+      <div class="riquadro"><b>Stato</b><div style="font-size:12px;color:var(--muted)">${esc(s.state || '—')}</div></div>
+      <div class="riquadro"><b>Modalità</b><div style="font-size:12px;color:var(--muted)">${esc(modo)}</div></div>
+      <div class="riquadro"><b>Modello principale</b><div style="font-size:12px;color:var(--muted)">${esc(s.primary_model || '—')}</div></div>
+      <div class="riquadro"><b>Tool attivi</b><div style="font-size:12px;color:var(--muted)">${s.active_tools ?? '—'}</div></div>
+      <div class="riquadro"><b>Task attivi</b><div style="font-size:12px;color:var(--muted)">${s.active_tasks ?? '—'}</div></div>
+      <div class="riquadro"><b>Ryzhuk OS</b><div style="font-size:12px;color:${s.ryzhuk_os_reachable ? 'var(--ok)' : 'var(--ko)'}">${s.ryzhuk_os_reachable ? 'raggiungibile' : 'non raggiungibile'}</div></div>
+    </div>
+    <div class="row" style="gap:8px;margin:12px 0;flex-wrap:wrap">
+      <button class="primary" data-asst-azione="start" type="button">Start</button>
+      <button class="ghost" data-asst-azione="pause" type="button">Pause</button>
+      <button class="ghost" data-asst-azione="stop" type="button">Stop</button>
+      <button class="ghost" data-asst-azione="safe_mode" type="button">Safe mode</button>
+      <button class="danger" data-asst-azione="emergency_stop" type="button">Emergency stop</button>
+      <button class="ghost" data-asst-azione="resume" type="button" ${mostraResume ? '' : 'disabled'}>Resume</button>
+    </div>
+    <h3>Timeline eventi</h3>
+    <div id="asstEventi" style="max-height:220px;overflow:auto;font-family:var(--mono);font-size:11.5px">${assistantEventiHtml()}</div>`;
+  el.querySelectorAll('[data-asst-azione]').forEach((b) => {
+    b.onclick = () => assistantEsegui(el, b.dataset.asstAzione);
+  });
+}
+
+// Un solo posto per le 5 azioni semplici (le altre due - emergency_stop e la
+// conferma - restano a parte perche' passano da un modal proprio). Mappa
+// azione -> (metodo, percorso, corpo): "resume" chiama il verbo dedicato
+// POST /resume (RFC-008 SS4.3), MAI un giro attorno via PATCH /config.
+const ASST_AZIONI = {
+  start: ['POST', '/api/assistant/v1/start'],
+  pause: ['POST', '/api/assistant/v1/pause'],
+  stop: ['POST', '/api/assistant/v1/stop'],
+  resume: ['POST', '/api/assistant/v1/resume'],
+  safe_mode: ['PATCH', '/api/assistant/v1/config', { autonomy_mode: 'safe_mode' }],
+};
+
+async function assistantEsegui(el, azione) {
+  if (azione === 'emergency_stop') { assistantConfermaEmergenza(el); return; }
+  const s = assistantOverview || {};
+  const puoRipartire = s.state === 'paused' || s.autonomy_mode === 'emergency_stop';
+  if (azione === 'resume' && !puoRipartire) return;
+  const richiesta = ASST_AZIONI[azione];
+  if (!richiesta) return;
+  assistantAzioneInCorso = azione;
+  assistantEsitoUltimo = null;
+  assistantRenderOverview(el);
+  const [metodo, percorso, corpo] = richiesta;
+  const { status, data } = await assistantFetch(metodo, percorso, corpo);
+  assistantEsitoUltimo = assistantInterpretaEsito(status, data);
+  assistantAzioneInCorso = '';
+  if (assistantEsitoUltimo.tipo === 'saved') {
+    setTimeout(() => { assistantEsitoUltimo = null; if ($('asstEventi')) assistantRenderOverview(el); }, 2500);
+  }
+  await assistantMontaOverview(el);
+}
+
+function assistantConfermaEmergenza(el) {
+  // Mai confirm()/alert() del browser per una leva cosi' distruttiva: un
+  // modal proprio, come richiesto dal Direttore per questo incarico.
+  openModal(`<h3>Fermare tutto adesso?</h3>
+    <div style="font-size:13px;color:var(--muted);margin:8px 0">L'Assistant passa in <b>emergency_stop</b>: ogni
+      azione viene rifiutata finche' non premi «Resume» di persona. Confermi?</div>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button class="ghost" id="asstAnnullaEmergenza" type="button">Annulla</button>
+      <button class="danger" id="asstConfermaEmergenza" type="button">Ferma tutto</button>
+    </div>`);
+  $('asstAnnullaEmergenza').onclick = () => closeModal();
+  $('asstConfermaEmergenza').onclick = async () => {
+    closeModal();
+    assistantAzioneInCorso = 'emergency_stop';
+    assistantEsitoUltimo = null;
+    assistantRenderOverview(el);
+    const { status, data } = await assistantFetch('PATCH', '/api/assistant/v1/config', { autonomy_mode: 'emergency_stop' });
+    assistantEsitoUltimo = assistantInterpretaEsito(status, data);
+    assistantAzioneInCorso = '';
+    if (assistantEsitoUltimo.tipo === 'saved') {
+      setTimeout(() => { assistantEsitoUltimo = null; if ($('asstEventi')) assistantRenderOverview(el); }, 2500);
+    }
+    await assistantMontaOverview(el);
+  };
+}
+
+function assistantApriEventi(el) {
+  if (assistantEventSource) return;
+  assistantConnetteEventi(el);
+}
+
+function assistantConnetteEventi(el) {
+  let src;
+  try {
+    src = new EventSource('/api/assistant/v1/events?token=' + encodeURIComponent(TOKEN));
+  } catch (e) { return; }
+  assistantEventSource = src;
+  src.onmessage = (ev) => {
+    let riga = ev.data;
+    try {
+      const dato = JSON.parse(ev.data);
+      riga = (dato.type || dato.kind || 'evento') + ' · ' + (dato.time || '');
+    } catch (e) { /* riga grezza: va bene comunque */ }
+    assistantEventi.unshift(riga);
+    if (assistantEventi.length > 50) assistantEventi.length = 50;
+    const box = $('asstEventi');
+    if (box) box.innerHTML = assistantEventiHtml();
+  };
+  src.onerror = () => {
+    // Una risposta non-200 (503 offline/non configurato) chiude l'EventSource
+    // per lo standard, senza riprovare da solo: lo riapriamo noi con un
+    // piccolo ritardo, cosi' il pannello torna "connesso" da solo quando
+    // l'Assistant ridiventa raggiungibile (D7), senza ricaricare la pagina.
+    if (src.readyState === EventSource.CLOSED) {
+      assistantEventSource = null;
+      setTimeout(() => { if (assistantTab === 'overview' && paginaCorrente === 'assistente/pannello') assistantConnetteEventi(el); }, 4000);
+    }
+  };
+}
+
+function assistantEventiHtml() {
+  return assistantEventi.length
+    ? assistantEventi.map((r) => `<div>${esc(r)}</div>`).join('')
+    : '<div class="void">Nessun evento ancora.</div>';
 }
 
 function renderElencoAgenti(box) {

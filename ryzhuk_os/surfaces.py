@@ -99,15 +99,25 @@ _SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
             ("esporta", "Esporta"),
         ),
     ),
+    (
+        "assistente",
+        "Ryzhuk Assistant",
+        (("pannello", "Ryzhuk Assistant"),),
+    ),
 )
 
 # Pagine che vede solo il proprietario (amministratore).
 #
 # `org/cognitive` espone `POST /api/cognitive/command`, cioe' l'esecuzione di
 # comandi tipizzati sul sistema. `org/datacenter` amministra ambienti e dati.
-# Sono superfici operative, non informative: restano fuori dalla vista di uno
-# staff, mentre l'API continua a proteggerle per conto suo.
-_OWNER_ONLY: frozenset[str] = frozenset({"impost/utenti", "org/cognitive", "org/datacenter"})
+# `assistente/pannello` e' il pannello del Ryzhuk Assistant (T-014/AS-2): parla
+# con un servizio separato tramite un token del proprietario, quindi resta
+# fuori dalla vista di uno staff come le altre due. Sono superfici operative,
+# non informative: restano fuori dalla vista di uno staff, mentre l'API
+# continua a proteggerle per conto suo.
+_OWNER_ONLY: frozenset[str] = frozenset(
+    {"impost/utenti", "org/cognitive", "org/datacenter", "assistente/pannello"}
+)
 
 
 def sections() -> list[dict]:
@@ -145,3 +155,19 @@ def surfaces_for(role: str) -> list[dict]:
     if role == "owner":
         return surfaces()
     return [s for s in surfaces() if not s["ownerOnly"]]
+
+
+def sections_for(role: str) -> list[dict]:
+    """Le sezioni visibili a un ruolo (T-014): stesso filtro di `surfaces_for`,
+    ma raggruppato come lo vuole il menu. Una sezione le cui pagine sono tutte
+    owner-only (oggi `assistente`) sparisce del tutto per chi non e' il
+    proprietario, invece di comparire vuota."""
+    if role == "owner":
+        return sections()
+    visible_ids = {s["id"] for s in surfaces_for(role)}
+    out = []
+    for section in sections():
+        pages = [p for p in section["surfaces"] if p["id"] in visible_ids]
+        if pages:
+            out.append({**section, "surfaces": pages})
+    return out

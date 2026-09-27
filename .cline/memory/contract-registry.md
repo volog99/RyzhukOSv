@@ -12,12 +12,12 @@ Fonti e verifica:
   `ryzhuk_os/contracts/costs.py`; T-009 `+2` in `contracts/code_memory.py`; T-007 `+2`
   in `contracts/schedule.py`; T-008 `+3` in `contracts/behavior.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
-  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **244 decoratori,
-  215 path distinti** al 2026-09-27 dopo T-008 (3 path in più: `/api/behavior/profiles`,
-  `/api/behavior/profiles/([a-z0-9_]+)` con GET e PUT, `/api/behavior/resolve`;
-  `do_PUT` aggiunto all'handler HTTP, prima assente). `scripts.verify_contract_registry`
-  confronta il codice, non questo testo. Il numero di righe della tabella deve
-  restare 215.
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **248 decoratori,
+  216 path distinti** al 2026-09-27 dopo T-014 (1 path in più: `/api/assistant/v1/(.+)`,
+  4 decoratori GET/POST/PATCH/DELETE — il proxy verso il Ryzhuk Assistant Service,
+  T-013/AS-1, di `assistant_proxy.py`; prima di T-014 erano 244/215 dopo T-008).
+  `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
+  numero di righe della tabella deve restare 216.
 
 Convenzioni:
 
@@ -52,7 +52,7 @@ Voci esterne già registrate nel registro dell'ecosistema (non verificate qui su
 codice): `rz.api.intake_guest`, `rz.api.quotes`, `rz.api.admin_quote_validate`,
 `rz.api.pricing`, `rz.api.wallet`, `rz.api.divisions`.
 
-### 1.1 Rotte locali di `ryzhuk_os/server.py` — 215 righe, 244 decoratori
+### 1.1 Rotte locali di `ryzhuk_os/server.py` — 216 righe, 248 decoratori
 
 Righe non-`/api` montate prima di `_dispatch` (nessuna riga nella tabella perché non
 sono rotte `/api`): `/`, `/index.html` (pagina), `/events` (SSE, token in query),
@@ -75,6 +75,7 @@ richiesto, solo loopback».
 | rz.api.alerts_clear | POST | /api/alerts/clear | token/sessione | implemented |
 | rz.api.approvals_item | POST | /api/approvals/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.arena | GET | /api/arena | token/sessione | implemented |
+| rz.api.assistant_proxy | GET, POST, PATCH, DELETE | /api/assistant/v1/(.+) | token/sessione + solo-admin | implemented |
 | rz.api.audit | GET | /api/audit | token/sessione | implemented |
 | rz.api.catalog | GET | /api/catalog | token/sessione | implemented |
 | rz.api.channels_status | GET | /api/channels/status | token/sessione | implemented |
