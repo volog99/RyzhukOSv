@@ -356,6 +356,85 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertIn("Assistant offline", testo)
         self.assertNotIn("undefined", testo)
 
+    def test_B11_resume_e_visibile_per_paused_e_per_emergency_stop(self):
+        """RFC-008 SS4.3 (revisione del Director): Resume esce sia da `paused`
+        che da `emergency_stop` - deve essere premibile in entrambi i casi, e
+        disabilitato altrimenti."""
+        self._apri()
+        casi = [
+            ({"state": "paused", "autonomy_mode": "supervised"}, False),
+            ({"state": "online", "autonomy_mode": "emergency_stop"}, False),
+            ({"state": "online", "autonomy_mode": "supervised"}, True),
+        ]
+        for stato, atteso_disabilitato in casi:
+            disabilitato = self.page.evaluate(
+                """(s) => {
+                  assistantOverview = s;
+                  const el = document.createElement('div');
+                  assistantRenderOverview(el);
+                  return el.querySelector('[data-asst-azione="resume"]').disabled;
+                }""",
+                stato,
+            )
+            self.assertEqual(
+                disabilitato,
+                atteso_disabilitato,
+                f"Resume con stato={stato}: atteso disabled={atteso_disabilitato}",
+            )
+
+    def test_B12_lo_stato_paused_si_vede_nella_overview(self):
+        self._apri()
+        testo = self.page.evaluate(
+            """() => {
+              assistantOverview = { state: 'paused', autonomy_mode: 'supervised' };
+              const el = document.createElement('div');
+              assistantRenderOverview(el);
+              return el.innerText;
+            }"""
+        )
+        self.assertIn("paused", testo)
+        self.assertIn("In pausa", testo)
+
+    def test_B13_il_pannello_legge_decision_decision_dalla_risposta(self):
+        """Revisione del Director: il pannello non deve leggere solo lo status
+        HTTP, deve interpretare `decision.decision` di ogni risposta reale
+        dell'Assistant (RFC-008: rz.data.control_plane_decision)."""
+        self._apri()
+        casi = [
+            (200, {"decision": {"decision": "allow", "reason": "ok"}, "result": {}}, "saved"),
+            (
+                202,
+                {"decision": {"decision": "require_approval", "reason": "richiede conferma"}},
+                "pending",
+            ),
+            (200, {"decision": {"decision": "deny", "reason": "vietato ora"}}, "errore"),
+            (400, {"error": "invalid_path"}, "errore"),
+            (401, {"error": "unauthorized", "message": "token non valido"}, "errore"),
+            (409, {"error": "conflict", "message": "stato incompatibile"}, "errore"),
+            (503, {"state": "assistant_offline"}, "errore"),
+            (503, {"state": "assistant_not_configured"}, "errore"),
+        ]
+        for status, corpo, atteso in casi:
+            esito = self.page.evaluate(
+                "([s, d]) => assistantInterpretaEsito(s, d)", [status, corpo]
+            )
+            self.assertEqual(
+                esito["tipo"],
+                atteso,
+                f"status={status} corpo={corpo}: atteso tipo={atteso}, ottenuto {esito}",
+            )
+            self.assertTrue(esito["testo"], "ogni esito deve avere un testo leggibile")
+        # Il motivo di un rifiuto o di un'attesa deve arrivare fino al testo
+        # mostrato, non solo la categoria.
+        deny = self.page.evaluate(
+            "assistantInterpretaEsito(200, {decision: {decision: 'deny', reason: 'vietato ora'}})"
+        )
+        self.assertIn("vietato ora", deny["testo"])
+        pending = self.page.evaluate(
+            "assistantInterpretaEsito(202, {decision: {decision: 'require_approval', reason: 'richiede conferma'}})"
+        )
+        self.assertIn("richiede conferma", pending["testo"])
+
     def test_Z_nessun_pageerror_nell_intera_sessione(self):
         self.assertEqual(
             self.page_errors, [], "pageerror nel browser: " + " | ".join(self.page_errors)

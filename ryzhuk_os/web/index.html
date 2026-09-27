@@ -5518,7 +5518,68 @@ let assistantOverview = null;
 let assistantEventi = [];
 let assistantEventSource = null;
 let assistantAzioneInCorso = '';
-let assistantUltimoEsito = '';
+let assistantEsitoUltimo = null; // { tipo: 'saved'|'pending'|'errore', testo } oppure null
+
+// Client dedicato a questo pannello (revisione del Director, 2026-09-27):
+// espone lo status HTTP, cosa che l'helper globale `api()` non fa (parsa solo
+// il corpo e fa da solo `alert()` su `.error`). Non tocca `api()`: il resto
+// dell'app continua a usarlo com'era.
+async function assistantFetch(method, path, body) {
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: body === undefined
+        ? { 'X-Hub-Token': TOKEN }
+        : { 'Content-Type': 'application/json', 'X-Hub-Token': TOKEN },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (e) {
+    return { status: 0, data: { error: String(e) } };
+  }
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
+}
+
+// Legge l'esito reale di una risposta dell'Assistant (RFC-008): il corpo di
+// /start, /pause, /stop, /resume, /config e' `{decision: {decision: allow|
+// require_approval|deny|sandbox_only, reason, ...}, result}` (ActionResult/
+// PendingApproval). Il pannello non deve MAI mostrare "Salvato" perche' la
+// richiesta HTTP e' andata a buon fine: deve leggere `decision.decision`.
+function assistantInterpretaEsito(status, data) {
+  if (status === 503) {
+    return {
+      tipo: 'errore',
+      testo: data && data.state === 'assistant_not_configured'
+        ? "L'Assistant non e' configurato su questo PC (nessun token del proprietario)."
+        : "L'Assistant non risponde: il servizio e' probabilmente spento.",
+    };
+  }
+  if (status === 401) {
+    return { tipo: 'errore', testo: (data && (data.message || data.error)) || 'Non autorizzato.' };
+  }
+  if (status === 409) {
+    return {
+      tipo: 'errore',
+      testo: (data && (data.message || data.error)) || "Stato incompatibile con l'azione richiesta.",
+    };
+  }
+  if (status === 400) {
+    return { tipo: 'errore', testo: (data && (data.message || data.error)) || 'Richiesta non valida.' };
+  }
+  if (data && data.decision && data.decision.decision) {
+    const d = data.decision.decision;
+    if (d === 'allow') return { tipo: 'saved', testo: 'Salvato' };
+    if (d === 'require_approval') {
+      return { tipo: 'pending', testo: data.decision.reason || 'Richiede conferma del proprietario.' };
+    }
+    if (d === 'deny') {
+      return { tipo: 'errore', testo: data.decision.reason || "Azione rifiutata dall'Assistant." };
+    }
+  }
+  if (status >= 200 && status < 300) return { tipo: 'saved', testo: 'Salvato' };
+  return { tipo: 'errore', testo: (data && (data.message || data.error)) || `Errore inatteso (${status}).` };
+}
 
 function renderAssistantPanel(box) {
   box.innerHTML = `
@@ -5555,20 +5616,15 @@ function assistantMontaScheda(box) {
 
 async function assistantMontaOverview(el) {
   el.innerHTML = `<div class="void">${assistantBadge('loading')} caricamento stato...</div>`;
-  let data;
-  try {
-    data = await api('GET', '/api/assistant/v1/status');
-  } catch (e) {
-    el.innerHTML = `<div class="void">${assistantBadge('error')} ${esc(String(e))}</div>`;
-    return;
-  }
-  if (data && (data.state === 'assistant_offline' || data.state === 'assistant_not_configured')) {
+  const { status, data } = await assistantFetch('GET', '/api/assistant/v1/status');
+  if (status === 503) {
     assistantOverview = null;
-    assistantRenderOverview(el, data.state);
+    assistantRenderOverview(el, (data && data.state) || 'assistant_offline');
     return;
   }
-  if (data && data.error) {
-    assistantRenderOverview(el, null, data.error);
+  if (status === 0 || status >= 400) {
+    assistantOverview = null;
+    assistantRenderOverview(el, null, (data && (data.message || data.error)) || `Errore (${status}).`);
     return;
   }
   assistantOverview = data;
@@ -5593,11 +5649,29 @@ function assistantRenderOverview(el, degrado, erroreTesto) {
   }
   const s = assistantOverview || {};
   const modo = s.autonomy_mode || '—';
+  const inPausa = s.state === 'paused';
   const inEmergenza = modo === 'emergency_stop';
-  const extra = assistantAzioneInCorso ? assistantBadge('saving')
-    : (assistantUltimoEsito === 'saved' ? assistantBadge('saved') : '');
+  // Resume esce sia da `paused` che da `emergency_stop` (RFC-008 SS4.3: stato
+  // del runtime e modalita' sono indipendenti, POST /resume serve a entrambi).
+  const mostraResume = inPausa || inEmergenza;
+  let extra = '';
+  if (assistantAzioneInCorso) {
+    extra = assistantBadge('saving');
+  } else if (inPausa) {
+    extra = `<span class="chip" style="color:#f59e0b;border-color:#f59e0b">In pausa</span>`;
+  }
+  if (assistantEsitoUltimo && !assistantAzioneInCorso) {
+    if (assistantEsitoUltimo.tipo === 'saved') extra += assistantBadge('saved');
+    else if (assistantEsitoUltimo.tipo === 'pending') {
+      extra += `<span class="chip" style="color:#f59e0b;border-color:#f59e0b">In attesa di approvazione</span>`;
+    } else if (assistantEsitoUltimo.tipo === 'errore') extra += assistantBadge('error');
+  }
+  const messaggioEsito = (assistantEsitoUltimo && assistantEsitoUltimo.tipo !== 'saved' && !assistantAzioneInCorso)
+    ? `<div style="font-size:12px;margin:4px 0 10px;color:${assistantEsitoUltimo.tipo === 'pending' ? '#f59e0b' : 'var(--ko)'}">${esc(assistantEsitoUltimo.testo)}</div>`
+    : '';
   el.innerHTML = `
     <div style="margin-bottom:10px;display:flex;gap:6px">${assistantBadge('connected')}${extra}</div>
+    ${messaggioEsito}
     <div class="griglia-pagina">
       <div class="riquadro"><b>Stato</b><div style="font-size:12px;color:var(--muted)">${esc(s.state || '—')}</div></div>
       <div class="riquadro"><b>Modalità</b><div style="font-size:12px;color:var(--muted)">${esc(modo)}</div></div>
@@ -5612,7 +5686,7 @@ function assistantRenderOverview(el, degrado, erroreTesto) {
       <button class="ghost" data-asst-azione="stop" type="button">Stop</button>
       <button class="ghost" data-asst-azione="safe_mode" type="button">Safe mode</button>
       <button class="danger" data-asst-azione="emergency_stop" type="button">Emergency stop</button>
-      <button class="ghost" data-asst-azione="resume" type="button" ${inEmergenza ? '' : 'disabled'}>Resume</button>
+      <button class="ghost" data-asst-azione="resume" type="button" ${mostraResume ? '' : 'disabled'}>Resume</button>
     </div>
     <h3>Timeline eventi</h3>
     <div id="asstEventi" style="max-height:220px;overflow:auto;font-family:var(--mono);font-size:11.5px">${assistantEventiHtml()}</div>`;
@@ -5621,23 +5695,36 @@ function assistantRenderOverview(el, degrado, erroreTesto) {
   });
 }
 
+// Un solo posto per le 5 azioni semplici (le altre due - emergency_stop e la
+// conferma - restano a parte perche' passano da un modal proprio). Mappa
+// azione -> (metodo, percorso, corpo): "resume" chiama il verbo dedicato
+// POST /resume (RFC-008 SS4.3), MAI un giro attorno via PATCH /config.
+const ASST_AZIONI = {
+  start: ['POST', '/api/assistant/v1/start'],
+  pause: ['POST', '/api/assistant/v1/pause'],
+  stop: ['POST', '/api/assistant/v1/stop'],
+  resume: ['POST', '/api/assistant/v1/resume'],
+  safe_mode: ['PATCH', '/api/assistant/v1/config', { autonomy_mode: 'safe_mode' }],
+};
+
 async function assistantEsegui(el, azione) {
   if (azione === 'emergency_stop') { assistantConfermaEmergenza(el); return; }
-  if (azione === 'resume' && (!assistantOverview || assistantOverview.autonomy_mode !== 'emergency_stop')) return;
+  const s = assistantOverview || {};
+  const puoRipartire = s.state === 'paused' || s.autonomy_mode === 'emergency_stop';
+  if (azione === 'resume' && !puoRipartire) return;
+  const richiesta = ASST_AZIONI[azione];
+  if (!richiesta) return;
   assistantAzioneInCorso = azione;
+  assistantEsitoUltimo = null;
   assistantRenderOverview(el);
-  try {
-    if (azione === 'start') await api('POST', '/api/assistant/v1/start');
-    else if (azione === 'pause') await api('POST', '/api/assistant/v1/pause');
-    else if (azione === 'stop') await api('POST', '/api/assistant/v1/stop');
-    else if (azione === 'safe_mode') await api('PATCH', '/api/assistant/v1/config', { autonomy_mode: 'safe_mode' });
-    else if (azione === 'resume') await api('PATCH', '/api/assistant/v1/config', { autonomy_mode: 'supervised' });
-    assistantUltimoEsito = 'saved';
-    setTimeout(() => { assistantUltimoEsito = ''; }, 2000);
-  } finally {
-    assistantAzioneInCorso = '';
-    await assistantMontaOverview(el);
+  const [metodo, percorso, corpo] = richiesta;
+  const { status, data } = await assistantFetch(metodo, percorso, corpo);
+  assistantEsitoUltimo = assistantInterpretaEsito(status, data);
+  assistantAzioneInCorso = '';
+  if (assistantEsitoUltimo.tipo === 'saved') {
+    setTimeout(() => { assistantEsitoUltimo = null; if ($('asstEventi')) assistantRenderOverview(el); }, 2500);
   }
+  await assistantMontaOverview(el);
 }
 
 function assistantConfermaEmergenza(el) {
@@ -5654,15 +5741,15 @@ function assistantConfermaEmergenza(el) {
   $('asstConfermaEmergenza').onclick = async () => {
     closeModal();
     assistantAzioneInCorso = 'emergency_stop';
+    assistantEsitoUltimo = null;
     assistantRenderOverview(el);
-    try {
-      await api('PATCH', '/api/assistant/v1/config', { autonomy_mode: 'emergency_stop' });
-      assistantUltimoEsito = 'saved';
-      setTimeout(() => { assistantUltimoEsito = ''; }, 2000);
-    } finally {
-      assistantAzioneInCorso = '';
-      await assistantMontaOverview(el);
+    const { status, data } = await assistantFetch('PATCH', '/api/assistant/v1/config', { autonomy_mode: 'emergency_stop' });
+    assistantEsitoUltimo = assistantInterpretaEsito(status, data);
+    assistantAzioneInCorso = '';
+    if (assistantEsitoUltimo.tipo === 'saved') {
+      setTimeout(() => { assistantEsitoUltimo = null; if ($('asstEventi')) assistantRenderOverview(el); }, 2500);
     }
+    await assistantMontaOverview(el);
   };
 }
 
