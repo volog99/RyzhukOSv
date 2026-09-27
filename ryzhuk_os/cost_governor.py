@@ -34,6 +34,29 @@ def _usage(request: GovernorRequest) -> dict:
     return {"tokensIn": request.estimated_tokens_in, "tokensOut": request.estimated_tokens_out}
 
 
+_ESCALATION_USAGE = {"tokensIn": 800, "tokensOut": 400}
+
+
+def is_more_costly(
+    old_provider: str,
+    old_model: str,
+    new_provider: str,
+    new_model: str,
+    when: dt.datetime | None = None,
+) -> bool:
+    """Il modello scelto costa piu' di quello attuale, a parita' di uso nominale?
+
+    Usata per riconoscere un'escalation scelta apposta (T-008, punto aperto di
+    T-006): non e' un secondo calcolo del prezzo reale di una chiamata, solo il
+    confronto fra due tariffe con lo stesso uso convenzionale (800 token in,
+    400 out — quello di `GovernorRequest`), tramite `pricing.cost()`.
+    """
+    when = when or dt.datetime.now(dt.timezone.utc)
+    old_cost, _ = pricing.cost(_ESCALATION_USAGE, old_provider, old_model, when)
+    new_cost, _ = pricing.cost(_ESCALATION_USAGE, new_provider, new_model, when)
+    return new_cost > old_cost
+
+
 def estimate(store, request: GovernorRequest) -> CostEstimate:
     """`allow`, `ask` (con voce nella Owner Inbox lasciata al chiamante) o
     `deny`, mai un blocco silenzioso: la ragione e' sempre scritta."""

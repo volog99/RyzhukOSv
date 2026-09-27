@@ -567,8 +567,24 @@ def _add_agent(_match, body, _query):
 
 @route("PATCH", "/api/agents/([a-f0-9]+)")
 def _update_agent(match, body, _query):
-    if not owns(STORE.agent(match.group(1))):
+    current = STORE.agent(match.group(1))
+    if not owns(current):
         return {"error": "agente sconosciuto"}, 404
+    new_provider = (body.get("provider") or "").strip()
+    new_model = (body.get("model") or "").strip()
+    if new_provider or new_model:
+        # Escalation scelta apposta (cambio modello via PATCH), non il failover
+        # automatico per errore del provider: il Governor chiede un motivo se
+        # il modello richiesto costa piu' di quello attuale (T-008, punto
+        # aperto di T-006).
+        denial = HUB.check_model_escalation(
+            current or {},
+            new_provider or (current or {}).get("provider") or "",
+            new_model or (current or {}).get("model") or "",
+            reason=str(body.get("escalationReason") or "").strip(),
+        )
+        if denial:
+            return {"error": denial}, 400
     agent = STORE.update_agent(match.group(1), **body)
     if not agent:
         return {"error": "agente sconosciuto"}, 404
@@ -3118,6 +3134,10 @@ class Handler(BaseHTTPRequestHandler):
         path, query = self._split()
         self._dispatch("PATCH", path, query, self._body())
 
+    def do_PUT(self) -> None:  # noqa: N802
+        path, query = self._split()
+        self._dispatch("PUT", path, query, self._body())
+
     def do_DELETE(self) -> None:  # noqa: N802
         path, query = self._split()
         self._dispatch("DELETE", path, query, {})
@@ -3511,6 +3531,78 @@ def _behavior_owner(_match, _body, _query):
     except behavior_profile.ProfileValidationError as error:
         return {"profile": None, "error": str(error)}
     return {"profile": profile, "error": ""}
+
+
+@route("GET", "/api/behavior/profiles")
+def _behavior_profiles_list(_match, _body, _query):
+    """Il registro dei Behavior Profile: i 7 predefiniti piu' quelli del proprietario."""
+    from ryzhuk_os import behavior_profiles
+
+    return {"profiles": behavior_profiles.list_profiles()}
+
+
+@route("GET", "/api/behavior/profiles/([a-z0-9_]+)")
+def _behavior_profile_item(match, _body, _query):
+    from ryzhuk_os import behavior_profiles
+
+    profile = behavior_profiles.get_profile(match.group(1))
+    if profile is None:
+        return {"error": "profilo sconosciuto"}, 404
+    return {"profile": profile}
+
+
+@route("PUT", "/api/behavior/profiles/([a-z0-9_]+)")
+def _behavior_profile_save(match, body, _query):
+    """Crea o modifica un profilo: solo il proprietario, registrato nel registro firmato."""
+    from ryzhuk_os import behavior_profiles
+
+    if not is_admin():
+        return {"error": "solo il proprietario cambia i profili comportamento"}, 403
+    data = dict(body)
+    data["profile_id"] = match.group(1)
+    try:
+        saved = behavior_profiles.save_profile(data)
+    except behavior_profiles.ProfileRegistryError as error:
+        return {"error": str(error)}, 400
+    STORE.note_action(
+        "behavior_profile", "salvato", None, f"{saved['profile_id']} -> v{saved['version']}"
+    )
+    publish({"kind": "panel"})
+    return {"profile": saved}
+
+
+@route("POST", "/api/behavior/resolve")
+def _behavior_resolve(_match, body, _query):
+    """Anteprima: il profilo effettivo per un contesto, con l'origine di ogni campo."""
+    from ryzhuk_os import behavior_profile, behavior_profiles
+
+    try:
+        global_profile = behavior_profile.load_owner_profile()
+    except behavior_profile.ProfileValidationError as error:
+        return {"error": f"profilo globale del proprietario mancante: {error}"}, 409
+    context: dict[str, dict | None] = {"global": global_profile}
+    for level, key in (
+        ("assistant", "assistantProfileId"),
+        ("project", "projectProfileId"),
+        ("task", "taskProfileId"),
+        ("emergency", "emergencyProfileId"),
+    ):
+        profile_id = str(body.get(key) or "").strip()
+        if profile_id:
+            profile = behavior_profiles.get_profile(profile_id)
+            if profile is None:
+                return {"error": f"profilo sconosciuto per {level}: {profile_id}"}, 404
+            context[level] = profile
+    try:
+        resolved = behavior_profiles.resolve_profile(context)
+    except behavior_profiles.ProfileRegistryError as error:
+        return {"error": str(error)}, 400
+    return {
+        "parameters": resolved.parameters,
+        "origins": resolved.origins,
+        "levelsUsed": list(resolved.levels_used),
+        "label": behavior_profiles.active_profile_label(context),
+    }
 
 
 @route("POST", "/api/openrouter/sync")

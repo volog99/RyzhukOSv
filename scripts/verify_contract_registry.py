@@ -19,6 +19,7 @@ REGISTRY_DOC = pathlib.Path(".cline/memory/contract-registry.md")
 SERVER = pathlib.Path("ryzhuk_os/server.py")
 CONTRACT_MODULES = (
     "artifacts",
+    "behavior",
     "cognitive",
     "code_memory",
     "compute",

@@ -23,6 +23,8 @@ from pathlib import Path
 
 from . import (
     alerts,
+    behavior_profile,
+    behavior_profiles,
     code_index,
     cognitive_service,
     connectors,
@@ -446,18 +448,102 @@ class Hub:
                 blocks.append({"text": f"\n[allegato non leggibile come testo: {item['name']}]"})
         return blocks
 
+    def _resolve_behavior(
+        self, agent: dict, mission_thread: str = ""
+    ) -> tuple[str, behavior_profiles.Resolved | None]:
+        """Il profilo comportamento risolto per l'agente/missione (T-008, RFC-005).
+
+        Torna `("", None)` se il proprietario non ha ancora configurato un
+        profilo globale: nessun effetto e nessun audit, il resto del sistema
+        si comporta esattamente come prima di T-008 (nessuna regressione su
+        `owner_default`/`GET /api/behavior/owner`, che restano di sola
+        lettura e indipendenti da questo registro).
+        """
+        try:
+            global_profile = behavior_profile.load_owner_profile()
+        except behavior_profile.ProfileValidationError:
+            return "", None
+        context: dict[str, dict | None] = {"global": global_profile}
+        assistant_id = str((agent.get("params") or {}).get("behaviorProfile") or "").strip()
+        if assistant_id:
+            try:
+                context["assistant"] = behavior_profiles.get_profile(assistant_id)
+            except behavior_profiles.ProfileRegistryError:
+                context["assistant"] = None
+        if mission_thread:
+            project_id = self.store.setting("behavior.project." + mission_thread)
+            if project_id:
+                try:
+                    context["project"] = behavior_profiles.get_profile(str(project_id))
+                except behavior_profiles.ProfileRegistryError:
+                    context["project"] = None
+        try:
+            resolved = behavior_profiles.resolve_profile(context)
+        except behavior_profiles.ProfileRegistryError:
+            return "", None
+        return behavior_profiles.active_profile_label(context), resolved
+
+    def check_model_escalation(
+        self, agent: dict, new_provider: str, new_model: str, reason: str = ""
+    ) -> str:
+        """Il Governor su un cambio di modello scelto apposta (T-008, punto aperto T-006).
+
+        Riguarda solo una richiesta esplicita di cambiare modello (qui:
+        `PATCH /api/agents/{id}`), mai il failover automatico per errore del
+        provider (quello resta in `_call`, marcato da `usage.get('riserva')`).
+        Ritorna una stringa vuota se il cambio e' ammesso.
+        """
+        old_provider = agent.get("provider") or ""
+        old_model = agent.get("model") or ""
+        if not old_provider or not old_model or not new_provider or not new_model:
+            return ""
+        if (old_provider, old_model) == (new_provider, new_model):
+            return ""
+        if not cost_governor.is_more_costly(old_provider, old_model, new_provider, new_model):
+            return ""
+        result = cost_governor.estimate(
+            self.store,
+            cost_governor.GovernorRequest(
+                provider=new_provider,
+                model=new_model,
+                escalated=True,
+                reason=reason,
+            ),
+        )
+        return "" if result.decision == "allow" else result.reason
+
     def _governor_check(self, agent: dict, mission_thread: str = "") -> str:
         """Interroga il Cost Governor prima di una chiamata a pagamento.
 
         Ritorna una stringa vuota su `allow` (si procede); altrimenti il
         motivo da mostrare, e per `ask` lascia anche una voce nella Owner
-        Inbox esistente - mai un blocco silenzioso (RFC-003 §3.3).
+        Inbox esistente - mai un blocco silenzioso (RFC-003 §3.3). Prima del
+        Governor vero e proprio si applica il vincolo del profilo
+        comportamento risolto (T-008, requisito 3), quando ce n'e' uno.
         """
         provider = agent.get("provider") or ""
         model = agent.get("model") or ""
         if not provider or not model:
             return ""  # niente da governare senza sapere chi risponde
         mission_spent = self.store.spent_on(mission_thread) if mission_thread else 0.0
+        _, resolved = self._resolve_behavior(agent, mission_thread)
+        if resolved is not None:
+            is_paid = pricing.rates(provider, model) is not None
+            nominal_cost, _ = pricing.cost({"tokensIn": 800, "tokensOut": 400}, provider, model)
+            decision, reason = behavior_profiles.check_governor_override(
+                resolved, is_paid, nominal_cost
+            )
+            if decision:
+                if decision == "ask":
+                    cognitive_service.SERVICE.enqueue(
+                        InboxItem(
+                            id=uuid.uuid4().hex[:12],
+                            kind="cost",
+                            resource_ref=f"agent:{agent.get('id', '')}",
+                            detail=f"{agent.get('name', provider)} ({provider}/{model}): {reason}",
+                        )
+                    )
+                return reason
         result = cost_governor.estimate(
             self.store,
             cost_governor.GovernorRequest(
@@ -1274,6 +1360,11 @@ class Hub:
             input=question[:500],
             thread=job.thread,
         )
+        behavior_label, resolved_behavior = self._resolve_behavior(agent, mission_thread=job.thread)
+        if resolved_behavior is not None:
+            extra_instructions = behavior_profiles.prompt_instructions(resolved_behavior)
+            if extra_instructions:
+                system = system + "\n\n" + extra_instructions
         denial = self._governor_check(agent, mission_thread=job.thread)
         if denial:
             self._fail(job, agent, denial)
@@ -1476,10 +1567,22 @@ class Hub:
             ms=elapsed,
             provider=biller.get("provider") or "",
             model=biller.get("model") or "",
+            behavior_profile=behavior_label,
             price_window=price_window,
             escalated=bool(usage.get("riserva")),
             reason="riserva: " + str(usage.get("riserva")) if usage.get("riserva") else "",
         )
+        if behavior_label:
+            # Audit del profilo comportamento per task (T-008, requisito 4): il
+            # ledger costi porta gia' `behavior_profile`, questo e' "l'evento
+            # del task" nel registro firmato (`note_action` scrive in entrambi).
+            self.store.note_action(
+                "behavior",
+                "risolto",
+                agent,
+                detail=f"profilo {behavior_label} · {job.thread}",
+                why=f"{biller.get('provider') or ''}/{biller.get('model') or ''} · {spent:.6f}$",
+            )
         message["trace"] = job.trace[-4000:]
         self.publish({"kind": "message", "message": message})
         self._remember(agent, text)
