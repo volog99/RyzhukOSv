@@ -4257,8 +4257,11 @@ function missionForm() {
 async function codeSearchPanel() {
   openModal(`<h3>Cerca nel codice</h3>
     <div style="font-size:11px;color:#64748b;margin-bottom:8px">Cerca per nome e per significato nei simboli del progetto (funzioni, classi, import).</div>
+    <div class="row" style="margin-bottom:8px"><span class="spacer"></span>
+      <button class="ghost" id="codeMemBtn">Code Memory</button></div>
     <input type="text" id="codeQ" placeholder="es. leggi file" style="width:100%;padding:9px 11px;margin-bottom:10px">
     <div id="codeEsiti" class="void">Scrivi e premi Invio.</div>`);
+  $('codeMemBtn').onclick = () => codeMemoryPanel();
   const q = $('codeQ');
   q.focus();
   const run = async () => {
@@ -4274,6 +4277,138 @@ async function codeSearchPanel() {
     $('codeEsiti').innerHTML = rows || '<div class="void">Nessun simbolo trovato.</div>';
   };
   q.onkeydown = (ev) => { if (ev.key === 'Enter') run(); };
+}
+
+// ---------------------------------------------------------- code memory
+//
+// Sezione «Code Memory» (T-009 requisito 6, RFC-006 SS3): ricerca in tre
+// passi gia' fatta dal backend (metadati -> FTS -> embedding), qui solo
+// filtri, elenco (max 5, gia' limitato dal backend) e scheda del pezzo.
+
+const CM_TYPES = ['snippet', 'function', 'component', 'module', 'adapter', 'schema', 'test',
+  'prompt', 'task_contract', 'workflow', 'feature_blueprint', 'error_fix', 'model_eval',
+  'configuration', 'training_candidate', 'file_template', 'full_feature', 'client_library',
+  'client_feature_pack', 'project_starter'];
+const CM_STATUSES = ['draft', 'sandboxed', 'tested', 'approved', 'deprecated', 'rejected'];
+const CM_SCOPES = ['ryzhuk_os', 'ryzhuk_assistant', 'ryzhukai_net', 'shared'];
+
+async function codeMemoryPanel() {
+  openModal(`<h3>Code Memory</h3>
+    <div style="font-size:11px;color:#64748b;margin-bottom:8px">Pezzi di codice gia' verificati e riusabili: ricerca in tre passi (metadati, testo, significato), al massimo 5 risultati con punteggio.</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
+      <input type="text" id="cmQ" placeholder="cerca per nome, uso, errore..." style="flex:1;min-width:180px;padding:8px 10px">
+      <select id="cmType"><option value="">tipo: tutti</option>${CM_TYPES.map(t => `<option value="${t}">${esc(t)}</option>`).join('')}</select>
+      <select id="cmScope"><option value="">area: tutte</option>${CM_SCOPES.map(s => `<option value="${s}">${esc(s)}</option>`).join('')}</select>
+      <select id="cmStatus"><option value="">stato: tutti</option>${CM_STATUSES.map(s => `<option value="${s}">${esc(s)}</option>`).join('')}</select>
+      <input type="text" id="cmStack" placeholder="stack (framework/runtime)" style="width:160px;padding:8px 10px">
+    </div>
+    <div class="row" style="margin-bottom:10px">
+      <button class="ghost" id="cmReindex">reindicizza</button>
+      <span class="spacer"></span>
+      <span id="cmRootStato" style="font-size:11px;color:#64748b">radice: caricamento...</span>
+    </div>
+    <div id="cmRisultati" class="void">Scrivi e premi Invio (vuoto = tutti i pezzi indicizzati).</div>
+    <div id="cmScheda"></div>
+    <h3 style="margin-top:14px">Radice Code Memory</h3>
+    <div style="font-size:11px;color:#64748b;margin-bottom:8px">Cartella «pieces/» da (re)indicizzare. Vuota: si usa la variabile d'ambiente RYZHUK_OS_CODE_MEMORY_ROOT; senza nessuna delle due, nessuna radice (le rotte rispondono con un errore esplicito, mai indovinata).</div>
+    <div class="row">
+      <input type="text" id="cmRootInput" placeholder="es. ...\\ryzhukai.net\\docs\\code-memory\\pieces" style="flex:1;padding:8px 10px">
+      <button class="primary" id="cmRootSalva">salva radice</button>
+    </div>
+    <div class="row" style="margin-top:10px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+
+  const q = $('cmQ');
+  const runSearch = async () => {
+    $('cmRisultati').innerHTML = '<div class="void">cerco...</div>';
+    const params = new URLSearchParams();
+    if (q.value.trim()) params.set('q', q.value.trim());
+    if ($('cmType').value) params.set('type', $('cmType').value);
+    if ($('cmScope').value) params.set('project_scope', $('cmScope').value);
+    if ($('cmStatus').value) params.set('status', $('cmStatus').value);
+    if ($('cmStack').value.trim()) params.set('framework', $('cmStack').value.trim());
+    const data = await api('GET', '/api/code-memory/pieces?' + params.toString());
+    const rows = data.candidates || [];
+    $('cmRisultati').innerHTML = rows.length ? rows.map(r => `
+      <div class="trovato" data-cm="${esc(r.pieceId)}" style="margin-bottom:6px;cursor:pointer">
+        <div class="q"><b>${esc(r.name)}</b> · ${esc(r.type)} · ${esc(r.status)} · punteggio ${num(r.score)} (${esc(r.tier)})</div>
+        <div style="font-size:11px;color:#64748b">${esc(r.pieceId)}</div>
+      </div>`).join('') : '<div class="void">Nessun pezzo trovato.</div>';
+    $('cmRisultati').querySelectorAll('[data-cm]').forEach(el => { el.onclick = () => cmScheda(el.dataset.cm); });
+  };
+  q.onkeydown = (ev) => { if (ev.key === 'Enter') runSearch(); };
+  $('cmStack').onkeydown = (ev) => { if (ev.key === 'Enter') runSearch(); };
+  ['cmType', 'cmScope', 'cmStatus'].forEach(id => { $(id).onchange = runSearch; });
+
+  $('cmReindex').onclick = async () => {
+    $('cmReindex').textContent = 'reindicizzo...';
+    const out = await api('POST', '/api/code-memory/reindex', {});
+    $('cmReindex').textContent = 'reindicizza';
+    if (out && !out.error) { alert(`indicizzati ${out.indexed}, rimossi ${out.removed}, errori ${(out.errors || []).length}`); runSearch(); }
+  };
+
+  const panel = await api('GET', '/api/panel');
+  const rootSetting = (panel.settings || []).find(s => s.key === 'code_memory_root') || {};
+  $('cmRootInput').value = rootSetting.value || '';
+  $('cmRootStato').textContent = rootSetting.value
+    ? `radice: ${rootSetting.value}` : "radice: non impostata (ripiego: variabile d'ambiente, poi nessuna)";
+  $('cmRootSalva').onclick = async () => {
+    const value = $('cmRootInput').value.trim();
+    const out = await api('POST', '/api/settings', {key: 'code_memory_root', value});
+    if (out && !out.error) {
+      $('cmRootStato').textContent = value ? `radice: ${value}` : "radice: non impostata (ripiego: variabile d'ambiente, poi nessuna)";
+    }
+  };
+
+  runSearch();
+}
+
+async function cmScheda(pieceId) {
+  $('cmScheda').innerHTML = '<div class="void">apro la scheda...</div>';
+  const piece = await api('GET', '/api/code-memory/pieces/' + encodeURIComponent(pieceId));
+  if (!piece || piece.error) { $('cmScheda').innerHTML = '<div class="void">pezzo sconosciuto.</div>'; return; }
+  const files = piece.files || [];
+  const tests = piece.tests || [];
+  $('cmScheda').innerHTML = `<div class="trovato" style="margin-top:10px;cursor:default">
+    <h3 style="margin:0 0 6px">${esc(piece.name)} <span style="font-size:11px;color:#64748b">${esc(piece.pieceId)}</span></h3>
+    <div style="font-size:12px;margin-bottom:6px"><b>stato</b> ${esc(piece.status)} · <b>punteggio</b> ${num(piece.score)} (${esc(piece.tier)}) · <b>test</b> ${esc(piece.testStatus)}</div>
+    <div style="font-size:12px;margin-bottom:4px"><b>quando usarlo</b>: ${esc(piece.whenToUse) || '-'}</div>
+    <div style="font-size:12px;margin-bottom:6px"><b>quando evitarlo</b>: ${esc(piece.whenNotToUse) || '-'}</div>
+    <div style="font-size:12px;margin-bottom:4px"><b>test richiesti</b>${tests.length ? '' : ': nessuno'}</div>
+    ${tests.length ? `<ul style="margin:0 0 6px 18px;font-size:12px">${tests.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+    <div style="font-size:12px;margin-bottom:4px"><b>file</b>${files.length ? '' : ': nessuno'}</div>
+    ${files.length ? `<ul style="margin:0 0 8px 18px;font-size:12px;font-family:var(--mono)">${files.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
+    <div class="row" style="gap:6px;flex-wrap:wrap">
+      <button class="primary" id="cmPromuovi">promuovi ad approved</button>
+      <button class="ghost" id="cmDeprecare">depreca</button>
+    </div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">
+      <input type="text" id="cmUsoTask" placeholder="incarico (es. T-012)" style="width:140px;padding:6px 8px">
+      <input type="text" id="cmUsoModello" placeholder="modello usato" style="width:140px;padding:6px 8px">
+      <select id="cmUsoEsito"><option value="yes">riuso: si</option><option value="with caution">riuso: con cautela</option><option value="no">riuso: no</option></select>
+      <input type="text" id="cmUsoNote" placeholder="note/bug (facoltativo)" style="flex:1;min-width:160px;padding:6px 8px">
+      <button class="ghost" id="cmUsoSalva">registra uso</button>
+    </div>
+  </div>`;
+  $('cmPromuovi').onclick = async () => {
+    if (!confirm(`Promuovere «${piece.name}» ad approved? Diventa proponibile per l'integrazione stabile.`)) return;
+    const out = await api('POST', `/api/code-memory/pieces/${encodeURIComponent(pieceId)}/transition`, {status: 'approved'});
+    if (out && !out.error) cmScheda(pieceId);
+  };
+  $('cmDeprecare').onclick = async () => {
+    if (!confirm(`Deprecare «${piece.name}»? Non verra' piu' proposto per il riuso.`)) return;
+    const out = await api('POST', `/api/code-memory/pieces/${encodeURIComponent(pieceId)}/transition`, {status: 'deprecated'});
+    if (out && !out.error) cmScheda(pieceId);
+  };
+  $('cmUsoSalva').onclick = async () => {
+    const payload = {
+      taskId: $('cmUsoTask').value.trim(),
+      usedByModel: $('cmUsoModello').value.trim(),
+      reuseAgain: $('cmUsoEsito').value,
+      notes: $('cmUsoNote').value.trim(),
+    };
+    const out = await api('POST', `/api/code-memory/pieces/${encodeURIComponent(pieceId)}/usage`, payload);
+    if (out && !out.error) { alert('uso registrato'); cmScheda(pieceId); }
+  };
 }
 
 $('micBtn').onclick = micListen;

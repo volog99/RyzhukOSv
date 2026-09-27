@@ -3,6 +3,7 @@ ranking, ciclo di vita, rifiuto dati sensibili, prestazioni."""
 
 from __future__ import annotations
 
+import os
 import tempfile
 import time
 import unittest
@@ -383,6 +384,37 @@ class TestRanking(unittest.TestCase):
         self.assertGreater(rank_piece(strong), rank_piece(weak))
         self.assertGreaterEqual(rank_piece(strong), 80)
         self.assertLess(rank_piece(weak), 40)
+
+
+class TestCodeMemoryRoot(unittest.TestCase):
+    """T-009b: niente piu' euristica sul disco (correzione al requisito 2 di
+    RFC-006). Ordine: impostazione `code_memory_root` -> variabile d'ambiente
+    `RYZHUK_OS_CODE_MEMORY_ROOT` -> nessuna radice (mai indovinata)."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.mkdtemp()
+        self.store = Store(Path(self.tmp) / "hub.sqlite3")
+        self.addCleanup(self.store.close)
+        self._env_backup = os.environ.pop("RYZHUK_OS_CODE_MEMORY_ROOT", None)
+        self.addCleanup(self._restore_env)
+
+    def _restore_env(self) -> None:
+        if self._env_backup is not None:
+            os.environ["RYZHUK_OS_CODE_MEMORY_ROOT"] = self._env_backup
+        else:
+            os.environ.pop("RYZHUK_OS_CODE_MEMORY_ROOT", None)
+
+    def test_the_setting_wins_when_valued(self):
+        self.store.set_setting("code_memory_root", "/tmp/from-setting")
+        os.environ["RYZHUK_OS_CODE_MEMORY_ROOT"] = "/tmp/from-env"
+        self.assertEqual(self.store.code_memory_root(), Path("/tmp/from-setting"))
+
+    def test_the_env_var_is_the_fallback_when_the_setting_is_empty(self):
+        os.environ["RYZHUK_OS_CODE_MEMORY_ROOT"] = "/tmp/from-env"
+        self.assertEqual(self.store.code_memory_root(), Path("/tmp/from-env"))
+
+    def test_no_root_configured_means_none_never_a_guessed_folder(self):
+        self.assertIsNone(self.store.code_memory_root())
 
 
 if __name__ == "__main__":
