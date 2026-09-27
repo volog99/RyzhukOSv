@@ -9,8 +9,11 @@
 - Comandi ufficiali: `python -m scripts.quality_gate`, `python -m scripts.benchmark_baseline --iterations 25`, `python -m ryzhuk_os.server`
 
 ## Stato
-- Ultimo gate completato: quality gate verde + benchmark 0 failure (2026-09-23).
-- Test baseline: 1048 test, 0 falliti / 0 errori / 8 skipped.
+- Ultimo gate completato: quality gate EXIT 0 con il nuovo check `registry` (2026-09-27).
+- Test baseline: 1678 test, 0 falliti / 0 errori / 11 skipped.
+- Registro contratti: `.cline/memory/contract-registry.md` (T-004) — 190 rotte di
+  `ryzhuk_os/server.py` e 36 contratti di `register_contract`, verificati da
+  `python -m scripts.verify_contract_registry`.
 - Problemi noti: nessuno. ResourceWarning su socket/file risolti (commit `fb0ee66`). Restano solo `ConnectionAbortedError` fisiologici allo shutdown del server di test.
 - Da preservare: regole `.clinerules/00-09`, `.cline/memory/`. I documenti pacchetto `.cline/00-07*` sono stati chiusi ed eliminati il 2026-09-26 (stato riportato nei canonici).
 

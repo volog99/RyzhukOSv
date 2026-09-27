@@ -7,7 +7,9 @@ from scripts.quality_gate import Check, build_checks, run_checks
 class TestQualityGate(unittest.TestCase):
     def test_build_checks_contains_every_required_gate_in_order(self):
         checks = build_checks("python")
-        self.assertEqual([c.name for c in checks], ["ruff", "format", "mypy", "unittest"])
+        self.assertEqual(
+            [c.name for c in checks], ["ruff", "format", "mypy", "registry", "unittest"]
+        )
         self.assertIn("error::ResourceWarning", checks[-1].argv)
 
     def test_first_failure_is_returned(self):

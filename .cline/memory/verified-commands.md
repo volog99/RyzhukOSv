@@ -60,3 +60,21 @@ il proprietario aveva esteso con `org/selfmgmt`, `org/cognitive`,
 Nota d'ambiente: in PowerShell `python -m unittest … | Select-Object` perde lo
 stdout di unittest (finisce su stderr). Per catturare l'esito serve
 `cmd /c "… 2>&1"` oppure la redirezione `Start-Process -RedirectStandardError`.
+
+## T-004 — registro contratti (2026-09-27)
+
+| Scopo | Comando | Esito |
+|---|---|---|
+| Registro contratti | `python -m scripts.verify_contract_registry` | **36/36 contratti, 190/190 rotte**, exit 0 |
+| Quality gate (con il nuovo check `registry`) | `python -m scripts.quality_gate` | ruff ok, format 329 file, mypy 191 file, registry 36/36 + 190/190, unittest **1678 test → OK (skipped=11)**, exit 0 |
+
+Il conteggio `1664` registrato il 2026-09-27 era la baseline al momento di T-004; dopo
+l'atterraggio di T-005b (fixture golden e `test_cloudevent_parity.py`) la baseline è
+**1678 test**, riverificata lo stesso giorno. Aggiornato qui per non lasciare un numero
+superato nel registro dei comandi.
+
+Il check `registry` è stato aggiunto a `scripts/quality_gate.py` (dopo `mypy`, prima di
+`unittest`) e a `tests/test_quality_gate.py`: fallisce se il registro
+`.cline/memory/contract-registry.md` omette una rotta di `ryzhuk_os/server.py`, un tipo
+di `register_contract`, se un ID è fuori formato `rz.<tipo>.<nome>` o se due righe API
+condividono l'ID.

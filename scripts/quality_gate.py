@@ -20,6 +20,10 @@ def build_checks(python: str = sys.executable) -> tuple[Check, ...]:
         ),
         Check("mypy", (python, "-m", "mypy", "ryzhuk_os", "scripts")),
         Check(
+            "registry",
+            (python, "-m", "scripts.verify_contract_registry"),
+        ),
+        Check(
             "unittest",
             (
                 python,

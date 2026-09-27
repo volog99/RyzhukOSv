@@ -1,0 +1,342 @@
+# Registro contratti — Ryzhuk OS
+
+Registro autorevole dei contratti di Ryzhuk OS. Stato al 2026-09-27.
+Ricavato **solo leggendo il codice** (nessun valore inventato), incarico T-004.
+
+Fonti e verifica:
+
+- **Data/Event Contract**: le entry effettive di `register_contract` in
+  `ryzhuk_os/contracts/**`, lette dal registro runtime
+  `ryzhuk_os.contracts.codec._REGISTRY` con l'interprete del progetto (`.venv`,
+  Python 3.14.7): **36 entry, tutte a `1.0`**. Conteggio statico di
+  `register_contract(` con `Select-String`: 33 chiamate esplicite nei moduli di
+  contratto più 2 cicli `for _cls in (...)` che ne registrano 6 — coerente con le
+  36 entry runtime.
+- **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **218 decoratori,
+  190 path distinti**. Il numero di righe della tabella deve restare 190.
+
+Convenzioni:
+
+- `ID` nel formato `rz.<tipo>.<nome>`:
+  - contratti dati/evento → `rz.data.<CONTRACT_TYPE>` oppure `rz.event.<CONTRACT_TYPE>`
+    secondo che il tipo descriva un dato o un evento;
+  - rotte → `rz.api.<path in snake_case>` (`/api/compute/kill-switch` →
+    `rz.api.compute_kill_switch`); per i path con parametro `id`, il verbo `DELETE`
+    aggiunge il suffisso `_delete` quando il path coincide con quello di `GET`/`PATCH`.
+- `Auth` (API): `token/sessione` = `_authenticated()` in `Handler._dispatch`, che
+  risponde 403 senza token (header `X-Hub-Token`, sessione o chiave API); le chiavi API
+  prive dello scope `all` sono di sola lettura. `+ solo-proprietario` = la funzione
+  chiama `owns(...)` oppure `_require_admin()`; `+ solo-admin` = chiama `is_admin()`.
+- `Stato`: `implemented` = la rotta è montata e raggiungibile, o il contratto è
+  registrato con `to_dict`/`from_dict` usabili. Nessuna voce `draft` o `proposed` in
+  questo registro: le voci ancora non implementate dell'ecosistema vivono nel registro
+  cross-repository `docs/contracts/registry.md` di `ryzhukai.net`.
+- Il registro cross-repository dell'ecosistema resta `docs/contracts/registry.md` nel
+  repository `ryzhukai.net`.
+
+---
+
+## 1. API Contract — rotte Fastify del sito (`apps/api/src/routes/**`)
+
+Le rotte Fastify vivono nel repository del sito (`ryzhukai.net`), non in questo
+repository: `apps/api` non esiste qui (verificato con
+`Get-ChildItem -Recurse -Directory -Filter api`: solo `tests/api` e `.venv`).
+Non essendoci `node_modules` né checkout del sito, **il conteggio delle rotte Fastify
+non è stato eseguito** e non viene dichiarato.
+
+Voci esterne già registrate nel registro dell'ecosistema (non verificate qui sul
+codice): `rz.api.intake_guest`, `rz.api.quotes`, `rz.api.admin_quote_validate`,
+`rz.api.pricing`, `rz.api.wallet`, `rz.api.divisions`.
+
+### 1.1 Rotte locali di `ryzhuk_os/server.py` — 190 righe, 218 decoratori
+
+Righe non-`/api` montate prima di `_dispatch` (nessuna riga nella tabella perché non
+sono rotte `/api`): `/`, `/index.html` (pagina), `/events` (SSE, token in query),
+`/terminal` (websocket, token in query), `/vendor/*` (statici). Tutte richiedono Host
+loopback.
+
+Uniche rotte esenti dal token in `_dispatch`: `POST /api/login` e tutte le `/api/sso/*`
+(porta d'ingresso; restano comunque legate a Host loopback). Hanno una riga nella
+tabella come tutte le altre, ma la loro autenticazione effettiva è «nessun token
+richiesto, solo loopback».
+
+| ID | Metodo | Path | Auth | Stato |
+|---|---|---|---|---|
+| rz.api.a2a_cards | GET | /api/a2a/cards | token/sessione | implemented |
+| rz.api.a2a_rpc | POST | /api/a2a/rpc | token/sessione | implemented |
+| rz.api.agents | GET, POST | /api/agents | token/sessione | implemented |
+| rz.api.agents_item | PATCH, DELETE | /api/agents/([a-f0-9]+) | token/sessione + solo-proprietario | implemented |
+| rz.api.agents_say_item | POST | /api/agents/([a-f0-9]+)/say | token/sessione + solo-proprietario | implemented |
+| rz.api.alerts | GET | /api/alerts | token/sessione | implemented |
+| rz.api.alerts_clear | POST | /api/alerts/clear | token/sessione | implemented |
+| rz.api.approvals_item | POST | /api/approvals/([a-f0-9]+) | token/sessione | implemented |
+| rz.api.arena | GET | /api/arena | token/sessione | implemented |
+| rz.api.audit | GET | /api/audit | token/sessione | implemented |
+| rz.api.catalog | GET | /api/catalog | token/sessione | implemented |
+| rz.api.channels_status | GET | /api/channels/status | token/sessione | implemented |
+| rz.api.code_definitions | GET | /api/code/definitions | token/sessione | implemented |
+| rz.api.code_search | GET | /api/code/search | token/sessione | implemented |
+| rz.api.code_symbols | GET | /api/code/symbols | token/sessione | implemented |
+| rz.api.cognitive_command | POST | /api/cognitive/command | token/sessione | implemented |
+| rz.api.cognitive_inbox_item | POST | /api/cognitive/inbox/([a-zA-Z0-9_-]+)/{approve,deny,postpone} | token/sessione | implemented |
+| rz.api.cognitive_layout | POST | /api/cognitive/layout | token/sessione | implemented |
+| rz.api.cognitive_state | GET | /api/cognitive/state | token/sessione | implemented |
+| rz.api.comparisons | GET, POST | /api/comparisons | token/sessione | implemented |
+| rz.api.comparisons_choose_item | POST | /api/comparisons/([a-f0-9]+)/choose | token/sessione | implemented |
+| rz.api.complete | POST | /api/complete | token/sessione | implemented |
+| rz.api.compute_control_state | GET | /api/compute/control-state | token/sessione | implemented |
+| rz.api.compute_inventory | GET | /api/compute/inventory | token/sessione | implemented |
+| rz.api.compute_kill_switch | POST | /api/compute/kill-switch | token/sessione | implemented |
+| rz.api.compute_kill_switch_release | POST | /api/compute/kill-switch/release | token/sessione | implemented |
+| rz.api.compute_leases | GET, POST | /api/compute/leases | token/sessione | implemented |
+| rz.api.compute_profiles | GET | /api/compute/profiles | token/sessione | implemented |
+| rz.api.compute_recovery | GET | /api/compute/recovery | token/sessione | implemented |
+| rz.api.compute_watchdog | GET | /api/compute/watchdog | token/sessione | implemented |
+| rz.api.compute_watchdog_tick | POST | /api/compute/watchdog/tick | token/sessione | implemented |
+| rz.api.contracts_item | GET | /api/contracts/([a-z-]+) | token/sessione | implemented |
+| rz.api.contracts__item | GET | /api/contracts/([a-z-]+)/([^/]+) | token/sessione | implemented |
+| rz.api.control_center | GET | /api/control-center | token/sessione | implemented |
+| rz.api.costs | GET | /api/costs | token/sessione | implemented |
+| rz.api.credentials | POST | /api/credentials | token/sessione | implemented |
+| rz.api.credentials_item_delete | DELETE | /api/credentials/([a-f0-9]+) | token/sessione | implemented |
+| rz.api.data_capture | POST | /api/data/capture | token/sessione | implemented |
+| rz.api.data_feedback | POST | /api/data/feedback | token/sessione | implemented |
+| rz.api.data_recommend | POST | /api/data/recommend | token/sessione | implemented |
+| rz.api.data_revoke | POST | /api/data/revoke | token/sessione | implemented |
+| rz.api.data_score | POST | /api/data/score | token/sessione | implemented |
+| rz.api.data_state | GET | /api/data/state | token/sessione | implemented |
+| rz.api.dataset | GET | /api/dataset | token/sessione | implemented |
+| rz.api.dataset_export | POST | /api/dataset/export | token/sessione | implemented |
+| rz.api.design_tokens | GET | /api/design-tokens | token/sessione | implemented |
+| rz.api.dogfood | GET | /api/dogfood | token/sessione | implemented |
+| rz.api.dogfood_create | POST | /api/dogfood/create | token/sessione | implemented |
+| rz.api.dogfood_step | POST | /api/dogfood/step | token/sessione | implemented |
+| rz.api.eval_datasets | GET, POST | /api/eval-datasets | token/sessione | implemented |
+| rz.api.eval_datasets_item_delete | DELETE | /api/eval-datasets/([a-f0-9]+) | token/sessione + solo-proprietario | implemented |
+| rz.api.evaluations | GET, POST | /api/evaluations | token/sessione | implemented |
+| rz.api.evaluations_item | GET | /api/evaluations/([a-f0-9]+) | token/sessione | implemented |
+| rz.api.evaluations_annotate_item | POST | /api/evaluations/([a-f0-9]+)/annotate | token/sessione | implemented |
+| rz.api.events_emit | POST | /api/events/emit | token/sessione | implemented |
+| rz.api.events_hooks | GET, POST | /api/events/hooks | token/sessione | implemented |
+| rz.api.events_hooks_item_delete | DELETE | /api/events/hooks/([a-f0-9]+) | token/sessione | implemented |
+| rz.api.export | POST | /api/export | token/sessione | implemented |
+| rz.api.features | GET | /api/features | token/sessione | implemented |
+| rz.api.features_item | POST | /api/features/([a-z_]+) | token/sessione + solo-admin | implemented |
+| rz.api.features_reset_item | POST | /api/features/([a-z_]+)/reset | token/sessione + solo-admin | implemented |
+| rz.api.files | GET, POST | /api/files | token/sessione | implemented |
+| rz.api.files_tree | GET | /api/files/tree | token/sessione | implemented |
+| rz.api.governor_diagnose | POST | /api/governor/diagnose | token/sessione | implemented |
+| rz.api.governor_propose | POST | /api/governor/propose | token/sessione | implemented |
+| rz.api.greeting | POST | /api/greeting | token/sessione + solo-admin | implemented |
+| rz.api.guardrails_check | POST | /api/guardrails/check | token/sessione | implemented |
+| rz.api.guardrails_redact | POST | /api/guardrails/redact | token/sessione | implemented |
+| rz.api.intake | POST | /api/intake | token/sessione | implemented |
+| rz.api.jobs_stop_item | POST | /api/jobs/([a-f0-9]+)/stop | token/sessione | implemented |
+| rz.api.keys | GET, POST | /api/keys | token/sessione | implemented |
+| rz.api.keys_item_delete | DELETE | /api/keys/([a-f0-9]+) | token/sessione | implemented |
+| rz.api.knowledge | GET, POST | /api/knowledge | token/sessione | implemented |
+| rz.api.knowledge_graph | GET | /api/knowledge-graph | token/sessione | implemented |
+| rz.api.knowledge_item_delete | DELETE | /api/knowledge/([a-f0-9]+) | token/sessione | implemented |
+| rz.api.knowledge_context | POST | /api/knowledge/context | token/sessione | implemented |
+| rz.api.knowledge_import | POST | /api/knowledge/import | token/sessione | implemented |
+| rz.api.knowledge_ingest | POST | /api/knowledge/ingest | token/sessione | implemented |
+| rz.api.knowledge_parsers | GET | /api/knowledge/parsers | token/sessione | implemented |
+| rz.api.knowledge_search | POST | /api/knowledge/search | token/sessione | implemented |
+| rz.api.labels | GET, POST | /api/labels | token/sessione | implemented |
+| rz.api.ledger | GET | /api/ledger | token/sessione | implemented |
+| rz.api.ledger_verify | GET | /api/ledger/verify | token/sessione | implemented |
+| rz.api.login | POST | /api/login | senza token (solo loopback) | implemented |
+| rz.api.logout | POST | /api/logout | token/sessione | implemented |
+| rz.api.lsp_change | POST | /api/lsp/change | token/sessione | implemented |
+| rz.api.lsp_definition | POST | /api/lsp/definition | token/sessione | implemented |
+| rz.api.lsp_hover | POST | /api/lsp/hover | token/sessione | implemented |
+| rz.api.lsp_open | POST | /api/lsp/open | token/sessione | implemented |
+| rz.api.lsp_status | GET | /api/lsp/status | token/sessione | implemented |
+| rz.api.mcp_rpc | POST | /api/mcp/rpc | token/sessione | implemented |
+| rz.api.mcp_status | GET | /api/mcp/status | token/sessione | implemented |
+| rz.api.memories | GET, POST | /api/memories | token/sessione | implemented |
+| rz.api.memories_forget | POST | /api/memories/forget | token/sessione | implemented |
+| rz.api.memory_item | GET, POST | /api/memory/([a-z]+)/(.+) | token/sessione | implemented |
+| rz.api.mentions | GET | /api/mentions | token/sessione | implemented |
+| rz.api.messages | GET | /api/messages | token/sessione | implemented |
+| rz.api.metrics | GET | /api/metrics | token/sessione | implemented |
+| rz.api.missions | POST | /api/missions | token/sessione | implemented |
+| rz.api.missions_resume_item | POST | /api/missions/([a-f0-9]+)/resume | token/sessione | implemented |
+| rz.api.missions_stop_item | POST | /api/missions/([a-f0-9]+)/stop | token/sessione | implemented |
+| rz.api.model_lab_state | GET | /api/model-lab/state | token/sessione | implemented |
+| rz.api.model_candidate | POST | /api/model/candidate | token/sessione + solo-admin | implemented |
+| rz.api.model_promote | POST | /api/model/promote | token/sessione + solo-admin | implemented |
+| rz.api.model_rollback | POST | /api/model/rollback | token/sessione + solo-admin | implemented |
+| rz.api.model_state | GET | /api/model/state | token/sessione | implemented |
+| rz.api.models | GET | /api/models | token/sessione | implemented |
+| rz.api.models_roster | GET | /api/models/roster | token/sessione | implemented |
+| rz.api.models_table | GET | /api/models/table | token/sessione | implemented |
+| rz.api.observability | GET | /api/observability | token/sessione | implemented |
+| rz.api.offices | GET | /api/offices | token/sessione | implemented |
+| rz.api.offices_generate | POST | /api/offices/generate | token/sessione | implemented |
+| rz.api.offices_staff | POST | /api/offices/staff | token/sessione | implemented |
+| rz.api.offices_staffing | GET | /api/offices/staffing | token/sessione | implemented |
+| rz.api.openapi_discover | POST | /api/openapi/discover | token/sessione | implemented |
+| rz.api.openrouter_sync | POST | /api/openrouter/sync | token/sessione | implemented |
+| rz.api.options | GET | /api/options | token/sessione | implemented |
+| rz.api.otel_export | POST | /api/otel/export | token/sessione | implemented |
+| rz.api.otel_traces | GET | /api/otel/traces | token/sessione | implemented |
+| rz.api.panel | GET | /api/panel | token/sessione + solo-admin | implemented |
+| rz.api.permissions | POST | /api/permissions | token/sessione | implemented |
+| rz.api.playground | POST | /api/playground | token/sessione | implemented |
+| rz.api.pricing_refresh | POST | /api/pricing/refresh | token/sessione | implemented |
+| rz.api.project_intelligence_connect | POST | /api/project-intelligence/connect | token/sessione + solo-admin | implemented |
+| rz.api.project_intelligence_context | POST | /api/project-intelligence/context | token/sessione | implemented |
+| rz.api.project_intelligence_scan | POST | /api/project-intelligence/scan | token/sessione | implemented |
+| rz.api.project_intelligence_state | GET | /api/project-intelligence/state | token/sessione | implemented |
+| rz.api.prompt_templates | GET | /api/prompt-templates | token/sessione | implemented |
+| rz.api.prompt_templates_render_item | POST | /api/prompt-templates/([a-z]+)/render | token/sessione | implemented |
+| rz.api.prompts | GET, POST | /api/prompts | token/sessione | implemented |
+| rz.api.prompts_item_delete | DELETE | /api/prompts/([a-f0-9]+) | token/sessione + solo-proprietario | implemented |
+| rz.api.prompts_deploy_item | POST | /api/prompts/([a-f0-9]+)/deploy | token/sessione + solo-proprietario | implemented |
+| rz.api.prompts_metrics_item | GET | /api/prompts/([a-f0-9]+)/metrics | token/sessione + solo-proprietario | implemented |
+| rz.api.prompts_versions_item | GET, POST | /api/prompts/([a-f0-9]+)/versions | token/sessione + solo-proprietario | implemented |
+| rz.api.proposals | GET | /api/proposals | token/sessione | implemented |
+| rz.api.proposals_apply_item | POST | /api/proposals/([a-f0-9]+)/apply | token/sessione | implemented |
+| rz.api.proposals_apply_hunks_item | POST | /api/proposals/([a-f0-9]+)/apply-hunks | token/sessione | implemented |
+| rz.api.proposals_hunks_item | GET | /api/proposals/([a-f0-9]+)/hunks | token/sessione | implemented |
+| rz.api.proposals_rollback_item | POST | /api/proposals/([a-f0-9]+)/rollback | token/sessione | implemented |
+| rz.api.remote_agency_state | GET | /api/remote-agency/state | token/sessione | implemented |
+| rz.api.rooms | POST | /api/rooms | token/sessione | implemented |
+| rz.api.rooms_item | PATCH, DELETE | /api/rooms/([a-f0-9]+) | token/sessione + solo-proprietario | implemented |
+| rz.api.rooms_say_item | POST | /api/rooms/([a-f0-9]+)/say | token/sessione + solo-proprietario | implemented |
+| rz.api.rooms_stop_item | POST | /api/rooms/([a-f0-9]+)/stop | token/sessione | implemented |
+| rz.api.rooms_turn_item | POST | /api/rooms/([a-f0-9]+)/turn | token/sessione + solo-proprietario | implemented |
+| rz.api.route | POST | /api/route | token/sessione | implemented |
+| rz.api.schedules | GET, POST | /api/schedules | token/sessione | implemented |
+| rz.api.schedules_item | PATCH, DELETE | /api/schedules/([a-f0-9]+) | token/sessione | implemented |
+| rz.api.schedules_now_item | POST | /api/schedules/([a-f0-9]+)/now | token/sessione | implemented |
+| rz.api.search | GET | /api/search | token/sessione | implemented |
+| rz.api.security | GET | /api/security | token/sessione | implemented |
+| rz.api.security_dlp | POST | /api/security/dlp | token/sessione | implemented |
+| rz.api.security_killswitch | POST | /api/security/killswitch | token/sessione | implemented |
+| rz.api.servers | GET, POST | /api/servers | token/sessione | implemented |
+| rz.api.servers_item | PATCH, DELETE | /api/servers/([a-f0-9]+) | token/sessione | implemented |
+| rz.api.servers_probe_item | POST | /api/servers/([a-f0-9]+)/probe | token/sessione | implemented |
+| rz.api.session | GET | /api/session | token/sessione | implemented |
+| rz.api.settings | POST | /api/settings | token/sessione | implemented |
+| rz.api.skills | GET, POST | /api/skills | token/sessione | implemented |
+| rz.api.skills__item_delete | DELETE | /api/skills/([^/]+) | token/sessione | implemented |
+| rz.api.sso_authorize | GET | /api/sso/authorize | senza token (solo loopback) | implemented |
+| rz.api.sso_callback | GET | /api/sso/callback | senza token (solo loopback) | implemented |
+| rz.api.sso_status | GET | /api/sso/status | senza token (solo loopback) | implemented |
+| rz.api.state | GET | /api/state | token/sessione | implemented |
+| rz.api.stt | POST | /api/stt | token/sessione | implemented |
+| rz.api.surfaces | GET | /api/surfaces | token/sessione | implemented |
+| rz.api.tasks | GET, POST | /api/tasks | token/sessione | implemented |
+| rz.api.tasks_item | PATCH, DELETE | /api/tasks/([a-f0-9]+) | token/sessione | implemented |
+| rz.api.tasks_clear | POST | /api/tasks/clear | token/sessione | implemented |
+| rz.api.terminal_sessions | GET, POST | /api/terminal-sessions | token/sessione | implemented |
+| rz.api.terminal_sessions_item_delete | DELETE | /api/terminal-sessions/([a-f0-9]+) | token/sessione | implemented |
+| rz.api.terminal_sessions_reconnect_item | GET | /api/terminal-sessions/([a-f0-9]+)/reconnect | token/sessione | implemented |
+| rz.api.threads_clear | POST | /api/threads/clear | token/sessione | implemented |
+| rz.api.tools | GET | /api/tools | token/sessione | implemented |
+| rz.api.tools_breaker | POST | /api/tools/breaker | token/sessione | implemented |
+| rz.api.tools_breaker_reset | POST | /api/tools/breaker-reset | token/sessione | implemented |
+| rz.api.tools_class | POST | /api/tools/class | token/sessione | implemented |
+| rz.api.tools_register | POST | /api/tools/register | token/sessione | implemented |
+| rz.api.traces | GET | /api/traces | token/sessione | implemented |
+| rz.api.traces_item | GET | /api/traces/([a-f0-9]+) | token/sessione | implemented |
+| rz.api.tts | POST | /api/tts | token/sessione | implemented |
+| rz.api.users | GET, POST | /api/users | token/sessione + solo-admin | implemented |
+| rz.api.users_item | PATCH, DELETE | /api/users/([a-f0-9]+) | token/sessione + solo-admin | implemented |
+| rz.api.workflow_state | GET | /api/workflow/state | token/sessione | implemented |
+| rz.api.workflows | GET, POST | /api/workflows | token/sessione | implemented |
+| rz.api.workflows_item | PATCH, DELETE | /api/workflows/([a-f0-9]+) | token/sessione + solo-proprietario | implemented |
+| rz.api.workflows_run_item | POST | /api/workflows/([a-f0-9]+)/run | token/sessione + solo-proprietario | implemented |
+| rz.api.workflows_trigger_item | POST | /api/workflows/([a-f0-9]+)/trigger | token/sessione + solo-proprietario | implemented |
+| rz.api.workflows_runs_approve_item | POST | /api/workflows/runs/([a-f0-9]+)/approve | token/sessione | implemented |
+| rz.api.workflows_runs_stop_item | POST | /api/workflows/runs/([a-f0-9]+)/stop | token/sessione | implemented |
+
+## 2. Data/Event Contract — tipi registrati in `ryzhuk_os/contracts/**`
+
+Tutti i contratti sono registrati a runtime con
+`register_contract(<CONTRACT_TYPE>, "1.0", <classe>)` e viaggiano su filo come
+`{"contractType": ..., "schemaVersion": ..., "data": {...}}`
+(`ryzhuk_os/contracts/codec.py`).
+
+| ID | Tipo | Classe | Modulo | Versione schema | Stato | Dipendenze |
+|---|---|---|---|---|---|---|
+| rz.data.artifact | artifact | Artifact | ryzhuk_os/contracts/artifacts.py | 1.0 | implemented | codec |
+| rz.data.evidence | evidence | Evidence | ryzhuk_os/contracts/artifacts.py | 1.0 | implemented | codec |
+| rz.data.evidence_reference | evidence-reference | EvidenceReference | ryzhuk_os/contracts/cognitive.py | 1.0 | implemented | codec |
+| rz.data.verification | verification | Verification | ryzhuk_os/contracts/cognitive.py | 1.0 | implemented | codec |
+| rz.data.decision_record | decision-record | DecisionRecord | ryzhuk_os/contracts/cognitive.py | 1.0 | implemented | codec |
+| rz.data.compute_request | compute-request | ComputeRequest | ryzhuk_os/contracts/compute.py | 1.0 | implemented | codec, work_order (RiskLevel) |
+| rz.data.compute_offer | compute-offer | ComputeOffer | ryzhuk_os/contracts/compute.py | 1.0 | implemented | codec |
+| rz.data.compute_lease | compute-lease | ComputeLease | ryzhuk_os/contracts/compute.py | 1.0 | implemented | codec |
+| rz.data.approval_receipt | approval-receipt | ApprovalReceipt | ryzhuk_os/contracts/compute.py | 1.0 | implemented | codec |
+| rz.data.desktop_action | desktop-action | DesktopAction | ryzhuk_os/contracts/desktop_actions.py | 1.0 | implemented | codec, work_order (RiskLevel) |
+| rz.data.dogfood_change | dogfood-change | DogfoodChangeRecord | ryzhuk_os/contracts/dogfood.py | 1.0 | implemented | codec |
+| rz.event.domain_event | domain-event | EventEnvelope | ryzhuk_os/contracts/events.py | 1.0 | implemented | codec |
+| rz.data.experiment_record | experiment-record | ExperimentRecord | ryzhuk_os/contracts/improvement.py | 1.0 | implemented | codec |
+| rz.event.experience_event | experience-event | ExperienceEvent | ryzhuk_os/contracts/event_envelope.py | 1.0 | implemented | codec |
+| rz.data.knowledge_node | knowledge-node | KnowledgeNode | ryzhuk_os/contracts/graph.py | 1.0 | implemented | codec, research (TrustLevel) |
+| rz.data.knowledge_edge | knowledge-edge | KnowledgeEdge | ryzhuk_os/contracts/graph.py | 1.0 | implemented | codec |
+| rz.data.handoff | handoff | Handoff | ryzhuk_os/contracts/handoff.py | 1.0 | implemented | codec, work_order (Office) |
+| rz.data.improvement_proposal | improvement-proposal | ImprovementProposal | ryzhuk_os/contracts/improvement.py | 1.0 | implemented | codec |
+| rz.data.model_artifact | model-artifact | ModelArtifact | ryzhuk_os/contracts/model_management.py | 1.0 | implemented | codec |
+| rz.data.model_slot | model-slot | ModelSlot | ryzhuk_os/contracts/model_management.py | 1.0 | implemented | codec |
+| rz.data.dataset_manifest | dataset-manifest | DatasetManifest | ryzhuk_os/contracts/model_management.py | 1.0 | implemented | codec |
+| rz.data.remote_compute_lease | remote-compute-lease | RemoteComputeLease | ryzhuk_os/contracts/model_management.py | 1.0 | implemented | codec |
+| rz.data.model_transition_event | model-transition-event | ModelTransitionEvent | ryzhuk_os/contracts/model_management.py | 1.0 | implemented | codec |
+| rz.data.capability_profile | capability-profile | CapabilityProfile | ryzhuk_os/contracts/model_management.py | 1.0 | implemented | codec |
+| rz.data.model_descriptor | model-descriptor | ModelDescriptor | ryzhuk_os/contracts/models.py | 1.0 | implemented | codec |
+| rz.data.desktop_observation | desktop-observation | ObservationResult | ryzhuk_os/contracts/observation.py | 1.0 | implemented | codec |
+| rz.data.research_candidate | research-candidate | ResearchCandidate | ryzhuk_os/contracts/research.py | 1.0 | implemented | codec |
+| rz.data.capability_lease | capability-lease | CapabilityLease | ryzhuk_os/contracts/security.py | 1.0 | implemented | codec |
+| rz.data.policy_decision | policy-decision | PolicyDecision | ryzhuk_os/contracts/security.py | 1.0 | implemented | codec |
+| rz.data.kill_switch_state | kill-switch-state | KillSwitchState | ryzhuk_os/contracts/security.py | 1.0 | implemented | codec |
+| rz.data.tool_manifest | tool-manifest | ToolManifestRecord | ryzhuk_os/contracts/tools.py | 1.0 | implemented | codec |
+| rz.data.breaker_state | breaker-state | BreakerStateRecord | ryzhuk_os/contracts/tools.py | 1.0 | implemented | codec |
+| rz.data.work_order | work-order | WorkOrder | ryzhuk_os/contracts/work_order.py | 1.0 | implemented | codec |
+| rz.data.workflow_transition | workflow-transition | WorkflowTransition | ryzhuk_os/contracts/workflow.py | 1.0 | implemented | codec |
+| rz.data.workflow_checkpoint | workflow-checkpoint | WorkflowCheckpoint | ryzhuk_os/contracts/workflow.py | 1.0 | implemented | codec |
+| rz.data.compensation_record | compensation-record | CompensationRecord | ryzhuk_os/contracts/workflow.py | 1.0 | implemented | codec |
+
+Totale: **36 contratti** — 36 entry in `_REGISTRY`, 36 ID distinti (33 chiamate
+`register_contract` esplicite su `ryzhuk_os/contracts/` più i 3 tipi registrati dal
+ciclo `for _cls in (...)` di `model_management.py`: `capability-profile`,
+`model-descriptor`, `model-transition-event`).
+
+Nota sugli eventi: in questo repository gli unici envelope evento registrati sono
+`rz.event.domain_event` e `rz.event.experience_event`; il registro dell'ecosistema usa
+`rz.event.envelope` per lo stesso `EventEnvelope`. La riconciliazione dei due nomi è
+una decisione del Director e non viene presa qui.
+
+## 3. Componenti non registrate come contratto
+
+Presenti nel codice ma **fuori** dal registro `register_contract` (nessuna riga nella
+sezione 2, per non inventare contratti inesistenti):
+
+| Componente | File | Ruolo |
+|---|---|---|
+| `ContractRepository` | ryzhuk_os/contract_store.py | persistenza (`contract_records`) con concorrenza ottimistica |
+| `CapabilityRegistry` | ryzhuk_os/capability_registry.py | registro capability sugli schemi di `schemas/` |
+| `UnknownContractType`, `UnsupportedSchemaVersion` | ryzhuk_os/contracts/codec.py | errori di codifica, non contratti |
+| `ContractError`, `ContractValidationError`, `ContractConflict` | ryzhuk_os/contracts/common.py | errori di validazione, non contratti |
+| `Budget`, `RiskLevel`, `Office`, `ComputeResources`, `DesktopTarget`, `WindowNode`, `ScopedFrame`, `RiskDecision` | contracts/work_order.py, compute.py, desktop_actions.py, observation.py | dataclass di supporto (nidificate nei contratti), non registrate |
+| `LayoutProfile` | ryzhuk_os/cognitive_shell.py | usa `register_contract` **fuori** da `ryzhuk_os/contracts/`: perimetro escluso dal criterio T-004 |
+
+## 4. Riproduzione della verifica
+
+```powershell
+# controllo di completezza: esce 1 se manca una rotta o un tipo, o se un ID è fuori formato
+.\.venv\Scripts\python.exe -m scripts.verify_contract_registry
+
+# 36 entry del registro runtime
+.\.venv\Scripts\python.exe -c "import importlib; from ryzhuk_os.contracts import codec; \
+[importlib.import_module('ryzhuk_os.contracts.'+m) for m in ('artifacts','cognitive','compute',\
+'desktop_actions','dogfood','event_envelope','events','graph','handoff','improvement',\
+'model_management','models','observation','research','security','tools','work_order','workflow')]; \
+print(len(codec._REGISTRY))"
+
+# 218 decoratori @route, 190 path distinti
+Select-String -Path ryzhuk_os\server.py -Pattern '@route\("([A-Z]+)",\s*"(/api/[^"]*)"'
+```

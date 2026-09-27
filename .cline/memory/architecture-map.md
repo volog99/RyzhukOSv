@@ -17,6 +17,9 @@
   - audit → `ryzhuk_os/ledger.py`
   - segreti → `ryzhuk_os/vault.py` + `store.seal`/`unseal`
 - Store autorevoli: SQLite `data/hub.sqlite3` (`ryzhuk_os/store.py`); registro firmato su file via `ryzhuk_os/ledger.py`.
+- Registro contratti: `.cline/memory/contract-registry.md` è la vista unica di rotte e
+  contratti; `scripts/verify_contract_registry.py` la ricontrolla contro
+  `ryzhuk_os/server.py` e `ryzhuk_os/contracts/` (check `registry` del quality gate).
 - Dipendenze consentite: i moduli `compute/*`, `performance/*` e `desktop*` possono dipendere da `contracts/*`, `gate`, `permissions`, `ledger`, `guardrails`, `terminal`, `desktop`; non possono reimplementarli.
 - Integrazioni esterne: adapter provider/VM/cloud dietro `compute/provider.py`; nessuna chiamata reale nei test.
 - Percorsi da non modificare: `.clinerules/00-08`, `.cline/memory/`, moduli autorevoli elencati sopra.

@@ -15,6 +15,14 @@ runtime resta nei dataclass Python** (`__post_init__` alza `ContractValidationEr
 | `MissionState` | `WorkflowCheckpoint` + `WorkOrder.status` | `ryzhuk_os/contracts/workflow.py`, `ryzhuk_os/contracts/work_order.py` |
 | `ProviderModelProfile` | `ModelDescriptor` + `CatalogEntry` | `ryzhuk_os/contracts/models.py`, `ryzhuk_os/catalog.py` |
 
+Nota di lettura (T-004, 2026-09-27): l'incarico T-004 cita `docs/contracts/registry.md`
+come registro dei contratti. Quel file non esiste in questo repository: il registro
+autorevole per Ryzhuk OS e' `.cline/memory/contract-registry.md`, che elenca le 36
+entry di `register_contract` con `Contract ID` nel formato `rz.data.<tipo>` /
+`rz.event.<tipo>`. Il registro dell'ecosistema (`docs/contracts/registry.md` del
+repository `ryzhukai.net`) resta la vista cross-repository e cita gia' alcuni tipi di
+Ryzhuk OS.
+
 ## Chiavi di idempotenza
 
 - `WorkOrder.correlation_id` — correla un piano e i suoi artefatti/eventi nella stessa catena.

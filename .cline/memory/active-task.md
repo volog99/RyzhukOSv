@@ -1,11 +1,27 @@
 # Active Task
 
-- Obiettivo: T-002 — evidenze pacchetti 7–9 e documentazione dopo la rinomina agenthub → ryzhuk_os.
-- Stato: **completato, gate verde**. Risolti i 2 fallimenti residui (count 45→48 coerente col registro; index.html normalizzato a CRLF). Quality gate EXIT 0.
-- Fissati: `tests/test_ryzhuk_os.py` riga 7810 (`45` → `48`, coerente col registro `surfaces.surfaces()`), `ryzhuk_os/web/index.html` (116 fine riga bare LF → CRLF, il proprietario aveva aggiunto 3 superfici `org/selfmgmt`, `org/cognitive`, `org/datacenter` già registrate in `surfaces.py`).
-- Test eseguiti: `python -m scripts.quality_gate` → ruff/format/mypy verdi, unittest **Ran 1664 tests, OK (skipped=11)**, exit 0; `python -m scripts.verify_compute_control` → PASS 30 / FAIL 0.
-- File modificati: documentazione (README, CHANGELOG, pyproject, .cline/memory/*) + ruff format su 17 file + le 2 correzioni sopra.
-- Blocchi: nessuno.
+- Obiettivo: T-004 — Contract Registry completo (Step 201).
+- Stato: **completato, gate verde** (2026-09-27).
+- Prodotto: `.cline/memory/contract-registry.md` — 190 righe API (una per path di
+  `ryzhuk_os/server.py`, 218 decoratori `@route`), 36 righe Data/Event Contract (le 36
+  entry di `register_contract` in `ryzhuk_os/contracts/`), ID nel formato
+  `rz.<tipo>.<nome>`.
+- Nota di perimetro: il registro autorevole per Ryzhuk OS è nel repository
+  (`.cline/memory/contract-registry.md`); il registro del sito `docs/contracts/registry.md`
+  resta la vista cross-repository. Nota aggiunta in `docs/contracts/assistant_contracts.md`.
+- Guardia: `scripts/verify_contract_registry.py` ricontrolla il registro leggendo il
+  codice; aggiunto come check `registry` in `scripts/quality_gate.py` (dopo `mypy`,
+  prima di `unittest`) e a `tests/test_quality_gate.py`.
+- Test eseguiti: `python -m scripts.verify_contract_registry` → 36/36 contratti, 190/190
+  rotte, exit 0; `python -m scripts.quality_gate` → ruff ok, format 328 file, mypy 191
+  file, registry ok, unittest **1664 test OK (skipped=11)**, exit 0.
+- File modificati: `.cline/memory/contract-registry.md` (nuovo),
+  `scripts/verify_contract_registry.py` (nuovo), `scripts/quality_gate.py`,
+  `tests/test_quality_gate.py`, `docs/contracts/assistant_contracts.md`,
+  `.cline/memory/{project-state,architecture-map,verified-commands}.md`.
+- Blocchi/limiti: le rotte Fastify del sito (`apps/api/src/routes/**`) non sono
+  verificabili qui (repository assente): dichiarato, non inventato.
+
 
 ## Chiusura
 
