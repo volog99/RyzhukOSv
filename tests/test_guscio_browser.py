@@ -45,6 +45,14 @@ def _chromium_parte() -> bool:
 CHROMIUM_OK = _chromium_parte()
 
 
+def _dismiss_dialog(dialog) -> None:
+    """Chiude un dialog nativo; ignora l'errore se la pagina e' gia' altrove."""
+    try:
+        dialog.dismiss()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 # I 30 nomi della vecchia griglia e delle 11 schede, con la pagina nuova a cui
 # devono portare. «agenti» e «codice» sono i nomi delle schede del pannello,
 # non delle pagine omonime: portano a Controllo › Permessi e a Progetto ›
@@ -123,6 +131,10 @@ class TestGuscioNelBrowser(unittest.TestCase):
         cls.context = cls.browser.new_context(viewport={"width": 1440, "height": 900})
         cls.context.add_init_script("sessionStorage.setItem('hub.avvio.visto', '1')")
         cls.page = cls.context.new_page()
+        # A native dialog (alert/confirm/beforeunload) opened during navigation
+        # blocks the page and crashes the Playwright driver ("Connection closed
+        # while reading from the driver"): dismiss every dialog automatically.
+        cls.page.on("dialog", _dismiss_dialog)
         cls.page_errors = []
         cls.console_errors = []
         cls.page.on("pageerror", lambda exc: cls.page_errors.append(str(exc)))
