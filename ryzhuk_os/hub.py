@@ -14,6 +14,7 @@ first has just said - which is the whole point of putting them in one room.
 from __future__ import annotations
 
 import base64
+import datetime as dt
 import re
 import threading
 import time
@@ -23,7 +24,9 @@ from pathlib import Path
 from . import (
     alerts,
     code_index,
+    cognitive_service,
     connectors,
+    cost_governor,
     desktop,
     events,
     mentions,
@@ -41,6 +44,7 @@ from . import (
 )
 from . import gate as gates
 from . import memory as memories
+from .owner_inbox import InboxItem
 from .providers import ProviderError
 
 RULES_FILE = Path(__file__).resolve().parents[1] / "data" / "regole.md"
@@ -220,6 +224,10 @@ def addressed_to(text: str, members: list[dict], speaker: dict | None) -> dict |
 
 def is_done(text: str) -> bool:
     return any(line.strip().upper().rstrip(".!") == DONE_MARK for line in (text or "").splitlines())
+
+
+def _utcnow() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
 
 
 def _between(before: float, after: float) -> float:
@@ -438,6 +446,39 @@ class Hub:
                 blocks.append({"text": f"\n[allegato non leggibile come testo: {item['name']}]"})
         return blocks
 
+    def _governor_check(self, agent: dict, mission_thread: str = "") -> str:
+        """Interroga il Cost Governor prima di una chiamata a pagamento.
+
+        Ritorna una stringa vuota su `allow` (si procede); altrimenti il
+        motivo da mostrare, e per `ask` lascia anche una voce nella Owner
+        Inbox esistente - mai un blocco silenzioso (RFC-003 §3.3).
+        """
+        provider = agent.get("provider") or ""
+        model = agent.get("model") or ""
+        if not provider or not model:
+            return ""  # niente da governare senza sapere chi risponde
+        mission_spent = self.store.spent_on(mission_thread) if mission_thread else 0.0
+        result = cost_governor.estimate(
+            self.store,
+            cost_governor.GovernorRequest(
+                provider=provider,
+                model=model,
+                mission_spent_usd=mission_spent,
+            ),
+        )
+        if result.decision == "allow":
+            return ""
+        if result.decision == "ask":
+            cognitive_service.SERVICE.enqueue(
+                InboxItem(
+                    id=uuid.uuid4().hex[:12],
+                    kind="cost",
+                    resource_ref=f"agent:{agent.get('id', '')}",
+                    detail=f"{agent.get('name', provider)} ({provider}/{model}): {result.reason}",
+                )
+            )
+        return result.reason
+
     def compact(self, thread: str, agent: dict) -> dict | None:
         """Replaces the old part of a thread with a summary of it.
 
@@ -470,6 +511,11 @@ class Hub:
             if writer.get("credentialId")
             else ""
         )
+        denial = self._governor_check(writer)
+        if denial:
+            self.publish({"kind": "compactFailed", "thread": thread, "why": denial})
+            return None
+
         collected: list[str] = []
         try:
             usage = providers.run(
@@ -487,6 +533,9 @@ class Hub:
             return None
 
         spent, source = pricing.cost(usage, writer.get("provider") or "", writer.get("model") or "")
+        price_window = pricing.calendar_window_for(
+            writer.get("provider") or "", writer.get("model") or "", _utcnow()
+        )
         message = self.store.add_message(
             thread,
             "summary",
@@ -499,6 +548,9 @@ class Hub:
             cache_read=int(usage.get("cacheRead") or 0),
             cost_usd=spent,
             cost_source=source,
+            provider=writer.get("provider") or "",
+            model=writer.get("model") or "",
+            price_window=price_window,
         )
         self.publish({"kind": "message", "message": message})
         self.publish(
@@ -1222,6 +1274,10 @@ class Hub:
             input=question[:500],
             thread=job.thread,
         )
+        denial = self._governor_check(agent, mission_thread=job.thread)
+        if denial:
+            self._fail(job, agent, denial)
+            return
         for turn in range(rounds_allowed + 1):
             mark = len(job.text)
             round_started = time.time()
@@ -1402,6 +1458,9 @@ class Hub:
         if usage.get("riserva"):
             biller = next((a for a in self.store.agents() if a["name"] == usage["riserva"]), agent)
         spent, source = pricing.cost(usage, biller.get("provider") or "", biller.get("model") or "")
+        price_window = pricing.calendar_window_for(
+            biller.get("provider") or "", biller.get("model") or "", _utcnow()
+        )
         message = self.store.add_message(
             job.thread,
             "agent",
@@ -1415,6 +1474,11 @@ class Hub:
             cost_usd=spent,
             cost_source=source,
             ms=elapsed,
+            provider=biller.get("provider") or "",
+            model=biller.get("model") or "",
+            price_window=price_window,
+            escalated=bool(usage.get("riserva")),
+            reason="riserva: " + str(usage.get("riserva")) if usage.get("riserva") else "",
         )
         message["trace"] = job.trace[-4000:]
         self.publish({"kind": "message", "message": message})

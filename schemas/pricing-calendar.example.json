@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.pricing_calendar/1.0",
+  "asOf": "2026-09-26",
+  "rows": [
+    {
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "in": 1.32,
+      "out": 3.96,
+      "cacheRead": 0.044,
+      "peakWindows": [
+        {"days": ["mon", "tue", "wed", "thu", "fri"], "startUtc": "01:00", "endUtc": "04:00"},
+        {"days": ["mon", "tue", "wed", "thu", "fri"], "startUtc": "06:00", "endUtc": "10:00"}
+      ],
+      "offPeakMultiplier": 0.5,
+      "validFrom": "2026-09-01",
+      "validTo": "",
+      "source": "DeepSeek, listino pubblico",
+      "verifiedAt": "2026-09-26"
+    },
+    {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "in": 0.30,
+      "out": 1.20,
+      "cacheRead": 0.006,
+      "peakWindows": [
+        {"days": ["mon", "tue", "wed", "thu", "fri"], "startUtc": "01:00", "endUtc": "04:00"},
+        {"days": ["mon", "tue", "wed", "thu", "fri"], "startUtc": "06:00", "endUtc": "10:00"}
+      ],
+      "offPeakMultiplier": 0.5,
+      "validFrom": "2026-09-01",
+      "validTo": "",
+      "source": "DeepSeek, listino pubblico",
+      "verifiedAt": "2026-09-26"
+    }
+  ]
+}

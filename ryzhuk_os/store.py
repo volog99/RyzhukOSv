@@ -14,6 +14,7 @@ worse than one that admits it is not.
 from __future__ import annotations
 
 import base64
+import datetime as dt
 import json
 import os
 import sqlite3
@@ -228,6 +229,44 @@ CREATE TABLE IF NOT EXISTS spans (
 );
 
 CREATE INDEX IF NOT EXISTS idx_spans_trace ON spans (trace_id);
+
+CREATE TABLE IF NOT EXISTS cost_ledger (
+    id                TEXT PRIMARY KEY,
+    created_at        REAL NOT NULL,
+    task_id           TEXT DEFAULT '',
+    behavior_profile  TEXT DEFAULT '',
+    role              TEXT DEFAULT '',
+    provider          TEXT NOT NULL,
+    model             TEXT NOT NULL,
+    input_tokens      INTEGER DEFAULT 0,
+    output_tokens     INTEGER DEFAULT 0,
+    cached_tokens     INTEGER DEFAULT 0,
+    price_window      TEXT DEFAULT '',
+    estimated_cost    TEXT NOT NULL DEFAULT '0',
+    actual_cost       TEXT NOT NULL DEFAULT '0',
+    currency          TEXT NOT NULL DEFAULT 'USD',
+    result_quality    TEXT NOT NULL DEFAULT 'unknown',
+    escalated         INTEGER NOT NULL DEFAULT 0,
+    reason            TEXT DEFAULT '',
+    event_id          TEXT DEFAULT ''
+);
+
+-- Append-only (RFC-001): un registro costi non si corregge, si integra.
+CREATE TRIGGER IF NOT EXISTS trg_cost_ledger_no_update
+BEFORE UPDATE ON cost_ledger
+BEGIN
+    SELECT RAISE(ABORT, 'cost_ledger e'' append-only: nessun UPDATE');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_cost_ledger_no_delete
+BEFORE DELETE ON cost_ledger
+BEGIN
+    SELECT RAISE(ABORT, 'cost_ledger e'' append-only: nessun DELETE');
+END;
+
+CREATE INDEX IF NOT EXISTS idx_cost_ledger_created ON cost_ledger (created_at);
+CREATE INDEX IF NOT EXISTS idx_cost_ledger_task ON cost_ledger (task_id);
+CREATE INDEX IF NOT EXISTS idx_cost_ledger_provider_model ON cost_ledger (provider, model);
 
 CREATE TABLE IF NOT EXISTS schedules (
     id          TEXT PRIMARY KEY,
@@ -1352,34 +1391,73 @@ class Store:
         cache_write: int = 0,
         cost_source: str = "",
         created_at: float | None = None,
+        provider: str = "",
+        model: str = "",
+        task_id: str = "",
+        behavior_profile: str = "",
+        price_window: str = "",
+        escalated: bool = False,
+        reason: str = "",
     ) -> dict:
         message_id = _id()
         # Un riassunto prende il posto di cio' che riassume, quindi va datato
         # li' dove il taglio e' avvenuto e non in fondo: altrimenti la coda
         # tenuta apposta finirebbe prima di lui, cioe' fuori dal contesto.
         created = _now() if created_at is None else float(created_at)
-        self._write(
-            "INSERT INTO messages (id, thread, role, author, agent_id, text,"
-            " tokens_in, tokens_out, cache_read, cache_write, cost_usd,"
-            " cost_source, ms, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                message_id,
-                thread,
-                role,
-                author,
-                agent_id,
-                text,
-                tokens_in,
-                tokens_out,
-                cache_read,
-                cache_write,
-                cost_usd,
-                cost_source,
-                ms,
-                created,
-            ),
-        )
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO messages (id, thread, role, author, agent_id, text,"
+                " tokens_in, tokens_out, cache_read, cache_write, cost_usd,"
+                " cost_source, ms, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    message_id,
+                    thread,
+                    role,
+                    author,
+                    agent_id,
+                    text,
+                    tokens_in,
+                    tokens_out,
+                    cache_read,
+                    cache_write,
+                    cost_usd,
+                    cost_source,
+                    ms,
+                    created,
+                ),
+            )
+            # Cost Governor (T-006): un solo punto scrive il registro costi,
+            # nella stessa transazione, per ogni chiamata AI davvero prezzata
+            # (`cost_source` e' vuoto per i messaggi che non sono risposte AI:
+            # utente, tool, errore). Nessun secondo calcolo del prezzo: il
+            # costo e' quello gia' arrivato in `cost_usd`.
+            if cost_source:
+                self._db.execute(
+                    "INSERT INTO cost_ledger (id, created_at, task_id, behavior_profile, role,"
+                    " provider, model, input_tokens, output_tokens, cached_tokens,"
+                    " price_window, estimated_cost, actual_cost, currency, result_quality,"
+                    " escalated, reason, event_id)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', 'unknown', ?, ?, '')",
+                    (
+                        _id(),
+                        created,
+                        task_id,
+                        behavior_profile,
+                        role,
+                        provider or "sconosciuto",
+                        model or "sconosciuto",
+                        tokens_in,
+                        tokens_out,
+                        cache_read,
+                        price_window,
+                        str(round(cost_usd, 6)),
+                        str(round(cost_usd, 6)),
+                        1 if escalated else 0,
+                        reason,
+                    ),
+                )
+            self._db.commit()
         return {
             "id": message_id,
             "thread": thread,
@@ -1891,6 +1969,90 @@ class Store:
             or {}
         )
         return {"byAgent": by_agent, "byDay": by_day, "unpriced": unknown.get("n", 0)}
+
+    REPORT_GROUPS = ("task", "role", "provider", "model", "window")
+    _REPORT_GROUPS = {
+        "task": "task_id",
+        "role": "role",
+        "provider": "provider",
+        "model": "model",
+        "window": "price_window",
+    }
+
+    def costs_report(self, group: str = "provider", start: float = 0.0, end: float = 0.0) -> dict:
+        """Il registro costi (T-006): spesa, quota a costo zero e risparmio
+        mancato, raggruppati come chiede il pannello. Nessun prezzo ricalcolato
+        qui: solo somme sui costi gia' scritti in `cost_ledger`.
+        """
+        from . import pricing  # import locale: evita un ciclo con pricing -> store
+
+        column = self._REPORT_GROUPS.get(group, "provider")
+        clauses = ["1 = 1"]
+        args: list = []
+        if start:
+            clauses.append("created_at >= ?")
+            args.append(float(start))
+        if end:
+            clauses.append("created_at <= ?")
+            args.append(float(end))
+        where = " AND ".join(clauses)
+
+        rows = self._rows(
+            f"SELECT COALESCE(NULLIF({column}, ''), '(nessuno)') AS grp,"
+            " COUNT(*) AS calls, SUM(CAST(actual_cost AS REAL)) AS cost,"
+            " SUM(CASE WHEN CAST(actual_cost AS REAL) = 0 THEN 1 ELSE 0 END) AS free_calls,"
+            " SUM(input_tokens) AS ti, SUM(output_tokens) AS to_"
+            f" FROM cost_ledger WHERE {where} GROUP BY grp ORDER BY cost DESC",
+            tuple(args),
+        )
+
+        missed_rows = self._rows(
+            "SELECT provider, model, price_window, task_id, role, created_at, actual_cost"
+            f" FROM cost_ledger WHERE {where} AND price_window = 'peak'"
+            " AND CAST(actual_cost AS REAL) > 0",
+            tuple(args),
+        )
+        missed_by_group: dict[str, float] = {}
+        total_missed = 0.0
+        for r in missed_rows:
+            when = dt.datetime.fromtimestamp(r["created_at"], tz=dt.timezone.utc)
+            missed = pricing.missed_saving(r["provider"], r["model"], when, float(r["actual_cost"]))
+            total_missed += missed
+            key = {
+                "task": r.get("task_id", ""),
+                "role": r.get("role", ""),
+                "provider": r["provider"],
+                "model": r["model"],
+                "window": r["price_window"],
+            }.get(group, r["provider"])
+            missed_by_group[key or "(nessuno)"] = (
+                missed_by_group.get(key or "(nessuno)", 0.0) + missed
+            )
+
+        total_cost = sum((r["cost"] or 0) for r in rows)
+        total_calls = sum(r["calls"] for r in rows)
+        total_free = sum(r["free_calls"] for r in rows)
+        groups = [
+            {
+                "group": r["grp"],
+                "calls": r["calls"],
+                "costUsd": round(r["cost"] or 0, 6),
+                "freeCalls": r["free_calls"],
+                "tokensIn": r["ti"] or 0,
+                "tokensOut": r["to_"] or 0,
+                "missedSavingUsd": round(missed_by_group.get(r["grp"], 0.0), 6),
+            }
+            for r in rows
+        ]
+        return {
+            "group": group,
+            "groups": groups,
+            "totalCostUsd": round(total_cost, 6),
+            "totalCalls": total_calls,
+            "freeCalls": total_free,
+            "freeShare": round(total_free / total_calls, 4) if total_calls else 0.0,
+            "missedSavingUsd": round(total_missed, 6),
+        }
 
     def metrics(self, days: int = 30) -> dict:
         """La salute del lavoro in un colpo: costo, latenza, qualita' ed errori.

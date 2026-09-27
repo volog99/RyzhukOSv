@@ -312,6 +312,17 @@ SETTINGS: list[dict] = [
         "danger": 0,
     },
     {
+        "key": "soglia_conferma_costo",
+        "group": "Spesa",
+        "label": "Soglia di conferma per chiamata ($)",
+        "help": "In «budget_protetto», una stima oltre questa cifra passa dal"
+        " Governor come «ask» (voce nella Owner Inbox) anche se il tetto del"
+        " giorno non e' ancora raggiunto. Zero: nessuna soglia oltre al tetto.",
+        "type": "number",
+        "default": 0.0,
+        "danger": 0,
+    },
+    {
         "key": "attesa_approvazione",
         "group": "Approvazioni",
         "label": "Secondi di attesa per una risposta",

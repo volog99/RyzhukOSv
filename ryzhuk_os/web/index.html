@@ -2605,6 +2605,14 @@ async function costsPanel() {
     : '<div class="void">Nessuna risposta ancora: niente da contare.</div>';
 
   openModal(`<h3>Costi</h3>${body}
+    <h3 style="margin-top:14px">Registro costi</h3>
+    <div class="row" style="margin-bottom:8px">
+      <label style="font-size:11px;color:#64748b">raggruppa per</label>
+      <select id="costsReportGroup">${REPORT_GROUPS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+    </div>
+    <div id="costsReportBox" class="void">caricamento…</div>
+    <h3 style="margin-top:14px">Pricing Calendar</h3>
+    <div id="pricingCalendarBox" class="void">caricamento…</div>
     <div style="font-size:11px;color:#64748b;margin-top:12px">
       <b>dichiarato</b>: cifra data dal servizio · <b>listino</b>: calcolata dai
       prezzi del ${esc(p.asOf || '?')}${p.downloaded ? `, piu' ${num(p.downloaded)} modelli scaricati da OpenRouter` : ''} ·
@@ -2620,6 +2628,63 @@ async function costsPanel() {
     await api('POST', '/api/pricing/refresh', {});
     costsPanel();
   };
+  if ($('costsReportGroup')) $('costsReportGroup').onchange = costsReportRender;
+  costsReportRender();
+  pricingCalendarRender();
+}
+
+const REPORT_GROUPS = [
+  ['provider', 'provider'], ['model', 'modello'], ['role', 'ruolo'],
+  ['task', 'incarico'], ['window', 'fascia'],
+];
+
+async function costsReportRender() {
+  const box = $('costsReportBox');
+  if (!box) return;
+  const group = ($('costsReportGroup') ? $('costsReportGroup').value : 'provider') || 'provider';
+  const data = await api('GET', '/api/costs/report?group=' + group);
+  const groups = data.groups || [];
+  box.innerHTML = groups.length ? `
+    <table style="width:100%;border-collapse:collapse;font-size:12px">
+      <tr style="color:#64748b;text-align:left"><th style="padding:4px 6px">${esc(group)}</th>
+        <th style="text-align:right">chiamate</th><th style="text-align:right">a costo zero</th>
+        <th style="text-align:right">costo</th><th style="text-align:right">risparmio mancato</th></tr>
+      ${groups.map(g => `<tr style="border-top:1px solid #1e293b">
+        <td style="padding:4px 6px">${esc(g.group)}</td>
+        <td style="text-align:right">${num(g.calls)}</td>
+        <td style="text-align:right">${num(g.freeCalls)}</td>
+        <td style="text-align:right"><b>${money(g.costUsd)}</b></td>
+        <td style="text-align:right">${g.missedSavingUsd ? money(g.missedSavingUsd) : '-'}</td></tr>`).join('')}
+      <tr style="border-top:2px solid #334d6e"><td style="padding:6px"><b>totale</b></td>
+        <td style="text-align:right">${num(data.totalCalls)}</td>
+        <td style="text-align:right">${num(data.freeCalls)}</td>
+        <td style="text-align:right"><b>${money(data.totalCostUsd)}</b></td>
+        <td style="text-align:right">${data.missedSavingUsd ? money(data.missedSavingUsd) : '-'}</td></tr>
+    </table>` : '<div class="void">Nessuna chiamata ancora nel registro costi.</div>';
+}
+
+async function pricingCalendarRender() {
+  const box = $('pricingCalendarBox');
+  if (!box) return;
+  const data = await api('GET', '/api/pricing/calendar');
+  if (!data.present) { box.innerHTML = '<div class="void">Nessun Pricing Calendar in configurazione: si usa la riserva nel codice.</div>'; return; }
+  box.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:12px">
+    <tr style="color:#64748b;text-align:left"><th style="padding:4px 6px">provider</th><th>modello</th>
+      <th style="text-align:right">in</th><th style="text-align:right">out</th>
+      <th style="text-align:right">cache</th><th>verificato</th><th></th></tr>
+    ${data.rows.map(r => `<tr style="border-top:1px solid #1e293b${r.stale ? ';color:#f59e0b' : ''}">
+      <td style="padding:4px 6px">${esc(r.provider)}</td><td>${esc(r.model)}</td>
+      <td style="text-align:right">$${r.in}</td><td style="text-align:right">$${r.out}</td>
+      <td style="text-align:right">$${r.cacheRead != null ? r.cacheRead : '-'}</td>
+      <td>${esc(r.verifiedAt || '-')}${r.stale ? ' (scaduto)' : ''}</td>
+      <td><button class="ghost" data-verify-provider="${esc(r.provider)}" data-verify-model="${esc(r.model)}">verifica</button></td></tr>`).join('')}
+  </table>`;
+  for (const btn of box.querySelectorAll('[data-verify-provider]')) {
+    btn.onclick = async () => {
+      await api('POST', '/api/pricing/calendar/verify', {provider: btn.dataset.verifyProvider, model: btn.dataset.verifyModel});
+      pricingCalendarRender();
+    };
+  }
 }
 
 // ----------------------------------------------------------- connettori

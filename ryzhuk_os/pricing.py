@@ -20,12 +20,23 @@ the moment somebody opens the page.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import threading
+from pathlib import Path
 
 import httpx
 
 AS_OF = "2026-09-20"
 OPENROUTER_MODELS = "https://openrouter.ai/api/v1/models"
+
+# Pricing Calendar (T-006): il listino DeepSeek in configurazione, non nel
+# codice. `_deepseek_peak` e TABLE restano solo la riserva usata quando il
+# file manca o non conosce il modello richiesto - nessuna regressione.
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+CALENDAR_EXAMPLE = _REPO_ROOT / "schemas" / "pricing-calendar.example.json"
+CALENDAR_PATH = _REPO_ROOT / "data" / "pricing" / "calendar.json"
+_WEEKDAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+STALE_AFTER_DAYS = 30
 
 # provider -> modello -> {in, out, cacheRead, cacheWrite} in dollari per milione
 TABLE: dict[str, dict[str, dict]] = {
@@ -60,6 +71,74 @@ def _deepseek_peak(when: dt.datetime) -> bool:
     return (1 <= hour < 4) or (6 <= hour < 10)
 
 
+def _ensure_calendar_file() -> None:
+    """Copies the example calendar into `data/` the first time it is missing."""
+    if CALENDAR_PATH.exists() or not CALENDAR_EXAMPLE.exists():
+        return
+    try:
+        CALENDAR_PATH.parent.mkdir(parents=True, exist_ok=True)
+        CALENDAR_PATH.write_text(CALENDAR_EXAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
+    except OSError:
+        pass  # senza calendario si torna alla riserva - mai un errore bloccante
+
+
+def load_calendar() -> dict | None:
+    """The calendar document, or None when it is missing or unreadable."""
+    _ensure_calendar_file()
+    if not CALENDAR_PATH.exists():
+        return None
+    try:
+        data = json.loads(CALENDAR_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _in_window(when: dt.datetime, window: dict) -> bool:
+    days = window.get("days") or []
+    if days and _WEEKDAY_NAMES[when.weekday()] not in days:
+        return False
+    start = str(window.get("startUtc") or "00:00")
+    end = str(window.get("endUtc") or "24:00")
+
+    def _minutes(hhmm: str) -> float:
+        try:
+            h, m = hhmm.split(":")
+            return int(h) * 60 + int(m)
+        except (ValueError, AttributeError):
+            return 0.0
+
+    now_min = when.hour * 60 + when.minute
+    return _minutes(start) <= now_min < _minutes(end)
+
+
+def _calendar_row(calendar: dict, provider: str, model: str, when: dt.datetime) -> dict | None:
+    for row in calendar.get("rows") or []:
+        if row.get("provider") != provider or row.get("model") != model:
+            continue
+        valid_from = str(row.get("validFrom") or "")
+        valid_to = str(row.get("validTo") or "")
+        today = when.date().isoformat()
+        if valid_from and today < valid_from:
+            continue
+        if valid_to and today > valid_to:
+            continue
+        return row
+    return None
+
+
+def calendar_window_for(provider: str, model: str, when: dt.datetime) -> str:
+    """ "peak" or "off_peak" for this model at this instant, "" if unknown."""
+    calendar = load_calendar()
+    if not calendar:
+        return "peak" if _deepseek_peak(when) else "off_peak" if provider == "deepseek" else ""
+    row = _calendar_row(calendar, provider, model, when)
+    if not row:
+        return ""
+    peak = any(_in_window(when, w) for w in row.get("peakWindows") or [])
+    return "peak" if peak else "off_peak"
+
+
 def rates(provider: str, model: str, when: dt.datetime | None = None) -> dict | None:
     """The rates for one model, or None when it is not in any list."""
     model = (model or "").strip()
@@ -69,20 +148,132 @@ def rates(provider: str, model: str, when: dt.datetime | None = None) -> dict | 
             downloaded = DOWNLOADED.get(model)
         return dict(downloaded) if downloaded else None
 
-    row = (TABLE.get(provider) or {}).get(model)
-    if not row:
-        return None
     when = when or dt.datetime.now(dt.timezone.utc)
+
+    calendar = load_calendar()
+    row = _calendar_row(calendar, provider, model, when) if calendar else None
+    if row:
+        peak = any(_in_window(when, w) for w in row.get("peakWindows") or [])
+        factor = 1.0 if peak else float(row.get("offPeakMultiplier") or 1.0)
+        return {
+            "in": row["in"] * factor,
+            "out": row["out"] * factor,
+            "cacheRead": row.get("cacheRead", row["in"] * CACHE_READ_FACTOR) * factor,
+            "cacheWrite": row.get("cacheWrite", row["in"] * CACHE_WRITE_FACTOR) * factor,
+        }
+
+    table_row = (TABLE.get(provider) or {}).get(model)
+    if not table_row:
+        return None
     factor = 1.0
-    if row.get("offPeak") and not _deepseek_peak(when):
-        factor = float(row["offPeak"])
-    out = {
-        "in": row["in"] * factor,
-        "out": row["out"] * factor,
-        "cacheRead": row.get("cacheRead", row["in"] * CACHE_READ_FACTOR) * factor,
-        "cacheWrite": row.get("cacheWrite", row["in"] * CACHE_WRITE_FACTOR) * factor,
+    if table_row.get("offPeak") and not _deepseek_peak(when):
+        factor = float(table_row["offPeak"])
+    return {
+        "in": table_row["in"] * factor,
+        "out": table_row["out"] * factor,
+        "cacheRead": table_row.get("cacheRead", table_row["in"] * CACHE_READ_FACTOR) * factor,
+        "cacheWrite": table_row.get("cacheWrite", table_row["in"] * CACHE_WRITE_FACTOR) * factor,
     }
-    return out
+
+
+def missed_saving(provider: str, model: str, when: dt.datetime, actual_cost: float) -> float:
+    """How much less this call would have cost in the next economy window.
+
+    Zero off the peak, or for a model with no off-peak discount at all: there
+    is nothing missed when the price paid was already the cheapest one.
+    """
+    if actual_cost <= 0:
+        return 0.0
+    calendar = load_calendar()
+    row = _calendar_row(calendar, provider, model, when) if calendar else None
+    if row:
+        if not any(_in_window(when, w) for w in row.get("peakWindows") or []):
+            return 0.0
+        multiplier = float(row.get("offPeakMultiplier") or 1.0)
+        return round(actual_cost * (1 - multiplier), 6)
+    table_row = (TABLE.get(provider) or {}).get(model)
+    if not table_row or not table_row.get("offPeak"):
+        return 0.0
+    if not _deepseek_peak(when):
+        return 0.0
+    return round(actual_cost * (1 - float(table_row["offPeak"])), 6)
+
+
+def next_economy_window(
+    provider: str, model: str, when: dt.datetime, usage: dict
+) -> tuple[str, float]:
+    """Quando e a quanto costerebbe la stessa chiamata nella prossima fascia
+    economica. Se si e' gia' fuori picco, la finestra e' adesso (usato dal
+    Cost Governor, che non calcola prezzi da solo)."""
+    now_cost, _ = cost(usage, provider, model, when)
+    saving = missed_saving(provider, model, when, now_cost)
+    if saving <= 0:
+        return when.isoformat(), now_cost
+
+    calendar = load_calendar()
+    row = _calendar_row(calendar, provider, model, when) if calendar else None
+    windows = row.get("peakWindows") if row else None
+    if not windows:
+        windows = [
+            {"days": list(_WEEKDAY_NAMES[:5]), "startUtc": "01:00", "endUtc": "04:00"},
+            {"days": list(_WEEKDAY_NAMES[:5]), "startUtc": "06:00", "endUtc": "10:00"},
+        ]
+    ends_today = [w for w in windows if _in_window(when, w)]
+    if ends_today:
+        end_hhmm = ends_today[0].get("endUtc", "24:00")
+        hour, minute = (int(x) for x in end_hhmm.split(":"))
+        ends_at = when.replace(hour=hour % 24, minute=minute, second=0, microsecond=0)
+        if hour >= 24:
+            ends_at += dt.timedelta(days=1)
+    else:
+        ends_at = when
+    economy_cost, _ = cost(usage, provider, model, ends_at)
+    return ends_at.isoformat(), economy_cost
+
+
+def calendar_state() -> dict:
+    """What the panel needs to show the calendar rows, `stale` included."""
+    calendar = load_calendar()
+    if not calendar:
+        return {"present": False, "asOf": "", "rows": []}
+    now = dt.datetime.now(dt.timezone.utc)
+    rows = []
+    for row in calendar.get("rows") or []:
+        verified_at = str(row.get("verifiedAt") or "")
+        stale = True
+        if verified_at:
+            try:
+                verified = dt.datetime.fromisoformat(verified_at).replace(tzinfo=dt.timezone.utc)
+                stale = (now - verified).days > STALE_AFTER_DAYS
+            except ValueError:
+                stale = True
+        rows.append({**row, "stale": stale})
+    return {"present": True, "asOf": calendar.get("asOf", ""), "rows": rows}
+
+
+def verify_calendar(provider: str = "", model: str = "") -> dict:
+    """Marks matching rows verified today. Empty filters verify every row."""
+    calendar = load_calendar()
+    if not calendar:
+        return {"present": False, "rows": []}
+    today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+    changed = []
+    for row in calendar.get("rows") or []:
+        if provider and row.get("provider") != provider:
+            continue
+        if model and row.get("model") != model:
+            continue
+        row["verifiedAt"] = today
+        changed.append(row)
+    if changed:
+        try:
+            CALENDAR_PATH.parent.mkdir(parents=True, exist_ok=True)
+            CALENDAR_PATH.write_text(
+                json.dumps(calendar, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        except OSError:
+            pass
+    return calendar_state()
 
 
 def cost(

@@ -1875,6 +1875,17 @@ def _costs(_match, _body, _query):
     return {**STORE.spending(), "pricing": pricing.state()}
 
 
+@route("GET", "/api/costs/report")
+def _costs_report(_match, _body, query):
+    """AI Cost Governor (T-006): spesa, quota gratis e risparmio mancato."""
+    group = (query.get("group") or ["provider"])[0]
+    if group not in STORE.REPORT_GROUPS:
+        return {"error": "group deve essere task, role, provider, model o window"}, 400
+    start = float((query.get("from") or ["0"])[0] or 0)
+    end = float((query.get("to") or ["0"])[0] or 0)
+    return STORE.costs_report(group, start, end)
+
+
 @route("GET", "/api/metrics")
 def _metrics(_match, _body, _query):
     """La salute del lavoro: costo, latenza, qualita' ed errori, in un colpo."""
@@ -1886,6 +1897,20 @@ def _refresh_pricing(_match, _body, _query):
     learned = pricing.refresh()
     publish({"kind": "pricing", "pricing": pricing.state()})
     return {"learned": learned, "pricing": pricing.state()}
+
+
+@route("GET", "/api/pricing/calendar")
+def _pricing_calendar(_match, _body, _query):
+    """Il Pricing Calendar (T-006): righe in configurazione, non nel codice."""
+    return pricing.calendar_state()
+
+
+@route("POST", "/api/pricing/calendar/verify")
+def _pricing_calendar_verify(_match, body, _query):
+    """Segna oggi come data di verifica per le righe indicate (o tutte)."""
+    state = pricing.verify_calendar(str(body.get("provider") or ""), str(body.get("model") or ""))
+    publish({"kind": "pricingCalendar", "calendar": state})
+    return state
 
 
 @route("GET", "/api/memories")

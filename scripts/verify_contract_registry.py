@@ -21,6 +21,7 @@ CONTRACT_MODULES = (
     "artifacts",
     "cognitive",
     "compute",
+    "costs",
     "desktop_actions",
     "dogfood",
     "event_envelope",

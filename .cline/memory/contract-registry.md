@@ -8,13 +8,18 @@ Fonti e verifica:
 - **Data/Event Contract**: le entry effettive di `register_contract` in
   `ryzhuk_os/contracts/**`, lette dal registro runtime
   `ryzhuk_os.contracts.codec._REGISTRY` con l'interprete del progetto (`.venv`,
-  Python 3.14.7): **36 entry, tutte a `1.0`**. Conteggio statico di
-  `register_contract(` con `Select-String`: 33 chiamate esplicite nei moduli di
+  Python 3.14.7): **39 entry, tutte a `1.0`**. Conteggio statico di
+  `register_contract(` con `Select-String`: 36 chiamate esplicite nei moduli di
   contratto più 2 cicli `for _cls in (...)` che ne registrano 6 — coerente con le
-  36 entry runtime.
+  39 entry runtime (T-006, RFC-003: `+3` in `ryzhuk_os/contracts/costs.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
-  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **218 decoratori,
-  190 path distinti**. Il numero di righe della tabella deve restare 190.
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **229 decoratori,
+  201 path distinti** al 2026-09-27 dopo T-006 (RFC-003), che ne aggiunge 3 —
+  `/api/costs/report`, `/api/pricing/calendar`, `/api/pricing/calendar/verify`
+  — ai conteggi lasciati dagli incarichi intermedi (T-005a/b, T-011a/b/c) che
+  non avevano aggiornato questa nota di intestazione (le righe della tabella
+  erano gia' corrette: `scripts.verify_contract_registry` confronta il codice,
+  non questo testo). Il numero di righe della tabella deve restare 201.
 
 Convenzioni:
 
@@ -49,7 +54,7 @@ Voci esterne già registrate nel registro dell'ecosistema (non verificate qui su
 codice): `rz.api.intake_guest`, `rz.api.quotes`, `rz.api.admin_quote_validate`,
 `rz.api.pricing`, `rz.api.wallet`, `rz.api.divisions`.
 
-### 1.1 Rotte locali di `ryzhuk_os/server.py` — 190 righe, 218 decoratori
+### 1.1 Rotte locali di `ryzhuk_os/server.py` — 201 righe, 229 decoratori
 
 Righe non-`/api` montate prima di `_dispatch` (nessuna riga nella tabella perché non
 sono rotte `/api`): `/`, `/index.html` (pagina), `/events` (SSE, token in query),
@@ -98,6 +103,7 @@ richiesto, solo loopback».
 | rz.api.contracts__item | GET | /api/contracts/([a-z-]+)/([^/]+) | token/sessione | implemented |
 | rz.api.control_center | GET | /api/control-center | token/sessione | implemented |
 | rz.api.costs | GET | /api/costs | token/sessione | implemented |
+| rz.api.costs_report | GET | /api/costs/report | token/sessione | implemented |
 | rz.api.credentials | POST | /api/credentials | token/sessione | implemented |
 | rz.api.credentials_item_delete | DELETE | /api/credentials/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.data_capture | POST | /api/data/capture | token/sessione | implemented |
@@ -193,6 +199,8 @@ richiesto, solo loopback».
 | rz.api.panel | GET | /api/panel | token/sessione + solo-admin | implemented |
 | rz.api.permissions | POST | /api/permissions | token/sessione | implemented |
 | rz.api.playground | POST | /api/playground | token/sessione | implemented |
+| rz.api.pricing_calendar | GET | /api/pricing/calendar | token/sessione | implemented |
+| rz.api.pricing_calendar_verify | POST | /api/pricing/calendar/verify | token/sessione | implemented |
 | rz.api.pricing_refresh | POST | /api/pricing/refresh | token/sessione | implemented |
 | rz.api.project_intelligence_connect | POST | /api/project-intelligence/connect | token/sessione + solo-admin | implemented |
 | rz.api.project_intelligence_context | POST | /api/project-intelligence/context | token/sessione | implemented |
@@ -276,6 +284,9 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.evidence_reference | evidence-reference | EvidenceReference | ryzhuk_os/contracts/cognitive.py | 1.0 | implemented | codec |
 | rz.data.verification | verification | Verification | ryzhuk_os/contracts/cognitive.py | 1.0 | implemented | codec |
 | rz.data.decision_record | decision-record | DecisionRecord | ryzhuk_os/contracts/cognitive.py | 1.0 | implemented | codec |
+| rz.data.pricing_calendar | pricing-calendar | PricingCalendarRow | ryzhuk_os/contracts/costs.py | 1.0 | implemented | codec |
+| rz.data.cost_ledger_entry | cost-ledger-entry | CostLedgerEntry | ryzhuk_os/contracts/costs.py | 1.0 | implemented | codec |
+| rz.data.cost_estimate | cost-estimate | CostEstimate | ryzhuk_os/contracts/costs.py | 1.0 | implemented | codec |
 | rz.data.compute_request | compute-request | ComputeRequest | ryzhuk_os/contracts/compute.py | 1.0 | implemented | codec, work_order (RiskLevel) |
 | rz.data.compute_offer | compute-offer | ComputeOffer | ryzhuk_os/contracts/compute.py | 1.0 | implemented | codec |
 | rz.data.compute_lease | compute-lease | ComputeLease | ryzhuk_os/contracts/compute.py | 1.0 | implemented | codec |
@@ -308,10 +319,12 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.workflow_checkpoint | workflow-checkpoint | WorkflowCheckpoint | ryzhuk_os/contracts/workflow.py | 1.0 | implemented | codec |
 | rz.data.compensation_record | compensation-record | CompensationRecord | ryzhuk_os/contracts/workflow.py | 1.0 | implemented | codec |
 
-Totale: **36 contratti** — 36 entry in `_REGISTRY`, 36 ID distinti (33 chiamate
+Totale: **39 contratti** — 39 entry in `_REGISTRY`, 39 ID distinti (36 chiamate
 `register_contract` esplicite su `ryzhuk_os/contracts/` più i 3 tipi registrati dal
 ciclo `for _cls in (...)` di `model_management.py`: `capability-profile`,
-`model-descriptor`, `model-transition-event`).
+`model-descriptor`, `model-transition-event`). I 3 nuovi (T-006, RFC-003):
+`pricing-calendar`, `cost-ledger-entry`, `cost-estimate` in
+`ryzhuk_os/contracts/costs.py`.
 
 Nota sugli eventi: in questo repository gli unici envelope evento registrati sono
 `rz.event.domain_event` e `rz.event.experience_event`; il registro dell'ecosistema usa
