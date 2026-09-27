@@ -25,6 +25,29 @@ from test_ryzhuk_os import ServerCase  # noqa: E402
 
 _ENV_KEYS = ("RYZHUK_ASSISTANT_DATA", "RYZHUK_ASSISTANT_PORT", "LOCALAPPDATA")
 
+# Stessi due nodi di `/v1/assistant/graph` sotto, indicizzati per id: usati
+# anche da `/v1/assistant/nodes/<id>` (T-015/AS-3, tab Neural Core) cosi' il
+# pannello dei dettagli vede lo stesso oggetto che il grafo gia' mostra,
+# invece della risposta generica di stato.
+_GRAPH_NODES = {
+    "assistant_core": {
+        "id": "assistant_core",
+        "type": "assistant_core",
+        "label": "Ryzhuk Assistant",
+        "owner": "assistant",
+        "status": "online",
+        "mock": False,
+    },
+    "os:ryzhuk_os": {
+        "id": "os:ryzhuk_os",
+        "type": "ryzhuk_os",
+        "label": "Ryzhuk OS",
+        "owner": "ryzhuk_os",
+        "status": "online",
+        "mock": False,
+    },
+}
+
 
 class _FakeAssistantService(BaseHTTPRequestHandler):
     """Un finto Ryzhuk Assistant Service: registra le intestazioni ricevute."""
@@ -69,23 +92,33 @@ class _FakeAssistantService(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
             self.wfile.write(b"retry: 2000\n\n")
-            self.wfile.write(b'event: rz.assistant.graph.node_changed\ndata: {"node_id": "tool:shell.run"}\n\n')
+            self.wfile.write(
+                b'event: rz.assistant.graph.node_changed\ndata: {"node_id": "tool:shell.run"}\n\n'
+            )
             self.close_connection = True
             return
         if self.path == "/v1/assistant/graph":
             self._record_and_reply(
                 {
-                    "nodes": [
-                        {"id": "assistant_core", "type": "assistant_core", "label": "Ryzhuk Assistant",
-                         "owner": "assistant", "status": "online", "mock": False},
-                        {"id": "os:ryzhuk_os", "type": "ryzhuk_os", "label": "Ryzhuk OS",
-                         "owner": "ryzhuk_os", "status": "online", "mock": False},
-                    ],
+                    "nodes": list(_GRAPH_NODES.values()),
                     "edges": [
-                        {"id": "e1", "type": "observes", "source": "assistant_core", "target": "os:ryzhuk_os", "mock": False},
+                        {
+                            "id": "e1",
+                            "type": "observes",
+                            "source": "assistant_core",
+                            "target": "os:ryzhuk_os",
+                            "mock": False,
+                        },
                     ],
                 }
             )
+            return
+        if self.path.startswith("/v1/assistant/nodes/"):
+            # T-015/AS-3: stesso oggetto gia' visto in /graph, non lo stato
+            # generico qui sotto - il pannello dei dettagli del tab Neural
+            # Core legge tipo/owner/stato del nodo, non un `autonomy_mode`.
+            node_id = self.path[len("/v1/assistant/nodes/") :]
+            self._record_and_reply(_GRAPH_NODES.get(node_id, {"error": "not_found"}))
             return
         self._record_and_reply({"state": "online", "autonomy_mode": "supervised"})
 
@@ -292,7 +325,9 @@ class TestAssistantProxyRoutes(ServerCase):
         closed_port = closed.server_address[1]
         closed.server_close()
         os.environ["RYZHUK_ASSISTANT_PORT"] = str(closed_port)
-        status, body = self.call("GET", f"/api/assistant/v1/graph/events?token={self.server_module.TOKEN}")
+        status, body = self.call(
+            "GET", f"/api/assistant/v1/graph/events?token={self.server_module.TOKEN}"
+        )
         self.assertEqual(status, 503)
         self.assertEqual(body["state"], "assistant_offline")
 

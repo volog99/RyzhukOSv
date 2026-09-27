@@ -7658,6 +7658,30 @@ class TestTerminalHttp(ServerCase):
                 self.assertEqual(response.headers["Content-Type"].split(";")[0], "text/javascript")
                 self.assertIn(marker, response.read())
 
+    def test_the_vendored_cytoscape_asset_is_served_and_matches_its_provenance(self):
+        """T-015/AS-3 (tab Neural Core): cytoscape.js va servito come gli altri
+        pacchetti vendorizzati, con LICENSE e checksum coerenti - nessuno sha256
+        scritto a mano qui, si ricontrolla quello gia' dichiarato in
+        PROVENANCE.txt cosi' un file sostituito senza aggiornare la
+        provenienza fa fallire il test invece di passare in silenzio."""
+        root = Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "vendor" / "cytoscape"
+        provenance = (root / "PROVENANCE.txt").read_text(encoding="utf-8")
+        atteso = re.search(r"sha256:\s*([0-9a-f]{64})", provenance)
+        self.assertIsNotNone(atteso, "PROVENANCE.txt deve dichiarare uno sha256")
+        url = f"http://127.0.0.1:{self.port}/vendor/cytoscape/cytoscape.min.js"
+        with urllib.request.urlopen(url, timeout=10) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers["Content-Type"].split(";")[0], "text/javascript")
+            corpo = response.read()
+        self.assertEqual(hashlib.sha256(corpo).hexdigest(), atteso.group(1))
+        self.assertIn(b"cytoscape", corpo[:2000].lower())
+        for nome in ("LICENSE", "PROVENANCE.txt"):
+            self.assertGreater((root / nome).stat().st_size, 100, nome)
+        index_html = (
+            Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "index.html"
+        ).read_text(encoding="utf-8")
+        self.assertIn('<script src="/vendor/cytoscape/cytoscape.min.js"></script>', index_html)
+
 
 # --------------------------------------------- correzioni dalla mappa (1.13.1)
 

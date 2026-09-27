@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import tempfile
 import threading
 import time
@@ -20,6 +21,9 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from ryzhuk_os import surfaces
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_assistant_proxy_routes import _FakeAssistantService  # noqa: E402
 
 try:
     from playwright.sync_api import sync_playwright
@@ -434,6 +438,80 @@ class TestGuscioNelBrowser(unittest.TestCase):
             "assistantInterpretaEsito(202, {decision: {decision: 'require_approval', reason: 'richiede conferma'}})"
         )
         self.assertIn("richiede conferma", pending["testo"])
+
+    # -- Neural Core (T-015/AS-3) ---------------------------------------
+
+    _ASSISTANT_ENV_KEYS = ("RYZHUK_ASSISTANT_DATA", "RYZHUK_ASSISTANT_PORT", "LOCALAPPDATA")
+
+    def _configura_assistente_finto(self):
+        """Avvia `_FakeAssistantService` (gia' scritto per T-014/AS-2, stesso
+        grafo di prova di `test_assistant_proxy_routes.py`) e punta il proxy
+        di Ryzhuk OS su di lui solo per la durata del test in corso."""
+        backup = {k: os.environ.get(k) for k in self._ASSISTANT_ENV_KEYS}
+
+        def ripristina():
+            for k, v in backup.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+        self.addCleanup(ripristina)
+        os.environ.pop("LOCALAPPDATA", None)
+        data_dir = Path(tempfile.mkdtemp())
+        (data_dir / "owner.token").write_text("segreto-di-prova", encoding="utf-8")
+        os.environ["RYZHUK_ASSISTANT_DATA"] = str(data_dir)
+
+        _FakeAssistantService.received = []
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), _FakeAssistantService)
+        httpd.daemon_threads = True
+        port = httpd.server_address[1]
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.shutdown)
+        self.addCleanup(httpd.server_close)
+        os.environ["RYZHUK_ASSISTANT_PORT"] = str(port)
+
+    def test_B14_neural_core_monta_e_mostra_offline_di_default(self):
+        """Come B10 per Overview: senza `RYZHUK_ASSISTANT_DATA` in questo
+        processo, il tab Neural Core deve degradare (D7), mai restare a
+        caricare all'infinito o mostrare un errore bloccante."""
+        self._apri()
+        self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.click('[data-asst-scheda="neuralcore"]')
+        self.page.wait_for_selector("text=non e' ancora configurato", timeout=8000)
+        testo = self.page.inner_text("#asstContenuto")
+        self.assertIn("non e' ancora configurato", testo)
+        self.assertNotIn("undefined", testo)
+
+    def test_B15_neural_core_mostra_i_nodi_con_un_assistente_finto(self):
+        """Con l'Assistant (finto) raggiungibile, il grafo unificato deve
+        mostrare sia i nodi del lato Assistant sia quelli `os:`-prefissati
+        del lato Ryzhuk OS (D9/D10), e i filtri devono restringere la vista."""
+        self._configura_assistente_finto()
+        self._apri()
+        self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.click('[data-asst-scheda="neuralcore"]')
+        self.page.wait_for_selector("#ncVista", timeout=8000)
+        self.page.click("#ncVista")
+        self.page.wait_for_selector("#neuralListaBox button", timeout=8000)
+        testo_lista = self.page.inner_text("#neuralListaBox")
+        self.assertIn("Ryzhuk Assistant", testo_lista)
+        self.assertIn("Ryzhuk OS", testo_lista)
+        # Filtro per owner: solo il nodo lato Ryzhuk OS deve restare.
+        self.page.select_option("#ncFiltroOwner", "ryzhuk_os")
+        self.page.wait_for_function(
+            "document.querySelectorAll('#neuralListaBox button').length === 1", timeout=4000
+        )
+        self.assertIn("Ryzhuk OS", self.page.inner_text("#neuralListaBox"))
+        self.assertNotIn("Ryzhuk Assistant", self.page.inner_text("#neuralListaBox"))
+        # Dettaglio: il click apre il pannello laterale con tipo/owner/stato.
+        self.page.click("#neuralListaBox button[data-nc-nodo='os:ryzhuk_os']")
+        self.page.wait_for_function(
+            "document.getElementById('neuralDettaglio').innerText.includes('Ryzhuk OS')",
+            timeout=4000,
+        )
+        dettaglio = self.page.inner_text("#neuralDettaglio")
+        self.assertIn("ryzhuk_os", dettaglio)
 
     def test_Z_nessun_pageerror_nell_intera_sessione(self):
         self.assertEqual(
