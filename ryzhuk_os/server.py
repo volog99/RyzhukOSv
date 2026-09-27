@@ -38,6 +38,7 @@ from . import (
     code_index,
     completion,
     connectors,
+    context_builder,
     control_center,
     dashboard,
     design_tokens,
@@ -52,6 +53,8 @@ from . import (
     lsp,
     mcp_server,
     mentions,
+    model_evaluation,
+    model_routing,
     openapi,
     parsers,
     permissions,
@@ -84,8 +87,10 @@ from .compute import api as compute_api
 from .compute.control import ControlService
 from .contracts.code_memory import CodePieceUsage
 from .contracts.common import ContractValidationError
+from .contracts.work_order import DataClassification, RiskLevel
 from .data_center import SERVICE as data_center
 from .hub import Hub
+from .model_gateway import Gateway
 from .model_lab import ModelLabService
 from .model_lab.contracts import TrainingRecipe
 from .model_management import SERVICE as model_service
@@ -2658,6 +2663,82 @@ def _knowledge_context(_match, body, _query):
     return {"context": STORE.knowledge.context_for(query, int(body.get("k") or 5))}
 
 
+# ------------------------------------------------- Context Builder (RFC-009 §3.3)
+
+
+def _context_sources() -> context_builder.ContextSources:
+    """Le 4 fonti gia' esistenti, agganciate a STORE/HUB (nessuna duplicazione)."""
+    actor = current_user() or {"id": "admin", "role": "admin"}
+
+    def _recall(level: str, scope_id: str, k: int) -> list[dict]:
+        try:
+            return STORE.shared_memory.recall(actor, level, scope_id, k)
+        except (hierarchical_memory.AccessDenied, KeyError):
+            return []
+
+    return context_builder.ContextSources(
+        search_files=lambda q, k: HUB.code_index.search(q, k),
+        search_knowledge=lambda q, k: STORE.knowledge.context_for(q, k),
+        recall_memories=_recall,
+        list_tools=lambda: [s["name"] for s in skills.list_skills()],
+    )
+
+
+def _run_context_build(body: dict) -> dict | tuple[dict, int]:
+    query = (body.get("query") or "").strip()
+    if not query:
+        return {"error": "manca la domanda"}, 400
+    scopes_in = body.get("memoryScopes") or []
+    try:
+        memory_scopes = [(str(item[0]), str(item[1])) for item in scopes_in]
+    except (TypeError, IndexError):
+        return {"error": "memoryScopes deve essere una lista di coppie [livello, ambito]"}, 400
+    constraints = [str(item) for item in (body.get("constraints") or [])]
+    try:
+        token_budget_max = int(body.get("tokenBudgetMax") or 4000)
+        k_files = int(body.get("kFiles") or 5)
+        k_memories = int(body.get("kMemories") or 10)
+    except (TypeError, ValueError):
+        return {"error": "tokenBudgetMax/kFiles/kMemories devono essere interi"}, 400
+    return context_builder.build_context(
+        query,
+        _context_sources(),
+        memory_scopes=memory_scopes,
+        constraints=constraints,
+        token_budget_max=token_budget_max,
+        k_files=k_files,
+        k_memories=k_memories,
+    )
+
+
+@route("POST", "/api/context/build")
+def _context_build(_match, body, _query):
+    """Costruisce e salva un context build: codice + conoscenza + skill + memoria."""
+    result = _run_context_build(body)
+    if isinstance(result, tuple):
+        return result
+    saved = context_builder.save_run(body.get("query") or "", result)
+    return {"run": saved}
+
+
+@route("POST", "/api/context/preview")
+def _context_preview(_match, body, _query):
+    """Lo stesso calcolo di `/api/context/build`, senza salvare nessun run."""
+    result = _run_context_build(body)
+    if isinstance(result, tuple):
+        return result
+    return {"run": result}
+
+
+@route("GET", "/api/context/runs/([a-f0-9]+)")
+def _context_run(match, _body, _query):
+    """Un context build salvato in precedenza, per id."""
+    run = context_builder.get_run(match.group(1))
+    if run is None:
+        return {"error": "run sconosciuto"}, 404
+    return {"run": run}
+
+
 @route("GET", "/api/channels/status")
 def _channels_status(_match, _body, _query):
     return {
@@ -3932,6 +4013,102 @@ def _models_local_refresh(_match, _body, _query):
 
     vram_gb = performance_inventory.collect_inventory().vram_gb
     return {"models": dashboard.model_roster(vram_gb=vram_gb)}
+
+
+# ------------------------------------------------- Model Router / Compare (RFC-009 §3.4)
+
+
+def _parse_route_request(body: dict) -> model_routing.RouteRequest:
+    """`RouteRequest` dal corpo HTTP: stessa validazione di un uso diretto di `route()`."""
+    kwargs: dict[str, Any] = {
+        "alias": str(body.get("alias") or "").strip(),
+        "role": str(body.get("role") or "").strip(),
+    }
+    if "risk" in body:
+        kwargs["risk"] = RiskLevel(body["risk"])
+    if "dataClassification" in body:
+        kwargs["data_classification"] = DataClassification(body["dataClassification"])
+    if body.get("zdrRequired"):
+        kwargs["zdr_required"] = True
+    if "freePolicy" in body:
+        kwargs["free_policy"] = model_routing.FreePolicy(body["freePolicy"])
+    if body.get("specificFree"):
+        kwargs["specific_free"] = tuple(str(x) for x in body["specificFree"])
+    if body.get("authorProvider"):
+        kwargs["author_provider"] = str(body["authorProvider"])
+    if body.get("requireDiverseProvider"):
+        kwargs["require_diverse_provider"] = True
+    if body.get("maxPricePer1k") is not None:
+        kwargs["max_price_per_1k"] = Decimal(str(body["maxPricePer1k"]))
+    if body.get("budgetUsd") is not None:
+        kwargs["budget_usd"] = Decimal(str(body["budgetUsd"]))
+    if "costMode" in body:
+        kwargs["cost_mode"] = model_routing.CostMode(body["costMode"])
+    if body.get("purpose"):
+        kwargs["purpose"] = str(body["purpose"])
+    return model_routing.RouteRequest(**kwargs)
+
+
+@route("POST", "/api/models/route")
+def _models_route(_match, body, _query):
+    """Avvolge `model_routing.route()`: stesso esito di una chiamata diretta sugli stessi input."""
+    try:
+        request = _parse_route_request(body)
+    except (ContractValidationError, ValueError, InvalidOperation) as error:
+        return {"error": str(error)}, 400
+    ready = body.get("ready")
+    ready_tuple = tuple(str(x) for x in ready) if ready else None
+    try:
+        decision = model_routing.route(request, ready=ready_tuple)
+    except ContractValidationError as error:
+        return {"error": str(error)}, 400
+    gateway = Gateway(environ={})  # stesso default usato da route() quando non gli si passa un gateway
+    entry = next(
+        (e for e in gateway.candidates(request.alias) if e.model_id == decision.chosen_id), None
+    )
+    expected_cost = str(model_routing.price_per_1k(entry)) if entry is not None else None
+    # Nessun campo "confidence" su RoutingDecision e nessuna misura di latenza per
+    # modello nel catalogo (model_gateway.CatalogEntry non ha questo campo): la
+    # confidenza si deriva in modo deterministico dalla decisione stessa (mai da
+    # dati non disponibili), la latenza resta esplicitamente assente.
+    confidence = 1.0
+    if decision.diverse_provider:
+        confidence -= 0.2
+    if decision.warning:
+        confidence -= 0.3
+    confidence = max(0.0, round(confidence, 2))
+    return {
+        "selectedModel": decision.chosen_id,
+        "fallbackModel": decision.alternatives[0] if decision.alternatives else None,
+        "reason": decision.reason,
+        "confidence": confidence,
+        "expectedCost": expected_cost,
+        "expectedLatencyMs": None,
+        "latencyReason": "nessuna misura di latenza per modello nel catalogo",
+        "provider": decision.provider,
+        "costTier": decision.cost_tier,
+        "free": decision.free,
+        "diverseProvider": decision.diverse_provider,
+        "alternatives": list(decision.alternatives),
+        "warning": decision.warning,
+    }
+
+
+@route("POST", "/api/models/compare")
+def _models_compare(_match, body, _query):
+    """Avvolge `model_evaluation.compare()`: guadagni, perdite, regressioni critiche."""
+    stable = body.get("stable")
+    candidate = body.get("candidate")
+    if not isinstance(stable, dict) or not isinstance(candidate, dict):
+        return {"error": "servono 'stable' e 'candidate' come oggetti benchmark->punteggio"}, 400
+    try:
+        stable_scores = {str(k): float(v) for k, v in stable.items()}
+        candidate_scores = {str(k): float(v) for k, v in candidate.items()}
+    except (TypeError, ValueError):
+        return {"error": "i punteggi benchmark devono essere numeri"}, 400
+    result = model_evaluation.compare(stable_scores, candidate_scores)
+    result["blocksPromotion"] = model_evaluation.blocks_promotion(result)
+    return result
 
 
 @route("GET", "/api/behavior/owner")

@@ -12,13 +12,14 @@ Fonti e verifica:
   `ryzhuk_os/contracts/costs.py`; T-009 `+2` in `contracts/code_memory.py`; T-007 `+2`
   in `contracts/schedule.py`; T-008 `+3` in `contracts/behavior.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
-  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **254 decoratori,
-  222 path distinti** al 2026-09-27 dopo T-017 (6 path in più: le rotte
-  dell'adattatore Ryzhuk OS -> Ryzhuk Assistant sotto `/api/assistant-adapter/v1/`
-  — identity/state/graph/tasks/proposals/audit, T-017/AS-5, di
-  `assistant_adapter.py`; prima di T-017 erano 248/216 dopo T-014).
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **259 decoratori,
+  227 path distinti** al 2026-09-28 dopo T-018a1 (5 path in più: `POST
+  /api/models/route`, `POST /api/models/compare` — Model Router esposto via HTTP,
+  RFC-009 §3.4 — e `POST /api/context/build`, `POST /api/context/preview`,
+  `GET /api/context/runs/([a-f0-9]+)` — Context Builder, RFC-009 §3.3; prima di
+  T-018a1 erano 254/222 dopo T-017).
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
-  numero di righe della tabella deve restare 222.
+  numero di righe della tabella deve restare 227.
 
 Convenzioni:
 
@@ -174,6 +175,9 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.knowledge_graph | GET | /api/knowledge-graph | token/sessione | implemented |
 | rz.api.knowledge_item_delete | DELETE | /api/knowledge/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.knowledge_context | POST | /api/knowledge/context | token/sessione | implemented |
+| rz.api.context_build | POST | /api/context/build | token/sessione | implemented |
+| rz.api.context_preview | POST | /api/context/preview | token/sessione | implemented |
+| rz.api.context_runs_item | GET | /api/context/runs/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.knowledge_import | POST | /api/knowledge/import | token/sessione | implemented |
 | rz.api.knowledge_ingest | POST | /api/knowledge/ingest | token/sessione | implemented |
 | rz.api.knowledge_parsers | GET | /api/knowledge/parsers | token/sessione | implemented |
@@ -218,6 +222,8 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.models_roster | GET | /api/models/roster | token/sessione | implemented |
 | rz.api.models_local_refresh | POST | /api/models/local/refresh | token/sessione | implemented |
 | rz.api.models_table | GET | /api/models/table | token/sessione | implemented |
+| rz.api.models_route | POST | /api/models/route | token/sessione | implemented |
+| rz.api.models_compare | POST | /api/models/compare | token/sessione | implemented |
 | rz.api.observability | GET | /api/observability | token/sessione | implemented |
 | rz.api.offices | GET | /api/offices | token/sessione | implemented |
 | rz.api.offices_generate | POST | /api/offices/generate | token/sessione | implemented |
