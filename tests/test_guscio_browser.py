@@ -385,8 +385,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
         )
         self.page.fill("#cmdQ", "tracce")
         self.page.keyboard.press("Enter")
-        self.page.wait_for_function("location.hash === '#/qualita/tracce'", timeout=5000)
-        # i 30 nomi di oggi, uno per uno, come primo risultato.
+        self.page.wait_for_function("location.hash === '#/qualita/tracce'", timeout=15000)
+        # i 30 nomi di oggi, uno per uno, come primo risultato (attese di 15 s:
+        # sotto il carico del gate completo una pagina puo' metterci piu' di 5 s).
         for nome, sez, pag in NOMI_PAGINE:
             self.page.evaluate("apriRicerca()")
             self.page.wait_for_function(
@@ -394,7 +395,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             )
             self.page.fill("#cmdQ", nome)
             self.page.keyboard.press("Enter")
-            self.page.wait_for_function(f"location.hash === '#/{sez}/{pag}'", timeout=5000)
+            self.page.wait_for_function(f"location.hash === '#/{sez}/{pag}'", timeout=15000)
 
     def test_B7_mobile_topbar_e_dropdown_nuovo_restano_nello_schermo(self):
         self.page.set_viewport_size({"width": 390, "height": 844})

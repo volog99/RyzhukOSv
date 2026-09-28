@@ -1416,7 +1416,9 @@ class TestMemoryInWork(HubCase):
         self.assertTrue(_wait_for(lambda: len(self.store.messages(thread)) == 2))
         self.hub.say_to_agent(agent["id"], "due")
         self.assertTrue(_wait_for(lambda: len(self.store.messages(thread)) == 4))
-        self.assertEqual(self.store.memory.core(agent["id"]), [])
+        # Il "dimentica" si applica dopo il salvataggio del messaggio: sotto
+        # carico (gate completo) arriva un attimo dopo, quindi si aspetta.
+        self.assertTrue(_wait_for(lambda: self.store.memory.core(agent["id"]) == []))
 
 
 # ---------------------------------------------------------- compattazione

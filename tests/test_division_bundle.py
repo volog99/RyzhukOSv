@@ -466,3 +466,33 @@ def test_ensure_keypair_dato_corrotto_da_errore_esplicito_non_vault_vuoto(tmp_pa
     assert json.loads(vault_path.read_text(encoding="utf-8"))["private_key_pem_sealed"] == (
         "formato-mai-visto:xyz"
     )
+
+
+def test_export_senza_token_non_firma_mai(tmp_path):
+    # L'anteprima ammette `approval_token=None` ("in attesa"); l'esportazione no:
+    # anche se chiamata senza token, nessuna firma e nessun file.
+    _content_hash_value, now, kwargs = _content_hash(tmp_path)
+    with pytest.raises(db.GateError, match="approvazione"):
+        db.export_bundle(**kwargs, approval_token=None, now=now, out_path=tmp_path / "x.json")  # type: ignore[arg-type]
+    assert not (tmp_path / "x.json").exists()
+
+
+def test_anteprima_senza_token_resta_in_attesa(tmp_path):
+    _content_hash_value, now, kwargs = _content_hash(tmp_path)
+    bundle = db.compose_bundle(
+        division=kwargs["division"],
+        version=kwargs["version"],
+        origin_id=kwargs["origin_id"],
+        os_version=kwargs["os_version"],
+        os_commit=kwargs["os_commit"],
+        roles=kwargs["roles"],
+        intake_instructions=kwargs["intake_instructions"],
+        golden_path=kwargs["golden_path"],
+        evaluation=kwargs["evaluation"],
+        costs=kwargs["costs"],
+        created_at=now,
+    )
+    report = db.run_gate(bundle, approval_token=None, now=now)
+    assert report.checks["approval"]["ok"] is None
+    assert report.passed
+    assert not any(r.startswith("approval") for r in report.reasons())

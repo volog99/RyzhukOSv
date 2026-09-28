@@ -721,6 +721,8 @@ def export_bundle(
     esplicitamente da chi chiama (o congelati su `now`) invece di leggere
     l'orologio due volte.
     """
+    if approval_token is None:
+        raise GateError("Gate rifiutato: approvazione del proprietario assente o non valida")
     now = now or utc_now()
     created_at = created_at or now
     bundle = compose_bundle(
@@ -753,6 +755,10 @@ def export_bundle(
     )
     if not report.passed:
         raise GateError("Gate rifiutato: " + "; ".join(report.reasons()))
+    # Difesa in profondita': `passed` ammette `ok: None` (anteprima senza
+    # token); l'esportazione firma solo con un'approvazione valida ESPLICITA.
+    if report.checks.get("approval", {}).get("ok") is not True:
+        raise GateError("Gate rifiutato: approvazione del proprietario assente o non valida")
 
     content_hash = compute_content_hash(bundle)
     private_key, _public_key = ensure_keypair(vault_path)
