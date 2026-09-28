@@ -40,9 +40,10 @@ SCHEMAS_DIR = Path(__file__).resolve().parent.parent / "schemas" / "contracts"
 PROFILE_SCHEMA_PATH = SCHEMAS_DIR / "local-model-profile.schema.json"
 SERVER_SETTINGS_SCHEMA_PATH = SCHEMAS_DIR / "ollama-server-settings.schema.json"
 
-DEFAULT_ARCHIVE_DIR = Path("data/local_models")
+_DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+DEFAULT_ARCHIVE_DIR = _DATA_DIR / "local_models"
 DEFAULT_SERVER_SETTINGS_PATH = Path("data/local_models") / "_server_settings.json"
-LEGACY_CAPABILITIES_PATH = Path("data/local_models.json")
+LEGACY_CAPABILITIES_PATH = _DATA_DIR / "local_models.json"
 
 # Campi "tetto" (RFC-011 §3.1 'Limiti' + num_ctx/num_predict di 'Parametri di
 # generazione'): un livello piu' specifico puo' solo restringerli (min),

@@ -340,3 +340,13 @@ class TestImpostazioniServer(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_archive_paths_do_not_depend_on_the_working_directory():
+    # Ryzhuk OS puo' partire da una cartella diversa dalla radice del progetto:
+    # l'archivio dei profili e il vecchio local_models.json vanno trovati lo stesso.
+    from ryzhuk_os import local_model_profile as lmp
+
+    assert lmp.DEFAULT_ARCHIVE_DIR.is_absolute()
+    assert lmp.LEGACY_CAPABILITIES_PATH.is_absolute()
+    assert lmp.DEFAULT_ARCHIVE_DIR.parent == lmp.LEGACY_CAPABILITIES_PATH.parent

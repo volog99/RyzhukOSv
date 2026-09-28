@@ -5072,8 +5072,23 @@ def _governor_propose(_match, body, _query):
     }
 
 
+def _migrate_local_model_profiles() -> None:
+    """T-040 requisito 4: `data/local_models.json` diventa profili all'avvio
+    (idempotente: un profilo gia' presente non si tocca)."""
+    from ryzhuk_os import local_model_profile
+
+    try:
+        created = local_model_profile.migrate_local_models_json(store=STORE)
+    except local_model_profile.ProfileError as error:
+        print("Profili dei modelli locali: migrazione non riuscita: " + str(error))
+        return
+    if created:
+        print("Profili dei modelli locali creati: " + ", ".join(p["id"] for p in created))
+
+
 def main() -> None:
     _ensure_admin()
+    _migrate_local_model_profiles()
     _index_sync()
     WATCHER.start()
     SCHEDULER.start()
