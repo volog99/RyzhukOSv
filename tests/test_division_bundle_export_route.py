@@ -330,11 +330,7 @@ class TestDivisionBundlePreviewRoute(TestDivisionBundleExportRoute):
         self.assertIsNone(preview_resp["checks"]["approval"]["ok"])
         self.assertTrue(preview_resp["readyToApprove"], preview_resp)
         self.assertTrue(
-            all(
-                c["ok"]
-                for name, c in preview_resp["checks"].items()
-                if name != "approval"
-            )
+            all(c["ok"] for name, c in preview_resp["checks"].items() if name != "approval")
         )
 
         # Nessun file ne' cartella di esportazione creati dall'anteprima.
@@ -372,9 +368,7 @@ class TestDivisionBundlePreviewRoute(TestDivisionBundleExportRoute):
             },
         )
         del payload["approvalToken"]
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/preview", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/preview", payload)
         self.assertEqual(status, 200, body_resp)
         self.assertFalse(body_resp["checks"]["golden"]["ok"])
         self.assertFalse(body_resp["readyToApprove"])

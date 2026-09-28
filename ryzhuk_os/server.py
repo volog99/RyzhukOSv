@@ -2086,7 +2086,9 @@ def _division_bundle_preview(match, body, _query):
     cosi' `created_at`/`approved_at` (che entrano nell'hash) restano
     identici tra le due chiamate invece di leggere l'orologio due volte."""
     if not is_admin():
-        return {"error": "solo il proprietario puo' vedere l'anteprima di un bundle di divisione"}, 403
+        return {
+            "error": "solo il proprietario puo' vedere l'anteprima di un bundle di divisione"
+        }, 403
 
     parsed = _division_bundle_parse_body(match, body)
     if isinstance(parsed, tuple):

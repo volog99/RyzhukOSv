@@ -940,7 +940,15 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.fill(
             "#bnCosts",
             json.dumps(
-                [{"driver": "development", "median": 1.0, "p90": 2.0, "period": "2026-09", "samples": 10}]
+                [
+                    {
+                        "driver": "development",
+                        "median": 1.0,
+                        "p90": 2.0,
+                        "period": "2026-09",
+                        "samples": 10,
+                    }
+                ]
             ),
         )
 
@@ -1003,7 +1011,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector("text=hash:", timeout=8000)
         # Finge che siano passati 5 minuti (oltre i 4 concessi) senza
         # aspettarli davvero: sposta avanti solo l'orologio di QUESTA pagina.
-        self.page.evaluate("() => { const reale = Date.now; Date.now = () => reale() + 5 * 60 * 1000; }")
+        self.page.evaluate(
+            "() => { const reale = Date.now; Date.now = () => reale() + 5 * 60 * 1000; }"
+        )
         self.page.click("#bnApprove")
         self.page.wait_for_selector("text=Anteprima scaduta", timeout=8000)
         self.assertFalse(out_path.exists(), "l'export non deve partire con un'anteprima scaduta")
