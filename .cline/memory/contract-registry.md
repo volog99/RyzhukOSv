@@ -8,13 +8,17 @@ Fonti e verifica:
 - **Data/Event Contract**: le entry effettive di `register_contract` in
   `ryzhuk_os/contracts/**`, lette dal registro runtime
   `ryzhuk_os.contracts.codec._REGISTRY` con l'interprete del progetto (`.venv`,
-  Python 3.14.7): **48 entry, tutte a `1.0`** (28/09: T-030 `+1` in
+  Python 3.14.7): **49 entry, tutte a `1.0`** (28/09: T-018c2 `+1` in
+  `ryzhuk_os/contracts/failure_memory.py`, RFC-009 §3.7 (`failure-entry`); T-030 `+1` in
   `ryzhuk_os/contracts/division_bundle.py`, RFC-010 §4.1; 27/09: T-006 `+3` in
   `ryzhuk_os/contracts/costs.py`; T-009 `+2` in `contracts/code_memory.py`; T-007 `+2`
   in `contracts/schedule.py`; T-008 `+3` in `contracts/behavior.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
-  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **272 decoratori,
-  238 path distinti** al 2026-09-28 dopo T-BUNDLE-UI-OS (1 path in più: `POST
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **280 decoratori,
+  243 path distinti** al 2026-09-28 dopo T-018c2 (4 path in più: `/api/failures`,
+  `/api/failures/([A-Za-z0-9_-]+)`, `/api/failures/([A-Za-z0-9_-]+)/occurrence`,
+  `/api/failures/lookup-before-fix` — RFC-009 §3.7, requisiti 2-4; prima di
+  T-018c2 erano 274/239, come dichiarato qui dopo T-BUNDLE-UI-OS (1 path in più: `POST
   /api/division-bundles/([^/]+)/preview` — RFC-010 §4.2: stessa
   composizione/Gate di `.../export` ma senza scrivere ne' registrare nulla,
   con la condizione di approvazione del Gate marcata "in attesa" invece di
@@ -27,8 +31,8 @@ Fonti e verifica:
   265/231 dopo T-018b1, prima ancora 262/229 dopo T-018a1, prima ancora
   254/222 dopo T-017).
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
-  numero di righe API della tabella (sezione 1.1) deve restare 238 dopo la
-  riga aggiunta da T-BUNDLE-UI-OS (238 = 237 gia' presenti + 1 nuova).
+  numero di righe API della tabella (sezione 1.1) deve restare 243 dopo le
+  4 righe aggiunte da T-018c2 (243 = 239 gia' presenti + 4 nuove).
 
 Convenzioni:
 
@@ -63,7 +67,7 @@ Voci esterne già registrate nel registro dell'ecosistema (non verificate qui su
 codice): `rz.api.intake_guest`, `rz.api.quotes`, `rz.api.admin_quote_validate`,
 `rz.api.pricing`, `rz.api.wallet`, `rz.api.divisions`.
 
-### 1.1 Rotte locali di `ryzhuk_os/server.py` — 238 righe, 272 decoratori
+### 1.1 Rotte locali di `ryzhuk_os/server.py` — 243 righe, 280 decoratori
 (titolo non aggiornato da T-017 fino a T-018b1: la tabella stessa era gia'
 a 229 righe prima di questo incarico, verificato contando le righe)
 
@@ -175,6 +179,10 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.events_hooks | GET, POST | /api/events/hooks | token/sessione | implemented |
 | rz.api.events_hooks_item_delete | DELETE | /api/events/hooks/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.export | POST | /api/export | token/sessione | implemented |
+| rz.api.failures | GET, POST | /api/failures | token/sessione + memoria-scrittura per scrivere | implemented |
+| rz.api.failures_item | GET, PATCH | /api/failures/([A-Za-z0-9_-]+) | token/sessione + memoria-scrittura per scrivere | implemented |
+| rz.api.failures_occurrence_item | POST | /api/failures/([A-Za-z0-9_-]+)/occurrence | token/sessione + memoria-scrittura | implemented |
+| rz.api.failures_lookup_before_fix | POST | /api/failures/lookup-before-fix | token/sessione | implemented |
 | rz.api.features | GET | /api/features | token/sessione | implemented |
 | rz.api.features_item | POST | /api/features/([a-z_]+) | token/sessione + solo-admin | implemented |
 | rz.api.features_reset_item | POST | /api/features/([a-z_]+)/reset | token/sessione + solo-admin | implemented |
@@ -363,6 +371,7 @@ Tutti i contratti sono registrati a runtime con
 | rz.event.domain_event | domain-event | EventEnvelope | ryzhuk_os/contracts/events.py | 1.0 | implemented | codec |
 | rz.data.experiment_record | experiment-record | ExperimentRecord | ryzhuk_os/contracts/improvement.py | 1.0 | implemented | codec |
 | rz.event.experience_event | experience-event | ExperienceEvent | ryzhuk_os/contracts/event_envelope.py | 1.0 | implemented | codec |
+| rz.data.failure_entry | failure-entry | FailureEntry | ryzhuk_os/contracts/failure_memory.py | 1.0 | implemented | codec |
 | rz.data.knowledge_node | knowledge-node | KnowledgeNode | ryzhuk_os/contracts/graph.py | 1.0 | implemented | codec, research (TrustLevel) |
 | rz.data.knowledge_edge | knowledge-edge | KnowledgeEdge | ryzhuk_os/contracts/graph.py | 1.0 | implemented | codec |
 | rz.data.handoff | handoff | Handoff | ryzhuk_os/contracts/handoff.py | 1.0 | implemented | codec, work_order (Office) |
