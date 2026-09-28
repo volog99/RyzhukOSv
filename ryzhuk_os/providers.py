@@ -34,7 +34,7 @@ import threading
 
 import httpx
 
-from . import pricing
+from . import local_model_profile, pricing
 from .tools import split_command
 
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
@@ -507,12 +507,33 @@ def _ollama(
     full = ([{"role": "system", "content": system}] if system else []) + [
         {"role": m.get("role") or "user", "content": text_of(m.get("content"))} for m in messages
     ]
+    model = agent.get("model") or ""
+    # Unico punto di invio dei parametri a Ollama (T-040, RFC-011 §3.1
+    # requisito 7): il profilo del modello (archivio `local_model_profile`)
+    # risolto insieme a `roleRules`/`behaviorProfile` (se passati
+    # dal chiamante) e `params.temperature` (compatibilita': resta il modo
+    # in cui un singolo scambio puo' scavalcare la temperatura del profilo,
+    # come livello Behavior Profile del task, requisito 6). `num_ctx` e'
+    # sempre esplicito, dal profilo o dal default del contratto.
+    task_behavior = dict(agent.get("behaviorProfile") or {})
+    explicit_temperature = (agent.get("params") or {}).get("temperature")
+    if explicit_temperature is not None:
+        task_behavior["temperature"] = float(explicit_temperature)
+    fields = local_model_profile.ollama_payload_fields(
+        model,
+        dest_dir=local_model_profile.DEFAULT_ARCHIVE_DIR,
+        role_rules=agent.get("roleRules") or None,
+        task_behavior=task_behavior or None,
+    )
     payload = {
-        "model": agent.get("model") or "",
+        "model": model,
         "messages": full,
         "stream": True,
-        "options": {"temperature": float((agent.get("params") or {}).get("temperature", 0.2))},
+        "options": fields["options"],
     }
+    for key in ("keep_alive", "format", "think"):
+        if key in fields:
+            payload[key] = fields[key]
     usage = {}
     with _open(url, payload, {}) as stream:
         for line in stream:
