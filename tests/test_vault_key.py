@@ -3,10 +3,19 @@
 from __future__ import annotations
 
 import base64
+import sys
 
 import pytest
 
 from ryzhuk_os import vault_key
+
+
+def _dpapi_locale():
+    """Sul PC Windows la DPAPI vera (OS-3: senza DPAPI su Windows e' un errore);
+    altrove il ripiego senza DPAPI, cioe' il ramo che Linux usa davvero."""
+    if sys.platform.startswith("win"):
+        return vault_key.dpapi
+    return lambda data, unprotect: None
 
 
 @pytest.fixture(autouse=True)
@@ -46,7 +55,7 @@ def test_ensure_vault_key_genera_e_rilegge_senza_dpapi(tmp_path):
     """Senza DPAPI (ripiego esplicito): la chiave viene generata, scritta con
     permessi 0600 fuori dalla posizione data e riletta identica."""
     key_path = tmp_path / "outside_data" / "vault_key.bin"
-    no_dpapi = lambda data, unprotect: None  # noqa: E731
+    no_dpapi = _dpapi_locale()
 
     key1 = vault_key.ensure_vault_key(key_path=key_path, dpapi_func=no_dpapi)
     assert key_path.exists()
@@ -116,7 +125,7 @@ def test_migrazione_non_verificata_lascia_intatta_la_vecchia_copia(tmp_path, mon
     new_path = tmp_path / "outside_data" / "vault_key.bin"
 
     calls = {"n": 0}
-    no_dpapi = lambda data, unprotect: None  # noqa: E731
+    no_dpapi = _dpapi_locale()
 
     real_read = vault_key._read_key_file
 
@@ -138,7 +147,7 @@ def test_unseal_con_dato_corrotto_da_errore_esplicito(tmp_path):
     """Un errore di decifratura non torna mai una stringa vuota che verrebbe
     scambiata per «nessun segreto»: solleva `VaultKeyError`."""
     key_path = tmp_path / "vault_key.bin"
-    no_dpapi = lambda data, unprotect: None  # noqa: E731
+    no_dpapi = _dpapi_locale()
 
     sealed = vault_key.seal("segreto-vero", key_path=key_path, dpapi_func=no_dpapi)
     corrupted = sealed[:-4] + "AAAA"
@@ -187,7 +196,7 @@ def test_ensure_vault_key_sotto_concorrenza_di_thread_nessun_vault_illeggibile(t
     import threading as _threading
 
     key_path = tmp_path / "vault_key.bin"
-    no_dpapi = lambda data, unprotect: None  # noqa: E731
+    no_dpapi = _dpapi_locale()
     errors: list[BaseException] = []
     keys: list[bytes] = []
     lock = _threading.Lock()
@@ -222,8 +231,10 @@ def test_ensure_vault_key_sotto_concorrenza_di_thread_nessun_vault_illeggibile(t
 
 def test_scrittura_atomica_permessi_0600_subito(tmp_path):
     key_path = tmp_path / "cfg" / "vault_key.bin"
-    no_dpapi = lambda data, unprotect: None  # noqa: E731
+    no_dpapi = _dpapi_locale()
     vault_key.ensure_vault_key(key_path=key_path, dpapi_func=no_dpapi)
+    if sys.platform.startswith("win"):
+        return  # su Windows niente permessi POSIX: protegge la DPAPI del profilo
     mode = key_path.stat().st_mode & 0o777
     assert mode == 0o600
     dir_mode = key_path.parent.stat().st_mode & 0o777
