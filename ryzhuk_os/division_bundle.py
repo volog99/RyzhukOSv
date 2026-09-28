@@ -31,6 +31,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 
 from ryzhuk_os import store as _store
+from ryzhuk_os import vault_key
 from ryzhuk_os.contracts.common import ContractValidationError, utc_now
 from ryzhuk_os.contracts.division_bundle import DivisionBundleRecord
 from ryzhuk_os.contracts.work_order import Office
@@ -331,20 +332,25 @@ def ensure_keypair(
     """La coppia di chiavi del bundle: generata al primo uso, sigillata nel vault.
 
     La chiave privata non esce mai in chiaro dal processo salvo per firmare:
-    sta sigillata con `ryzhuk_os.store.seal` (DPAPI di Windows se disponibile,
-    altrimenti Fernet) nello stesso meccanismo con cui Ryzhuk OS protegge le
-    altre credenziali. `ryzhuk-os bundle keygen` stampa solo la chiave
-    pubblica.
+    sta sigillata con `ryzhuk_os.vault_key.seal` (DPAPI di Windows se
+    disponibile - nessuna chiave persistita in quel caso - altrimenti la
+    chiave di riserva dedicata del vault, che a differenza di quella
+    condivisa di `ryzhuk_os.store` sta sempre FUORI da `data/`: ADR-095
+    punto 3, T-010-OS). Un vault sigillato con il vecchio meccanismo
+    condiviso (`ryzhuk_os.store`, chiave di riserva dentro `data/fernet.key`)
+    viene letto lo stesso e risigillato col meccanismo nuovo, verificando la
+    rilettura prima di scrivere - nessuna perdita di segreti. `ryzhuk-os
+    bundle keygen` stampa solo la chiave pubblica.
     """
     path = Path(vault_path) if vault_path else VAULT_PATH
     if path.exists():
         data = json.loads(path.read_text(encoding="utf-8"))
         sealed = data.get("private_key_pem_sealed", "")
-        pem = _store.unseal(sealed) if sealed else ""
-        if not pem:
+        if not sealed:
             raise ContractValidationError(
-                "impossibile leggere la chiave privata del bundle dal vault: " + str(path)
+                "il vault del bundle non contiene una chiave sigillata: " + str(path)
             )
+        pem = _read_vault_pem(sealed, path)
         loaded = serialization.load_pem_private_key(pem.encode("utf-8"), password=None)
         if not isinstance(loaded, Ed25519PrivateKey):
             raise ContractValidationError("la chiave nel vault del bundle non e' Ed25519")
@@ -357,13 +363,61 @@ def ensure_keypair(
     ).decode("utf-8")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        json.dumps({"private_key_pem_sealed": _store.seal(pem)}, indent=2), encoding="utf-8"
+        json.dumps({"private_key_pem_sealed": vault_key.seal(pem)}, indent=2), encoding="utf-8"
     )
     try:
         os.chmod(path, 0o600)
     except OSError:
         pass
     return private_key, private_key.public_key()
+
+
+def _read_vault_pem(sealed: str, path: Path) -> str:
+    """La chiave privata sigillata, col meccanismo nuovo o - se il vault e'
+    ancora nel vecchio formato - risigillandola dopo averla recuperata da
+    quello vecchio (ADR-095 punto 3: migrazione automatica al primo avvio,
+    nessuna perdita di segreti)."""
+    try:
+        return vault_key.unseal(sealed)
+    except vault_key.VaultKeyError as error:
+        if not sealed.startswith("fernet:"):
+            # Formato riconosciuto (dpapi:/fernet: del meccanismo nuovo) ma
+            # non decifrabile (DPAPI di un altro utente, dato corrotto): mai
+            # un vault vuoto silenzioso, l'errore resta esplicito.
+            raise ContractValidationError(
+                "impossibile leggere la chiave privata del bundle dal vault: " + str(error)
+            ) from error
+        # Vecchio formato: sigillato con la chiave di riserva CONDIVISA di
+        # ryzhuk_os.store (che, senza DPAPI, vive in data/fernet.key - accanto
+        # a questo stesso vault: e' esattamente il difetto di ADR-095 punto 3).
+        # `store.py` resta fuori perimetro: lo si usa solo qui, in lettura,
+        # per recuperare un vault gia' esistente - non lo si tocca ne' si
+        # cancella nulla che appartenga ad altri segreti.
+        pem = _store.unseal(sealed)
+        if not pem:
+            raise ContractValidationError(
+                "impossibile leggere la chiave privata del bundle dal vault (ne' col "
+                "meccanismo nuovo ne' con quello legacy): " + str(path)
+            ) from None
+        _reseal_vault(path, pem)
+        return pem
+
+
+def _reseal_vault(path: Path, pem: str) -> None:
+    """Riscrive il vault con la chiave sigillata dal meccanismo nuovo, SOLO
+    dopo aver verificato che la rilettura torni la stessa chiave: se la
+    verifica fallisse, il file esistente non viene toccato."""
+    new_sealed = vault_key.seal(pem)
+    if vault_key.unseal(new_sealed) != pem:
+        raise ContractValidationError(
+            "migrazione del vault del bundle non verificata: nessuna modifica scritta, "
+            "vault esistente lasciato intatto"
+        )
+    path.write_text(json.dumps({"private_key_pem_sealed": new_sealed}, indent=2), encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
 
 
 def public_key_pem(public_key: Ed25519PublicKey) -> str:

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from ryzhuk_os import division_bundle as db
 from ryzhuk_os.contracts.common import utc_now
@@ -344,3 +346,88 @@ def test_check_limits_entro_i_limiti_nessun_problema():
         "intake": {"instructions": "ok"},
     }
     assert db.check_limits(bundle) == []
+
+
+# ------------------------- vault del bundle (ADR-095 punto 3, T-010-OS) ---
+
+
+def test_ensure_keypair_nuovo_vault_non_contiene_la_chiave_in_chiaro(tmp_path):
+    """Un vault appena creato non ha mai la chiave privata leggibile a occhio
+    nel file su disco, con o senza DPAPI."""
+    vault_path = tmp_path / "vault.json"
+    private_key, public_key = db.ensure_keypair(vault_path)
+    raw = vault_path.read_text(encoding="utf-8")
+    pem = private_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    ).decode("utf-8")
+    assert pem not in raw
+    # Rileggibile e coerente: stessa chiave pubblica al secondo giro.
+    _, public_key2 = db.ensure_keypair(vault_path)
+    assert (
+        public_key.public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+        == public_key2.public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+    )
+
+
+def test_ensure_keypair_migra_un_vault_sigillato_col_vecchio_meccanismo(tmp_path, monkeypatch):
+    """Un vault sigillato con il vecchio meccanismo condiviso
+    (`ryzhuk_os.store`, chiave di riserva dentro `data/`) viene letto lo
+    stesso, e riscritto col meccanismo nuovo: la chiave privata non cambia,
+    e il file su disco smette di dipendere dalla chiave condivisa."""
+    from ryzhuk_os import store as _store
+
+    # Vecchia chiave di riserva CONDIVISA, nella stessa cartella del vault
+    # (il difetto di ADR-095 punto 3), forzata sul ramo Fernet (niente DPAPI
+    # in questo test) cosi' com'era prima di T-010-OS.
+    monkeypatch.setattr(_store, "_dpapi", lambda data, unprotect: None)
+    monkeypatch.setattr(_store, "_fernet_key", None, raising=False)
+    monkeypatch.setattr(_store, "FERNET_KEY_FILE", tmp_path / "fernet.key", raising=False)
+
+    private_key = Ed25519PrivateKey.generate()
+    pem = private_key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode("utf-8")
+    old_sealed = _store.seal(pem)
+    assert old_sealed.startswith("fernet:")
+
+    vault_path = tmp_path / "vault.json"
+    vault_path.write_text(json.dumps({"private_key_pem_sealed": old_sealed}), encoding="utf-8")
+
+    loaded_private, loaded_public = db.ensure_keypair(vault_path)
+    assert loaded_private.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    ) == private_key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+
+    new_data = json.loads(vault_path.read_text(encoding="utf-8"))
+    assert new_data["private_key_pem_sealed"] != old_sealed  # risigillato col meccanismo nuovo
+
+    # Rileggere il vault migrato non richiede piu' la vecchia chiave condivisa.
+    reread_private, _ = db.ensure_keypair(vault_path)
+    assert reread_private.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    ) == private_key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+
+
+def test_ensure_keypair_dato_corrotto_da_errore_esplicito_non_vault_vuoto(tmp_path):
+    """Un vault illeggibile (formato di sigillo sconosciuto) non viene MAI
+    trattato come "nessuna chiave": si solleva un errore esplicito."""
+    vault_path = tmp_path / "vault.json"
+    vault_path.write_text(
+        json.dumps({"private_key_pem_sealed": "formato-mai-visto:xyz"}), encoding="utf-8"
+    )
+    with pytest.raises(db.ContractValidationError):
+        db.ensure_keypair(vault_path)
+    # Non ha silenziosamente scritto un vault nuovo sopra quello illeggibile.
+    assert json.loads(vault_path.read_text(encoding="utf-8"))["private_key_pem_sealed"] == (
+        "formato-mai-visto:xyz"
+    )
