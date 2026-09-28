@@ -3158,6 +3158,42 @@ class TestProviderOverHttp(unittest.TestCase):
         self.assertEqual(sent_headers.get("anthropic-version"), "2023-06-01")
         service.stop()
 
+    def test_a_long_system_prompt_gets_its_own_cache_breakpoint(self):
+        service = FakeService(
+            [json.dumps({"type": "content_block_delta", "delta": {"text": "ok"}})]
+        )
+        agent = {
+            "kind": "api",
+            "provider": "anthropic",
+            "model": "claude-sonnet-5",
+            "baseUrl": service.base,
+        }
+        system = "regole stabili " * 400
+        providers.run(
+            agent,
+            "sk-test",
+            system,
+            [{"role": "user", "content": [{"text": "domanda breve"}]}],
+            lambda *_: None,
+        )
+        self.assertEqual(
+            service.payload["system"],
+            [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+        )
+        service.stop()
+        refused = FakeService(
+            [json.dumps({"type": "content_block_delta", "delta": {"text": "ok"}})]
+        )
+        providers.run(
+            dict(agent, baseUrl=refused.base, params={"cache": False}),
+            "sk-test",
+            system,
+            [{"role": "user", "content": [{"text": "domanda breve"}]}],
+            lambda *_: None,
+        )
+        self.assertEqual(refused.payload["system"], system, "un agente puo' rifiutare la cache")
+        refused.stop()
+
     def test_a_short_anthropic_prompt_carries_no_breakpoint(self):
         service = FakeService(
             [json.dumps({"type": "content_block_delta", "delta": {"text": "ok"}})]

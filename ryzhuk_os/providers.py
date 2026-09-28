@@ -333,7 +333,15 @@ def _anthropic(
         "messages": _anthropic_messages(messages, cache),
     }
     if system:
-        payload["system"] = system
+        # Il prompt di sistema e' la parte piu' stabile di ogni chiamata (ruolo,
+        # regole, strumenti): quando e' abbastanza lungo riceve un proprio punto
+        # di cache, prima di quello sulla conversazione (Anthropic ne ammette 4).
+        if cache and len(system) >= CACHE_MIN_CHARS:
+            payload["system"] = [
+                {"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}
+            ]
+        else:
+            payload["system"] = system
     temperature = (agent.get("params") or {}).get("temperature")
     if temperature is not None:
         payload["temperature"] = float(temperature)
