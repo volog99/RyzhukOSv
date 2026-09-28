@@ -380,6 +380,7 @@ class TestBuildGraphWithRealStore(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
+        self.addCleanup(self.store.close)  # Windows: il file aperto non si cancella
 
     def tearDown(self) -> None:
         # Chiudere la connessione SQLite PRIMA di ripulire la cartella
@@ -458,6 +459,7 @@ class TestCreateTask(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
+        self.addCleanup(self.store.close)  # Windows: il file aperto non si cancella
 
     def tearDown(self) -> None:
         # Chiudere la connessione SQLite PRIMA di ripulire la cartella
@@ -550,6 +552,7 @@ class TestAudit(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
+        self.addCleanup(self.store.close)  # Windows: il file aperto non si cancella
         self.envelope = {
             "specversion": "1.0",
             "id": "evt-1",
@@ -655,6 +658,7 @@ class TestSearchSharedMemory(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
+        self.addCleanup(self.store.close)  # Windows: il file aperto non si cancella
 
     def tearDown(self) -> None:
         self.store.close()
@@ -742,6 +746,7 @@ class TestProposeSharedMemories(unittest.TestCase):
 
         self.tmp = tempfile.TemporaryDirectory()
         self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
+        self.addCleanup(self.store.close)  # Windows: il file aperto non si cancella
         self.owner = {"id": "admin", "role": "admin"}
         self.queue = ReviewQueue(Path(self.tmp.name) / "curator.sqlite3")
 
@@ -834,6 +839,7 @@ class TestAssistantAgentLevels(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
+        self.addCleanup(self.store.close)  # Windows: il file aperto non si cancella
 
     def test_defaults_to_the_general_level_with_no_override(self):
         levels = permissions.assistant_levels(self.store)
@@ -877,6 +883,7 @@ class TestSyncAssistantPermissions(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
+        self.addCleanup(self.store.close)  # Windows: il file aperto non si cancella
 
     def test_a_mapped_permission_turns_on_its_capability(self):
         # "memoria" e' gia' ON di default (permissions.py): il tetto lo
