@@ -593,6 +593,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         os.environ["RYZHUK_ASSISTANT_DATA"] = str(data_dir)
 
         _FakeAssistantService.received = []
+        _FakeAssistantService.missions = {}
         httpd = ThreadingHTTPServer(("127.0.0.1", 0), _FakeAssistantService)
         httpd.daemon_threads = True
         port = httpd.server_address[1]
@@ -1134,6 +1135,109 @@ class TestGuscioNelBrowser(unittest.TestCase):
         status, body = self.call("GET", f"/api/local-model-profiles/{profile_id}")
         self.assertEqual(body["profile"]["generation"]["temperature"], 0.2)
         self.assertEqual(body["profile"]["revision"], 1)
+
+    # -- Missions (T-019c) ---------------------------------------------------
+
+    def _apri_missions(self):
+        """Assistant finto gia' raggiungibile (stesso ordine di B15: la
+        configurazione dell'ambiente prima di `_apri()`), scheda Missions
+        aperta."""
+        self._configura_assistente_finto()
+        self._apri()
+        self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.click('[data-asst-scheda="missions"]')
+        self.page.wait_for_selector("#missNuova", timeout=8000)
+
+    def _crea_missione_da_form(self, goal: str):
+        self.page.click("#missNuova")
+        self.page.wait_for_selector("#missGoal", timeout=8000)
+        self.page.fill("#missGoal", goal)
+        self.page.fill("#missContract", "Contratto di prova: fai la cosa giusta.")
+        self.page.fill("#missWorkdir", "ryzhukai.net")
+        self.page.fill("#missBranch", "rz/prova-t019c")
+        self.page.fill("#missBudget", "5.00")
+        self.page.fill("#missCriteri", "il codice compila\ni test passano")
+        self.page.click("#missCrea")
+        self.page.wait_for_selector("#missDettaglioBox .riquadro", timeout=8000)
+
+    def test_B30_missions_validazione_form_mostra_messaggi_chiari(self):
+        self._apri_missions()
+        self.page.click("#missNuova")
+        self.page.wait_for_selector("#missGoal", timeout=8000)
+        self.page.click("#missCrea")
+        self.page.wait_for_selector("text=obbligatorio", timeout=8000)
+        # Nessuna richiesta e' partita verso l'Assistant: la validazione e'
+        # tutta lato client, come richiesto dal contratto (requisito 2).
+        self.assertEqual(len(_FakeAssistantService.missions), 0)
+
+    def test_B31_missions_creazione_e_avanzamento_con_polling_fino_a_waiting_approval(self):
+        self._apri_missions()
+        self._crea_missione_da_form("Missione B31")
+        self.page.wait_for_selector("text=waiting_approval", timeout=20000)
+        testo = self.page.inner_text("#missDettaglioBox")
+        self.assertIn("waiting_approval", testo)
+        self.assertIn("def hello", testo)  # diff finta arrivata dal poll
+        self.assertIn("pytest", testo)  # esito dei test arrivato dal poll
+        self.assertFalse(self.page.is_disabled("#missApprova"))
+        self.assertFalse(self.page.is_disabled("#missRifiuta"))
+        self.assertNotIn("undefined", testo)
+
+    def test_B32_missions_approvazione_porta_a_done(self):
+        self._apri_missions()
+        self._crea_missione_da_form("Missione B32")
+        self.page.wait_for_selector("text=waiting_approval", timeout=20000)
+        self.page.click("#missApprova")
+        self.page.wait_for_selector("#missConfermaModal", timeout=4000)
+        self.page.click("#missConfermaModal")
+        self.page.wait_for_selector("text=done", timeout=8000)
+
+    def test_B33_missions_rifiuto_richiede_una_nota(self):
+        self._apri_missions()
+        self._crea_missione_da_form("Missione B33")
+        self.page.wait_for_selector("text=waiting_approval", timeout=20000)
+        self.page.click("#missRifiuta")
+        self.page.wait_for_selector("#missRifiutaNota", timeout=4000)
+        self.page.click("#missConfermaRifiuta")
+        self.page.wait_for_selector("text=obbligatoria", timeout=4000)
+        self.page.fill("#missRifiutaNota", "Diff non convincente")
+        self.page.click("#missConfermaRifiuta")
+        self.page.wait_for_selector("text=failed", timeout=8000)
+        self.assertIn("Diff non convincente", self.page.inner_text("#missDettaglioBox"))
+
+    def test_B34_missions_pausa_e_ripresa(self):
+        self._apri_missions()
+        self._crea_missione_da_form("Missione B34")
+        self.page.wait_for_selector("#missPausa:not([disabled])", timeout=8000)
+        self.page.click("#missPausa")
+        self.page.wait_for_selector("text=In pausa:", timeout=8000)
+        self.assertFalse(self.page.is_disabled("#missRiprendi"))
+        self.page.click("#missRiprendi")
+        self.page.wait_for_function(
+            "!document.querySelector('#missDettaglioBox').innerText.includes('In pausa:')",
+            timeout=8000,
+        )
+
+    def test_B35_missions_annullamento(self):
+        self._apri_missions()
+        self._crea_missione_da_form("Missione B35")
+        self.page.wait_for_selector("#missAnnulla:not([disabled])", timeout=8000)
+        self.page.click("#missAnnulla")
+        self.page.wait_for_selector("#missConfermaModal", timeout=4000)
+        self.page.click("#missConfermaModal")
+        self.page.wait_for_selector("text=cancelled", timeout=8000)
+
+    def test_B36_missions_assistente_spento_mostra_il_degrado(self):
+        """Come B10: nessun `RYZHUK_ASSISTANT_DATA` in questo processo di
+        test, quindi il proxy risponde sempre 503 - la scheda Missions deve
+        mostrarlo come degrado (D7), mai come errore bloccante ne' resta a
+        caricare all'infinito."""
+        self._apri()
+        self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.click('[data-asst-scheda="missions"]')
+        self.page.wait_for_selector("text=Assistant offline", timeout=8000)
+        testo = self.page.inner_text("#asstContenuto")
+        self.assertIn("Assistant offline", testo)
+        self.assertNotIn("undefined", testo)
 
     def test_T018c1_filtri_valutazione_e_osservabilita_funzionano(self):
         """RFC-009 SS3.5/SS3.6 (T-018c1): i filtri eval_type/kind/risk_level

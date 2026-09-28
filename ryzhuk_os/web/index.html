@@ -5816,6 +5816,9 @@ function montaPagina(chiave, sez, pagina) {
     // pagina, come sopra per Overview.
     if (neuralEventSource) { neuralEventSource.close(); neuralEventSource = null; }
     if (neuralCy) { neuralCy.destroy(); neuralCy = null; }
+    // Idem per il polling della scheda Missions (T-019c): senza fermarlo qui
+    // il timer resta vivo anche lasciando la pagina, come sopra.
+    if (typeof assistantMissFermaPolling === 'function') assistantMissFermaPolling();
     if (sheet.classList.contains('in-pagina')) ospitataLasciataSenzaInput = true;
     sheet.classList.remove('in-pagina', 'mostra-comune');
     sheet.innerHTML = '';
@@ -6184,7 +6187,7 @@ const ASST_SCHEDE = [
   { id: 'tools',         nome: 'Tools',             prossimo: 'T-016' },
   { id: 'memory',        nome: 'Memory' },
   { id: 'agents',        nome: 'Agents',            prossimo: 'T-019' },
-  { id: 'missions',      nome: 'Missions',          prossimo: 'T-019' },
+  { id: 'missions',      nome: 'Missions' },
   { id: 'ryzhukos',      nome: 'Ryzhuk OS Access',  prossimo: 'T-017' },
   { id: 'voice',         nome: 'Voice' },
   { id: 'permissions',   nome: 'Permissions',       prossimo: 'T-016' },
@@ -6316,6 +6319,8 @@ function assistantMontaScheda(box) {
   if (assistantTab === 'models') { assistantMontaModels(contenuto); return; }
   if (assistantTab === 'developer') { assistantMontaDeveloper(contenuto); return; }
   if (assistantTab === 'memory') { assistantMontaMemory(contenuto); return; }
+  if (assistantTab === 'missions') { assistantMissFermaPolling(); assistantMontaMissions(contenuto); return; }
+  assistantMissFermaPolling();
   const testo = scheda.prossimo
     ? `Disponibile con ${esc(scheda.prossimo)}.`
     : 'Disponibile con un incarico futuro (non ancora assegnato).';
@@ -6931,6 +6936,518 @@ function assistantMemConfermaDecisione(box, entryId, azione) {
     }
     assistantMontaMemory(box);
   };
+}
+
+// ----------------------------------------------------------------------------
+// Missions (T-019c, contratto in 10_NEXT_TASKS_FOR_CLINE.md "T-019c"): rotte
+// DIRETTE dell'Assistant Service sotto /v1/assistant/missions[...] - nessun
+// inviluppo {decision,result} qui (a differenza di Models/Developer), stesso
+// stile di Memory (ADR-077: nessuna logica qui, solo GET/POST attraverso
+// /api/assistant/v1/missions[...] inoltrato da assistant_proxy.py). Nessun
+// dato inventato: fuori dagli stati gestiti si mostra sempre il motivo del
+// server o il degrado (D7), mai un risultato finto.
+
+const ASST_MISS_STATI = [
+  '', 'planned', 'running', 'paused', 'waiting_approval', 'done', 'failed', 'cancelled',
+];
+
+const ASST_MISS_STATO_COLORE = {
+  planned: 'var(--muted)',
+  running: '#3b82f6',
+  paused: '#f59e0b',
+  waiting_approval: '#f59e0b',
+  done: 'var(--ok)',
+  failed: '#ef4444',
+  cancelled: 'var(--muted)',
+};
+
+// Solo questi due stati fanno ancora lavoro dal lato dell'Assistant: il
+// polling (2s, requisito 3) serve solo qui, mai su una missione ferma
+// (paused/waiting_approval) o terminale (done/failed/cancelled).
+const ASST_MISS_ATTIVI = new Set(['planned', 'running']);
+
+function assistantMissStatoChip(stato) {
+  const colore = ASST_MISS_STATO_COLORE[stato] || 'var(--muted)';
+  return `<span class="chip" style="color:${colore};border-color:${colore}">${esc(stato || '—')}</span>`;
+}
+
+// Legge il motivo di un fallimento sulle rotte dirette /v1/assistant/missions
+// (stesso stile di assistantMemErroreTesto, non di assistantInterpretaEsito
+// che e' tarato sull'inviluppo decision/result dell'Adapter, qui assente).
+// Mai un messaggio inventato: fuori da questi casi si mostra sempre quello
+// del server.
+function assistantMissErroreTesto(status, data) {
+  if (status === 0) {
+    return { tipo: 'errore', testo: 'Ryzhuk OS non raggiungibile: ' + ((data && data.error) || 'errore di rete.') };
+  }
+  if (status === 401 || status === 403) {
+    return { tipo: 'no-permission', testo: (data && (data.message || data.error)) || 'Non autorizzato.' };
+  }
+  if (status === 404) return { tipo: 'errore', testo: (data && (data.message || data.error)) || 'Missione non trovata.' };
+  if (status === 409) {
+    return { tipo: 'errore', testo: (data && (data.message || data.error)) || "Stato incompatibile con l'azione richiesta." };
+  }
+  if (status === 400) return { tipo: 'errore', testo: (data && (data.message || data.error)) || 'Richiesta non valida.' };
+  return { tipo: 'errore', testo: (data && (data.message || data.error)) || `Errore inatteso (${status}).` };
+}
+
+// Il degrado 503 (D7) ha lo stesso testo ovunque nel pannello (Overview,
+// Models, Developer, qui): mai un messaggio diverso per lo stesso stato.
+function assistantMissTestoOffline(data) {
+  return (data && data.state === 'assistant_not_configured')
+    ? "L'Assistant non e' configurato su questo PC (nessun token del proprietario)."
+    : "L'Assistant non risponde: il servizio e' probabilmente spento.";
+}
+
+let assistantMissContenutoEl = null;
+let assistantMissVista = 'elenco'; // 'elenco' | 'nuova' | 'dettaglio'
+let assistantMissFiltro = '';
+let assistantMissListaStato = 'idle'; // 'idle'|'loading'|'ok'|'vuoto'|'errore'|'offline'|'no-permission'
+let assistantMissListaErrore = '';
+let assistantMissLista = [];
+
+const ASST_MISS_FORM_VUOTO = {
+  goal: '', task_contract: '', workdir: '', branch: '', budget_eur: '',
+  allowed_commands: '', acceptance_criteria: '',
+};
+let assistantMissFormCampi = { ...ASST_MISS_FORM_VUOTO };
+let assistantMissFormErrori = {};
+let assistantMissFormInCorso = false;
+let assistantMissFormEsito = null; // { tipo: 'errore', testo } oppure null
+
+let assistantMissSelezionataId = null;
+let assistantMissDettaglio = null;
+let assistantMissDettaglioStato = 'idle'; // 'idle'|'loading'|'ok'|'errore'|'offline'|'no-permission'
+let assistantMissDettaglioErrore = '';
+let assistantMissAzioneInCorso = '';
+let assistantMissAzioneEsito = null;
+let assistantMissPollTimer = null;
+
+function assistantMissFermaPolling() {
+  if (assistantMissPollTimer) { clearInterval(assistantMissPollTimer); assistantMissPollTimer = null; }
+}
+
+function assistantMontaMissions(el) {
+  assistantMissContenutoEl = el;
+  if (assistantMissVista === 'nuova') { assistantMissRenderForm(el); return; }
+  if (assistantMissVista === 'dettaglio' && assistantMissSelezionataId) { assistantMissRenderDettaglio(el); return; }
+  assistantMissVista = 'elenco';
+  assistantMissRenderElenco(el);
+}
+
+// -- Elenco (GET /v1/assistant/missions, requisito 1) ------------------------
+
+function assistantMissUltimoPasso(m) {
+  const passi = m.steps || [];
+  if (!passi.length) return 'Nessun passo ancora.';
+  const ultimo = passi[passi.length - 1];
+  return `${ultimo.role || '—'} · ${ultimo.kind || '—'}: ${ultimo.summary || '—'}`;
+}
+
+function assistantMissElencoCorpo() {
+  if (assistantMissListaStato === 'loading') return `<div class="void">${assistantBadge('loading')} caricamento missioni...</div>`;
+  if (assistantMissListaStato === 'offline') {
+    return `<div class="void" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+      ${assistantBadge('assistant-offline')}<div>${esc(assistantMissListaErrore)}</div></div>`;
+  }
+  if (assistantMissListaStato === 'no-permission') {
+    return `<div class="void">${assistantBadge('no-permission')} ${esc(assistantMissListaErrore)}</div>`;
+  }
+  if (assistantMissListaStato === 'errore') return `<div class="void">${assistantBadge('error')} ${esc(assistantMissListaErrore)}</div>`;
+  if (assistantMissListaStato === 'vuoto') {
+    return `<div class="void">${assistantBadge('empty')} Nessuna missione${assistantMissFiltro ? ' in questo stato.' : '.'}</div>`;
+  }
+  return assistantMissLista.map((m) => `
+    <div class="riquadro clic" data-miss-apri="${esc(m.id)}" style="margin-bottom:8px">
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:4px">
+        ${assistantMissStatoChip(m.status)}
+        <span class="chip">costo: ${m.cost_eur != null ? esc(String(m.cost_eur)) : '—'} / ${m.budget_eur != null ? esc(String(m.budget_eur)) : '—'} EUR</span>
+      </div>
+      <b>${esc(m.goal || m.id)}</b>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">${esc(assistantMissUltimoPasso(m))}</div>
+    </div>`).join('');
+}
+
+function assistantMissRenderElenco(el) {
+  el.innerHTML = `
+    <div class="row" style="margin-bottom:14px;gap:8px;flex-wrap:wrap">
+      <span class="sez-etichetta">Missioni</span>
+      <select id="missFiltro" style="font-size:12px">
+        ${ASST_MISS_STATI.map((s) => `<option value="${s}"${s === assistantMissFiltro ? ' selected' : ''}>${s || '(tutti gli stati)'}</option>`).join('')}
+      </select>
+      <span class="spacer"></span>
+      <button class="primary" id="missNuova" type="button">+ Nuova missione</button>
+    </div>
+    <div id="missElenco">${assistantMissElencoCorpo()}</div>`;
+  $('missFiltro').onchange = () => { assistantMissFiltro = $('missFiltro').value; assistantMissRenderElenco(el); };
+  $('missNuova').onclick = () => {
+    assistantMissVista = 'nuova';
+    assistantMissFormCampi = { ...ASST_MISS_FORM_VUOTO };
+    assistantMissFormErrori = {};
+    assistantMissFormEsito = null;
+    assistantMontaMissions(el);
+  };
+  el.querySelectorAll('[data-miss-apri]').forEach((c) => { c.onclick = () => assistantMissApri(c.dataset.missApri); });
+  assistantMissCaricaElenco();
+}
+
+async function assistantMissCaricaElenco() {
+  assistantMissListaStato = 'loading';
+  const corpoBox = $('missElenco');
+  if (corpoBox) corpoBox.innerHTML = assistantMissElencoCorpo();
+  const parametri = new URLSearchParams();
+  if (assistantMissFiltro) parametri.set('status', assistantMissFiltro);
+  const { status, data } = await assistantFetch('GET', '/api/assistant/v1/missions?' + parametri.toString());
+  // Come Overview/Models: una risposta in ritardo non deve sovrascrivere una
+  // vista che l'utente ha gia' lasciato (stessa classe di difetto di B1_ter).
+  if (assistantMissVista !== 'elenco' || assistantTab !== 'missions' || paginaCorrente !== 'assistente/pannello') return;
+  if (status === 200 && data && Array.isArray(data.missions)) {
+    assistantMissLista = data.missions;
+    assistantMissListaStato = assistantMissLista.length ? 'ok' : 'vuoto';
+  } else {
+    assistantMissLista = [];
+    if (status === 503) {
+      assistantMissListaStato = 'offline';
+      assistantMissListaErrore = assistantMissTestoOffline(data);
+    } else {
+      const esito = assistantMissErroreTesto(status, data);
+      assistantMissListaStato = esito.tipo === 'no-permission' ? 'no-permission' : 'errore';
+      assistantMissListaErrore = esito.testo;
+    }
+  }
+  const box = $('missElenco');
+  if (!box) return;
+  box.innerHTML = assistantMissElencoCorpo();
+  box.querySelectorAll('[data-miss-apri]').forEach((c) => { c.onclick = () => assistantMissApri(c.dataset.missApri); });
+}
+
+// -- Nuova missione (POST /v1/assistant/missions, requisito 2) ---------------
+
+function assistantMissValidaForm(c) {
+  const errori = {};
+  if (!c.goal.trim()) errori.goal = "L'obiettivo e' obbligatorio.";
+  if (!c.task_contract.trim()) errori.task_contract = "Il task contract e' obbligatorio.";
+  if (!c.workdir.trim()) errori.workdir = "La cartella di lavoro e' obbligatoria.";
+  if (!c.branch.trim()) errori.branch = "Il branch e' obbligatorio.";
+  const budget = Number(c.budget_eur);
+  if (!c.budget_eur.trim() || !Number.isFinite(budget) || budget <= 0) {
+    errori.budget_eur = 'Il tetto di spesa deve essere un numero maggiore di zero.';
+  }
+  const criteri = c.acceptance_criteria.split('\n').map((r) => r.trim()).filter(Boolean);
+  if (!criteri.length) errori.acceptance_criteria = 'Almeno un criterio di accettazione, uno per riga.';
+  return errori;
+}
+
+function assistantMissRenderForm(el) {
+  const c = assistantMissFormCampi;
+  const e = assistantMissFormErrori;
+  const erroreCampo = (chiave) => (e[chiave] ? `<div style="font-size:11px;color:var(--ko);margin-top:2px">${esc(e[chiave])}</div>` : '');
+  el.innerHTML = `
+    <div class="row" style="margin-bottom:14px"><button class="ghost" id="missAnnullaForm" type="button" style="font-size:12px">&larr; Torna all'elenco</button></div>
+    <div class="row" style="margin-bottom:14px"><span class="sez-etichetta">Nuova missione</span></div>
+    ${assistantMissFormEsito ? `<div class="void" style="margin-bottom:10px">${assistantBadge('error')} ${esc(assistantMissFormEsito.testo)}</div>` : ''}
+    <div class="field"><label>Obiettivo</label><textarea id="missGoal" style="min-height:60px">${esc(c.goal)}</textarea>${erroreCampo('goal')}</div>
+    <div class="field"><label>Task contract</label>
+      <div class="row" style="gap:6px;margin-bottom:4px">
+        <input type="text" id="missFilePath" placeholder="percorso nel repository (es. docs/task.md)" style="flex:1">
+        <button class="ghost" id="missCaricaFile" type="button" style="font-size:12px">Carica da file</button>
+      </div>
+      <div id="missFileEsito" style="font-size:11px;margin-bottom:4px"></div>
+      <textarea id="missContract" style="min-height:120px;font-family:var(--mono)">${esc(c.task_contract)}</textarea>${erroreCampo('task_contract')}</div>
+    <div class="field"><label>Cartella di lavoro</label><input type="text" id="missWorkdir" value="${esc(c.workdir)}" placeholder="es. ryzhukai.net">${erroreCampo('workdir')}</div>
+    <div class="field"><label>Branch</label><input type="text" id="missBranch" value="${esc(c.branch)}" placeholder="es. rz/t-019c-scheda">${erroreCampo('branch')}</div>
+    <div class="field"><label>Tetto di spesa (EUR)</label><input type="text" id="missBudget" value="${esc(c.budget_eur)}" placeholder="es. 5.00">${erroreCampo('budget_eur')}</div>
+    <div class="field"><label>Comandi consentiti (uno per riga, facoltativo)</label>
+      <textarea id="missComandi" style="min-height:60px">${esc(c.allowed_commands)}</textarea></div>
+    <div class="field"><label>Criteri di accettazione (uno per riga)</label>
+      <textarea id="missCriteri" style="min-height:60px">${esc(c.acceptance_criteria)}</textarea>${erroreCampo('acceptance_criteria')}</div>
+    <div class="row" style="gap:8px;margin:12px 0">
+      <button class="primary" id="missCrea" type="button" ${assistantMissFormInCorso ? 'disabled' : ''}>Crea missione</button>
+    </div>`;
+  $('missAnnullaForm').onclick = () => { assistantMissVista = 'elenco'; assistantMontaMissions(el); };
+  $('missCaricaFile').onclick = () => assistantMissCaricaFile();
+  $('missCrea').onclick = () => assistantMissCrea(el);
+}
+
+// Carica il testo del task contract da un file del repository (rotta ESISTENTE
+// di Ryzhuk OS, non dell'Assistant: GET /api/files, la stessa di Progetto ›
+// File) - mai una seconda rotta duplicata solo per questo campo.
+async function assistantMissCaricaFile() {
+  const percorso = ($('missFilePath').value || '').trim();
+  const esitoBox = $('missFileEsito');
+  if (!percorso) { if (esitoBox) esitoBox.innerHTML = '<span style="color:var(--ko)">Indica un percorso.</span>'; return; }
+  if (esitoBox) esitoBox.textContent = 'caricamento...';
+  const data = await api('GET', '/api/files?path=' + encodeURIComponent(percorso));
+  if (data && data.error) {
+    if (esitoBox) esitoBox.innerHTML = `<span style="color:var(--ko)">${esc(data.error)}</span>`;
+    return;
+  }
+  const campo = $('missContract');
+  if (campo) campo.value = (data && data.text) || '';
+  if (esitoBox) esitoBox.innerHTML = `<span style="color:var(--ok)">caricato da ${esc(percorso)}</span>`;
+}
+
+async function assistantMissCrea(el) {
+  const campi = {
+    goal: $('missGoal').value,
+    task_contract: $('missContract').value,
+    workdir: $('missWorkdir').value,
+    branch: $('missBranch').value,
+    budget_eur: $('missBudget').value,
+    allowed_commands: $('missComandi').value,
+    acceptance_criteria: $('missCriteri').value,
+  };
+  assistantMissFormCampi = campi;
+  const errori = assistantMissValidaForm(campi);
+  assistantMissFormErrori = errori;
+  if (Object.keys(errori).length) { assistantMissRenderForm(el); return; }
+  assistantMissFormInCorso = true;
+  assistantMissFormEsito = null;
+  assistantMissRenderForm(el);
+  const corpo = {
+    goal: campi.goal.trim(),
+    task_contract: campi.task_contract,
+    workdir: campi.workdir.trim(),
+    branch: campi.branch.trim(),
+    budget_eur: Number(campi.budget_eur),
+    allowed_commands: campi.allowed_commands.split('\n').map((r) => r.trim()).filter(Boolean),
+    acceptance_criteria: campi.acceptance_criteria.split('\n').map((r) => r.trim()).filter(Boolean),
+  };
+  const { status, data } = await assistantFetch('POST', '/api/assistant/v1/missions', corpo);
+  assistantMissFormInCorso = false;
+  if (status === 201 && data && data.id) {
+    assistantMissApri(data.id);
+    return;
+  }
+  if (status === 503) {
+    assistantMissFormEsito = { tipo: 'errore', testo: assistantMissTestoOffline(data) };
+  } else {
+    assistantMissFormEsito = assistantMissErroreTesto(status, data);
+  }
+  assistantMissRenderForm(el);
+}
+
+// -- Dettaglio (GET /v1/assistant/missions/{id}, requisito 3) ----------------
+
+function assistantMissApri(id) {
+  assistantMissFermaPolling();
+  assistantMissVista = 'dettaglio';
+  assistantMissSelezionataId = id;
+  assistantMissDettaglio = null;
+  assistantMissDettaglioStato = 'idle';
+  assistantMissAzioneEsito = null;
+  assistantMontaMissions(assistantMissContenutoEl);
+}
+
+function assistantMissRenderDettaglio(el) {
+  el.innerHTML = `<div class="row" style="margin-bottom:14px"><button class="ghost" id="missTornaElenco" type="button" style="font-size:12px">&larr; Torna all'elenco</button></div>
+    <div id="missDettaglioBox">${assistantMissDettaglioHtml()}</div>`;
+  $('missTornaElenco').onclick = () => {
+    assistantMissFermaPolling();
+    assistantMissVista = 'elenco';
+    assistantMontaMissions(el);
+  };
+  assistantMissCaricaDettaglio();
+}
+
+async function assistantMissCaricaDettaglio() {
+  const id = assistantMissSelezionataId;
+  if (assistantMissDettaglioStato === 'idle') assistantMissDettaglioStato = 'loading';
+  const { status, data } = await assistantFetch('GET', '/api/assistant/v1/missions/' + encodeURIComponent(id));
+  if (assistantMissVista !== 'dettaglio' || assistantMissSelezionataId !== id
+    || assistantTab !== 'missions' || paginaCorrente !== 'assistente/pannello') return;
+  if (status === 200 && data && data.id) {
+    assistantMissDettaglio = data;
+    assistantMissDettaglioStato = 'ok';
+    assistantMissDettaglioBoxRender();
+    assistantMissGestisciPolling();
+  } else {
+    assistantMissDettaglio = null;
+    if (status === 503) {
+      assistantMissDettaglioStato = 'offline';
+      assistantMissDettaglioErrore = assistantMissTestoOffline(data);
+    } else {
+      const esito = assistantMissErroreTesto(status, data);
+      assistantMissDettaglioStato = esito.tipo === 'no-permission' ? 'no-permission' : 'errore';
+      assistantMissDettaglioErrore = esito.testo;
+    }
+    assistantMissDettaglioBoxRender();
+    assistantMissFermaPolling();
+  }
+}
+
+// Polling ogni 2s (requisito 3) solo mentre la missione lavora ancora
+// (planned/running) e la pagina e' visibile e ancora su questa scheda - mai
+// mentre e' in background (document.hidden) o l'utente ha gia' cambiato
+// scheda/pagina (stessa guardia di assistantMissCaricaDettaglio).
+function assistantMissGestisciPolling() {
+  const attiva = assistantMissDettaglio && ASST_MISS_ATTIVI.has(assistantMissDettaglio.status);
+  if (!attiva) { assistantMissFermaPolling(); return; }
+  if (assistantMissPollTimer) return;
+  assistantMissPollTimer = setInterval(() => {
+    if (document.hidden || assistantMissVista !== 'dettaglio'
+      || assistantTab !== 'missions' || paginaCorrente !== 'assistente/pannello') return;
+    assistantMissCaricaDettaglio();
+  }, 2000);
+}
+
+function assistantMissDiffHtml(diff) {
+  if (!diff) return '<div class="void">Nessuna differenza.</div>';
+  const righe = String(diff).split('\n').map((riga) => {
+    let colore = 'var(--muted-2)';
+    if (riga.startsWith('+') && !riga.startsWith('+++')) colore = '#4ade80';
+    else if (riga.startsWith('-') && !riga.startsWith('---')) colore = '#f87171';
+    return `<div style="font-family:var(--mono);font-size:11px;white-space:pre;color:${colore}">${esc(riga || ' ')}</div>`;
+  }).join('');
+  return `<div style="border:1px solid var(--line);border-radius:8px;padding:8px;overflow:auto;max-height:260px">${righe}</div>`;
+}
+
+function assistantMissDettaglioHtml() {
+  if (assistantMissDettaglioStato === 'loading' || assistantMissDettaglioStato === 'idle') {
+    return `<div class="void">${assistantBadge('loading')} caricamento missione...</div>`;
+  }
+  if (assistantMissDettaglioStato === 'offline') {
+    return `<div class="void" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+      ${assistantBadge('assistant-offline')}<div>${esc(assistantMissDettaglioErrore)}</div></div>`;
+  }
+  if (assistantMissDettaglioStato === 'no-permission') {
+    return `<div class="void">${assistantBadge('no-permission')} ${esc(assistantMissDettaglioErrore)}</div>`;
+  }
+  if (assistantMissDettaglioStato === 'errore') {
+    return `<div class="void">${assistantBadge('error')} ${esc(assistantMissDettaglioErrore)}</div>`;
+  }
+  const m = assistantMissDettaglio || {};
+  const passi = m.steps || [];
+  const test = m.test_results || [];
+  const review = m.review || {};
+  let extra = '';
+  if (assistantMissAzioneInCorso) extra = assistantBadge('saving');
+  else if (assistantMissAzioneEsito) {
+    extra = assistantMissAzioneEsito.tipo === 'saved' ? assistantBadge('saved') : assistantBadge('error');
+  }
+  const messaggioAzione = (assistantMissAzioneEsito && assistantMissAzioneEsito.tipo !== 'saved' && !assistantMissAzioneInCorso)
+    ? `<div style="font-size:12px;margin:4px 0 10px;color:var(--ko)">${esc(assistantMissAzioneEsito.testo)}</div>` : '';
+  const righePassi = passi.length
+    ? passi.map((p) => `<div class="riquadro" style="margin-bottom:6px">
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+          <span class="chip">${esc(p.role || '—')}</span><span class="chip">${esc(p.kind || '—')}</span>
+          ${p.tool ? `<span class="chip">${esc(p.tool)}</span>` : ''}
+          <span class="chip">${esc(p.outcome || '—')}</span>
+        </div>
+        <div style="font-size:12px;margin-top:4px">${esc(p.summary || '—')}</div>
+        ${p.at ? `<div style="font-size:11px;color:var(--muted)">${esc(p.at)}</div>` : ''}
+      </div>`).join('')
+    : '<div class="void">Nessun passo ancora.</div>';
+  const righeTest = test.length
+    ? test.map((t) => `<div class="riquadro" style="margin-bottom:6px">
+        <div class="row" style="gap:6px"><b>${esc(t.command || '—')}</b>
+          <span class="chip" style="color:${t.exit_code === 0 ? 'var(--ok)' : 'var(--ko)'}">exit ${esc(String(t.exit_code))}</span></div>
+        <pre style="font-size:11px;white-space:pre-wrap;margin:4px 0 0">${esc(t.output_tail || '')}</pre>
+      </div>`).join('')
+    : '<div class="void">Nessun test eseguito.</div>';
+  const puoPausa = m.status === 'running' || m.status === 'planned';
+  const puoRiprendi = m.status === 'paused';
+  const puoAnnulla = ['planned', 'running', 'paused', 'waiting_approval'].includes(m.status);
+  const puoApprova = m.status === 'waiting_approval';
+  const puoRifiuta = m.status === 'waiting_approval';
+  return `
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${assistantMissStatoChip(m.status)}
+      <span class="chip">costo: ${m.cost_eur != null ? esc(String(m.cost_eur)) : '—'} / ${m.budget_eur != null ? esc(String(m.budget_eur)) : '—'} EUR</span>
+      ${m.engine_status ? `<span class="chip">motore: ${esc(m.engine_status)}</span>` : ''}
+      ${extra}</div>
+    ${m.pause_reason ? `<div style="font-size:12px;color:#f59e0b;margin-bottom:8px">In pausa: ${esc(m.pause_reason)}</div>` : ''}
+    ${messaggioAzione}
+    <b>${esc(m.goal || '—')}</b>
+    <h3>Passi</h3>${righePassi}
+    <h3>Diff</h3>${assistantMissDiffHtml(m.diff)}
+    <h3>Test</h3>${righeTest}
+    <h3>Revisione</h3>${review.verdict
+      ? `<div class="riquadro"><span class="chip">${esc(review.verdict)}</span><div style="font-size:12px;margin-top:4px">${esc(review.notes || '—')}</div></div>`
+      : '<div class="void">Nessuna revisione ancora.</div>'}
+    <div class="row" style="gap:8px;margin:14px 0;flex-wrap:wrap">
+      <button class="ghost" id="missPausa" type="button" ${puoPausa && !assistantMissAzioneInCorso ? '' : 'disabled'}>Pausa</button>
+      <button class="ghost" id="missRiprendi" type="button" ${puoRiprendi && !assistantMissAzioneInCorso ? '' : 'disabled'}>Riprendi</button>
+      <button class="danger" id="missAnnulla" type="button" ${puoAnnulla && !assistantMissAzioneInCorso ? '' : 'disabled'}>Annulla</button>
+      <button class="primary" id="missApprova" type="button" ${puoApprova && !assistantMissAzioneInCorso ? '' : 'disabled'}>Approva</button>
+      <button class="danger" id="missRifiuta" type="button" ${puoRifiuta && !assistantMissAzioneInCorso ? '' : 'disabled'}>Rifiuta</button>
+    </div>`;
+}
+
+function assistantMissDettaglioBoxRender() {
+  const box = $('missDettaglioBox');
+  if (!box) return;
+  box.innerHTML = assistantMissDettaglioHtml();
+  const pausa = box.querySelector('#missPausa'); if (pausa) pausa.onclick = () => assistantMissEseguiAzione('pause');
+  const riprendi = box.querySelector('#missRiprendi'); if (riprendi) riprendi.onclick = () => assistantMissEseguiAzione('resume');
+  const annulla = box.querySelector('#missAnnulla');
+  if (annulla) {
+    annulla.onclick = () => assistantMissConfermaAzione(
+      'cancel', 'Annullare la missione?', "L'esecuzione si ferma e non riparte da qui."
+    );
+  }
+  const approva = box.querySelector('#missApprova');
+  if (approva) {
+    approva.onclick = () => assistantMissConfermaAzione(
+      'approve', 'Approvare il risultato?', 'La missione passa a "done": non si torna indietro da qui.'
+    );
+  }
+  const rifiuta = box.querySelector('#missRifiuta'); if (rifiuta) rifiuta.onclick = () => assistantMissApriModalRifiuta();
+}
+
+// Conferma prima di annulla/approva (requisito 3, mai confirm()/alert() del
+// browser per una leva distruttiva - stessa convenzione del modal proprio di
+// assistantConfermaEmergenza in Overview).
+function assistantMissConfermaAzione(azione, titolo, corpo) {
+  openModal(`<h3>${esc(titolo)}</h3><div style="font-size:13px;color:var(--muted);margin:8px 0">${esc(corpo)}</div>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button class="ghost" id="missAnnullaModal" type="button">Annulla</button>
+      <button class="${azione === 'approve' ? 'primary' : 'danger'}" id="missConfermaModal" type="button">Conferma</button>
+    </div>`);
+  $('missAnnullaModal').onclick = () => closeModal();
+  $('missConfermaModal').onclick = () => { closeModal(); assistantMissEseguiAzione(azione); };
+}
+
+function assistantMissApriModalRifiuta() {
+  openModal(`<h3>Rifiutare il risultato?</h3>
+    <div class="field"><label>Nota (obbligatoria)</label><textarea id="missRifiutaNota" style="min-height:70px"></textarea></div>
+    <div id="missRifiutaErr" style="font-size:11px;color:var(--ko);margin-bottom:6px"></div>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button class="ghost" id="missAnnullaRifiuta" type="button">Annulla</button>
+      <button class="danger" id="missConfermaRifiuta" type="button">Rifiuta</button>
+    </div>`);
+  $('missAnnullaRifiuta').onclick = () => closeModal();
+  $('missConfermaRifiuta').onclick = () => {
+    const nota = ($('missRifiutaNota').value || '').trim();
+    if (!nota) { $('missRifiutaErr').textContent = "La nota e' obbligatoria."; return; }
+    closeModal();
+    assistantMissEseguiAzione('reject', { note: nota });
+  };
+}
+
+const ASST_MISS_AZIONI = {
+  pause: '/pause', resume: '/resume', cancel: '/cancel', approve: '/approve', reject: '/reject',
+};
+
+async function assistantMissEseguiAzione(azione, corpo) {
+  const id = assistantMissSelezionataId;
+  assistantMissAzioneInCorso = azione;
+  assistantMissAzioneEsito = null;
+  assistantMissDettaglioBoxRender();
+  const percorso = '/api/assistant/v1/missions/' + encodeURIComponent(id) + ASST_MISS_AZIONI[azione];
+  const { status, data } = await assistantFetch('POST', percorso, corpo || {});
+  assistantMissAzioneInCorso = '';
+  if (status >= 200 && status < 300) {
+    assistantMissAzioneEsito = { tipo: 'saved', testo: 'Salvato' };
+    setTimeout(() => {
+      assistantMissAzioneEsito = null;
+      if (assistantMissVista === 'dettaglio') assistantMissDettaglioBoxRender();
+    }, 2500);
+  } else if (status === 503) {
+    assistantMissAzioneEsito = { tipo: 'errore', testo: assistantMissTestoOffline(data) };
+  } else {
+    assistantMissAzioneEsito = assistantMissErroreTesto(status, data);
+  }
+  await assistantMissCaricaDettaglio();
 }
 
 async function assistantMontaOverview(el) {
