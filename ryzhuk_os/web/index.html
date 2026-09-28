@@ -4083,6 +4083,192 @@ async function exportPanel() {
   };
 }
 
+// ---------------------------------------------------- bundle di divisione
+//
+// «Esporta bundle» (T-BUNDLE-UI-OS, RFC-010 SS4.2): compone, passa dal Gate e
+// firma un bundle `rz.integration.division_bundle` senza la riga di comando.
+// Due passi obbligati - Anteprima poi Approva ed esporta - rispecchiano le
+// due rotte: `.../preview` (nessun file, approvazione "in attesa") e
+// `.../export` (scrive e firma, con lo stesso `now`/hash dell'anteprima).
+
+function bnCorpo() {
+  let models, evaluation, costs;
+  const rawModels = $('bnModels').value.trim();
+  const rawEval = $('bnEvaluation').value.trim();
+  const rawCosts = $('bnCosts').value.trim();
+  try { models = rawModels ? JSON.parse(rawModels) : {}; }
+  catch (e) { return { errore: 'Modelli: JSON non valido — ' + e.message }; }
+  try { evaluation = rawEval ? JSON.parse(rawEval) : {}; }
+  catch (e) { return { errore: 'Valutazione: JSON non valido — ' + e.message }; }
+  try { costs = rawCosts ? JSON.parse(rawCosts) : []; }
+  catch (e) { return { errore: 'Costi: JSON non valido — ' + e.message }; }
+  if (!Array.isArray(costs)) return { errore: 'Costi: deve essere una lista JSON, anche vuota ([])' };
+  const division = $('bnDivision').value.trim();
+  const origin = $('bnOrigin').value;
+  const version = $('bnVersion').value.trim();
+  const goldenPath = $('bnGolden').value.trim();
+  if (!division) return { errore: 'la divisione è obbligatoria' };
+  if (!origin) return { errore: "scegli un'origine (ufficio o agente)" };
+  if (!version) return { errore: 'la versione è obbligatoria' };
+  if (!goldenPath) return { errore: 'il golden path è obbligatorio' };
+  return {
+    division, origin, version, goldenPath, models, evaluation, costs,
+    intakeInstructions: $('bnIntake').value,
+    migrationNote: $('bnMigration').value.trim() || undefined,
+  };
+}
+
+async function bundleExportPanel() {
+  let uffici = [], agenti = [];
+  try {
+    const [off, ag] = await Promise.all([api('GET', '/api/offices'), api('GET', '/api/agents')]);
+    uffici = (off && off.offices) || [];
+    agenti = (ag && ag.agents) || [];
+  } catch (e) { /* la select resta vuota: si può comunque scrivere l'id a mano se serve */ }
+
+  let anteprima = null;   // {ts, division, corpo, now, contentHash, approvedBy, checks, readyToApprove, summary}
+  let salvato = null;     // {outPath, contentHash, auditRef}
+  let permessoNegato = false;
+
+  function bnRenderEsito() {
+    const out = $('bnOut');
+    if (!out) return;
+    if (permessoNegato) {
+      out.innerHTML = '<div style="font-size:12px;color:var(--ko)">Nessun permesso: solo il proprietario può vedere l\'anteprima o esportare un bundle di divisione.</div>';
+      return;
+    }
+    if (salvato) {
+      out.innerHTML = `<div style="border:1px solid var(--line);border-radius:8px;padding:10px">
+        <div style="font-size:12px;color:var(--ok);margin-bottom:6px">✓ Bundle esportato e firmato.</div>
+        <div style="font-size:11px;color:var(--muted)">percorso: <span style="font-family:var(--mono)">${esc(salvato.outPath)}</span></div>
+        <div style="font-family:var(--mono);font-size:10.5px;color:var(--muted);word-break:break-all;margin-top:4px">hash: ${esc(salvato.contentHash)}</div>
+      </div>`;
+      return;
+    }
+    if (!anteprima) { out.innerHTML = ''; return; }
+    const scaduta = (Date.now() - anteprima.ts) > 4 * 60 * 1000;
+    const righe = Object.entries(anteprima.checks).map(([nome, c]) => {
+      const stato = c.ok === true ? '<span style="color:var(--ok)">OK</span>'
+        : c.ok === false ? '<span style="color:var(--ko)">KO</span>'
+        : '<span style="color:var(--orange)">in attesa</span>';
+      return `<div style="font-size:11px;padding:3px 0;border-top:1px solid var(--line)"><b>${esc(nome)}</b> ${stato} — ${esc(c.detail)}</div>`;
+    }).join('');
+    out.innerHTML = `<div style="border:1px solid var(--line);border-radius:8px;padding:10px">
+        <div style="font-size:12px;margin-bottom:6px"><b>${esc(anteprima.summary.division)}</b> @ ${esc(anteprima.summary.version)}
+          — ${num(anteprima.summary.goldenCases)} casi golden, ruoli: ${anteprima.summary.roles.map(esc).join(', ')}</div>
+        <div style="font-family:var(--mono);font-size:10.5px;color:var(--muted);word-break:break-all;margin-bottom:8px">hash: ${esc(anteprima.contentHash)}</div>
+        ${righe}
+        <div style="font-size:11px;margin-top:8px;color:${scaduta ? 'var(--ko)' : 'var(--muted)'}">
+          ${scaduta ? "Anteprima scaduta (oltre 4 minuti): rifai l'anteprima prima di esportare."
+            : 'Anteprima pronta da ' + Math.round((Date.now() - anteprima.ts) / 1000) + ' s.'}
+        </div>
+      </div>`;
+    const approva = $('bnApprove');
+    if (approva) approva.disabled = !(anteprima.readyToApprove && !scaduta);
+  }
+
+  function bnErroreCampo(msg) {
+    const el = $('bnFieldErr');
+    if (!el) return;
+    el.style.display = msg ? '' : 'none';
+    el.textContent = msg || '';
+  }
+
+  async function bnAnteprima() {
+    bnErroreCampo('');
+    const corpo = bnCorpo();
+    if (corpo.errore) { bnErroreCampo(corpo.errore); return; }
+    const btn = $('bnPreview');
+    btn.disabled = true; btn.textContent = 'Anteprima…';
+    salvato = null;
+    try {
+      const res = await api('POST', `/api/division-bundles/${encodeURIComponent(corpo.division)}/preview`, {
+        origin: corpo.origin, models: corpo.models, version: corpo.version, goldenPath: corpo.goldenPath,
+        intakeInstructions: corpo.intakeInstructions, evaluation: corpo.evaluation, costs: corpo.costs,
+        migrationNote: corpo.migrationNote,
+      });
+      if (res && res.error) {
+        anteprima = null;
+        permessoNegato = /solo il proprietario/.test(res.error);
+        if (!permessoNegato) bnErroreCampo(res.error);
+        bnRenderEsito();
+        return;
+      }
+      permessoNegato = false;
+      anteprima = { ts: Date.now(), division: corpo.division, corpo, ...res };
+      bnRenderEsito();
+    } finally {
+      btn.disabled = false; btn.textContent = 'Anteprima';
+    }
+  }
+
+  async function bnApprovaEsporta() {
+    if (!anteprima) return;
+    bnErroreCampo('');
+    // Ricontrollato anche qui (non solo a render): il pulsante puo' restare
+    // abilitato se i 4 minuti scadono senza un nuovo render nel frattempo.
+    if ((Date.now() - anteprima.ts) > 4 * 60 * 1000) {
+      bnErroreCampo("Anteprima scaduta (oltre 4 minuti): rifai l'anteprima prima di esportare.");
+      bnRenderEsito();
+      return;
+    }
+    const btn = $('bnApprove');
+    btn.disabled = true; btn.textContent = 'Esporto…';
+    try {
+      const expiresAt = new Date(new Date(anteprima.now).getTime() + 3600 * 1000).toISOString();
+      const res = await api('POST', `/api/division-bundles/${encodeURIComponent(anteprima.division)}/export`, {
+        origin: anteprima.corpo.origin, models: anteprima.corpo.models, version: anteprima.corpo.version,
+        goldenPath: anteprima.corpo.goldenPath, intakeInstructions: anteprima.corpo.intakeInstructions,
+        evaluation: anteprima.corpo.evaluation, costs: anteprima.corpo.costs,
+        migrationNote: anteprima.corpo.migrationNote,
+        now: anteprima.now,
+        approvalToken: { hash: anteprima.contentHash, expiresAt },
+      });
+      if (res && res.error) {
+        permessoNegato = /solo il proprietario/.test(res.error);
+        if (!permessoNegato) bnErroreCampo(res.error);
+        bnRenderEsito();
+        return;
+      }
+      salvato = { outPath: res.outPath, contentHash: res.contentHash, auditRef: res.auditRef };
+      anteprima = null;
+      bnRenderEsito();
+    } finally {
+      btn.textContent = 'Approva ed esporta';
+      btn.disabled = true; // torna attivo solo dopo una nuova anteprima valida
+    }
+  }
+
+  const opzioniOrigine = [
+    uffici.length ? `<optgroup label="Uffici">${uffici.map(o => `<option value="${esc(o.office)}">${esc(o.name)}</option>`).join('')}</optgroup>` : '',
+    agenti.length ? `<optgroup label="Agenti">${agenti.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</optgroup>` : '',
+  ].join('');
+
+  openModal(`<h3>Bundle di divisione — Esporta</h3>
+    <div style="font-size:11px;color:#64748b;margin-bottom:10px">Compone, valuta col Gate e firma un bundle <span style="font-family:var(--mono)">rz.integration.division_bundle</span> per una divisione, senza riga di comando. Prima «Anteprima», poi «Approva ed esporta» (entro 4 minuti dall'anteprima).</div>
+    <div class="field"><label>divisione</label><input type="text" id="bnDivision" placeholder="es. sviluppo-web-1"></div>
+    <div class="field"><label>origine</label><select id="bnOrigin">
+      <option value="">— scegli ufficio o agente —</option>${opzioniOrigine || ''}</select>
+      ${(!uffici.length && !agenti.length) ? '<div style="font-size:11px;color:var(--ko);margin-top:4px">Nessun ufficio/agente caricato: ricarica la pagina.</div>' : ''}</div>
+    <div class="field"><label>versione</label><input type="text" id="bnVersion" placeholder="es. 1.0.0"></div>
+    <div class="field"><label>golden path (dentro il repository)</label><input type="text" id="bnGolden" placeholder="es. data/golden/sviluppo-web.jsonl"></div>
+    <div class="field"><label>istruzioni di intake</label><textarea id="bnIntake" placeholder="Cosa chiedere al cliente prima di iniziare"></textarea></div>
+    <div class="field"><label>modelli (JSON — pm/generator/critic → simple/medium/complex)</label>
+      <textarea id="bnModels" style="width:100%;height:64px;font-family:var(--mono);font-size:11px" placeholder='{"pm":{"simple":"provider/modello","medium":"...","complex":"..."},"generator":{...},"critic":{...}}'></textarea></div>
+    <div class="field"><label>valutazione (JSON)</label>
+      <textarea id="bnEvaluation" style="width:100%;height:50px;font-family:var(--mono);font-size:11px" placeholder='{"mean_score":0.9,"case_count":10,"model":"provider/modello","evaluated_at":"2026-09-28T00:00:00Z"}'></textarea></div>
+    <div class="field"><label>costi (JSON — lista)</label>
+      <textarea id="bnCosts" style="width:100%;height:50px;font-family:var(--mono);font-size:11px" placeholder='[{"driver":"development","median":1.0,"p90":2.0,"period":"2026-09","samples":10}]'></textarea></div>
+    <div class="field"><label>nota di migrazione (facoltativa)</label><textarea id="bnMigration"></textarea></div>
+    <div id="bnFieldErr" style="display:none;font-size:11px;color:var(--ko);margin-bottom:8px"></div>
+    <div class="row"><button class="primary" id="bnPreview">Anteprima</button>
+      <button class="primary" id="bnApprove" disabled>Approva ed esporta</button>
+      <span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>
+    <div id="bnOut" style="margin-top:12px"></div>`);
+  $('bnPreview').onclick = bnAnteprima;
+  $('bnApprove').onclick = bnApprovaEsporta;
+}
+
 async function micListen() {
   $('micBtn').disabled = true;
   try {
@@ -5066,6 +5252,7 @@ const PAGINE = {
   'controllo/costi':     { tipo: 'ospitata', apri: () => costsPanel() },
   'controllo/registro':  { tipo: 'ospitata', apri: () => schedaPannello('registro'), pannello: true },
   'controllo/firmato':   { tipo: 'ospitata', apri: () => schedaPannello('firmato'), pannello: true },
+  'controllo/bundle':    { tipo: 'ospitata', apri: () => bundleExportPanel() },
   'org/uffici':          { tipo: 'ospitata', apri: () => ufficiPanel() },
   'org/modelliai':       { tipo: 'ospitata', apri: () => modelliAiPanel() },
   'org/modellab':        { tipo: 'ospitata', apri: () => modelLabPanel() },

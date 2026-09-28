@@ -1416,7 +1416,9 @@ class TestMemoryInWork(HubCase):
         self.assertTrue(_wait_for(lambda: len(self.store.messages(thread)) == 2))
         self.hub.say_to_agent(agent["id"], "due")
         self.assertTrue(_wait_for(lambda: len(self.store.messages(thread)) == 4))
-        self.assertEqual(self.store.memory.core(agent["id"]), [])
+        # Il "dimentica" si applica dopo il salvataggio del messaggio: sotto
+        # carico (gate completo) arriva un attimo dopo, quindi si aspetta.
+        self.assertTrue(_wait_for(lambda: self.store.memory.core(agent["id"]) == []))
 
 
 # ---------------------------------------------------------- compattazione
@@ -8007,7 +8009,7 @@ class TestShellStructure(TestShellBase):
         sez_ids = {s["id"] for s in surfaces.sections()}
         pagine = self.page.split("const PAGINE = {", 1)[1].split("};", 1)[0]
         keys = re.findall(r"'([a-z]+/[a-z]+)':", pagine)
-        self.assertEqual(len(keys), 49, "devono esserci 49 pagine")
+        self.assertEqual(len(keys), 50, "devono esserci 50 pagine")
         for key in keys:
             self.assertIn(key.split("/")[0], sez_ids, f"pagina senza sezione: {key}")
 

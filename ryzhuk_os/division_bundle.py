@@ -106,7 +106,7 @@ class GateReport:
     checks: dict[str, dict]
 
     def reasons(self) -> list[str]:
-        return [f"{name}: {c['detail']}" for name, c in self.checks.items() if not c["ok"]]
+        return [f"{name}: {c['detail']}" for name, c in self.checks.items() if c["ok"] is False]
 
 
 # ------------------------------------------------------------- composizione
@@ -595,14 +595,22 @@ def validate_schema(bundle: dict, schema_path: str | Path | None = None) -> str:
 def run_gate(
     bundle: dict,
     *,
-    approval_token: ApprovalToken,
+    approval_token: ApprovalToken | None,
     now: str,
     unit_ceilings: dict | None = None,
     schema_path: str | Path | None = None,
     golden_threshold: float = GOLDEN_SCORE_THRESHOLD,
 ) -> GateReport:
     """Le condizioni del Gate (RFC-010 SS4.2): schema, punteggio, costi, segreti,
-    limiti e token di approvazione. Nessun bundle esce se una fallisce."""
+    limiti e token di approvazione. Nessun bundle esce se una fallisce.
+
+    `approval_token=None` (anteprima, T-BUNDLE-UI-OS): la condizione
+    "approval" non viene valutata contro un token - non ce n'e' ancora uno -
+    e resta marcata `ok: None` ("in attesa") invece di `False`. `passed`
+    conta come riuscite tutte le condizioni tranne quelle esplicitamente
+    `False`, cosi' un'anteprima con tutto il resto a posto risulta passata
+    pur senza approvazione; l'esportazione vera passa sempre un token, quindi
+    per lei il comportamento resta quello di prima (booleano, mai None)."""
     checks: dict[str, dict] = {}
 
     # Prima della firma il bundle non ha ancora content_hash/signature/approved_*
@@ -658,21 +666,27 @@ def run_gate(
     }
 
     content_hash = compute_content_hash(bundle)
-    # OS-5: la scadenza del token si confronta con l'OROLOGIO REALE, non con
-    # `now` (che chi chiama controlla - datare `now` nel passato/futuro non
-    # deve mai far sembrare valido un token scaduto o non ancora tale).
-    # `now` resta solo per le date DEL CONTENUTO (created_at/approved_at).
-    token_ok = approval_token.is_valid(content_hash, utc_now())
-    checks["approval"] = {
-        "ok": token_ok,
-        "detail": (
-            "token valido per questo hash"
-            if token_ok
-            else "token di approvazione assente, scaduto o legato a un altro hash"
-        ),
-    }
+    if approval_token is None:
+        checks["approval"] = {
+            "ok": None,
+            "detail": "approvazione: in attesa (anteprima, nessun token ancora)",
+        }
+    else:
+        # OS-5: la scadenza del token si confronta con l'OROLOGIO REALE, non con
+        # `now` (che chi chiama controlla - datare `now` nel passato/futuro non
+        # deve mai far sembrare valido un token scaduto o non ancora tale).
+        # `now` resta solo per le date DEL CONTENUTO (created_at/approved_at).
+        token_ok = approval_token.is_valid(content_hash, utc_now())
+        checks["approval"] = {
+            "ok": token_ok,
+            "detail": (
+                "token valido per questo hash"
+                if token_ok
+                else "token di approvazione assente, scaduto o legato a un altro hash"
+            ),
+        }
 
-    return GateReport(passed=all(c["ok"] for c in checks.values()), checks=checks)
+    return GateReport(passed=all(c["ok"] is not False for c in checks.values()), checks=checks)
 
 
 # ------------------------------------------------------------- export end-to-end
@@ -707,6 +721,8 @@ def export_bundle(
     esplicitamente da chi chiama (o congelati su `now`) invece di leggere
     l'orologio due volte.
     """
+    if approval_token is None:
+        raise GateError("Gate rifiutato: approvazione del proprietario assente o non valida")
     now = now or utc_now()
     created_at = created_at or now
     bundle = compose_bundle(
@@ -739,6 +755,10 @@ def export_bundle(
     )
     if not report.passed:
         raise GateError("Gate rifiutato: " + "; ".join(report.reasons()))
+    # Difesa in profondita': `passed` ammette `ok: None` (anteprima senza
+    # token); l'esportazione firma solo con un'approvazione valida ESPLICITA.
+    if report.checks.get("approval", {}).get("ok") is not True:
+        raise GateError("Gate rifiutato: approvazione del proprietario assente o non valida")
 
     content_hash = compute_content_hash(bundle)
     private_key, _public_key = ensure_keypair(vault_path)
