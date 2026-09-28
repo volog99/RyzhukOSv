@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+from typing import Any
 
 import httpx
 
@@ -23,11 +24,29 @@ DIM = 256
 
 _embedder = None  # callable(text) -> list[float] | None, se vuoi un modello
 
+# Stato del ripiego (T-042, requisito 4): mai silenzioso. `ok=False` significa
+# che l'ultima chiamata al modello vero e' fallita ed e' stato usato il
+# vettore deterministico al suo posto. Visibile via `GET /api/embeddings/status`.
+_status: dict[str, Any] = {"provider": "deterministic", "ok": True, "reason": ""}
 
-def set_embedder(fn) -> None:
-    """Aggancia un modello di embedding vero. None torna a quello locale."""
+
+def set_embedder(fn, provider: str = "") -> None:
+    """Aggancia un modello di embedding vero. None torna a quello locale.
+
+    `provider` e' solo un'etichetta per lo stato (es. 'ollama', 'openai');
+    se non data e `fn` non e' None resta 'custom'.
+    """
     global _embedder
     _embedder = fn
+    _status["provider"] = provider or ("custom" if fn is not None else "deterministic")
+    _status["ok"] = True
+    _status["reason"] = ""
+
+
+def status() -> dict:
+    """Lo stato del ripiego (requisito 4): 'ok' False = l'ultima chiamata al
+    modello vero e' fallita, si sta usando il vettore deterministico."""
+    return dict(_status)
 
 
 def _hashed(text: str, dim: int = DIM) -> list[float]:
@@ -53,9 +72,14 @@ def embed(text: str, dim: int = DIM) -> list[float] | None:
         try:
             vector = _embedder(text)
             if vector:
+                _status["ok"] = True
+                _status["reason"] = ""
                 return vector
-        except Exception:  # noqa: BLE001 - si ripiega sul locale
-            pass
+        except Exception as error:  # noqa: BLE001 - si ripiega sul locale, mai in silenzio
+            _status["ok"] = False
+            _status["reason"] = (
+                f"{_status['provider']} non risponde ({error}): ripiego sul vettore deterministico"
+            )
     return _hashed(text, dim)
 
 
@@ -132,9 +156,13 @@ def configure(store) -> None:
         set_embedder(
             openai_embedder(
                 key, model or "text-embedding-3-small", base or "https://api.openai.com/v1"
-            )
+            ),
+            provider="openai",
         )
     elif provider == "ollama":
-        set_embedder(ollama_embedder(base or "http://localhost:11434", model or "nomic-embed-text"))
+        set_embedder(
+            ollama_embedder(base or "http://localhost:11434", model or "nomic-embed-text"),
+            provider="ollama",
+        )
     else:
         set_embedder(None)

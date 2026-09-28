@@ -83,12 +83,21 @@ def main(argv: list[str]) -> int:
     from peft import LoraConfig, PeftModel, get_peft_model
     from transformers import AutoTokenizer
 
+    from ryzhuk_os.model_lab.contracts import is_qwen3_5_family
+
     try:
         import bitsandbytes  # noqa: F401
 
         quantized = True
     except ImportError:
         quantized = False
+    if quantized and is_qwen3_5_family(base_model):
+        # ADR-096 (T-042, requisito 5): la famiglia Qwen3.5 rifiuta QLoRA anche
+        # se bitsandbytes e' installato; il rifiuto "vero" e' gia' in
+        # `ModelLabService.preflight` (kind='qlora'), questa e' la seconda
+        # linea di difesa per chi esegue questo script direttamente.
+        quantized = False
+        log({"stage": "info", "message": "ADR-096: qwen3_5, forzato LoRA bf16 (mai QLoRA)"})
 
     checkpoint_dir = output_dir / "checkpoint"
     resume_step = read_checkpoint_state(checkpoint_dir)

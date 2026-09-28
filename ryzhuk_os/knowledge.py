@@ -165,6 +165,30 @@ class Knowledge:
                 " JOIN documents d ON d.id = c.doc_id"
             ).fetchall()
 
+    def reindex(self) -> dict:
+        """Ricalcola i vettori di tutti i pezzi con l'embedder attuale.
+
+        Operazione esplicita del proprietario (T-042, requisito 4): cambiare
+        embedder (`embeddings.set_embedder`/`configure`) non tocca da solo i
+        vettori gia' salvati, altrimenti ogni ricerca durante il cambio
+        pagherebbe il costo di un modello nuovo senza che nessuno l'abbia
+        chiesto. Si chiama solo qui, mai in automatico.
+        """
+        rows = self._chunk_rows()
+        reindexed = 0
+        for row in rows:
+            vector = self._embedding(row["text"])
+            if vector is None:
+                continue
+            with self._lock:
+                self._db.execute(
+                    "INSERT OR REPLACE INTO chunk_embeddings (chunk_id, embedding) VALUES (?, ?)",
+                    (row["id"], json.dumps(vector)),
+                )
+                self._db.commit()
+            reindexed += 1
+        return {"chunks": len(rows), "reindexed": reindexed}
+
     def _keyword(self, query: str, k: int) -> list[dict]:
         """I pezzi con le parole della domanda in comune, i migliori per primi."""
         wanted = _words(query)
