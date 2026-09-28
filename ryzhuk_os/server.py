@@ -45,6 +45,7 @@ from . import (
     dogfood_store,
     embeddings,
     events,
+    experience,
     feature_flags,
     greeting,
     guardrails,
@@ -52,6 +53,7 @@ from . import (
     intake,
     lsp,
     mcp_server,
+    memory_curator,
     mentions,
     model_evaluation,
     model_routing,
@@ -61,6 +63,7 @@ from . import (
     pricing,
     prompt_studio,
     providers,
+    quality,
     recipes,
     router,
     security_state,
@@ -1770,6 +1773,144 @@ def _memory_delete(match, _body, _query):
         return {"error": str(error)}, 423
     _memory_note(ref, f"archivia livello={level} ambito={scope_id} id={memory_id}")
     return {"memory": entry}
+
+
+# ------------------------------------------------- Memory Curator (RFC-009 §3.2)
+
+CURATOR_QUEUE = memory_curator.ReviewQueue()
+
+
+def _curator_sources() -> memory_curator.CuratorSources:
+    """Le dipendenze del curatore agganciate a `STORE`/`quality.py`/
+    `experience.py` (nessuna duplicazione, T-018b2): l'attore proprietario
+    vede tutti i ricordi attivi del livello/ambito da classificare, non solo
+    quelli che vedrebbe un utente qualunque."""
+    owner = {"id": "admin", "role": "admin"}
+
+    def existing_records(level: str, scope_id: str) -> list[dict]:
+        try:
+            return STORE.shared_memory.recall(owner, level, scope_id, 1000)
+        except (hierarchical_memory.AccessDenied, KeyError):
+            return []
+
+    return memory_curator.CuratorSources(
+        score_record=quality.score_record,
+        exact_duplicate_hashes=quality.exact_duplicate_hashes,
+        contains_secret=experience.contains_secret,
+        existing_records=existing_records,
+        remember=STORE.shared_memory.remember,
+        patch=STORE.shared_memory.patch,
+        archive=STORE.shared_memory.archive,
+    )
+
+
+def _curator_candidate(body: dict) -> dict:
+    """Un candidato dal corpo JSON (camelCase) al `dict` che la pipeline si
+    aspetta (snake_case, RFC-009 §3.2)."""
+    return {
+        "level": body.get("level"),
+        "scope_id": body.get("scopeId"),
+        "text": body.get("text") or "",
+        "title": body.get("title") or "",
+        "importance": body.get("importance"),
+        "confidence": body.get("confidence"),
+        "sensitivity": body.get("sensitivity") or "internal",
+        "source_kind": body.get("sourceKind") or "",
+        "source_ref": body.get("sourceRef") or "",
+        "quality_factors": body.get("qualityFactors") or {},
+        "deprecated": bool(body.get("deprecated")),
+        "target_id": body.get("targetId") or "",
+    }
+
+
+@route("POST", "/api/memory/curate")
+def _memory_curate(_match, body, _query):
+    """Esegue il curatore (RFC-009 §3.2) su un insieme di candidati, oppure
+    su un livello/ambito esistente (ogni ricordo attivo diventa un candidato
+    che ricura se stesso: `target_id` = il proprio id). Riservato al
+    proprietario, come le altre azioni riservate di questo server: il
+    curatore vede e puo' scrivere ricordi fuori dall'ambito di chi chiama."""
+    if not is_admin():
+        return {"error": "solo il proprietario puo' eseguire il curatore"}, 403
+    actor = current_user() or {"id": "admin", "role": "admin"}
+    sources = _curator_sources()
+
+    candidates_in = body.get("candidates")
+    if candidates_in is not None:
+        candidates = [_curator_candidate(item) for item in candidates_in]
+    else:
+        level, scope_id = body.get("level"), body.get("scopeId")
+        if not level or not scope_id:
+            return {"error": "servono candidates oppure level+scopeId"}, 400
+        try:
+            existing = STORE.shared_memory.recall(actor, level, scope_id, 1000)
+        except hierarchical_memory.AccessDenied as error:
+            return {"error": str(error)}, 403
+        candidates = [
+            {
+                "level": level,
+                "scope_id": scope_id,
+                "text": row["text"],
+                "title": row["title"],
+                "importance": row["importance"],
+                "confidence": row["confidence"],
+                "sensitivity": row["sensitivity"],
+                "quality_factors": {},
+                "target_id": row["id"],
+            }
+            for row in existing
+            if row["status"] == "active"
+        ]
+    for candidate in candidates:
+        if not candidate.get("level") or not candidate.get("scope_id"):
+            return {"error": "ogni candidato richiede level e scopeId"}, 400
+    result = memory_curator.curate_candidates(candidates, sources, actor, CURATOR_QUEUE)
+    return result
+
+
+@route("GET", "/api/memory/review-queue")
+def _memory_review_queue(_match, _body, query):
+    """La coda di revisione (RFC-009 §3.2): filtra per stato se richiesto.
+    I testi mascherati (`sensitive`) restano mascherati anche qui - riservato
+    al proprietario, come `/api/memory/curate`."""
+    if not is_admin():
+        return {"error": "solo il proprietario puo' leggere la coda di revisione"}, 403
+    status = (query.get("status") or [""])[0].strip() or None
+    return {"queue": CURATOR_QUEUE.list(status)}
+
+
+@route("POST", "/api/memory/review-queue/([^/]+)/decide")
+def _memory_review_decide(match, body, _query):
+    """Decisione del proprietario su una voce della coda (RFC-009 §3.2):
+    `approve` (salva o applica), `reject` (scarta), `archive` (archivia il
+    ricordo di riferimento). Ogni decisione finisce nel registro firmato con
+    lo stesso `audit_ref` di ritorno, cosi' si verifica con
+    `STORE.ledger.verify()`/`STORE.ledger.read()` senza altro."""
+    if not is_admin():
+        return {"error": "solo il proprietario puo' decidere sulla coda di revisione"}, 403
+    entry_id = match.group(1)
+    action = body.get("action") or ""
+    actor = current_user() or {"id": "admin", "role": "admin"}
+    ref = uuid.uuid4().hex[:12]
+    try:
+        entry = CURATOR_QUEUE.decide(entry_id, action, actor, _curator_sources(), is_owner=True)
+    except memory_curator.DecisionDenied as error:
+        return {"error": str(error)}, 403
+    except KeyError as error:
+        return {"error": str(error)}, 404
+    except ValueError as error:
+        return {"error": str(error)}, 400
+    except hierarchical_memory.AccessDenied as error:
+        return {"error": str(error)}, 403
+    except hierarchical_memory.Conflict as error:
+        return {"error": str(error)}, 409
+    except hierarchical_memory.Locked as error:
+        return {"error": str(error)}, 423
+    STORE.ledger.write(
+        "memory-curator-decide", action, actor="operatore",
+        detail=f"[{ref}] voce={entry_id} azione={action} esito={entry['status']}",
+    )
+    return {"entry": entry, "auditRef": ref}
 
 
 @route("POST", "/api/permissions")
