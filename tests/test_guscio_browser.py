@@ -279,14 +279,24 @@ class TestGuscioNelBrowser(unittest.TestCase):
         nulla, il modale non deve apparire. Un openModal dopo un clic
         dell'utente, invece, deve restare visibile come prima."""
         self._apri()
+        # Sotto il carico della suite completa le sezioni (/api/surfaces)
+        # possono arrivare dopo il menu: si naviga solo a pagina davvero
+        # montata, altrimenti il test misurerebbe una navigazione mai avvenuta.
         self.page.evaluate("vai('squadra', 'connettori')")
+        self.page.wait_for_function(
+            "paginaCorrente === 'squadra/connettori' && modoPagina()", timeout=10000
+        )
         self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.wait_for_function(
+            "paginaCorrente === 'assistente/pannello' && !modoPagina()", timeout=10000
+        )
         self.page.evaluate("openModal('<h3>chiamata in ritardo</h3>')")
         self.assertTrue(
             self.page.evaluate("document.getElementById('modal').classList.contains('hidden')"),
             "un openModal in ritardo di un pannello lasciato non deve coprire assistente/pannello",
         )
-        self.page.mouse.click(5, 5)
+        # Input dell'utente senza cliccare nulla che possa cambiare pagina.
+        self.page.keyboard.press("Shift")
         self.page.evaluate("openModal('<h3>aperto dall utente</h3>')")
         self.assertFalse(
             self.page.evaluate("document.getElementById('modal').classList.contains('hidden')"),
