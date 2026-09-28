@@ -129,16 +129,29 @@ def load_token() -> str:
 TOKEN = load_token()
 STORE = Store()
 embeddings.configure(STORE)
-try:
-    # Requisito 1 (T-042): profili iniziali per ruolo per i modelli davvero
-    # installati; idempotente, mai bloccante se Ollama e' spento (lista vuota).
-    local_team.sync_initial_team_profiles(
-        store=STORE,
-        installed_tags={m["name"] for m in providers.installed_models_detailed() if m.get("name")},
-    )
-except Exception:  # noqa: BLE001 - l'avvio del server non si ferma per questo
-    pass
-local_team.configure_embedder(STORE)  # requisito 4: embedding vero se disponibile
+# T-042: la squadra locale (profili iniziali, embedding vero via Ollama, controllo
+# della VRAM) si attiva solo all'avvio vero del server (`_start_local_team` in
+# `main`), mai all'import: importare il modulo nei test non deve toccare
+# l'Ollama, l'archivio dei profili o la VRAM reali del PC su cui girano.
+_LOCAL_TEAM_ACTIVE = False
+
+
+def _start_local_team() -> None:
+    global _LOCAL_TEAM_ACTIVE
+    try:
+        # Requisito 1: profili iniziali per ruolo per i modelli davvero
+        # installati; idempotente, mai bloccante se Ollama e' spento.
+        local_team.sync_initial_team_profiles(
+            store=STORE,
+            installed_tags={
+                m["name"] for m in providers.installed_models_detailed() if m.get("name")
+            },
+        )
+    except Exception:  # noqa: BLE001 - l'avvio del server non si ferma per questo
+        pass
+    local_team.configure_embedder(STORE)  # requisito 4: embedding vero se disponibile
+    local_team.install_vram_guard(STORE)  # requisito 3: VRAM prima di ogni chiamata
+    _LOCAL_TEAM_ACTIVE = True
 
 
 def _seed_behavior_profiles() -> None:
@@ -2644,7 +2657,8 @@ def _set_setting(_match, body, _query):
     STORE.note_action("impostazioni", "impostato", None, f"{key} = {body.get('value')}")
     if key.startswith("embedding_"):
         embeddings.configure(STORE)  # il modello di embedding si aggancia subito
-        local_team.configure_embedder(STORE)  # se svuotato, torna al profilo locale (T-042)
+        if _LOCAL_TEAM_ACTIVE:
+            local_team.configure_embedder(STORE)  # se svuotato, torna al profilo locale (T-042)
     publish({"kind": "panel"})
     return {"ok": True, "key": key, "value": permissions.setting(STORE, key)}
 
@@ -6039,10 +6053,7 @@ def _migrate_local_model_profiles() -> None:
 def main() -> None:
     _ensure_admin()
     _migrate_local_model_profiles()
-    # T-042 requisito 3: VRAM controllata prima di ogni chiamata a Ollama. Solo
-    # all'avvio vero del server (non all'import: i test non toccano mai la
-    # VRAM reale del PC su cui girano).
-    local_team.install_vram_guard(STORE)
+    _start_local_team()
     _index_sync()
     WATCHER.start()
     SCHEDULER.start()

@@ -342,3 +342,31 @@ class TestVramGuardInstalled(unittest.TestCase):
                     lambda: False,
                 )
         self.assertEqual(seen, ["qwen3.5:9b"])
+
+
+class TestLocalTeamOnlyAtRealStartup(unittest.TestCase):
+    """Importare il server (come fanno i test) non deve toccare Ollama, l'archivio
+    dei profili o la VRAM reali: la squadra locale si attiva solo in `main()`."""
+
+    def test_importing_the_server_does_not_activate_the_local_team(self):
+        from ryzhuk_os import server
+
+        self.assertFalse(server._LOCAL_TEAM_ACTIVE)
+        self.assertIsNone(providers_module.BEFORE_OLLAMA_CALL)
+        self.assertNotEqual(embeddings.status().get("provider"), "ollama")
+
+    def test_start_local_team_wires_the_three_parts(self):
+        from ryzhuk_os import server
+
+        self.addCleanup(setattr, server, "_LOCAL_TEAM_ACTIVE", False)
+        with (
+            mock.patch.object(server.local_team, "sync_initial_team_profiles") as sync,
+            mock.patch.object(server.local_team, "configure_embedder") as emb,
+            mock.patch.object(server.local_team, "install_vram_guard") as guard,
+            mock.patch.object(server.providers, "installed_models_detailed", return_value=[]),
+        ):
+            server._start_local_team()
+        sync.assert_called_once()
+        emb.assert_called_once()
+        guard.assert_called_once()
+        self.assertTrue(server._LOCAL_TEAM_ACTIVE)
