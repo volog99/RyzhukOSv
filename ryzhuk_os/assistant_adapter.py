@@ -24,7 +24,15 @@ from typing import Any
 
 import jsonschema
 
-from . import assistant_proxy, cost_governor, memory_curator, permissions, pricing, providers
+from . import (
+    assistant_proxy,
+    cost_governor,
+    local_team,
+    memory_curator,
+    permissions,
+    pricing,
+    providers,
+)
 from .contracts.common import ContractValidationError
 from .governor_control import AutonomyClass, GovernanceState, GovernorMode, mode_for
 from .health import HealthCheck, summarize
@@ -919,29 +927,137 @@ class MissionBudgetExceeded(ContractValidationError):
         self.budget_eur = budget_eur
 
 
-def find_agent_for_chat(store: Any, model: str, role: str) -> dict | None:
+class ModelKeyMissing(ContractValidationError):
+    """`model` e' un modello del catalogo dei provider (`provider/model_id`,
+    T-019d requisito 1) ma nessuna chiave del vault e' collegata a quel
+    provider: 424, mai un ripiego silenzioso su un altro provider o modello.
+    `code` stabile (E-18) per il corpo della risposta."""
+
+    code = "model.key_missing"
+
+    def __init__(self, provider: str, model_id: str) -> None:
+        super().__init__(
+            f"nessuna chiave collegata per «{provider}»: impossibile usare il modello"
+            f" del catalogo {provider}/{model_id}"
+        )
+        self.provider = provider
+        self.model_id = model_id
+
+
+def _parse_catalog_model(model: str) -> tuple[str, str] | None:
+    """`model` nella forma `provider/model_id` del catalogo dei provider
+    (T-019d requisito 1, per esempio `deepseek/deepseek-v4-pro` o
+    `ollama/qwen3.5:9b`) - `None` se non lo e'. L'id di un agente (generato da
+    `store.add_agent`, `uuid4().hex`) non contiene mai `/`, quindi non c'e'
+    ambiguita' col ramo esistente "model come id di un agente esistente".
+    `ollama` e' l'unico provider con catalogo dinamico (`providers.CATALOG`
+    lo tiene vuoto apposta: i suoi modelli sono quelli scaricati, non un
+    elenco fisso) - per gli altri il modello deve stare nel catalogo
+    dichiarato, altrimenti non e' un modello del catalogo ma un typo."""
+    provider, sep, model_id = model.partition("/")
+    provider = provider.strip()
+    model_id = model_id.strip()
+    if not sep or not provider or not model_id:
+        return None
+    if provider not in providers.CATALOG:
+        return None
+    if provider != "ollama" and model_id not in providers.CATALOG[provider]:
+        return None
+    return provider, model_id
+
+
+def _catalog_agent(store: Any, provider: str, model_id: str) -> dict:
+    """Agente sintetico per un modello del catalogo dei provider (requisito 1)
+    - stessa forma sintetica gia' usata da `router.py` per una destinazione
+    trovata senza un agente configurato in tabella (T-012, `deterministic_target`/
+    `_valid_target`: `id`/`name` segnaposto, `kind: "api"`, `params: {}`), non
+    un secondo modo di rappresentare un agente. La chiave viene dal vault
+    esattamente come per ogni agente esistente (`providers.credential_for`,
+    prima corrispondenza di `store.credentials()` per il provider); per
+    `ollama` non ne serve una."""
+    credential_id = providers.credential_for(store, provider)
+    if provider != "ollama" and not credential_id:
+        raise ModelKeyMissing(provider, model_id)
+    return {
+        "id": "__catalog__",
+        "name": f"{provider}/{model_id}",
+        "kind": "api",
+        "provider": provider,
+        "model": model_id,
+        "credentialId": credential_id,
+        "params": {},
+    }
+
+
+def _team_role_agent(store: Any, role: str) -> dict | None:
+    """Ruolo di missione senza un agente configurato con quel ruolo (requisito
+    2): tradotto nel ruolo della squadra locale tramite
+    `local_team.choose_for_mission_role` (che chiama `choose_for_role`, nessuna
+    seconda logica di scelta) - modalita' costi ed escalation restano quelle
+    gia' applicate a valle dal Cost Governor su OGNI chiamata a pagamento
+    (`chat_via_models`), qui come per un agente configurato a mano. `None` se
+    il ruolo di missione non e' nella mappa, o se la squadra non copre il
+    ruolo tradotto, o se la scelta ricade su un provider a pagamento senza
+    chiave nel vault (mai un agente inventato su cui la chiamata fallirebbe
+    comunque, e qui non e' il caso 424 del requisito 1: quello e' solo per un
+    modello del catalogo chiesto esplicitamente)."""
+    choice = local_team.choose_for_mission_role(role, store=store)
+    if choice is None or not choice.ollama_tag:
+        return None
+    credential_id = providers.credential_for(store, choice.provider)
+    if choice.provider != "ollama" and not credential_id:
+        return None
+    return {
+        "id": "__team_role__",
+        "name": f"squadra locale · {role} -> {choice.ollama_tag}",
+        "kind": "api",
+        "provider": choice.provider,
+        "model": choice.ollama_tag,
+        "credentialId": credential_id,
+        "params": {},
+    }
+
+
+def find_agent_for_chat(store: Any, model: str, role: str) -> tuple[dict | None, str]:
     """L'agente da usare per `POST /models/chat` (§2 requisito 1: "`model` o
-    `role`"): nessun agente creato al volo, solo agenti gia' configurati in
-    Ryzhuk OS (stesso principio delle altre rotte dell'Adapter - qui non si
-    inventano risorse). `model` prova prima come id di un agente esistente
-    (`store.agent`), poi come il suo `model` esatto; `role` cerca fra il campo
-    libero `role` di ogni agente (lo stesso che `mission.py` scrive con
-    `crea_agente`/`ruolo`) - il primo che corrisponde vince, senza altra
-    euristica. Ritorna `None` se nessuno dei due indica un agente reale."""
+    `role`"), e come e' stato trovato (`resolved_by`, T-019d requisito 4):
+
+    1. `"agent"` - un agente gia' configurato in Ryzhuk OS (comportamento
+       originale di T-019a, invariato): `model` come id di un agente, poi
+       come il suo `model` esatto; `role` cerca il campo libero `role` di ogni
+       agente (quello che `mission.py` scrive con `crea_agente`/`ruolo`).
+    2. `"catalog"` - solo se (1) non ha trovato nulla e `model` e' nella forma
+       `provider/model_id` del catalogo dei provider (T-019d requisito 1):
+       nessun agente creato a mano per ogni modello, la chiave viene dal
+       vault. Solleva `ModelKeyMissing` (-> 424) se il provider non e'
+       `ollama` e non ha una chiave collegata - mai un ripiego silenzioso.
+    3. `"team_role"` - solo se (1) e (2) non hanno trovato nulla, `role' e'
+       dato e nessun agente lo dichiara: si traduce nel ruolo della squadra
+       locale (T-019d requisito 2).
+
+    `(None, "")` se nessuno dei tre trova un agente utilizzabile."""
     model = (model or "").strip()
     role = (role or "").strip()
     if model:
         by_id = store.agent(model)
         if by_id is not None:
-            return by_id
+            return by_id, "agent"
         for agent in store.agents():
             if (agent.get("model") or "") == model:
-                return agent
+                return agent, "agent"
     if role:
         for agent in store.agents():
             if (agent.get("role") or "") == role:
-                return agent
-    return None
+                return agent, "agent"
+    if model:
+        parsed = _parse_catalog_model(model)
+        if parsed is not None:
+            return _catalog_agent(store, *parsed), "catalog"
+    if role:
+        team_agent = _team_role_agent(store, role)
+        if team_agent is not None:
+            return team_agent, "team_role"
+    return None, ""
 
 
 def _extract_system(messages: list[dict]) -> tuple[str, list[dict]]:

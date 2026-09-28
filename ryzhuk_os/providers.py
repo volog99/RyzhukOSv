@@ -1123,6 +1123,20 @@ def models_menu(store) -> list[str]:
     return lines
 
 
+def credential_for(store, provider: str) -> str:
+    """L'id della chiave del vault per `provider` - lo stesso modo in cui la
+    ottiene ogni agente esistente (`store.credentials()`, filtrate per
+    provider, la prima trovata: nessuna euristica di preferenza, coerente con
+    `router.resolve_model`). Stringa vuota se nessuna chiave e' collegata, o
+    se il provider non ne richiede una (`ollama`)."""
+    if provider == "ollama":
+        return ""
+    for row in store.credentials():
+        if row["provider"] == provider:
+            return row["id"]
+    return ""
+
+
 def probe(agent: dict, secret: str) -> tuple[bool, str]:
     """Can this agent be used right now? Answers with the reason when not."""
     kind = agent.get("kind") or "api"

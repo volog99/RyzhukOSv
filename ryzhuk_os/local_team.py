@@ -144,6 +144,10 @@ class RoleChoice:
     profile_id: str | None
     source: str  # "local_profile" | "fallback_chain" | "router" | "none"
     reason: str
+    # Campo additivo (T-019d, E-06): "ollama" per "local_profile"/"fallback_chain"
+    # (ollama_tag e' sempre un tag installato in quei due casi); il provider
+    # vero per "router" (il ripiego puo' finire su un provider a pagamento).
+    provider: str = "ollama"
 
 
 def _eligible(role: str, dest_dir: Path) -> list[dict]:
@@ -209,7 +213,74 @@ def choose_for_role(
         )
     except ContractValidationError as error:
         return RoleChoice(role, None, None, "none", f"router (T-018a): {error}")
-    return RoleChoice(role, decision.chosen_id, None, "router", decision.reason)
+    return RoleChoice(
+        role, decision.chosen_id, None, "router", decision.reason, provider=decision.provider
+    )
+
+
+# ------------------------------------------- T-019d: mappa ruoli di missione
+
+MISSION_ROLE_MAP_SETTING = "mappa_ruoli_missione"
+
+# Ruolo di missione (Assistant, RFC-008: "executor"/"reviewer"/"planner") ->
+# ruolo della squadra locale (requisito 2/3, E-14 "regole come dati"): non
+# costanti nel codice per chi la usa - `mission_role_map` legge prima la
+# manopola del proprietario, questo e' solo il default.
+DEFAULT_MISSION_ROLE_MAP: dict[str, str] = {
+    "executor": "code",
+    "reviewer": "general",
+    "planner": "general",
+}
+
+
+def mission_role_map(store: Any = None) -> dict[str, str]:
+    """La mappa ruolo di missione -> ruolo della squadra locale (T-019d
+    requisito 3, E-14).
+
+    `store.setting(MISSION_ROLE_MAP_SETTING)` sovrascrive per intero la mappa
+    se presente e valida (stessa forma di `ROLE_FALLBACK_ALIAS`: dizionario
+    {ruolo di missione: ruolo squadra}), modificabile dal pannello «Modelli
+    locali» o dalle impostazioni (`POST /api/settings`) - nessuna seconda via.
+    Un valore malformato (non un dizionario, chiavi/valori non stringa, tutto
+    vuoto) torna silenziosamente al default: una manopola scritta male non
+    deve rompere l'istradamento, solo non avere effetto."""
+    if store is not None:
+        stored = store.setting(MISSION_ROLE_MAP_SETTING)
+        if isinstance(stored, dict) and stored:
+            cleaned = {
+                str(key): str(value)
+                for key, value in stored.items()
+                if isinstance(key, str) and isinstance(value, str) and value.strip()
+            }
+            if cleaned:
+                return cleaned
+    return dict(DEFAULT_MISSION_ROLE_MAP)
+
+
+def choose_for_mission_role(
+    mission_role: str,
+    store: Any = None,
+    dest_dir: Path | str | None = None,
+    gateway: Any = None,
+    ready: tuple[str, ...] | None = None,
+) -> RoleChoice | None:
+    """Un ruolo di missione tradotto nel ruolo della squadra locale e scelto
+    con `choose_for_role` (T-019d requisito 2) - nessuna seconda logica di
+    scelta, cosi' modalita' costi ed escalation restano quelle gia' applicate
+    da `choose_for_role`/`model_routing.route` e, a valle, dal Cost Governor
+    su ogni chiamata a pagamento. `None` se il ruolo di missione non e'
+    registrato in `mission_role_map` (nessuna euristica implicita).
+
+    `dest_dir` non e' vincolato come default del parametro (valutato una sola
+    volta alla definizione, quindi cieco a un cambio successivo di
+    `local_model_profile.DEFAULT_ARCHIVE_DIR`, per esempio nei test): con
+    `None` (il caso comune, chiamanti come `assistant_adapter.py`) si legge
+    l'archivio predefinito ORA, dentro la funzione."""
+    team_role = mission_role_map(store).get(mission_role)
+    if not team_role:
+        return None
+    resolved_dir = dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
+    return choose_for_role(team_role, dest_dir=resolved_dir, gateway=gateway, ready=ready)
 
 
 # ------------------------------------------------- requisito 3: budget VRAM
