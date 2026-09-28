@@ -42,6 +42,7 @@ from . import (
     control_center,
     dashboard,
     design_tokens,
+    division_bundle,
     dogfood_store,
     embeddings,
     events,
@@ -90,7 +91,7 @@ from .compute import api as compute_api
 from .compute.control import ControlService
 from .contracts.code_memory import CodePieceUsage
 from .contracts.common import ContractValidationError
-from .contracts.work_order import DataClassification, RiskLevel
+from .contracts.work_order import DataClassification, Office, RiskLevel
 from .data_center import SERVICE as data_center
 from .hub import Hub
 from .model_gateway import Gateway
@@ -100,6 +101,7 @@ from .model_management import SERVICE as model_service
 from .performance import inventory as performance_inventory
 from .project_intelligence import ProjectIntelligenceService
 from .project_intelligence.contracts import ProjectIntelligenceError
+from .promotion import ApprovalToken
 from .remote_agency import RemoteAgencyService
 from .store import Store, secret_protection
 
@@ -1973,6 +1975,118 @@ def _memory_review_decide(match, body, _query):
         detail=f"[{ref}] voce={entry_id} azione={action} esito={entry['status']}",
     )
     return {"entry": entry, "auditRef": ref}
+
+
+@route("POST", "/api/division-bundles/([^/]+)/export")
+def _division_bundle_export(match, body, _query):
+    """Esporta il bundle firmato `rz.integration.division_bundle` di una
+    divisione (RFC-010 SS4.2, T-010-OS): stessa composizione/Gate/firma di
+    `ryzhuk-os bundle export`, raggiungibile dal pannello. Riservato al
+    proprietario, come le altre rotte riservate di questo server. Nessun
+    file esce se il Gate rifiuta anche una sola condizione (422, coi
+    motivi); ogni esportazione riuscita finisce nel registro firmato.
+    `now` nel corpo e' opzionale (come `--now` della CLI): serve solo a
+    ottenere un `content_hash` deterministico quando lo si fa approvare
+    fuori banda prima di chiamare questa rotta col token."""
+    if not is_admin():
+        return {"error": "solo il proprietario puo' esportare un bundle di divisione"}, 403
+
+    division = match.group(1)
+    origin = str(body.get("origin") or division)
+    models = body.get("models") or {}
+    try:
+        office = Office(origin)
+        roles = division_bundle.roles_from_office(office, models)
+        origin_id = "office-" + office.value
+    except ValueError:
+        agent = next(
+            (
+                a
+                for a in STORE.agents()
+                if a["id"] == origin or a["name"].lower() == origin.lower()
+            ),
+            None,
+        )
+        if agent is None:
+            return {"error": "ufficio o agente sconosciuto: " + origin}, 404
+        roles = division_bundle.roles_from_agent(agent, models or None)
+        origin_id = "agent-" + agent["id"]
+
+    version = str(body.get("version") or "")
+    golden_path = str(body.get("goldenPath") or "")
+    if not version or not golden_path:
+        return {"error": "version e goldenPath sono obbligatori"}, 400
+    approval = body.get("approvalToken") or {}
+    if not (approval.get("id") and approval.get("hash") and approval.get("expiresAt")):
+        return {"error": "approvalToken richiede id, hash ed expiresAt"}, 400
+    token = ApprovalToken(
+        id=str(approval["id"]),
+        artifact_hash=str(approval["hash"]),
+        expires_at=str(approval["expiresAt"]),
+    )
+
+    import subprocess
+
+    commit = (
+        subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=str(division_bundle.ROOT),
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        or "unknown"
+    )
+    try:
+        import importlib.metadata as metadata
+
+        os_version = metadata.version("ryzhuk-os")
+    except Exception:  # noqa: BLE001 - pacchetto non installato in modalita' editabile
+        os_version = __version__
+
+    out_path = (
+        division_bundle.ROOT / "data" / "division_bundle_exports" / f"{division}@{version}.json"
+    )
+    try:
+        bundle, report = division_bundle.export_bundle(
+            division=division,
+            version=version,
+            origin_id=origin_id,
+            os_version=os_version,
+            os_commit=commit,
+            roles=roles,
+            intake_instructions=str(body.get("intakeInstructions") or ""),
+            golden_path=golden_path,
+            evaluation=body.get("evaluation") or {},
+            costs=body.get("costs") or [],
+            approval_token=token,
+            out_path=out_path,
+            migration_note=body.get("migrationNote") or None,
+            now=str(body.get("now")) if body.get("now") else None,
+        )
+    except division_bundle.GateError as error:
+        return {"error": str(error)}, 422
+    except ContractValidationError as error:
+        return {"error": str(error)}, 422
+
+    revision = division_bundle.register_bundle(bundle, STORE.contracts)
+    ref = uuid.uuid4().hex[:12]
+    STORE.ledger.write(
+        "division-bundle-export",
+        "esportato",
+        actor="operatore",
+        detail=(
+            f"[{ref}] divisione={division} versione={version} "
+            f"hash={bundle['content_hash']} revisione={revision}"
+        ),
+    )
+    return {
+        "bundle": bundle,
+        "contentHash": bundle["content_hash"],
+        "outPath": str(out_path),
+        "revision": revision,
+        "auditRef": ref,
+        "gate": report.checks,
+    }
 
 
 @route("POST", "/api/permissions")
