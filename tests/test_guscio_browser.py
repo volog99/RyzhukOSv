@@ -359,7 +359,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector("input[data-num='tetto_giorno']", timeout=8000)
         self.call("POST", "/api/settings", {"key": "tetto_giorno", "value": 7})
         self.page.wait_for_function(
-            "Number(document.querySelector(\"input[data-num='tetto_giorno']\").value) === 7",
+            # la pagina si ridisegna: fra un disegno e l'altro il campo puo' mancare
+            "Number((document.querySelector(\"input[data-num='tetto_giorno']\") || {}).value)"
+            " === 7",
             timeout=2000,
         )
 
