@@ -1612,6 +1612,58 @@ def _adapter_context_build(match, body, query):
     return _context_build(match, body, query)
 
 
+@route("GET", "/api/assistant-adapter/v1/memory/search")
+def _adapter_memory_search(_match, _body, query):
+    """Ricerca in sola lettura sulla memoria condivisa (T-018b3a, decisione del
+    Director): attore dedicato `ryzhuk-assistant` (mai il proprietario), ACL e
+    stati rispettati da `HierarchicalMemory.search`, ogni `secret` mascherato.
+    Stesso `_adapter_guard()` delle altre rotte dell'Adapter: emergenza reale
+    (423) e origine obbligatoria (D2) come ogni chiamata dell'Assistant
+    Service, anche di sola lettura."""
+    origin, error = _adapter_guard()
+    if error:
+        return error
+    q = (query.get("q") or [""])[0].strip()
+    levels_raw = (query.get("levels") or [""])[0]
+    levels = [lv.strip() for lv in levels_raw.split(",") if lv.strip()] or None
+    status = (query.get("status") or [""])[0].strip() or None
+    try:
+        limit = int((query.get("limit") or ["20"])[0])
+    except ValueError:
+        limit = 20
+    limit = max(1, min(limit, 200))
+    results = assistant_adapter.search_shared_memory(
+        STORE, q, levels=levels, status=status, limit=limit
+    )
+    return {"results": results, "commandId": origin.command_id}
+
+
+@route("POST", "/api/assistant-adapter/v1/memory/propose")
+def _adapter_memory_propose(_match, body, _query):
+    """Propone candidati di memoria condivisa (T-018b3a, decisione del
+    Director): SEMPRE tramite il Memory Curator, mai una scrittura diretta.
+    `self_initiative` -> sempre in coda (`needs_review`), anche se il curatore
+    l'avrebbe salvata (ADR-078); `owner_command` -> il curatore decide
+    normalmente (un segreto resta comunque in coda, regola 1 invariata).
+    `untrusted_content` e' gia' un 403 da `_adapter_guard` (D2), non arriva
+    qui."""
+    origin, error = _adapter_guard()
+    if error:
+        return error
+    candidates_in = body.get("candidates")
+    if not isinstance(candidates_in, list) or not candidates_in:
+        return {"error": "serve candidates: un elenco non vuoto"}, 400
+    candidates = [_curator_candidate(item) for item in candidates_in]
+    for candidate in candidates:
+        if not candidate.get("level") or not candidate.get("scope_id"):
+            return {"error": "ogni candidato richiede level e scopeId"}, 400
+    actor = current_user() or {"id": "admin", "role": "admin"}
+    result = assistant_adapter.propose_shared_memories(
+        candidates, _curator_sources(), actor, CURATOR_QUEUE, origin.type
+    )
+    return {"result": result, "commandId": origin.command_id}, 201
+
+
 @route("GET", "/api/memory/([a-z]+)/(.+)")
 def _memory_recall(match, _body, _query):
     """I ricordi condivisi visibili all'utente in un livello/ambito."""

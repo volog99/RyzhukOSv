@@ -353,6 +353,159 @@ class TestModelsRouteAndContextBuild(AdapterRouteCase):
         self.assertEqual(status, 400)
 
 
+class TestSharedMemory(AdapterRouteCase):
+    """T-018b3a (decisione del Director): l'assistente cerca e propone
+    ricordi condivisi tramite l'Adapter - mai patch/delete/decide, sempre il
+    curatore per una proposta."""
+
+    def test_search_needs_the_peer_token(self):
+        status, _body = self.adapter_call(
+            "GET", "/api/assistant-adapter/v1/memory/search?q=prova", bearer=None
+        )
+        self.assertEqual(status, 401)
+
+    def test_search_without_origin_is_400(self):
+        status, _body = self.adapter_call(
+            "GET", "/api/assistant-adapter/v1/memory/search?q=prova", origin=None
+        )
+        self.assertEqual(status, 400)
+
+    def test_search_filters_by_the_assistant_actor_acl(self):
+        # Scritto con il token del pannello (proprietario): visibile a un
+        # utente qualunque a livello project, MAI a livello system.
+        self.call(
+            "POST",
+            "/api/memory/project/sito",
+            {"text": "il progetto usa Postgres in produzione"},
+        )
+        self.call(
+            "POST",
+            "/api/memory/system/core",
+            {"text": "regola globale riservata al proprietario"},
+        )
+        status, body = self.adapter_call(
+            "GET", "/api/assistant-adapter/v1/memory/search?q=Postgres+regola&limit=50"
+        )
+        self.assertEqual(status, 200)
+        levels = {row["level"] for row in body["results"]}
+        self.assertIn("project", levels)
+        self.assertNotIn("system", levels)
+
+    def test_a_secret_memory_is_never_returned_in_clear(self):
+        self.call(
+            "POST",
+            "/api/memory/project/sito",
+            {"text": "la chiave e' segretissima", "sensitivity": "secret"},
+        )
+        status, body = self.adapter_call("GET", "/api/assistant-adapter/v1/memory/search?q=chiave")
+        self.assertEqual(status, 200)
+        self.assertTrue(body["results"])
+        for row in body["results"]:
+            self.assertNotIn("segretissima", row["text"])
+
+    def test_propose_self_initiative_of_a_clean_candidate_is_queued_not_saved(self):
+        payload = {
+            "candidates": [
+                {
+                    "level": "project",
+                    "scopeId": "sito-self-initiative",
+                    "text": "il progetto usa Redis per la cache in produzione",
+                    "qualityFactors": {
+                        "provenance": 1.0,
+                        "verification": 1.0,
+                        "relevance": 1.0,
+                        "completeness": 1.0,
+                        "novelty": 1.0,
+                        "authorization": 1.0,
+                        "outcome": 1.0,
+                    },
+                }
+            ]
+        }
+        status, body = self.adapter_call(
+            "POST",
+            "/api/assistant-adapter/v1/memory/propose",
+            payload,
+            origin={
+                "X-Ryzhuk-Origin-Type": "self_initiative",
+                "X-Ryzhuk-Origin-Channel": "test",
+                "X-Ryzhuk-Origin-Command-Id": "cmd-self",
+            },
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(body["result"]["saved"], [])
+        self.assertEqual(len(body["result"]["queued"]), 1)
+        self.assertEqual(body["result"]["queued"][0]["status"], "needs_review")
+
+    def test_propose_owner_command_of_a_clean_candidate_is_saved(self):
+        payload = {
+            "candidates": [
+                {
+                    "level": "project",
+                    "scopeId": "sito",
+                    "text": "il progetto usa Postgres in produzione",
+                    "qualityFactors": {
+                        "provenance": 1.0,
+                        "verification": 1.0,
+                        "relevance": 1.0,
+                        "completeness": 1.0,
+                        "novelty": 1.0,
+                        "authorization": 1.0,
+                        "outcome": 1.0,
+                    },
+                }
+            ]
+        }
+        status, body = self.adapter_call(
+            "POST", "/api/assistant-adapter/v1/memory/propose", payload
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(len(body["result"]["saved"]), 1)
+        self.assertEqual(body["result"]["queued"], [])
+
+    def test_propose_with_a_secret_is_queued_as_sensitive(self):
+        payload = {
+            "candidates": [
+                {
+                    "level": "project",
+                    "scopeId": "sito",
+                    "text": "la password è hunter2 per il server",
+                }
+            ]
+        }
+        status, body = self.adapter_call(
+            "POST", "/api/assistant-adapter/v1/memory/propose", payload
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(body["result"]["saved"], [])
+        self.assertEqual(body["result"]["queued"][0]["status"], "sensitive")
+
+    def test_propose_untrusted_content_is_always_403(self):
+        payload = {"candidates": [{"level": "project", "scopeId": "sito", "text": "prova"}]}
+        status, _body = self.adapter_call(
+            "POST",
+            "/api/assistant-adapter/v1/memory/propose",
+            payload,
+            origin={
+                "X-Ryzhuk-Origin-Type": "untrusted_content",
+                "X-Ryzhuk-Origin-Channel": "test",
+                "X-Ryzhuk-Origin-Command-Id": "cmd-untrusted",
+            },
+        )
+        self.assertEqual(status, 403)
+
+    def test_no_adapter_route_allows_patch_delete_or_decide(self):
+        self.call("POST", "/api/memory/project/sito", {"text": "un ricordo qualsiasi"})
+        for method, path in (
+            ("PATCH", "/api/assistant-adapter/v1/memory/project/sito/whatever"),
+            ("DELETE", "/api/assistant-adapter/v1/memory/project/sito/whatever"),
+            ("POST", "/api/assistant-adapter/v1/memory/review-queue/whatever/decide"),
+        ):
+            with self.subTest(path=path):
+                status, _body = self.adapter_call(method, path, {"action": "approve"})
+                self.assertIn(status, (404, 405))
+
+
 class TestEmergency(AdapterRouteCase):
     """Revisione Director (decisione 1): il 423 deve riflettere l'emergenza
     REALE - qui si tirano DAVVERO i kill switch di Ryzhuk OS con le rotte
@@ -373,6 +526,11 @@ class TestEmergency(AdapterRouteCase):
             {"alias": "economy-fast", "role": "Triage"},
         ),
         ("POST", "/api/assistant-adapter/v1/context/build", {"query": "prova emergenza"}),
+        (
+            "POST",
+            "/api/assistant-adapter/v1/memory/propose",
+            {"candidates": [{"level": "project", "scopeId": "sito", "text": "prova emergenza"}]},
+        ),
     )
 
     def test_the_real_security_kill_switch_blocks_every_write_with_423_then_releases(self):

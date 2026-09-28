@@ -334,6 +334,77 @@ class TestAutoSave(unittest.TestCase):
             db.close()
 
 
+class TestForceReview(unittest.TestCase):
+    """T-018b3a (ADR-078): `force_review=True` rimanda in coda anche un
+    candidato che la pipeline avrebbe salvato subito - usato dall'Assistant
+    Adapter per le proposte `self_initiative`."""
+
+    def test_a_clean_candidate_is_queued_not_saved_when_force_review(self):
+        db, memory, sources, queue = _setup()
+        try:
+            result = curate_candidates(
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": "il progetto usa Postgres in produzione",
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
+                force_review=True,
+            )
+            self.assertEqual(result["saved"], [])
+            self.assertEqual(len(result["queued"]), 1)
+            self.assertEqual(result["queued"][0]["status"], "needs_review")
+            self.assertEqual(memory.recall(OWNER, "project", "p1"), [])
+        finally:
+            db.close()
+
+    def test_force_review_does_not_change_other_outcomes(self):
+        """Un duplicato esatto resta scartato (mai in coda) anche con
+        `force_review=True`: la regola tocca solo l'esito `saved`."""
+        db, memory, sources, queue = _setup()
+        try:
+            memory.remember("project", "p1", "il progetto usa Postgres", OWNER)
+            result = curate_candidates(
+                [{"level": "project", "scope_id": "p1", "text": "il progetto usa Postgres"}],
+                sources,
+                OWNER,
+                queue,
+                force_review=True,
+            )
+            self.assertEqual(len(result["discardedDuplicates"]), 1)
+            self.assertEqual(result["queued"], [])
+        finally:
+            db.close()
+
+    def test_force_review_false_keeps_saving_directly(self):
+        """Default invariato (compatibilita' con `/api/memory/curate`, T-018b2):
+        senza `force_review` un candidato pulito si salva subito, come prima."""
+        db, memory, sources, queue = _setup()
+        try:
+            result = curate_candidates(
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": "il progetto usa Postgres in produzione",
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
+            )
+            self.assertEqual(len(result["saved"]), 1)
+            self.assertEqual(result["queued"], [])
+        finally:
+            db.close()
+
+
 class TestDecide(unittest.TestCase):
     def test_approve_saves_and_writes_a_ledger_row(self):
         db, memory, sources, queue = _setup()

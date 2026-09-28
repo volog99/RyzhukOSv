@@ -16,7 +16,14 @@ from pathlib import Path
 
 import jsonschema
 
-from ryzhuk_os import assistant_adapter, assistant_proxy, selfedit
+from ryzhuk_os import (
+    assistant_adapter,
+    assistant_proxy,
+    experience,
+    memory_curator,
+    quality,
+    selfedit,
+)
 from ryzhuk_os.contracts.common import ContractValidationError
 from ryzhuk_os.governor_control import GovernanceState, GovernorMode, mode_for
 from ryzhuk_os.owner_inbox import InboxItem
@@ -638,6 +645,161 @@ class TestAudit(unittest.TestCase):
             assistant_adapter.annotate_audit(self.store, {})
         after = self.store.ledger.read(limit=1)
         self.assertEqual(before, after)
+
+
+class TestSearchSharedMemory(unittest.TestCase):
+    """T-018b3a: `GET /memory/search` dell'Adapter - attore dedicato
+    `ryzhuk-assistant`, ACL rispettate, `secret` sempre mascherato."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
+
+    def tearDown(self) -> None:
+        self.store.close()
+        self.tmp.cleanup()
+
+    def test_a_project_level_memory_is_visible(self):
+        self.store.shared_memory.remember(
+            "project", "sito", "usiamo Postgres in produzione", {"id": "admin", "role": "admin"}
+        )
+        results = assistant_adapter.search_shared_memory(self.store, "Postgres")
+        self.assertEqual(len(results), 1)
+        self.assertIn("Postgres", results[0]["text"])
+
+    def test_a_system_level_memory_is_never_returned(self):
+        """`system` e' leggibile solo dal proprietario (`can_read`): l'attore
+        dell'Adapter non e' mai il proprietario."""
+        self.store.shared_memory.remember(
+            "system",
+            "core",
+            "regola globale segreta di configurazione",
+            {"id": "admin", "role": "admin"},
+        )
+        results = assistant_adapter.search_shared_memory(self.store, "regola")
+        self.assertEqual(results, [])
+
+    def test_another_agents_own_scope_is_never_returned(self):
+        """`agent` e' visibile solo al proprietario o a quell'agente stesso -
+        mai a `ryzhuk-assistant` per l'ambito di un altro agente."""
+        self.store.shared_memory.remember(
+            "agent",
+            "un-altro-agente",
+            "appunto privato di un altro agente",
+            {"id": "admin", "role": "admin"},
+        )
+        results = assistant_adapter.search_shared_memory(self.store, "appunto")
+        self.assertEqual(results, [])
+
+    def test_a_secret_memory_never_leaves_in_clear(self):
+        self.store.shared_memory.remember(
+            "project",
+            "sito",
+            "la chiave API e' sk-test-1234567890",
+            {"id": "admin", "role": "admin"},
+            sensitivity="secret",
+        )
+        results = assistant_adapter.search_shared_memory(self.store, "chiave")
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["text"], assistant_adapter.SECRET_TEXT_MASK)
+        self.assertNotIn("sk-test-1234567890", results[0]["text"])
+
+
+def _memory_curator_sources(store: Store) -> memory_curator.CuratorSources:
+    owner = {"id": "admin", "role": "admin"}
+
+    def existing_records(level, scope_id):
+        return store.shared_memory.recall(owner, level, scope_id, 1000)
+
+    return memory_curator.CuratorSources(
+        score_record=quality.score_record,
+        exact_duplicate_hashes=quality.exact_duplicate_hashes,
+        contains_secret=experience.contains_secret,
+        existing_records=existing_records,
+        remember=store.shared_memory.remember,
+        patch=store.shared_memory.patch,
+        archive=store.shared_memory.archive,
+    )
+
+
+class TestProposeSharedMemories(unittest.TestCase):
+    """T-018b3a: `POST /memory/propose` dell'Adapter - sempre tramite il
+    Memory Curator, `self_initiative` sempre in coda (ADR-078)."""
+
+    GOOD_FACTORS = {
+        "provenance": 1.0,
+        "verification": 1.0,
+        "relevance": 1.0,
+        "completeness": 1.0,
+        "novelty": 1.0,
+        "authorization": 1.0,
+        "outcome": 1.0,
+    }
+
+    def setUp(self) -> None:
+        from ryzhuk_os.memory_curator import ReviewQueue
+
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
+        self.owner = {"id": "admin", "role": "admin"}
+        self.queue = ReviewQueue(Path(self.tmp.name) / "curator.sqlite3")
+
+    def tearDown(self) -> None:
+        self.store.close()
+        self.tmp.cleanup()
+
+    def test_self_initiative_of_a_clean_candidate_is_queued_not_saved(self):
+        candidate = {
+            "level": "project",
+            "scope_id": "sito",
+            "text": "il progetto usa Postgres in produzione",
+            "quality_factors": self.GOOD_FACTORS,
+        }
+        result = assistant_adapter.propose_shared_memories(
+            [candidate],
+            _memory_curator_sources(self.store),
+            self.owner,
+            self.queue,
+            "self_initiative",
+        )
+        self.assertEqual(result["saved"], [])
+        self.assertEqual(len(result["queued"]), 1)
+        self.assertEqual(result["queued"][0]["status"], "needs_review")
+
+    def test_owner_command_of_a_clean_candidate_is_saved(self):
+        candidate = {
+            "level": "project",
+            "scope_id": "sito",
+            "text": "il progetto usa Postgres in produzione",
+            "quality_factors": self.GOOD_FACTORS,
+        }
+        result = assistant_adapter.propose_shared_memories(
+            [candidate],
+            _memory_curator_sources(self.store),
+            self.owner,
+            self.queue,
+            "owner_command",
+        )
+        self.assertEqual(len(result["saved"]), 1)
+        self.assertEqual(result["queued"], [])
+
+    def test_a_secret_candidate_always_goes_to_queue_even_on_owner_command(self):
+        candidate = {
+            "level": "project",
+            "scope_id": "sito",
+            "text": "la password è hunter2 per il server",
+            "quality_factors": self.GOOD_FACTORS,
+        }
+        result = assistant_adapter.propose_shared_memories(
+            [candidate],
+            _memory_curator_sources(self.store),
+            self.owner,
+            self.queue,
+            "owner_command",
+        )
+        self.assertEqual(result["saved"], [])
+        self.assertEqual(len(result["queued"]), 1)
+        self.assertEqual(result["queued"][0]["status"], "sensitive")
 
 
 class TestEnvelopeSchemaCopy(unittest.TestCase):

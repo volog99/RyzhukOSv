@@ -23,7 +23,7 @@ from typing import Any
 
 import jsonschema
 
-from . import assistant_proxy
+from . import assistant_proxy, memory_curator
 from .contracts.common import ContractValidationError
 from .governor_control import AutonomyClass, GovernanceState, GovernorMode, mode_for
 from .health import HealthCheck, summarize
@@ -563,6 +563,86 @@ def create_proposal(
         replace,
         why=why,
         occorrenze=occorrenze,
+    )
+
+
+# --------------------------------------------------------- memoria condivisa
+#
+# T-018b3a (decisione del Director, vincolante): l'assistente, tramite
+# l'Adapter, puo' SOLO cercare (in lettura, con le ACL di un attore dedicato,
+# mai come proprietario) e proporre ricordi - ogni proposta passa SEMPRE dal
+# Memory Curator (`memory_curator.py`), mai una scrittura diretta da qui.
+# Nessuna rotta dell'Adapter espone patch/delete/decide (T-018b3b, pannello).
+
+# L'attore con cui l'Adapter legge la memoria condivisa (RFC-009 SS3.1): un id
+# dedicato, ruolo NON tra `OWNER_ROLES` (`hierarchical_memory.can_read`) - vede
+# quindi project/office/mission come ogni utente autenticato, il proprio
+# livello agent/personal/temporary (scope_id == questo id), MAI `system` e MAI
+# un livello personal/agent altrui. Nessun bypass di `can_read`: e' lo stesso
+# ACL che vedrebbe un utente qualunque con questo id.
+MEMORY_SEARCH_ACTOR = {"id": "ryzhuk-assistant", "role": "agent"}
+
+# Un ricordo `sensitivity=secret` non esce MAI in chiaro verso l'assistente
+# (§2 requisito): la ricerca lo segnala ma sostituisce il testo con questa
+# maschera, come fa gia' `memory_curator.ReviewQueue.to_public` per un
+# segreto in coda.
+SECRET_TEXT_MASK = "[segreto — nascosto dall'Adapter, mai in chiaro all'assistente]"
+
+
+def search_shared_memory(
+    store: Any,
+    query: str,
+    levels: list[str] | None = None,
+    status: str | None = None,
+    limit: int = 20,
+) -> list[dict]:
+    """`GET /memory/search` dell'Adapter: stessa `HierarchicalMemory.search`
+    della rotta del pannello, ma con l'attore fisso `MEMORY_SEARCH_ACTOR` (mai
+    l'attore che chiama davvero, che per le rotte dell'Adapter e' sempre None -
+    `server._dispatch` azzera `_ctx.user` su questo prefisso) e con ogni
+    ricordo `secret` mascherato prima di lasciare questo processo."""
+    results = []
+    for hit in store.shared_memory.search(
+        MEMORY_SEARCH_ACTOR, query, levels=levels, status=status, limit=limit
+    ):
+        text = hit["text"]
+        if hit.get("sensitivity") == "secret":
+            text = SECRET_TEXT_MASK
+        results.append(
+            {
+                "id": hit["id"],
+                "level": hit["level"],
+                "scopeId": hit["scopeId"],
+                "title": hit["title"],
+                "text": text,
+                "status": hit["status"],
+                "sensitivity": hit["sensitivity"],
+                "score": hit["score"],
+            }
+        )
+    return results
+
+
+def propose_shared_memories(
+    candidates: list[dict],
+    sources: memory_curator.CuratorSources,
+    actor: dict,
+    queue: "memory_curator.ReviewQueue",
+    origin_type: str,
+) -> dict:
+    """`POST /memory/propose` dell'Adapter: SEMPRE la pipeline del curatore
+    (mai una scrittura diretta, §2 requisito) - `force_review=True` solo per
+    `self_initiative` (ADR-078: l'iniziativa dell'assistente chiede sempre
+    conferma, anche di un candidato che il curatore salverebbe subito);
+    `owner_command` decide normalmente (un segreto va comunque in coda, regola
+    1 del curatore, invariata). `untrusted_content` non arriva qui: lo
+    respinge gia' `guard_not_untrusted` in `_adapter_guard` (D2)."""
+    return memory_curator.curate_candidates(
+        candidates,
+        sources,
+        actor,
+        queue,
+        force_review=(origin_type == "self_initiative"),
     )
 
 

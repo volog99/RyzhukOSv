@@ -400,6 +400,8 @@ def curate_candidates(
     sources: CuratorSources,
     actor: dict,
     queue: "ReviewQueue",
+    *,
+    force_review: bool = False,
 ) -> dict:
     """Esegue la pipeline su un insieme di candidati (RFC-009 §3.2,
     `POST /api/memory/curate`). Ogni candidato e' un `dict` con almeno
@@ -407,6 +409,14 @@ def curate_candidates(
     `confidence`, `sensitivity`, `source_kind`, `source_ref`, `quality_factors`
     (passato a `quality.score_record`), `deprecated` e `target_id` (per
     ricurare un ricordo esistente invece di crearne uno nuovo).
+
+    `force_review` (T-018b3a, ADR-078): quando vero, un candidato che la
+    pipeline classificherebbe come `saved` finisce SEMPRE in coda
+    (`needs_review`) invece di essere scritto - usato dall'Assistant Adapter
+    per le proposte `self_initiative`, che chiedono sempre conferma anche
+    quando il curatore le salverebbe. Non cambia nulla per gli altri esiti
+    (`discard_duplicate`/`locked_skip`/`queue`/`error`): quelli non scrivono
+    comunque memoria, quindi non c'e' nulla da rimandare al proprietario.
 
     Ritorna `{"saved": [...], "queued": [...], "discarded_duplicates": [...],
     "locked_skipped": [...], "errors": [...]}`. I candidati sono classificati
@@ -449,6 +459,21 @@ def curate_candidates(
                 base_revision=(result["target"] or {}).get("revision"),
                 candidate=candidate,
                 masked=result.get("masked", False),
+            )
+            queued.append(queue.to_public(entry))
+        elif force_review:  # "saved", ma self_initiative (ADR-078): mai un salvataggio diretto
+            entry = queue.add(
+                status="needs_review",
+                reason="proposta self_initiative: in coda anche se il curatore l'avrebbe"
+                " salvata direttamente (ADR-078, mai un salvataggio diretto su iniziativa"
+                " dell'assistente)",
+                level=candidate["level"],
+                scope_id=candidate["scope_id"],
+                kind=result["kind"],
+                target_id=(result["target"] or {}).get("id", ""),
+                base_revision=(result["target"] or {}).get("revision"),
+                candidate=candidate,
+                masked=False,
             )
             queued.append(queue.to_public(entry))
         else:  # "saved"
