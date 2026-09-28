@@ -773,29 +773,34 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertIn("hierarchical_memory", testo)
         self.assertNotIn("undefined", testo)
 
-    def test_B21_memory_senza_revisione_disabilita_la_scrittura(self):
-        """`GET /api/memory/search` (server.py `_memory_search`) non inoltra
-        `revision` sui risultati (li ricostruisce a mano invece di passare
-        `hit` cosi' com'e' - il campo esiste in `HierarchicalMemory.search`,
-        solo la rotta non lo spedisce): la rotta e' fuori dal perimetro di
-        questo incarico (esclusa esplicitamente), quindi il pannello deve
-        degradare onestamente - nessuna revisione inventata, scrittura
-        disabilitata con un motivo chiaro - non inventare un conflitto che
-        oggi non si può nemmeno tentare da qui."""
-        parola = f"senzarevisione{uuid_module.uuid4().hex[:8]}"
-        self._crea_ricordo(f"testo di prova {parola}", title="Prova B21")
+    def test_B21_memory_revisione_superata_non_sovrascrive(self):
+        """Concorrenza ottimistica: il ricordo cambia sul server dopo che il
+        pannello lo ha aperto; il salvataggio dal pannello viene rifiutato
+        (409), il messaggio lo dice e il valore sul server resta quello nuovo."""
+        parola = f"conflitto{uuid_module.uuid4().hex[:8]}"
+        ricordo = self._crea_ricordo(f"testo di prova {parola}", title="Prova B21")
         self._apri_memory()
         self.page.fill("#memQuery", parola)
         self.page.click("#memCercaBtn")
         self.page.wait_for_selector("[data-mem-apri]", timeout=8000)
         self.page.click("[data-mem-apri]")
-        self.page.wait_for_selector("#memDSalva", timeout=8000)
-        self.page.wait_for_selector("text=non restituisce la revisione", timeout=8000)
-        self.assertTrue(self.page.is_disabled("#memDSalva"))
-        self.assertTrue(self.page.is_disabled("#memDBloccoBtn"))
-        self.assertTrue(self.page.is_disabled("#memDArchivia"))
-        testo = self.page.inner_text("#asstContenuto")
-        self.assertNotIn("undefined", testo)
+        self.page.wait_for_selector("#memDSalva:not([disabled])", timeout=8000)
+        status, _ = self.call(
+            "PATCH",
+            f"/api/memory/project/t018b3b/{ricordo['id']}",
+            {"revision": ricordo["revision"], "title": "Cambiato altrove"},
+        )
+        self.assertEqual(status, 200)
+        self.page.fill("#memDTitolo", "Cambiato dal pannello")
+        self.page.click("#memDSalva")
+        self.page.wait_for_selector("#memConfermaSalva", timeout=8000)
+        self.page.click("#memConfermaSalva")
+        self.page.wait_for_selector("text=Modificato nel frattempo", timeout=8000)
+        self.assertEqual(self.page.input_value("#memDTitolo"), "Cambiato dal pannello")
+        status, data = self.call("GET", f"/api/memory/search?q={parola}")
+        self.assertEqual(status, 200)
+        titoli = [r["title"] for r in data["results"] if r["id"] == ricordo["id"]]
+        self.assertEqual(titoli, ["Cambiato altrove"])
 
     def test_B22_memory_locked_non_si_modifica(self):
         parola = f"bloccato{uuid_module.uuid4().hex[:8]}"

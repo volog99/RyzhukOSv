@@ -6026,13 +6026,10 @@ function assistantMemAggiornaBottoniInCorso(inCorso) {
   const archivia = $('memDArchivia'); if (archivia) archivia.disabled = inCorso || nonModificabile;
 }
 
-// GET /api/memory/search (server.py _memory_search) non inoltra `revision`
-// sui risultati source=hierarchical_memory - il campo esiste in
-// HierarchicalMemory.search()/_public() ma la rotta ne spedisce solo un
-// sottoinsieme (source/id/level/scopeId/title/text/status/score). Senza
-// revisione niente PATCH/DELETE ottimistico possibile da qui: mai inventarla
-// lato client, si disabilita onestamente la scrittura (RFC-009 SS3.1 - vedi
-// resoconto T-018b3b, rotta esclusa dal perimetro di questo incarico).
+// GET /api/memory/search restituisce `revision` per i ricordi di
+// hierarchical_memory; se un risultato ne fosse privo (fonte diversa o dato
+// incompleto) la scrittura resta disabilitata: la revisione non si inventa
+// mai lato client (concorrenza ottimistica, RFC-009 SS3.1).
 function assistantMemNonModificabile(d) {
   return d.status === 'locked' || d.revision == null;
 }

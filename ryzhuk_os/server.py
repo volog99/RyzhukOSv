@@ -1750,6 +1750,14 @@ def _memory_search(_match, _body, query):
                 "text": hit["text"],
                 "status": hit["status"],
                 "score": hit["score"],
+                # Servono al pannello per modificare in sicurezza (concorrenza
+                # ottimistica sulla revisione) e per mostrare il ricordo intero.
+                "revision": hit["revision"],
+                "importance": hit.get("importance"),
+                "confidence": hit.get("confidence"),
+                "sensitivity": hit.get("sensitivity"),
+                "links": hit.get("links", []),
+                "updatedAt": hit.get("updatedAt"),
             }
         )
     if q:
