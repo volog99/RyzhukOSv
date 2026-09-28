@@ -14,6 +14,16 @@ from ryzhuk_os.contracts.work_order import Office
 from ryzhuk_os.promotion import ApprovalToken
 
 
+@pytest.fixture(autouse=True)
+def _isolate_real_paths(tmp_path, monkeypatch):
+    """OS-4: nessuna prova di questo file tocca la posizione reale della
+    chiave di riserva del vault (`~/.config/ryzhukos/...` di default) - ogni
+    prova gia' passa un `vault_path` dentro `tmp_path`, ma la chiave di
+    riserva Fernet usata quando serve va comunque a `default_key_path()` a
+    meno che `XDG_CONFIG_HOME` non punti gia' dentro `tmp_path`."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+
+
 def _golden_file(tmp_path, rows):
     path = tmp_path / "golden.jsonl"
     path.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
@@ -199,6 +209,32 @@ def test_scan_for_secrets_rileva_pattern_comuni():
     bundle = {"roles": [{"system_prompt": "password: SuperSegreto1!"}]}
     findings = db.scan_for_secrets(bundle)
     assert findings
+
+
+@pytest.mark.parametrize(
+    "hidden",
+    ["​", "⁠", "­"],
+    ids=["zero-width-space", "word-joiner", "soft-hyphen"],
+)
+def test_scan_for_secrets_rileva_openai_con_caratteri_invisibili(hidden):
+    """Allineamento col sito (S-1): un token noto spezzato da caratteri
+    invisibili (categoria Unicode Cf) resta rilevato dopo la normalizzazione
+    (NFKC + rimozione Cf + trattini Unicode -> '-')."""
+    hex32 = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"
+    obfuscated = "sk-" + hidden.join([hex32[:16], hex32[16:]])
+    bundle = {"roles": [{"system_prompt": "chiave: " + obfuscated}]}
+    findings = db.scan_for_secrets(bundle)
+    assert any("openai" in f for f in findings), findings
+
+
+def test_scan_for_secrets_rileva_openai_con_trattino_unicode_u2011():
+    """`sk‑` con U+2011 (trattino non-interrompibile) invece del trattino
+    ASCII: la normalizzazione lo riporta a '-' prima del confronto."""
+    hex32 = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"
+    obfuscated = "sk‑" + hex32
+    bundle = {"roles": [{"system_prompt": "chiave: " + obfuscated}]}
+    findings = db.scan_for_secrets(bundle)
+    assert any("openai" in f for f in findings), findings
 
 
 # --------------------------------------------------- canonicalizzazione numeri

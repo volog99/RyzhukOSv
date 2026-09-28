@@ -9,6 +9,14 @@ import pytest
 from ryzhuk_os import vault_key
 
 
+@pytest.fixture(autouse=True)
+def _isolate_real_paths(tmp_path, monkeypatch):
+    """OS-4: anche le prove che non passano `key_path` esplicito (es.
+    `default_key_path`, `protection_label`) non devono mai risolvere dentro
+    la cartella reale dell'utente."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+
+
 def _xor(data: bytes, pad: bytes) -> bytes:
     return bytes(b ^ pad[i % len(pad)] for i, b in enumerate(data))
 

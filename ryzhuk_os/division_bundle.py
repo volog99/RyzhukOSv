@@ -19,6 +19,7 @@ import json
 import math
 import os
 import re
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -460,11 +461,30 @@ def _try_base64_decode(token: str) -> str | None:
     return text if text.isprintable() else None
 
 
+# Allineamento col sito (S-1 della sua revisione indipendente,
+# apps/api/src/lib/division-bundle/secret-scanner.ts, `normalizeForScan`):
+# caratteri invisibili (categoria Unicode Cf: zero-width space U+200B, word
+# joiner U+2060, soft hyphen U+00AD, ...) e trattini Unicode che non sono il
+# trattino ASCII (usati per spezzare un pattern noto, es. "sk‑" con U+2011)
+# vengono normalizzati PRIMA di ogni controllo: NFKC, rimozione Cf, trattini
+# U+2010-2015/U+2212/U+FE63/U+FF0D mappati su '-' ASCII. Deve restare
+# identico, carattere per carattere, alla stessa funzione del sito.
+_UNICODE_DASH_RE = re.compile("[‐-―−﹣－]")
+
+
+def _normalize_for_scan(text: str) -> str:
+    normalized = unicodedata.normalize("NFKC", text)
+    normalized = "".join(ch for ch in normalized if unicodedata.category(ch) != "Cf")
+    return _UNICODE_DASH_RE.sub("-", normalized)
+
+
 def _scan_text_for_secrets(text: str, path: str, findings: list[str]) -> None:
-    """Pattern noti sul testo cosi' com'e', poi sulla stessa stringa senza newline
-    (un segreto spezzato su due righe combacia solo cosi'), poi entropia e
-    base64 decodificato per i token opachi >= `ENTROPY_MIN_LENGTH` caratteri.
+    """Pattern noti sul testo cosi' com'e' (dopo `_normalize_for_scan`), poi
+    sulla stessa stringa senza newline (un segreto spezzato su due righe
+    combacia solo cosi'), poi entropia e base64 decodificato per i token
+    opachi >= `ENTROPY_MIN_LENGTH` caratteri.
     """
+    text = _normalize_for_scan(text)
     for name, pattern in SECRET_PATTERNS:
         if pattern.search(text):
             findings.append(f"{path}: corrisponde a {name}")
@@ -630,7 +650,11 @@ def run_gate(
     }
 
     content_hash = compute_content_hash(bundle)
-    token_ok = approval_token.is_valid(content_hash, now)
+    # OS-5: la scadenza del token si confronta con l'OROLOGIO REALE, non con
+    # `now` (che chi chiama controlla - datare `now` nel passato/futuro non
+    # deve mai far sembrare valido un token scaduto o non ancora tale).
+    # `now` resta solo per le date DEL CONTENUTO (created_at/approved_at).
+    token_ok = approval_token.is_valid(content_hash, utc_now())
     checks["approval"] = {
         "ok": token_ok,
         "detail": (
@@ -721,10 +745,11 @@ def export_bundle(
         raise GateError("Gate rifiutato dopo la firma: " + schema_error)
 
     out = Path(out_path)
-    out.parent.mkdir(parents=True, exist_ok=True)
     # Stessa canonicalizzazione usata per l'hash: il file scritto e' cosi'
     # gia' nella forma canonica, coerente con quanto il sito ricalcolera'.
-    out.write_text(_canonical_json_js(bundle), encoding="utf-8")
+    # Scrittura atomica (OS-2/OS-6): temporaneo univoco, fsync, poi
+    # `os.replace` - un errore a meta' non lascia mai un file troncato.
+    vault_key.atomic_write_bytes(out, _canonical_json_js(bundle).encode("utf-8"))
     return bundle, report
 
 
