@@ -13,18 +13,19 @@ Fonti e verifica:
   `ryzhuk_os/contracts/costs.py`; T-009 `+2` in `contracts/code_memory.py`; T-007 `+2`
   in `contracts/schedule.py`; T-008 `+3` in `contracts/behavior.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
-  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **265 decoratori,
-  231 path distinti** al 2026-09-28 dopo T-018b1 (2 path in più: `GET
-  /api/memory/search`, `PATCH`/`DELETE /api/memory/([a-z]+)/([^/]+)/([^/]+)` —
-  Advanced Memory Engine, RFC-009 §3.1: ricerca libera e PATCH/DELETE additivi
-  su `shared_memory`; il conteggio verificato sul codice subito prima di
-  T-018b1 era 262 decoratori/229 path — 3 decoratori e 2 path oltre il
-  259/227 dichiarato qui per T-018a1, corretto ora, nessuna riga mancante
-  per quel divario secondo `scripts.verify_contract_registry`; prima di
-  T-018a1 erano 254/222 dopo T-017).
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **268 decoratori,
+  234 path distinti** al 2026-09-28 dopo T-018b2 (3 path in più: `POST
+  /api/memory/curate`, `GET /api/memory/review-queue`, `POST
+  /api/memory/review-queue/([^/]+)/decide` — Memory Curator Agent, RFC-009
+  §3.2: pipeline di curatela e decisioni sulla coda di revisione; il
+  conteggio verificato sul codice subito prima di T-018b2 era 265
+  decoratori/231 path, come dichiarato qui per T-018b1, corretto ora, nessuna
+  riga mancante per quel divario secondo `scripts.verify_contract_registry`;
+  prima di T-018b1 erano 262/229 dopo T-018a1, prima ancora 254/222 dopo
+  T-017).
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
-  numero di righe API della tabella (sezione 1.1) deve restare 231 dopo le
-  2 righe aggiunte da T-018b1 (231 = 229 gia' presenti + 2 nuove).
+  numero di righe API della tabella (sezione 1.1) deve restare 234 dopo le
+  3 righe aggiunte da T-018b2 (234 = 231 gia' presenti + 3 nuove).
 
 Convenzioni:
 
@@ -208,6 +209,9 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.memory_item | GET, POST | /api/memory/([a-z]+)/(.+) | token/sessione | implemented |
 | rz.api.memory_item_by_id | PATCH, DELETE | /api/memory/([a-z]+)/([^/]+)/([^/]+) | token/sessione | implemented |
 | rz.api.memory_search | GET | /api/memory/search | token/sessione | implemented |
+| rz.api.memory_curate | POST | /api/memory/curate | token/sessione + solo-admin | implemented |
+| rz.api.memory_review_queue | GET | /api/memory/review-queue | token/sessione + solo-admin | implemented |
+| rz.api.memory_review_queue_decide | POST | /api/memory/review-queue/([^/]+)/decide | token/sessione + solo-admin | implemented |
 | rz.api.mentions | GET | /api/mentions | token/sessione | implemented |
 | rz.api.messages | GET | /api/messages | token/sessione | implemented |
 | rz.api.metrics | GET | /api/metrics | token/sessione | implemented |
