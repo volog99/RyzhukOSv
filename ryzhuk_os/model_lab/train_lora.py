@@ -160,7 +160,9 @@ def _load_base(base_model: str, device: str, quantized: bool, torch_module):
         return prepare_model_for_kbit_training(base)
     dtype = torch_module.bfloat16 if device == "cuda" else torch_module.float32
     base = AutoModelForCausalLM.from_pretrained(base_model, torch_dtype=dtype)
-    return base.to(device)
+    # transformers tipizza `.to` con un wrapper il cui primo argomento risulta il
+    # modello stesso: mypy lo legge male; la chiamata a runtime e' corretta.
+    return base.to(device)  # type: ignore[arg-type]
 
 
 def _append_progress_file(output_dir: Path, progress: dict) -> None:
