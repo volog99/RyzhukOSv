@@ -199,6 +199,27 @@ class TestTasks(AdapterRouteCase):
         )
         self.assertEqual(status, 400)
 
+    def test_is_403_when_compiti_is_off(self):
+        # B3: "compiti" e' ON di default, ma se il proprietario lo spegne per
+        # l'agente sintetico, aprire un task nella coda smette di funzionare.
+        # Il database e' condiviso da tutti i metodi di questa classe
+        # (`ServerCase.setUpClass`): si ripristina il default a fine test,
+        # altrimenti gli altri test della classe erediterebbero "off".
+        self.addCleanup(self.server_module.STORE.delete_setting, "cap.compiti")
+        self.server_module.STORE.set_setting("cap.compiti", "off")
+        status, body = self.adapter_call(
+            "POST",
+            "/api/assistant-adapter/v1/tasks",
+            {"office": "web", "title": "Titolo"},
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(body["capability"], "compiti")
+        # Il diniego finisce nel registro firmato (requisito B3), non solo
+        # nella risposta HTTP.
+        last = self.server_module.STORE.ledger.read(limit=1)[0]
+        self.assertEqual(last["action"], "permessi_assistant")
+        self.assertIn("compiti", last["detail"])
+
     def test_self_initiative_goes_to_the_owner_inbox_instead_of_running(self):
         before = len(self.server_module.STORE.tasks())
         status, body = self.adapter_call(
@@ -222,6 +243,16 @@ class TestTasks(AdapterRouteCase):
 
 class TestProposals(AdapterRouteCase):
     def test_a_proposal_is_created_but_never_applied(self):
+        # B3: la rotta ora controlla la capacita' "codice" (OFF di default sia
+        # a livello generale che per l'agente) - si alza il generale e si
+        # accende l'override dell'agente sintetico prima di esercitare la
+        # rotta (B2: l'effettivo e' il minimo dei due). Database condiviso
+        # dalla classe: si ripristina a fine test.
+        self.addCleanup(self.server_module.STORE.delete_setting, "cap.codice")
+        self.server_module.STORE.set_setting("cap.codice", "on")
+        self.server_module.permissions.set_assistant_levels(
+            self.server_module.STORE, {"codice": "on"}
+        )
         listing = self.server_module.selfedit.Editor(self.server_module.STORE).listing()
         target = next((p for p in listing if p.endswith("README.md")), listing[0])
         original = (self.server_module.selfedit.ROOT / target).read_text(encoding="utf-8")
@@ -244,6 +275,16 @@ class TestProposals(AdapterRouteCase):
         self.assertEqual(body["proposal"]["state"], "proposta")
         current = (self.server_module.selfedit.ROOT / target).read_text(encoding="utf-8")
         self.assertEqual(current, original)  # il file reale non e' stato toccato
+
+    def test_is_403_when_codice_is_off(self):
+        # "codice" e' OFF di default: senza concederlo, la rotta nega (B3).
+        status, body = self.adapter_call(  # nessuna modifica di stato da ripristinare
+            "POST",
+            "/api/assistant-adapter/v1/proposals",
+            {"path": "README.md", "search": "x", "replace": "y", "why": "prova"},
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(body["capability"], "codice")
 
 
 class TestAudit(AdapterRouteCase):
@@ -298,7 +339,19 @@ class TestModelsRouteAndContextBuild(AdapterRouteCase):
     logica di routing/context gia' coperta da `test_model_router_routes.py`/
     `test_context_builder_routes.py`."""
 
+    def _grant_instradare(self) -> None:
+        # B3: models/route e context/build controllano ora "instradare" (OFF
+        # di default sia a livello generale che per l'agente sintetico). Il
+        # database e' condiviso da tutti i metodi della classe
+        # (`ServerCase.setUpClass`): si ripristina a fine test.
+        self.addCleanup(self.server_module.STORE.delete_setting, "cap.instradare")
+        self.server_module.STORE.set_setting("cap.instradare", "on")
+        self.server_module.permissions.set_assistant_levels(
+            self.server_module.STORE, {"instradare": "on"}
+        )
+
     def test_models_route_same_response_as_the_general_route(self):
+        self._grant_instradare()
         payload = {
             "alias": "economy-fast",
             "role": "Triage",
@@ -328,7 +381,26 @@ class TestModelsRouteAndContextBuild(AdapterRouteCase):
         )
         self.assertEqual(status, 400)
 
+    def test_models_route_is_403_when_instradare_is_off(self):
+        # B3: senza concedere "instradare" (OFF di default), la rotta nega -
+        # e' la correzione del bug bloccante "nessuno applica i livelli".
+        status, body = self.adapter_call(
+            "POST",
+            "/api/assistant-adapter/v1/models/route",
+            {"alias": "economy-fast", "role": "x"},
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(body["capability"], "instradare")
+
+    def test_context_build_is_403_when_instradare_is_off(self):
+        status, body = self.adapter_call(
+            "POST", "/api/assistant-adapter/v1/context/build", {"query": "prova"}
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(body["capability"], "instradare")
+
     def test_context_build_same_response_shape_as_the_general_route(self):
+        self._grant_instradare()
         status, body = self.adapter_call(
             "POST",
             "/api/assistant-adapter/v1/context/build",
@@ -373,6 +445,16 @@ class TestSharedMemory(AdapterRouteCase):
             "GET", "/api/assistant-adapter/v1/memory/search?q=prova", origin=None
         )
         self.assertEqual(status, 400)
+
+    def test_search_is_403_when_memoria_is_off(self):
+        # "memoria" e' ON di default: qui il proprietario la spegne per
+        # l'agente sintetico (B3 - anche una rotta GET viene controllata).
+        # Database condiviso dalla classe: si ripristina a fine test.
+        self.addCleanup(self.server_module.STORE.delete_setting, "cap.memoria")
+        self.server_module.STORE.set_setting("cap.memoria", "off")
+        status, body = self.adapter_call("GET", "/api/assistant-adapter/v1/memory/search?q=prova")
+        self.assertEqual(status, 403)
+        self.assertEqual(body["capability"], "memoria")
 
     def test_search_filters_by_the_assistant_actor_acl(self):
         # Scritto con il token del pannello (proprietario): visibile a un
@@ -484,6 +566,17 @@ class TestSharedMemory(AdapterRouteCase):
         self.assertEqual(body["result"]["saved"], [])
         self.assertEqual(body["result"]["queued"][0]["status"], "sensitive")
 
+    def test_propose_is_403_when_memoria_scrittura_is_off(self):
+        # Database condiviso dalla classe: si ripristina a fine test.
+        self.addCleanup(self.server_module.STORE.delete_setting, "cap.memoria_scrittura")
+        self.server_module.STORE.set_setting("cap.memoria_scrittura", "off")
+        payload = {"candidates": [{"level": "project", "scopeId": "sito", "text": "prova"}]}
+        status, body = self.adapter_call(
+            "POST", "/api/assistant-adapter/v1/memory/propose", payload
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(body["capability"], "memoria_scrittura")
+
     def test_propose_untrusted_content_is_always_403(self):
         payload = {"candidates": [{"level": "project", "scopeId": "sito", "text": "prova"}]}
         status, _body = self.adapter_call(
@@ -510,6 +603,113 @@ class TestSharedMemory(AdapterRouteCase):
                 self.assertIn(status, (404, 405))
 
 
+class TestPermissionsSync(AdapterRouteCase):
+    """`PUT`/`GET /api/assistant-adapter/v1/permissions` (RFC-008 §5): la
+    matrice dell'Assistant sincronizzata verso l'agente `ryzhuk-assistant` di
+    `permissions.py`, vista dall'HTTP reale."""
+
+    def test_get_reflects_what_put_applied(self):
+        # Il tetto di "memoria" potrebbe essere gia' stato ristretto da un
+        # test precedente in questa classe (stesso database, RFC-008 §5: mai
+        # piu' permissivo si applica anche fra sincronizzazioni successive) -
+        # lo si rialza prima, cosi' questo test verifica solo GET/PUT, non la
+        # regola del minimo (gia' coperta da TestSyncAssistantPermissions).
+        self.server_module.permissions.set_assistant_levels(
+            self.server_module.STORE, {"memoria": "on"}
+        )
+        status, body = self.adapter_call(
+            "PUT", "/api/assistant-adapter/v1/permissions", {"permissions": {"memory_read": "on"}}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["applied"]["memoria"], "on")
+        status, body = self.adapter_call("GET", "/api/assistant-adapter/v1/permissions")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["permissions"]["memoria"], "on")
+
+    def test_get_needs_no_origin_headers(self):
+        status, _body = self.adapter_call(
+            "GET", "/api/assistant-adapter/v1/permissions", origin=None
+        )
+        self.assertEqual(status, 200)
+
+    def test_put_needs_the_peer_token(self):
+        status, _body = self.adapter_call(
+            "PUT",
+            "/api/assistant-adapter/v1/permissions",
+            {"permissions": {"memory_read": "on"}},
+            bearer=None,
+        )
+        self.assertEqual(status, 401)
+
+    def test_put_without_origin_is_400(self):
+        status, _body = self.adapter_call(
+            "PUT",
+            "/api/assistant-adapter/v1/permissions",
+            {"permissions": {"memory_read": "on"}},
+            origin=None,
+        )
+        self.assertEqual(status, 400)
+
+    def test_never_more_permissive_than_the_agent_already_has(self):
+        status, body = self.adapter_call(
+            "PUT",
+            "/api/assistant-adapter/v1/permissions",
+            {"permissions": {"execute_commands": "on"}},
+        )
+        self.assertEqual(status, 200)
+        # "comandi" e' OFF di default: la matrice non lo sblocca da sola.
+        self.assertEqual(body["applied"]["comandi"], "off")
+
+    def test_unknown_permission_is_rejected_with_400_and_nothing_applied(self):
+        _status, before = self.adapter_call("GET", "/api/assistant-adapter/v1/permissions")
+        status, body = self.adapter_call(
+            "PUT",
+            "/api/assistant-adapter/v1/permissions",
+            {"permissions": {"memory_read": "on", "vola_a_caso": "on"}},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("vola_a_caso", body["unknown"])
+        _status, after = self.adapter_call("GET", "/api/assistant-adapter/v1/permissions")
+        self.assertEqual(after["permissions"], before["permissions"])
+
+    def test_governor_manage_is_never_granted(self):
+        status, body = self.adapter_call(
+            "PUT",
+            "/api/assistant-adapter/v1/permissions",
+            {"permissions": {"governor_manage": "on"}},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["blocked"], ["governor_manage"])
+        self.assertNotIn("governor", body["applied"])
+        self.assertNotIn("governor_manage", body["applied"])
+
+    def test_every_sync_writes_a_ledger_entry_with_the_diff(self):
+        before = len(self.server_module.STORE.ledger.read(limit=1000))
+        # "memoria" e' ON di default: chiedere "off" e' un cambiamento vero,
+        # cosi' il diff nel dettaglio del registro non e' vuoto.
+        status, body = self.adapter_call(
+            "PUT", "/api/assistant-adapter/v1/permissions", {"permissions": {"memory_read": "off"}}
+        )
+        self.assertEqual(status, 200)
+        after = self.server_module.STORE.ledger.read(limit=1000)
+        self.assertEqual(len(after), before + 1)
+        last = after[0]
+        self.assertEqual(last["actorId"], "ryzhuk-assistant")
+        self.assertIn("memoria", last["detail"])
+
+    def test_a_no_op_sync_still_writes_a_ledger_entry(self):
+        before = len(self.server_module.STORE.ledger.read(limit=1000))
+        status, _body = self.adapter_call(
+            "PUT",
+            "/api/assistant-adapter/v1/permissions",
+            {"permissions": {"execute_commands": "off"}},
+        )
+        self.assertEqual(status, 200)
+        after = self.server_module.STORE.ledger.read(limit=1000)
+        self.assertEqual(len(after), before + 1)
+        self.assertIn("nessuna modifica", after[0]["detail"])
+
+
 class TestEmergency(AdapterRouteCase):
     """Revisione Director (decisione 1): il 423 deve riflettere l'emergenza
     REALE - qui si tirano DAVVERO i kill switch di Ryzhuk OS con le rotte
@@ -534,6 +734,11 @@ class TestEmergency(AdapterRouteCase):
             "POST",
             "/api/assistant-adapter/v1/memory/propose",
             {"candidates": [{"level": "project", "scopeId": "sito", "text": "prova emergenza"}]},
+        ),
+        (
+            "PUT",
+            "/api/assistant-adapter/v1/permissions",
+            {"permissions": {"execute_commands": "on"}},
         ),
     )
 

@@ -110,6 +110,7 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.assistant_adapter_context_build | POST | /api/assistant-adapter/v1/context/build | token peer (Bearer) | implemented |
 | rz.api.assistant_adapter_memory_search | GET | /api/assistant-adapter/v1/memory/search | token peer (Bearer) | implemented |
 | rz.api.assistant_adapter_memory_propose | POST | /api/assistant-adapter/v1/memory/propose | token peer (Bearer) | implemented |
+| rz.api.assistant_adapter_permissions | GET, PUT | /api/assistant-adapter/v1/permissions | token peer (Bearer) | implemented |
 | rz.api.assistant_proxy | GET, POST, PATCH, DELETE | /api/assistant/v1/(.+) | token/sessione + solo-admin | implemented |
 | rz.api.audit | GET | /api/audit | token/sessione | implemented |
 | rz.api.catalog | GET | /api/catalog | token/sessione | implemented |

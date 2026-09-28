@@ -1501,6 +1501,30 @@ def _adapter_guard() -> tuple[Any, tuple[dict, int] | None]:
     return origin, None
 
 
+def _adapter_require_capability(capability_key: str, origin: Any) -> tuple[dict, int] | None:
+    """Revisione Director (B3): nessuna rotta dell'Adapter consultava i
+    livelli di `ryzhuk-assistant` sincronizzati da `PUT .../permissions` - la
+    sincronizzazione non aveva alcun effetto. Le rotte di scrittura/azione
+    chiamano questo controllo DOPO `_adapter_guard()`: OFF nega con 403
+    `{error, capability}` e finisce nel registro firmato; ASK e ON passano -
+    queste rotte sono gia' proposte (task/proposal, mai eseguite qui) o
+    letture, quindi non serve una conferma dal vivo in piu' a questo livello.
+    Ritorna `None` se la richiesta puo' proseguire."""
+    if permissions.assistant_levels(STORE).get(capability_key, permissions.OFF) != permissions.OFF:
+        return None
+    STORE.note_action(
+        "permessi_assistant",
+        "negato",
+        {"id": "ryzhuk-assistant", "name": "Ryzhuk Assistant"},
+        f"capacita' «{capability_key}» spenta per Ryzhuk Assistant",
+        origin.command_id if origin else "",
+    )
+    return {
+        "error": f"capacita' «{capability_key}» spenta per Ryzhuk Assistant",
+        "capability": capability_key,
+    }, 403
+
+
 @route("GET", "/api/assistant-adapter/v1/identity")
 def _adapter_identity(_match, _body, _query):
     """La peer card (`rz.integration.peer` 1.0): chi risponde, cosa espone."""
@@ -1522,8 +1546,16 @@ def _adapter_graph(_match, _body, _query):
 @route("POST", "/api/assistant-adapter/v1/tasks")
 def _adapter_create_task(_match, body, _query):
     """Crea un task per un ufficio - o, su `self_initiative`, lo mette in
-    attesa nell'Owner Inbox invece di eseguirlo (202, D2)."""
+    attesa nell'Owner Inbox invece di eseguirlo (202, D2).
+
+    Capacita' controllata (B3): `compiti` - "aprire compiti, prenderli in
+    carico e chiuderli nella coda" e' esattamente cio' che fa questa rotta;
+    piu' aderente di `comandi` (che riguarda l'esecuzione di comandi di
+    shell, non l'apertura di un task in coda)."""
     origin, error = _adapter_guard()
+    if error:
+        return error
+    error = _adapter_require_capability("compiti", origin)
     if error:
         return error
     office = str(body.get("office") or "").strip()
@@ -1546,8 +1578,16 @@ def _adapter_create_task(_match, body, _query):
 
 @route("POST", "/api/assistant-adapter/v1/proposals")
 def _adapter_create_proposal(_match, body, _query):
-    """Una proposta di miglioramento (`selfedit`), mai applicata da qui."""
+    """Una proposta di miglioramento (`selfedit`), mai applicata da qui.
+
+    Capacita' controllata (B3): `codice` - "leggere il proprio codice
+    sorgente, proporre modifiche" e' letteralmente questa rotta (coerente col
+    `note_action("codice", ...)` gia' scritto piu' sotto); piu' aderente di
+    `comandi`, che non c'entra con una proposta di modifica al sorgente."""
     origin, error = _adapter_guard()
+    if error:
+        return error
+    error = _adapter_require_capability("codice", origin)
     if error:
         return error
     try:
@@ -1596,8 +1636,15 @@ def _adapter_models_route(match, body, query):
     """Espone `POST /api/models/route` con l'autenticazione dell'Adapter (T-018a2,
     RFC-009 §3.4): stessa origine/emergenza delle altre rotte dell'Adapter,
     STESSA funzione (`_models_route`) della rotta generale - nessuna logica
-    duplicata, cosi' la risposta e' per costruzione identica sugli stessi input."""
-    _origin, error = _adapter_guard()
+    duplicata, cosi' la risposta e' per costruzione identica sugli stessi input.
+
+    Capacita' controllata (B3): `instradare` - "far scegliere a un modello
+    router a quale altro modello affidare una richiesta" e' esattamente
+    questa rotta."""
+    origin, error = _adapter_guard()
+    if error:
+        return error
+    error = _adapter_require_capability("instradare", origin)
     if error:
         return error
     return _models_route(match, body, query)
@@ -1608,8 +1655,16 @@ def _adapter_context_build(match, body, query):
     """Espone `POST /api/context/build` con l'autenticazione dell'Adapter (T-018a2,
     RFC-009 §3.3): stessa origine/emergenza delle altre rotte dell'Adapter, STESSA
     funzione (`_context_build`) della rotta generale - il run viene salvato come
-    per una chiamata diretta, nessuna logica duplicata."""
-    _origin, error = _adapter_guard()
+    per una chiamata diretta, nessuna logica duplicata.
+
+    Capacita' controllata (B3): `instradare` per direttiva del Director -
+    nessuna capacita' di Ryzhuk OS descrive meglio "assemblare il contesto
+    per instradare una richiesta a un modello"; la rotta esiste apposta per
+    l'Assistant Service in RFC-009 §3.3."""
+    origin, error = _adapter_guard()
+    if error:
+        return error
+    error = _adapter_require_capability("instradare", origin)
     if error:
         return error
     return _context_build(match, body, query)
@@ -1622,8 +1677,16 @@ def _adapter_memory_search(_match, _body, query):
     stati rispettati da `HierarchicalMemory.search`, ogni `secret` mascherato.
     Stesso `_adapter_guard()` delle altre rotte dell'Adapter: emergenza reale
     (423) e origine obbligatoria (D2) come ogni chiamata dell'Assistant
-    Service, anche di sola lettura."""
+    Service, anche di sola lettura.
+
+    Capacita' controllata (B3): `memoria` - questa rotta e' esplicitamente fra
+    quelle da controllare secondo la revisione del Director, anche se e' un
+    GET: non e' nell'elenco delle rotte di sola lettura esentate
+    (identity/state/graph/audit/permissions)."""
     origin, error = _adapter_guard()
+    if error:
+        return error
+    error = _adapter_require_capability("memoria", origin)
     if error:
         return error
     q = (query.get("q") or [""])[0].strip()
@@ -1649,8 +1712,14 @@ def _adapter_memory_propose(_match, body, _query):
     l'avrebbe salvata (ADR-079); `owner_command` -> il curatore decide
     normalmente (un segreto resta comunque in coda, regola 1 invariata).
     `untrusted_content` e' gia' un 403 da `_adapter_guard` (D2), non arriva
-    qui."""
+    qui.
+
+    Capacita' controllata (B3): `memoria_scrittura` - "aggiungere o togliere i
+    propri appunti" e' la stessa cosa che proporre candidati al curatore."""
     origin, error = _adapter_guard()
+    if error:
+        return error
+    error = _adapter_require_capability("memoria_scrittura", origin)
     if error:
         return error
     candidates_in = body.get("candidates")
@@ -1665,6 +1734,62 @@ def _adapter_memory_propose(_match, body, _query):
         candidates, _curator_sources(), actor, CURATOR_QUEUE, origin.type
     )
     return {"result": result, "commandId": origin.command_id}, 201
+
+
+@route("GET", "/api/assistant-adapter/v1/permissions")
+def _adapter_get_permissions(_match, _body, _query):
+    """Lo stato APPLICATO in `permissions.py` per l'agente `ryzhuk-assistant`,
+    dopo l'ultima sincronizzazione (RFC-008 §5). Sola lettura: nessuna origine
+    richiesta, coerente con le altre rotte GET dell'Adapter (identity/state/graph)."""
+    return {"permissions": permissions.assistant_levels(STORE)}
+
+
+@route("PUT", "/api/assistant-adapter/v1/permissions")
+def _adapter_sync_permissions(_match, body, _query):
+    """Riceve lo stato della matrice dell'Assistant (RFC-008 D8/§5: permesso ->
+    on/off + scope) e sincronizza i livelli dell'agente `ryzhuk-assistant` in
+    `permissions.py` - sempre il minimo fra quanto chiesto e quanto l'agente ha
+    gia' (mai piu' permissivo), `governor_manage` mai concesso. Permessi fuori
+    dai 19 di D8 sono rifiutati (400) prima di toccare qualunque registro.
+    Rispetta l'emergenza reale come ogni altra rotta che scrive (423, via
+    `_adapter_guard`); l'origine dichiarata non decide nulla qui in piu' (la
+    sincronizzazione non e' un'azione dell'assistente su una risorsa, e' il suo
+    stesso passaporto di permessi) ma resta obbligatoria per uniformita' col
+    resto dell'Adapter e finisce nel dettaglio del registro."""
+    origin, error = _adapter_guard()
+    if error:
+        return error
+    matrix = body.get("permissions")
+    if not isinstance(matrix, dict) or not matrix:
+        return {"error": "serve permissions: un oggetto non vuoto {permesso: stato}"}, 400
+    unknown = sorted(k for k in matrix if k not in assistant_adapter.ASSISTANT_PERMISSIONS)
+    if unknown:
+        return {"error": "permessi sconosciuti: " + ", ".join(unknown), "unknown": unknown}, 400
+    result = assistant_adapter.sync_assistant_permissions(STORE, matrix)
+    diff_text = (
+        ", ".join(f"{k} {v['before']}→{v['after']}" for k, v in result.diff.items())
+        or "nessuna modifica"
+    )
+    detail = "sync permessi Ryzhuk Assistant: " + diff_text
+    if result.blocked:
+        detail += " · bloccati (mai concessi): " + ", ".join(result.blocked)
+    if result.unmapped:
+        detail += " · senza capacita' equivalente: " + ", ".join(result.unmapped)
+    STORE.note_action(
+        "permessi_assistant",
+        "sincronizzato",
+        {"id": "ryzhuk-assistant", "name": "Ryzhuk Assistant"},
+        detail,
+        origin.command_id,
+    )
+    publish({"kind": "panel"})
+    return {
+        "applied": result.applied,
+        "diff": result.diff,
+        "unmapped": result.unmapped,
+        "blocked": result.blocked,
+        "commandId": origin.command_id,
+    }
 
 
 @route("GET", "/api/memory/([a-z]+)/(.+)")
