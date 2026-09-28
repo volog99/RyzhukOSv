@@ -2842,7 +2842,7 @@ async function serversPanel() {
 
 // --------------------------------------------------------- file reali
 
-let openFile = null;          // {path, mtime, text}
+let openFile = null;          // {path, mtime, sha256, text}
 let followFiles = true;
 let fileTree = [];
 let cmView = null;   // l'editor CodeMirror 6, creato da initEditor()
@@ -3129,7 +3129,7 @@ async function applySelectedHunks() {
 async function loadFile(path, silent) {
   const data = await api('GET', '/api/files?path=' + encodeURIComponent(path));
   if (data.error) { alert(data.error); return; }
-  openFile = {path, mtime: data.mtime, text: data.text, binary: data.binary};
+  openFile = {path, mtime: data.mtime, sha256: data.sha256, text: data.text, binary: data.binary};
   if ($('edText')) {
     initEditor();
     $('edName').textContent = path + (data.binary ? '  — ' + data.why : '');
@@ -3151,12 +3151,13 @@ function showFileInfo() {
 async function saveFile() {
   if (!openFile || openFile.binary) return;
   const answer = await api('POST', '/api/files', {
-    path: openFile.path, text: cmView ? cmView.state.doc.toString() : openFile.text, mtime: openFile.mtime});
+    path: openFile.path, text: cmView ? cmView.state.doc.toString() : openFile.text, mtime: openFile.mtime, sha256: openFile.sha256});
   if (answer.error) {
     $('edBanner').innerHTML = `<div class="warn" style="font-size:11px;margin-bottom:4px">${esc(answer.error)}</div>`;
     return;
   }
   openFile.mtime = answer.mtime;
+  openFile.sha256 = answer.sha256;
   $('edBanner').innerHTML = '<div style="font-size:11px;color:#22c55e;margin-bottom:4px">salvato</div>';
   showFileInfo();
 }

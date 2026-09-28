@@ -4491,7 +4491,12 @@ class TestServer(ServerCase):
         status, saved = self.call(
             "POST",
             "/api/files",
-            {"path": "esempio.py", "text": "x = 2\n", "mtime": opened["mtime"]},
+            {
+                "path": "esempio.py",
+                "text": "x = 2\n",
+                "mtime": opened["mtime"],
+                "sha256": opened["sha256"],
+            },
         )
         self.assertEqual(status, 200)
         self.assertEqual(Path(folder, "esempio.py").read_text(encoding="utf-8"), "x = 2\n")
@@ -4499,7 +4504,14 @@ class TestServer(ServerCase):
         status, refused = self.call(
             "POST",
             "/api/files",
-            {"path": "esempio.py", "text": "x = 3\n", "mtime": opened["mtime"]},
+            # impronta del contenuto: il conflitto si vede anche se i due
+            # salvataggi cadono nello stesso millisecondo (CI veloce)
+            {
+                "path": "esempio.py",
+                "text": "x = 3\n",
+                "mtime": opened["mtime"],
+                "sha256": opened["sha256"],
+            },
         )
         self.assertEqual(status, 409, "non sovrascrive una versione piu' nuova")
         self.assertIn("cambiato", refused["error"])

@@ -18,6 +18,7 @@ dentro, perche' li' ci sono le chiavi e la storia, non il lavoro.
 
 from __future__ import annotations
 
+import hashlib
 import threading
 import time
 from pathlib import Path
@@ -109,28 +110,48 @@ def read(root: Path, relative: str) -> dict:
         "text": raw.decode("utf-8", "replace"),
         "size": info.st_size,
         "mtime": round(info.st_mtime, 3),
+        "sha256": hashlib.sha256(raw).hexdigest(),
         "why": "",
     }
 
 
-def write(root: Path, relative: str, text: str, expected_mtime: float | None = None) -> dict:
+def write(
+    root: Path,
+    relative: str,
+    text: str,
+    expected_mtime: float | None = None,
+    expected_sha256: str | None = None,
+) -> dict:
     """Salva, ma non sopra il lavoro di qualcun altro.
 
     Se il file e' cambiato da quando lo hai aperto — magari perche' un agente
     ci ha scritto mentre leggevi — il salvataggio si ferma e te lo dice, invece
-    di cancellare in silenzio quello che ha fatto.
+    di cancellare in silenzio quello che ha fatto. Il confronto sicuro e'
+    sull'impronta del contenuto (`expected_sha256`): l'ora di modifica da sola
+    non vede due salvataggi nello stesso millisecondo (resta accettata per i
+    client che non mandano ancora l'impronta).
     """
     path = inside(root, relative)
-    if path.exists() and expected_mtime is not None:
-        current = round(path.stat().st_mtime, 3)
-        if abs(current - float(expected_mtime)) > 0.002:
+    if path.exists() and (expected_sha256 or expected_mtime is not None):
+        if expected_sha256:
+            changed = hashlib.sha256(path.read_bytes()).hexdigest() != str(expected_sha256)
+        else:
+            current = round(path.stat().st_mtime, 3)
+            changed = abs(current - float(expected_mtime or 0)) > 0.002
+        if changed:
             raise FileError(
                 "il file e' cambiato da quando lo hai aperto: ricaricalo prima di salvare"
             )
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="")
+    data = text.encode("utf-8")
+    path.write_bytes(data)
     info = path.stat()
-    return {"path": relative, "size": info.st_size, "mtime": round(info.st_mtime, 3)}
+    return {
+        "path": relative,
+        "size": info.st_size,
+        "mtime": round(info.st_mtime, 3),
+        "sha256": hashlib.sha256(data).hexdigest(),
+    }
 
 
 def snapshot(root: Path) -> dict:

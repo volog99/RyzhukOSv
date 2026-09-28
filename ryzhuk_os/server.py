@@ -1339,7 +1339,11 @@ def _file_write(_match, body, _query):
     """Salvataggio dal pannello: sei tu, e resta scritto nel registro."""
     try:
         saved = project_files.write(
-            project_root(), body.get("path") or "", body.get("text") or "", body.get("mtime")
+            project_root(),
+            body.get("path") or "",
+            body.get("text") or "",
+            body.get("mtime"),
+            body.get("sha256") or None,
         )
     except project_files.FileError as error:
         return {"error": str(error)}, 409
