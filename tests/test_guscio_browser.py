@@ -98,6 +98,10 @@ NOMI_PAGINE = (
 CONTENITORI = {"app": "#app", "propria": "#paginaPropria", "ospitata": "#paginaOspitata"}
 
 
+@unittest.skipIf(
+    os.environ.get("RZ_SKIP_BROWSER_SUITE") == "1",
+    "suite nel browser eseguita a parte dal gate (controllo «browser», processo proprio)",
+)
 @unittest.skipUnless(CHROMIUM_OK, "Playwright o Chromium non disponibili")
 class TestGuscioNelBrowser(unittest.TestCase):
     """Il guscio vero, nel browser vero, contro il server vero su porta 0."""

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -12,6 +13,16 @@ from typing import Callable, Sequence
 class Check:
     name: str
     argv: tuple[str, ...]
+    # Variabili d'ambiente in piu' per questo solo controllo (None = ambiente invariato).
+    env: tuple[tuple[str, str], ...] | None = None
+
+
+# La suite nel browser gira in un processo tutto suo: dentro `unittest discover`
+# condivideva il processo con gli altri ~2300 test (thread di sfondo, server e
+# provider finti lasciati vivi) e sotto quel carico falliva a caso per tempo
+# scaduto, ogni volta su un test diverso, mentre da sola passa sempre.
+BROWSER_SUITE = "tests.test_guscio_browser"
+SKIP_BROWSER_ENV = "RZ_SKIP_BROWSER_SUITE"
 
 
 def pytest_function_files(root: str | Path = "tests") -> tuple[str, ...]:
@@ -51,6 +62,11 @@ def build_checks(python: str = sys.executable) -> tuple[Check, ...]:
                 "tests",
                 "-v",
             ),
+            env=((SKIP_BROWSER_ENV, "1"),),
+        ),
+        Check(
+            "browser",
+            (python, "-W", "error::ResourceWarning", "-m", "unittest", BROWSER_SUITE, "-v"),
         ),
         Check(
             "pytest",
@@ -63,7 +79,8 @@ def build_checks(python: str = sys.executable) -> tuple[Check, ...]:
 def run_checks(checks: Sequence[Check], runner: Callable = subprocess.run) -> int:
     for check in checks:
         print("[quality] " + check.name + ": " + " ".join(check.argv), flush=True)
-        result = runner(check.argv, check=False)
+        env = None if check.env is None else {**os.environ, **dict(check.env)}
+        result = runner(check.argv, check=False, env=env)
         if result.returncode:
             return int(result.returncode)
     return 0
