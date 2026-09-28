@@ -1,0 +1,26 @@
+{
+  "_readme": "Tetti di costo p90 per unita' di servizio PREDEFINITI (RFC-010 SS4.2, T-030): SEGNAPOSTO DA VERIFICARE, usati solo se manca data/pricing/unit_ceilings.json (i valori del proprietario, che hanno sempre la precedenza). Derivati da 22_PIANI_COMPONIBILI SS2 prendendo per ogni driver il costo peggiore piu' alto tra le voci che vi rientrano; vanno confermati dal proprietario prima dell'uso in produzione (i prezzi reali li decide alla fine).",
+  "currency": "EUR",
+  "ceilings": {
+    "text": {
+      "p90_max": 9.00,
+      "source": "DA VERIFICARE - 22 SS2 (max tra le voci testuali: Analisi o audit 9,00 / Piano editoriale 7,40 / Articolo SEO 2,20)"
+    },
+    "image": {
+      "p90_max": 1.80,
+      "source": "DA VERIFICARE - 22 SS2 (max tra le voci immagine: Illustrazione o infografica 1,80 / Grafica social 0,45 / Ritocco foto 0,35)"
+    },
+    "video": {
+      "p90_max": 22.00,
+      "source": "DA VERIFICARE - 22 SS2 (Video breve fino a 30s, costo peggiore 22,00)"
+    },
+    "three_d": {
+      "p90_max": 3.90,
+      "source": "DA VERIFICARE - 22 SS2 (Render 3D, costo peggiore 3,90)"
+    },
+    "development": {
+      "p90_max": 12.00,
+      "source": "DA VERIFICARE - 22 SS2 (max tra le voci Sviluppo Web: Funzionalita' piccola 12,00 / Ottimizzazione o controllo 6,50 / Ora di assistenza 3,40)"
+    }
+  }
+}
