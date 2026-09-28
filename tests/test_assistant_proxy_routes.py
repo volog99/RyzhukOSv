@@ -55,10 +55,50 @@ class _FakeAssistantService(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     received: list[dict] = []
 
+    # T-018a3: risposta configurabile per /models/route e /context/build - un
+    # test la sovrascrive (e la ripristina in addCleanup) per simulare 200
+    # (source=ryzhuk_os o local_fallback), 202 (require_approval), 409
+    # (nessun modello idoneo) o 503 (Ryzhuk OS irraggiungibile), senza un
+    # secondo finto servizio. Il default e' un instradamento riuscito.
+    route_response: tuple[int, dict] = (
+        200,
+        {
+            "decision": {"decision": "allow", "reason": "ok"},
+            "result": {
+                "selected_model": "local-coder-7b",
+                "fallback_model": "local-coder-3b",
+                "reason": "primario del ruolo coder",
+                "source": "ryzhuk_os",
+                "confidence": 0.92,
+                "expected_cost": "0.004",
+            },
+        },
+    )
+    context_response: tuple[int, dict] = (
+        200,
+        {
+            "decision": {"decision": "allow", "reason": "ok"},
+            "result": {
+                "run": {
+                    "system_context": "Ryzhuk OS Context Builder v1",
+                    "task_context": "Task: prova",
+                    "relevant_files": [{"path": "ryzhuk_os/server.py", "line": 12}],
+                    "relevant_memories": [{"id": "m1", "text": "ricordo di prova"}],
+                    "tool_set": ["fs.read", "shell.run"],
+                    "constraints": ["niente segreti nel contesto"],
+                    "excluded_context": [
+                        {"item": "tool: extra", "reason": "budget token esaurito (priorita' tool_set)"}
+                    ],
+                    "token_budget": {"max": 4000, "used_estimate": 1234},
+                },
+            },
+        },
+    )
+
     def log_message(self, *_args) -> None:
         pass
 
-    def _record_and_reply(self, payload: dict) -> None:
+    def _record_and_reply(self, payload: dict, status: int = 200) -> None:
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length else b""
         type(self).received.append(
@@ -70,7 +110,7 @@ class _FakeAssistantService(BaseHTTPRequestHandler):
             }
         )
         out = json.dumps(payload).encode("utf-8")
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(out)))
         self.end_headers()
@@ -123,6 +163,14 @@ class _FakeAssistantService(BaseHTTPRequestHandler):
         self._record_and_reply({"state": "online", "autonomy_mode": "supervised"})
 
     def do_POST(self) -> None:  # noqa: N802
+        if self.path == "/v1/assistant/models/route":
+            status, payload = type(self).route_response
+            self._record_and_reply(payload, status)
+            return
+        if self.path == "/v1/assistant/context/build":
+            status, payload = type(self).context_response
+            self._record_and_reply(payload, status)
+            return
         self._record_and_reply({"ok": True})
 
     def do_PATCH(self) -> None:  # noqa: N802

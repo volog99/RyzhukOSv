@@ -5644,6 +5644,8 @@ function assistantMontaScheda(box) {
   const contenuto = box.querySelector('#asstContenuto');
   if (assistantTab === 'overview') { assistantMontaOverview(contenuto); return; }
   if (assistantTab === 'neuralcore') { assistantMontaNeuralCore(contenuto); return; }
+  if (assistantTab === 'models') { assistantMontaModels(contenuto); return; }
+  if (assistantTab === 'developer') { assistantMontaDeveloper(contenuto); return; }
   const testo = scheda.prossimo
     ? `Disponibile con ${esc(scheda.prossimo)}.`
     : 'Disponibile con un incarico futuro (non ancora assegnato).';
@@ -5651,9 +5653,198 @@ function assistantMontaScheda(box) {
     ${assistantBadge('empty')}<div>${testo}</div></div>`;
 }
 
+// Interpreta l'esito di una chiamata che restituisce un risultato da mostrare
+// (models/route, context/build) - diverso da assistantInterpretaEsito, che e'
+// tarato sulle azioni semplici (start/pause/...) e sul solo esito 'saved'.
+// Mai un risultato inventato: fuori da 'ok' si mostra sempre il motivo del
+// server (RFC-009 SS3.3/SS3.4), incluso il degrado D7 quando e' l'Assistant
+// stesso a non rispondere (stessa distinzione di assistantRenderOverview fra
+// 'assistant_offline' e 'assistant_not_configured').
+function assistantInterpretaRisultato(status, data) {
+  if (status === 200 && data && data.decision && data.decision.decision === 'allow') {
+    return { stato: 'ok', result: data.result || {} };
+  }
+  if (status === 202 || (data && data.decision && data.decision.decision === 'require_approval')) {
+    return {
+      stato: 'pending',
+      testo: (data && data.decision && data.decision.reason) || 'Richiede conferma del proprietario.',
+    };
+  }
+  if (data && data.decision && data.decision.decision === 'deny') {
+    return { stato: 'errore', testo: data.decision.reason || "Azione rifiutata dall'Assistant." };
+  }
+  if (status === 503) {
+    if (data && data.state === 'assistant_not_configured') {
+      return {
+        stato: 'non-disponibile',
+        testo: "L'Assistant non e' configurato su questo PC (nessun token del proprietario).",
+      };
+    }
+    if (data && data.state === 'assistant_offline') {
+      return { stato: 'non-disponibile', testo: "L'Assistant non risponde: il servizio e' probabilmente spento." };
+    }
+    return {
+      stato: 'non-disponibile',
+      testo: (data && (data.message || data.error)) || "Ryzhuk OS non e' raggiungibile: nessun contesto finto.",
+    };
+  }
+  return { stato: 'errore', testo: (data && (data.message || data.error)) || `Errore inatteso (${status}).` };
+}
+
+// ----------------------------------------------------------------------------
+// Models -> Router (T-018a3, RFC-009 SS3.4): stesso client di tutte le altre
+// schede (ADR-077), POST /api/assistant/v1/models/route. source=ryzhuk_os
+// quando risponde l'Adapter, source=local_fallback quando Ryzhuk OS e'
+// irraggiungibile o in emergenza (423) e decide il registro locale
+// dell'assistente; 409 quando nessun modello e' idoneo in nessuno dei due.
+const ASST_RUOLI = [
+  'planner', 'coder', 'reviewer', 'voice_dialogue',
+  'tool_operator', 'memory_curator', 'researcher', 'governor_advisor',
+];
+const ASST_RISCHI = ['low', 'medium', 'high', 'critical'];
+const ASST_CLASSI_DATI = ['public', 'internal', 'confidential', 'restricted'];
+
+let assistantRouterEsito = null; // { stato: 'ok'|'pending'|'errore'|'non-disponibile', ... } oppure null
+let assistantRouterInCorso = false;
+
+function assistantMontaModels(el) {
+  el.innerHTML = `
+    <div class="row" style="margin-bottom:14px"><span class="sez-etichetta">Models · Router</span></div>
+    <div class="field"><label>Ruolo</label><select id="rtrRuolo">${ASST_RUOLI.map((r) => `<option value="${r}">${r}</option>`).join('')}</select></div>
+    <div class="field"><label>Rischio</label><select id="rtrRischio">${ASST_RISCHI.map((r) => `<option value="${r}"${r === 'low' ? ' selected' : ''}>${r}</option>`).join('')}</select></div>
+    <div class="field"><label>Classificazione dati</label><select id="rtrClasse">${ASST_CLASSI_DATI.map((c) => `<option value="${c}"${c === 'internal' ? ' selected' : ''}>${c}</option>`).join('')}</select></div>
+    <div class="field"><label>Budget USD (facoltativo)</label><input type="text" id="rtrBudget" placeholder="es. 0.50"></div>
+    <div class="row" style="gap:8px;margin:12px 0">
+      <button class="primary" id="rtrBtn" type="button" ${assistantRouterInCorso ? 'disabled' : ''}>Instrada</button>
+    </div>
+    <div id="rtrEsito">${assistantRouterEsitoHtml()}</div>`;
+  $('rtrBtn').onclick = () => assistantEseguiRoute(el);
+}
+
+function assistantRouterEsitoHtml() {
+  if (assistantRouterInCorso) return `<div class="void">${assistantBadge('loading')} instradamento in corso...</div>`;
+  const e = assistantRouterEsito;
+  if (!e) return '';
+  if (e.stato === 'non-disponibile') {
+    return `<div class="void" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+      ${assistantBadge('assistant-offline')}<div>${esc(e.testo)}</div></div>`;
+  }
+  if (e.stato === 'errore') return `<div class="void">${assistantBadge('error')} ${esc(e.testo)}</div>`;
+  if (e.stato === 'pending') {
+    return `<div class="void" style="color:#f59e0b">${assistantBadge('empty')} ${esc(e.testo)}</div>`;
+  }
+  const r = e.result || {};
+  const fonteEtichetta = r.source === 'ryzhuk_os' ? 'Ryzhuk OS'
+    : (r.source === 'local_fallback' ? 'fallback locale' : (r.source || '—'));
+  return `
+    <div class="row" style="margin-bottom:8px">${assistantBadge('connected')}<span class="chip">Fonte: ${esc(fonteEtichetta)}</span></div>
+    <div class="griglia-pagina">
+      <div class="riquadro"><b>Modello scelto</b><div style="font-size:12px;color:var(--muted)">${esc(r.selected_model || '—')}</div></div>
+      <div class="riquadro"><b>Fallback</b><div style="font-size:12px;color:var(--muted)">${esc(r.fallback_model || '—')}</div></div>
+      <div class="riquadro"><b>Confidenza</b><div style="font-size:12px;color:var(--muted)">${r.confidence != null ? esc(String(r.confidence)) : '—'}</div></div>
+      <div class="riquadro"><b>Costo atteso</b><div style="font-size:12px;color:var(--muted)">${r.expected_cost != null ? esc(String(r.expected_cost)) : '—'}</div></div>
+      <div class="riquadro"><b>Latenza</b><div style="font-size:12px;color:var(--muted)">${r.latency_ms != null ? esc(String(r.latency_ms)) + ' ms' : 'non incluso nella risposta di /models/route'}</div></div>
+    </div>
+    <div style="font-size:12px;margin-top:10px;color:var(--muted)"><b>Motivo:</b> ${esc(r.reason || '—')}</div>`;
+}
+
+async function assistantEseguiRoute(el) {
+  const corpo = {
+    role: $('rtrRuolo').value,
+    risk: $('rtrRischio').value,
+    data_classification: $('rtrClasse').value,
+  };
+  const budget = ($('rtrBudget').value || '').trim();
+  if (budget) corpo.budget_usd = budget;
+  assistantRouterInCorso = true;
+  assistantRouterEsito = null;
+  assistantMontaModels(el);
+  const { status, data } = await assistantFetch('POST', '/api/assistant/v1/models/route', corpo);
+  assistantRouterInCorso = false;
+  assistantRouterEsito = assistantInterpretaRisultato(status, data);
+  assistantMontaModels(el);
+}
+
+// ----------------------------------------------------------------------------
+// Developer -> Anteprima contesto (T-018a3, RFC-009 SS3.3): POST
+// /api/assistant/v1/context/build. Con Ryzhuk OS irraggiungibile la rotta
+// risponde 503 esplicito (mai un contesto finto, vedi assistantInterpretaRisultato).
+let assistantContestoEsito = null;
+let assistantContestoInCorso = false;
+
+function assistantMontaDeveloper(el) {
+  el.innerHTML = `
+    <div class="row" style="margin-bottom:14px"><span class="sez-etichetta">Developer · Anteprima contesto</span></div>
+    <div class="field"><label>Domanda</label><textarea id="ctxDomanda" style="min-height:70px" placeholder="La domanda o il task da preparare"></textarea></div>
+    <div class="field"><label>Budget di token (facoltativo)</label><input type="number" id="ctxBudget" min="1" placeholder="4000"></div>
+    <div class="field"><label>Ambiti di memoria (facoltativo, uno per riga, «tipo:valore»)</label>
+      <textarea id="ctxAmbiti" style="min-height:60px" placeholder="technical:ryzhukos"></textarea></div>
+    <div class="row" style="gap:8px;margin:12px 0">
+      <button class="primary" id="ctxBtn" type="button" ${assistantContestoInCorso ? 'disabled' : ''}>Genera anteprima</button>
+    </div>
+    <div id="ctxEsito">${assistantContestoEsitoHtml()}</div>`;
+  $('ctxBtn').onclick = () => assistantEseguiContesto(el);
+}
+
+function assistantContestoEsitoHtml() {
+  if (assistantContestoInCorso) return `<div class="void">${assistantBadge('loading')} costruzione del contesto in corso...</div>`;
+  const e = assistantContestoEsito;
+  if (!e) return '';
+  if (e.stato === 'non-disponibile') {
+    return `<div class="void" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+      ${assistantBadge('assistant-offline')}<div>${esc(e.testo)}</div></div>`;
+  }
+  if (e.stato === 'errore') return `<div class="void">${assistantBadge('error')} ${esc(e.testo)}</div>`;
+  if (e.stato === 'pending') {
+    return `<div class="void" style="color:#f59e0b">${assistantBadge('empty')} ${esc(e.testo)}</div>`;
+  }
+  const run = (e.result && e.result.run) || {};
+  const budget = run.token_budget || {};
+  const pct = budget.max ? Math.max(2, Math.min(100, ((budget.used_estimate || 0) / budget.max) * 100)) : 0;
+  const etichettaFile = (f) => (f && f.path) ? esc(f.path + (f.line != null ? ':' + f.line : '')) : esc(JSON.stringify(f));
+  const etichettaMem = (m) => (m && m.id != null) ? esc(String(m.id)) : esc(JSON.stringify(m));
+  const righeFile = (run.relevant_files || []).map((f) => `<div>${etichettaFile(f)}</div>`).join('') || '<div class="void">Nessuno.</div>';
+  const righeMem = (run.relevant_memories || []).map((m) => `<div>${etichettaMem(m)}</div>`).join('') || '<div class="void">Nessuno.</div>';
+  const righeTool = (run.tool_set || []).map((t) => `<span class="chip">${esc(t)}</span>`).join(' ') || '<div class="void">Nessuno.</div>';
+  const righeVincoli = (run.constraints || []).map((c) => `<div>${esc(c)}</div>`).join('') || '<div class="void">Nessuno.</div>';
+  const righeEsclusi = (run.excluded_context || []).map((x) => `<div><b>${esc(x.item || '—')}</b> — ${esc(x.reason || '—')}</div>`).join('') || '<div class="void">Nessuno.</div>';
+  return `
+    <div style="margin:10px 0 16px">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:4px">Budget token: ${budget.used_estimate ?? '—'} / ${budget.max ?? '—'}</div>
+      <div style="height:6px;border-radius:4px;background:var(--line);overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--neon)"></div></div>
+    </div>
+    <h3>File pertinenti</h3><div style="font-size:12px">${righeFile}</div>
+    <h3>Ricordi pertinenti</h3><div style="font-size:12px">${righeMem}</div>
+    <h3>Strumenti disponibili</h3><div style="font-size:12px">${righeTool}</div>
+    <h3>Vincoli</h3><div style="font-size:12px">${righeVincoli}</div>
+    <h3>Escluso dal contesto</h3><div style="font-size:12px">${righeEsclusi}</div>`;
+}
+
+async function assistantEseguiContesto(el) {
+  const corpo = { query: ($('ctxDomanda').value || '').trim() };
+  const budget = Number($('ctxBudget').value);
+  if (budget > 0) corpo.token_budget_max = budget;
+  const ambiti = ($('ctxAmbiti').value || '').split('\n').map((r) => r.trim()).filter(Boolean)
+    .map((r) => { const i = r.indexOf(':'); return i >= 0 ? [r.slice(0, i).trim(), r.slice(i + 1).trim()] : [r, '']; });
+  if (ambiti.length) corpo.memory_scopes = ambiti;
+  assistantContestoInCorso = true;
+  assistantContestoEsito = null;
+  assistantMontaDeveloper(el);
+  const { status, data } = await assistantFetch('POST', '/api/assistant/v1/context/build', corpo);
+  assistantContestoInCorso = false;
+  assistantContestoEsito = assistantInterpretaRisultato(status, data);
+  assistantMontaDeveloper(el);
+}
+
+
 async function assistantMontaOverview(el) {
   el.innerHTML = `<div class="void">${assistantBadge('loading')} caricamento stato...</div>`;
   const { status, data } = await assistantFetch('GET', '/api/assistant/v1/status');
+  // T-018a3: se nel frattempo si e' cambiata scheda (es. Models/Developer)
+  // o pagina, questa risposta in ritardo non deve sovrascrivere un
+  // contenuto che l'utente sta gia' guardando (stessa classe di difetto di
+  // B1_ter, qui sul contenuto della scheda invece che sul modale).
+  if (assistantTab !== 'overview' || paginaCorrente !== 'assistente/pannello') return;
   if (status === 503) {
     assistantOverview = null;
     assistantRenderOverview(el, (data && data.state) || 'assistant_offline');
@@ -5893,6 +6084,8 @@ async function assistantMontaNeuralCore(el) {
   if (neuralCy) { neuralCy.destroy(); neuralCy = null; }
   assistantRenderNeuralCore(el, 'loading');
   const { status, data } = await assistantFetch('GET', '/api/assistant/v1/graph');
+  // T-018a3: stessa guardia di assistantMontaOverview qui sopra.
+  if (assistantTab !== 'neuralcore' || paginaCorrente !== 'assistente/pannello') return;
   if (status === 503) {
     neuralGraph = null;
     assistantRenderNeuralCore(el, (data && data.state) || 'assistant_offline');
@@ -6282,8 +6475,14 @@ function costruisciComandi() {
     const [sez, pag] = chiave.split('/');
     if (pag === 'utenti' && !eAmministratore()) continue;
     const s = sezioneDi(sez);
+    // T-018a3 (causa reale di test_Z, diagnosi con evidenza): /events puo'
+    // consegnare il primo snapshot (che chiama caricaPannello -> qui) prima
+    // che caricaSezioni() abbia risolto, quindi SEZIONI e' ancora vuoto -
+    // saltare la voce invece di leggere .pagine su undefined; avviaGuscio()
+    // richiama comunque costruisciComandi() appena SEZIONI e' pronto.
+    if (!s) continue;
     const p = (s.pagine || []).find(x => x[0] === pag);
-    voci.push({ etichetta: p ? p[1] : pag, descrizione: s ? s.descr : '', dove: `${s ? s.nome : sez} › ${p ? p[1] : pag}`, azione: () => vai(sez, pag) });
+    voci.push({ etichetta: p ? p[1] : pag, descrizione: s.descr, dove: `${s.nome} › ${p ? p[1] : pag}`, azione: () => vai(sez, pag) });
   }
   for (const n of NUOVO) voci.push({ etichetta: n.etichetta, descrizione: 'nuovo', dove: 'Nuovo', azione: n.azione });
   voci.push({ etichetta: 'Tira il freno / Togli il freno', descrizione: 'ferma o riavvia il lavoro', dove: 'Barra in alto', azione: async () => { await caricaPannello(); await api('POST', '/api/settings', {key: 'pausa', value: !state.paused}); } });
@@ -6294,8 +6493,9 @@ function costruisciComandi() {
   for (const [nome, sez, pag] of NOMI_VECCHI) {
     if (pag === 'utenti' && !eAmministratore()) continue;
     const s = sezioneDi(sez);
+    if (!s) continue; // stessa race di sopra sulla lista NOMI_VECCHI
     const p = (s.pagine || []).find(x => x[0] === pag);
-    voci.push({ etichetta: nome, descrizione: 'pagina', dove: `${s ? s.nome : sez} › ${p ? p[1] : pag}`, azione: () => vai(sez, pag), alias: true });
+    voci.push({ etichetta: nome, descrizione: 'pagina', dove: `${s.nome} › ${p ? p[1] : pag}`, azione: () => vai(sez, pag), alias: true });
   }
   return voci;
 }

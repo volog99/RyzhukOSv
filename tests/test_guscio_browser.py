@@ -587,6 +587,122 @@ class TestGuscioNelBrowser(unittest.TestCase):
         dettaglio = self.page.inner_text("#neuralDettaglio")
         self.assertIn("ryzhuk_os", dettaglio)
 
+    # -- Models -> Router e Developer -> Anteprima contesto (T-018a3) ----
+
+    def _imposta_risposta_finta(self, attributo: str, status: int, payload: dict):
+        """Sovrascrive `_FakeAssistantService.<attributo>` per la durata del
+        test in corso e la ripristina al valore di default dopo (attributi di
+        classe: senza ripristino un test contaminerebbe i successivi)."""
+        originale = getattr(_FakeAssistantService, attributo)
+        setattr(_FakeAssistantService, attributo, (status, payload))
+        self.addCleanup(lambda: setattr(_FakeAssistantService, attributo, originale))
+
+    def test_B16_router_mostra_decisione_e_fonte(self):
+        """Models -> Router: la richiesta con ruolo/rischio/classificazione
+        scelti mostra modello, fallback, fonte (Ryzhuk OS qui) e motivo -
+        mai un risultato inventato lato client (RFC-009 SS3.4)."""
+        self._configura_assistente_finto()
+        self._apri()
+        self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.click('[data-asst-scheda="models"]')
+        self.page.wait_for_selector("#rtrBtn", timeout=8000)
+        # Selezione e clic in un solo evaluate: un pannello 'propria' si
+        # ri-monta per intero a ogni broadcast SSE rilevante (aggiornaGuscio),
+        # quindi due comandi Playwright separati (select_option poi click) su
+        # un elemento gia' preso possono incrociare un ri-montaggio in mezzo e
+        # fallire per "detached from DOM" - qui non si tiene nessun handle tra
+        # i due passi.
+        self.page.evaluate(
+            "document.getElementById('rtrRuolo').value = 'coder';"
+            " document.getElementById('rtrBtn').click();"
+        )
+        self.page.wait_for_selector("text=local-coder-7b", timeout=8000)
+        testo = self.page.inner_text("#asstContenuto")
+        self.assertIn("local-coder-7b", testo)
+        self.assertIn("local-coder-3b", testo)
+        self.assertIn("Ryzhuk OS", testo)
+        self.assertIn("primario del ruolo coder", testo)
+        self.assertNotIn("undefined", testo)
+        # L'overview (tab di default al montaggio) fa la sua GET /status in
+        # parallelo: non si puo' assumere che l'ultima richiesta registrata sia
+        # la nostra, va cercata per percorso.
+        richieste = [r for r in _FakeAssistantService.received if r["path"] == "/v1/assistant/models/route"]
+        self.assertTrue(richieste, "nessuna richiesta registrata su /models/route")
+        self.assertEqual(json.loads(richieste[-1]["body"])["role"], "coder")
+
+    def test_B17_router_409_mostra_il_motivo_non_un_risultato_finto(self):
+        """Nessun modello idoneo (ne' da Ryzhuk OS ne' nel registro locale):
+        409, e il pannello deve mostrare il motivo del server, mai una scelta
+        inventata (stessa regola permanente delle altre schede)."""
+        self._configura_assistente_finto()
+        self._imposta_risposta_finta(
+            "route_response",
+            409,
+            {"error": "no_eligible_model", "message": "nessun modello idoneo per governor_advisor"},
+        )
+        self._apri()
+        self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.click('[data-asst-scheda="models"]')
+        self.page.wait_for_selector("#rtrBtn", timeout=8000)
+        self.page.evaluate(
+            "document.getElementById('rtrRuolo').value = 'governor_advisor';"
+            " document.getElementById('rtrBtn').click();"
+        )
+        self.page.wait_for_selector("text=nessun modello idoneo per governor_advisor", timeout=8000)
+        testo = self.page.inner_text("#asstContenuto")
+        self.assertNotIn("undefined", testo)
+        self.assertNotIn("local-coder-7b", testo)
+
+    def test_B18_anteprima_contesto_mostra_i_campi_e_gli_esclusi(self):
+        """Developer -> Anteprima contesto: relevant_files/relevant_memories/
+        tool_set/constraints/excluded_context (con motivo) e la barra
+        used_estimate/max, tutti letti dal `run` reale (context_builder.py),
+        mai inventati."""
+        self._configura_assistente_finto()
+        self._apri()
+        self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.click('[data-asst-scheda="developer"]')
+        self.page.wait_for_selector("#ctxBtn", timeout=8000)
+        self.page.evaluate(
+            "document.getElementById('ctxDomanda').value = 'come funziona il router?';"
+            " document.getElementById('ctxBtn').click();"
+        )
+        self.page.wait_for_selector("text=ryzhuk_os/server.py", timeout=8000)
+        testo = self.page.inner_text("#asstContenuto")
+        self.assertIn("ryzhuk_os/server.py:12", testo)
+        self.assertIn("fs.read", testo)
+        self.assertIn("niente segreti nel contesto", testo)
+        self.assertIn("tool: extra", testo)
+        self.assertIn("budget token esaurito", testo)
+        self.assertIn("1234", testo)
+        self.assertIn("4000", testo)
+        self.assertNotIn("undefined", testo)
+        richieste = [r for r in _FakeAssistantService.received if r["path"] == "/v1/assistant/context/build"]
+        self.assertTrue(richieste, "nessuna richiesta registrata su /context/build")
+        self.assertEqual(json.loads(richieste[-1]["body"])["query"], "come funziona il router?")
+
+    def test_B19_anteprima_contesto_503_mostra_lo_stato_dedicato(self):
+        """Ryzhuk OS irraggiungibile lato Adapter (423/offline): 503 esplicito
+        - il pannello deve mostrare lo stato dedicato, non un contesto vuoto
+        scambiato per un risultato vero."""
+        self._configura_assistente_finto()
+        self._imposta_risposta_finta(
+            "context_response",
+            503,
+            {"error": "ryzhuk_os_unreachable", "message": "Ryzhuk OS non risponde: nessun contesto costruito"},
+        )
+        self._apri()
+        self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.click('[data-asst-scheda="developer"]')
+        self.page.wait_for_selector("#ctxBtn", timeout=8000)
+        self.page.evaluate(
+            "document.getElementById('ctxDomanda').value = 'prova';"
+            " document.getElementById('ctxBtn').click();"
+        )
+        self.page.wait_for_selector("text=nessun contesto costruito", timeout=8000)
+        testo = self.page.inner_text("#asstContenuto")
+        self.assertNotIn("undefined", testo)
+
     def test_Z_nessun_pageerror_nell_intera_sessione(self):
         self.assertEqual(
             self.page_errors, [], "pageerror nel browser: " + " | ".join(self.page_errors)
