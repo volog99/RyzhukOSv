@@ -32,6 +32,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 
 import httpx
 
@@ -443,8 +444,46 @@ def _openai_content(message: dict):
     return parts
 
 
+def _accumulate_openai_tool_call_deltas(acc: dict[int, dict], deltas: list[dict]) -> None:
+    """Un `tool_calls` di uno choice-delta OpenAI: ogni pezzo arriva a frammenti
+    (`index` li lega fra loro), `arguments` si accumula carattere per
+    carattere, `id`/`name`/`type` arrivano di solito una sola volta ma si
+    scrivono solo quando non vuoti - mai sovrascritti con una stringa vuota."""
+    for delta in deltas:
+        index = delta.get("index") or 0
+        entry = acc.setdefault(
+            index, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}}
+        )
+        if delta.get("id"):
+            entry["id"] = delta["id"]
+        if delta.get("type"):
+            entry["type"] = delta["type"]
+        function = delta.get("function") or {}
+        if function.get("name"):
+            entry["function"]["name"] += function["name"]
+        if function.get("arguments"):
+            entry["function"]["arguments"] += function["arguments"]
+
+
+def _finalize_tool_calls(acc: dict[int, dict]) -> list[dict]:
+    """Le chiamate accumulate, in ordine, con un `id` garantito (fallback
+    locale se il provider non ne ha mandato uno) - mai una lista con id vuoti,
+    che T-019b (IChatClient .NET) non saprebbe abbinare alla risposta."""
+    calls = [acc[index] for index in sorted(acc)]
+    for call in calls:
+        if not call["id"]:
+            call["id"] = "call_" + uuid.uuid4().hex[:24]
+    return calls
+
+
 def _openai_compat(
-    agent: dict, secret: str, system: str, messages: list[dict], on_chunk, cancelled
+    agent: dict,
+    secret: str,
+    system: str,
+    messages: list[dict],
+    on_chunk,
+    cancelled,
+    tools: list[dict] | None = None,
 ) -> dict:
     provider = agent.get("provider") or "openai"
     base = agent.get("baseUrl") or DEFAULT_BASE.get(provider) or DEFAULT_BASE["openai"]
@@ -458,6 +497,11 @@ def _openai_compat(
         "stream": True,
         "stream_options": {"include_usage": True},
     }
+    if tools:
+        # Punto unico d'invio degli strumenti per i provider compatibili
+        # OpenAI (T-019a, RFC-008 §3): la forma e' gia' quella di
+        # `tools`/Chat Completions, passata cosi' com'e' - nessuna traduzione.
+        payload["tools"] = tools
     temperature = (agent.get("params") or {}).get("temperature")
     if temperature is not None:
         payload["temperature"] = float(temperature)
@@ -468,6 +512,7 @@ def _openai_compat(
         # share one key.
         headers["X-Title"] = "Ryzhuk OS"
     usage = {}
+    tool_calls_acc: dict[int, dict] = {}
     with _open(url, payload, headers) as stream:
         for data in _sse_lines(stream):
             if cancelled():
@@ -486,6 +531,8 @@ def _openai_compat(
                 reasoning = delta.get("reasoning_content") or ""
                 if reasoning:
                     on_chunk(reasoning, "trace")
+                if delta.get("tool_calls"):
+                    _accumulate_openai_tool_call_deltas(tool_calls_acc, delta["tool_calls"])
     details = usage.get("prompt_tokens_details") or {}
     result = {
         "tokensIn": usage.get("prompt_tokens", 0),
@@ -497,11 +544,46 @@ def _openai_compat(
     }
     if isinstance(usage.get("cost"), (int, float)):  # OpenRouter dichiara il costo
         result["costUsd"] = float(usage["cost"])
+    if tool_calls_acc:
+        result["toolCalls"] = _finalize_tool_calls(tool_calls_acc)
     return result
 
 
+def _normalize_ollama_tool_calls(raw: list[dict]) -> list[dict]:
+    """Le `tool_calls` di Ollama nella forma OpenAI Chat Completions (T-019a):
+    Ollama le manda gia' intere in un solo pezzo (mai a frammenti come
+    OpenAI), ma `arguments` arriva come oggetto JSON, non come stringa - qui
+    si uniforma cosi' un `IChatClient` .NET (T-019b) legge sempre la stessa
+    forma, quale che sia il provider dietro le quinte. Nessun id da Ollama:
+    se ne genera uno locale, mai vuoto."""
+    calls = []
+    for call in raw:
+        function = call.get("function") or {}
+        arguments = function.get("arguments")
+        if isinstance(arguments, str):
+            arguments_text = arguments
+        elif arguments is None:
+            arguments_text = "{}"
+        else:
+            arguments_text = json.dumps(arguments, ensure_ascii=False)
+        calls.append(
+            {
+                "id": str(call.get("id") or "").strip() or "call_" + uuid.uuid4().hex[:24],
+                "type": "function",
+                "function": {"name": function.get("name") or "", "arguments": arguments_text},
+            }
+        )
+    return calls
+
+
 def _ollama(
-    agent: dict, secret: str, system: str, messages: list[dict], on_chunk, cancelled
+    agent: dict,
+    secret: str,
+    system: str,
+    messages: list[dict],
+    on_chunk,
+    cancelled,
+    tools: list[dict] | None = None,
 ) -> dict:
     base = agent.get("baseUrl") or DEFAULT_BASE["ollama"]
     url = base.rstrip("/") + "/api/chat"
@@ -532,10 +614,15 @@ def _ollama(
         "stream": True,
         "options": fields["options"],
     }
+    if tools:
+        # Punto unico d'invio degli strumenti per Ollama (T-019a, RFC-008 §3):
+        # stessa forma `tools` che arriva alla rotta, passata cosi' com'e'.
+        payload["tools"] = tools
     for key in ("keep_alive", "format", "think"):
         if key in fields:
             payload[key] = fields[key]
     usage = {}
+    tool_calls: list[dict] = []
     with _open(url, payload, {}) as stream:
         for line in stream:
             if cancelled():
@@ -549,13 +636,22 @@ def _ollama(
                 continue
             if row.get("error"):
                 raise ProviderError(str(row["error"]))
-            on_chunk((row.get("message") or {}).get("content") or "")
+            message = row.get("message") or {}
+            on_chunk(message.get("content") or "")
+            if message.get("tool_calls"):
+                # Ollama manda le tool_calls intere in un solo messaggio (mai a
+                # frammenti): si accumulano comunque, nel raro caso arrivassero
+                # su piu' di un pezzo dello stream.
+                tool_calls.extend(_normalize_ollama_tool_calls(message["tool_calls"]))
             if row.get("done"):
                 usage = row
-    return {
+    result = {
         "tokensIn": usage.get("prompt_eval_count", 0),
         "tokensOut": usage.get("eval_count", 0),
     }
+    if tool_calls:
+        result["toolCalls"] = tool_calls
+    return result
 
 
 def _litellm(
@@ -852,6 +948,16 @@ def _flatten(system: str, messages: list[dict]) -> str:
     return "\n\n".join(parts).strip()
 
 
+# I provider con chiamata nativa agli strumenti nel punto unico di invio
+# (T-019a, RFC-008 §3 requisito 2): Ollama e i provider compatibili OpenAI
+# verificati (DeepSeek, OpenRouter, OpenAI stesso, DeepInfra, Fireworks -
+# tutti la stessa forma Chat Completions di `_openai_compat`). `custom` resta
+# fuori apposta: un endpoint arbitrario non dichiarato non e' verificato, e
+# ammetterlo qui sarebbe il ripiego silenzioso che il requisito vieta. Ogni
+# altro provider rifiuta `tools` in modo esplicito.
+TOOLS_CAPABLE_PROVIDERS = {"ollama", "deepseek", "openrouter", "openai", "deepinfra", "fireworks"}
+
+
 def run(
     agent: dict,
     secret: str,
@@ -860,21 +966,29 @@ def run(
     on_chunk,
     cancelled=lambda: False,
     register=lambda _p: None,
+    tools: list[dict] | None = None,
 ) -> dict:
     """Sends one exchange to one agent. Raises ProviderError with a readable why."""
     kind = agent.get("kind") or "api"
+    if tools and kind != "api":
+        raise ProviderError(f"strumenti non supportati: l'agente '{kind}' non e' un provider API")
     if kind == "terminal":
         return _terminal(agent, secret, system, messages, on_chunk, cancelled, register)
     if kind == "browser":
         return _browser(agent, secret, system, messages, on_chunk, cancelled)
     provider = agent.get("provider") or ""
+    if tools and provider not in TOOLS_CAPABLE_PROVIDERS:
+        raise ProviderError(
+            f"strumenti non supportati dal provider '{provider or 'sconosciuto'}': "
+            "chiamata nativa disponibile solo per Ollama e i provider compatibili OpenAI"
+        )
     if provider == "anthropic":
         return _anthropic(agent, secret, system, messages, on_chunk, cancelled)
     if provider == "ollama":
-        return _ollama(agent, secret, system, messages, on_chunk, cancelled)
+        return _ollama(agent, secret, system, messages, on_chunk, cancelled, tools=tools)
     if provider in LITELLM_PROVIDERS:
         return _litellm(agent, secret, system, messages, on_chunk, cancelled)
-    return _openai_compat(agent, secret, system, messages, on_chunk, cancelled)
+    return _openai_compat(agent, secret, system, messages, on_chunk, cancelled, tools=tools)
 
 
 def installed_models(base: str = "") -> list[str]:

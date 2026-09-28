@@ -13,6 +13,7 @@ di dominio, cosi' e' testabile senza un server reale in ascolto."""
 
 from __future__ import annotations
 
+import datetime as dt
 import hmac
 import json
 import os
@@ -23,7 +24,7 @@ from typing import Any
 
 import jsonschema
 
-from . import assistant_proxy, memory_curator, permissions
+from . import assistant_proxy, cost_governor, memory_curator, permissions, pricing, providers
 from .contracts.common import ContractValidationError
 from .governor_control import AutonomyClass, GovernanceState, GovernorMode, mode_for
 from .health import HealthCheck, summarize
@@ -885,3 +886,188 @@ def is_relevant_event(message: dict) -> bool:
     """Solo gli eventi di Ryzhuk OS che contano per l'Assistant (§2 requisito:
     "eventi di Ryzhuk OS rilevanti", non l'intero flusso interno del pannello)."""
     return message.get("kind") in RELEVANT_EVENT_KINDS
+
+
+# ------------------------------------------------- chiamata modelli (T-019a)
+#
+# POST /models/chat (RFC-008 §3 «Agent Runtime», §5; RFC-011 §3.5; ADR-097):
+# le missioni dell'Assistant usano un modello SOLO tramite Ryzhuk OS - mai una
+# chiave propria lato Assistant (coerente con `PEER_TOKEN`/vault sopra). Il
+# thread della missione (`"mission:" + mission_id`) e il `task_id` del
+# registro costi condividono lo stesso `mission_id`: e' cosi' che una
+# missione ha una sola spesa, leggibile sia come conversazione (`/messages`)
+# sia come riga del registro costi (`/api/costs/report?group=task`) - nessun
+# secondo registro creato apposta per le missioni.
+
+# Stessa capacita' di `/models/route` e `/context/build` (B3, decisione del
+# Director): "scegliere/usare un modello per instradare una richiesta"
+# descrive anche questa rotta - far parlare il modello scelto per una
+# missione e' l'ultimo passo di quello stesso instradamento.
+MODELS_CHAT_CAPABILITY = "instradare"
+
+
+class MissionBudgetExceeded(ContractValidationError):
+    """Il tetto di spesa della missione (`budget_eur`) e' gia' raggiunto, o il
+    Cost Governor nega la chiamata (modalita' costi, tetto del giorno,
+    escalation senza motivo) - la rotta traduce sempre in 402 (§2 requisito 3:
+    "oltre il tetto -> 402 con il totale"), mai in un 200 con una chiamata
+    fatta comunque."""
+
+    def __init__(self, reason: str, spent_eur: float, budget_eur: float) -> None:
+        super().__init__(reason)
+        self.spent_eur = spent_eur
+        self.budget_eur = budget_eur
+
+
+def find_agent_for_chat(store: Any, model: str, role: str) -> dict | None:
+    """L'agente da usare per `POST /models/chat` (§2 requisito 1: "`model` o
+    `role`"): nessun agente creato al volo, solo agenti gia' configurati in
+    Ryzhuk OS (stesso principio delle altre rotte dell'Adapter - qui non si
+    inventano risorse). `model` prova prima come id di un agente esistente
+    (`store.agent`), poi come il suo `model` esatto; `role` cerca fra il campo
+    libero `role` di ogni agente (lo stesso che `mission.py` scrive con
+    `crea_agente`/`ruolo`) - il primo che corrisponde vince, senza altra
+    euristica. Ritorna `None` se nessuno dei due indica un agente reale."""
+    model = (model or "").strip()
+    role = (role or "").strip()
+    if model:
+        by_id = store.agent(model)
+        if by_id is not None:
+            return by_id
+        for agent in store.agents():
+            if (agent.get("model") or "") == model:
+                return agent
+    if role:
+        for agent in store.agents():
+            if (agent.get("role") or "") == role:
+                return agent
+    return None
+
+
+def _extract_system(messages: list[dict]) -> tuple[str, list[dict]]:
+    """`messages` in forma OpenAI Chat Completions puo' portare il prompt di
+    sistema come un messaggio `role=system` in mezzo alla lista (mai piu' di
+    uno, per come lo manda un `IChatClient` .NET): qui si separa dal resto,
+    perche' `providers.run` lo vuole come parametro a parte (`system: str`,
+    lo stesso su ogni provider)."""
+    system_parts = [
+        providers.text_of(m.get("content")) for m in messages if (m.get("role") or "") == "system"
+    ]
+    rest = [m for m in messages if (m.get("role") or "") != "system"]
+    return "\n\n".join(part for part in system_parts if part), rest
+
+
+def chat_via_models(
+    store: Any,
+    agent: dict,
+    messages: list[dict],
+    tools: list[dict] | None,
+    mission_id: str,
+    budget_eur: float = 0.0,
+) -> dict:
+    """`POST /models/chat` (§2 requisiti 1-3), UNICO punto in cui l'Adapter fa
+    parlare un modello per conto di una missione - sempre tramite
+    `providers.run` (il "punto unico di invio" di `providers.py`, mai una
+    seconda via). Il tetto di spesa (`mission_spent_usd`, dal registro costi
+    unico) e' controllato PRIMA della chiamata: oltre budget_eur (se >0,
+    requisito 3) o negato dal Cost Governor (modalita' costi/tetto del
+    giorno/escalation, stesse regole di ogni altra chiamata a pagamento) solleva
+    `MissionBudgetExceeded`, mai una chiamata fatta comunque. Dopo la
+    chiamata, la spesa REALE (mai una stima) va nello stesso registro con
+    `task_id=mission_id` (requisito 3: "ogni chiamata registrata con
+    mission_id") - una chiamata gratuita (Ollama, o un provider senza
+    tariffa nota) e' registrata comunque, a costo zero: e' un fatto, non
+    un'omissione.
+
+    Solleva `MissionBudgetExceeded` (-> 402) o `providers.ProviderError`
+    (-> 502, comprese "strumenti non supportati" quando il provider scelto
+    non li accetta - mai un ripiego silenzioso, requisito 2). La chiave
+    dell'agente non entra mai nella risposta ne' in un log: resta dentro
+    `providers.run`, che la usa solo per l'intestazione HTTP verso il
+    provider."""
+    provider = agent.get("provider") or ""
+    model = agent.get("model") or ""
+
+    spent_before = store.mission_spent(mission_id)
+    if budget_eur > 0 and spent_before >= budget_eur:
+        raise MissionBudgetExceeded(
+            f"tetto di spesa della missione raggiunto: {spent_before:.4f} EUR"
+            f" su {budget_eur:.4f} EUR",
+            spent_before,
+            budget_eur,
+        )
+
+    decision = cost_governor.estimate(
+        store,
+        cost_governor.GovernorRequest(
+            provider=provider, model=model, mission_spent_usd=spent_before
+        ),
+    )
+    if decision.decision != "allow":
+        raise MissionBudgetExceeded(decision.reason, spent_before, budget_eur)
+
+    credential_id = agent.get("credentialId") or ""
+    secret = store.credential_secret(credential_id) if credential_id else ""
+    ready, why = providers.probe(agent, secret)
+    if not ready:
+        raise ContractValidationError(why)
+
+    system, chat_messages = _extract_system(messages)
+    collected: list[str] = []
+
+    def on_chunk(text: str, channel: str = "text") -> None:
+        if channel == "text" and text:
+            collected.append(text)
+
+    usage = providers.run(
+        agent,
+        secret,
+        system,
+        chat_messages,
+        on_chunk,
+        lambda: False,
+        lambda _process: None,
+        tools=tools,
+    )
+
+    text = "".join(collected)
+    tool_calls = usage.get("toolCalls") or []
+    when = dt.datetime.now(dt.timezone.utc)
+    spent, cost_source = pricing.cost(usage, provider, model, when)
+    price_window = pricing.calendar_window_for(provider, model, when)
+    store.add_message(
+        "mission:" + mission_id,
+        "agent",
+        agent.get("name") or model or provider or "modello",
+        text,
+        agent_id=str(agent.get("id") or ""),
+        tokens_in=int(usage.get("tokensIn") or 0),
+        tokens_out=int(usage.get("tokensOut") or 0),
+        cache_read=int(usage.get("cacheRead") or 0),
+        cache_write=int(usage.get("cacheWrite") or 0),
+        cost_usd=spent,
+        cost_source=cost_source,
+        provider=provider,
+        model=model,
+        task_id=mission_id,
+        price_window=price_window,
+    )
+
+    message: dict[str, Any] = {"role": "assistant", "content": text or None}
+    if tool_calls:
+        message["tool_calls"] = tool_calls
+    return {
+        "message": message,
+        "usage": {
+            "promptTokens": int(usage.get("tokensIn") or 0),
+            "completionTokens": int(usage.get("tokensOut") or 0),
+            "totalTokens": int(usage.get("tokensIn") or 0) + int(usage.get("tokensOut") or 0),
+        },
+        # Nessun cambio EUR/USD reale in Ryzhuk OS (`pricing.py` lavora solo in
+        # USD): la stessa cifra e' gia' esposta come EUR altrove nel progetto
+        # (AI_COST_ROUTING_AND_CLINE.md §9, "Costo stimato ora: 1.20 EUR" sullo
+        # stesso numero) - qui si segue la stessa convenzione, non se ne
+        # inventa una nuova.
+        "cost_eur": round(spent, 6),
+        "model": model,
+    }

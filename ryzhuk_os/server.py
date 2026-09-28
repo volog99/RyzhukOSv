@@ -1652,6 +1652,73 @@ def _adapter_models_route(match, body, query):
     return _models_route(match, body, query)
 
 
+@route("POST", "/api/assistant-adapter/v1/models/chat")
+def _adapter_models_chat(_match, body, _query):
+    """POST /models/chat (T-019a, RFC-008 §3/§5; RFC-011 §3.5; ADR-097): l'UNICA
+    porta con cui una missione dell'Assistant fa parlare un modello - sempre
+    tramite Ryzhuk OS (locale con profilo, o API con la chiave del vault),
+    mai una chiave propria lato Assistant. `tools`/`tool_calls` nella forma
+    OpenAI Chat Completions (T-019b: e' cio' che un `IChatClient` .NET si
+    aspetta). Nessuna chiave nella risposta ne' nei log: resta dentro
+    `providers.run`, che la usa solo per l'intestazione verso il provider.
+
+    Capacita' controllata (B3, come /models/route e /context/build):
+    `instradare`."""
+    origin, error = _adapter_guard()
+    if error:
+        return error
+    error = _adapter_require_capability("instradare", origin)
+    if error:
+        return error
+    messages = body.get("messages")
+    if not isinstance(messages, list) or not messages:
+        return {"error": "servono messages (Chat Completions: role/content)"}, 400
+    tools = body.get("tools")
+    if tools is not None and not isinstance(tools, list):
+        return {"error": "tools deve essere una lista"}, 400
+    mission_id = str(body.get("mission_id") or "").strip()
+    if not mission_id:
+        return {"error": "manca mission_id"}, 400
+    try:
+        budget_eur = float(body.get("budget_eur") or 0)
+    except (TypeError, ValueError):
+        return {"error": "budget_eur deve essere un numero"}, 400
+    if budget_eur < 0:
+        return {"error": "budget_eur non puo' essere negativo"}, 400
+    model_name = str(body.get("model") or "").strip()
+    role = str(body.get("role") or "").strip()
+    if not model_name and not role:
+        return {"error": "serve model o role"}, 400
+    agent = assistant_adapter.find_agent_for_chat(STORE, model_name, role)
+    if agent is None:
+        return {"error": "nessun agente configurato corrisponde a model/role indicati"}, 400
+    try:
+        result = assistant_adapter.chat_via_models(
+            STORE, agent, messages, tools, mission_id, budget_eur
+        )
+    except assistant_adapter.MissionBudgetExceeded as budget_error:
+        return {
+            "error": str(budget_error),
+            "missionId": mission_id,
+            "spentEur": round(budget_error.spent_eur, 6),
+            "budgetEur": budget_error.budget_eur,
+        }, 402
+    except ContractValidationError as validation_error:
+        return {"error": str(validation_error)}, 400
+    except providers.ProviderError as provider_error:
+        return {"error": str(provider_error)}, 502
+    STORE.note_action(
+        "modelli",
+        "fatto",
+        {"id": "ryzhuk-assistant", "name": "Ryzhuk Assistant"},
+        f"chiamata modello per missione {mission_id}: {result['model']}"
+        f" ({result['cost_eur']:.4f} EUR)",
+        origin.command_id,
+    )
+    publish({"kind": "panel"})
+    return result
+
+
 @route("POST", "/api/assistant-adapter/v1/context/build")
 def _adapter_context_build(match, body, query):
     """Espone `POST /api/context/build` con l'autenticazione dell'Adapter (T-018a2,
