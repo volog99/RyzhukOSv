@@ -4979,6 +4979,7 @@ async function codeMemoryPanel() {
     </div>
     <div class="row" style="margin-bottom:10px">
       <button class="ghost" id="cmReindex">reindicizza</button>
+      <button class="ghost" id="fmBtn">Errori e correzioni</button>
       <span class="spacer"></span>
       <span id="cmRootStato" style="font-size:11px;color:#64748b">radice: caricamento...</span>
     </div>
@@ -5020,6 +5021,7 @@ async function codeMemoryPanel() {
     $('cmReindex').textContent = 'reindicizza';
     if (out && !out.error) { alert(`indicizzati ${out.indexed}, rimossi ${out.removed}, errori ${(out.errors || []).length}`); runSearch(); }
   };
+  $('fmBtn').onclick = () => failureMemoryPanel();
 
   const panel = await api('GET', '/api/panel');
   const rootSetting = (panel.settings || []).find(s => s.key === 'code_memory_root') || {};
@@ -5083,6 +5085,78 @@ async function cmScheda(pieceId) {
     };
     const out = await api('POST', `/api/code-memory/pieces/${encodeURIComponent(pieceId)}/usage`, payload);
     if (out && !out.error) { alert('uso registrato'); cmScheda(pieceId); }
+  };
+}
+
+// --------------------------------------------------- failure memory
+//
+// Sotto-vista «Errori e correzioni» (T-018c2, RFC-009 §3.7): il catalogo
+// `errors-and-fixes/CATALOG.md`, con filtro per stato e ricerca. Ogni dato
+// passa per `esc()` prima di finire nell'HTML.
+
+const FM_STATUSES = ['open', 'solved', 'recurring', 'deprecated'];
+
+async function failureMemoryPanel() {
+  openModal(`<h3>Errori e correzioni</h3>
+    <div style="font-size:11px;color:#64748b;margin-bottom:8px">Catalogo errors-and-fixes/CATALOG.md: cerca prima di correggere di nuovo un errore gia' visto.</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
+      <input type="text" id="fmQ" placeholder="cerca per sintomo, causa, file..." style="flex:1;min-width:180px;padding:8px 10px">
+      <select id="fmStatus"><option value="">stato: tutti</option>${FM_STATUSES.map(s => `<option value="${s}">${esc(s)}</option>`).join('')}</select>
+    </div>
+    <div id="fmRisultati" class="void">Scrivi e premi Invio (vuoto = tutte le voci).</div>
+    <div id="fmScheda"></div>
+    <div class="row" style="margin-top:10px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+
+  const q = $('fmQ');
+  const runSearch = async () => {
+    $('fmRisultati').innerHTML = '<div class="void">cerco...</div>';
+    const params = new URLSearchParams();
+    if (q.value.trim()) params.set('q', q.value.trim());
+    if ($('fmStatus').value) params.set('status', $('fmStatus').value);
+    const data = await api('GET', '/api/failures?' + params.toString());
+    if (data && data.error) { $('fmRisultati').innerHTML = `<div class="void">${esc(data.error)}</div>`; return; }
+    const rows = data.entries || [];
+    $('fmRisultati').innerHTML = rows.length ? rows.map(e => `
+      <div class="trovato" data-fm="${esc(e.id)}" style="margin-bottom:6px;cursor:pointer">
+        <div class="q"><b>${esc(e.id)}</b> · ${esc(e.status)} · occorrenze ${num(e.occurrences)}</div>
+        <div style="font-size:11px;color:#64748b">${esc(e.symptoms)}</div>
+      </div>`).join('') : '<div class="void">Nessuna voce trovata.</div>';
+    $('fmRisultati').querySelectorAll('[data-fm]').forEach(el => { el.onclick = () => fmScheda(el.dataset.fm); });
+  };
+  q.onkeydown = (ev) => { if (ev.key === 'Enter') runSearch(); };
+  $('fmStatus').onchange = runSearch;
+  runSearch();
+}
+
+async function fmScheda(entryId) {
+  $('fmScheda').innerHTML = '<div class="void">apro la scheda...</div>';
+  const entry = await api('GET', '/api/failures/' + encodeURIComponent(entryId));
+  if (!entry || entry.error) { $('fmScheda').innerHTML = '<div class="void">voce sconosciuta.</div>'; return; }
+  const files = entry.files || [];
+  const tests = entry.tests || [];
+  $('fmScheda').innerHTML = `<div class="trovato" style="margin-top:10px;cursor:default">
+    <h3 style="margin:0 0 6px">${esc(entry.id)} <span style="font-size:11px;color:#64748b">${esc(entry.status)} · occorrenze ${num(entry.occurrences)}</span></h3>
+    <div style="font-size:12px;margin-bottom:4px"><b>sintomo</b>: ${esc(entry.symptoms)}</div>
+    <div style="font-size:12px;margin-bottom:4px"><b>causa</b>: ${esc(entry.rootCause) || '-'}</div>
+    <div style="font-size:12px;margin-bottom:4px"><b>soluzione</b>: ${esc(entry.solution) || '-'}</div>
+    <div style="font-size:12px;margin-bottom:6px"><b>prevenzione</b>: ${esc(entry.prevention) || '-'}</div>
+    <div style="font-size:12px;margin-bottom:4px"><b>test</b>${tests.length ? '' : ': nessuno'}</div>
+    ${tests.length ? `<ul style="margin:0 0 6px 18px;font-size:12px">${tests.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+    <div style="font-size:12px;margin-bottom:4px"><b>file</b>${files.length ? '' : ': nessuno'}</div>
+    ${files.length ? `<ul style="margin:0 0 8px 18px;font-size:12px;font-family:var(--mono)">${files.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
+    <div class="row" style="gap:6px;flex-wrap:wrap">
+      <button class="ghost" id="fmOccorrenza">segnala di nuovo (occorrenza)</button>
+      ${entry.status !== 'solved' ? `<button class="primary" id="fmRisolvi">segna risolto</button>` : ''}
+    </div>
+  </div>`;
+  $('fmOccorrenza').onclick = async () => {
+    const out = await api('POST', `/api/failures/${encodeURIComponent(entryId)}/occurrence`, {});
+    if (out && !out.error) fmScheda(entryId);
+  };
+  const risolvi = $('fmRisolvi');
+  if (risolvi) risolvi.onclick = async () => {
+    const out = await api('PATCH', `/api/failures/${encodeURIComponent(entryId)}`, {status: 'solved'});
+    if (out && !out.error) fmScheda(entryId);
   };
 }
 

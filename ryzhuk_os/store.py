@@ -29,6 +29,8 @@ from .code_memory import CodeMemory, default_root
 from .contract_store import ContractRepository
 from .dogfood_store import DogfoodStore
 from .durable import WorkflowStore
+from .failure_memory import FailureCatalog
+from .failure_memory import default_catalog_path as _failure_default_path
 from .hierarchical_memory import HierarchicalMemory
 from .knowledge import Knowledge
 from .knowledge_graph import KnowledgeGraph
@@ -826,6 +828,27 @@ class Store:
         if configured:
             return Path(str(configured))
         return default_root()
+
+    def failure_catalog_path(self) -> Path | None:
+        """T-018c2 (RFC-009 §3.7): stesso schema di `code_memory_root` ma per
+        `docs/errors-and-fixes/CATALOG.md` del sito — impostazione
+        `failure_catalog_path`, altrimenti `RYZHUK_OS_FAILURE_CATALOG_PATH`,
+        altrimenti `None` (mai indovinato)."""
+        configured = self.setting("failure_catalog_path")
+        if configured:
+            return Path(str(configured))
+        return _failure_default_path()
+
+    def failure_memory_catalog(self) -> FailureCatalog | None:
+        """Il catalogo pronto all'uso sul percorso corrente, e agganciato a
+        `code_memory.find_error_fix` cosi' la stessa ricerca (RFC-006 §3)
+        vede anche le sue voci (requisito 2)."""
+        path = self.failure_catalog_path()
+        if path is None:
+            return None
+        catalog = FailureCatalog(path)
+        self.code_memory.attach_failure_catalog(catalog)
+        return catalog
 
     def all_settings(self) -> dict:
         return {

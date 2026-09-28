@@ -29,6 +29,7 @@ CONTRACT_MODULES = (
     "dogfood",
     "event_envelope",
     "events",
+    "failure_memory",
     "graph",
     "handoff",
     "improvement",

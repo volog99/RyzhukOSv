@@ -95,6 +95,7 @@ from .contracts.code_memory import CodePieceUsage
 from .contracts.common import ContractValidationError, utc_now
 from .contracts.work_order import DataClassification, Office, RiskLevel
 from .data_center import SERVICE as data_center
+from .failure_memory import lookup_before_fix as _lookup_before_fix
 from .hub import Hub
 from .model_gateway import Gateway
 from .model_lab import ModelLabService
@@ -4500,6 +4501,125 @@ def _code_memory_usage(match, body, _query):
     except (ValueError, ContractValidationError) as error:
         return {"error": str(error)}, 400
     return piece
+
+
+def _failure_catalog_or_error():
+    """Come `_code_memory_reindex`: nessuna radice indovinata (T-009b), qui
+    nessun file di catalogo indovinato (T-018c2)."""
+    catalog = STORE.failure_memory_catalog()
+    if catalog is None:
+        return None, ({"error": "catalogo Failure Memory non configurato"}, 400)
+    return catalog, None
+
+
+def _failure_write_allowed(body: dict) -> tuple[dict, int] | None:
+    """Requisito 3: «solo proprietario o agente con capacita' adeguata».
+    Proprietario sempre; un agente deve avere `memoria_scrittura` acceso
+    (la stessa capacita' che regola gia' la scrittura della propria memoria
+    in `hub.py`, requisito coerente: una voce di Failure Memory e' anch'essa
+    memoria che l'agente si scrive da solo)."""
+    if is_admin():
+        return None
+    agent_id = str(body.get("agentId") or body.get("agent_id") or "")
+    agent = STORE.agent(agent_id) if agent_id else None
+    if agent and permissions.state(STORE, agent, "memoria_scrittura") == permissions.ON:
+        return None
+    return {
+        "error": "solo il proprietario o un agente con «memoria_scrittura» accesa"
+        " puo' scrivere in Failure Memory",
+    }, 403
+
+
+@route("GET", "/api/failures")
+def _failures_list(_match, _body, query):
+    catalog, error = _failure_catalog_or_error()
+    if error:
+        return error
+    status = (query.get("status") or [""])[0]
+    q = (query.get("q") or [""])[0]
+    return {"entries": [e.to_dict() for e in catalog.search(status=status, q=q)]}
+
+
+@route("GET", "/api/failures/([A-Za-z0-9_-]+)")
+def _failures_item(match, _body, _query):
+    catalog, error = _failure_catalog_or_error()
+    if error:
+        return error
+    entry = catalog.get(match.group(1))
+    if entry is None:
+        return {"error": "voce sconosciuta"}, 404
+    return entry.to_dict()
+
+
+@route("POST", "/api/failures")
+def _failures_create(_match, body, _query):
+    catalog, error = _failure_catalog_or_error()
+    if error:
+        return error
+    denied = _failure_write_allowed(body)
+    if denied:
+        return denied
+    try:
+        entry = catalog.add(
+            symptoms=str(body.get("symptoms") or ""),
+            root_cause=str(body.get("rootCause") or body.get("root_cause") or ""),
+            solution=str(body.get("solution") or ""),
+            prevention=str(body.get("prevention") or ""),
+            files=list(body.get("files") or []),
+            tests=list(body.get("tests") or []),
+            related_memories=list(
+                body.get("relatedMemories") or body.get("related_memories") or []
+            ),
+        )
+    except ContractValidationError as error:
+        return {"error": str(error)}, 400
+    return entry.to_dict()
+
+
+@route("POST", "/api/failures/([A-Za-z0-9_-]+)/occurrence")
+def _failures_occurrence(match, body, _query):
+    catalog, error = _failure_catalog_or_error()
+    if error:
+        return error
+    denied = _failure_write_allowed(body)
+    if denied:
+        return denied
+    try:
+        entry = catalog.record_occurrence(match.group(1))
+    except ValueError as error:
+        return {"error": str(error)}, 404
+    return entry.to_dict()
+
+
+@route("PATCH", "/api/failures/([A-Za-z0-9_-]+)")
+def _failures_update(match, body, _query):
+    catalog, error = _failure_catalog_or_error()
+    if error:
+        return error
+    denied = _failure_write_allowed(body)
+    if denied:
+        return denied
+    patch = {k: v for k, v in body.items() if k not in ("agentId", "agent_id")}
+    try:
+        entry = catalog.update(match.group(1), patch)
+    except ContractValidationError as error:
+        return {"error": str(error)}, 400
+    except ValueError as error:
+        return {"error": str(error)}, 404
+    return entry.to_dict()
+
+
+@route("POST", "/api/failures/lookup-before-fix")
+def _failures_lookup_before_fix(_match, body, _query):
+    """Requisito 4: quello che una proposta di correzione deve chiamare
+    prima di proporsi (vedi `failure_memory.lookup_before_fix` e la nota nel
+    modulo su dove agganciarla)."""
+    catalog, error = _failure_catalog_or_error()
+    if error:
+        return error
+    symptom_text = str(body.get("symptomText") or body.get("symptom_text") or "")
+    files = list(body.get("files") or [])
+    return _lookup_before_fix(catalog, symptom_text, files, code_memory=STORE.code_memory)
 
 
 @route("GET", "/api/mentions")

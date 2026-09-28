@@ -607,6 +607,19 @@ SETTINGS: list[dict] = [
         "default": "",
         "danger": 0,
     },
+    {
+        "key": "failure_catalog_path",
+        "group": "Conoscenza",
+        "label": "Catalogo errori e correzioni",
+        "help": "File `errors-and-fixes/CATALOG.md` (es. il repository del"
+        " sito, `.../docs/errors-and-fixes/CATALOG.md`). Vuoto: si usa la"
+        " variabile d'ambiente RYZHUK_OS_FAILURE_CATALOG_PATH; se manca"
+        " anche quella, le rotte di Failure Memory rispondono con un errore"
+        " esplicito invece di indovinare un file (T-018c2).",
+        "type": "text",
+        "default": "",
+        "danger": 0,
+    },
 ]
 
 SETTINGS_BY_KEY = {row["key"]: row for row in SETTINGS}

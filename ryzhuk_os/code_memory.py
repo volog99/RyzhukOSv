@@ -325,6 +325,7 @@ class CodeMemory:
         self._db = db
         self._lock: threading.RLock = lock
         self.embed = embed if embed is not None else embeddings.embed
+        self._failure_catalog = None  # T-018c2: vedi attach_failure_catalog
         with self._lock:
             self._db.executescript(_SCHEMA)
             self._db.execute(
@@ -694,6 +695,15 @@ class CodeMemory:
         ranked = sorted(candidates, key=lambda p: -rank_piece(p, filters))
         return [self._candidate_card(p, filters) for p in ranked[:MAX_RESULTS]]
 
+    def attach_failure_catalog(self, catalog) -> None:
+        """T-018c2 (RFC-009 §3.7): collega il catalogo `errors-and-fixes/CATALOG.md`
+        (`failure_memory.FailureCatalog`) cosi' che `find_error_fix` — la
+        ricerca gia' prevista da RFC-006 §3 — restituisca anche le sue voci,
+        non solo i pezzi `error_fix` indicizzati da `piece.yml`. Nessuna
+        riscrittura di Code Memory: solo l'aggiunta richiesta dal requisito 2
+        ("una voce nuova... trovabile da find_error_fix")."""
+        self._failure_catalog = catalog
+
     def find_error_fix(self, error_signature: str = "", stack: str = "") -> list[dict]:
         filters: dict = {"type": "error_fix"}
         candidates = self._metadata_filter(filters)
@@ -704,7 +714,27 @@ class CodeMemory:
         ranked = sorted(
             (by_id[i] for i in ordered_ids if i in by_id), key=lambda p: -rank_piece(p, filters)
         )
-        return [self._candidate_card(p, filters) for p in ranked[:MAX_RESULTS]]
+        cards = [self._candidate_card(p, filters) for p in ranked[:MAX_RESULTS]]
+        if self._failure_catalog is not None:
+            for entry in self._failure_catalog.search(q=error_signature):
+                cards.append(
+                    {
+                        "pieceId": entry.id,
+                        "name": entry.symptoms[:80],
+                        "type": "error_fix",
+                        "status": entry.status,
+                        "path": str(getattr(self._failure_catalog, "path", "")),
+                        "score": 0,
+                        "tier": "catalogo errori (CATALOG.md)",
+                        "whenToUse": entry.solution,
+                        "whenNotToUse": "",
+                        "tests": list(entry.tests),
+                        "testStatus": "",
+                        "files": list(entry.files),
+                        "source": "failure_memory",
+                    }
+                )
+        return cards[:MAX_RESULTS]
 
     def find_customer_safe_assets(self, use_case: str = "", stack: str = "") -> list[dict]:
         candidates = [

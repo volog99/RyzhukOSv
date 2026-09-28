@@ -31,6 +31,8 @@ import time
 import uuid
 from pathlib import Path
 
+from . import failure_memory
+
 ROOT = Path(__file__).resolve().parents[1]
 EDITABLE = (".py", ".html", ".md", ".cmd", ".txt")
 # Cartelle che un agente non legge ne' modifica: dati, git, cache e ambienti
@@ -206,7 +208,24 @@ class Editor:
             diff=diff,
             occorrenze=occorrenze,
         )
+        proposal["failureMemory"] = self._search_failure_memory(why, relative)
         return proposal
+
+    def _search_failure_memory(self, why: str, relative: str) -> dict:
+        """T-018c2 (RFC-009 §3.7, spec §8: "cerca cause prima nel catalogo
+        errori" prima di proporre). Punto di aggancio: qui, non prima - una
+        proposta nasce solo quando il diff e' gia' valido (sopra), mai una
+        ricerca su un intervento che poi non si fa. Non persistita nella
+        proposta salvata (nessuna migrazione dello schema `proposals`): e'
+        contesto per chi guarda/approva la proposta appena creata, come il
+        `diff` stesso; se serve di nuovo, si richiama
+        `failure_memory.lookup_before_fix` direttamente."""
+        catalog = self.store.failure_memory_catalog()
+        if catalog is None:
+            return {"searchedBeforeFix": False, "catalogMatches": [], "codeMemoryMatches": []}
+        return failure_memory.lookup_before_fix(
+            catalog, why, [relative], code_memory=self.store.code_memory
+        )
 
     def _checkpoint(self) -> str:
         """Un checkpoint git dell'intero albero, o '' se non e' un repo git.
