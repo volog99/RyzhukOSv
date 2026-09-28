@@ -23,6 +23,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_ryzhuk_os import ServerCase  # noqa: E402
 
+from ryzhuk_os import assistant_proxy  # noqa: E402
+
 _ENV_KEYS = ("RYZHUK_ASSISTANT_DATA", "RYZHUK_ASSISTANT_PORT", "LOCALAPPDATA")
 
 # Stessi due nodi di `/v1/assistant/graph` sotto, indicizzati per id: usati
@@ -199,8 +201,16 @@ class TestAssistantProxyRoutes(ServerCase):
                 os.environ[key] = value
 
     def _configure_owner_token(self, value: str = "segreto-di-prova") -> Path:
+        # DPAPI su Windows, testo in chiaro altrove: lo stesso formato che
+        # `owner_token()` si aspetta davvero sulla piattaforma corrente
+        # (assistant_proxy.py prova sempre CryptUnprotectData su win32, quindi
+        # un fixture in chiaro fallirebbe con AssistantNotConfigured li').
         data_dir = Path(tempfile.mkdtemp())
-        (data_dir / "owner.token").write_text(value, encoding="utf-8")
+        token_path = data_dir / "owner.token"
+        if sys.platform == "win32":
+            token_path.write_bytes(assistant_proxy._encrypt_dpapi(value))
+        else:
+            token_path.write_text(value, encoding="utf-8")
         os.environ["RYZHUK_ASSISTANT_DATA"] = str(data_dir)
         return data_dir
 
@@ -209,8 +219,14 @@ class TestAssistantProxyRoutes(ServerCase):
         httpd.daemon_threads = True
         port = httpd.server_address[1]
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
-        self.addCleanup(httpd.shutdown)
+        # addCleanup esegue in ordine LIFO: server_close() va registrato PRIMA
+        # cosi' shutdown() (registrato dopo) gira per primo. Nell'ordine
+        # opposto (bug osservato su Windows) server_close() chiude il socket
+        # mentre il thread serve_forever() e' ancora dentro il suo select(),
+        # e select() su un socket gia' chiuso solleva OSError WinError 10038 -
+        # rumore che su Linux passa inosservato ma su Windows sporca l'output.
         self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
         os.environ["RYZHUK_ASSISTANT_PORT"] = str(port)
         return port
 

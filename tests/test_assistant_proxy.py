@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import tempfile
 import threading
 import unittest
@@ -16,6 +17,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from ryzhuk_os import assistant_proxy
+
+
+def _write_owner_token(directory: Path, value: str) -> None:
+    """Scrive owner.token nello stesso formato che `owner_token()` si aspetta
+    sulla piattaforma corrente: DPAPI su Windows (come accade davvero), testo
+    in chiaro altrove. Senza questo, su Windows `owner_token()` prova sempre
+    a decifrare con DPAPI (assistant_proxy.py, ramo win32) e un fixture in
+    chiaro fallisce con `AssistantNotConfigured`, anche quando il test non
+    ha nulla a che fare con DPAPI."""
+    path = directory / assistant_proxy.TOKEN_FILENAME
+    if sys.platform == "win32":
+        path.write_bytes(assistant_proxy._encrypt_dpapi(value))
+    else:
+        path.write_text(value, encoding="utf-8")
 
 
 class _FakeAssistant(BaseHTTPRequestHandler):
@@ -92,9 +107,7 @@ class TestAssistantProxy(unittest.TestCase):
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
         self.data_dir = Path(tempfile.mkdtemp())
-        (self.data_dir / assistant_proxy.TOKEN_FILENAME).write_text(
-            "segreto-di-prova", encoding="utf-8"
-        )
+        _write_owner_token(self.data_dir, "segreto-di-prova")
 
         self._env_backup = {key: os.environ.get(key) for key in _ENV_KEYS}
         os.environ["RYZHUK_ASSISTANT_DATA"] = str(self.data_dir)
@@ -154,6 +167,12 @@ class TestAssistantProxy(unittest.TestCase):
         with self.assertRaises(assistant_proxy.AssistantNotConfigured):
             assistant_proxy.forward("GET", "status")
 
+    @unittest.skipIf(
+        sys.platform == "win32",
+        "verifica il ramo non-DPAPI di owner_token() (lettura diretta del file "
+        "in chiaro): su Windows quel ramo non e' mai raggiunto (assistant_proxy.py "
+        "prova sempre CryptUnprotectData), quindi qui non c'e' nulla da verificare",
+    )
     def test_owner_token_reads_the_plain_file_outside_windows(self):
         self.assertEqual(assistant_proxy.owner_token(), "segreto-di-prova")
 
