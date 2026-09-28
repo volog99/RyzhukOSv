@@ -17,6 +17,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+import uuid as uuid_module
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -123,6 +124,16 @@ class TestGuscioNelBrowser(unittest.TestCase):
             store.Store = original
         cls.server_module = server_module
         server_module.TOKEN_FILE = Path(cls.token_dir) / "token.txt"
+
+        # La coda del Memory Curator (T-018b2) e' un `CURATOR_QUEUE` di modulo
+        # su un file fisso (persistente per design): va scambiata per prova,
+        # o le prove B23 scriverebbero nel file vero del progetto - stessa
+        # convenzione di `_FreshQueueMixin` in test_memory_curator_routes.py.
+        from ryzhuk_os import memory_curator
+
+        server_module.CURATOR_QUEUE = memory_curator.ReviewQueue(
+            Path(cls.token_dir) / "curator_guscio.sqlite3"
+        )
 
         cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server_module.Handler)
         cls.httpd.daemon_threads = True
@@ -732,6 +743,148 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector("text=nessun contesto costruito", timeout=8000)
         testo = self.page.inner_text("#asstContenuto")
         self.assertNotIn("undefined", testo)
+
+    # -- Memory (T-018b3b, RFC-009 SS3.1-3.2, ADR-095 punto 2) --------------
+    # Rotte DIRETTE di Ryzhuk OS (mai l'Adapter): i dati di prova sono creati
+    # con quelle stesse rotte reali (self.call), niente mock del server.
+
+    def _crea_ricordo(self, testo, **campi):
+        corpo = {"text": testo}
+        corpo.update(campi)
+        status, data = self.call("POST", "/api/memory/project/t018b3b", corpo)
+        self.assertEqual(status, 200, data)
+        return data["memory"]
+
+    def _apri_memory(self):
+        self._apri()
+        self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.click('[data-asst-scheda="memory"]')
+        self.page.wait_for_selector("#memQuery", timeout=8000)
+
+    def test_B20_memory_ricerca_mostra_i_risultati(self):
+        parola = f"paroladiprova{uuid_module.uuid4().hex[:8]}"
+        self._crea_ricordo(f"ricordo di prova con {parola} dentro", title="Prova B20")
+        self._apri_memory()
+        self.page.fill("#memQuery", parola)
+        self.page.click("#memCercaBtn")
+        self.page.wait_for_selector(f"text={parola}", timeout=8000)
+        testo = self.page.inner_text("#asstContenuto")
+        self.assertIn("Prova B20", testo)
+        self.assertIn("hierarchical_memory", testo)
+        self.assertNotIn("undefined", testo)
+
+    def test_B21_memory_revisione_superata_non_sovrascrive(self):
+        """Concorrenza ottimistica: il ricordo cambia sul server dopo che il
+        pannello lo ha aperto; il salvataggio dal pannello viene rifiutato
+        (409), il messaggio lo dice e il valore sul server resta quello nuovo."""
+        parola = f"conflitto{uuid_module.uuid4().hex[:8]}"
+        ricordo = self._crea_ricordo(f"testo di prova {parola}", title="Prova B21")
+        self._apri_memory()
+        self.page.fill("#memQuery", parola)
+        self.page.click("#memCercaBtn")
+        self.page.wait_for_selector("[data-mem-apri]", timeout=8000)
+        self.page.click("[data-mem-apri]")
+        self.page.wait_for_selector("#memDSalva:not([disabled])", timeout=8000)
+        status, _ = self.call(
+            "PATCH",
+            f"/api/memory/project/t018b3b/{ricordo['id']}",
+            {"revision": ricordo["revision"], "title": "Cambiato altrove"},
+        )
+        self.assertEqual(status, 200)
+        self.page.fill("#memDTitolo", "Cambiato dal pannello")
+        self.page.click("#memDSalva")
+        self.page.wait_for_selector("#memConfermaSalva", timeout=8000)
+        self.page.click("#memConfermaSalva")
+        self.page.wait_for_selector("text=Modificato nel frattempo", timeout=8000)
+        self.assertEqual(self.page.input_value("#memDTitolo"), "Cambiato dal pannello")
+        status, data = self.call("GET", f"/api/memory/search?q={parola}")
+        self.assertEqual(status, 200)
+        titoli = [r["title"] for r in data["results"] if r["id"] == ricordo["id"]]
+        self.assertEqual(titoli, ["Cambiato altrove"])
+
+    def test_B22_memory_locked_non_si_modifica(self):
+        parola = f"bloccato{uuid_module.uuid4().hex[:8]}"
+        ricordo = self._crea_ricordo(f"testo da bloccare {parola}", title="Prova B22")
+        status, _ = self.call(
+            "PATCH",
+            f"/api/memory/project/t018b3b/{ricordo['id']}",
+            {"revision": ricordo["revision"], "status": "locked"},
+        )
+        self.assertEqual(status, 200)
+        self._apri_memory()
+        self.page.fill("#memQuery", parola)
+        # Il filtro di stato di default (active) non troverebbe un ricordo
+        # locked: qui serve esplicitamente quello stato.
+        self.page.select_option("#memStato", "locked")
+        self.page.click("#memCercaBtn")
+        self.page.wait_for_selector("[data-mem-apri]", timeout=8000)
+        self.page.click("[data-mem-apri]")
+        self.page.wait_for_selector("#memDSalva", timeout=8000)
+        self.assertTrue(self.page.is_disabled("#memDSalva"))
+        self.assertTrue(self.page.is_disabled("#memDTesto"))
+        self.assertTrue(self.page.is_disabled("#memDBloccoBtn"))
+        testo = self.page.inner_text("#asstContenuto")
+        self.assertIn("locked", testo)
+        self.assertNotIn("undefined", testo)
+
+    def test_B23_memory_coda_voce_sensitive_mascherata_e_approvazione_reale(self):
+        marker = f"marcatoreB23{uuid_module.uuid4().hex[:8]}"
+        parola = f"segreto{uuid_module.uuid4().hex[:8]}"
+        status, data = self.call(
+            "POST",
+            "/api/memory/curate",
+            {
+                "candidates": [
+                    {
+                        "level": "project",
+                        "scopeId": "t018b3b",
+                        "text": f"la password del servizio {parola} e' segretissima",
+                        "title": f"Prova {marker}",
+                    }
+                ]
+            },
+        )
+        self.assertEqual(status, 200, data)
+        self.assertEqual(len(data["queued"]), 1)
+        voce = data["queued"][0]
+        self.assertEqual(voce["status"], "sensitive")
+        self.assertNotIn(parola, voce["candidate"]["text"])  # mascherato dal server
+        self._apri_memory()
+        self.page.click("#memSubCoda")
+        self.page.wait_for_selector("#memCodaStato", timeout=8000)
+        self.page.select_option("#memCodaStato", "sensitive")
+        self.page.wait_for_function(
+            f"document.getElementById('memCodaLista').innerText.includes({marker!r})", timeout=8000
+        )
+        testo_coda = self.page.inner_text("#memCodaLista")
+        self.assertIn("sensitive", testo_coda)
+        self.assertNotIn(parola, testo_coda)  # il testo in chiaro non deve mai comparire
+        self.assertIn("segreto rilevato", testo_coda)
+        self.page.click(f'[data-mem-decidi="{voce["id"]}"][data-mem-azione="approve"]')
+        self.page.wait_for_selector("#memConfermaDecisione", timeout=8000)
+        self.page.click("#memConfermaDecisione")
+        # La voce resta in vista (la coda non si ricarica da sola dopo una
+        # decisione) ma passa ad "approved" e non e' piu' decidibile.
+        self.page.wait_for_selector(
+            f'[data-mem-decidi="{voce["id"]}"][data-mem-azione="approve"]',
+            state="detached",
+            timeout=8000,
+        )
+        # L'id esatto dell'attore proprietario dipende da come questo processo
+        # ha inizializzato lo Store (puo' differire quando i test girano
+        # insieme ad altri moduli che importano ryzhuk_os.server per primi):
+        # qui conta solo che la decisione sia stata registrata, non chi sia.
+        self.assertRegex(self.page.inner_text("#memCodaLista"), r"Deciso da \S+ \(approve\)")
+        # Effetto reale: l'approvazione ha scritto un ricordo vero e cercabile,
+        # con il testo in chiaro (mai piu' mascherato fuori dalla coda).
+        cerca_status, cerca_data = self.call(
+            "GET", f"/api/memory/search?q={parola}&levels=project&status=active"
+        )
+        self.assertEqual(cerca_status, 200)
+        self.assertTrue(
+            any(parola in (r.get("text") or "") for r in cerca_data["results"]),
+            "il ricordo approvato non e' stato trovato in chiaro nella ricerca",
+        )
 
     def test_Z_nessun_pageerror_nell_intera_sessione(self):
         self.assertEqual(

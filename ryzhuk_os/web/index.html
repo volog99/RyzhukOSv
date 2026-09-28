@@ -5513,7 +5513,7 @@ const ASST_SCHEDE = [
   { id: 'neuralcore',    nome: 'Neural Core' },
   { id: 'models',        nome: 'Models',            prossimo: 'T-016' },
   { id: 'tools',         nome: 'Tools',             prossimo: 'T-016' },
-  { id: 'memory',        nome: 'Memory',            prossimo: 'T-018' },
+  { id: 'memory',        nome: 'Memory' },
   { id: 'agents',        nome: 'Agents',            prossimo: 'T-019' },
   { id: 'missions',      nome: 'Missions',          prossimo: 'T-019' },
   { id: 'ryzhukos',      nome: 'Ryzhuk OS Access',  prossimo: 'T-017' },
@@ -5646,6 +5646,7 @@ function assistantMontaScheda(box) {
   if (assistantTab === 'neuralcore') { assistantMontaNeuralCore(contenuto); return; }
   if (assistantTab === 'models') { assistantMontaModels(contenuto); return; }
   if (assistantTab === 'developer') { assistantMontaDeveloper(contenuto); return; }
+  if (assistantTab === 'memory') { assistantMontaMemory(contenuto); return; }
   const testo = scheda.prossimo
     ? `Disponibile con ${esc(scheda.prossimo)}.`
     : 'Disponibile con un incarico futuro (non ancora assegnato).';
@@ -5836,6 +5837,432 @@ async function assistantEseguiContesto(el) {
   assistantMontaDeveloper(el);
 }
 
+
+// ----------------------------------------------------------------------------
+// Memory (T-018b3b, RFC-009 SS3.1-3.2, ADR-095 punto 2): rotte DIRETTE di
+// Ryzhuk OS (GET/PATCH/DELETE /api/memory/..., POST /api/memory/curate,
+// GET /api/memory/review-queue, POST /api/memory/review-queue/{id}/decide) -
+// MAI via l'Adapter dell'Assistant (ADR-095): qui e' il proprietario che
+// agisce di persona dal pannello; l'assistente via Adapter cerca e propone
+// soltanto (memory_curator.py), non tocca queste azioni riservate. Stesso
+// client `assistantFetch` delle altre schede (ADR-077): non assume il corpo
+// {decision, result} dell'Adapter, che qui non esiste.
+const ASST_MEM_LIVELLI = ['personal', 'system', 'project', 'office', 'agent', 'mission', 'temporary'];
+const ASST_MEM_STATI_RICERCA = ['active', 'deprecated', 'locked', 'archived', ''];
+const ASST_MEM_STATI_CODA = [
+  '', 'needs_review', 'conflict_detected', 'sensitive', 'low_confidence',
+  'deprecated_candidate', 'approved', 'rejected', 'archived',
+];
+const ASST_MEM_AZIONI_DECIDIBILI = ['needs_review', 'conflict_detected', 'sensitive', 'low_confidence', 'deprecated_candidate'];
+const ASST_MEM_AZIONI_LABEL = { approve: 'approvare', reject: 'rifiutare', archive: 'archiviare' };
+
+let assistantMemSubTab = 'cerca'; // 'cerca' | 'coda'
+let assistantMemQuery = '';
+let assistantMemLivelliSel = []; // vuoto = tutti i livelli
+let assistantMemStato = 'active';
+let assistantMemRicercaStato = 'idle'; // 'idle'|'loading'|'ok'|'vuoto'|'errore'
+let assistantMemRicercaErrore = '';
+let assistantMemRisultati = [];
+let assistantMemDettaglio = null; // copia di lavoro del ricordo aperto (dal risultato di ricerca)
+let assistantMemDettaglioEsito = null; // { tipo: 'saved'|'errore', testo } oppure null
+let assistantMemDettaglioInCorso = false;
+
+let assistantMemCodaStato = '';
+let assistantMemCodaCaricamento = 'idle'; // 'idle'|'loading'|'ok'|'vuoto'|'errore'
+let assistantMemCodaErrore = '';
+let assistantMemCodaVoci = [];
+let assistantMemCodaAzioneInCorso = ''; // id della voce in decisione, oppure ''
+let assistantMemCodaAzioneErrore = '';
+
+// Legge il motivo di un fallimento sulle rotte DIRETTE di memoria (non passano
+// da assistantInterpretaEsito/Risultato, tarate sul corpo {decision,...}
+// dell'Adapter): 409 = revisione superata (concorrenza ottimistica), 423 =
+// ricordo `locked`, 403 = ACL o azione riservata al proprietario. Mai un
+// messaggio inventato: fuori da questi casi si mostra sempre quello del
+// server (RFC-009 SS3.1/SS3.2).
+function assistantMemErroreTesto(status, data) {
+  if (status === 0) return 'Ryzhuk OS non raggiungibile: ' + ((data && data.error) || 'errore di rete.');
+  if (status === 409) return 'Modificato nel frattempo, ricarica.';
+  if (status === 423) return (data && data.error) || "Ricordo bloccato: solo il proprietario puo' sbloccarlo.";
+  if (status === 403) return (data && data.error) || 'Non autorizzato.';
+  if (status === 404) return (data && data.error) || 'Ricordo non trovato.';
+  if (status === 400) return (data && data.error) || 'Richiesta non valida.';
+  return (data && data.error) || `Errore inatteso (${status}).`;
+}
+
+function assistantMemStatoChip(status) {
+  const s = status || 'active';
+  const colori = { active: 'var(--ok)', locked: '#f59e0b', deprecated: 'var(--muted)', archived: 'var(--muted)' };
+  const colore = colori[s] || 'var(--muted)';
+  return `<span class="chip" style="color:${colore};border-color:${colore}">${esc(s)}</span>`;
+}
+
+function assistantMontaMemory(el) {
+  el.innerHTML = `
+    <div class="row" style="margin-bottom:14px"><span class="sez-etichetta">Memory</span></div>
+    <div class="row" style="gap:4px;margin-bottom:12px">
+      <button class="${assistantMemSubTab === 'cerca' ? 'primary' : 'ghost'}" id="memSubCerca" type="button" style="font-size:12px">Ricerca</button>
+      <button class="${assistantMemSubTab === 'coda' ? 'primary' : 'ghost'}" id="memSubCoda" type="button" style="font-size:12px">Coda di revisione</button>
+    </div>
+    <div id="memCorpo"></div>`;
+  $('memSubCerca').onclick = () => { assistantMemSubTab = 'cerca'; assistantMontaMemory(el); };
+  $('memSubCoda').onclick = () => {
+    assistantMemSubTab = 'coda';
+    assistantMemDettaglio = null;
+    assistantMontaMemory(el);
+    assistantMemCaricaCoda(el);
+  };
+  const corpo = $('memCorpo');
+  if (assistantMemSubTab === 'coda') { assistantMontaMemoriaCoda(corpo, el); return; }
+  if (assistantMemDettaglio) { assistantMontaMemoriaDettaglio(corpo, el); return; }
+  assistantMontaMemoriaCerca(corpo, el);
+}
+
+// -- Ricerca (GET /api/memory/search, RFC-009 SS3.1) ------------------------
+
+function assistantMemRisultatiHtml() {
+  if (assistantMemRicercaStato === 'loading') return `<div class="void">${assistantBadge('loading')} ricerca in corso...</div>`;
+  if (assistantMemRicercaStato === 'errore') return `<div class="void">${assistantBadge('error')} ${esc(assistantMemRicercaErrore)}</div>`;
+  if (assistantMemRicercaStato === 'idle') return '';
+  if (!assistantMemRisultati.length) return `<div class="void">${assistantBadge('empty')} Nessun risultato.</div>`;
+  return assistantMemRisultati.map((r) => {
+    const modificabile = r.source === 'hierarchical_memory';
+    const ambito = r.level ? `${esc(r.level)}/${esc(r.scopeId || '—')}` : '—';
+    const testo = r.text || '';
+    return `<div class="riquadro" style="margin-bottom:8px">
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:4px">
+        <span class="chip">${esc(r.source)}</span>
+        <span class="chip">${ambito}</span>
+        ${assistantMemStatoChip(r.status)}
+        <span class="chip">sensibilita': ${esc(r.sensitivity || '—')}</span>
+        <span class="chip">importanza: ${r.importance != null ? esc(String(r.importance)) : '—'}</span>
+        <span class="chip">confidenza: ${r.confidence != null ? esc(String(r.confidence)) : '—'}</span>
+      </div>
+      ${r.title ? `<b>${esc(r.title)}</b><br>` : ''}
+      <div style="font-size:12px;color:var(--muted);white-space:pre-wrap">${esc(testo.slice(0, 280))}${testo.length > 280 ? '…' : ''}</div>
+      ${modificabile ? `<div class="row" style="margin-top:8px"><button class="ghost" data-mem-apri="${esc(r.id)}" type="button" style="font-size:12px">Apri</button></div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function assistantMontaMemoriaCerca(el, box) {
+  el.innerHTML = `
+    <div class="field"><label>Testo</label><input type="text" id="memQuery" value="${esc(assistantMemQuery)}" placeholder="parola o frase"></div>
+    <div class="field"><label>Livelli (nessuno selezionato = tutti)</label>
+      <div class="row" style="flex-wrap:wrap;gap:10px">${ASST_MEM_LIVELLI.map((lv) => `
+        <label style="font-size:12px;display:flex;gap:4px;align-items:center">
+          <input type="checkbox" data-mem-livello="${lv}" ${assistantMemLivelliSel.includes(lv) ? 'checked' : ''}>${lv}</label>`).join('')}
+      </div></div>
+    <div class="field"><label>Stato</label><select id="memStato">
+      ${ASST_MEM_STATI_RICERCA.map((s) => `<option value="${s}"${s === assistantMemStato ? ' selected' : ''}>${s || '(tutti, esclude archiviati)'}</option>`).join('')}
+    </select></div>
+    <div class="row" style="gap:8px;margin:12px 0">
+      <button class="primary" id="memCercaBtn" type="button" ${assistantMemRicercaStato === 'loading' ? 'disabled' : ''}>Cerca</button>
+    </div>
+    <div id="memRisultati">${assistantMemRisultatiHtml()}</div>`;
+  $('memCercaBtn').onclick = () => {
+    assistantMemQuery = ($('memQuery').value || '').trim();
+    assistantMemLivelliSel = ASST_MEM_LIVELLI.filter((lv) => el.querySelector(`[data-mem-livello="${lv}"]`).checked);
+    assistantMemStato = $('memStato').value;
+    assistantMemEseguiCerca(box);
+  };
+  el.querySelectorAll('[data-mem-apri]').forEach((b) => {
+    b.onclick = () => {
+      const risultato = assistantMemRisultati.find((r) => r.id === b.dataset.memApri);
+      if (!risultato) return;
+      assistantMemDettaglio = JSON.parse(JSON.stringify(risultato));
+      assistantMemDettaglioEsito = null;
+      assistantMontaMemory(box);
+    };
+  });
+}
+
+async function assistantMemEseguiCerca(box) {
+  assistantMemRicercaStato = 'loading';
+  assistantMemRicercaErrore = '';
+  assistantMontaMemory(box);
+  const parametri = new URLSearchParams();
+  if (assistantMemQuery) parametri.set('q', assistantMemQuery);
+  if (assistantMemLivelliSel.length) parametri.set('levels', assistantMemLivelliSel.join(','));
+  if (assistantMemStato) parametri.set('status', assistantMemStato);
+  const { status, data } = await assistantFetch('GET', '/api/memory/search?' + parametri.toString());
+  if (status === 200 && data && Array.isArray(data.results)) {
+    assistantMemRisultati = data.results;
+    assistantMemRicercaStato = assistantMemRisultati.length ? 'ok' : 'vuoto';
+  } else {
+    assistantMemRisultati = [];
+    assistantMemRicercaStato = 'errore';
+    assistantMemRicercaErrore = assistantMemErroreTesto(status, data);
+  }
+  assistantMontaMemory(box);
+}
+
+// -- Dettaglio: PATCH/DELETE /api/memory/{level}/{scope}/{id} (RFC-009 SS3.1) --
+
+function assistantMemDettaglioEsitoHtml() {
+  if (assistantMemDettaglioInCorso) return `<div class="void" style="margin-bottom:10px">${assistantBadge('saving')}</div>`;
+  const e = assistantMemDettaglioEsito;
+  if (!e) return '';
+  if (e.tipo === 'saved') return `<div class="void" style="margin-bottom:10px;color:var(--ok)">${assistantBadge('saved')} ${esc(e.testo || 'Salvato.')}</div>`;
+  return `<div class="void" style="margin-bottom:10px">${assistantBadge('error')} ${esc(e.testo)}</div>`;
+}
+
+// Aggiornamenti mirati durante un'azione (PATCH/DELETE) in corso: MAI un
+// remount completo del form qui, o le modifiche gia' digitate (testo, titolo,
+// ...) andrebbero perse proprio mentre il salvataggio che dovrebbe
+// registrarle e' in volo o fallisce (409/423) - solo il banner di esito e lo
+// stato disabled dei bottoni cambiano; un remount completo arriva solo sul
+// successo, quando i campi mostrati sono comunque quelli appena confermati
+// dal server.
+function assistantMemAggiornaEsitoBox() {
+  const contenitore = $('memDEsitoBox');
+  if (contenitore) contenitore.innerHTML = assistantMemDettaglioEsitoHtml();
+}
+
+function assistantMemAggiornaBottoniInCorso(inCorso) {
+  const nonModificabile = assistantMemDettaglio && assistantMemNonModificabile(assistantMemDettaglio);
+  const salva = $('memDSalva'); if (salva) salva.disabled = inCorso || nonModificabile;
+  const blocco = $('memDBloccoBtn'); if (blocco) blocco.disabled = inCorso || nonModificabile;
+  const archivia = $('memDArchivia'); if (archivia) archivia.disabled = inCorso || nonModificabile;
+}
+
+// GET /api/memory/search restituisce `revision` per i ricordi di
+// hierarchical_memory; se un risultato ne fosse privo (fonte diversa o dato
+// incompleto) la scrittura resta disabilitata: la revisione non si inventa
+// mai lato client (concorrenza ottimistica, RFC-009 SS3.1).
+function assistantMemNonModificabile(d) {
+  return d.status === 'locked' || d.revision == null;
+}
+
+function assistantMontaMemoriaDettaglio(el, box) {
+  const d = assistantMemDettaglio;
+  const statoBloccato = d.status === 'locked';
+  const revisioneAssente = d.revision == null;
+  const nonModificabile = assistantMemNonModificabile(d); // statoBloccato || revisioneAssente
+  const campoDisabilitato = statoBloccato || revisioneAssente; // niente da editare se non si puo' salvare
+  el.innerHTML = `
+    <div class="row" style="margin-bottom:10px"><button class="ghost" id="memChiudiDettaglio" type="button" style="font-size:12px">← Torna alla ricerca</button></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">
+      <span class="chip">${esc(d.level)}/${esc(d.scopeId || '—')}</span>
+      ${assistantMemStatoChip(d.status)}
+      <span class="chip">revisione ${d.revision != null ? esc(String(d.revision)) : '—'}</span>
+    </div>
+    ${revisioneAssente ? `<div class="void" style="margin-bottom:10px">${assistantBadge('error')} La ricerca non restituisce la revisione di questo ricordo: modifica, blocco e archiviazione non sono disponibili da qui (limite della rotta /api/memory/search, RFC-009 SS3.1).</div>` : ''}
+    <div id="memDEsitoBox">${assistantMemDettaglioEsitoHtml()}</div>
+    <div class="field"><label>Titolo</label><input type="text" id="memDTitolo" value="${esc(d.title || '')}" ${campoDisabilitato ? 'disabled' : ''}></div>
+    <div class="field"><label>Testo</label><textarea id="memDTesto" style="min-height:100px" ${campoDisabilitato ? 'disabled' : ''}>${esc(d.text || '')}</textarea></div>
+    <div class="field"><label>Importanza (0-1, facoltativa)</label><input type="number" id="memDImportanza" min="0" max="1" step="0.05" value="${d.importance != null ? esc(String(d.importance)) : ''}" ${campoDisabilitato ? 'disabled' : ''}></div>
+    <div class="field"><label>Confidenza (0-1, facoltativa)</label><input type="number" id="memDConfidenza" min="0" max="1" step="0.05" value="${d.confidence != null ? esc(String(d.confidence)) : ''}" ${campoDisabilitato ? 'disabled' : ''}></div>
+    <div class="field"><label>Sensibilita'</label><select id="memDSensibilita" ${campoDisabilitato ? 'disabled' : ''}>
+      ${['public', 'internal', 'private', 'secret'].map((s) => `<option value="${s}"${s === (d.sensitivity || 'internal') ? ' selected' : ''}>${s}</option>`).join('')}
+    </select></div>
+    <div class="field"><label>Collegamenti (uno per riga, facoltativi)</label>
+      <textarea id="memDLink" style="min-height:60px" ${campoDisabilitato ? 'disabled' : ''}>${esc((d.links || []).join('\n'))}</textarea></div>
+    <div class="row" style="gap:8px;margin:12px 0;flex-wrap:wrap">
+      <button class="primary" id="memDSalva" type="button" ${nonModificabile || assistantMemDettaglioInCorso ? 'disabled' : ''}>Salva modifiche</button>
+      <button class="ghost" id="memDBloccoBtn" type="button" ${nonModificabile || assistantMemDettaglioInCorso ? 'disabled' : ''}>${statoBloccato ? 'Sblocca' : 'Blocca'}</button>
+      <button class="danger" id="memDArchivia" type="button" ${nonModificabile || assistantMemDettaglioInCorso ? 'disabled' : ''}>Archivia</button>
+    </div>`;
+  $('memChiudiDettaglio').onclick = () => { assistantMemDettaglio = null; assistantMemDettaglioEsito = null; assistantMontaMemory(box); };
+  $('memDSalva').onclick = () => assistantMemConfermaSalva(box);
+  $('memDBloccoBtn').onclick = () => assistantMemConfermaBlocco(box, !statoBloccato);
+  $('memDArchivia').onclick = () => assistantMemConfermaArchivia(box);
+}
+
+function assistantMemLeggiCampi() {
+  const importanzaRaw = ($('memDImportanza').value || '').trim();
+  const confidenzaRaw = ($('memDConfidenza').value || '').trim();
+  const links = ($('memDLink').value || '').split('\n').map((r) => r.trim()).filter(Boolean);
+  return {
+    text: $('memDTesto').value,
+    title: $('memDTitolo').value,
+    importance: importanzaRaw === '' ? null : Number(importanzaRaw),
+    confidence: confidenzaRaw === '' ? null : Number(confidenzaRaw),
+    sensitivity: $('memDSensibilita').value,
+    links,
+  };
+}
+
+async function assistantMemEseguiPatch(box, cambi, messaggioSalvato) {
+  const d = assistantMemDettaglio;
+  assistantMemDettaglioInCorso = true;
+  assistantMemDettaglioEsito = null;
+  assistantMemAggiornaEsitoBox();
+  assistantMemAggiornaBottoniInCorso(true);
+  const corpo = Object.assign({ revision: d.revision }, cambi);
+  const percorso = `/api/memory/${encodeURIComponent(d.level)}/${encodeURIComponent(d.scopeId)}/${encodeURIComponent(d.id)}`;
+  const { status, data } = await assistantFetch('PATCH', percorso, corpo);
+  assistantMemDettaglioInCorso = false;
+  if (status === 200 && data && data.memory) {
+    assistantMemDettaglio = data.memory;
+    assistantMemDettaglioEsito = { tipo: 'saved', testo: messaggioSalvato };
+    assistantMemRisultati = assistantMemRisultati.map((r) => (r.id === data.memory.id ? data.memory : r));
+    assistantMontaMemory(box); // successo: i campi mostrati sono quelli appena confermati dal server
+  } else {
+    // 409/423: nessuna sovrascrittura - ne' del server sul client (non si
+    // aggiorna assistantMemDettaglio), ne' del client sui campi che l'utente
+    // ha appena digitato (niente remount completo, vedi assistantMemAggiornaEsitoBox).
+    assistantMemDettaglioEsito = { tipo: 'errore', testo: assistantMemErroreTesto(status, data) };
+    assistantMemAggiornaEsitoBox();
+    assistantMemAggiornaBottoniInCorso(false);
+  }
+}
+
+function assistantMemConfermaSalva(box) {
+  const cambi = assistantMemLeggiCampi();
+  const revisione = assistantMemDettaglio.revision;
+  openModal(`<h3>Salvare le modifiche?</h3>
+    <div style="font-size:13px;color:var(--muted);margin:8px 0">Il ricordo viene aggiornato sulla revisione attuale (${esc(String(revisione))}); se qualcun altro lo ha gia' modificato nel frattempo, il salvataggio viene rifiutato.</div>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button class="ghost" id="memAnnullaSalva" type="button">Annulla</button>
+      <button class="primary" id="memConfermaSalva" type="button">Salva</button>
+    </div>`);
+  $('memAnnullaSalva').onclick = () => closeModal();
+  $('memConfermaSalva').onclick = async () => {
+    closeModal();
+    await assistantMemEseguiPatch(box, cambi, 'Salvato.');
+  };
+}
+
+function assistantMemConfermaBlocco(box, vaBloccato) {
+  openModal(`<h3>${vaBloccato ? 'Bloccare' : 'Sbloccare'} questo ricordo?</h3>
+    <div style="font-size:13px;color:var(--muted);margin:8px 0">${vaBloccato
+      ? "Una volta bloccato, solo il proprietario potra' sbloccarlo o modificarlo."
+      : "Il ricordo torna modificabile da chi ne ha i diritti."}</div>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button class="ghost" id="memAnnullaBlocco" type="button">Annulla</button>
+      <button class="primary" id="memConfermaBlocco" type="button">${vaBloccato ? 'Blocca' : 'Sblocca'}</button>
+    </div>`);
+  $('memAnnullaBlocco').onclick = () => closeModal();
+  $('memConfermaBlocco').onclick = async () => {
+    closeModal();
+    await assistantMemEseguiPatch(box, { status: vaBloccato ? 'locked' : 'active' }, vaBloccato ? 'Bloccato.' : 'Sbloccato.');
+  };
+}
+
+function assistantMemConfermaArchivia(box) {
+  openModal(`<h3>Archiviare questo ricordo?</h3>
+    <div style="font-size:13px;color:var(--muted);margin:8px 0">Archiviazione logica: il ricordo non compare piu' nella ricerca di default, ma non viene cancellato.</div>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button class="ghost" id="memAnnullaArchivia" type="button">Annulla</button>
+      <button class="danger" id="memConfermaArchivia" type="button">Archivia</button>
+    </div>`);
+  $('memAnnullaArchivia').onclick = () => closeModal();
+  $('memConfermaArchivia').onclick = async () => {
+    closeModal();
+    const d = assistantMemDettaglio;
+    assistantMemDettaglioInCorso = true;
+    assistantMemDettaglioEsito = null;
+    assistantMemAggiornaEsitoBox();
+    assistantMemAggiornaBottoniInCorso(true);
+    const percorso = `/api/memory/${encodeURIComponent(d.level)}/${encodeURIComponent(d.scopeId)}/${encodeURIComponent(d.id)}`;
+    const { status, data } = await assistantFetch('DELETE', percorso);
+    assistantMemDettaglioInCorso = false;
+    if (status === 200 && data && data.memory) {
+      assistantMemDettaglio = data.memory;
+      assistantMemDettaglioEsito = { tipo: 'saved', testo: 'Archiviato.' };
+      assistantMemRisultati = assistantMemRisultati.map((r) => (r.id === data.memory.id ? data.memory : r));
+      assistantMontaMemory(box);
+    } else {
+      assistantMemDettaglioEsito = { tipo: 'errore', testo: assistantMemErroreTesto(status, data) };
+      assistantMemAggiornaEsitoBox();
+      assistantMemAggiornaBottoniInCorso(false);
+    }
+  };
+}
+
+// -- Coda di revisione (GET .../review-queue, POST .../decide, RFC-009 SS3.2) --
+
+async function assistantMemCaricaCoda(box) {
+  assistantMemCodaCaricamento = 'loading';
+  assistantMemCodaErrore = '';
+  assistantMemCodaAzioneErrore = '';
+  assistantMontaMemory(box);
+  const parametri = new URLSearchParams();
+  if (assistantMemCodaStato) parametri.set('status', assistantMemCodaStato);
+  const percorso = '/api/memory/review-queue' + (parametri.toString() ? '?' + parametri.toString() : '');
+  const { status, data } = await assistantFetch('GET', percorso);
+  if (status === 200 && data && Array.isArray(data.queue)) {
+    assistantMemCodaVoci = data.queue;
+    assistantMemCodaCaricamento = assistantMemCodaVoci.length ? 'ok' : 'vuoto';
+  } else {
+    assistantMemCodaVoci = [];
+    assistantMemCodaCaricamento = 'errore';
+    assistantMemCodaErrore = assistantMemErroreTesto(status, data);
+  }
+  assistantMontaMemory(box);
+}
+
+function assistantMemCodaListaHtml() {
+  if (assistantMemCodaCaricamento === 'loading') return `<div class="void">${assistantBadge('loading')} caricamento...</div>`;
+  if (assistantMemCodaCaricamento === 'errore') return `<div class="void">${assistantBadge('error')} ${esc(assistantMemCodaErrore)}</div>`;
+  if (assistantMemCodaCaricamento === 'idle') return '';
+  const testata = assistantMemCodaAzioneErrore
+    ? `<div class="void" style="margin-bottom:10px">${assistantBadge('error')} ${esc(assistantMemCodaAzioneErrore)}</div>` : '';
+  if (!assistantMemCodaVoci.length) return testata + `<div class="void">${assistantBadge('empty')} Nessuna voce.</div>`;
+  const righe = assistantMemCodaVoci.map((v) => {
+    const c = v.candidate || {};
+    const decidibile = ASST_MEM_AZIONI_DECIDIBILI.includes(v.status);
+    const inCorso = assistantMemCodaAzioneInCorso === v.id;
+    const testo = c.text || '';
+    return `<div class="riquadro" style="margin-bottom:8px">
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:4px">
+        <span class="chip">${esc(v.status)}</span>
+        <span class="chip">${esc(v.level)}/${esc(v.scopeId || '—')}</span>
+        <span class="chip">${esc(v.kind)}</span>
+      </div>
+      <div style="font-size:12px;margin-bottom:4px"><b>Motivo:</b> ${esc(v.reason || '—')}</div>
+      ${c.title ? `<b>${esc(c.title)}</b><br>` : ''}
+      <div style="font-size:12px;color:var(--muted);white-space:pre-wrap">${esc(testo.slice(0, 280))}</div>
+      ${v.decidedBy ? `<div style="font-size:11px;color:var(--muted);margin-top:6px">Deciso da ${esc(v.decidedBy)} (${esc(v.decidedAction || '—')})</div>` : ''}
+      ${decidibile ? `<div class="row" style="gap:6px;margin-top:8px">
+        <button class="primary" data-mem-decidi="${esc(v.id)}" data-mem-azione="approve" type="button" style="font-size:12px" ${inCorso ? 'disabled' : ''}>Approva</button>
+        <button class="ghost" data-mem-decidi="${esc(v.id)}" data-mem-azione="reject" type="button" style="font-size:12px" ${inCorso ? 'disabled' : ''}>Rifiuta</button>
+        ${v.targetId ? `<button class="danger" data-mem-decidi="${esc(v.id)}" data-mem-azione="archive" type="button" style="font-size:12px" ${inCorso ? 'disabled' : ''}>Archivia</button>` : ''}
+      </div>` : ''}
+    </div>`;
+  }).join('');
+  return testata + righe;
+}
+
+function assistantMontaMemoriaCoda(el, box) {
+  el.innerHTML = `
+    <div class="field"><label>Stato</label><select id="memCodaStato">
+      ${ASST_MEM_STATI_CODA.map((s) => `<option value="${s}"${s === assistantMemCodaStato ? ' selected' : ''}>${s || '(tutte)'}</option>`).join('')}
+    </select></div>
+    <div id="memCodaLista">${assistantMemCodaListaHtml()}</div>`;
+  $('memCodaStato').onchange = () => {
+    assistantMemCodaStato = $('memCodaStato').value;
+    assistantMemCaricaCoda(box);
+  };
+  el.querySelectorAll('[data-mem-decidi]').forEach((b) => {
+    b.onclick = () => assistantMemConfermaDecisione(box, b.dataset.memDecidi, b.dataset.memAzione);
+  });
+}
+
+function assistantMemConfermaDecisione(box, entryId, azione) {
+  openModal(`<h3>Confermi di ${ASST_MEM_AZIONI_LABEL[azione] || azione} questa voce?</h3>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button class="ghost" id="memAnnullaDecisione" type="button">Annulla</button>
+      <button class="${azione === 'archive' ? 'danger' : 'primary'}" id="memConfermaDecisione" type="button">Conferma</button>
+    </div>`);
+  $('memAnnullaDecisione').onclick = () => closeModal();
+  $('memConfermaDecisione').onclick = async () => {
+    closeModal();
+    assistantMemCodaAzioneInCorso = entryId;
+    assistantMemCodaAzioneErrore = '';
+    assistantMontaMemory(box);
+    const percorso = `/api/memory/review-queue/${encodeURIComponent(entryId)}/decide`;
+    const { status, data } = await assistantFetch('POST', percorso, { action: azione });
+    assistantMemCodaAzioneInCorso = '';
+    if (status === 200 && data && data.entry) {
+      assistantMemCodaVoci = assistantMemCodaVoci.map((v) => (v.id === data.entry.id ? data.entry : v));
+    } else {
+      assistantMemCodaAzioneErrore = assistantMemErroreTesto(status, data);
+    }
+    assistantMontaMemory(box);
+  };
+}
 
 async function assistantMontaOverview(el) {
   el.innerHTML = `<div class="void">${assistantBadge('loading')} caricamento stato...</div>`;
