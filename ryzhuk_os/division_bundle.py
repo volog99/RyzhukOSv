@@ -343,33 +343,33 @@ def ensure_keypair(
     bundle keygen` stampa solo la chiave pubblica.
     """
     path = Path(vault_path) if vault_path else VAULT_PATH
-    if path.exists():
-        data = json.loads(path.read_text(encoding="utf-8"))
-        sealed = data.get("private_key_pem_sealed", "")
-        if not sealed:
-            raise ContractValidationError(
-                "il vault del bundle non contiene una chiave sigillata: " + str(path)
-            )
-        pem = _read_vault_pem(sealed, path)
-        loaded = serialization.load_pem_private_key(pem.encode("utf-8"), password=None)
-        if not isinstance(loaded, Ed25519PrivateKey):
-            raise ContractValidationError("la chiave nel vault del bundle non e' Ed25519")
-        return loaded, loaded.public_key()
-    private_key = Ed25519PrivateKey.generate()
-    pem = private_key.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
-    ).decode("utf-8")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps({"private_key_pem_sealed": vault_key.seal(pem)}, indent=2), encoding="utf-8"
-    )
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
-    return private_key, private_key.public_key()
+    # OS-1: tutta la sezione (lettura+migrazione, o generazione+scrittura) e'
+    # sotto lo stesso lock multipiattaforma del vault_key, cosi' due
+    # thread/processi che chiamano ensure_keypair per la prima volta insieme
+    # non si corrompono a vicenda il file (43/200 vault illeggibili prima di
+    # questa correzione, con 2 thread).
+    with vault_key.locked(path):
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            sealed = data.get("private_key_pem_sealed", "")
+            if not sealed:
+                raise ContractValidationError(
+                    "il vault del bundle non contiene una chiave sigillata: " + str(path)
+                )
+            pem = _read_vault_pem(sealed, path)
+            loaded = serialization.load_pem_private_key(pem.encode("utf-8"), password=None)
+            if not isinstance(loaded, Ed25519PrivateKey):
+                raise ContractValidationError("la chiave nel vault del bundle non e' Ed25519")
+            return loaded, loaded.public_key()
+        private_key = Ed25519PrivateKey.generate()
+        pem = private_key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        ).decode("utf-8")
+        payload = json.dumps({"private_key_pem_sealed": vault_key.seal(pem)}, indent=2)
+        vault_key.atomic_write_bytes(path, payload.encode("utf-8"))  # OS-2
+        return private_key, private_key.public_key()
 
 
 def _read_vault_pem(sealed: str, path: Path) -> str:
@@ -406,18 +406,17 @@ def _read_vault_pem(sealed: str, path: Path) -> str:
 def _reseal_vault(path: Path, pem: str) -> None:
     """Riscrive il vault con la chiave sigillata dal meccanismo nuovo, SOLO
     dopo aver verificato che la rilettura torni la stessa chiave: se la
-    verifica fallisse, il file esistente non viene toccato."""
+    verifica fallisse, il file esistente non viene toccato. Chiamata solo da
+    dentro il lock che `ensure_keypair` gia' tiene su `path` (OS-1): non ne
+    acquisisce uno proprio, per non tentare di riacquisire lo stesso lock."""
     new_sealed = vault_key.seal(pem)
     if vault_key.unseal(new_sealed) != pem:
         raise ContractValidationError(
             "migrazione del vault del bundle non verificata: nessuna modifica scritta, "
             "vault esistente lasciato intatto"
         )
-    path.write_text(json.dumps({"private_key_pem_sealed": new_sealed}, indent=2), encoding="utf-8")
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+    payload = json.dumps({"private_key_pem_sealed": new_sealed}, indent=2)
+    vault_key.atomic_write_bytes(path, payload.encode("utf-8"))  # OS-2
 
 
 def public_key_pem(public_key: Ed25519PublicKey) -> str:
