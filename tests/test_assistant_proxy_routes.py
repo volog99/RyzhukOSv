@@ -87,7 +87,10 @@ class _FakeAssistantService(BaseHTTPRequestHandler):
                     "tool_set": ["fs.read", "shell.run"],
                     "constraints": ["niente segreti nel contesto"],
                     "excluded_context": [
-                        {"item": "tool: extra", "reason": "budget token esaurito (priorita' tool_set)"}
+                        {
+                            "item": "tool: extra",
+                            "reason": "budget token esaurito (priorita' tool_set)",
+                        }
                     ],
                     "token_budget": {"max": 4000, "used_estimate": 1234},
                 },

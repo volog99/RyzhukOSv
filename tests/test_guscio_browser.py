@@ -626,7 +626,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
         # L'overview (tab di default al montaggio) fa la sua GET /status in
         # parallelo: non si puo' assumere che l'ultima richiesta registrata sia
         # la nostra, va cercata per percorso.
-        richieste = [r for r in _FakeAssistantService.received if r["path"] == "/v1/assistant/models/route"]
+        richieste = [
+            r for r in _FakeAssistantService.received if r["path"] == "/v1/assistant/models/route"
+        ]
         self.assertTrue(richieste, "nessuna richiesta registrata su /models/route")
         self.assertEqual(json.loads(richieste[-1]["body"])["role"], "coder")
 
@@ -677,7 +679,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertIn("1234", testo)
         self.assertIn("4000", testo)
         self.assertNotIn("undefined", testo)
-        richieste = [r for r in _FakeAssistantService.received if r["path"] == "/v1/assistant/context/build"]
+        richieste = [
+            r for r in _FakeAssistantService.received if r["path"] == "/v1/assistant/context/build"
+        ]
         self.assertTrue(richieste, "nessuna richiesta registrata su /context/build")
         self.assertEqual(json.loads(richieste[-1]["body"])["query"], "come funziona il router?")
 
@@ -689,7 +693,10 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self._imposta_risposta_finta(
             "context_response",
             503,
-            {"error": "ryzhuk_os_unreachable", "message": "Ryzhuk OS non risponde: nessun contesto costruito"},
+            {
+                "error": "ryzhuk_os_unreachable",
+                "message": "Ryzhuk OS non risponde: nessun contesto costruito",
+            },
         )
         self._apri()
         self.page.evaluate("vai('assistente', 'pannello')")
