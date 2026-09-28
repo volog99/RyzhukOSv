@@ -840,10 +840,21 @@ class TestAssistantAgentLevels(unittest.TestCase):
         self.assertEqual(levels["comandi"], permissions.default_of("comandi"))
 
     def test_set_assistant_levels_overrides_only_that_capability(self):
+        # B2 (revisione Director): la manopola memorizza il livello CHIESTO,
+        # non gia' capato - il tetto col generale si applica in lettura
+        # (`assistant_agent`/`assistant_levels`), non in scrittura. "comandi"
+        # e' OFF di default a livello generale, quindi l'EFFETTIVO resta OFF
+        # anche se l'override memorizzato e' ON.
         applied = permissions.set_assistant_levels(self.store, {"comandi": permissions.ON})
-        self.assertEqual(applied["comandi"], permissions.ON)
+        self.assertEqual(applied["comandi"], permissions.OFF)
         # Il generale non e' toccato: un altro agente vero lo vedrebbe invariato.
         self.assertEqual(permissions.global_state(self.store, "comandi"), permissions.OFF)
+        # Se il proprietario alza poi il generale, l'override gia' scritto si
+        # applica SUBITO, senza una nuova `set_assistant_levels` (B2: min fra
+        # memorizzato e generale di OGGI, sempre ricalcolato in lettura).
+        self.store.set_setting("cap.comandi", permissions.ON)
+        self.assertEqual(permissions.assistant_levels(self.store)["comandi"], permissions.ON)
+        self.assertEqual(permissions.global_state(self.store, "comandi"), permissions.ON)
 
     def test_an_unknown_capability_key_is_ignored(self):
         applied = permissions.set_assistant_levels(self.store, {"non_esiste": permissions.ON})
@@ -884,19 +895,39 @@ class TestSyncAssistantPermissions(unittest.TestCase):
         self.assertEqual(result.applied["comandi"], permissions.OFF)
         self.assertEqual(result.diff, {})
 
-    def test_never_more_permissive_than_what_the_agent_already_has(self):
-        # "comandi" e' gia' al massimo che permissions.py concede all'agente
-        # (off, il generale di default): chiedere "on" non lo sblocca da solo,
-        # a differenza del test sopra dove NON c'era un tetto piu' basso. Qui il
-        # tetto e' il livello PRECEDENTE dell'agente stesso: una richiesta di
-        # "on" dopo che il proprietario lo ha ristretto a "ask" resta "ask".
-        permissions.set_assistant_levels(self.store, {"comandi": permissions.ASK})
+    def test_turning_it_off_then_on_again_restores_it_up_to_the_global_ceiling(self):
+        # B1 (revisione Director, bug bloccante): il tetto NON e' piu' lo
+        # stato PRECEDENTE dell'agente - quel comportamento era un cricchetto
+        # solo verso il basso, e una volta spenta una capacita' nessuna sync
+        # poteva piu' riaccenderla. Il tetto e' il generale di Ryzhuk OS: se
+        # il proprietario lo tiene acceso, spegnere e poi riaccendere nella
+        # matrice torna davvero acceso.
+        self.store.set_setting("cap.comandi", permissions.ON)
+        assistant_adapter.sync_assistant_permissions(self.store, {"execute_commands": "off"})
+        result = assistant_adapter.sync_assistant_permissions(
+            self.store, {"execute_commands": "on"}
+        )
+        self.assertEqual(result.applied["comandi"], permissions.ON)
+
+    def test_a_request_above_the_global_ceiling_is_capped_to_the_global(self):
+        self.store.set_setting("cap.comandi", permissions.ASK)
         result = assistant_adapter.sync_assistant_permissions(
             self.store, {"execute_commands": "on"}
         )
         self.assertEqual(result.applied["comandi"], permissions.ASK)
 
+    def test_lowering_the_global_after_a_sync_lowers_the_effective_without_a_new_sync(self):
+        # B2, visto dal lato della sync: nessuna nuova chiamata a
+        # `sync_assistant_permissions` serve per riflettere un generale
+        # abbassato - `assistant_levels` lo ricalcola ogni volta che e' letto.
+        self.store.set_setting("cap.comandi", permissions.ON)
+        assistant_adapter.sync_assistant_permissions(self.store, {"execute_commands": "on"})
+        self.assertEqual(permissions.assistant_levels(self.store)["comandi"], permissions.ON)
+        self.store.set_setting("cap.comandi", permissions.OFF)
+        self.assertEqual(permissions.assistant_levels(self.store)["comandi"], permissions.OFF)
+
     def test_lowering_the_request_lowers_the_agent_immediately(self):
+        self.store.set_setting("cap.comandi", permissions.ON)
         permissions.set_assistant_levels(self.store, {"comandi": permissions.ON})
         result = assistant_adapter.sync_assistant_permissions(
             self.store, {"execute_commands": "off"}
@@ -910,6 +941,28 @@ class TestSyncAssistantPermissions(unittest.TestCase):
         )
         self.assertEqual(result.applied["comandi"], permissions.OFF)
         self.assertEqual(result.applied["memoria"], permissions.OFF)
+
+    def test_the_umbrella_off_turns_off_every_ryzhuk_os_capability_not_only_the_mapped_five(self):
+        # B3 (revisione Director): l'ombrello vale su TUTTE le capacita' di
+        # `permissions.CAPABILITIES`, non solo sulle 5 con una voce diretta
+        # nella matrice - anche "rispondere" (ON di default) e "instradare"
+        # (senza equivalente nella matrice) devono spegnersi.
+        result = assistant_adapter.sync_assistant_permissions(
+            self.store, {"ryzhuk_os_control": "off"}
+        )
+        applied = result.applied
+        self.assertEqual(applied["rispondere"], permissions.OFF)
+        self.assertEqual(applied["instradare"], permissions.OFF)
+        self.assertTrue(all(level == permissions.OFF for level in applied.values()))
+
+    def test_the_umbrella_back_on_does_not_by_itself_re_elevate_unmapped_capabilities(self):
+        # Spegnere e riaccendere l'ombrello toglie solo il tetto: non
+        # ripristina da solo le capacita' che non erano state richieste.
+        assistant_adapter.sync_assistant_permissions(self.store, {"ryzhuk_os_control": "off"})
+        result = assistant_adapter.sync_assistant_permissions(
+            self.store, {"ryzhuk_os_control": "on"}
+        )
+        self.assertEqual(result.applied["rispondere"], permissions.OFF)
 
     def test_governor_manage_is_never_granted(self):
         result = assistant_adapter.sync_assistant_permissions(self.store, {"governor_manage": "on"})

@@ -671,14 +671,37 @@ ASSISTANT_AGENT_ID = "ryzhuk-assistant"
 ASSISTANT_AGENT_NAME = "Ryzhuk Assistant"
 _ASSISTANT_LEVELS_SETTING = "agent_permessi." + ASSISTANT_AGENT_ID
 
+_STATE_RANK = {value: rank for rank, value in enumerate(STATES)}
+
+
+def _lower_state(a: str, b: str) -> str:
+    return a if _STATE_RANK[a] <= _STATE_RANK[b] else b
+
 
 def assistant_agent(store) -> dict:
     """L'agente sintetico `ryzhuk-assistant`: stessa forma di un agente vero
     (id/name/params.permessi), cosi' `state()` lo tratta esattamente come ogni
     altro agente - il suo livello per-capacita' vince sul generale allo stesso
-    modo, nessuna logica duplicata."""
-    own = store.setting(_ASSISTANT_LEVELS_SETTING) or {}
-    return {"id": ASSISTANT_AGENT_ID, "name": ASSISTANT_AGENT_NAME, "params": {"permessi": own}}
+    modo, nessuna logica duplicata.
+
+    Revisione Director (B2): l'override per-agente vince SEMPRE sul generale
+    dentro `state()`, quindi un valore memorizzato qui ieri resterebbe piu'
+    permissivo se oggi il proprietario abbassa il generale. Ogni chiave
+    memorizzata viene quindi ricalcolata al suo livello EFFETTIVO =
+    min(memorizzato, generale di oggi) prima di uscire da questa funzione, in
+    modo che nessun controllo - qui o altrove - possa mai vedere l'assistente
+    piu' permissivo del generale corrente, anche senza una nuova sync."""
+    stored = store.setting(_ASSISTANT_LEVELS_SETTING) or {}
+    effective = {}
+    for key, value in stored.items():
+        if key not in BY_KEY or value not in STATES:
+            continue
+        effective[key] = _lower_state(value, state(store, None, key))
+    return {
+        "id": ASSISTANT_AGENT_ID,
+        "name": ASSISTANT_AGENT_NAME,
+        "params": {"permessi": effective},
+    }
 
 
 def assistant_levels(store) -> dict[str, str]:

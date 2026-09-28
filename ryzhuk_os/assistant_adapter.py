@@ -752,43 +752,69 @@ def sync_assistant_permissions(store, requested: dict[str, Any]) -> PermissionSy
     `ryzhuk-assistant` (RFC-008 §5). Il chiamante (la rotta HTTP) ha gia'
     rifiutato (400) le chiavi fuori da `ASSISTANT_PERMISSIONS` prima di
     arrivare qui: questa funzione assume `requested` gia' filtrato a permessi
-    validi, e si occupa solo di applicare la mappa + il minimo + il tetto
-    ombrello + il blocco del Governor."""
+    validi, e si occupa solo di applicare la mappa + il tetto ombrello + il
+    tetto globale + il blocco del Governor.
+
+    Revisione Director (B1): il tetto di ogni capacita' mappata NON e' il suo
+    stato precedente (quello faceva un cricchetto solo verso il basso - una
+    volta spenta, nessuna sync poteva piu' riaccenderla) ma il livello GLOBALE
+    di Ryzhuk OS (`permissions.state(store, None, key)`, che include anche
+    `ready`): si scrive il livello che la matrice chiede - dopo il tetto
+    ombrello -, capato dal globale di oggi, mai dal valore memorizzato ieri.
+
+    Revisione Director (B3): l'ombrello `ryzhuk_os_control`, quando compare in
+    QUESTA richiesta di sync, e' un tetto su TUTTE le capacita' di
+    `permissions.CAPABILITIES` - non solo sulle 5 mappate sopra - cosi'
+    spegnerlo spegne davvero l'agente sintetico ovunque, non solo dove la
+    matrice ha una voce diretta."""
     blocked = sorted(k for k in requested if k in NEVER_SYNCED_PERMISSIONS)
 
+    umbrella_present = UMBRELLA_PERMISSION in requested
     ceiling = permissions.ON
-    umbrella_raw = requested.get(UMBRELLA_PERMISSION)
-    if umbrella_raw is not None:
-        umbrella_state = _requested_state(umbrella_raw)
+    if umbrella_present:
+        umbrella_state = _requested_state(requested[UMBRELLA_PERMISSION])
         if umbrella_state is not None:
             ceiling = umbrella_state
 
     before = permissions.assistant_levels(store)
-    to_write: dict[str, str] = {}
-    diff: dict[str, dict[str, str]] = {}
-    unmapped: list[str] = []
 
+    # Quanto chiede la matrice per le capacita' mappate direttamente, gia'
+    # capato dall'ombrello (se presente in questa richiesta).
+    matrix_target: dict[str, str] = {}
+    unmapped: list[str] = []
     for perm_key in requested:
-        if perm_key in NEVER_SYNCED_PERMISSIONS:
+        if perm_key in NEVER_SYNCED_PERMISSIONS or perm_key == UMBRELLA_PERMISSION:
             continue
         capability_key = ASSISTANT_TO_CAPABILITY.get(perm_key)
         if capability_key is None:
-            if perm_key != UMBRELLA_PERMISSION:
-                unmapped.append(perm_key)
+            unmapped.append(perm_key)
             continue
         req_state = _requested_state(requested[perm_key])
         if req_state is None:
             continue
-        req_state = _min_state(req_state, ceiling)
-        current_max = before.get(capability_key, permissions.OFF)
-        final_state = _min_state(req_state, current_max)
+        matrix_target[capability_key] = (
+            _min_state(req_state, ceiling) if umbrella_present else req_state
+        )
+
+    # Le capacita' da rivalutare: quelle chieste esplicitamente dalla matrice,
+    # piu' - se l'ombrello e' in questa richiesta - tutte le capacita' di
+    # Ryzhuk OS (B3).
+    keys_to_check = set(matrix_target)
+    if umbrella_present:
+        keys_to_check.update(capability.key for capability in permissions.CAPABILITIES)
+
+    to_write: dict[str, str] = {}
+    diff: dict[str, dict[str, str]] = {}
+    for key in sorted(keys_to_check):
+        current_max = before.get(key, permissions.OFF)
+        target = matrix_target.get(key, current_max)
+        if umbrella_present:
+            target = _min_state(target, ceiling)
+        global_ceiling = permissions.state(store, None, key)
+        final_state = _min_state(target, global_ceiling)
         if final_state != current_max:
-            to_write[capability_key] = final_state
-            diff[capability_key] = {
-                "before": current_max,
-                "requested": req_state,
-                "after": final_state,
-            }
+            to_write[key] = final_state
+            diff[key] = {"before": current_max, "requested": target, "after": final_state}
 
     applied = before
     if to_write:
