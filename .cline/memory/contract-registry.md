@@ -13,9 +13,12 @@ Fonti e verifica:
   `ryzhuk_os/contracts/costs.py`; T-009 `+2` in `contracts/code_memory.py`; T-007 `+2`
   in `contracts/schedule.py`; T-008 `+3` in `contracts/behavior.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
-  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **272 decoratori,
-  238 path distinti** al 2026-09-28 dopo T-BUNDLE-UI-OS (1 path in più: `POST
-  /api/division-bundles/([^/]+)/preview` — RFC-010 §4.2: stessa
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **276 decoratori,
+  241 path distinti** al 2026-09-28 dopo T-018c1 (2 path in più: `POST
+  /api/evaluations/promote` e `GET /api/observability/events` — RFC-009 §3.5/
+  §3.6, gap P0 di Evaluation & Quality Center e Observability AI; prima di
+  T-018c1 erano 274 decoratori/239 path dopo T-BUNDLE-UI-OS (1 path in più:
+  `POST /api/division-bundles/([^/]+)/preview` — RFC-010 §4.2: stessa
   composizione/Gate di `.../export` ma senza scrivere ne' registrare nulla,
   con la condizione di approvazione del Gate marcata "in attesa" invece di
   valutata contro un token - serve l'anteprima del pannello «Esporta bundle»,
@@ -27,8 +30,8 @@ Fonti e verifica:
   265/231 dopo T-018b1, prima ancora 262/229 dopo T-018a1, prima ancora
   254/222 dopo T-017).
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
-  numero di righe API della tabella (sezione 1.1) deve restare 238 dopo la
-  riga aggiunta da T-BUNDLE-UI-OS (238 = 237 gia' presenti + 1 nuova).
+  numero di righe API della tabella (sezione 1.1) deve restare 241 dopo le
+  2 righe aggiunte da T-018c1 (241 = 239 gia' presenti + 2 nuove).
 
 Convenzioni:
 
@@ -63,7 +66,7 @@ Voci esterne già registrate nel registro dell'ecosistema (non verificate qui su
 codice): `rz.api.intake_guest`, `rz.api.quotes`, `rz.api.admin_quote_validate`,
 `rz.api.pricing`, `rz.api.wallet`, `rz.api.divisions`.
 
-### 1.1 Rotte locali di `ryzhuk_os/server.py` — 238 righe, 272 decoratori
+### 1.1 Rotte locali di `ryzhuk_os/server.py` — 241 righe, 276 decoratori
 (titolo non aggiornato da T-017 fino a T-018b1: la tabella stessa era gia'
 a 229 righe prima di questo incarico, verificato contando le righe)
 
@@ -171,6 +174,7 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.evaluations | GET, POST | /api/evaluations | token/sessione | implemented |
 | rz.api.evaluations_item | GET | /api/evaluations/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.evaluations_annotate_item | POST | /api/evaluations/([a-f0-9]+)/annotate | token/sessione | implemented |
+| rz.api.evaluations_promote | POST | /api/evaluations/promote | token/sessione + solo-admin | implemented |
 | rz.api.events_emit | POST | /api/events/emit | token/sessione | implemented |
 | rz.api.events_hooks | GET, POST | /api/events/hooks | token/sessione | implemented |
 | rz.api.events_hooks_item_delete | DELETE | /api/events/hooks/([a-f0-9]+) | token/sessione | implemented |
@@ -248,6 +252,7 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.models_route | POST | /api/models/route | token/sessione | implemented |
 | rz.api.models_compare | POST | /api/models/compare | token/sessione | implemented |
 | rz.api.observability | GET | /api/observability | token/sessione | implemented |
+| rz.api.observability_events | GET | /api/observability/events | token/sessione | implemented |
 | rz.api.offices | GET | /api/offices | token/sessione | implemented |
 | rz.api.offices_generate | POST | /api/offices/generate | token/sessione | implemented |
 | rz.api.offices_staff | POST | /api/offices/staff | token/sessione | implemented |

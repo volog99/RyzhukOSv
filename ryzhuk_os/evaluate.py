@@ -31,6 +31,20 @@ from .hub import compose_identity
 
 MAX_TASKS = 50  # oltre, una prova diventa una spesa
 
+# RFC-009 SS3.5 (T-018c1): categoria dichiarata di una prova. Un run senza tipo
+# (creato prima di questo incarico) migra a 'general', mai inventato.
+EVAL_TYPES = (
+    "coding",
+    "rag",
+    "tool",
+    "workflow",
+    "memory",
+    "voice",
+    "ui",
+    "autonomy",
+    "general",
+)
+
 
 def load_tasks(path: Path, limit: int = 10) -> list[str]:
     """I compiti da `valutazione.jsonl`, i piu' recenti per primi."""
@@ -158,6 +172,7 @@ class Run:
         agents: list[dict],
         judge: dict | None = None,
         criteria: str = "",
+        eval_type: str = "general",
     ) -> None:
         self.store = store
         self.hub = hub
@@ -166,7 +181,10 @@ class Run:
         self.agents = agents
         self.judge = judge
         self.criteria = criteria
-        self.row = store.add_evaluation(len(self.tasks), [a["name"] for a in agents])
+        self.eval_type = eval_type if eval_type in EVAL_TYPES else "general"
+        self.row = store.add_evaluation(
+            len(self.tasks), [a["name"] for a in agents], self.eval_type
+        )
         self.id = self.row["id"]
         self.thread = "valutazione:" + self.id
         self.details: list[dict] = []
@@ -246,6 +264,7 @@ def start(
     agents: list[dict],
     judge: dict | None = None,
     criteria: str = "",
+    eval_type: str = "general",
 ) -> dict:
     """Fa partire la prova su un filo a parte e risponde subito."""
     if not tasks:
@@ -254,7 +273,11 @@ def start(
         }
     if not agents:
         return {"error": "nessun agente da mettere alla prova"}
-    run = Run(store, hub, publish, tasks, agents, judge=judge, criteria=criteria)
+    if eval_type not in EVAL_TYPES:
+        return {"error": "eval_type sconosciuto: " + eval_type}
+    run = Run(
+        store, hub, publish, tasks, agents, judge=judge, criteria=criteria, eval_type=eval_type
+    )
     threading.Thread(target=run.run, daemon=True).start()
     return {
         "evaluationId": run.id,
@@ -262,4 +285,5 @@ def start(
         "tasks": len(run.tasks),
         "agents": [a["name"] for a in agents],
         "judge": judge["name"] if judge else "",
+        "evalType": run.eval_type,
     }

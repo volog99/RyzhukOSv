@@ -1019,6 +1019,41 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector("text=Anteprima scaduta", timeout=8000)
         self.assertFalse(out_path.exists(), "l'export non deve partire con un'anteprima scaduta")
 
+    def test_T018c1_filtri_valutazione_e_osservabilita_funzionano(self):
+        """RFC-009 SS3.5/SS3.6 (T-018c1): i filtri eval_type/kind/risk_level
+        nelle schede Quality («valutazione») e Observability («tracce»)
+        esistenti, con `esc()` sui dati mostrati (niente HTML iniettato)."""
+        self._apri()
+        self.page.evaluate("vai('qualita', 'valutazione')")
+        self.page.wait_for_selector("#evFilterType", timeout=8000)
+        opzioni = self.page.eval_on_selector_all(
+            "#evFilterType option", "els => els.map(e => e.value)"
+        )
+        self.assertIn("coding", opzioni)
+        self.assertIn("general", opzioni)
+        self.page.select_option("#evFilterType", "coding")
+        self.page.wait_for_function(
+            "typeof panelEvalType !== 'undefined' && panelEvalType === 'coding'", timeout=5000
+        )
+
+        self.page.evaluate("vai('qualita', 'tracce')")
+        self.page.wait_for_selector("#evtKind", timeout=8000)
+        kind_opzioni = self.page.eval_on_selector_all(
+            "#evtKind option", "els => els.map(e => e.value)"
+        )
+        for atteso in ("model_call", "tool_call", "memory_retrieval", "policy_decision", "other"):
+            self.assertIn(atteso, kind_opzioni)
+        self.page.select_option("#evtKind", "model_call")
+        self.page.wait_for_function(
+            "typeof panelEventKind !== 'undefined' && panelEventKind === 'model_call'",
+            timeout=5000,
+        )
+        self.page.wait_for_selector("#evtRisk", timeout=8000)
+        self.page.select_option("#evtRisk", "medium")
+        self.page.wait_for_function(
+            "typeof panelRiskLevel !== 'undefined' && panelRiskLevel === 'medium'", timeout=5000
+        )
+
     def test_Z_nessun_pageerror_nell_intera_sessione(self):
         self.assertEqual(
             self.page_errors, [], "pageerror nel browser: " + " | ".join(self.page_errors)

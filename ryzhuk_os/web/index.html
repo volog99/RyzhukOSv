@@ -3180,6 +3180,12 @@ function filesChanged(changes) {
 
 let panelTab = 'generale';
 let panelAgent = '';
+let panelEvalType = '';   // RFC-009 SS3.5 (T-018c1): filtro della scheda «valutazione»
+let panelEventKind = '';  // RFC-009 SS3.6 (T-018c1): filtri della scheda «tracce»
+let panelRiskLevel = '';
+const EVAL_TYPES = ['coding', 'rag', 'tool', 'workflow', 'memory', 'voice', 'ui', 'autonomy', 'general'];
+const EVENT_KINDS = ['model_call', 'tool_call', 'memory_retrieval', 'policy_decision', 'other'];
+const RISK_LEVELS = ['low', 'medium', 'high', 'critical'];
 
 function segment(value, onPick, danger) {
   const tone = danger >= 2 ? 'bad' : (danger === 1 ? 'warn2' : '');
@@ -3426,10 +3432,13 @@ async function controlPanel(keepScroll) {
       <div style="font-size:11px;color:#64748b;margin-top:10px">Chi entra con nome utente e password vede solo i suoi agenti, le sue stanze e i suoi prompt. L'amministratore vede e comanda tutto.</div>`;
   } else if (panelTab === 'valutazione') {
     const [ds, evs] = await Promise.all([
-      api('GET', '/api/eval-datasets'), api('GET', '/api/evaluations')]);
+      api('GET', '/api/eval-datasets'),
+      api('GET', '/api/evaluations' + (panelEvalType ? '?eval_type=' + encodeURIComponent(panelEvalType) : ''))]);
     const agents = data.agents || [];
     const dsOptions = ds.datasets.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
     const judgeOptions = agents.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
+    const evTypeOptions = (selected) => EVAL_TYPES.map(t =>
+      `<option value="${t}" ${t === selected ? 'selected' : ''}>${esc(t)}</option>`).join('');
     body = `
       <div style="font-size:12px;color:#94a3b8;margin-bottom:8px">
         Gli stessi compiti, piu' modelli, con un voto: un giudice (un agente) da'
@@ -3450,16 +3459,31 @@ async function controlPanel(keepScroll) {
       <div class="field"><label>agenti da mettere alla prova</label>
         <div>${agents.map(a => `<label class="chip" style="cursor:pointer;display:inline-block;margin:2px"><input type="checkbox" value="${a.id}" data-eva="${a.id}" ${a.enabled === false ? 'disabled' : ''}> ${esc(a.name)}</label>`).join('')}</div></div>
       <div class="field"><label>giudice (facoltativo)</label><select id="evJudge"><option value="">nessuno — solo costi e tempi</option>${judgeOptions}</select></div>
+      <div class="field"><label>tipo (RFC-009)</label><select id="evEvalType">${evTypeOptions('general')}</select></div>
       <button class="primary" id="evRun">avvia prova</button>
-      <h3 style="margin:16px 0 6px">Prove fatte</h3>
+      <h3 style="margin:16px 0 6px;display:flex;align-items:center;gap:8px">Prove fatte
+        <select id="evFilterType" style="font-size:11px">
+          <option value="">tutti i tipi</option>${evTypeOptions(panelEvalType)}
+        </select></h3>
       ${evs.evaluations.length ? evs.evaluations.slice(0, 6).map(ev => `
         <div class="row" style="border-top:1px solid #1e293b;padding:6px 0;align-items:center">
           <div style="flex:1"><b>${num(ev.tasks)} compiti</b> <span class="chip">${esc(ev.state)}</span>
+            <span class="chip" style="font-size:10px">${esc(ev.evalType || 'general')}</span>
             <span style="font-size:11px;color:#64748b">${esc((ev.agents || []).join(', '))}</span></div>
           <button class="ghost" data-evshow="${ev.id}">apri</button></div>`).join('')
         : '<div class="void">Nessuna prova ancora.</div>'}`;
   } else if (panelTab === 'tracce') {
-    const tr = await api('GET', '/api/traces');
+    const [tr, ev] = await Promise.all([
+      api('GET', '/api/traces'),
+      api('GET', '/api/observability/events?' + [
+        panelEventKind ? 'kind=' + encodeURIComponent(panelEventKind) : '',
+        panelRiskLevel ? 'risk_level=' + encodeURIComponent(panelRiskLevel) : '',
+        'limit=50',
+      ].filter(Boolean).join('&'))]);
+    const kindOptions = (selected) => EVENT_KINDS.map(k =>
+      `<option value="${k}" ${k === selected ? 'selected' : ''}>${esc(k)}</option>`).join('');
+    const riskOptions = (selected) => RISK_LEVELS.map(r =>
+      `<option value="${r}" ${r === selected ? 'selected' : ''}>${esc(r)}</option>`).join('');
     body = `<div style="font-size:12px;color:#94a3b8;margin-bottom:8px">
         Ogni turno lascia una traccia: la chiamata al modello, gli strumenti
         che ha usato, quanto e' costato e quanto ci ha messo.</div>
@@ -3470,7 +3494,19 @@ async function controlPanel(keepScroll) {
             <span style="font-size:11px;color:#64748b">${esc((t.input || '').slice(0, 60))}</span></div>
           <span style="font-size:11px;color:#94a3b8">${t.ms ? num(t.ms) + ' ms' : ''}${t.costUsd ? ' · $' + Number(t.costUsd).toFixed(4) : ''}</span>
           <button class="ghost" data-trace="${t.id}">apri</button></div>`).join('')
-        : '<div class="void">Nessuna traccia ancora: fai parlare un agente.</div>'}`;
+        : '<div class="void">Nessuna traccia ancora: fai parlare un agente.</div>'}
+      <h3 style="margin:16px 0 6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">Eventi (RFC-009)
+        <select id="evtKind" style="font-size:11px"><option value="">tutti i tipi</option>${kindOptions(panelEventKind)}</select>
+        <select id="evtRisk" style="font-size:11px"><option value="">tutti i rischi</option>${riskOptions(panelRiskLevel)}</select>
+      </h3>
+      ${(ev.events || []).length ? `<table style="width:100%;border-collapse:collapse;font-size:11px">
+        ${ev.events.map(e => `<tr style="border-top:1px solid #1e293b">
+          <td style="padding:3px 6px;color:#64748b">${clock(e.at)}</td>
+          <td>${esc(e.eventKind || 'other')}</td>
+          <td style="color:${e.riskLevel === 'high' || e.riskLevel === 'critical' ? '#ef4444' : '#94a3b8'}">${esc(e.riskLevel || 'low')}</td>
+          <td>${esc(e.agentName || '')}</td>
+          <td style="color:#64748b">${esc((e.name || e.kind || '').slice(0, 40))}</td></tr>`).join('')}
+        </table>` : '<div class="void">Nessun evento con questi filtri.</div>'}`;
   } else if (panelTab === 'metrica') {
     const m = await api('GET', '/api/metrics');
     const arenaData = await api('GET', '/api/arena');
@@ -3546,15 +3582,28 @@ async function controlPanel(keepScroll) {
     if (!agentIds.length) { alert('scegli almeno un agente'); return; }
     const datasetId = $('evDataset').value || undefined;
     const judgeId = $('evJudge').value || undefined;
-    const out = await api('POST', '/api/evaluations', {agentIds, datasetId, judgeId});
+    const evalType = $('evEvalType').value || 'general';
+    const out = await api('POST', '/api/evaluations', {agentIds, datasetId, judgeId, evalType});
     if (out.error) { alert(out.error); return; }
     alert('prova avviata: ' + out.evaluationId);
+    controlPanel(true);
+  };
+  if ($('evFilterType')) $('evFilterType').onchange = () => {
+    panelEvalType = $('evFilterType').value;
     controlPanel(true);
   };
   for (const b of document.querySelectorAll('[data-evshow]'))
     b.onclick = () => showEval(b.dataset.evshow);
   for (const b of document.querySelectorAll('[data-trace]'))
     b.onclick = () => showTrace(b.dataset.trace);
+  if ($('evtKind')) $('evtKind').onchange = () => {
+    panelEventKind = $('evtKind').value;
+    controlPanel(true);
+  };
+  if ($('evtRisk')) $('evtRisk').onchange = () => {
+    panelRiskLevel = $('evtRisk').value;
+    controlPanel(true);
+  };
   if ($('addUserBtn')) $('addUserBtn').onclick = async () => {
     const username = $('newUsername').value.trim();
     const password = $('newPassword').value;
