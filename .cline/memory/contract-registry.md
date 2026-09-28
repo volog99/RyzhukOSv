@@ -8,7 +8,8 @@ Fonti e verifica:
 - **Data/Event Contract**: le entry effettive di `register_contract` in
   `ryzhuk_os/contracts/**`, lette dal registro runtime
   `ryzhuk_os.contracts.codec._REGISTRY` con l'interprete del progetto (`.venv`,
-  Python 3.14.7): **46 entry, tutte a `1.0`** (27/09: T-006 `+3` in
+  Python 3.14.7): **48 entry, tutte a `1.0`** (28/09: T-030 `+1` in
+  `ryzhuk_os/contracts/division_bundle.py`, RFC-010 §4.1; 27/09: T-006 `+3` in
   `ryzhuk_os/contracts/costs.py`; T-009 `+2` in `contracts/code_memory.py`; T-007 `+2`
   in `contracts/schedule.py`; T-008 `+3` in `contracts/behavior.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
@@ -329,6 +330,7 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.pricing_calendar | pricing-calendar | PricingCalendarRow | ryzhuk_os/contracts/costs.py | 1.0 | implemented | codec |
 | rz.data.cost_ledger_entry | cost-ledger-entry | CostLedgerEntry | ryzhuk_os/contracts/costs.py | 1.0 | implemented | codec |
 | rz.data.cost_estimate | cost-estimate | CostEstimate | ryzhuk_os/contracts/costs.py | 1.0 | implemented | codec |
+| rz.data.division_bundle | division-bundle | DivisionBundleRecord | ryzhuk_os/contracts/division_bundle.py | 1.0 | implemented | codec |
 | rz.data.behavior_profile | behavior-profile | BehaviorProfileRecord | ryzhuk_os/contracts/behavior.py | 1.0 | implemented | codec |
 | rz.data.resolved_profile | resolved-profile | ResolvedProfile | ryzhuk_os/contracts/behavior.py | 1.0 | implemented | codec |
 | rz.data.behavior_audit | behavior-audit | BehaviorAuditEntry | ryzhuk_os/contracts/behavior.py | 1.0 | implemented | codec |
