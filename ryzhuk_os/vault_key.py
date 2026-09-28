@@ -101,8 +101,10 @@ def default_key_path() -> Path:
 def protection_label(dpapi_func: DpapiFunc = dpapi) -> str:
     """Cosa la piattaforma puo' davvero promettere sulla chiave di riserva
     (mai un silenzio - questo e' cio' che finisce nei log/nel pannello)."""
-    return "DPAPI di Windows" if dpapi_func(b"probe", False) is not None else (
-        "file locale fuori da data/, permessi 0600 (nessun DPAPI su questa piattaforma)"
+    return (
+        "DPAPI di Windows"
+        if dpapi_func(b"probe", False) is not None
+        else ("file locale fuori da data/, permessi 0600 (nessun DPAPI su questa piattaforma)")
     )
 
 
@@ -122,7 +124,7 @@ def _write_key_file(path: Path, raw_key: bytes, *, dpapi_func: DpapiFunc) -> Non
 def _read_key_file(path: Path, *, dpapi_func: DpapiFunc) -> bytes:
     raw = path.read_bytes()
     if raw.startswith(b"dpapi:"):
-        result = dpapi_func(raw[len(b"dpapi:"):], True)
+        result = dpapi_func(raw[len(b"dpapi:") :], True)
         if result is None:
             raise VaultKeyError(
                 "impossibile decifrare la chiave di riserva del vault con DPAPI "
@@ -131,7 +133,7 @@ def _read_key_file(path: Path, *, dpapi_func: DpapiFunc) -> bytes:
             )
         return result
     if raw.startswith(b"raw:"):
-        return raw[len(b"raw:"):]
+        return raw[len(b"raw:") :]
     raise VaultKeyError(
         "formato della chiave di riserva del vault non riconosciuto (file corrotto?): " + str(path)
     )
@@ -219,7 +221,7 @@ def unseal(
     if stored.startswith("dpapi:"):
         import base64
 
-        result = dpapi_func(base64.b64decode(stored[len("dpapi:"):]), True)
+        result = dpapi_func(base64.b64decode(stored[len("dpapi:") :]), True)
         if result is None:
             raise VaultKeyError(
                 "impossibile decifrare con DPAPI: profilo Windows diverso da quello che ha "
@@ -231,7 +233,7 @@ def unseal(
         from cryptography.fernet import Fernet, InvalidToken
 
         try:
-            return Fernet(key).decrypt(stored[len("fernet:"):].encode("ascii")).decode("utf-8")
+            return Fernet(key).decrypt(stored[len("fernet:") :].encode("ascii")).decode("utf-8")
         except InvalidToken as exc:
             raise VaultKeyError(
                 "impossibile decifrare il segreto del vault: dato corrotto o chiave di riserva "

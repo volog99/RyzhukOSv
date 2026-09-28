@@ -365,11 +365,10 @@ def test_ensure_keypair_nuovo_vault_non_contiene_la_chiave_in_chiaro(tmp_path):
     assert pem not in raw
     # Rileggibile e coerente: stessa chiave pubblica al secondo giro.
     _, public_key2 = db.ensure_keypair(vault_path)
-    assert (
-        public_key.public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
-        == public_key2.public_bytes(
-            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-        )
+    assert public_key.public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    ) == public_key2.public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
     )
 
 

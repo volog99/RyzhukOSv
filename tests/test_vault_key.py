@@ -28,7 +28,7 @@ def _fake_dpapi_factory():
             plain = _xor(data, pad)
             if not plain.startswith(marker):
                 return None
-            return plain[len(marker):]
+            return plain[len(marker) :]
         return _xor(marker + data, pad)
 
     return fake

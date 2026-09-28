@@ -51,7 +51,11 @@ def _body(tmp_path, *, division="sviluppo-web-t010", origin="web", **overrides):
         ],
         "goldenPath": _golden_file(tmp_path),
         "intakeInstructions": "Chiedi tipo di sito e scadenza.",
-        "approvalToken": {"id": "owner-1", "hash": "placeholder", "expiresAt": "2099-01-01T00:00:00Z"},
+        "approvalToken": {
+            "id": "owner-1",
+            "hash": "placeholder",
+            "expiresAt": "2099-01-01T00:00:00Z",
+        },
     }
     payload.update(overrides)
     return payload, division
@@ -94,26 +98,20 @@ class TestDivisionBundleExportRoute(ServerCase):
 
     def test_origine_sconosciuta_404(self):
         payload, division = _body(self.token_dir, origin="ufficio-inesistente-xyz")
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/export", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/export", payload)
         self.assertEqual(status, 404)
         self.assertIn("ufficio-inesistente-xyz", body_resp["error"])
 
     def test_token_di_approvazione_per_un_altro_hash_422_con_motivi(self):
         payload, division = _body(self.token_dir)
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/export", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/export", payload)
         self.assertEqual(status, 422)
         self.assertIn("approval", body_resp["error"])
 
     def test_body_incompleto_400(self):
         payload, division = _body(self.token_dir)
         del payload["goldenPath"]
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/export", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/export", payload)
         self.assertEqual(status, 400)
 
     def test_export_riuscito_firmato_e_nel_registro(self):
@@ -166,9 +164,7 @@ class TestDivisionBundleExportRoute(ServerCase):
             "hash": content_hash,
             "expiresAt": "2099-01-01T00:00:00Z",
         }
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/export", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/export", payload)
         self.assertEqual(status, 200, body_resp)
         self.assertEqual(body_resp["contentHash"], content_hash)
         self.assertTrue(all(c["ok"] for c in body_resp["gate"].values()))
