@@ -2649,8 +2649,9 @@ def _stop_mission(match, _body, _query):
 
 
 @route("GET", "/api/evaluations")
-def _evaluations(_match, _body, _query):
-    return {"evaluations": STORE.evaluations()}
+def _evaluations(_match, _body, query):
+    eval_type = (query.get("eval_type") or [""])[0].strip()
+    return {"evaluations": STORE.evaluations(eval_type=eval_type)}
 
 
 @route("GET", "/api/evaluations/([a-f0-9]+)")
@@ -2667,6 +2668,9 @@ def _start_evaluation(_match, body, _query):
     chosen = [a for a in (STORE.agent(x) for x in wanted) if a is not None]
     chosen = [a for a in chosen if a.get("enabled")]
     criteria = (body.get("criteria") or "").strip()
+    eval_type = (body.get("evalType") or body.get("eval_type") or "general").strip() or "general"
+    if eval_type not in evaluations.EVAL_TYPES:
+        return {"error": "eval_type sconosciuto: " + eval_type}, 400
     judge = None
     if body.get("judgeId"):
         candidate = STORE.agent(body["judgeId"])
@@ -2683,14 +2687,16 @@ def _start_evaluation(_match, body, _query):
         tasks = evaluations.load_tasks(
             dataset_folder() / "valutazione.jsonl", int(body.get("limit") or 5)
         )
-    outcome = evaluations.start(STORE, HUB, publish, tasks, chosen, judge=judge, criteria=criteria)
+    outcome = evaluations.start(
+        STORE, HUB, publish, tasks, chosen, judge=judge, criteria=criteria, eval_type=eval_type
+    )
     if outcome.get("error"):
         return outcome, 400
     STORE.note_action(
         "valutazione",
         "fatto",
         None,
-        f"{outcome['tasks']} compiti su {', '.join(outcome['agents'])}",
+        f"{outcome['tasks']} compiti su {', '.join(outcome['agents'])} ({eval_type})",
     )
     return outcome
 
@@ -2704,6 +2710,39 @@ def _annotate_evaluation(match, body, _query):
     if not updated:
         return {"error": "prova o risposta sconosciuta"}, 404
     return {"evaluation": updated, "table": evaluations.summarise(updated["results"])}
+
+
+@route("POST", "/api/evaluations/promote")
+def _promote_evaluation(match, body, query):
+    """Endpoint unificato di promozione (RFC-009 SS3.5, T-018c1): instrada in base
+    al tipo di artefatto verso il percorso gia' esistente, senza duplicarne la
+    logica — modello -> `_model_promote` (promozione modelli); proposta/
+    configurazione -> `_governor_propose` (governor.propose). Per un modello,
+    una regressione su benchmark critico blocca la promozione anche da qui,
+    prima di chiamare il percorso esistente."""
+    if not is_admin():
+        return {"error": "solo il proprietario promuove"}, 403
+    body = body if isinstance(body, dict) else {}
+    artifact_type = (body.get("artifactType") or "").strip()
+    if artifact_type == "model":
+        stable = body.get("stableBenchmarks")
+        candidate = body.get("candidateBenchmarks")
+        if isinstance(stable, dict) and isinstance(candidate, dict):
+            try:
+                stable_scores = {str(k): float(v) for k, v in stable.items()}
+                candidate_scores = {str(k): float(v) for k, v in candidate.items()}
+            except (TypeError, ValueError):
+                return {"error": "i punteggi benchmark devono essere numeri"}, 400
+            comparison = model_evaluation.compare(stable_scores, candidate_scores)
+            if model_evaluation.blocks_promotion(comparison):
+                return {
+                    "error": "regressione su benchmark critico: promozione bloccata",
+                    "criticalRegressions": comparison["critical_regressions"],
+                }, 409
+        return _model_promote(match, body, query)
+    if artifact_type in ("proposal", "config", "configuration", "configurazione"):
+        return _governor_propose(match, body, query)
+    return {"error": "artifactType sconosciuto: usa 'model' o 'proposal'"}, 400
 
 
 @route("GET", "/api/eval-datasets")
@@ -3456,6 +3495,21 @@ def _observability(_match, _body, query):
         "avgMs": round(sum(m["ms"] or 0 for m in answered) / len(answered)) if answered else 0,
     }
     return {"messages": messages, "summary": summary}
+
+
+@route("GET", "/api/observability/events")
+def _observability_events(_match, _body, query):
+    """Eventi discreti e tipizzati (RFC-009 SS3.6, T-018c1): filtro lato
+    database su `kind`/`risk_level`/`since`, con paginazione a limite massimo."""
+    kind = (query.get("kind") or [""])[0].strip()
+    risk_level = (query.get("risk_level") or [""])[0].strip()
+    since_raw = (query.get("since") or [""])[0].strip()
+    try:
+        since = float(since_raw) if since_raw else 0.0
+    except ValueError:
+        return {"error": "since deve essere un timestamp numerico (secondi Unix)"}, 400
+    limit = int((query.get("limit") or ["100"])[0])
+    return {"events": STORE.events(kind=kind, risk_level=risk_level, since=since, limit=limit)}
 
 
 @route("GET", "/api/prompts")

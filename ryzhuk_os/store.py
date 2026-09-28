@@ -40,6 +40,23 @@ from .tool_catalog import ToolCatalog
 DB_PATH = Path(__file__).resolve().parents[1] / "data" / "hub.sqlite3"
 BUSY_TIMEOUT = 10.0  # seconds a writer waits instead of failing at once
 
+# RFC-009 SS3.6 (T-018c1): vocabolario uniforme di `event_kind` per ogni span/evento,
+# indipendente dal `kind` interno (tipo di span nell'albero del pannello).
+EVENT_KINDS = ("model_call", "tool_call", "memory_retrieval", "policy_decision", "other")
+RISK_LEVELS = ("low", "medium", "high", "critical")
+MAX_OBSERVABILITY_EVENTS = 500  # tetto di paginazione per GET /api/observability/events
+
+
+def derive_event_kind(kind: str) -> str:
+    """Deriva `event_kind` dal `kind` interno esistente, dove il mestiere e'
+    deducibile; altrimenti 'other' (mai un valore inventato)."""
+    if kind == "modello":
+        return "model_call"
+    if kind in ("strumenti", "comandi", "codice", "desktop", "compiti", "terminale"):
+        return "tool_call"
+    return "other"
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS credentials (
     id          TEXT PRIMARY KEY,
@@ -196,8 +213,11 @@ CREATE TABLE IF NOT EXISTS evaluations (
     tasks       INTEGER NOT NULL DEFAULT 0,
     agents      TEXT NOT NULL DEFAULT '[]',
     results     TEXT NOT NULL DEFAULT '[]',
-    finished_at REAL DEFAULT 0
+    finished_at REAL DEFAULT 0,
+    eval_type   TEXT NOT NULL DEFAULT 'general'  -- RFC-009 SS3.5 (T-018c1): coding|rag|tool|workflow|memory|voice|ui|autonomy|general
 );
+-- Indice su eval_type creato in _migrate(), DOPO l'eventuale ALTER TABLE: un
+-- database piu' vecchio non ha ancora la colonna quando questo script gira.
 
 CREATE TABLE IF NOT EXISTS eval_datasets (
     id          TEXT PRIMARY KEY,
@@ -226,10 +246,17 @@ CREATE TABLE IF NOT EXISTS spans (
     cost_usd    REAL DEFAULT 0,
     ms          INTEGER DEFAULT 0,
     error       TEXT DEFAULT '',
-    thread      TEXT DEFAULT ''
+    thread      TEXT DEFAULT '',
+    -- RFC-009 SS3.6 (T-018c1): tipo di evento uniforme, indipendente da `kind`
+    -- (che resta il tipo di span interno usato dall'albero del pannello).
+    event_kind  TEXT NOT NULL DEFAULT 'other',  -- model_call|tool_call|memory_retrieval|policy_decision|other
+    risk_level  TEXT NOT NULL DEFAULT 'low'      -- low|medium|high|critical
 );
 
 CREATE INDEX IF NOT EXISTS idx_spans_trace ON spans (trace_id);
+-- Indici su event_kind/risk_level creati in _migrate(), DOPO l'eventuale ALTER
+-- TABLE: un database piu' vecchio non ha ancora quelle colonne quando questo
+-- script gira.
 
 CREATE TABLE IF NOT EXISTS cost_ledger (
     id                TEXT PRIMARY KEY,
@@ -654,6 +681,9 @@ class Store:
             ("schedules", "provider_timezone", "TEXT DEFAULT 'UTC'"),
             ("schedules", "status", "TEXT DEFAULT ''"),
             ("cost_ledger", "behavior_audit", "TEXT DEFAULT ''"),
+            ("evaluations", "eval_type", "TEXT NOT NULL DEFAULT 'general'"),
+            ("spans", "event_kind", "TEXT NOT NULL DEFAULT 'other'"),
+            ("spans", "risk_level", "TEXT NOT NULL DEFAULT 'low'"),
         )
         for table, column, declaration in steps:
             existing = {
@@ -664,6 +694,26 @@ class Store:
             }
             if column not in existing:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
+                if table == "spans" and column == "event_kind":
+                    # Righe esistenti senza `event_kind`: derivato dal `kind` interno
+                    # dove il mestiere e' deducibile, altrimenti 'other' (RFC-009 SS3.6,
+                    # migrazione non distruttiva, mai un valore inventato).
+                    self._db.execute(
+                        "UPDATE spans SET event_kind = CASE "
+                        "WHEN kind = 'modello' THEN 'model_call' "
+                        "WHEN kind IN ('strumenti','comandi','codice','desktop','compiti',"
+                        "'terminale') THEN 'tool_call' "
+                        "ELSE 'other' END"
+                    )
+        self._db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_spans_event_kind ON spans (event_kind, at)"
+        )
+        self._db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_spans_risk_level ON spans (risk_level, at)"
+        )
+        self._db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_evaluations_eval_type ON evaluations (eval_type, at)"
+        )
 
     def close(self) -> None:
         with self._lock:
@@ -2273,13 +2323,22 @@ class Store:
             "agents": json.loads(row["agents"] or "[]"),
             "results": json.loads(row["results"] or "[]"),
             "finishedAt": row["finished_at"],
+            "evalType": row["eval_type"],
         }
 
-    def add_evaluation(self, tasks: int, agent_names: list[str]) -> dict:
+    def add_evaluation(
+        self, tasks: int, agent_names: list[str], eval_type: str = "general"
+    ) -> dict:
         new_id = _id()
         self._write(
-            "INSERT INTO evaluations (id, at, tasks, agents) VALUES (?, ?, ?, ?)",
-            (new_id, _now(), int(tasks), json.dumps(list(agent_names), ensure_ascii=False)),
+            "INSERT INTO evaluations (id, at, tasks, agents, eval_type) VALUES (?, ?, ?, ?, ?)",
+            (
+                new_id,
+                _now(),
+                int(tasks),
+                json.dumps(list(agent_names), ensure_ascii=False),
+                eval_type or "general",
+            ),
         )
         return _found(self.evaluation(new_id))
 
@@ -2287,11 +2346,16 @@ class Store:
         row = self._row("SELECT * FROM evaluations WHERE id = ?", (evaluation_id,))
         return self._evaluation_view(row) if row else None
 
-    def evaluations(self, limit: int = 20) -> list[dict]:
-        return [
-            self._evaluation_view(r)
-            for r in self._rows("SELECT * FROM evaluations ORDER BY at DESC LIMIT ?", (int(limit),))
-        ]
+    def evaluations(self, limit: int = 20, eval_type: str = "") -> list[dict]:
+        """Le prove piu' recenti, filtrabili per `eval_type` (RFC-009 SS3.5, T-018c1)."""
+        if eval_type:
+            rows = self._rows(
+                "SELECT * FROM evaluations WHERE eval_type = ? ORDER BY at DESC LIMIT ?",
+                (eval_type, int(limit)),
+            )
+        else:
+            rows = self._rows("SELECT * FROM evaluations ORDER BY at DESC LIMIT ?", (int(limit),))
+        return [self._evaluation_view(r) for r in rows]
 
     def update_evaluation(
         self, evaluation_id: str, results: list[dict], state: str = ""
@@ -2423,6 +2487,8 @@ class Store:
             "ms": row["ms"],
             "error": row["error"],
             "thread": row["thread"],
+            "eventKind": row["event_kind"],
+            "riskLevel": row["risk_level"],
         }
 
     def add_span(
@@ -2442,14 +2508,25 @@ class Store:
         error: str = "",
         thread: str = "",
         span_id: str = "",
+        event_kind: str = "",
+        risk_level: str = "",
     ) -> dict:
-        """Una tappa dentro una traccia: una chiamata al modello o a uno strumento."""
+        """Una tappa dentro una traccia: una chiamata al modello o a uno strumento.
+
+        `event_kind`/`risk_level` (RFC-009 SS3.6, T-018c1): se non passati esplicitamente
+        si derivano in modo deterministico — `event_kind` da `kind` (`derive_event_kind`);
+        `risk_level` resta 'low' salvo un errore, che lo porta a 'medium' (nessuna
+        valutazione del rischio reale esiste oggi a livello di span: e' un default
+        dichiarato, non una misura)."""
         agent = agent or {}
         new_id = span_id or _id()
+        event_kind = event_kind if event_kind in EVENT_KINDS else derive_event_kind(kind)
+        risk_level = risk_level if risk_level in RISK_LEVELS else ("medium" if error else "low")
         self._write(
             "INSERT INTO spans (id, trace_id, parent_id, at, kind, name, agent_id,"
             " agent_name, model, input, output, tokens_in, tokens_out, cost_usd,"
-            " ms, error, thread) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " ms, error, thread, event_kind, risk_level)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 new_id,
                 trace_id,
@@ -2468,6 +2545,8 @@ class Store:
                 int(ms or 0),
                 (error or "")[:500],
                 thread,
+                event_kind,
+                risk_level,
             ),
         )
         return _found(self.span(new_id))
@@ -2481,6 +2560,28 @@ class Store:
             self._span_view(r)
             for r in self._rows("SELECT * FROM spans WHERE trace_id = ? ORDER BY at", (trace_id,))
         ]
+
+    def events(
+        self, kind: str = "", risk_level: str = "", since: float = 0.0, limit: int = 100
+    ) -> list[dict]:
+        """Eventi discreti e tipizzati (RFC-009 SS3.6, T-018c1): filtro lato database
+        su `event_kind`/`risk_level`/`since` (indici dedicati), mai l'intera tabella
+        `spans` letta in memoria. Paginazione con limite massimo."""
+        limit = max(1, min(int(limit or 100), MAX_OBSERVABILITY_EVENTS))
+        clauses: list[str] = []
+        args: list = []
+        if kind:
+            clauses.append("event_kind = ?")
+            args.append(kind)
+        if risk_level:
+            clauses.append("risk_level = ?")
+            args.append(risk_level)
+        if since:
+            clauses.append("at >= ?")
+            args.append(float(since))
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        rows = self._rows(f"SELECT * FROM spans{where} ORDER BY at DESC LIMIT ?", (*args, limit))
+        return [self._span_view(r) for r in rows]
 
     def traces(self, limit: int = 50) -> list[dict]:
         """Le tracce recenti, ognuna con il suo riassunto (span, costo, tempo)."""

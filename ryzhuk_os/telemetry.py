@@ -56,6 +56,13 @@ def gen_ai_attributes(span: dict) -> list[dict]:
     """
     kind = span.get("kind")
     attrs: list[dict] = []
+    # RFC-009 SS3.6 (T-018c1): ogni riga esportata porta un `rz.event.kind`
+    # esplicito e valido (model_call|tool_call|memory_retrieval|policy_decision|
+    # other), separato dal `gen_ai.operation.name` sotto — quello descrive
+    # l'operazione OTLP, questo la categoria uniforme del modulo Observability.
+    attrs.append(_attr("rz.event.kind", span.get("eventKind") or "other"))
+    if span.get("riskLevel"):
+        attrs.append(_attr("rz.event.risk_level", span["riskLevel"]))
     if kind == "traccia":
         attrs.append(_attr("gen_ai.operation.name", "invoke_agent"))
         if span.get("agentName"):

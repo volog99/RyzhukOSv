@@ -59,7 +59,7 @@ Voci esterne già registrate nel registro dell'ecosistema (non verificate qui su
 codice): `rz.api.intake_guest`, `rz.api.quotes`, `rz.api.admin_quote_validate`,
 `rz.api.pricing`, `rz.api.wallet`, `rz.api.divisions`.
 
-### 1.1 Rotte locali di `ryzhuk_os/server.py` — 246 righe, 284 decoratori
+### 1.1 Rotte locali di `ryzhuk_os/server.py` — __PATHS__ righe, __DEC__ decoratori
 (titolo non aggiornato da T-017 fino a T-018b1: la tabella stessa era gia'
 a 229 righe prima di questo incarico, verificato contando le righe)
 
@@ -171,6 +171,7 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.evaluations | GET, POST | /api/evaluations | token/sessione | implemented |
 | rz.api.evaluations_item | GET | /api/evaluations/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.evaluations_annotate_item | POST | /api/evaluations/([a-f0-9]+)/annotate | token/sessione | implemented |
+| rz.api.evaluations_promote | POST | /api/evaluations/promote | token/sessione + solo-admin | implemented |
 | rz.api.events_emit | POST | /api/events/emit | token/sessione | implemented |
 | rz.api.events_hooks | GET, POST | /api/events/hooks | token/sessione | implemented |
 | rz.api.events_hooks_item_delete | DELETE | /api/events/hooks/([a-f0-9]+) | token/sessione | implemented |
@@ -255,6 +256,7 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.ollama_server_settings | GET, PUT | /api/ollama-server-settings | token/sessione + solo-admin | implemented |
 | rz.api.ollama_server_settings_apply | POST | /api/ollama-server-settings/apply | token/sessione + solo-admin | implemented |
 | rz.api.observability | GET | /api/observability | token/sessione | implemented |
+| rz.api.observability_events | GET | /api/observability/events | token/sessione | implemented |
 | rz.api.offices | GET | /api/offices | token/sessione | implemented |
 | rz.api.offices_generate | POST | /api/offices/generate | token/sessione | implemented |
 | rz.api.offices_staff | POST | /api/offices/staff | token/sessione | implemented |
