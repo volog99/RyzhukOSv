@@ -397,9 +397,7 @@ class TestSharedMemory(AdapterRouteCase):
             "/api/memory/project/sito",
             {"text": "la chiave e' segretissima", "sensitivity": "secret"},
         )
-        status, body = self.adapter_call(
-            "GET", "/api/assistant-adapter/v1/memory/search?q=chiave"
-        )
+        status, body = self.adapter_call("GET", "/api/assistant-adapter/v1/memory/search?q=chiave")
         self.assertEqual(status, 200)
         self.assertTrue(body["results"])
         for row in body["results"]:
@@ -466,7 +464,15 @@ class TestSharedMemory(AdapterRouteCase):
         self.assertEqual(body["result"]["queued"], [])
 
     def test_propose_with_a_secret_is_queued_as_sensitive(self):
-        payload = {"candidates": [{"level": "project", "scopeId": "sito", "text": "la password è hunter2 per il server"}]}
+        payload = {
+            "candidates": [
+                {
+                    "level": "project",
+                    "scopeId": "sito",
+                    "text": "la password è hunter2 per il server",
+                }
+            ]
+        }
         status, body = self.adapter_call(
             "POST", "/api/assistant-adapter/v1/memory/propose", payload
         )

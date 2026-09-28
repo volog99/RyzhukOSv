@@ -1632,7 +1632,9 @@ def _adapter_memory_search(_match, _body, query):
     except ValueError:
         limit = 20
     limit = max(1, min(limit, 200))
-    results = assistant_adapter.search_shared_memory(STORE, q, levels=levels, status=status, limit=limit)
+    results = assistant_adapter.search_shared_memory(
+        STORE, q, levels=levels, status=status, limit=limit
+    )
     return {"results": results, "commandId": origin.command_id}
 
 

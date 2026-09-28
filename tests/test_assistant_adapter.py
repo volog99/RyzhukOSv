@@ -16,7 +16,14 @@ from pathlib import Path
 
 import jsonschema
 
-from ryzhuk_os import assistant_adapter, assistant_proxy, selfedit
+from ryzhuk_os import (
+    assistant_adapter,
+    assistant_proxy,
+    experience,
+    memory_curator,
+    quality,
+    selfedit,
+)
 from ryzhuk_os.contracts.common import ContractValidationError
 from ryzhuk_os.governor_control import GovernanceState, GovernorMode, mode_for
 from ryzhuk_os.owner_inbox import InboxItem
@@ -664,7 +671,10 @@ class TestSearchSharedMemory(unittest.TestCase):
         """`system` e' leggibile solo dal proprietario (`can_read`): l'attore
         dell'Adapter non e' mai il proprietario."""
         self.store.shared_memory.remember(
-            "system", "core", "regola globale segreta di configurazione", {"id": "admin", "role": "admin"}
+            "system",
+            "core",
+            "regola globale segreta di configurazione",
+            {"id": "admin", "role": "admin"},
         )
         results = assistant_adapter.search_shared_memory(self.store, "regola")
         self.assertEqual(results, [])
@@ -673,7 +683,10 @@ class TestSearchSharedMemory(unittest.TestCase):
         """`agent` e' visibile solo al proprietario o a quell'agente stesso -
         mai a `ryzhuk-assistant` per l'ambito di un altro agente."""
         self.store.shared_memory.remember(
-            "agent", "un-altro-agente", "appunto privato di un altro agente", {"id": "admin", "role": "admin"}
+            "agent",
+            "un-altro-agente",
+            "appunto privato di un altro agente",
+            {"id": "admin", "role": "admin"},
         )
         results = assistant_adapter.search_shared_memory(self.store, "appunto")
         self.assertEqual(results, [])
@@ -692,9 +705,7 @@ class TestSearchSharedMemory(unittest.TestCase):
         self.assertNotIn("sk-test-1234567890", results[0]["text"])
 
 
-def _memory_curator_sources(store: Store) -> "memory_curator.CuratorSources":
-    from ryzhuk_os import experience, memory_curator, quality
-
+def _memory_curator_sources(store: Store) -> memory_curator.CuratorSources:
     owner = {"id": "admin", "role": "admin"}
 
     def existing_records(level, scope_id):
@@ -745,7 +756,11 @@ class TestProposeSharedMemories(unittest.TestCase):
             "quality_factors": self.GOOD_FACTORS,
         }
         result = assistant_adapter.propose_shared_memories(
-            [candidate], _memory_curator_sources(self.store), self.owner, self.queue, "self_initiative"
+            [candidate],
+            _memory_curator_sources(self.store),
+            self.owner,
+            self.queue,
+            "self_initiative",
         )
         self.assertEqual(result["saved"], [])
         self.assertEqual(len(result["queued"]), 1)
@@ -759,7 +774,11 @@ class TestProposeSharedMemories(unittest.TestCase):
             "quality_factors": self.GOOD_FACTORS,
         }
         result = assistant_adapter.propose_shared_memories(
-            [candidate], _memory_curator_sources(self.store), self.owner, self.queue, "owner_command"
+            [candidate],
+            _memory_curator_sources(self.store),
+            self.owner,
+            self.queue,
+            "owner_command",
         )
         self.assertEqual(len(result["saved"]), 1)
         self.assertEqual(result["queued"], [])
@@ -772,7 +791,11 @@ class TestProposeSharedMemories(unittest.TestCase):
             "quality_factors": self.GOOD_FACTORS,
         }
         result = assistant_adapter.propose_shared_memories(
-            [candidate], _memory_curator_sources(self.store), self.owner, self.queue, "owner_command"
+            [candidate],
+            _memory_curator_sources(self.store),
+            self.owner,
+            self.queue,
+            "owner_command",
         )
         self.assertEqual(result["saved"], [])
         self.assertEqual(len(result["queued"]), 1)
