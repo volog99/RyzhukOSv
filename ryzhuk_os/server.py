@@ -1667,6 +1667,62 @@ def _adapter_memory_propose(_match, body, _query):
     return {"result": result, "commandId": origin.command_id}, 201
 
 
+@route("GET", "/api/assistant-adapter/v1/permissions")
+def _adapter_get_permissions(_match, _body, _query):
+    """Lo stato APPLICATO in `permissions.py` per l'agente `ryzhuk-assistant`,
+    dopo l'ultima sincronizzazione (RFC-008 §5). Sola lettura: nessuna origine
+    richiesta, coerente con le altre rotte GET dell'Adapter (identity/state/graph)."""
+    return {"permissions": permissions.assistant_levels(STORE)}
+
+
+@route("PUT", "/api/assistant-adapter/v1/permissions")
+def _adapter_sync_permissions(_match, body, _query):
+    """Riceve lo stato della matrice dell'Assistant (RFC-008 D8/§5: permesso ->
+    on/off + scope) e sincronizza i livelli dell'agente `ryzhuk-assistant` in
+    `permissions.py` - sempre il minimo fra quanto chiesto e quanto l'agente ha
+    gia' (mai piu' permissivo), `governor_manage` mai concesso. Permessi fuori
+    dai 19 di D8 sono rifiutati (400) prima di toccare qualunque registro.
+    Rispetta l'emergenza reale come ogni altra rotta che scrive (423, via
+    `_adapter_guard`); l'origine dichiarata non decide nulla qui in piu' (la
+    sincronizzazione non e' un'azione dell'assistente su una risorsa, e' il suo
+    stesso passaporto di permessi) ma resta obbligatoria per uniformita' col
+    resto dell'Adapter e finisce nel dettaglio del registro."""
+    origin, error = _adapter_guard()
+    if error:
+        return error
+    matrix = body.get("permissions")
+    if not isinstance(matrix, dict) or not matrix:
+        return {"error": "serve permissions: un oggetto non vuoto {permesso: stato}"}, 400
+    unknown = sorted(k for k in matrix if k not in assistant_adapter.ASSISTANT_PERMISSIONS)
+    if unknown:
+        return {"error": "permessi sconosciuti: " + ", ".join(unknown), "unknown": unknown}, 400
+    result = assistant_adapter.sync_assistant_permissions(STORE, matrix)
+    diff_text = (
+        ", ".join(f"{k} {v['before']}→{v['after']}" for k, v in result.diff.items())
+        or "nessuna modifica"
+    )
+    detail = "sync permessi Ryzhuk Assistant: " + diff_text
+    if result.blocked:
+        detail += " · bloccati (mai concessi): " + ", ".join(result.blocked)
+    if result.unmapped:
+        detail += " · senza capacita' equivalente: " + ", ".join(result.unmapped)
+    STORE.note_action(
+        "permessi_assistant",
+        "sincronizzato",
+        {"id": "ryzhuk-assistant", "name": "Ryzhuk Assistant"},
+        detail,
+        origin.command_id,
+    )
+    publish({"kind": "panel"})
+    return {
+        "applied": result.applied,
+        "diff": result.diff,
+        "unmapped": result.unmapped,
+        "blocked": result.blocked,
+        "commandId": origin.command_id,
+    }
+
+
 @route("GET", "/api/memory/([a-z]+)/(.+)")
 def _memory_recall(match, _body, _query):
     """I ricordi condivisi visibili all'utente in un livello/ambito."""

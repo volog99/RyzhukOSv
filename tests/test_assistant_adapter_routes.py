@@ -510,6 +510,113 @@ class TestSharedMemory(AdapterRouteCase):
                 self.assertIn(status, (404, 405))
 
 
+class TestPermissionsSync(AdapterRouteCase):
+    """`PUT`/`GET /api/assistant-adapter/v1/permissions` (RFC-008 §5): la
+    matrice dell'Assistant sincronizzata verso l'agente `ryzhuk-assistant` di
+    `permissions.py`, vista dall'HTTP reale."""
+
+    def test_get_reflects_what_put_applied(self):
+        # Il tetto di "memoria" potrebbe essere gia' stato ristretto da un
+        # test precedente in questa classe (stesso database, RFC-008 §5: mai
+        # piu' permissivo si applica anche fra sincronizzazioni successive) -
+        # lo si rialza prima, cosi' questo test verifica solo GET/PUT, non la
+        # regola del minimo (gia' coperta da TestSyncAssistantPermissions).
+        self.server_module.permissions.set_assistant_levels(
+            self.server_module.STORE, {"memoria": "on"}
+        )
+        status, body = self.adapter_call(
+            "PUT", "/api/assistant-adapter/v1/permissions", {"permissions": {"memory_read": "on"}}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["applied"]["memoria"], "on")
+        status, body = self.adapter_call("GET", "/api/assistant-adapter/v1/permissions")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["permissions"]["memoria"], "on")
+
+    def test_get_needs_no_origin_headers(self):
+        status, _body = self.adapter_call(
+            "GET", "/api/assistant-adapter/v1/permissions", origin=None
+        )
+        self.assertEqual(status, 200)
+
+    def test_put_needs_the_peer_token(self):
+        status, _body = self.adapter_call(
+            "PUT",
+            "/api/assistant-adapter/v1/permissions",
+            {"permissions": {"memory_read": "on"}},
+            bearer=None,
+        )
+        self.assertEqual(status, 401)
+
+    def test_put_without_origin_is_400(self):
+        status, _body = self.adapter_call(
+            "PUT",
+            "/api/assistant-adapter/v1/permissions",
+            {"permissions": {"memory_read": "on"}},
+            origin=None,
+        )
+        self.assertEqual(status, 400)
+
+    def test_never_more_permissive_than_the_agent_already_has(self):
+        status, body = self.adapter_call(
+            "PUT",
+            "/api/assistant-adapter/v1/permissions",
+            {"permissions": {"execute_commands": "on"}},
+        )
+        self.assertEqual(status, 200)
+        # "comandi" e' OFF di default: la matrice non lo sblocca da sola.
+        self.assertEqual(body["applied"]["comandi"], "off")
+
+    def test_unknown_permission_is_rejected_with_400_and_nothing_applied(self):
+        _status, before = self.adapter_call("GET", "/api/assistant-adapter/v1/permissions")
+        status, body = self.adapter_call(
+            "PUT",
+            "/api/assistant-adapter/v1/permissions",
+            {"permissions": {"memory_read": "on", "vola_a_caso": "on"}},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("vola_a_caso", body["unknown"])
+        _status, after = self.adapter_call("GET", "/api/assistant-adapter/v1/permissions")
+        self.assertEqual(after["permissions"], before["permissions"])
+
+    def test_governor_manage_is_never_granted(self):
+        status, body = self.adapter_call(
+            "PUT",
+            "/api/assistant-adapter/v1/permissions",
+            {"permissions": {"governor_manage": "on"}},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["blocked"], ["governor_manage"])
+        self.assertNotIn("governor", body["applied"])
+        self.assertNotIn("governor_manage", body["applied"])
+
+    def test_every_sync_writes_a_ledger_entry_with_the_diff(self):
+        before = len(self.server_module.STORE.ledger.read(limit=1000))
+        # "memoria" e' ON di default: chiedere "off" e' un cambiamento vero,
+        # cosi' il diff nel dettaglio del registro non e' vuoto.
+        status, body = self.adapter_call(
+            "PUT", "/api/assistant-adapter/v1/permissions", {"permissions": {"memory_read": "off"}}
+        )
+        self.assertEqual(status, 200)
+        after = self.server_module.STORE.ledger.read(limit=1000)
+        self.assertEqual(len(after), before + 1)
+        last = after[0]
+        self.assertEqual(last["actorId"], "ryzhuk-assistant")
+        self.assertIn("memoria", last["detail"])
+
+    def test_a_no_op_sync_still_writes_a_ledger_entry(self):
+        before = len(self.server_module.STORE.ledger.read(limit=1000))
+        status, _body = self.adapter_call(
+            "PUT",
+            "/api/assistant-adapter/v1/permissions",
+            {"permissions": {"execute_commands": "off"}},
+        )
+        self.assertEqual(status, 200)
+        after = self.server_module.STORE.ledger.read(limit=1000)
+        self.assertEqual(len(after), before + 1)
+        self.assertIn("nessuna modifica", after[0]["detail"])
+
+
 class TestEmergency(AdapterRouteCase):
     """Revisione Director (decisione 1): il 423 deve riflettere l'emergenza
     REALE - qui si tirano DAVVERO i kill switch di Ryzhuk OS con le rotte
@@ -534,6 +641,11 @@ class TestEmergency(AdapterRouteCase):
             "POST",
             "/api/assistant-adapter/v1/memory/propose",
             {"candidates": [{"level": "project", "scopeId": "sito", "text": "prova emergenza"}]},
+        ),
+        (
+            "PUT",
+            "/api/assistant-adapter/v1/permissions",
+            {"permissions": {"execute_commands": "on"}},
         ),
     )
 

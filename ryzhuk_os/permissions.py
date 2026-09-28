@@ -655,6 +655,61 @@ def setting(store, key: str):
     return value
 
 
+# --------------------------------------------------- agente `ryzhuk-assistant`
+#
+# RFC-008 §5, ultimo paragrafo: «i registri restano due. permissions.py governa
+# gli agenti interni di Ryzhuk OS; l'assistente vi e' registrato come agente
+# ryzhuk-assistant e l'adattatore sincronizza i suoi livelli dalla matrice qui
+# sopra, mai piu' permissivi». L'assistente pero' non nasce dal pannello (nessun
+# `add_agent()`, che genera sempre un id casuale): non ha una riga nella tabella
+# `agents`. I suoi livelli vivono quindi in una manopola dedicata, con lo STESSO
+# schema off/ask/on di ogni altro agente (`agent.params.permessi`), cosi' non
+# serve duplicare `state()`/`global_state()` - un agente sintetico con quella
+# stessa forma li riusa cosi' come sono.
+
+ASSISTANT_AGENT_ID = "ryzhuk-assistant"
+ASSISTANT_AGENT_NAME = "Ryzhuk Assistant"
+_ASSISTANT_LEVELS_SETTING = "agent_permessi." + ASSISTANT_AGENT_ID
+
+
+def assistant_agent(store) -> dict:
+    """L'agente sintetico `ryzhuk-assistant`: stessa forma di un agente vero
+    (id/name/params.permessi), cosi' `state()` lo tratta esattamente come ogni
+    altro agente - il suo livello per-capacita' vince sul generale allo stesso
+    modo, nessuna logica duplicata."""
+    own = store.setting(_ASSISTANT_LEVELS_SETTING) or {}
+    return {"id": ASSISTANT_AGENT_ID, "name": ASSISTANT_AGENT_NAME, "params": {"permessi": own}}
+
+
+def assistant_levels(store) -> dict[str, str]:
+    """Il livello EFFETTIVO (per-agente se impostato, altrimenti il generale)
+    per ogni capacita' di Ryzhuk OS, per l'agente `ryzhuk-assistant` - il tetto
+    massimo che l'Adapter deve rispettare (mai superarlo, RFC-008 §5) e la
+    risposta di `GET /permissions` dell'Adapter."""
+    agent = assistant_agent(store)
+    return {c.key: state(store, agent, c.key) for c in CAPABILITIES}
+
+
+def set_assistant_levels(store, levels: dict[str, str]) -> dict[str, str]:
+    """Scrive i livelli per-capacita' dell'agente `ryzhuk-assistant` (solo le
+    chiavi valide di `CAPABILITIES`, solo stati validi di `STATES`; le altre
+    voci sono ignorate silenziosamente qui - chi chiama, l'Adapter, ha gia'
+    filtrato permessi sconosciuti prima di arrivare a questa funzione, che resta
+    minima come richiesto). Un valore non in `STATES` toglie l'override
+    dell'agente per quella capacita' (torna a seguire il generale). Ritorna i
+    livelli effettivi risultanti."""
+    own = dict(store.setting(_ASSISTANT_LEVELS_SETTING) or {})
+    for key, value in levels.items():
+        if key not in BY_KEY:
+            continue
+        if value in STATES:
+            own[key] = value
+        else:
+            own.pop(key, None)
+    store.set_setting(_ASSISTANT_LEVELS_SETTING, own)
+    return assistant_levels(store)
+
+
 def panel(store, agents: list[dict]) -> dict:
     """Tutto quello che il pannello deve mostrare, gia' pronto da disegnare."""
     return {

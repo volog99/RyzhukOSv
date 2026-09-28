@@ -21,6 +21,7 @@ from ryzhuk_os import (
     assistant_proxy,
     experience,
     memory_curator,
+    permissions,
     quality,
     selfedit,
 )
@@ -822,6 +823,112 @@ class TestEnvelopeSchemaCopy(unittest.TestCase):
     def test_local_copy_matches_the_canonical_schema_byte_for_byte(self):
         canonical = json.loads(self.CANONICAL.read_text(encoding="utf-8"))
         self.assertEqual(assistant_adapter.EVENT_ENVELOPE_SCHEMA, canonical)
+
+
+class TestAssistantAgentLevels(unittest.TestCase):
+    """`permissions.py`: l'agente sintetico `ryzhuk-assistant` (RFC-008 §5) -
+    nessuna riga nella tabella `agents`, i livelli vivono nella manopola
+    dedicata e si comportano come quelli di un agente vero."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
+
+    def test_defaults_to_the_general_level_with_no_override(self):
+        levels = permissions.assistant_levels(self.store)
+        self.assertEqual(levels["comandi"], permissions.default_of("comandi"))
+
+    def test_set_assistant_levels_overrides_only_that_capability(self):
+        applied = permissions.set_assistant_levels(self.store, {"comandi": permissions.ON})
+        self.assertEqual(applied["comandi"], permissions.ON)
+        # Il generale non e' toccato: un altro agente vero lo vedrebbe invariato.
+        self.assertEqual(permissions.global_state(self.store, "comandi"), permissions.OFF)
+
+    def test_an_unknown_capability_key_is_ignored(self):
+        applied = permissions.set_assistant_levels(self.store, {"non_esiste": permissions.ON})
+        self.assertNotIn("non_esiste", applied)
+
+    def test_a_non_state_value_removes_the_override(self):
+        permissions.set_assistant_levels(self.store, {"comandi": permissions.ON})
+        applied = permissions.set_assistant_levels(self.store, {"comandi": "boh"})
+        self.assertEqual(applied["comandi"], permissions.default_of("comandi"))
+
+
+class TestSyncAssistantPermissions(unittest.TestCase):
+    """`assistant_adapter.sync_assistant_permissions`: la sincronizzazione
+    della matrice D8 verso l'agente `ryzhuk-assistant` di `permissions.py`
+    (RFC-008 §5, ultimo paragrafo) - mai piu' permissiva di quanto l'agente
+    ha gia', permessi sconosciuti fuori discussione qui (li rifiuta la rotta
+    HTTP prima), `governor_manage` mai concesso."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
+
+    def test_a_mapped_permission_turns_on_its_capability(self):
+        # "memoria" e' gia' ON di default (permissions.py): il tetto lo
+        # consente, quindi la richiesta della matrice passa per intero.
+        result = assistant_adapter.sync_assistant_permissions(self.store, {"memory_read": "on"})
+        self.assertEqual(result.applied["memoria"], permissions.ON)
+        self.assertEqual(result.diff, {})  # gia' ON: nessun cambiamento da scrivere
+
+    def test_a_mapped_permission_can_only_narrow_a_capability_that_defaults_on(self):
+        # "comandi" e' OFF di default: chiedere "on" senza che il proprietario
+        # l'abbia gia' concesso all'agente in permissions.py non lo sblocca -
+        # e' proprio il "mai piu' permissivo" del requisito 1.
+        result = assistant_adapter.sync_assistant_permissions(
+            self.store, {"execute_commands": "on"}
+        )
+        self.assertEqual(result.applied["comandi"], permissions.OFF)
+        self.assertEqual(result.diff, {})
+
+    def test_never_more_permissive_than_what_the_agent_already_has(self):
+        # "comandi" e' gia' al massimo che permissions.py concede all'agente
+        # (off, il generale di default): chiedere "on" non lo sblocca da solo,
+        # a differenza del test sopra dove NON c'era un tetto piu' basso. Qui il
+        # tetto e' il livello PRECEDENTE dell'agente stesso: una richiesta di
+        # "on" dopo che il proprietario lo ha ristretto a "ask" resta "ask".
+        permissions.set_assistant_levels(self.store, {"comandi": permissions.ASK})
+        result = assistant_adapter.sync_assistant_permissions(
+            self.store, {"execute_commands": "on"}
+        )
+        self.assertEqual(result.applied["comandi"], permissions.ASK)
+
+    def test_lowering_the_request_lowers_the_agent_immediately(self):
+        permissions.set_assistant_levels(self.store, {"comandi": permissions.ON})
+        result = assistant_adapter.sync_assistant_permissions(
+            self.store, {"execute_commands": "off"}
+        )
+        self.assertEqual(result.applied["comandi"], permissions.OFF)
+
+    def test_the_umbrella_permission_caps_every_mapped_capability(self):
+        result = assistant_adapter.sync_assistant_permissions(
+            self.store,
+            {"execute_commands": "on", "memory_read": "on", "ryzhuk_os_control": "off"},
+        )
+        self.assertEqual(result.applied["comandi"], permissions.OFF)
+        self.assertEqual(result.applied["memoria"], permissions.OFF)
+
+    def test_governor_manage_is_never_granted(self):
+        result = assistant_adapter.sync_assistant_permissions(self.store, {"governor_manage": "on"})
+        self.assertEqual(result.blocked, ["governor_manage"])
+        self.assertNotIn("governor_manage", result.applied)
+        # Nessuna capacita' del Governor esiste comunque in permissions.py: la
+        # sincronizzazione non ha nemmeno un bersaglio a cui concederlo.
+        self.assertNotIn("governor", result.applied)
+
+    def test_a_permission_without_an_equivalent_capability_is_accepted_but_unmapped(self):
+        result = assistant_adapter.sync_assistant_permissions(self.store, {"read_files": "on"})
+        self.assertEqual(result.unmapped, ["read_files"])
+        self.assertEqual(result.diff, {})
+
+    def test_no_diff_when_the_request_matches_the_current_state(self):
+        result = assistant_adapter.sync_assistant_permissions(
+            self.store, {"execute_commands": "off"}
+        )
+        self.assertEqual(result.diff, {})
 
 
 class TestRelevantEvents(unittest.TestCase):

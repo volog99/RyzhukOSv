@@ -23,7 +23,7 @@ from typing import Any
 
 import jsonschema
 
-from . import assistant_proxy, memory_curator
+from . import assistant_proxy, memory_curator, permissions
 from .contracts.common import ContractValidationError
 from .governor_control import AutonomyClass, GovernanceState, GovernorMode, mode_for
 from .health import HealthCheck, summarize
@@ -643,6 +643,158 @@ def propose_shared_memories(
         actor,
         queue,
         force_review=(origin_type == "self_initiative"),
+    )
+
+
+# ----------------------------------------------------- sincronizzazione permessi
+#
+# RFC-008 §5, ultimo paragrafo (decisione del Director): «i registri restano
+# due. permissions.py governa gli agenti interni di Ryzhuk OS; l'assistente vi
+# e' registrato come agente ryzhuk-assistant e l'adattatore sincronizza i suoi
+# livelli dalla matrice qui sopra, mai piu' permissivi». Questa sezione applica
+# la matrice a 19 permessi dell'Assistant (RFC-008 D8) ai livelli dell'agente
+# `ryzhuk-assistant` in `permissions.py` (`permissions.set_assistant_levels`),
+# SEMPRE il minimo fra quanto la matrice chiede e quanto l'agente ha gia' -
+# un'azione dell'assistente dentro Ryzhuk OS passa cosi' due controlli: la sua
+# matrice e quello di Ryzhuk OS.
+
+# I 19 permessi validi della matrice (RFC-008 D8, §5): nessun'altra stringa lo
+# e'. Un permesso fuori da questo insieme e' "sconosciuto" (400, mai concesso).
+ASSISTANT_PERMISSIONS = frozenset(
+    {
+        "read_files",
+        "write_files",
+        "delete_files",
+        "execute_commands",
+        "network_access",
+        "browser_control",
+        "repo_read",
+        "repo_write",
+        "git_commit",
+        "app_control",
+        "ryzhuk_os_control",
+        "memory_read",
+        "memory_write",
+        "memory_delete",
+        "model_manage",
+        "tool_manage",
+        "self_improve_experimental",
+        "self_improve_stable",
+        "governor_manage",
+    }
+)
+
+# Mai sincronizzato, qualunque cosa chieda la matrice (RFC-008 D8, nota
+# "governor_owner_only" - D6): il Governor si comanda solo su owner_command
+# diretto dentro Ryzhuk OS, mai tramite questo adattatore. Non compare nella
+# mappa sotto: cosi' non puo' finirci per errore in futuro.
+NEVER_SYNCED_PERMISSIONS = frozenset({"governor_manage"})
+
+# Mappa esplicita permesso-assistente -> capacita' di Ryzhuk OS (decisione del
+# Direttore): solo le corrispondenze dirette e non ambigue fra i 19 permessi
+# (RFC-008 §5) e le capacita' di `permissions.CAPABILITIES`. Le altre 13 (oltre
+# a `governor_manage` sopra: read_files, write_files, delete_files,
+# network_access, browser_control, repo_read, git_commit, app_control,
+# model_manage, self_improve_experimental, self_improve_stable) restano
+# permessi del solo Assistant Service sul PC del proprietario o su se stesso -
+# nessuna capacita' equivalente fra gli agenti interni di Ryzhuk OS, quindi
+# accettati (non "sconosciuti") ma non applicati a nessuna voce: elencati qui,
+# non dimenticati. `git_commit` non ha una voce propria perche' e' un
+# sottoinsieme di `repo_write` (non si puo' committare senza scrivere): non
+# accenderebbe mai una capacita' che `repo_write` non accenda gia'.
+ASSISTANT_TO_CAPABILITY: dict[str, str] = {
+    "execute_commands": "comandi",
+    "repo_write": "codice",
+    "memory_read": "memoria",
+    "memory_write": "memoria_scrittura",
+    "tool_manage": "connettori",
+}
+
+# Permesso-ombrello (RFC-008 §5: "tutti i moduli di Ryzhuk OS tranne il
+# Governor"): tetto su OGNI capacita' mappata sopra. Se e' spento/ask, nessuna
+# capacita' sincronizzata dell'agente puo' restare piu' permissiva di lui.
+UMBRELLA_PERMISSION = "ryzhuk_os_control"
+
+_STATE_RANK = {permissions.OFF: 0, permissions.ASK: 1, permissions.ON: 2}
+_RANK_TO_STATE = {rank: value for value, rank in _STATE_RANK.items()}
+
+
+def _min_state(a: str, b: str) -> str:
+    return _RANK_TO_STATE[min(_STATE_RANK[a], _STATE_RANK[b])]
+
+
+def _requested_state(raw: Any) -> str | None:
+    """Il payload accetta sia `{"state": "on", "scope": [...]}` (RFC-008 §5:
+    permesso -> on/off + scope) sia direttamente `"on"`/booleano - solo lo
+    stato conta qui, lo scope resta responsabilita' della matrice
+    dell'Assistant, non duplicato lato Ryzhuk OS."""
+    if isinstance(raw, dict):
+        raw = raw.get("state")
+    if raw is True:
+        return permissions.ON
+    if raw is False:
+        return permissions.OFF
+    if raw in permissions.STATES:
+        return raw
+    return None
+
+
+@dataclass(frozen=True)
+class PermissionSyncResult:
+    applied: dict[str, str]
+    diff: dict[str, dict[str, str]]
+    unmapped: list[str]
+    blocked: list[str]
+
+
+def sync_assistant_permissions(store, requested: dict[str, Any]) -> PermissionSyncResult:
+    """Applica la matrice dell'Assistant a `permissions.py` per l'agente
+    `ryzhuk-assistant` (RFC-008 §5). Il chiamante (la rotta HTTP) ha gia'
+    rifiutato (400) le chiavi fuori da `ASSISTANT_PERMISSIONS` prima di
+    arrivare qui: questa funzione assume `requested` gia' filtrato a permessi
+    validi, e si occupa solo di applicare la mappa + il minimo + il tetto
+    ombrello + il blocco del Governor."""
+    blocked = sorted(k for k in requested if k in NEVER_SYNCED_PERMISSIONS)
+
+    ceiling = permissions.ON
+    umbrella_raw = requested.get(UMBRELLA_PERMISSION)
+    if umbrella_raw is not None:
+        umbrella_state = _requested_state(umbrella_raw)
+        if umbrella_state is not None:
+            ceiling = umbrella_state
+
+    before = permissions.assistant_levels(store)
+    to_write: dict[str, str] = {}
+    diff: dict[str, dict[str, str]] = {}
+    unmapped: list[str] = []
+
+    for perm_key in requested:
+        if perm_key in NEVER_SYNCED_PERMISSIONS:
+            continue
+        capability_key = ASSISTANT_TO_CAPABILITY.get(perm_key)
+        if capability_key is None:
+            if perm_key != UMBRELLA_PERMISSION:
+                unmapped.append(perm_key)
+            continue
+        req_state = _requested_state(requested[perm_key])
+        if req_state is None:
+            continue
+        req_state = _min_state(req_state, ceiling)
+        current_max = before.get(capability_key, permissions.OFF)
+        final_state = _min_state(req_state, current_max)
+        if final_state != current_max:
+            to_write[capability_key] = final_state
+            diff[capability_key] = {
+                "before": current_max,
+                "requested": req_state,
+                "after": final_state,
+            }
+
+    applied = before
+    if to_write:
+        applied = permissions.set_assistant_levels(store, to_write)
+    return PermissionSyncResult(
+        applied=applied, diff=diff, unmapped=sorted(unmapped), blocked=blocked
     )
 
 
