@@ -1717,7 +1717,10 @@ def _adapter_models_chat(_match, body, _query):
     role = str(body.get("role") or "").strip()
     if not model_name and not role:
         return {"error": "serve model o role"}, 400
-    agent = assistant_adapter.find_agent_for_chat(STORE, model_name, role)
+    try:
+        agent, resolved_by = assistant_adapter.find_agent_for_chat(STORE, model_name, role)
+    except assistant_adapter.ModelKeyMissing as key_error:
+        return {"error": str(key_error), "code": key_error.code}, 424
     if agent is None:
         return {"error": "nessun agente configurato corrisponde a model/role indicati"}, 400
     try:
@@ -1735,12 +1738,13 @@ def _adapter_models_chat(_match, body, _query):
         return {"error": str(validation_error)}, 400
     except providers.ProviderError as provider_error:
         return {"error": str(provider_error)}, 502
+    result["resolved_by"] = resolved_by
     STORE.note_action(
         "modelli",
         "fatto",
         {"id": "ryzhuk-assistant", "name": "Ryzhuk Assistant"},
         f"chiamata modello per missione {mission_id}: {result['model']}"
-        f" ({result['cost_eur']:.4f} EUR)",
+        f" ({result['cost_eur']:.4f} EUR, {resolved_by})",
         origin.command_id,
     )
     publish({"kind": "panel"})

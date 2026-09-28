@@ -325,6 +325,20 @@ SETTINGS: list[dict] = [
         "danger": 0,
     },
     {
+        "key": "mappa_ruoli_missione",
+        "group": "Spesa",
+        "label": "Ruoli di missione -> ruolo della squadra locale (T-019d)",
+        "help": "Quando una missione dell'Assistant chiede un ruolo (es."
+        " «executor») e nessun agente ha quel ruolo, questa mappa lo traduce"
+        " nel ruolo della squadra locale (`local_team.choose_for_role`)."
+        " Dizionario {ruolo missione: ruolo squadra}, per esempio"
+        ' {"executor": "code", "reviewer": "general", "planner": "general"}.'
+        " Vuoto o non valido: torna al default sopra.",
+        "type": "json",
+        "default": {"executor": "code", "reviewer": "general", "planner": "general"},
+        "danger": 0,
+    },
+    {
         "key": "soglia_conferma_costo",
         "group": "Spesa",
         "label": "Soglia di conferma per chiamata ($)",
