@@ -13,19 +13,21 @@ Fonti e verifica:
   `ryzhuk_os/contracts/costs.py`; T-009 `+2` in `contracts/code_memory.py`; T-007 `+2`
   in `contracts/schedule.py`; T-008 `+3` in `contracts/behavior.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
-  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **268 decoratori,
-  234 path distinti** al 2026-09-28 dopo T-018b2 (3 path in più: `POST
-  /api/memory/curate`, `GET /api/memory/review-queue`, `POST
-  /api/memory/review-queue/([^/]+)/decide` — Memory Curator Agent, RFC-009
-  §3.2: pipeline di curatela e decisioni sulla coda di revisione; il
-  conteggio verificato sul codice subito prima di T-018b2 era 265
-  decoratori/231 path, come dichiarato qui per T-018b1, corretto ora, nessuna
-  riga mancante per quel divario secondo `scripts.verify_contract_registry`;
-  prima di T-018b1 erano 262/229 dopo T-018a1, prima ancora 254/222 dopo
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **270 decoratori,
+  236 path distinti** al 2026-09-28 dopo T-018b3a (2 path in più: `GET
+  /api/assistant-adapter/v1/memory/search`, `POST
+  /api/assistant-adapter/v1/memory/propose` — Assistant Adapter, memoria
+  condivisa: l'assistente cerca con l'ACL dell'attore dedicato
+  `ryzhuk-assistant` e propone SEMPRE tramite il Memory Curator, mai una
+  scrittura diretta; il conteggio verificato sul codice subito prima di
+  T-018b3a era 268 decoratori/234 path, come dichiarato qui per T-018b2,
+  corretto ora, nessuna riga mancante per quel divario secondo
+  `scripts.verify_contract_registry`; prima di T-018b2 erano 265/231 dopo
+  T-018b1, prima ancora 262/229 dopo T-018a1, prima ancora 254/222 dopo
   T-017).
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
-  numero di righe API della tabella (sezione 1.1) deve restare 234 dopo le
-  3 righe aggiunte da T-018b2 (234 = 231 gia' presenti + 3 nuove).
+  numero di righe API della tabella (sezione 1.1) deve restare 236 dopo le
+  2 righe aggiunte da T-018b3a (236 = 234 gia' presenti + 2 nuove).
 
 Convenzioni:
 
@@ -60,7 +62,7 @@ Voci esterne già registrate nel registro dell'ecosistema (non verificate qui su
 codice): `rz.api.intake_guest`, `rz.api.quotes`, `rz.api.admin_quote_validate`,
 `rz.api.pricing`, `rz.api.wallet`, `rz.api.divisions`.
 
-### 1.1 Rotte locali di `ryzhuk_os/server.py` — 231 righe, 265 decoratori
+### 1.1 Rotte locali di `ryzhuk_os/server.py` — 236 righe, 270 decoratori
 (titolo non aggiornato da T-017 fino a T-018b1: la tabella stessa era gia'
 a 229 righe prima di questo incarico, verificato contando le righe)
 
@@ -105,6 +107,8 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.assistant_adapter_audit | POST | /api/assistant-adapter/v1/audit | token peer (Bearer) | implemented |
 | rz.api.assistant_adapter_models_route | POST | /api/assistant-adapter/v1/models/route | token peer (Bearer) | implemented |
 | rz.api.assistant_adapter_context_build | POST | /api/assistant-adapter/v1/context/build | token peer (Bearer) | implemented |
+| rz.api.assistant_adapter_memory_search | GET | /api/assistant-adapter/v1/memory/search | token peer (Bearer) | implemented |
+| rz.api.assistant_adapter_memory_propose | POST | /api/assistant-adapter/v1/memory/propose | token peer (Bearer) | implemented |
 | rz.api.assistant_proxy | GET, POST, PATCH, DELETE | /api/assistant/v1/(.+) | token/sessione + solo-admin | implemented |
 | rz.api.audit | GET | /api/audit | token/sessione | implemented |
 | rz.api.catalog | GET | /api/catalog | token/sessione | implemented |
