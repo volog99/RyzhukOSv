@@ -130,8 +130,10 @@ ROLE_FALLBACK_ALIAS: dict[str, str] = {
     "code": "coding-strong",
     "vision": "vision-design",
     "router": "economy-fast",
-    "local_setter": "economy-fast",
     "archivist": "research-grounded",
+    # 'local_setter' non ha un ripiego a pagamento apposta: RFC-009 §9.4/
+    # model_routing.py, purpose 'final_setting' - il proprietario decide il
+    # comportamento finale, nessun modello a pagamento puo' farlo al suo posto.
 }
 
 
