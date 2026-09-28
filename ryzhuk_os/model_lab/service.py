@@ -17,7 +17,7 @@ from ryzhuk_os.transition_awareness import build_brief, summarize
 from ryzhuk_os.weight_lab import WeightLab
 
 from . import eval_golden, ollama_export
-from .contracts import ExperimentRun, TrainingRecipe
+from .contracts import ExperimentRun, TrainingRecipe, is_qwen3_5_family
 from .local_executor import LocalGpuExecutor
 
 DEFAULT_RUNS_DIR = Path("data") / "model_lab" / "runs"
@@ -54,6 +54,13 @@ class ModelLabService:
         artifact = self.control_plane.registry.artifact(recipe.base_artifact_id)
         if artifact is None:
             raise ContractValidationError("unknown base artifact: " + recipe.base_artifact_id)
+        if recipe.kind == "qlora" and is_qwen3_5_family(
+            artifact.id, recipe.base_artifact_id, str(recipe.parameters.get("baseModel", ""))
+        ):
+            raise ContractValidationError(
+                "ADR-096: la famiglia Qwen3.5 rifiuta QLoRA (differenze di "
+                "quantizzazione troppo alte); usa 'lora' (bf16)"
+            )
         if recipe.kind in {"sft", "lora", "qlora", "dpo", "reward"}:
             policy = self.dataset_policy.get(recipe.dataset_id, {})
             if not policy.get("approved") or policy.get("revoked"):

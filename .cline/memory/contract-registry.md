@@ -206,6 +206,8 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.knowledge_ingest | POST | /api/knowledge/ingest | token/sessione | implemented |
 | rz.api.knowledge_parsers | GET | /api/knowledge/parsers | token/sessione | implemented |
 | rz.api.knowledge_search | POST | /api/knowledge/search | token/sessione | implemented |
+| rz.api.knowledge_reindex | POST | /api/knowledge/reindex | token/sessione | implemented |
+| rz.api.embeddings_status | GET | /api/embeddings/status | token/sessione | implemented |
 | rz.api.labels | GET, POST | /api/labels | token/sessione | implemented |
 | rz.api.ledger | GET | /api/ledger | token/sessione | implemented |
 | rz.api.ledger_verify | GET | /api/ledger/verify | token/sessione | implemented |
@@ -253,6 +255,8 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.models_table | GET | /api/models/table | token/sessione | implemented |
 | rz.api.models_route | POST | /api/models/route | token/sessione | implemented |
 | rz.api.models_compare | POST | /api/models/compare | token/sessione | implemented |
+| rz.api.models_team_route | POST | /api/models/team/route | token/sessione | implemented |
+| rz.api.models_team_ensure_vram | POST | /api/models/team/ensure-vram | token/sessione | implemented |
 | rz.api.local_model_profiles | GET, POST | /api/local-model-profiles | token/sessione + solo-admin | implemented |
 | rz.api.local_model_profiles_item | GET, PUT | /api/local-model-profiles/([^/]+) | token/sessione + solo-admin | implemented |
 | rz.api.local_model_profiles_diff | POST | /api/local-model-profiles/([^/]+)/diff | token/sessione + solo-admin | implemented |

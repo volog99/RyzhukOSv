@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from hashlib import sha256
 
@@ -17,6 +18,16 @@ RECIPE_KINDS = frozenset(
 )
 EXPERIMENT_STATUSES = frozenset(("planned", "running", "completed", "failed", "cancelled"))
 RECIPE_EXECUTORS = frozenset(("fixture", "local_gpu"))
+
+_QWEN3_5_PATTERN = re.compile(r"qwen[\s._-]?3[\s._-]?5", re.IGNORECASE)
+
+
+def is_qwen3_5_family(*names: str) -> bool:
+    """ADR-096 (T-042, requisito 5): la famiglia Qwen3.5, qualunque taglia,
+    rifiuta QLoRA (Unsloth sconsiglia la quantizzazione a 4 bit su questi
+    modelli); l'addestramento si fa in LoRA bf16. Le altre famiglie non sono
+    toccate da questo controllo."""
+    return any(_QWEN3_5_PATTERN.search(name or "") for name in names)
 
 
 @dataclass(frozen=True)

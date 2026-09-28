@@ -54,6 +54,7 @@ from . import (
     hierarchical_memory,
     intake,
     local_model_profile,
+    local_team,
     lsp,
     mcp_server,
     memory_curator,
@@ -128,6 +129,16 @@ def load_token() -> str:
 TOKEN = load_token()
 STORE = Store()
 embeddings.configure(STORE)
+try:
+    # Requisito 1 (T-042): profili iniziali per ruolo per i modelli davvero
+    # installati; idempotente, mai bloccante se Ollama e' spento (lista vuota).
+    local_team.sync_initial_team_profiles(
+        store=STORE,
+        installed_tags={m["name"] for m in providers.installed_models_detailed() if m.get("name")},
+    )
+except Exception:  # noqa: BLE001 - l'avvio del server non si ferma per questo
+    pass
+local_team.configure_embedder(STORE)  # requisito 4: embedding vero se disponibile
 
 
 def _seed_behavior_profiles() -> None:
@@ -2566,6 +2577,7 @@ def _set_setting(_match, body, _query):
     STORE.note_action("impostazioni", "impostato", None, f"{key} = {body.get('value')}")
     if key.startswith("embedding_"):
         embeddings.configure(STORE)  # il modello di embedding si aggancia subito
+        local_team.configure_embedder(STORE)  # se svuotato, torna al profilo locale (T-042)
     publish({"kind": "panel"})
     return {"ok": True, "key": key, "value": permissions.setting(STORE, key)}
 
@@ -5442,6 +5454,59 @@ def _models_route(_match, body, _query):
         "alternatives": list(decision.alternatives),
         "warning": decision.warning,
     }
+
+
+@route("POST", "/api/models/team/route")
+def _models_team_route(_match, body, _query):
+    """Scelta per ruolo nella squadra locale (T-042, requisito 2, RFC-011 §3.5):
+    profilo locale di priorita' piu' alta -> catena di ripiego -> Model Router
+    esistente (T-018a). Diverso da `/api/models/route` (T-018a, sceglie per
+    alias/costo fra tutti i provider): questo sceglie per RUOLO fra la
+    squadra locale, e usa l'altro solo come ripiego finale."""
+    role = str(body.get("role") or "").strip()
+    if not role:
+        return {"error": "manca 'role'"}, 400
+    choice = local_team.choose_for_role(role)
+    return {
+        "role": choice.role,
+        "ollamaTag": choice.ollama_tag,
+        "profileId": choice.profile_id,
+        "source": choice.source,
+        "reason": choice.reason,
+    }
+
+
+@route("POST", "/api/models/team/ensure-vram")
+def _models_team_ensure_vram(_match, body, _query):
+    """Controlla/libera il budget VRAM prima di caricare un modello (T-042,
+    requisito 3, RFC-011 §3.4). `modelVramGb` e' il tetto del profilo che si
+    vuole caricare (`limits.vram_max_gb`)."""
+    try:
+        model_vram_gb = float(body.get("modelVramGb"))
+    except (TypeError, ValueError):
+        return {"error": "manca 'modelVramGb' (numero)"}, 400
+    decision = local_team.ensure_vram_budget(model_vram_gb, store=STORE)
+    return {
+        "allowed": decision.allowed,
+        "unloaded": list(decision.unloaded),
+        "reason": decision.reason,
+    }
+
+
+@route("GET", "/api/embeddings/status")
+def _embeddings_status(_match, _body, _query):
+    """Stato del ripiego dell'embedding (T-042, requisito 4): 'ok' False =
+    l'ultima chiamata al modello vero e' fallita, si sta usando il vettore
+    deterministico al suo posto — mai in silenzio."""
+    return embeddings.status()
+
+
+@route("POST", "/api/knowledge/reindex")
+def _knowledge_reindex(_match, _body, _query):
+    """Reindicizzazione esplicita della memoria/documenti con l'embedder
+    attuale (T-042, requisito 4): mai automatica, solo su richiesta del
+    proprietario (es. dopo aver cambiato modello di embedding)."""
+    return STORE.knowledge.reindex()
 
 
 @route("POST", "/api/models/compare")
