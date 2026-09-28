@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ryzhukai.net/schemas/rz.integration.division_bundle/1.0.json",
+  "title": "rz.integration.division_bundle 1.0 (RFC-010 §4.1, copia locale per il Gate di Ryzhuk OS)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "bundle_id", "division", "version", "created_at", "source", "roles",
+    "intake", "golden", "evaluation", "costs", "content_hash", "signature",
+    "approved_by", "approved_at"
+  ],
+  "properties": {
+    "bundle_id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*@[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "division": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["os_version", "os_commit", "origin_id"],
+      "properties": {
+        "os_version": {"type": "string", "minLength": 1},
+        "os_commit": {"type": "string", "minLength": 1},
+        "origin_id": {"type": "string", "minLength": 1}
+      }
+    },
+    "roles": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/role"}},
+    "intake": {
+      "type": "object", "additionalProperties": false, "required": ["instructions"],
+      "properties": {"instructions": {"type": "string", "minLength": 1}}
+    },
+    "golden": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/goldenCase"}},
+    "evaluation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["mean_score", "case_count", "model", "evaluated_at"],
+      "properties": {
+        "mean_score": {"type": "number", "minimum": 0, "maximum": 1},
+        "case_count": {"type": "integer", "minimum": 1},
+        "model": {"type": "string", "minLength": 1},
+        "evaluated_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "costs": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/costEntry"}},
+    "migration_note": {"type": "string", "minLength": 1},
+    "content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "signature": {"type": "string", "pattern": "^[A-Za-z0-9+/]+=*$", "minLength": 40},
+    "approved_by": {"type": "string", "minLength": 1},
+    "approved_at": {"type": "string", "format": "date-time"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"version": {"pattern": "^(?!1\\.0\\.0$)"}}},
+      "then": {"required": ["migration_note"]}
+    }
+  ],
+  "$defs": {
+    "role": {
+      "type": "object", "additionalProperties": false,
+      "required": ["role", "system_prompt", "temperature", "model"],
+      "properties": {
+        "role": {"enum": ["pm", "generator", "critic"]},
+        "system_prompt": {"type": "string", "minLength": 1},
+        "temperature": {"type": "number", "minimum": 0, "maximum": 2},
+        "model": {
+          "type": "object", "additionalProperties": false,
+          "required": ["simple", "medium", "complex"],
+          "properties": {
+            "simple": {"$ref": "#/$defs/modelRef"},
+            "medium": {"$ref": "#/$defs/modelRef"},
+            "complex": {"$ref": "#/$defs/modelRef"}
+          }
+        }
+      }
+    },
+    "modelRef": {
+      "type": "string",
+      "description": "Riferimento provider/model_id; deve esistere tra le rotte del gateway del sito. Mai chiavi o segreti.",
+      "pattern": "^[a-z0-9_-]+/[A-Za-z0-9._:-]+$"
+    },
+    "goldenCase": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "role", "input", "checks"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "role": {"enum": ["pm", "generator", "critic"]},
+        "input": {"type": "string", "minLength": 1},
+        "checks": {
+          "type": "array", "minItems": 1,
+          "items": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+        }
+      }
+    },
+    "costEntry": {
+      "type": "object", "additionalProperties": false,
+      "required": ["driver", "median", "p90", "period", "samples"],
+      "properties": {
+        "driver": {"enum": ["text", "image", "video", "three_d", "development"]},
+        "median": {"type": "number", "minimum": 0},
+        "p90": {"type": "number", "minimum": 0},
+        "period": {"type": "string", "minLength": 1},
+        "samples": {"type": "integer", "minimum": 1}
+      }
+    }
+  }
+}

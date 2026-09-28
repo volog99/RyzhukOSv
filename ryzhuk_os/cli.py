@@ -118,6 +118,136 @@ def follow(args, thread: str, quiet_seconds: float = 3.0, max_wait: float = 900.
             return
 
 
+def _bundle_command(args) -> int:
+    """`ryzhuk-os bundle keygen|export` (T-030): opera in locale, senza passare dall'hub HTTP."""
+    import json
+    import sqlite3
+    import subprocess
+    import threading
+
+    from ryzhuk_os import division_bundle as bundle_lib
+    from ryzhuk_os.contract_store import ContractRepository
+    from ryzhuk_os.contracts.work_order import Office
+    from ryzhuk_os.promotion import ApprovalToken
+    from ryzhuk_os.store import BUSY_TIMEOUT, DB_PATH
+
+    if args.bundle_command == "keygen":
+        _private_key, public_key = bundle_lib.ensure_keypair()
+        print(bundle_lib.public_key_pem(public_key))
+        return 0
+
+    models = json.loads(Path(args.models).read_text(encoding="utf-8"))
+    evaluation = json.loads(Path(args.evaluation).read_text(encoding="utf-8"))
+    costs = json.loads(Path(args.costs).read_text(encoding="utf-8"))
+    intake_instructions = Path(args.intake).read_text(encoding="utf-8").strip()
+
+    try:
+        office = Office(args.origin)
+        roles = bundle_lib.roles_from_office(office, models)
+        origin_id = "office-" + office.value
+    except ValueError:
+        try:
+            agents = call(args, "GET", "/api/agents")["agents"]
+        except SystemExit as error:
+            raise SystemExit(
+                f"'{args.origin}' non e' un ufficio noto e l'hub non risponde per cercarlo"
+                f" come agente: {error}"
+            ) from error
+        agent = next(
+            (
+                a
+                for a in agents
+                if a["id"] == args.origin or a["name"].lower() == args.origin.lower()
+            ),
+            None,
+        )
+        if agent is None:
+            raise SystemExit("ufficio o agente sconosciuto: " + args.origin)
+        roles = bundle_lib.roles_from_agent(agent, models)
+        origin_id = "agent-" + agent["id"]
+
+    commit = (
+        subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], cwd=str(ROOT), capture_output=True, text=True
+        ).stdout.strip()
+        or "unknown"
+    )
+    try:
+        import importlib.metadata as metadata
+
+        os_version = metadata.version("ryzhuk-os")
+    except Exception:  # noqa: BLE001 - pacchetto non installato in modalita' editabile
+        os_version = "0.0.0"
+
+    if args.bundle_command == "preview":
+        bundle = bundle_lib.compose_bundle(
+            division=args.division,
+            version=args.version,
+            origin_id=origin_id,
+            os_version=os_version,
+            os_commit=commit,
+            roles=roles,
+            intake_instructions=intake_instructions,
+            golden_path=args.golden,
+            evaluation=evaluation,
+            costs=costs,
+            migration_note=args.migration_note or None,
+            created_at=args.now,
+        )
+        bundle["approved_by"] = args.approved_by
+        bundle["approved_at"] = args.now
+        content_hash = bundle_lib.compute_content_hash(bundle)
+        print("content_hash da far approvare:", content_hash)
+        print(
+            "(usa lo stesso --now e lo stesso id in 'bundle export --approval-token'"
+            " --approval-hash " + content_hash + ")"
+        )
+        return 0
+
+    token = ApprovalToken(
+        id=args.approval_token, artifact_hash=args.approval_hash, expires_at=args.approval_expires
+    )
+    try:
+        bundle, report = bundle_lib.export_bundle(
+            division=args.division,
+            version=args.version,
+            origin_id=origin_id,
+            os_version=os_version,
+            os_commit=commit,
+            roles=roles,
+            intake_instructions=intake_instructions,
+            golden_path=args.golden,
+            evaluation=evaluation,
+            costs=costs,
+            approval_token=token,
+            out_path=args.out,
+            migration_note=args.migration_note or None,
+            now=args.now or None,
+        )
+    except bundle_lib.GateError as error:
+        raise SystemExit(str(error))
+
+    for name, check in report.checks.items():
+        print(
+            f"  {name}: OK - {check['detail']}"
+            if check["ok"]
+            else f"  {name}: KO - {check['detail']}"
+        )
+
+    conn = sqlite3.connect(str(DB_PATH), timeout=BUSY_TIMEOUT)
+    conn.row_factory = sqlite3.Row
+    try:
+        repo = ContractRepository(conn, threading.Lock())
+        revision = bundle_lib.register_bundle(bundle, repo)
+    finally:
+        conn.close()
+
+    print("bundle scritto in:", args.out)
+    print("content_hash:", bundle["content_hash"])
+    print("registrato nel contract_store, revisione", revision)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ryzhuk-os", description="Ryzhuk OS dal terminale")
     parser.add_argument("--url", default=DEFAULT_URL)
@@ -376,7 +506,71 @@ def main(argv: list[str] | None = None) -> int:
         "--no-spawn", action="store_true", help="non avviare il server se e' spento"
     )
 
+    bundle_cmd = sub.add_parser(
+        "bundle", help="esporta e firma un bundle di divisione (T-030, RFC-010 SS4.2)"
+    )
+    bundle_sub = bundle_cmd.add_subparsers(dest="bundle_command", required=True)
+    bundle_sub.add_parser(
+        "keygen", help="genera (al primo uso) la chiave del bundle e stampa solo la chiave pubblica"
+    )
+    bexport = bundle_sub.add_parser(
+        "export", help="compone, verifica col Gate, firma e registra il bundle"
+    )
+    bexport.add_argument(
+        "origin", help="slug ufficio (direction|web|design|strategy|content) o id/nome agente"
+    )
+    bexport.add_argument("--division", required=True, help="slug della divisione sul sito")
+    bexport.add_argument("--version", required=True, help="SemVer del bundle")
+    bexport.add_argument("--golden", required=True, help="file JSONL dei casi golden")
+    bexport.add_argument("--evaluation", required=True, help="file JSON con l'ultima valutazione")
+    bexport.add_argument("--costs", required=True, help="file JSON con i costi misurati per driver")
+    bexport.add_argument(
+        "--intake", required=True, help="file di testo con le istruzioni di intake"
+    )
+    bexport.add_argument(
+        "--models",
+        required=True,
+        help="file JSON {pm|generator|critic: {simple,medium,complex: provider/modello}}",
+    )
+    bexport.add_argument("--approval-token", required=True, help="id del token di approvazione")
+    bexport.add_argument(
+        "--approval-hash", required=True, help="hash del contenuto approvato dal proprietario"
+    )
+    bexport.add_argument("--approval-expires", required=True, help="scadenza ISO8601 del token")
+    bexport.add_argument("--out", required=True, help="file bundle.json in uscita")
+    bexport.add_argument("--migration-note", default="")
+    bexport.add_argument(
+        "--now",
+        default="",
+        help="istante ISO8601 congelato (created_at/approved_at); di norma uguale a"
+        " quello usato per 'bundle preview' quando si genera il token",
+    )
+
+    bpreview = bundle_sub.add_parser(
+        "preview",
+        help="calcola il content_hash da far approvare al proprietario, senza firmare ne' scrivere nulla",
+    )
+    for target in (bpreview,):
+        target.add_argument("origin")
+        target.add_argument("--division", required=True)
+        target.add_argument("--version", required=True)
+        target.add_argument("--golden", required=True)
+        target.add_argument("--evaluation", required=True)
+        target.add_argument("--costs", required=True)
+        target.add_argument("--intake", required=True)
+        target.add_argument("--models", required=True)
+        target.add_argument("--migration-note", default="")
+        target.add_argument(
+            "--approved-by", required=True, help="id del token che poi firmera' export"
+        )
+        target.add_argument(
+            "--now", required=True, help="istante ISO8601 da congelare per l'export"
+        )
+
     args = parser.parse_args(argv)
+
+    if args.command == "bundle":
+        return _bundle_command(args)
 
     if args.command == "agents":
         for agent in call(args, "GET", "/api/agents")["agents"]:

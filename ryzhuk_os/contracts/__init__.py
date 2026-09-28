@@ -17,6 +17,7 @@ from .common import (
     require_text,
     utc_now,
 )
+from .division_bundle import DivisionBundleRecord
 from .dogfood import DogfoodChangeRecord
 from .events import EventEnvelope
 from .graph import KnowledgeEdge, KnowledgeNode
@@ -59,6 +60,7 @@ __all__ = [
     "ContractError",
     "ContractValidationError",
     "DataClassification",
+    "DivisionBundleRecord",
     "DogfoodChangeRecord",
     "EventEnvelope",
     "Evidence",

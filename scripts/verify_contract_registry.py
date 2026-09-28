@@ -25,6 +25,7 @@ CONTRACT_MODULES = (
     "compute",
     "costs",
     "desktop_actions",
+    "division_bundle",
     "dogfood",
     "event_envelope",
     "events",
