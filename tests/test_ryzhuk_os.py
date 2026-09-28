@@ -8009,7 +8009,7 @@ class TestShellStructure(TestShellBase):
         sez_ids = {s["id"] for s in surfaces.sections()}
         pagine = self.page.split("const PAGINE = {", 1)[1].split("};", 1)[0]
         keys = re.findall(r"'([a-z]+/[a-z]+)':", pagine)
-        self.assertEqual(len(keys), 50, "devono esserci 50 pagine")
+        self.assertEqual(len(keys), 51, "devono esserci 51 pagine")
         for key in keys:
             self.assertIn(key.split("/")[0], sez_ids, f"pagina senza sezione: {key}")
 

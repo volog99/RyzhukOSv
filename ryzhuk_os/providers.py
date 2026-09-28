@@ -31,6 +31,7 @@ import json
 import subprocess
 import sys
 import threading
+import time
 
 import httpx
 
@@ -892,6 +893,63 @@ def installed_models_detailed(base: str = "") -> list[dict]:
         return [m for m in data.get("models") or [] if m.get("name")]
     except Exception:  # noqa: BLE001 - spento e' una risposta valida
         return []
+
+
+def ollama_quick_test(
+    profile_id: str,
+    prompt: str = "",
+    dest_dir=local_model_profile.DEFAULT_ARCHIVE_DIR,
+    base: str = "",
+) -> dict:
+    """«Prova rapida» (T-041, RFC-011 §6): un prompt breve al modello del
+    profilo, con i parametri risolti dal profilo stesso (stesso punto unico
+    di invio di `_ollama`, `ollama_payload_fields`). Ritorna risposta, tempo
+    e token letti/generati (`prompt_eval_count`/`eval_count`). Se Ollama non
+    risponde, alza `ProviderError` (la rotta la traduce in 503): mai un
+    crash, mai un 200 con una risposta inventata.
+    """
+    profile = local_model_profile.get_profile(profile_id, dest_dir)
+    if profile is None:
+        raise ProviderError(f"profilo sconosciuto: {profile_id}")
+    model = profile.get("ollama_tag") or ""
+    if not model:
+        raise ProviderError(f"il profilo '{profile_id}' non ha un ollama_tag")
+    prompt_text = prompt.strip() or "Rispondi con una sola breve frase: sei operativo?"
+    fields = local_model_profile.ollama_payload_fields(model, dest_dir=dest_dir)
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt_text}],
+        "stream": True,
+        "options": fields["options"],
+    }
+    for key in ("keep_alive", "format", "think"):
+        if key in fields:
+            payload[key] = fields[key]
+    url = (base or DEFAULT_BASE["ollama"]).rstrip("/") + "/api/chat"
+    start = time.monotonic()
+    parts: list[str] = []
+    usage: dict = {}
+    with _open(url, payload, {}) as stream:
+        for line in stream:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if row.get("error"):
+                raise ProviderError(str(row["error"]))
+            parts.append((row.get("message") or {}).get("content") or "")
+            if row.get("done"):
+                usage = row
+    return {
+        "model": model,
+        "response": "".join(parts),
+        "elapsedMs": round((time.monotonic() - start) * 1000),
+        "tokensIn": usage.get("prompt_eval_count", 0),
+        "tokensOut": usage.get("eval_count", 0),
+    }
 
 
 def models_menu(store) -> list[str]:

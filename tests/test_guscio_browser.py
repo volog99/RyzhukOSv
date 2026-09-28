@@ -135,6 +135,15 @@ class TestGuscioNelBrowser(unittest.TestCase):
             Path(cls.token_dir) / "curator_guscio.sqlite3"
         )
 
+        # L'archivio dei profili modello locale (T-041a) e' per default sotto
+        # il repository vero (`data/local_models`): scambiato qui come
+        # `CURATOR_QUEUE` sopra, o le prove B27-B29 scriverebbero li'.
+        from ryzhuk_os import local_model_profile as lmp
+
+        cls._lmp_archive_dir = Path(cls.token_dir) / "local_models_guscio"
+        lmp.DEFAULT_ARCHIVE_DIR = cls._lmp_archive_dir
+        lmp.DEFAULT_SERVER_SETTINGS_PATH = cls._lmp_archive_dir / "_server_settings.json"
+
         cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server_module.Handler)
         cls.httpd.daemon_threads = True
         cls.port = cls.httpd.server_address[1]
@@ -1018,6 +1027,97 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.click("#bnApprove")
         self.page.wait_for_selector("text=Anteprima scaduta", timeout=8000)
         self.assertFalse(out_path.exists(), "l'export non deve partire con un'anteprima scaduta")
+
+    # -- Modelli locali (T-041a, RFC-011 SS3.1-SS3.4) ------------------------
+
+    def _apri_local_models(self):
+        self._apri()
+        self.page.evaluate("vai('org', 'modellilocali')")
+        self.page.wait_for_selector("#lmElenco", timeout=8000)
+
+    def _crea_profilo_lm(self, profile_id: str, *, temperature: float = 0.3) -> dict:
+        status, body = self.call(
+            "PUT",
+            f"/api/local-model-profiles/{profile_id}",
+            {
+                "ollama_tag": "qwen3.5:9b",
+                "roles": {"assigned": ["general"]},
+                "generation": {"temperature": temperature, "num_ctx": 8192},
+                "revision": None,
+            },
+        )
+        self.assertEqual(status, 200, body)
+        return body["profile"]
+
+    def test_B27_modifica_con_differenza_e_salvataggio(self):
+        profile_id = f"browser-lm-{uuid_module.uuid4().hex[:8]}"
+        self._crea_profilo_lm(profile_id)
+        self._apri_local_models()
+        self.page.click(f'[data-lm-apri="{profile_id}"]')
+        self.page.wait_for_selector("#lmF_temperature", timeout=8000)
+        self.page.fill("#lmF_temperature", "0.77")
+        self.page.click("#lmDiffBtn")
+        self.page.wait_for_selector("text=generation.temperature", timeout=8000)
+        testo_diff = self.page.inner_text("#lmDiffOut")
+        self.assertIn("0.3", testo_diff)
+        self.assertIn("0.77", testo_diff)
+        self.page.click("#lmSaveBtn")
+        self.page.wait_for_selector("text=Salvato (revisione 2)", timeout=8000)
+        self.assertEqual(self.page.input_value("#lmF_temperature"), "0.77")
+        status, body = self.call("GET", f"/api/local-model-profiles/{profile_id}")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["profile"]["generation"]["temperature"], 0.77)
+
+    def test_B28_conflitto_409_mostrato(self):
+        profile_id = f"browser-lm-{uuid_module.uuid4().hex[:8]}"
+        self._crea_profilo_lm(profile_id)
+        self._apri_local_models()
+        self.page.click(f'[data-lm-apri="{profile_id}"]')
+        self.page.wait_for_selector("#lmF_temperature", timeout=8000)
+        # "un altro pannello" salva nel frattempo: la revisione 1 diventa 2.
+        status, _body = self.call(
+            "PUT",
+            f"/api/local-model-profiles/{profile_id}",
+            {
+                "ollama_tag": "qwen3.5:9b",
+                "roles": {"assigned": ["general"]},
+                "generation": {"temperature": 0.55, "num_ctx": 8192},
+                "revision": 1,
+            },
+        )
+        self.assertEqual(status, 200)
+        self.page.fill("#lmF_temperature", "0.11")
+        self.page.click("#lmSaveBtn")
+        self.page.wait_for_selector("text=Modificato nel frattempo", timeout=8000)
+        # ricaricata la versione piu' recente (quella salvata altrove, non la nostra)
+        self.assertEqual(self.page.input_value("#lmF_temperature"), "0.55")
+        status, body = self.call("GET", f"/api/local-model-profiles/{profile_id}")
+        self.assertEqual(body["profile"]["generation"]["temperature"], 0.55)
+
+    def test_B29_ritorno_a_una_versione(self):
+        profile_id = f"browser-lm-{uuid_module.uuid4().hex[:8]}"
+        self._crea_profilo_lm(profile_id, temperature=0.2)
+        status, _body = self.call(
+            "PUT",
+            f"/api/local-model-profiles/{profile_id}",
+            {
+                "ollama_tag": "qwen3.5:9b",
+                "roles": {"assigned": ["general"]},
+                "generation": {"temperature": 0.9, "num_ctx": 8192},
+                "revision": 1,
+            },
+        )
+        self.assertEqual(status, 200)
+        self._apri_local_models()
+        self.page.click(f'[data-lm-apri="{profile_id}"]')
+        self.page.wait_for_selector("#lmF_temperature", timeout=8000)
+        self.assertEqual(self.page.input_value("#lmF_temperature"), "0.9")
+        self.page.click('[data-lm-rollback="1"]')
+        self.page.wait_for_selector("text=Salvato (revisione 1)", timeout=8000)
+        self.assertEqual(self.page.input_value("#lmF_temperature"), "0.2")
+        status, body = self.call("GET", f"/api/local-model-profiles/{profile_id}")
+        self.assertEqual(body["profile"]["generation"]["temperature"], 0.2)
+        self.assertEqual(body["profile"]["revision"], 1)
 
     def test_Z_nessun_pageerror_nell_intera_sessione(self):
         self.assertEqual(

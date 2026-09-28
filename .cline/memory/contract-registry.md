@@ -13,22 +13,22 @@ Fonti e verifica:
   `ryzhuk_os/contracts/costs.py`; T-009 `+2` in `contracts/code_memory.py`; T-007 `+2`
   in `contracts/schedule.py`; T-008 `+3` in `contracts/behavior.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
-  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **272 decoratori,
-  238 path distinti** al 2026-09-28 dopo T-BUNDLE-UI-OS (1 path in più: `POST
-  /api/division-bundles/([^/]+)/preview` — RFC-010 §4.2: stessa
-  composizione/Gate di `.../export` ma senza scrivere ne' registrare nulla,
-  con la condizione di approvazione del Gate marcata "in attesa" invece di
-  valutata contro un token - serve l'anteprima del pannello «Esporta bundle»,
-  riservato al proprietario come `.../export`; il conteggio verificato sul
-  codice subito prima di T-BUNDLE-UI-OS era 271 decoratori/237 path, come
-  dichiarato qui per T-010-OS, corretto ora, nessuna riga mancante per quel
-  divario secondo `scripts.verify_contract_registry`; prima di T-010-OS erano
-  270/236 dopo T-018b3a, prima ancora 268/234 dopo T-018b2, prima ancora
-  265/231 dopo T-018b1, prima ancora 262/229 dopo T-018a1, prima ancora
-  254/222 dopo T-017).
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **284 decoratori,
+  246 path distinti** al 2026-09-28 dopo T-041a (7 path in più: le rotte del
+  pannello «Modelli locali», RFC-011 §3.1-§3.4 — `/api/local-model-profiles`
+  (GET/POST), `/api/local-model-profiles/([^/]+)` (GET/PUT),
+  `/api/local-model-profiles/([^/]+)/diff`,
+  `/api/local-model-profiles/([^/]+)/rollback`,
+  `/api/local-model-profiles/([^/]+)/quick-test`,
+  `/api/ollama-server-settings` (GET/PUT),
+  `/api/ollama-server-settings/apply` — tutte riservate al proprietario come
+  le rotte del bundle di divisione; il conteggio verificato sul codice subito
+  prima di T-041a era 274 decoratori/239 path, gia' coerente col registro
+  secondo `scripts.verify_contract_registry` nonostante il testo qui non
+  fosse stato aggiornato dopo T-BUNDLE-UI-OS).
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
-  numero di righe API della tabella (sezione 1.1) deve restare 238 dopo la
-  riga aggiunta da T-BUNDLE-UI-OS (238 = 237 gia' presenti + 1 nuova).
+  numero di righe API della tabella (sezione 1.1) deve restare 246 dopo le 7
+  righe aggiunte da T-041a (246 = 239 gia' presenti + 7 nuove).
 
 Convenzioni:
 
@@ -63,7 +63,7 @@ Voci esterne già registrate nel registro dell'ecosistema (non verificate qui su
 codice): `rz.api.intake_guest`, `rz.api.quotes`, `rz.api.admin_quote_validate`,
 `rz.api.pricing`, `rz.api.wallet`, `rz.api.divisions`.
 
-### 1.1 Rotte locali di `ryzhuk_os/server.py` — 238 righe, 272 decoratori
+### 1.1 Rotte locali di `ryzhuk_os/server.py` — 246 righe, 284 decoratori
 (titolo non aggiornato da T-017 fino a T-018b1: la tabella stessa era gia'
 a 229 righe prima di questo incarico, verificato contando le righe)
 
@@ -247,6 +247,13 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.models_table | GET | /api/models/table | token/sessione | implemented |
 | rz.api.models_route | POST | /api/models/route | token/sessione | implemented |
 | rz.api.models_compare | POST | /api/models/compare | token/sessione | implemented |
+| rz.api.local_model_profiles | GET, POST | /api/local-model-profiles | token/sessione + solo-admin | implemented |
+| rz.api.local_model_profiles_item | GET, PUT | /api/local-model-profiles/([^/]+) | token/sessione + solo-admin | implemented |
+| rz.api.local_model_profiles_diff | POST | /api/local-model-profiles/([^/]+)/diff | token/sessione + solo-admin | implemented |
+| rz.api.local_model_profiles_rollback | POST | /api/local-model-profiles/([^/]+)/rollback | token/sessione + solo-admin | implemented |
+| rz.api.local_model_profiles_quick_test | POST | /api/local-model-profiles/([^/]+)/quick-test | token/sessione + solo-admin | implemented |
+| rz.api.ollama_server_settings | GET, PUT | /api/ollama-server-settings | token/sessione + solo-admin | implemented |
+| rz.api.ollama_server_settings_apply | POST | /api/ollama-server-settings/apply | token/sessione + solo-admin | implemented |
 | rz.api.observability | GET | /api/observability | token/sessione | implemented |
 | rz.api.offices | GET | /api/offices | token/sessione | implemented |
 | rz.api.offices_generate | POST | /api/offices/generate | token/sessione | implemented |
