@@ -4205,6 +4205,13 @@ async function bundleExportPanel() {
   async function bnApprovaEsporta() {
     if (!anteprima) return;
     bnErroreCampo('');
+    // Ricontrollato anche qui (non solo a render): il pulsante puo' restare
+    // abilitato se i 4 minuti scadono senza un nuovo render nel frattempo.
+    if ((Date.now() - anteprima.ts) > 4 * 60 * 1000) {
+      bnErroreCampo("Anteprima scaduta (oltre 4 minuti): rifai l'anteprima prima di esportare.");
+      bnRenderEsito();
+      return;
+    }
     const btn = $('bnApprove');
     btn.disabled = true; btn.textContent = 'Esporto…';
     try {

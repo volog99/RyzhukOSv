@@ -886,6 +886,128 @@ class TestGuscioNelBrowser(unittest.TestCase):
             "il ricordo approvato non e' stato trovato in chiaro nella ricerca",
         )
 
+    # -- Bundle di divisione (T-BUNDLE-UI-OS, RFC-010 SS4.2) -----------------
+    # Rotte /preview e /export reali (mai un mock): il file golden va scritto
+    # dentro il repository vero (ROOT non e' scambiato in questa classe), ma
+    # sotto data/ (ignorato da git) e ripulito da ciascuna prova con
+    # addCleanup - come l'export che ne risulta.
+
+    def _apri_bundle(self):
+        self._apri()
+        self.page.evaluate("vai('controllo', 'bundle')")
+        self.page.wait_for_selector("#bnDivision", timeout=8000)
+
+    def _golden_file_reale(self, nome: str) -> str:
+        path = self.server_module.division_bundle.ROOT / "data" / nome
+        path.parent.mkdir(parents=True, exist_ok=True)
+        row = {
+            "id": "g1",
+            "role": "pm",
+            "input": "Vorrei un sito e-commerce",
+            "checks": [["e-commerce", "negozio online"]],
+        }
+        path.write_text(json.dumps(row), encoding="utf-8")
+        self.addCleanup(lambda: path.unlink(missing_ok=True))
+        return str(path)
+
+    def _compila_form_bundle(self, division: str, golden_path: str, *, mean_score: float = 0.9):
+        self.page.fill("#bnDivision", division)
+        self.page.select_option("#bnOrigin", "web")
+        self.page.fill("#bnVersion", "1.0.0")
+        self.page.fill("#bnGolden", golden_path)
+        self.page.fill("#bnIntake", "Chiedi tipo di sito e scadenza.")
+        self.page.fill(
+            "#bnModels",
+            json.dumps(
+                {
+                    "pm": {"simple": "a/b", "medium": "a/b", "complex": "a/b"},
+                    "generator": {"simple": "a/b", "medium": "a/b", "complex": "a/b"},
+                    "critic": {"simple": "a/b", "medium": "a/b", "complex": "a/b"},
+                }
+            ),
+        )
+        self.page.fill(
+            "#bnEvaluation",
+            json.dumps(
+                {
+                    "mean_score": mean_score,
+                    "case_count": 1,
+                    "model": "a/b",
+                    "evaluated_at": "2026-01-01T00:00:00Z",
+                }
+            ),
+        )
+        self.page.fill(
+            "#bnCosts",
+            json.dumps(
+                [{"driver": "development", "median": 1.0, "p90": 2.0, "period": "2026-09", "samples": 10}]
+            ),
+        )
+
+    def _out_path_bundle(self, division: str):
+        return (
+            self.server_module.division_bundle.ROOT
+            / "data"
+            / "division_bundle_exports"
+            / f"{division}@1.0.0.json"
+        )
+
+    def test_B24_bundle_anteprima_mostra_hash_e_i_controlli_del_gate(self):
+        division = f"browser-bundle-{uuid_module.uuid4().hex[:8]}"
+        golden = self._golden_file_reale(f"tmp_golden_{division}.jsonl")
+        self.addCleanup(lambda: self._out_path_bundle(division).unlink(missing_ok=True))
+        self._apri_bundle()
+        self._compila_form_bundle(division, golden)
+        self.page.click("#bnPreview")
+        self.page.wait_for_selector("text=hash:", timeout=8000)
+        testo = self.page.inner_text("#bnOut")
+        self.assertIn("hash:", testo)
+        self.assertIn("schema", testo)
+        self.assertIn("golden", testo)
+        self.assertIn("costs", testo)
+        self.assertIn("secrets", testo)
+        self.assertIn("in attesa", testo)  # approvazione, non ancora concessa
+        self.assertFalse(self.page.is_disabled("#bnApprove"))
+        self.assertNotIn("undefined", testo)
+        # Nessun file scritto ne' registrato dalla sola anteprima.
+        self.assertFalse(self._out_path_bundle(division).exists())
+
+    def test_B25_bundle_approva_ed_esporta_produce_il_file(self):
+        division = f"browser-bundle-{uuid_module.uuid4().hex[:8]}"
+        golden = self._golden_file_reale(f"tmp_golden_{division}.jsonl")
+        out_path = self._out_path_bundle(division)
+        self.addCleanup(lambda: out_path.unlink(missing_ok=True))
+        self._apri_bundle()
+        self._compila_form_bundle(division, golden)
+        self.page.click("#bnPreview")
+        self.page.wait_for_selector("text=hash:", timeout=8000)
+        self.page.click("#bnApprove")
+        self.page.wait_for_selector("text=esportato e firmato", timeout=8000)
+        testo = self.page.inner_text("#bnOut")
+        self.assertIn(str(out_path), testo)
+        self.assertTrue(out_path.exists(), "l'export non ha scritto il file atteso")
+        scritto = json.loads(out_path.read_text(encoding="utf-8"))
+        self.assertEqual(scritto["division"], division)
+        self.assertEqual(scritto["approved_by"], "admin")
+        self.assertIn("content_hash", scritto)
+        self.assertIn("signature", scritto)
+
+    def test_B26_bundle_anteprima_scaduta_chiede_di_rifarla(self):
+        division = f"browser-bundle-{uuid_module.uuid4().hex[:8]}"
+        golden = self._golden_file_reale(f"tmp_golden_{division}.jsonl")
+        out_path = self._out_path_bundle(division)
+        self.addCleanup(lambda: out_path.unlink(missing_ok=True))
+        self._apri_bundle()
+        self._compila_form_bundle(division, golden)
+        self.page.click("#bnPreview")
+        self.page.wait_for_selector("text=hash:", timeout=8000)
+        # Finge che siano passati 5 minuti (oltre i 4 concessi) senza
+        # aspettarli davvero: sposta avanti solo l'orologio di QUESTA pagina.
+        self.page.evaluate("() => { const reale = Date.now; Date.now = () => reale() + 5 * 60 * 1000; }")
+        self.page.click("#bnApprove")
+        self.page.wait_for_selector("text=Anteprima scaduta", timeout=8000)
+        self.assertFalse(out_path.exists(), "l'export non deve partire con un'anteprima scaduta")
+
     def test_Z_nessun_pageerror_nell_intera_sessione(self):
         self.assertEqual(
             self.page_errors, [], "pageerror nel browser: " + " | ".join(self.page_errors)
