@@ -205,17 +205,17 @@ if sys.platform == "win32":
     import msvcrt
 
     def _lock_fd(fd: int) -> None:
-        try:
-            os.write(fd, b"0")
-        except OSError:  # pragma: no cover - file gia' non vuoto
-            pass
+        # LK_NBLCK in un ciclo breve, non LK_LOCK: LK_LOCK riprova solo dopo
+        # 1 secondo per tentativo, e sotto contesa bloccava per secondi (visto
+        # sul PC: 200 prove concorrenti ferme per minuti). Windows blocca anche
+        # oltre la fine del file, quindi non serve scriverci prima.
         while True:
             os.lseek(fd, 0, os.SEEK_SET)
             try:
-                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
                 return
             except OSError:
-                time.sleep(0.01)
+                time.sleep(0.005)
 
     def _unlock_fd(fd: int) -> None:
         os.lseek(fd, 0, os.SEEK_SET)

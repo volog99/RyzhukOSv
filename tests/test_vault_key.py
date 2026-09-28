@@ -51,11 +51,15 @@ def _fake_dpapi_factory():
     return fake
 
 
+@pytest.mark.skipif(
+    sys.platform.startswith("win"),
+    reason="ramo di ripiego senza DPAPI: su Windows DPAPI e' obbligatorio (OS-3, test_win32_*)",
+)
 def test_ensure_vault_key_genera_e_rilegge_senza_dpapi(tmp_path):
     """Senza DPAPI (ripiego esplicito): la chiave viene generata, scritta con
     permessi 0600 fuori dalla posizione data e riletta identica."""
     key_path = tmp_path / "outside_data" / "vault_key.bin"
-    no_dpapi = _dpapi_locale()
+    no_dpapi = lambda data, unprotect: None  # noqa: E731
 
     key1 = vault_key.ensure_vault_key(key_path=key_path, dpapi_func=no_dpapi)
     assert key_path.exists()
