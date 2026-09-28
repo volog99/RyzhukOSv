@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ryzhukai.net/schemas/rz.integration.division_bundle/1.0.json",
-  "title": "rz.integration.division_bundle 1.0 (RFC-010 §4.1, copia locale per il Gate di Ryzhuk OS)",
+  "title": "rz.integration.division_bundle 1.0 (RFC-010 §4.1)",
   "type": "object",
   "additionalProperties": false,
   "required": [

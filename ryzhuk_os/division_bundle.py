@@ -1,7 +1,7 @@
 """Esportazione e firma del bundle di divisione (RFC-010 SS4.2, T-030).
 
 Compone un bundle `rz.integration.division_bundle` 1.0 da un ufficio o da un
-agente, lo fa passare dal Gate a 5 condizioni e, solo se tutte passano, lo
+agente, lo fa passare dal Gate a piu' condizioni e, solo se tutte passano, lo
 firma con Ed25519 e lo registra nel contract_store. Nessun file esce se il
 Gate rifiuta anche una sola condizione.
 
@@ -16,8 +16,10 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import math
 import os
 import re
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -29,7 +31,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 
 from ryzhuk_os import store as _store
-from ryzhuk_os.contracts.common import ContractValidationError, canonical_json, utc_now
+from ryzhuk_os.contracts.common import ContractValidationError, utc_now
 from ryzhuk_os.contracts.division_bundle import DivisionBundleRecord
 from ryzhuk_os.contracts.work_order import Office
 from ryzhuk_os.offices import profile_for
@@ -42,15 +44,51 @@ VAULT_PATH = ROOT / "data" / "division_bundle_vault.json"
 GOLDEN_SCORE_THRESHOLD = 0.8
 ROLES = ("pm", "generator", "critic")
 
-SECRET_PATTERNS = [
-    re.compile(r"sk-[A-Za-z0-9]{16,}"),
-    re.compile(r"AKIA[0-9A-Z]{16}"),
-    re.compile(r"ghp_[A-Za-z0-9]{20,}"),
-    re.compile(r"-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----"),
-    re.compile(r"(?i)api[_-]?key\s*[:=]\s*['\"]?[A-Za-z0-9_\-]{16,}"),
-    re.compile(r"(?i)password\s*[:=]\s*['\"]?\S{6,}"),
-    re.compile(r"(?i)bearer\s+[A-Za-z0-9_\-.]{16,}"),
-]
+# Limiti coerenti con lo schema del sito (RFC-010): il Gate li applica come
+# regola di business, non come vincolo dello schema, cosi' lo schema JSON di
+# Ryzhuk OS resta identico, byte per byte, a quello del sito (si veda il
+# test incrociato su schema).
+MAX_GOLDEN_CASES = 50
+MAX_SYSTEM_PROMPT_CHARS = 20000
+MAX_GOLDEN_INPUT_CHARS = 4000
+MAX_INTAKE_CHARS = 20000
+
+# Elenco condiviso dei pattern di segreti: se il repository del sito ha
+# pubblicato `docs/contracts/data/secret-patterns.json`, e' quella la fonte;
+# altrimenti si usa la copia locale con lo stesso contenuto.
+SITE_ROOT = ROOT.parent / "www.Ryzhuk Ai.net" / "ryzhukai_github" / "ryzhukai.net"
+SITE_SECRET_PATTERNS_PATH = SITE_ROOT / "docs" / "contracts" / "data" / "secret-patterns.json"
+LOCAL_SECRET_PATTERNS_PATH = Path(__file__).resolve().parent / "schemas" / "secret-patterns.json"
+
+# Token >= 32 caratteri: soglia di entropia (bit/carattere) sopra la quale un
+# token alfanumerico opaco (non riconosciuto da un pattern noto) e' trattato
+# come probabile segreto. ~4.3 bit/carattere e' tipico di chiavi hex/base64
+# casuali; testo naturale resta ben sotto.
+ENTROPY_MIN_LENGTH = 32
+ENTROPY_THRESHOLD = 4.3
+ENTROPY_TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{%d,}" % ENTROPY_MIN_LENGTH)
+BASE64_TOKEN_RE = re.compile(r"[A-Za-z0-9+/]{20,}={0,2}")
+
+
+def _secret_patterns_path() -> Path:
+    if SITE_SECRET_PATTERNS_PATH.exists():
+        return SITE_SECRET_PATTERNS_PATH
+    return LOCAL_SECRET_PATTERNS_PATH
+
+
+def _load_secret_patterns(path: str | Path | None = None) -> list[tuple[str, re.Pattern]]:
+    patterns_path = Path(path) if path else _secret_patterns_path()
+    data = json.loads(patterns_path.read_text(encoding="utf-8"))
+    entries = data.get("patterns", data) if isinstance(data, dict) else data
+    compiled: list[tuple[str, re.Pattern]] = []
+    for entry in entries:
+        name = entry.get("name", entry.get("regex", "?"))
+        flags = re.IGNORECASE if entry.get("ignore_case") else 0
+        compiled.append((name, re.compile(entry["regex"], flags)))
+    return compiled
+
+
+SECRET_PATTERNS = _load_secret_patterns()
 
 
 class GateError(ContractValidationError):
@@ -171,36 +209,95 @@ def compose_bundle(
 # ------------------------------------------------------------- hash e firma
 
 
-def _normalize_numbers(value: Any) -> Any:
-    """Un float senza parte frazionaria diventa int, come i numeri di JS.
+_NUMBER_REPR_RE = re.compile(r"^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$")
 
-    JavaScript ha un solo tipo numerico: `JSON.stringify(1.0)` scrive `1`,
-    mai `1.0`. Senza questo passo un costo come `1.0` finirebbe nel JSON
-    canonico come `"1.0"` lato Ryzhuk OS e come `"1"` lato sito, con due
-    `content_hash` diversi per lo stesso bundle.
+
+def _js_number_string(number: float) -> str:
+    """Rappresentazione di un numero come farebbe `Number.prototype.toString`.
+
+    Implementa l'algoritmo ECMA-262 (Number::toString, radix 10), lo stesso
+    che usa `JSON.stringify` lato sito: notazione a virgola fissa per
+    `-6 < n <= 21` (dove `n` e' la posizione del punto decimale rispetto alle
+    cifre significative), notazione esponenziale altrimenti. Python usa lo
+    stesso algoritmo "shortest round-trip" per le cifre (dtoa), quindi si
+    parte da `repr()` per le cifre e si riformatta secondo le soglie di JS,
+    che sono diverse da quelle di Python (es. `5e-05` in Python, `0.00005`
+    in JS; `1e21` resta esponenziale in entrambi ma con soglia diversa).
     """
+    if math.isnan(number):
+        raise ValueError("NaN non e' un numero JSON valido")
+    if math.isinf(number):
+        raise ValueError("Infinity non e' un numero JSON valido")
+    if number == 0:
+        return "0"  # JSON.stringify(-0) === "0"
+    sign = "-" if number < 0 else ""
+    match = _NUMBER_REPR_RE.match(repr(abs(number)))
+    if not match:  # pragma: no cover - repr() di un float e' sempre in questa forma
+        raise ValueError(f"formato numerico inatteso: {number!r}")
+    int_part, frac_part, exp_part = match.group(1), match.group(2) or "", int(match.group(3) or 0)
+    combined = int_part + frac_part
+    stripped = combined.lstrip("0")
+    if not stripped:
+        return "0"
+    digits = stripped.rstrip("0") or "0"
+    trailing_removed = len(stripped) - len(digits)
+    k = len(digits)
+    n = k + exp_part - len(frac_part) + trailing_removed
+    if k <= n <= 21:
+        body = digits + "0" * (n - k)
+    elif 0 < n <= 21:
+        body = digits[:n] + "." + digits[n:]
+    elif -6 < n <= 0:
+        body = "0." + "0" * (-n) + digits
+    else:
+        exponent = n - 1
+        mantissa = digits[0] + ("." + digits[1:] if k > 1 else "")
+        body = mantissa + "e" + ("+" if exponent >= 0 else "-") + str(abs(exponent))
+    return sign + body
+
+
+def _canonical_json_js(value: Any) -> str:
+    """JSON canonico (chiavi ordinate, senza spazi) con numeri come JS.
+
+    Deve restare identico, byte per byte, a `computeContentHash` del sito
+    (`apps/api/src/lib/division-bundle/hash.ts`), che canonicalizza dopo
+    aver fatto un giro per `JSON.parse`/`JSON.stringify`: ogni numero passa
+    quindi da `Number.prototype.toString`, non dal formato con cui e' stato
+    scritto nel sorgente. `_js_number_string` replica esattamente quello.
+    """
+    if value is None:
+        return "null"
     if isinstance(value, bool):
-        return value
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return _js_number_string(float(value))
+    if isinstance(value, float):
+        return _js_number_string(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
     if isinstance(value, dict):
-        return {key: _normalize_numbers(item) for key, item in value.items()}
+        items = sorted(value.items(), key=lambda kv: kv[0])
+        body = ",".join(
+            f"{json.dumps(str(key), ensure_ascii=False)}:{_canonical_json_js(item)}"
+            for key, item in items
+        )
+        return "{" + body + "}"
     if isinstance(value, (list, tuple)):
-        return [_normalize_numbers(item) for item in value]
-    return value
+        return "[" + ",".join(_canonical_json_js(item) for item in value) + "]"
+    raise TypeError(f"tipo non serializzabile nel bundle: {type(value)!r}")
 
 
 def compute_content_hash(bundle: dict) -> str:
     """SHA-256 esadecimale del contenuto canonico, senza content_hash/signature.
 
-    Deve restare identico, byte per byte, a `computeContentHash` del sito
-    (`apps/api/src/lib/division-bundle/hash.ts`): stessa canonicalizzazione
-    (chiavi ordinate ricorsivamente, JSON compatto senza spazi, UTF-8) —
-    `canonical_json` di `ryzhuk_os.contracts.common` la produce identica una
-    volta normalizzati i numeri interi rappresentati come float.
+    Deve restare identico, byte per byte, a `computeContentHash` del sito:
+    stessa canonicalizzazione (chiavi ordinate ricorsivamente, JSON compatto
+    senza spazi, UTF-8) e stessa rappresentazione dei numeri di
+    `Number.prototype.toString` (`_canonical_json_js`), non quella di
+    `repr()`/`json.dumps` di Python.
     """
     rest = {k: v for k, v in bundle.items() if k not in ("content_hash", "signature")}
-    canonical = canonical_json(_normalize_numbers(rest))
+    canonical = _canonical_json_js(rest)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
@@ -288,11 +385,66 @@ def score_golden_case(answer: str, checks: list[list[str]]) -> float:
     return hit / len(checks)
 
 
+def _shannon_entropy(text: str) -> float:
+    if not text:
+        return 0.0
+    length = len(text)
+    counts = Counter(text)
+    return -sum((n / length) * math.log2(n / length) for n in counts.values())
+
+
+def _try_base64_decode(token: str) -> str | None:
+    """Il testo decodificato di `token` se e' base64 valido e leggibile, altrimenti None."""
+    padded = token + "=" * (-len(token) % 4)
+    try:
+        raw = base64.b64decode(padded, validate=True)
+    except Exception:  # noqa: BLE001 - non era base64 valido
+        return None
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    return text if text.isprintable() else None
+
+
+def _scan_text_for_secrets(text: str, path: str, findings: list[str]) -> None:
+    """Pattern noti sul testo cosi' com'e', poi sulla stessa stringa senza newline
+    (un segreto spezzato su due righe combacia solo cosi'), poi entropia e
+    base64 decodificato per i token opachi >= `ENTROPY_MIN_LENGTH` caratteri.
+    """
+    for name, pattern in SECRET_PATTERNS:
+        if pattern.search(text):
+            findings.append(f"{path}: corrisponde a {name}")
+
+    joined = re.sub(r"\s+", "", text)
+    if joined != text:
+        for name, pattern in SECRET_PATTERNS:
+            if pattern.search(joined) and not pattern.search(text):
+                findings.append(f"{path}: corrisponde a {name} (segreto spezzato su piu' righe)")
+
+    for token in dict.fromkeys(ENTROPY_TOKEN_RE.findall(text)):
+        has_letter = any(c.isalpha() for c in token)
+        has_digit = any(c.isdigit() for c in token)
+        if has_letter and has_digit:
+            entropy = _shannon_entropy(token)
+            if entropy >= ENTROPY_THRESHOLD:
+                findings.append(
+                    f"{path}: token ad alta entropia ({entropy:.2f} bit/carattere su "
+                    f"{len(token)} caratteri)"
+                )
+
+    for token in dict.fromkeys(BASE64_TOKEN_RE.findall(text)):
+        decoded = _try_base64_decode(token)
+        if decoded is None:
+            continue
+        for name, pattern in SECRET_PATTERNS:
+            if pattern.search(decoded):
+                findings.append(f"{path}: segreto in base64 (corrisponde a {name} decodificato)")
+
+
 def _scan_value_for_secrets(value: Any, path: str, findings: list[str]) -> None:
     if isinstance(value, str):
-        for pattern in SECRET_PATTERNS:
-            if pattern.search(value):
-                findings.append(f"{path}: corrisponde a {pattern.pattern}")
+        _scan_text_for_secrets(value, path, findings)
     elif isinstance(value, dict):
         for key, item in value.items():
             _scan_value_for_secrets(item, f"{path}.{key}", findings)
@@ -306,6 +458,36 @@ def scan_for_secrets(bundle: dict) -> list[str]:
     findings: list[str] = []
     _scan_value_for_secrets(bundle, "bundle", findings)
     return findings
+
+
+def check_limits(bundle: dict) -> list[str]:
+    """Limiti coerenti con lo schema del sito (RFC-010): il Gate li applica qui,
+    non nello schema JSON, che deve restare identico a quello del sito."""
+    problems: list[str] = []
+    golden = bundle.get("golden") or []
+    if len(golden) > MAX_GOLDEN_CASES:
+        problems.append(f"golden: {len(golden)} casi supera il massimo di {MAX_GOLDEN_CASES}")
+    for role in bundle.get("roles") or []:
+        prompt = role.get("system_prompt") or ""
+        if len(prompt) > MAX_SYSTEM_PROMPT_CHARS:
+            problems.append(
+                f"roles[{role.get('role')}].system_prompt: {len(prompt)} caratteri supera "
+                f"il massimo di {MAX_SYSTEM_PROMPT_CHARS}"
+            )
+    for index, case in enumerate(golden):
+        input_text = case.get("input") or ""
+        if len(input_text) > MAX_GOLDEN_INPUT_CHARS:
+            problems.append(
+                f"golden[{index}].input: {len(input_text)} caratteri supera il massimo di "
+                f"{MAX_GOLDEN_INPUT_CHARS}"
+            )
+    intake_text = (bundle.get("intake") or {}).get("instructions") or ""
+    if len(intake_text) > MAX_INTAKE_CHARS:
+        problems.append(
+            f"intake.instructions: {len(intake_text)} caratteri supera il massimo di "
+            f"{MAX_INTAKE_CHARS}"
+        )
+    return problems
 
 
 def load_unit_ceilings(path: str | Path | None = None) -> dict:
@@ -338,7 +520,8 @@ def run_gate(
     schema_path: str | Path | None = None,
     golden_threshold: float = GOLDEN_SCORE_THRESHOLD,
 ) -> GateReport:
-    """Le 5 condizioni del Gate (RFC-010 SS4.2). Nessun bundle esce se una fallisce."""
+    """Le condizioni del Gate (RFC-010 SS4.2): schema, punteggio, costi, segreti,
+    limiti e token di approvazione. Nessun bundle esce se una fallisce."""
     checks: dict[str, dict] = {}
 
     # Prima della firma il bundle non ha ancora content_hash/signature/approved_*
@@ -385,6 +568,12 @@ def run_gate(
     checks["secrets"] = {
         "ok": not secrets,
         "detail": "; ".join(secrets) if secrets else "nessun segreto rilevato",
+    }
+
+    limit_problems = check_limits(bundle)
+    checks["limits"] = {
+        "ok": not limit_problems,
+        "detail": "; ".join(limit_problems) if limit_problems else "entro i limiti dello schema",
     }
 
     content_hash = compute_content_hash(bundle)
@@ -480,7 +669,9 @@ def export_bundle(
 
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(canonical_json(bundle), encoding="utf-8")
+    # Stessa canonicalizzazione usata per l'hash: il file scritto e' cosi'
+    # gia' nella forma canonica, coerente con quanto il sito ricalcolera'.
+    out.write_text(_canonical_json_js(bundle), encoding="utf-8")
     return bundle, report
 
 

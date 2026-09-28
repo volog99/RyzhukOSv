@@ -197,3 +197,150 @@ def test_scan_for_secrets_rileva_pattern_comuni():
     bundle = {"roles": [{"system_prompt": "password: SuperSegreto1!"}]}
     findings = db.scan_for_secrets(bundle)
     assert findings
+
+
+# --------------------------------------------------- canonicalizzazione numeri
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        (0.00005, "0.00005"),
+        (1e-7, "1e-7"),
+        (1e21, "1e+21"),
+        (123.456, "123.456"),
+        (-0.0, "0"),
+        (0.0, "0"),
+        (1.0, "1"),
+        (10.0, "10"),
+        (-5.5, "-5.5"),
+        (100, "100"),
+        # 2**60 e' esatto in float64, ma la rappresentazione decimale piu' corta
+        # che vi torna (round-trip) e' questa, sia in Python sia in JS: entrambi
+        # usano lo stesso algoritmo "shortest round-trip" sulle stesse cifre.
+        (2**60, "1152921504606847000"),
+        (1e20, "100000000000000000000"),
+        (1.5e16, "15000000000000000"),
+    ],
+)
+def test_js_number_string_come_number_prototype_tostring(value, expected):
+    if isinstance(value, int):
+        assert db._js_number_string(float(value)) == expected
+    else:
+        assert db._js_number_string(value) == expected
+
+
+def test_content_hash_stabile_con_costi_piccoli(tmp_path):
+    """Un costo con `p90=0.00005` non deve produrre `5e-05` nel canonico."""
+    content_hash, now, kwargs = _content_hash(
+        tmp_path,
+        costs=[
+            {
+                "driver": "text",
+                "median": 0.00001,
+                "p90": 0.00005,
+                "period": "2026-09",
+                "samples": 10,
+            }
+        ],
+    )
+    kwargs["costs"] = [
+        {"driver": "text", "median": 0.00001, "p90": 0.00005, "period": "2026-09", "samples": 10}
+    ]
+    token = _token_for(content_hash)
+    bundle, report = db.export_bundle(
+        **kwargs, approval_token=token, now=now, out_path=tmp_path / "small_costs.json"
+    )
+    assert report.passed
+    raw = (tmp_path / "small_costs.json").read_text(encoding="utf-8")
+    assert "5e-05" not in raw
+    assert "0.00005" in raw
+
+
+# ------------------------------------------------------------- scanner segreti
+
+
+def test_scan_for_secrets_rileva_openai_e_stripe():
+    bundle = {
+        "intake": {"instructions": "chiave: sk-proj-abcdefghijklmnopqrstuvwxyz0123456789"},
+        "roles": [{"system_prompt": "usa sk_live_ABCDEFGHIJ1234567890"}],
+    }
+    findings = db.scan_for_secrets(bundle)
+    assert any("openai" in f for f in findings)
+    assert any("stripe" in f for f in findings)
+
+
+def test_scan_for_secrets_rileva_segreto_in_base64():
+    import base64 as _b64
+
+    secret = "sk-proj-" + "x" * 40
+    encoded = _b64.b64encode(secret.encode("utf-8")).decode("ascii")
+    bundle = {"intake": {"instructions": f"vedi allegato: {encoded}"}}
+    findings = db.scan_for_secrets(bundle)
+    assert any("base64" in f for f in findings)
+
+
+def test_scan_for_secrets_rileva_segreto_spezzato_su_due_righe():
+    # Nessuna delle due righe da sola supera i 20 caratteri richiesti dal
+    # pattern dopo "sk-": solo il testo unito le supera.
+    bundle = {"intake": {"instructions": "sk-abc\ndefghijklmnopqrstuvwxyz1234567890"}}
+    findings = db.scan_for_secrets(bundle)
+    assert any("piu' righe" in f for f in findings)
+
+
+def test_scan_for_secrets_rileva_token_ad_alta_entropia():
+    bundle = {"intake": {"instructions": "token: aZ9kQ2mN8pR4vT6wX1yB3cD5fG7hJ0lK"}}
+    findings = db.scan_for_secrets(bundle)
+    assert any("entropia" in f for f in findings)
+
+
+# ------------------------------------------------------------------ limiti
+
+
+def test_check_limits_rifiuta_oltre_50_casi_golden():
+    bundle = {
+        "golden": [{"input": "x"} for _ in range(51)],
+        "roles": [],
+        "intake": {"instructions": "ok"},
+    }
+    problems = db.check_limits(bundle)
+    assert any("golden" in p for p in problems)
+
+
+def test_check_limits_rifiuta_system_prompt_troppo_lungo():
+    bundle = {
+        "golden": [],
+        "roles": [{"role": "pm", "system_prompt": "x" * (db.MAX_SYSTEM_PROMPT_CHARS + 1)}],
+        "intake": {"instructions": "ok"},
+    }
+    problems = db.check_limits(bundle)
+    assert any("system_prompt" in p for p in problems)
+
+
+def test_check_limits_rifiuta_input_golden_troppo_lungo():
+    bundle = {
+        "golden": [{"input": "x" * (db.MAX_GOLDEN_INPUT_CHARS + 1)}],
+        "roles": [],
+        "intake": {"instructions": "ok"},
+    }
+    problems = db.check_limits(bundle)
+    assert any("golden[0].input" in p for p in problems)
+
+
+def test_check_limits_rifiuta_intake_troppo_lungo():
+    bundle = {
+        "golden": [],
+        "roles": [],
+        "intake": {"instructions": "x" * (db.MAX_INTAKE_CHARS + 1)},
+    }
+    problems = db.check_limits(bundle)
+    assert any("intake.instructions" in p for p in problems)
+
+
+def test_check_limits_entro_i_limiti_nessun_problema():
+    bundle = {
+        "golden": [{"input": "ok"}],
+        "roles": [{"role": "pm", "system_prompt": "ok"}],
+        "intake": {"instructions": "ok"},
+    }
+    assert db.check_limits(bundle) == []
