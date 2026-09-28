@@ -194,6 +194,39 @@ def protection_label(dpapi_func: DpapiFunc = dpapi) -> str:
 # ------------------------------------------------------------------ lock
 
 
+# Lock tra processi sul file `.lock` accanto alla chiave: msvcrt su Windows,
+# fcntl altrove. Definiti per piattaforma (sys.platform) cosi' mypy verifica
+# entrambi i rami con `--platform win32` e senza.
+if sys.platform == "win32":
+    import msvcrt
+
+    def _lock_fd(fd: int) -> None:
+        try:
+            os.write(fd, b"0")
+        except OSError:  # pragma: no cover - file gia' non vuoto
+            pass
+        while True:
+            os.lseek(fd, 0, os.SEEK_SET)
+            try:
+                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+                return
+            except OSError:
+                time.sleep(0.01)
+
+    def _unlock_fd(fd: int) -> None:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+else:
+    import fcntl
+
+    def _lock_fd(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+
+    def _unlock_fd(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
 @contextlib.contextmanager
 def locked(path: Path) -> Iterator[None]:
     """Lock multipiattaforma fra processi (e fra thread dello stesso
@@ -201,10 +234,9 @@ def locked(path: Path) -> Iterator[None]:
     Windows, quindi il secondo chiamante attende comunque) sul file di lock
     accanto a `path` - MAI sul file protetto stesso, cosi' leggerlo non
     richiede il lock (OS-1: 0 vault illeggibili sotto concorrenza)."""
-    # `os.name` (non `sys.platform`, spoofabile dai test per OS-3): la scelta
-    # del meccanismo di lock del sistema operativo REALE non deve dipendere
-    # da un platform "finto" iniettato per provare il ramo DPAPI/win32.
-    on_windows = os.name == "nt"
+    # Il meccanismo di lock (`_lock_fd`) e' scelto all'import sulla piattaforma
+    # REALE: un `sys.platform` finto impostato dai test per il ramo DPAPI/win32
+    # (OS-3) non lo cambia.
     lock_path = path.with_name(path.name + ".lock")
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -213,36 +245,11 @@ def locked(path: Path) -> Iterator[None]:
         pass
     fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        if on_windows:
-            import msvcrt
-
-            try:
-                os.write(fd, b"0")
-            except OSError:  # pragma: no cover - file gia' non vuoto
-                pass
-            os.lseek(fd, 0, os.SEEK_SET)
-            while True:
-                try:
-                    msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
-                    break
-                except OSError:
-                    time.sleep(0.01)
-        else:
-            import fcntl
-
-            fcntl.flock(fd, fcntl.LOCK_EX)
+        _lock_fd(fd)
         yield
     finally:
         try:
-            if on_windows:
-                import msvcrt
-
-                os.lseek(fd, 0, os.SEEK_SET)
-                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(fd, fcntl.LOCK_UN)
+            _unlock_fd(fd)
         finally:
             os.close(fd)
 
