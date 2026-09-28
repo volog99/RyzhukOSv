@@ -117,10 +117,15 @@ class DecisionDenied(PermissionError):
 
 def _words(text: str) -> set[str]:
     """Le parole che contano: minuscole, niente punteggiatura, almeno 3
-    lettere. Stessa regola di `hierarchical_memory._words`, riprodotta qui
-    (simbolo privato di un altro modulo, non importato) perche' la soglia di
-    quasi-duplica dichiarata sopra si basa su questa tokenizzazione."""
-    return {w for w in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(w) > 2}
+    lettere, Unicode (`\\w` di `re` su una stringa `str` e' gia' Unicode-aware
+    in Python 3: lettere accentate come "perché"/"città" restano una parola
+    sola invece di spezzarsi all'accento). `[^\\W_]+` = caratteri "di parola"
+    esclusi gli underscore, cosi' `foo_bar` non diventa un token solo perche'
+    `\\w` include anche `_`. Diversa da `hierarchical_memory._words`
+    (`[a-z0-9]+`, solo ASCII): quella tokenizzazione spezzava le parole
+    accentate italiane a meta' (bug corretto qui, non la' - vedi
+    `test_memory_curator.py` per un caso che lo dimostra)."""
+    return {w for w in re.findall(r"[^\W_]+", (text or "").lower()) if len(w) > 2}
 
 
 def _jaccard(a: set[str], b: set[str]) -> float:

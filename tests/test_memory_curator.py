@@ -114,6 +114,37 @@ class TestNearDuplicate(unittest.TestCase):
         finally:
             db.close()
 
+    def test_accented_italian_words_are_not_split_by_tokenization(self):
+        """Con la vecchia tokenizzazione (`[a-z0-9]+`, solo ASCII) "già" si
+        spezza in "gi" (2 lettere, scartato: serve len>2) e sparisce da
+        entrambi i testi, facendo scendere l'overlap di Jaccard da 0.8 (nuova
+        tokenizzazione, `\\w` Unicode) a 0.75: sotto QUASI_DUPLICATE_THRESHOLD,
+        il quasi-duplicato non verrebbe rilevato."""
+        db, memory, sources, queue = _setup()
+        try:
+            memory.remember(
+                "project", "p1", "la funzionalità è già disponibile in produzione", OWNER
+            )
+            result = curate_candidates(
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": "la funzionalità è già disponibile in produzione da ieri",
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
+            )
+            self.assertEqual(result["saved"], [])
+            self.assertEqual(len(result["queued"]), 1)
+            self.assertEqual(result["queued"][0]["status"], "needs_review")
+            self.assertIn("quasi-duplicato", result["queued"][0]["reason"])
+        finally:
+            db.close()
+
 
 class TestContradiction(unittest.TestCase):
     def test_a_contradiction_is_queued_with_reason(self):
@@ -159,6 +190,34 @@ class TestContradiction(unittest.TestCase):
                 OWNER,
                 queue,
             )
+            self.assertEqual(result["queued"][0]["status"], "conflict_detected")
+        finally:
+            db.close()
+
+    def test_accented_italian_words_do_not_hide_a_contradiction(self):
+        """Con la vecchia tokenizzazione, "già"/"più"/"ciò"/"può"/"giù"
+        troncano tutte a 2 lettere ASCII (es. "gi") e spariscono da entrambi i
+        testi: l'overlap crolla da 0.857 (`\\w` Unicode) a 0.5, sotto
+        CONTRADICTION_TEXT_THRESHOLD (0.6) - la negazione diversa non
+        verrebbe piu' rilevata come contraddizione."""
+        db, memory, sources, queue = _setup()
+        try:
+            memory.remember("project", "p1", "già più ciò può giù non è confermato", OWNER)
+            result = curate_candidates(
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": "già più ciò può giù è confermato",
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
+            )
+            self.assertEqual(result["saved"], [])
+            self.assertEqual(len(result["queued"]), 1)
             self.assertEqual(result["queued"][0]["status"], "conflict_detected")
         finally:
             db.close()
