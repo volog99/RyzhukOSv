@@ -1907,7 +1907,9 @@ def _memory_review_decide(match, body, _query):
     except hierarchical_memory.Locked as error:
         return {"error": str(error)}, 423
     STORE.ledger.write(
-        "memory-curator-decide", action, actor="operatore",
+        "memory-curator-decide",
+        action,
+        actor="operatore",
         detail=f"[{ref}] voce={entry_id} azione={action} esito={entry['status']}",
     )
     return {"entry": entry, "auditRef": ref}

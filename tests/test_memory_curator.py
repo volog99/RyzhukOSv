@@ -68,8 +68,17 @@ class TestExactDuplicate(unittest.TestCase):
         try:
             memory.remember("project", "p1", "il rilascio è venerdì", OWNER)
             result = curate_candidates(
-                [{"level": "project", "scope_id": "p1", "text": "il rilascio è venerdì", "quality_factors": GOOD_FACTORS}],
-                sources, OWNER, queue,
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": "il rilascio è venerdì",
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
             )
             self.assertEqual(result["saved"], [])
             self.assertEqual(len(result["discardedDuplicates"]), 1)
@@ -82,14 +91,21 @@ class TestNearDuplicate(unittest.TestCase):
     def test_a_near_duplicate_is_flagged_not_saved(self):
         db, memory, sources, queue = _setup()
         try:
-            memory.remember("project", "p1", "il rilascio del modulo memoria è previsto venerdì prossimo", OWNER)
+            memory.remember(
+                "project", "p1", "il rilascio del modulo memoria è previsto venerdì prossimo", OWNER
+            )
             result = curate_candidates(
-                [{
-                    "level": "project", "scope_id": "p1",
-                    "text": "il rilascio del modulo memoria è previsto venerdì prossimo mattina",
-                    "quality_factors": GOOD_FACTORS,
-                }],
-                sources, OWNER, queue,
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": "il rilascio del modulo memoria è previsto venerdì prossimo mattina",
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
             )
             self.assertEqual(result["saved"], [])
             self.assertEqual(len(result["queued"]), 1)
@@ -105,12 +121,17 @@ class TestContradiction(unittest.TestCase):
         try:
             memory.remember("project", "p1", "il budget del progetto è di 5000 euro", OWNER)
             result = curate_candidates(
-                [{
-                    "level": "project", "scope_id": "p1",
-                    "text": "il budget del progetto è di 8000 euro",
-                    "quality_factors": GOOD_FACTORS,
-                }],
-                sources, OWNER, queue,
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": "il budget del progetto è di 8000 euro",
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
             )
             self.assertEqual(result["saved"], [])
             self.assertEqual(len(result["queued"]), 1)
@@ -126,12 +147,17 @@ class TestContradiction(unittest.TestCase):
         try:
             memory.remember("project", "p1", "il cliente vuole la fattura elettronica", OWNER)
             result = curate_candidates(
-                [{
-                    "level": "project", "scope_id": "p1",
-                    "text": "il cliente non vuole la fattura elettronica",
-                    "quality_factors": GOOD_FACTORS,
-                }],
-                sources, OWNER, queue,
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": "il cliente non vuole la fattura elettronica",
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
             )
             self.assertEqual(result["queued"][0]["status"], "conflict_detected")
         finally:
@@ -145,8 +171,17 @@ class TestSecret(unittest.TestCase):
             secret_text = "la password è hunter2 per il server"
             self.assertTrue(experience.contains_secret(secret_text))
             result = curate_candidates(
-                [{"level": "project", "scope_id": "p1", "text": secret_text, "quality_factors": GOOD_FACTORS}],
-                sources, OWNER, queue,
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": secret_text,
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
             )
             self.assertEqual(result["saved"], [])
             entry = result["queued"][0]
@@ -162,11 +197,18 @@ class TestLowConfidence(unittest.TestCase):
         db, memory, sources, queue = _setup()
         try:
             result = curate_candidates(
-                [{
-                    "level": "project", "scope_id": "p1", "text": "forse serve un nuovo server",
-                    "confidence": 0.1, "quality_factors": GOOD_FACTORS,
-                }],
-                sources, OWNER, queue,
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": "forse serve un nuovo server",
+                        "confidence": 0.1,
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
             )
             self.assertEqual(result["saved"], [])
             self.assertEqual(result["queued"][0]["status"], "low_confidence")
@@ -178,15 +220,25 @@ class TestLocked(unittest.TestCase):
     def test_a_locked_memory_is_never_touched_by_the_curator(self):
         db, memory, sources, queue = _setup()
         try:
-            saved = memory.remember("project", "p1", "regola fissa: niente deploy il venerdì", OWNER)
-            memory.patch("project", "p1", saved["id"], OWNER, saved["revision"], {"status": "locked"})
+            saved = memory.remember(
+                "project", "p1", "regola fissa: niente deploy il venerdì", OWNER
+            )
+            memory.patch(
+                "project", "p1", saved["id"], OWNER, saved["revision"], {"status": "locked"}
+            )
             result = curate_candidates(
-                [{
-                    "level": "project", "scope_id": "p1", "target_id": saved["id"],
-                    "text": "regola aggiornata: deploy il venerdì permesso",
-                    "quality_factors": GOOD_FACTORS,
-                }],
-                sources, OWNER, queue,
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "target_id": saved["id"],
+                        "text": "regola aggiornata: deploy il venerdì permesso",
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
             )
             self.assertEqual(result["saved"], [])
             self.assertEqual(result["queued"], [])
@@ -205,8 +257,17 @@ class TestAutoSave(unittest.TestCase):
         db, memory, sources, queue = _setup()
         try:
             result = curate_candidates(
-                [{"level": "project", "scope_id": "p1", "text": "il progetto usa Postgres in produzione", "quality_factors": GOOD_FACTORS}],
-                sources, OWNER, queue,
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": "il progetto usa Postgres in produzione",
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
             )
             self.assertEqual(len(result["saved"]), 1)
             self.assertEqual(result["queued"], [])
@@ -219,8 +280,18 @@ class TestDecide(unittest.TestCase):
         db, memory, sources, queue = _setup()
         try:
             result = curate_candidates(
-                [{"level": "project", "scope_id": "p1", "text": "forse manca un test", "confidence": 0.1, "quality_factors": GOOD_FACTORS}],
-                sources, OWNER, queue,
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": "forse manca un test",
+                        "confidence": 0.1,
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
             )
             entry_id = result["queued"][0]["id"]
             ledger_calls = []
@@ -239,8 +310,18 @@ class TestDecide(unittest.TestCase):
         db, memory, sources, queue = _setup()
         try:
             result = curate_candidates(
-                [{"level": "project", "scope_id": "p1", "text": "forse manca un test", "confidence": 0.1, "quality_factors": GOOD_FACTORS}],
-                sources, OWNER, queue,
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": "forse manca un test",
+                        "confidence": 0.1,
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
             )
             entry_id = result["queued"][0]["id"]
             decided = queue.decide(entry_id, "reject", OWNER, sources, is_owner=True)
@@ -254,8 +335,17 @@ class TestDecide(unittest.TestCase):
         try:
             memory.remember("project", "p1", "il budget del progetto è di 5000 euro", OWNER)
             result = curate_candidates(
-                [{"level": "project", "scope_id": "p1", "text": "il budget del progetto è di 8000 euro", "quality_factors": GOOD_FACTORS}],
-                sources, OWNER, queue,
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": "il budget del progetto è di 8000 euro",
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
             )
             entry_id = result["queued"][0]["id"]
             decided = queue.decide(entry_id, "archive", OWNER, sources, is_owner=True)
@@ -269,12 +359,28 @@ class TestDecide(unittest.TestCase):
         db, memory, sources, queue = _setup()
         try:
             result = curate_candidates(
-                [{"level": "project", "scope_id": "p1", "text": "forse manca un test", "confidence": 0.1, "quality_factors": GOOD_FACTORS}],
-                sources, OWNER, queue,
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": "forse manca un test",
+                        "confidence": 0.1,
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
             )
             entry_id = result["queued"][0]["id"]
             with self.assertRaises(DecisionDenied):
-                queue.decide(entry_id, "approve", {"id": "staff-1", "role": "operator"}, sources, is_owner=False)
+                queue.decide(
+                    entry_id,
+                    "approve",
+                    {"id": "staff-1", "role": "operator"},
+                    sources,
+                    is_owner=False,
+                )
             self.assertEqual(len(memory.recall(OWNER, "project", "p1", limit=100)), 0)
         finally:
             db.close()
@@ -282,18 +388,28 @@ class TestDecide(unittest.TestCase):
     def test_approve_over_a_locked_target_never_modifies_it(self):
         db, memory, sources, queue = _setup()
         try:
-            saved = memory.remember("project", "p1", "regola fissa: niente deploy il venerdì", OWNER)
+            saved = memory.remember(
+                "project", "p1", "regola fissa: niente deploy il venerdì", OWNER
+            )
             memory.remember("project", "p1", "regola fissa: niente deploy il venerdì 8 euro", OWNER)
             result = curate_candidates(
-                [{
-                    "level": "project", "scope_id": "p1", "target_id": saved["id"],
-                    "text": "regola fissa: niente deploy il venerdì 12 euro",
-                    "quality_factors": GOOD_FACTORS,
-                }],
-                sources, OWNER, queue,
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "target_id": saved["id"],
+                        "text": "regola fissa: niente deploy il venerdì 12 euro",
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
             )
             entry_id = result["queued"][0]["id"]
-            locked = memory.patch("project", "p1", saved["id"], OWNER, saved["revision"], {"status": "locked"})
+            locked = memory.patch(
+                "project", "p1", saved["id"], OWNER, saved["revision"], {"status": "locked"}
+            )
             # riallinea la revisione in coda: anche con la revisione giusta,
             # un ricordo `locked` rifiuta comunque la modifica (`Locked`).
             with sqlite3.connect(queue.db_path) as qdb:
@@ -304,7 +420,11 @@ class TestDecide(unittest.TestCase):
                 qdb.commit()
             with self.assertRaises(Locked):
                 queue.decide(entry_id, "approve", OWNER, sources, is_owner=True)
-            unchanged = [r for r in memory.recall(OWNER, "project", "p1", limit=100) if r["id"] == saved["id"]][0]
+            unchanged = [
+                r
+                for r in memory.recall(OWNER, "project", "p1", limit=100)
+                if r["id"] == saved["id"]
+            ][0]
             self.assertEqual(unchanged["text"], "regola fissa: niente deploy il venerdì")
         finally:
             db.close()
@@ -315,8 +435,18 @@ class TestPersistence(unittest.TestCase):
         db, memory, sources, queue = _setup()
         try:
             result = curate_candidates(
-                [{"level": "project", "scope_id": "p1", "text": "forse manca un test", "confidence": 0.1, "quality_factors": GOOD_FACTORS}],
-                sources, OWNER, queue,
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": "forse manca un test",
+                        "confidence": 0.1,
+                        "quality_factors": GOOD_FACTORS,
+                    }
+                ],
+                sources,
+                OWNER,
+                queue,
             )
             entry_id = result["queued"][0]["id"]
             reopened = ReviewQueue(queue.db_path)

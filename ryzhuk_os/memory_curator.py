@@ -139,7 +139,7 @@ def _has_negation(text: str) -> bool:
     return bool(_words(text) & NEGATIONS)
 
 
-def _candidate_hash(text: str, exact_duplicate_hashes: Callable[[Sequence[str]], set]) -> str:
+def _candidate_hash(text: str, exact_duplicate_hashes: Callable[[list[str]], set[str]]) -> str:
     """L'hash che `quality.exact_duplicate_hashes` assegnerebbe a `text`,
     senza importare la funzione di hash privata: duplicando il testo con se
     stesso si ottiene sempre esattamente `{hash(text)}`."""
@@ -149,7 +149,7 @@ def _candidate_hash(text: str, exact_duplicate_hashes: Callable[[Sequence[str]],
 def find_exact_duplicate(
     text: str,
     others: Sequence[dict],
-    exact_duplicate_hashes: Callable[[Sequence[str]], set],
+    exact_duplicate_hashes: Callable[[list[str]], set[str]],
 ) -> dict | None:
     """Il primo record di `others` (chiave `text`) identico a `text`, secondo
     `quality.exact_duplicate_hashes`, o `None`."""
@@ -225,7 +225,7 @@ class CuratorSources:
     firma di quei metodi meno `self`."""
 
     score_record: Callable[[dict], float]
-    exact_duplicate_hashes: Callable[[Sequence[str]], set]
+    exact_duplicate_hashes: Callable[[list[str]], set[str]]
     contains_secret: Callable[[str], bool]
     existing_records: Callable[[str, str], Sequence[dict]]
     remember: Callable[..., dict]
@@ -243,8 +243,6 @@ def _classify(candidate: dict, existing: Sequence[dict], sources: CuratorSources
     avvengono nel chiamante, cosi' l'ordine "prima classifico tutti, poi
     scrivo" resta esplicito e la funzione e' facile da testare da sola."""
     text = (candidate.get("text") or "").strip()
-    level = candidate["level"]
-    scope_id = candidate["scope_id"]
     if not text:
         return {"outcome": "error", "reason": "testo vuoto", "candidate": candidate}
 
@@ -267,7 +265,11 @@ def _classify(candidate: dict, existing: Sequence[dict], sources: CuratorSources
     if target_id:
         target = next((r for r in existing if r["id"] == target_id), None)
         if target is None:
-            return {"outcome": "error", "reason": f"ricordo di riferimento non trovato: {target_id}", "candidate": candidate}
+            return {
+                "outcome": "error",
+                "reason": f"ricordo di riferimento non trovato: {target_id}",
+                "candidate": candidate,
+            }
         # Regola 4: locked non si tocca mai.
         if target.get("status") == "locked":
             return {
@@ -489,7 +491,9 @@ def curate_candidates(
                 )
                 continue
             except (ValueError, KeyError, AccessDenied) as error:
-                errors.append({"reason": str(error) or type(error).__name__, "candidate": candidate})
+                errors.append(
+                    {"reason": str(error) or type(error).__name__, "candidate": candidate}
+                )
                 continue
             saved.append(entry)
 
@@ -579,9 +583,7 @@ class ReviewQueue:
     def _get_row(self, entry_id: str) -> dict | None:
         conn = self._connect()
         try:
-            row = conn.execute(
-                "SELECT * FROM review_queue WHERE id = ?", (entry_id,)
-            ).fetchone()
+            row = conn.execute("SELECT * FROM review_queue WHERE id = ?", (entry_id,)).fetchone()
             return dict(row) if row is not None else None
         finally:
             conn.close()
@@ -668,7 +670,13 @@ class ReviewQueue:
         elif action == "archive":
             if not row["target_id"]:
                 raise ValueError("nessun ricordo di riferimento da archiviare per questa voce")
-            resolution = sources.archive(row["level"], row["scope_id"], row["target_id"], actor, audit_ref=uuid.uuid4().hex[:12])
+            resolution = sources.archive(
+                row["level"],
+                row["scope_id"],
+                row["target_id"],
+                actor,
+                audit_ref=uuid.uuid4().hex[:12],
+            )
             new_status = "archived"
         else:  # approve
             ref = uuid.uuid4().hex[:12]
@@ -681,8 +689,13 @@ class ReviewQueue:
                     if field in candidate
                 }
                 resolution = sources.patch(
-                    row["level"], row["scope_id"], row["target_id"], actor,
-                    row["base_revision"], changes, audit_ref=ref,
+                    row["level"],
+                    row["scope_id"],
+                    row["target_id"],
+                    actor,
+                    row["base_revision"],
+                    changes,
+                    audit_ref=ref,
                 )
             new_status = "approved"
 
