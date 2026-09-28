@@ -405,8 +405,18 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 "!document.getElementById('cmdwin').classList.contains('hidden')", timeout=5000
             )
             self.page.fill("#cmdQ", nome)
+            primi = self.page.evaluate(
+                "cercaComandi(document.getElementById('cmdQ').value).slice(0, 3)"
+                ".map(c => c.etichetta + ' | ' + c.dove)"
+            )
             self.page.keyboard.press("Enter")
-            self.page.wait_for_function(f"location.hash === '#/{sez}/{pag}'", timeout=15000)
+            try:
+                self.page.wait_for_function(f"location.hash === '#/{sez}/{pag}'", timeout=15000)
+            except Exception as error:  # diagnosi: quale nome, dove siamo finiti
+                raise AssertionError(
+                    f"ricerca {nome!r}: atteso #/{sez}/{pag}, hash="
+                    f"{self.page.evaluate('location.hash')!r}, primi risultati={primi}"
+                ) from error
 
     def test_B7_mobile_topbar_e_dropdown_nuovo_restano_nello_schermo(self):
         self.page.set_viewport_size({"width": 390, "height": 844})
