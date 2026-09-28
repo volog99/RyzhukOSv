@@ -1018,6 +1018,44 @@ def _team_role_agent(store: Any, role: str) -> dict | None:
     }
 
 
+def _role_priority(agent: dict) -> int:
+    """Ordine fra piu' agenti con lo stesso ruolo di missione: `params.priority`
+    (piu' basso = prima), 100 se assente o non valido; a parita' resta l'ordine
+    dell'archivio (stabile)."""
+    try:
+        return int((agent.get("params") or {}).get("priority", 100))
+    except (TypeError, ValueError):
+        return 100
+
+
+def _usable_role_agent(store: Any, role: str) -> dict | None:
+    """Il primo agente ABILITATO con quel ruolo di missione che si puo' usare
+    adesso (ADR-122): un modello locale (Ollama) sempre; un provider a
+    pagamento solo se ha una chiave nel vault - la sua (`credentialId`) o, se
+    non ne ha una propria, la chiave del vault per quel provider
+    (`providers.credential_for`). Senza chiave l'agente si salta e la ricerca
+    prosegue (poi catalogo e squadra locale): cosi' un esecutore DeepSeek si
+    puo' predisporre prima che il proprietario inserisca la chiave, e diventa
+    attivo da solo quando la chiave arriva - mai una missione che fallisce per
+    una chiave mancante su un agente scelto per ruolo."""
+    candidates = [
+        agent
+        for agent in store.agents()
+        if (agent.get("role") or "") == role and agent.get("enabled", True)
+    ]
+    for agent in sorted(candidates, key=_role_priority):
+        provider = agent.get("provider") or ""
+        if provider == "ollama":
+            return agent
+        own = agent.get("credentialId") or ""
+        if own and store.credential_secret(own):
+            return agent
+        shared = providers.credential_for(store, provider)
+        if shared and store.credential_secret(shared):
+            return {**agent, "credentialId": shared}
+    return None
+
+
 def find_agent_for_chat(store: Any, model: str, role: str) -> tuple[dict | None, str]:
     """L'agente da usare per `POST /models/chat` (§2 requisito 1: "`model` o
     `role`"), e come e' stato trovato (`resolved_by`, T-019d requisito 4):
@@ -1046,9 +1084,9 @@ def find_agent_for_chat(store: Any, model: str, role: str) -> tuple[dict | None,
             if (agent.get("model") or "") == model:
                 return agent, "agent"
     if role:
-        for agent in store.agents():
-            if (agent.get("role") or "") == role:
-                return agent, "agent"
+        usable = _usable_role_agent(store, role)
+        if usable is not None:
+            return usable, "agent"
     if model:
         parsed = _parse_catalog_model(model)
         if parsed is not None:

@@ -158,7 +158,7 @@ class TestOllamaToolCallRoundTrip(ModelsChatCase):
         self.addCleanup(fake.stop)
         store = self.server_module.STORE
         agent = store.add_agent(
-            name="Locale", kind="api", provider="ollama", model="llama3", baseUrl=fake.base
+            name="Locale", kind="api", provider="ollama", model="llama3-t019a", baseUrl=fake.base
         )
 
         status, body = self.chat(
@@ -171,7 +171,7 @@ class TestOllamaToolCallRoundTrip(ModelsChatCase):
             }
         )
         self.assertEqual(status, 200, body)
-        self.assertEqual(body["model"], "llama3")
+        self.assertEqual(body["model"], "llama3-t019a")
         self.assertEqual(body["message"]["role"], "assistant")
         calls = body["message"]["tool_calls"]
         self.assertEqual(len(calls), 1)
@@ -195,7 +195,7 @@ class TestOllamaToolCallRoundTrip(ModelsChatCase):
         )
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["provider"], "ollama")
-        self.assertEqual(rows[0]["model"], "llama3")
+        self.assertEqual(rows[0]["model"], "llama3-t019a")
         self.assertEqual(float(rows[0]["actual_cost"]), 0.0)
 
 

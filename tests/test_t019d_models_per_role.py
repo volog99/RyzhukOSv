@@ -301,3 +301,63 @@ class TestTeamRoleHttpRoundTrip(ModelsChatCase):
         self.assertEqual(body["model"], "qwen3.5:9b")
         self.assertEqual(body["resolved_by"], "team_role")
         self.assertEqual(body["cost_eur"], 0.0)
+
+
+class TestRoleAgentUsableOnlyWithKey(ModelsChatCase):
+    """ADR-122: un agente a pagamento con un ruolo di missione si usa solo se
+    ha una chiave nel vault (propria o del provider); senza, si salta e la
+    missione resta sul modello locale. Archivio proprio (`_store()`): lo STORE
+    condiviso dei test contiene gia' chiavi DeepSeek di altri file."""
+
+    def setUp(self):
+        super().setUp()
+        self.dest = _team_dest()
+        self.store = _store()
+
+    def _resolve(self, role: str = "executor"):
+        with mock.patch.object(local_model_profile, "DEFAULT_ARCHIVE_DIR", self.dest):
+            return assistant_adapter.find_agent_for_chat(self.store, "", role)
+
+    def test_paid_agent_without_key_is_skipped_for_the_local_team(self):
+        self.store.add_agent(
+            name="Esecutore DeepSeek", provider="deepseek", model="deepseek-v4-pro", role="executor"
+        )
+        agent, resolved_by = self._resolve()
+        self.assertEqual(resolved_by, "team_role")
+        self.assertEqual(agent["provider"], "ollama")
+
+    def test_paid_agent_uses_the_provider_key_as_soon_as_it_exists(self):
+        configured = self.store.add_agent(
+            name="Esecutore DeepSeek", provider="deepseek", model="deepseek-v4-pro", role="executor"
+        )
+        cred = self.store.add_credential(
+            "deepseek", "chiave di prova", "sk-prova-mai-usata-000000000000"
+        )
+        agent, resolved_by = self._resolve()
+        self.assertEqual(resolved_by, "agent")
+        self.assertEqual(agent["id"], configured["id"])
+        self.assertEqual(agent["credentialId"], cred["id"])
+
+    def test_priority_and_disabled_agents(self):
+        self.store.add_agent(
+            name="Locale",
+            provider="ollama",
+            model="qwen3.5:9b",
+            role="executor",
+            params={"priority": 50},
+        )
+        paid = self.store.add_agent(
+            name="Esecutore DeepSeek",
+            provider="deepseek",
+            model="deepseek-v4-pro",
+            role="executor",
+            params={"priority": 10},
+        )
+        self.store.add_credential("deepseek", "chiave di prova", "sk-prova-mai-usata-000000000000")
+        agent, _ = self._resolve()
+        self.assertEqual(agent["id"], paid["id"])
+
+        self.store.update_agent(paid["id"], enabled=False)
+        agent, resolved_by = self._resolve()
+        self.assertEqual(resolved_by, "agent")
+        self.assertEqual(agent["name"], "Locale")
