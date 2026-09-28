@@ -13,22 +13,22 @@ Fonti e verifica:
   `ryzhuk_os/contracts/costs.py`; T-009 `+2` in `contracts/code_memory.py`; T-007 `+2`
   in `contracts/schedule.py`; T-008 `+3` in `contracts/behavior.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
-  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **272 decoratori,
-  238 path distinti** al 2026-09-28 dopo T-BUNDLE-UI-OS (1 path in più: `POST
-  /api/division-bundles/([^/]+)/preview` — RFC-010 §4.2: stessa
-  composizione/Gate di `.../export` ma senza scrivere ne' registrare nulla,
-  con la condizione di approvazione del Gate marcata "in attesa" invece di
-  valutata contro un token - serve l'anteprima del pannello «Esporta bundle»,
-  riservato al proprietario come `.../export`; il conteggio verificato sul
-  codice subito prima di T-BUNDLE-UI-OS era 271 decoratori/237 path, come
-  dichiarato qui per T-010-OS, corretto ora, nessuna riga mancante per quel
-  divario secondo `scripts.verify_contract_registry`; prima di T-010-OS erano
-  270/236 dopo T-018b3a, prima ancora 268/234 dopo T-018b2, prima ancora
-  265/231 dopo T-018b1, prima ancora 262/229 dopo T-018a1, prima ancora
-  254/222 dopo T-017).
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **277 decoratori,
+  243 path distinti** al 2026-09-28 dopo T-041b (5 decoratori/4 path in più:
+  `GET .../local-models/profiles`, `GET .../local-models/profiles/([^/]+)`,
+  `POST .../local-models/profiles/([^/]+)/diff`, `PUT
+  .../local-models/profiles/([^/]+)`, `POST
+  .../local-models/profiles/([^/]+)/rollback` — RFC-011 §3.2: i profili dei
+  modelli locali (T-040) esposti all'Assistant tramite l'Adapter, GET+PUT
+  sullo stesso path quindi 5 decoratori/4 path nuovi; il conteggio verificato
+  sul codice subito prima di T-041b era 272 decoratori/239 path (dopo la sync
+  permessi RFC-008 §5); prima ancora 271/238 dopo T-BUNDLE-UI-OS, 270/236 dopo
+  T-018b3a, prima ancora 268/234 dopo T-018b2, prima ancora 265/231 dopo
+  T-018b1, prima ancora 262/229 dopo T-018a1, prima ancora 254/222 dopo
+  T-017).
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
-  numero di righe API della tabella (sezione 1.1) deve restare 238 dopo la
-  riga aggiunta da T-BUNDLE-UI-OS (238 = 237 gia' presenti + 1 nuova).
+  numero di righe API della tabella (sezione 1.1) deve restare 243 dopo le 4
+  righe aggiunte da T-041b (243 = 239 gia' presenti + 4 nuove).
 
 Convenzioni:
 
@@ -111,6 +111,10 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.assistant_adapter_memory_search | GET | /api/assistant-adapter/v1/memory/search | token peer (Bearer) | implemented |
 | rz.api.assistant_adapter_memory_propose | POST | /api/assistant-adapter/v1/memory/propose | token peer (Bearer) | implemented |
 | rz.api.assistant_adapter_permissions | GET, PUT | /api/assistant-adapter/v1/permissions | token peer (Bearer) | implemented |
+| rz.api.assistant_adapter_local_models_profiles | GET | /api/assistant-adapter/v1/local-models/profiles | token peer (Bearer) | implemented |
+| rz.api.assistant_adapter_local_model_profile_item | GET, PUT | /api/assistant-adapter/v1/local-models/profiles/([^/]+) | token peer (Bearer) | implemented |
+| rz.api.assistant_adapter_local_model_profile_diff | POST | /api/assistant-adapter/v1/local-models/profiles/([^/]+)/diff | token peer (Bearer) | implemented |
+| rz.api.assistant_adapter_local_model_profile_rollback | POST | /api/assistant-adapter/v1/local-models/profiles/([^/]+)/rollback | token peer (Bearer) | implemented |
 | rz.api.assistant_proxy | GET, POST, PATCH, DELETE | /api/assistant/v1/(.+) | token/sessione + solo-admin | implemented |
 | rz.api.audit | GET | /api/audit | token/sessione | implemented |
 | rz.api.catalog | GET | /api/catalog | token/sessione | implemented |
