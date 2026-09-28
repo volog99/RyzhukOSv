@@ -292,5 +292,93 @@ class TestDivisionBundleExportRoute(ServerCase):
             self.assertEqual(mode, 0o600)  # OS-2: scrittura atomica con permessi stretti
 
 
+class TestDivisionBundlePreviewRoute(TestDivisionBundleExportRoute):
+    """`POST /api/division-bundles/{division}/preview` (T-BUNDLE-UI-OS): stessa
+    isolazione (ROOT/VAULT_PATH/tetti fittizi) della rotta export - eredita
+    `setUp`/`_restore_paths`/`_operator_session`/`_signed_payload` da
+    `TestDivisionBundleExportRoute` invece di ripeterli."""
+
+    def test_non_proprietario_rifiutato(self):
+        session = self._operator_session("op_preview")
+        payload, division = _body(self.fake_root)
+        status, _body_resp = self.call(
+            "POST", f"/api/division-bundles/{division}/preview", payload, token=session
+        )
+        self.assertEqual(status, 403)
+
+    def test_corpo_non_valido_400(self):
+        payload, division = _body(self.fake_root)
+        del payload["goldenPath"]
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/preview", payload)
+        self.assertEqual(status, 400)
+
+    def test_origine_sconosciuta_404(self):
+        payload, division = _body(self.fake_root, origin="ufficio-inesistente-xyz")
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/preview", payload)
+        self.assertEqual(status, 404)
+        self.assertIn("ufficio-inesistente-xyz", body_resp["error"])
+
+    def test_hash_uguale_a_quello_che_export_accetta_e_nessun_file_scritto(self):
+        division = "sviluppo-web-t010-preview-hash"
+        payload, _division = _body(self.fake_root, division=division)
+        del payload["approvalToken"]  # l'anteprima non ne richiede uno
+
+        status, preview_resp = self.call(
+            "POST", f"/api/division-bundles/{division}/preview", payload
+        )
+        self.assertEqual(status, 200, preview_resp)
+        self.assertIsNone(preview_resp["checks"]["approval"]["ok"])
+        self.assertTrue(preview_resp["readyToApprove"], preview_resp)
+        self.assertTrue(
+            all(
+                c["ok"]
+                for name, c in preview_resp["checks"].items()
+                if name != "approval"
+            )
+        )
+
+        # Nessun file ne' cartella di esportazione creati dall'anteprima.
+        out_dir = self.fake_root / "data" / "division_bundle_exports"
+        self.assertFalse(out_dir.exists())
+
+        # La stessa `now` congelata dall'anteprima, rimandata all'export col
+        # relativo hash come `approvalToken.hash`, produce l'export riuscito.
+        export_payload = dict(payload)
+        export_payload["now"] = preview_resp["now"]
+        export_payload["approvalToken"] = {
+            "hash": preview_resp["contentHash"],
+            "expiresAt": _iso_offset(3600),
+        }
+        status, export_resp = self.call(
+            "POST", f"/api/division-bundles/{division}/export", export_payload
+        )
+        self.assertEqual(status, 200, export_resp)
+        self.assertEqual(export_resp["contentHash"], preview_resp["contentHash"])
+        self.assertTrue((self.fake_root / "data" / "division_bundle_exports").exists())
+
+    def test_punteggio_sotto_soglia_non_pronto_ma_200(self):
+        """Un'anteprima con un controllo del Gate fallito (non l'approvazione)
+        resta un 200 con `readyToApprove: false`, cosi' l'utente vede perche'
+        - non un 422 che nasconderebbe l'esito degli altri controlli."""
+        division = "sviluppo-web-t010-preview-basso"
+        payload, _division = _body(
+            self.fake_root,
+            division=division,
+            evaluation={
+                "mean_score": 0.1,
+                "case_count": 1,
+                "model": "a/b",
+                "evaluated_at": utc_now(),
+            },
+        )
+        del payload["approvalToken"]
+        status, body_resp = self.call(
+            "POST", f"/api/division-bundles/{division}/preview", payload
+        )
+        self.assertEqual(status, 200, body_resp)
+        self.assertFalse(body_resp["checks"]["golden"]["ok"])
+        self.assertFalse(body_resp["readyToApprove"])
+
+
 if __name__ == "__main__":
     unittest.main()

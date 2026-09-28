@@ -64,6 +64,7 @@ _SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
             ("costi", "Costi"),
             ("registro", "Registro"),
             ("firmato", "Registro firmato"),
+            ("bundle", "Bundle di divisione"),
         ),
     ),
     (
@@ -112,11 +113,19 @@ _SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
 # comandi tipizzati sul sistema. `org/datacenter` amministra ambienti e dati.
 # `assistente/pannello` e' il pannello del Ryzhuk Assistant (T-014/AS-2): parla
 # con un servizio separato tramite un token del proprietario, quindi resta
-# fuori dalla vista di uno staff come le altre due. Sono superfici operative,
-# non informative: restano fuori dalla vista di uno staff, mentre l'API
-# continua a proteggerle per conto suo.
+# fuori dalla vista di uno staff come le altre due. `controllo/bundle`
+# (T-BUNDLE-UI-OS) espone l'anteprima/esportazione firmata di un bundle di
+# divisione: come le rotte HTTP che chiama, e' riservata al proprietario.
+# Sono superfici operative, non informative: restano fuori dalla vista di
+# uno staff, mentre l'API continua a proteggerle per conto suo.
 _OWNER_ONLY: frozenset[str] = frozenset(
-    {"impost/utenti", "org/cognitive", "org/datacenter", "assistente/pannello"}
+    {
+        "impost/utenti",
+        "org/cognitive",
+        "org/datacenter",
+        "assistente/pannello",
+        "controllo/bundle",
+    }
 )
 
 

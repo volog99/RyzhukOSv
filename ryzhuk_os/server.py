@@ -1990,23 +1990,11 @@ def _seconds_between(earlier_iso: str, later_iso: str) -> float:
     return (_parse(later_iso) - _parse(earlier_iso)).total_seconds()
 
 
-@route("POST", "/api/division-bundles/([^/]+)/export")
-def _division_bundle_export(match, body, _query):
-    """Esporta il bundle firmato `rz.integration.division_bundle` di una
-    divisione (RFC-010 SS4.2, T-010-OS): stessa composizione/Gate/firma di
-    `ryzhuk-os bundle export`, raggiungibile dal pannello. Riservato al
-    proprietario, come le altre rotte riservate di questo server. Nessun
-    file esce se il Gate rifiuta anche una sola condizione (422, coi
-    motivi); ogni esportazione riuscita finisce nel registro firmato.
-    `now` nel corpo e' opzionale (come `--now` della CLI, solo per le date
-    DEL CONTENUTO): rifiutato se si scosta piu' di 5 minuti dall'orologio
-    reale (OS-5) - la scadenza del token si confronta sempre con l'orologio
-    reale, mai con `now`. `approvalToken.id` nel corpo viene ignorato:
-    `approved_by` e' sempre l'utente autenticato (o la chiave API) di questa
-    richiesta, mai un valore che il chiamante puo' scegliere."""
-    if not is_admin():
-        return {"error": "solo il proprietario puo' esportare un bundle di divisione"}, 403
-
+def _division_bundle_parse_body(match, body):
+    """Corpo comune a preview ed export (RFC-010 SS4.2, T-BUNDLE-UI-OS): stessa
+    validazione di origine/ruoli/versione/goldenPath/now nelle due rotte, in
+    un solo posto. Ritorna un dict di campi pronti per `compose_bundle`, o
+    `(error_dict, status)` da restituire cosi' com'e' se la validazione fallisce."""
     division = match.group(1)
     origin = str(body.get("origin") or division)
     models = body.get("models") or {}
@@ -2054,21 +2042,6 @@ def _division_bundle_export(match, body, _query):
     else:
         now_claimed = None
 
-    approval = body.get("approvalToken") or {}
-    if not (approval.get("hash") and approval.get("expiresAt")):
-        return {"error": "approvalToken richiede hash ed expiresAt"}, 400
-    expires_at = str(approval["expiresAt"])
-    if _seconds_between(now_real, expires_at) > 24 * 3600:
-        return {"error": "expiresAt non puo' stare oltre 24 ore da ora"}, 400
-
-    actor = current_user() or {"id": "admin", "role": "admin", "username": "admin"}
-    approved_by = actor.get("username") or actor.get("id") or "admin"
-    token = ApprovalToken(
-        id=str(approved_by),
-        artifact_hash=str(approval["hash"]),
-        expires_at=expires_at,
-    )
-
     import subprocess
 
     commit = (
@@ -2086,6 +2059,132 @@ def _division_bundle_export(match, body, _query):
         os_version = metadata.version("ryzhuk-os")
     except Exception:  # noqa: BLE001 - pacchetto non installato in modalita' editabile
         os_version = __version__
+
+    return {
+        "division": division,
+        "origin_id": origin_id,
+        "roles": roles,
+        "version": version,
+        "golden_path": golden_path,
+        "now_real": now_real,
+        "now_claimed": now_claimed,
+        "os_version": os_version,
+        "os_commit": commit,
+    }
+
+
+@route("POST", "/api/division-bundles/([^/]+)/preview")
+def _division_bundle_preview(match, body, _query):
+    """Anteprima del bundle di divisione (RFC-010 SS4.2, T-BUNDLE-UI-OS): stessa
+    composizione e stesso Gate di `.../export`, SENZA scrivere alcun file ne'
+    registrare nulla. La condizione di approvazione del Gate viene saltata
+    (nessun token esiste ancora prima dell'approvazione) e torna marcata a
+    parte come `ok: null` ("in attesa"); le altre condizioni sono quelle
+    vere. Riservato al proprietario, come `.../export`. Il `contentHash`
+    restituito e' quello che `.../export` accetta come `approvalToken.hash`
+    - a patto di rimandarle indietro anche lo stesso `now` qui restituito,
+    cosi' `created_at`/`approved_at` (che entrano nell'hash) restano
+    identici tra le due chiamate invece di leggere l'orologio due volte."""
+    if not is_admin():
+        return {"error": "solo il proprietario puo' vedere l'anteprima di un bundle di divisione"}, 403
+
+    parsed = _division_bundle_parse_body(match, body)
+    if isinstance(parsed, tuple):
+        return parsed
+
+    approved_at = parsed["now_claimed"] or parsed["now_real"]
+    try:
+        bundle = division_bundle.compose_bundle(
+            division=parsed["division"],
+            version=parsed["version"],
+            origin_id=parsed["origin_id"],
+            os_version=parsed["os_version"],
+            os_commit=parsed["os_commit"],
+            roles=parsed["roles"],
+            intake_instructions=str(body.get("intakeInstructions") or ""),
+            golden_path=parsed["golden_path"],
+            evaluation=body.get("evaluation") or {},
+            costs=body.get("costs") or [],
+            migration_note=body.get("migrationNote") or None,
+            created_at=approved_at,
+        )
+    except ContractValidationError as error:
+        return {"error": str(error)}, 422
+
+    actor = current_user() or {"id": "admin", "role": "admin", "username": "admin"}
+    approved_by = actor.get("username") or actor.get("id") or "admin"
+    # approved_by/approved_at PRIMA dell'hash, come in export_bundle: stesso
+    # ordine, stesso hash a parita' di input (si veda export_bundle).
+    bundle["approved_by"] = approved_by
+    bundle["approved_at"] = approved_at
+
+    report = division_bundle.run_gate(bundle, approval_token=None, now=approved_at)
+    content_hash = division_bundle.compute_content_hash(bundle)
+
+    return {
+        "contentHash": content_hash,
+        "now": approved_at,
+        "approvedBy": approved_by,
+        "checks": report.checks,
+        "readyToApprove": all(
+            check["ok"] is not False for name, check in report.checks.items() if name != "approval"
+        ),
+        "summary": {
+            "division": parsed["division"],
+            "version": parsed["version"],
+            "originId": parsed["origin_id"],
+            "roles": [role["role"] for role in parsed["roles"]],
+            "models": {role["role"]: role["model"] for role in parsed["roles"]},
+            "costs": body.get("costs") or [],
+            "goldenCases": len(bundle.get("golden") or []),
+        },
+    }
+
+
+@route("POST", "/api/division-bundles/([^/]+)/export")
+def _division_bundle_export(match, body, _query):
+    """Esporta il bundle firmato `rz.integration.division_bundle` di una
+    divisione (RFC-010 SS4.2, T-010-OS): stessa composizione/Gate/firma di
+    `ryzhuk-os bundle export`, raggiungibile dal pannello. Riservato al
+    proprietario, come le altre rotte riservate di questo server. Nessun
+    file esce se il Gate rifiuta anche una sola condizione (422, coi
+    motivi); ogni esportazione riuscita finisce nel registro firmato.
+    `now` nel corpo e' opzionale (come `--now` della CLI, solo per le date
+    DEL CONTENUTO): rifiutato se si scosta piu' di 5 minuti dall'orologio
+    reale (OS-5) - la scadenza del token si confronta sempre con l'orologio
+    reale, mai con `now`. `approvalToken.id` nel corpo viene ignorato:
+    `approved_by` e' sempre l'utente autenticato (o la chiave API) di questa
+    richiesta, mai un valore che il chiamante puo' scegliere."""
+    if not is_admin():
+        return {"error": "solo il proprietario puo' esportare un bundle di divisione"}, 403
+
+    parsed = _division_bundle_parse_body(match, body)
+    if isinstance(parsed, tuple):
+        return parsed
+    division = parsed["division"]
+    origin_id = parsed["origin_id"]
+    roles = parsed["roles"]
+    version = parsed["version"]
+    golden_path = parsed["golden_path"]
+    now_real = parsed["now_real"]
+    now_claimed = parsed["now_claimed"]
+    os_version = parsed["os_version"]
+    commit = parsed["os_commit"]
+
+    approval = body.get("approvalToken") or {}
+    if not (approval.get("hash") and approval.get("expiresAt")):
+        return {"error": "approvalToken richiede hash ed expiresAt"}, 400
+    expires_at = str(approval["expiresAt"])
+    if _seconds_between(now_real, expires_at) > 24 * 3600:
+        return {"error": "expiresAt non puo' stare oltre 24 ore da ora"}, 400
+
+    actor = current_user() or {"id": "admin", "role": "admin", "username": "admin"}
+    approved_by = actor.get("username") or actor.get("id") or "admin"
+    token = ApprovalToken(
+        id=str(approved_by),
+        artifact_hash=str(approval["hash"]),
+        expires_at=expires_at,
+    )
 
     out_path = (
         division_bundle.ROOT / "data" / "division_bundle_exports" / f"{division}@{version}.json"
