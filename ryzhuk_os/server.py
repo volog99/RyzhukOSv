@@ -2000,11 +2000,7 @@ def _division_bundle_export(match, body, _query):
         origin_id = "office-" + office.value
     except ValueError:
         agent = next(
-            (
-                a
-                for a in STORE.agents()
-                if a["id"] == origin or a["name"].lower() == origin.lower()
-            ),
+            (a for a in STORE.agents() if a["id"] == origin or a["name"].lower() == origin.lower()),
             None,
         )
         if agent is None:

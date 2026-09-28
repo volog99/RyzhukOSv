@@ -36,7 +36,10 @@ import sys
 from pathlib import Path
 from typing import Callable
 
-__authoritative_service__ = "secrets"
+# Non un secondo servizio autorevole per "secrets" (Engineering Fabric 01A,
+# tests/test_architecture.py): questo modulo estende la protezione gia'
+# autorevole di ryzhuk_os.vault/ryzhuk_os.store per il solo vault del bundle
+# di divisione - nessun `__authoritative_service__` qui.
 
 DpapiFunc = Callable[[bytes, bool], "bytes | None"]
 
