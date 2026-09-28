@@ -33,7 +33,25 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EDITABLE = (".py", ".html", ".md", ".cmd", ".txt")
-FORBIDDEN = ("data", ".git", "__pycache__")
+# Cartelle che un agente non legge ne' modifica: dati, git, cache e ambienti
+# Python (una .venv dentro il progetto porterebbe migliaia di file di terzi
+# nell'elenco e renderebbe modificabili le dipendenze installate).
+FORBIDDEN = (
+    "data",
+    ".git",
+    "__pycache__",
+    ".venv",
+    "venv",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".pytest_cache",
+    "node_modules",
+)
+
+
+def _forbidden(part: str) -> bool:
+    return part in FORBIDDEN or part.endswith(".egg-info")
+
 
 TEST_TIMEOUT = 600.0
 READ_LIMIT = 20000  # caratteri di file riportati a un agente in una volta
@@ -88,7 +106,7 @@ class Editor:
         except ValueError:
             raise EditError(f"«{wanted}» e' fuori dal progetto") from None
         parts = path.relative_to(self.root).parts
-        if any(part in FORBIDDEN for part in parts):
+        if any(_forbidden(part) for part in parts):
             raise EditError(
                 f"«{wanted}» e' in una cartella che non si tocca ({', '.join(FORBIDDEN)})"
             )
@@ -106,7 +124,7 @@ class Editor:
             if not path.is_file() or path.suffix not in EDITABLE:
                 continue
             relative = path.relative_to(self.root)
-            if any(part in FORBIDDEN for part in relative.parts):
+            if any(_forbidden(part) for part in relative.parts):
                 continue
             out.append(str(relative).replace("\\", "/"))
         return out
