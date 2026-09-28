@@ -20,7 +20,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from ryzhuk_os import surfaces
+from ryzhuk_os import assistant_proxy, surfaces
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_assistant_proxy_routes import _FakeAssistantService  # noqa: E402
@@ -543,7 +543,16 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.addCleanup(ripristina)
         os.environ.pop("LOCALAPPDATA", None)
         data_dir = Path(tempfile.mkdtemp())
-        (data_dir / "owner.token").write_text("segreto-di-prova", encoding="utf-8")
+        # DPAPI su Windows, testo in chiaro altrove: lo stesso formato che
+        # `owner_token()` si aspetta davvero (assistant_proxy.py prova sempre
+        # CryptUnprotectData su win32, quindi un fixture in chiaro fallirebbe
+        # con AssistantNotConfigured e il pannello resterebbe su "non
+        # configurato" invece di mostrare i nodi finti).
+        token_path = data_dir / "owner.token"
+        if sys.platform == "win32":
+            token_path.write_bytes(assistant_proxy._encrypt_dpapi("segreto-di-prova"))
+        else:
+            token_path.write_text("segreto-di-prova", encoding="utf-8")
         os.environ["RYZHUK_ASSISTANT_DATA"] = str(data_dir)
 
         _FakeAssistantService.received = []
@@ -551,8 +560,12 @@ class TestGuscioNelBrowser(unittest.TestCase):
         httpd.daemon_threads = True
         port = httpd.server_address[1]
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
-        self.addCleanup(httpd.shutdown)
+        # addCleanup e' LIFO: server_close() va registrato PRIMA cosi'
+        # shutdown() (registrato dopo) gira per primo, altrimenti select()
+        # nel thread serve_forever() puo' operare su un socket gia' chiuso
+        # (OSError WinError 10038 su Windows).
         self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
         os.environ["RYZHUK_ASSISTANT_PORT"] = str(port)
 
     def test_B14_neural_core_monta_e_mostra_offline_di_default(self):

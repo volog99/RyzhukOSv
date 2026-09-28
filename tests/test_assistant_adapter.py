@@ -374,6 +374,10 @@ class TestBuildGraphWithRealStore(unittest.TestCase):
         self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
 
     def tearDown(self) -> None:
+        # Chiudere la connessione SQLite PRIMA di ripulire la cartella
+        # temporanea: su Windows un file ancora aperto non si puo' cancellare
+        # (PermissionError WinError 32 su tmp.cleanup() altrimenti).
+        self.store.close()
         self.tmp.cleanup()
 
     def test_graph_has_the_ryzhuk_os_and_governor_nodes(self):
@@ -448,6 +452,10 @@ class TestCreateTask(unittest.TestCase):
         self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
 
     def tearDown(self) -> None:
+        # Chiudere la connessione SQLite PRIMA di ripulire la cartella
+        # temporanea: su Windows un file ancora aperto non si puo' cancellare
+        # (PermissionError WinError 32 su tmp.cleanup() altrimenti).
+        self.store.close()
         self.tmp.cleanup()
 
     def test_creates_a_real_task_for_a_real_office(self):
@@ -495,6 +503,10 @@ class TestCreateProposal(unittest.TestCase):
         self.editor = selfedit.Editor(self.store, root=self.root)
 
     def tearDown(self) -> None:
+        # Chiudere la connessione SQLite PRIMA di ripulire la cartella
+        # temporanea: su Windows un file ancora aperto non si puo' cancellare
+        # (PermissionError WinError 32 su tmp.cleanup() altrimenti).
+        self.store.close()
         self.tmp.cleanup()
 
     def test_creates_a_proposal_without_applying_it(self):
@@ -550,6 +562,10 @@ class TestAudit(unittest.TestCase):
         }
 
     def tearDown(self) -> None:
+        # Chiudere la connessione SQLite PRIMA di ripulire la cartella
+        # temporanea: su Windows un file ancora aperto non si puo' cancellare
+        # (PermissionError WinError 32 su tmp.cleanup() altrimenti).
+        self.store.close()
         self.tmp.cleanup()
 
     def test_a_valid_envelope_is_accepted(self):

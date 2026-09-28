@@ -15,3 +15,8 @@ ryzhuk_os/web/index.html text eol=crlf
 *.jpg binary
 *.ico binary
 *.mp4 binary
+# Pacchetti di terze parti vendorizzati as-is (T-015/AS-3): il checkout non
+# deve MAI convertire la fine riga, altrimenti i byte serviti non coincidono
+# piu' con lo sha256 dichiarato in PROVENANCE.txt (visto su Windows con
+# `* text=auto`, che normalizza questi file come fossero testo).
+ryzhuk_os/web/vendor/** -text
