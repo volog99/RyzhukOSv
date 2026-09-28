@@ -213,6 +213,32 @@ def get_profile_revision(
     return _load_json(path)
 
 
+def profile_id_for_tag(ollama_tag: str) -> str:
+    """Lo `id` che avrebbe il profilo di questo tag Ollama (stesso slug di
+    `save_profile`/`migrate_local_models_json`): usato dal pannello (T-041)
+    per capire se un modello installato e' gia' profilato."""
+    return _slug(ollama_tag)
+
+
+def history_revisions(profile_id: str, dest_dir: Path | str = DEFAULT_ARCHIVE_DIR) -> list[int]:
+    """Le revisioni disponibili per un profilo (requisito 1, "storico
+    revisioni"): quelle salvate come snapshot piu' la revisione attuale.
+    Ordinate crescenti; vuota se il profilo non esiste."""
+    dest_dir = Path(dest_dir)
+    out: set[int] = set()
+    history_dir = _history_dir(profile_id, dest_dir)
+    if history_dir.exists():
+        for path in history_dir.glob("*.json"):
+            try:
+                out.add(int(path.stem))
+            except ValueError:
+                continue
+    current = get_profile(profile_id, dest_dir)
+    if current is not None:
+        out.add(int(current.get("revision", 0)))
+    return sorted(out)
+
+
 def list_profiles(dest_dir: Path | str = DEFAULT_ARCHIVE_DIR) -> list[dict]:
     directory = Path(dest_dir)
     if not directory.exists():

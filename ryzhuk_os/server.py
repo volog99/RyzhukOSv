@@ -53,6 +53,7 @@ from . import (
     guardrails,
     hierarchical_memory,
     intake,
+    local_model_profile,
     lsp,
     mcp_server,
     memory_curator,
@@ -3023,6 +3024,268 @@ def _models_table(_match, _body, _query):
             }
         )
     return {"providers": rows, "asOf": pricing.state()["asOf"]}
+
+
+_OLLAMA_RESTART_INSTRUCTIONS = (
+    "Le impostazioni sono salvate ma non ancora attive: Ollama va riavviato a "
+    "mano (OLLAMA_MAX_LOADED_MODELS, OLLAMA_NUM_PARALLEL, OLLAMA_FLASH_ATTENTION, "
+    "OLLAMA_KV_CACHE_TYPE nell'ambiente, poi 'ollama serve' di nuovo)."
+)
+
+
+# ------------------------------------------------- modelli locali (T-041a)
+#
+# Pannello "Modelli locali" (RFC-011 SS3.1-SS3.4) sopra l'archivio di
+# `local_model_profile.py` (T-040). Riservate al proprietario, come le altre
+# rotte di controllo del sistema (bundle di divisione, Cognitive, Data
+# Center): un profilo tocca system prompt, regole e limiti di un modello che
+# risponde per conto del sistema.
+
+
+def _local_models_forbidden():
+    return {"error": "solo il proprietario puo' gestire i modelli locali"}, 403
+
+
+def _local_model_installed_by_tag() -> dict[str, dict]:
+    return {m["name"]: m for m in providers.installed_models_detailed() if m.get("name")}
+
+
+def _lmp_dest_dir() -> Path:
+    """Letto ogni volta dall'attributo del modulo (non un default legato
+    all'importazione): le prove possono isolare l'archivio sovrascrivendo
+    `local_model_profile.DEFAULT_ARCHIVE_DIR`, come `division_bundle.ROOT`."""
+    return Path(local_model_profile.DEFAULT_ARCHIVE_DIR)
+
+
+def _lmp_settings_path() -> Path:
+    return Path(local_model_profile.DEFAULT_SERVER_SETTINGS_PATH)
+
+
+@route("GET", "/api/local-model-profiles")
+def _local_model_profiles_list(_match, _body, _query):
+    if not is_admin():
+        return _local_models_forbidden()
+    profiles = local_model_profile.list_profiles(_lmp_dest_dir())
+    profiled_tags = {p.get("ollama_tag") for p in profiles}
+    unprofiled = [
+        {"ollamaTag": tag, "sizeBytes": model.get("size"), "profiled": False}
+        for tag, model in _local_model_installed_by_tag().items()
+        if tag not in profiled_tags
+    ]
+    return {"profiles": profiles, "unprofiled": unprofiled}
+
+
+@route("GET", "/api/local-model-profiles/([^/]+)")
+def _local_model_profile_detail(match, _body, _query):
+    if not is_admin():
+        return _local_models_forbidden()
+    profile_id = match.group(1)
+    dest_dir = _lmp_dest_dir()
+    profile = local_model_profile.get_profile(profile_id, dest_dir)
+    if profile is None:
+        return {"error": f"profilo sconosciuto: {profile_id}"}, 404
+    history = []
+    for revision in local_model_profile.history_revisions(profile_id, dest_dir):
+        snapshot = local_model_profile.get_profile_revision(profile_id, revision, dest_dir)
+        if snapshot is not None:
+            history.append(
+                {
+                    "revision": revision,
+                    "updatedAt": snapshot.get("updated_at"),
+                    "current": revision == profile.get("revision"),
+                }
+            )
+    history.sort(key=lambda h: int(h.get("revision") or 0), reverse=True)
+    return {"profile": profile, "history": history}
+
+
+@route("POST", "/api/local-model-profiles")
+def _local_model_profile_create(_match, body, _query):
+    """Crea un profilo iniziale (solo i default del contratto) per un
+    modello installato in Ollama ma non ancora profilato (requisito 1,
+    "senza profilo")."""
+    if not is_admin():
+        return _local_models_forbidden()
+    ollama_tag = (body.get("ollamaTag") or "").strip()
+    if not ollama_tag:
+        return {"error": "manca 'ollamaTag'"}, 400
+    dest_dir = _lmp_dest_dir()
+    profile_id = local_model_profile.profile_id_for_tag(ollama_tag)
+    if local_model_profile.get_profile(profile_id, dest_dir) is not None:
+        return {"error": f"esiste gia' un profilo per '{ollama_tag}'"}, 409
+    data: dict = {"id": profile_id, "ollama_tag": ollama_tag, "roles": {"assigned": []}}
+    try:
+        saved = local_model_profile.save_profile(
+            data,
+            dest_dir=dest_dir,
+            store=STORE,
+            actor=current_user_id() or "admin",
+            why="creato dal pannello per un modello senza profilo",
+        )
+    except local_model_profile.ProfileError as error:
+        return {"error": str(error)}, 422
+    return {"profile": saved}
+
+
+def _local_model_profile_body(match, body) -> dict:
+    data = dict(body)
+    data.pop("revision", None)
+    data["id"] = match.group(1)
+    return data
+
+
+@route("POST", "/api/local-model-profiles/([^/]+)/diff")
+def _local_model_profile_diff(match, body, _query):
+    """Anteprima della differenza (requisito 5), senza salvare nulla."""
+    if not is_admin():
+        return _local_models_forbidden()
+    profile_id = match.group(1)
+    data = _local_model_profile_body(match, body)
+    filled = local_model_profile.apply_profile_defaults(data)
+    errors = local_model_profile.validate_profile(filled)
+    if errors:
+        return {"error": "profilo non valido: " + "; ".join(errors)}, 422
+    existing = local_model_profile.get_profile(profile_id, _lmp_dest_dir())
+    changes = local_model_profile.diff_profiles(existing, filled)
+    return {"diff": changes, "currentRevision": (existing or {}).get("revision")}
+
+
+@route("PUT", "/api/local-model-profiles/([^/]+)")
+def _local_model_profile_save(match, body, _query):
+    """Salva un profilo (requisiti 1, 3, 5, 6): validazione sullo schema ->
+    422 con errori leggibili; controllo di revisione ottimistico -> 409 se
+    la revisione inviata non e' l'ultima (stesso principio del B21 della
+    memoria: chi ha aperto il profilo rimanda la revisione che ha visto)."""
+    if not is_admin():
+        return _local_models_forbidden()
+    profile_id = match.group(1)
+    dest_dir = _lmp_dest_dir()
+    existing = local_model_profile.get_profile(profile_id, dest_dir)
+    if existing is not None:
+        try:
+            sent_revision = int(body.get("revision"))
+        except (TypeError, ValueError):
+            sent_revision = None
+        if sent_revision != int(existing["revision"]):
+            return {
+                "error": "il profilo e' stato modificato nel frattempo",
+                "currentRevision": existing["revision"],
+                "current": existing,
+            }, 409
+    data = _local_model_profile_body(match, body)
+    try:
+        saved = local_model_profile.save_profile(
+            data,
+            dest_dir=dest_dir,
+            store=STORE,
+            actor=current_user_id() or "admin",
+            why=str(body.get("why") or ""),
+        )
+    except local_model_profile.ProfileError as error:
+        return {"error": str(error)}, 422
+    return {"profile": saved}
+
+
+@route("POST", "/api/local-model-profiles/([^/]+)/rollback")
+def _local_model_profile_rollback(match, body, _query):
+    """Ritorno indietro con un clic (requisito 5)."""
+    if not is_admin():
+        return _local_models_forbidden()
+    profile_id = match.group(1)
+    raw_revision = body.get("toRevision")
+    try:
+        to_revision = int(raw_revision) if raw_revision is not None else None
+    except (TypeError, ValueError):
+        return {"error": "'toRevision' non numerica"}, 400
+    try:
+        restored = local_model_profile.rollback_profile(
+            profile_id,
+            dest_dir=_lmp_dest_dir(),
+            to_revision=to_revision,
+            store=STORE,
+            actor=current_user_id() or "admin",
+            why=str(body.get("why") or ""),
+        )
+    except local_model_profile.ProfileError as error:
+        return {"error": str(error)}, 404
+    return {"profile": restored}
+
+
+@route("POST", "/api/local-model-profiles/([^/]+)/quick-test")
+def _local_model_profile_quick_test(match, body, _query):
+    """Prova rapida (requisito 2): mai un crash, 503 se Ollama non risponde."""
+    if not is_admin():
+        return _local_models_forbidden()
+    profile_id = match.group(1)
+    try:
+        result = providers.ollama_quick_test(
+            profile_id, str(body.get("prompt") or ""), dest_dir=_lmp_dest_dir()
+        )
+    except providers.ProviderError as error:
+        return {"error": str(error)}, 503
+    return result
+
+
+@route("GET", "/api/ollama-server-settings")
+def _ollama_server_settings_get(_match, _body, _query):
+    if not is_admin():
+        return _local_models_forbidden()
+    return {"settings": local_model_profile.get_server_settings(_lmp_settings_path())}
+
+
+@route("PUT", "/api/ollama-server-settings")
+def _ollama_server_settings_save(_match, body, _query):
+    """Salva le impostazioni server: stessa concorrenza ottimistica dei
+    profili -> 409 se la revisione non e' l'ultima. Non riavvia Ollama
+    (fuori da T-041a): solo il salvataggio e le istruzioni per il riavvio
+    manuale (requisito 1)."""
+    if not is_admin():
+        return _local_models_forbidden()
+    settings_path = _lmp_settings_path()
+    existing = local_model_profile.get_server_settings(settings_path)
+    existing_revision = existing.get("revision")
+    if existing_revision is not None:
+        try:
+            sent_revision = int(body.get("revision"))
+        except (TypeError, ValueError):
+            sent_revision = None
+        if sent_revision != int(existing_revision):
+            return {
+                "error": "le impostazioni sono state modificate nel frattempo",
+                "currentRevision": existing_revision,
+                "current": existing,
+            }, 409
+    data = dict(body)
+    data.pop("revision", None)
+    try:
+        saved = local_model_profile.save_server_settings(
+            data,
+            path=settings_path,
+            store=STORE,
+            actor=current_user_id() or "admin",
+            why=str(body.get("why") or ""),
+        )
+    except local_model_profile.ProfileError as error:
+        return {"error": str(error)}, 422
+    return {"settings": saved, "instructions": _OLLAMA_RESTART_INSTRUCTIONS}
+
+
+@route("POST", "/api/ollama-server-settings/apply")
+def _ollama_server_settings_apply(_match, _body, _query):
+    """Registra la richiesta di applicare le impostazioni correnti e mostra
+    cosa fare: il riavvio automatico di Ollama resta fuori da T-041a."""
+    if not is_admin():
+        return _local_models_forbidden()
+    settings = local_model_profile.get_server_settings(_lmp_settings_path())
+    STORE.ledger.write(
+        action="ollama_server_settings.apply_requested",
+        outcome="ok",
+        actor=current_user_id() or "admin",
+        agent={},
+        detail=f"revisione {settings.get('revision')}",
+        why="richiesta di applicazione dal pannello",
+    )
+    return {"registered": True, "instructions": _OLLAMA_RESTART_INSTRUCTIONS}
 
 
 @route("GET", "/api/observability")

@@ -74,6 +74,7 @@ _SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
             ("uffici", "Uffici"),
             ("modelliai", "Modelli AI"),
             ("modellab", "Model Lab"),
+            ("modellilocali", "Modelli locali"),
             ("governor", "Governor"),
             ("durabile", "Workflow durevole"),
             ("grafo", "Knowledge Graph"),
@@ -116,6 +117,10 @@ _SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
 # fuori dalla vista di uno staff come le altre due. `controllo/bundle`
 # (T-BUNDLE-UI-OS) espone l'anteprima/esportazione firmata di un bundle di
 # divisione: come le rotte HTTP che chiama, e' riservata al proprietario.
+# `org/modellilocali` (T-041a, RFC-011 SS3.1-SS3.4) espone il profilo di ogni
+# modello locale (system prompt, regole, limiti) e le impostazioni del
+# server Ollama: come le rotte HTTP `/api/local-model-profiles` e
+# `/api/ollama-server-settings` che chiama, e' riservata al proprietario.
 # Sono superfici operative, non informative: restano fuori dalla vista di
 # uno staff, mentre l'API continua a proteggerle per conto suo.
 _OWNER_ONLY: frozenset[str] = frozenset(
@@ -125,6 +130,7 @@ _OWNER_ONLY: frozenset[str] = frozenset(
         "org/datacenter",
         "assistente/pannello",
         "controllo/bundle",
+        "org/modellilocali",
     }
 )
 

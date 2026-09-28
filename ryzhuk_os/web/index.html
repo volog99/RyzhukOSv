@@ -4269,6 +4269,364 @@ async function bundleExportPanel() {
   $('bnApprove').onclick = bnApprovaEsporta;
 }
 
+// ------------------------------------------------- modelli locali (T-041a)
+//
+// Pannello «Modelli locali» (RFC-011 §3.1-§3.4): profilo per modello Ollama
+// (identità, ruoli, parametri di generazione, istruzioni, limiti, regole,
+// qualità — nessun valore fisso nel codice, solo i default del contratto),
+// «Mostra differenza» prima di «Salva» (§3.2), storico con ritorno indietro
+// con un clic, prova rapida, impostazioni del server Ollama. Concorrenza
+// ottimistica sulla revisione: stesso principio del B21 della memoria.
+
+const LM_RUOLI = ['general', 'code', 'embedding', 'router', 'local_setter', 'vision', 'archivist'];
+
+// Contatore di generazione: una `lmRenderLista`/`lmEditorPanel` avviata prima
+// non deve mai sovrascrivere il render di una avviata dopo (due `await`
+// possono risolversi fuori ordine - un clic mentre la lista sta ancora
+// caricando, per esempio). Ogni chiamata prende il proprio numero e rinuncia
+// a disegnare se nel frattempo ne e' partita una piu' recente.
+let __lmGen = 0;
+
+function lmNessunPermesso() {
+  openModal(`<h3>Modelli locali</h3>
+    <div style="font-size:12px;color:var(--ko)">Nessun permesso: solo il proprietario può gestire i modelli locali.</div>
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+}
+
+function lmErroreCampo(id, msg) {
+  const el = $(id);
+  if (!el) return;
+  el.style.display = msg ? '' : 'none';
+  el.textContent = msg || '';
+}
+
+async function localModelsPanel() {
+  await lmRenderLista();
+}
+
+async function lmRenderLista() {
+  const gen = ++__lmGen;
+  openModal('<h3>Modelli locali</h3><div class="void">caricamento…</div>');
+  const data = await api('GET', '/api/local-model-profiles');
+  if (gen !== __lmGen) return;
+  if (data.error) { lmNessunPermesso(); return; }
+  const settingsRes = await api('GET', '/api/ollama-server-settings');
+  if (gen !== __lmGen) return;
+  const settings = settingsRes.error ? null : settingsRes.settings;
+  const budget = settings ? (settings.vram_total_gb - settings.vram_margin_gb) : null;
+  const profiles = data.profiles || [];
+  const righe = profiles.map(p => {
+    const ruoli = ((p.roles || {}).assigned || []).join(', ') || '—';
+    const vram = (p.limits || {}).vram_max_gb;
+    const vramTxt = vram != null ? `${vram} GB` + (budget != null ? ` / ${budget.toFixed(1)} GB` : '') : '—';
+    const stato = p.enabled
+      ? '<span class="chip" style="font-size:10px;color:var(--ok)">attivo</span>'
+      : '<span class="chip" style="font-size:10px;color:var(--muted)">disattivo</span>';
+    return `<div class="mRow" data-lm-apri="${esc(p.id)}" style="cursor:pointer">
+      <span class="mName">${esc(p.ollama_tag)}</span>
+      <span style="font-size:10px;color:var(--muted)">ruoli: ${esc(ruoli)}</span>
+      <span style="font-size:10px;color:var(--muted)">VRAM ${esc(vramTxt)}</span>
+      <span class="chip" style="font-size:10px">${esc((p.quality || {}).status || 'candidate')}</span>
+      ${stato}
+    </div>`;
+  }).join('');
+  const nonProfilate = (data.unprofiled || []).map(m => `<div class="mRow">
+      <span class="mName">${esc(m.ollamaTag)}</span>
+      <span style="font-size:10px;color:var(--muted)">${m.sizeBytes ? (m.sizeBytes / 1e9).toFixed(1) + ' GB' : ''}</span>
+      <span class="chip" style="font-size:10px;color:var(--orange)">senza profilo</span>
+      <button class="ghost" data-lm-crea="${esc(m.ollamaTag)}">crea profilo</button>
+    </div>`).join('');
+  openModal(`<h3>Modelli locali</h3>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Profilo per modello Ollama (RFC-011 §3.1): parametri, ruoli, limiti e regole, tutti modificabili qui, mai fissi nel codice. ${budget != null ? `Budget VRAM: ${budget.toFixed(1)} GB (${settings.vram_total_gb} GB − margine ${settings.vram_margin_gb} GB).` : ''}</div>
+    <div class="row" style="margin-bottom:10px"><button class="ghost" id="lmSettingsBtn">Impostazioni server Ollama</button></div>
+    <div id="lmElenco">${righe || '<div class="void">Nessun profilo ancora.</div>'}</div>
+    ${nonProfilate ? `<div style="font-size:12px;font-weight:700;margin:14px 0 4px">Installati senza profilo</div>${nonProfilate}` : ''}
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+  $('lmSettingsBtn').onclick = lmServerSettingsPanel;
+  document.querySelectorAll('[data-lm-apri]').forEach(el => { el.onclick = () => lmEditorPanel(el.dataset.lmApri); });
+  document.querySelectorAll('[data-lm-crea]').forEach(btn => {
+    btn.onclick = async () => {
+      const res = await api('POST', '/api/local-model-profiles', { ollamaTag: btn.dataset.lmCrea });
+      if (res.error) return;
+      lmEditorPanel(res.profile.id);
+    };
+  });
+}
+
+async function lmEditorPanel(profileId, opzioni = {}) {
+  const gen = ++__lmGen;
+  openModal('<h3>Profilo modello</h3><div class="void">caricamento…</div>');
+  const data = await api('GET', '/api/local-model-profiles/' + encodeURIComponent(profileId));
+  if (gen !== __lmGen) return;
+  if (data.error) {
+    if (/permesso/.test(data.error)) lmNessunPermesso(); else lmRenderLista();
+    return;
+  }
+  lmRenderEditor(data.profile, data.history || [], opzioni);
+}
+
+function lmParseNum(id) {
+  const v = ($(id) || {}).value;
+  if (v === undefined || v === null || String(v).trim() === '') return undefined;
+  const n = Number(v);
+  return Number.isNaN(n) ? undefined : n;
+}
+function lmParseInt(id) {
+  const n = lmParseNum(id);
+  return n === undefined ? undefined : Math.trunc(n);
+}
+function lmParseList(id) {
+  return (($(id) || {}).value || '').split(',').map(s => s.trim()).filter(Boolean);
+}
+function lmThinkValue() {
+  const v = $('lmF_think').value;
+  if (v === 'true') return true;
+  if (v === 'false') return false;
+  return v;
+}
+
+function lmCorpo() {
+  let instructionsPrompt, rules, quality, allowedHours, priority;
+  try { instructionsPrompt = JSON.parse($('lmJPrompt').value.trim() || '{}'); }
+  catch (e) { return { errore: 'System prompt per ruolo: JSON non valido — ' + e.message }; }
+  try { rules = JSON.parse($('lmJRules').value.trim() || '{}'); }
+  catch (e) { return { errore: 'Regole: JSON non valido — ' + e.message }; }
+  try { quality = JSON.parse($('lmJQuality').value.trim() || '{}'); }
+  catch (e) { return { errore: 'Qualità: JSON non valido — ' + e.message }; }
+  try { allowedHours = JSON.parse($('lmJHours').value.trim() || '[]'); }
+  catch (e) { return { errore: 'Fasce orarie: JSON non valido — ' + e.message }; }
+  try { priority = JSON.parse($('lmJPriority').value.trim() || '{}'); }
+  catch (e) { return { errore: 'Priorità per ruolo: JSON non valido — ' + e.message }; }
+  const assigned = [...document.querySelectorAll('.lmRole:checked')].map(c => c.value);
+  return {
+    ollama_tag: $('lmF_ollama_tag').value.trim(),
+    digest: $('lmF_digest').value.trim(),
+    origin: $('lmF_origin').value,
+    license: $('lmF_license').value.trim(),
+    enabled: $('lmF_enabled').checked,
+    roles: { assigned, capabilities: lmParseList('lmF_capabilities'), priority },
+    generation: {
+      temperature: lmParseNum('lmF_temperature'), top_p: lmParseNum('lmF_top_p'),
+      top_k: lmParseInt('lmF_top_k'), min_p: lmParseNum('lmF_min_p'),
+      num_ctx: lmParseInt('lmF_num_ctx'), num_predict: lmParseInt('lmF_num_predict'),
+      repeat_penalty: lmParseNum('lmF_repeat_penalty'), repeat_last_n: lmParseInt('lmF_repeat_last_n'),
+      seed: lmParseInt('lmF_seed'), stop: lmParseList('lmF_stop'),
+      think: lmThinkValue(), format: $('lmF_format').value,
+    },
+    instructions: { system_prompt: instructionsPrompt, template: $('lmF_template').value },
+    limits: {
+      max_input_tokens: lmParseInt('lmF_max_input_tokens'), max_output_tokens: lmParseInt('lmF_max_output_tokens'),
+      timeout_s: lmParseNum('lmF_timeout_s'), parallel_requests: lmParseInt('lmF_parallel_requests'),
+      keep_alive: $('lmF_keep_alive').value.trim(), vram_max_gb: lmParseNum('lmF_vram_max_gb'),
+      max_calls_per_hour: lmParseInt('lmF_max_calls_per_hour'), max_tokens_per_day: lmParseInt('lmF_max_tokens_per_day'),
+      allowed_hours: allowedHours,
+    },
+    rules, quality,
+  };
+}
+
+function lmRenderEditor(p, history, opzioni = {}) {
+  const g = p.generation || {}, lim = p.limits || {}, ins = p.instructions || {}, roles = p.roles || {};
+  const rolesCk = LM_RUOLI.map(r => `<label style="display:inline-flex;gap:4px;align-items:center;margin-right:10px;font-size:11px">
+      <input type="checkbox" class="lmRole" value="${r}"${(roles.assigned || []).includes(r) ? ' checked' : ''}> ${r}</label>`).join('');
+  const storia = history.slice().reverse().map(h => `<div class="mRow">
+      <span style="font-size:11px">rev. ${h.revision}${h.current ? ' (attuale)' : ''}</span>
+      <span style="font-size:10px;color:var(--muted)">${esc(h.updatedAt || '')}</span>
+      ${h.current ? '' : `<button class="ghost" data-lm-rollback="${h.revision}">ritorna a questa versione</button>`}
+    </div>`).join('') || '<div class="void">Nessuno storico.</div>';
+  openModal(`<h3>Profilo — ${esc(p.ollama_tag)}</h3>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:8px">id: <span style="font-family:var(--mono)">${esc(p.id)}</span> · revisione ${p.revision}</div>
+    ${opzioni.salvato ? `<div style="font-size:11px;color:var(--ok);margin-bottom:8px">Salvato (revisione ${opzioni.salvato}).</div>` : ''}
+    ${opzioni.conflitto ? '<div style="font-size:11px;color:var(--ko);margin-bottom:8px">Modificato nel frattempo: questa è la versione più recente, ricontrolla prima di salvare di nuovo.</div>' : ''}
+
+    <div style="font-size:12px;font-weight:700;margin:10px 0 4px">Identità</div>
+    <div class="field"><label>tag Ollama</label><input type="text" id="lmF_ollama_tag" value="${esc(p.ollama_tag)}"></div>
+    <div class="field"><label>digest</label><input type="text" id="lmF_digest" value="${esc(p.digest || '')}"></div>
+    <div class="field"><label>origine</label><select id="lmF_origin">
+      <option value="library"${p.origin === 'library' ? ' selected' : ''}>libreria</option>
+      <option value="trained"${p.origin === 'trained' ? ' selected' : ''}>addestrato da noi</option></select></div>
+    <div class="field"><label>licenza</label><input type="text" id="lmF_license" value="${esc(p.license || '')}"></div>
+    <div class="field"><label><input type="checkbox" id="lmF_enabled"${p.enabled ? ' checked' : ''}> abilitato</label></div>
+
+    <div style="font-size:12px;font-weight:700;margin:14px 0 4px">Ruoli e capacità</div>
+    <div style="margin-bottom:6px">${rolesCk}</div>
+    <div class="field"><label>capacità (separate da virgola)</label><input type="text" id="lmF_capabilities" value="${esc((roles.capabilities || []).join(', '))}"></div>
+    <div class="field"><label>priorità per ruolo (JSON)</label><textarea id="lmJPriority" style="width:100%;height:40px;font-family:var(--mono);font-size:11px">${esc(JSON.stringify(roles.priority || {}))}</textarea></div>
+
+    <div style="font-size:12px;font-weight:700;margin:14px 0 4px">Parametri di generazione</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px">
+      <div class="field"><label>temperature</label><input type="number" step="0.01" id="lmF_temperature" value="${g.temperature ?? ''}"></div>
+      <div class="field"><label>top_p</label><input type="number" step="0.01" id="lmF_top_p" value="${g.top_p ?? ''}"></div>
+      <div class="field"><label>top_k</label><input type="number" id="lmF_top_k" value="${g.top_k ?? ''}"></div>
+      <div class="field"><label>min_p</label><input type="number" step="0.01" id="lmF_min_p" value="${g.min_p ?? ''}"></div>
+      <div class="field"><label>num_ctx</label><input type="number" id="lmF_num_ctx" value="${g.num_ctx ?? ''}"></div>
+      <div class="field"><label>num_predict</label><input type="number" id="lmF_num_predict" value="${g.num_predict ?? ''}"></div>
+      <div class="field"><label>repeat_penalty</label><input type="number" step="0.01" id="lmF_repeat_penalty" value="${g.repeat_penalty ?? ''}"></div>
+      <div class="field"><label>repeat_last_n</label><input type="number" id="lmF_repeat_last_n" value="${g.repeat_last_n ?? ''}"></div>
+      <div class="field"><label>seed</label><input type="number" id="lmF_seed" value="${g.seed ?? ''}"></div>
+      <div class="field"><label>think</label><select id="lmF_think">
+        ${['false', 'true', 'low', 'medium', 'high'].map(v => `<option value="${v}"${String(g.think) === v ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="field"><label>format</label><select id="lmF_format">
+        ${['text', 'json', 'schema'].map(v => `<option value="${v}"${(g.format || 'text') === v ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="field"><label>stop (separati da virgola)</label><input type="text" id="lmF_stop" value="${esc((g.stop || []).join(', '))}"></div>
+    </div>
+
+    <div style="font-size:12px;font-weight:700;margin:14px 0 4px">Istruzioni</div>
+    <div class="field"><label>system prompt per ruolo (JSON, chiavi = ruoli o '*')</label>
+      <textarea id="lmJPrompt" style="width:100%;height:60px;font-family:var(--mono);font-size:11px">${esc(JSON.stringify(ins.system_prompt || {}, null, 2))}</textarea></div>
+    <div class="field"><label>template (facoltativo)</label><textarea id="lmF_template">${esc(ins.template || '')}</textarea></div>
+
+    <div style="font-size:12px;font-weight:700;margin:14px 0 4px">Limiti</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px">
+      <div class="field"><label>max token ingresso</label><input type="number" id="lmF_max_input_tokens" value="${lim.max_input_tokens ?? ''}"></div>
+      <div class="field"><label>max token uscita</label><input type="number" id="lmF_max_output_tokens" value="${lim.max_output_tokens ?? ''}"></div>
+      <div class="field"><label>timeout (s)</label><input type="number" id="lmF_timeout_s" value="${lim.timeout_s ?? ''}"></div>
+      <div class="field"><label>richieste parallele</label><input type="number" id="lmF_parallel_requests" value="${lim.parallel_requests ?? ''}"></div>
+      <div class="field"><label>keep_alive</label><input type="text" id="lmF_keep_alive" value="${esc(lim.keep_alive || '')}"></div>
+      <div class="field"><label>VRAM massima (GB)</label><input type="number" step="0.1" id="lmF_vram_max_gb" value="${lim.vram_max_gb ?? ''}"></div>
+      <div class="field"><label>chiamate max/ora</label><input type="number" id="lmF_max_calls_per_hour" value="${lim.max_calls_per_hour ?? ''}"></div>
+      <div class="field"><label>token max/giorno</label><input type="number" id="lmF_max_tokens_per_day" value="${lim.max_tokens_per_day ?? ''}"></div>
+    </div>
+    <div class="field"><label>fasce orarie consentite (JSON, es. ["09:00-18:00"])</label>
+      <textarea id="lmJHours" style="width:100%;height:36px;font-family:var(--mono);font-size:11px">${esc(JSON.stringify(lim.allowed_hours || []))}</textarea></div>
+
+    <div style="font-size:12px;font-weight:700;margin:14px 0 4px">Regole (JSON, struttura per T-043/T-044)</div>
+    <textarea id="lmJRules" style="width:100%;height:60px;font-family:var(--mono);font-size:11px">${esc(JSON.stringify(p.rules || {}, null, 2))}</textarea>
+
+    <div style="font-size:12px;font-weight:700;margin:14px 0 4px">Qualità (JSON, struttura per T-043/T-044)</div>
+    <textarea id="lmJQuality" style="width:100%;height:50px;font-family:var(--mono);font-size:11px">${esc(JSON.stringify(p.quality || {}, null, 2))}</textarea>
+
+    <div id="lmFieldErr" style="display:none;font-size:11px;color:var(--ko);margin:8px 0"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="ghost" id="lmDiffBtn">Mostra differenza</button>
+      <button class="primary" id="lmSaveBtn">Salva</button>
+      <button class="ghost" id="lmTestBtn">Prova rapida</button>
+      <span class="spacer"></span><button class="ghost" id="lmBackBtn">← elenco</button>
+    </div>
+    <div id="lmDiffOut" style="margin-top:10px"></div>
+    <div id="lmTestOut" style="margin-top:10px"></div>
+
+    <div style="font-size:12px;font-weight:700;margin:16px 0 4px">Storico (revisione attuale ${p.revision})</div>
+    <div id="lmStoria">${storia}</div>
+
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+
+  $('lmBackBtn').onclick = lmRenderLista;
+  $('lmDiffBtn').onclick = () => lmMostraDifferenza(p.id);
+  $('lmSaveBtn').onclick = () => lmSalva(p.id, p.revision);
+  $('lmTestBtn').onclick = () => lmProvaRapida(p.id);
+  document.querySelectorAll('[data-lm-rollback]').forEach(btn => {
+    btn.onclick = () => lmRollback(p.id, Number(btn.dataset.lmRollback));
+  });
+}
+
+async function lmMostraDifferenza(profileId) {
+  lmErroreCampo('lmFieldErr', '');
+  const corpo = lmCorpo();
+  if (corpo.errore) { lmErroreCampo('lmFieldErr', corpo.errore); return; }
+  const res = await api('POST', `/api/local-model-profiles/${encodeURIComponent(profileId)}/diff`, corpo);
+  const out = $('lmDiffOut');
+  if (!out) return;
+  if (res.error) { out.innerHTML = ''; return; }
+  const righe = (res.diff || []).map(c => `<div style="font-size:11px;padding:3px 0;border-top:1px solid var(--line)">
+      <b>${esc(c.path)}</b>: <span style="color:var(--ko)">${esc(JSON.stringify(c.before))}</span> → <span style="color:var(--ok)">${esc(JSON.stringify(c.after))}</span></div>`).join('');
+  out.innerHTML = (res.diff && res.diff.length)
+    ? `<div style="border:1px solid var(--line);border-radius:8px;padding:10px">${righe}</div>`
+    : '<div class="void">Nessuna differenza.</div>';
+}
+
+async function lmSalva(profileId, revision) {
+  lmErroreCampo('lmFieldErr', '');
+  const corpo = lmCorpo();
+  if (corpo.errore) { lmErroreCampo('lmFieldErr', corpo.errore); return; }
+  const btn = $('lmSaveBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Salvo…'; }
+  const res = await api('PUT', `/api/local-model-profiles/${encodeURIComponent(profileId)}`, { ...corpo, revision });
+  if (res.error) {
+    if (res.current) await lmEditorPanel(profileId, { conflitto: true });
+    else if (btn) { btn.disabled = false; btn.textContent = 'Salva'; }
+    return;
+  }
+  await lmEditorPanel(profileId, { salvato: res.profile.revision });
+}
+
+async function lmRollback(profileId, toRevision) {
+  const res = await api('POST', `/api/local-model-profiles/${encodeURIComponent(profileId)}/rollback`, { toRevision });
+  if (res.error) return;
+  await lmEditorPanel(profileId, { salvato: res.profile.revision });
+}
+
+async function lmProvaRapida(profileId) {
+  const out = $('lmTestOut');
+  if (out) out.innerHTML = '<div class="void">Provo…</div>';
+  const res = await api('POST', `/api/local-model-profiles/${encodeURIComponent(profileId)}/quick-test`, {});
+  if (!out) return;
+  if (res.error) { out.innerHTML = `<div style="font-size:11px;color:var(--ko)">${esc(res.error)}</div>`; return; }
+  out.innerHTML = `<div style="border:1px solid var(--line);border-radius:8px;padding:10px;font-size:11px">
+      <div style="white-space:pre-wrap;margin-bottom:6px">${esc(res.response)}</div>
+      <div style="color:var(--muted)">tempo ${num(res.elapsedMs)} ms · token letti ${num(res.tokensIn)} · generati ${num(res.tokensOut)}</div>
+    </div>`;
+}
+
+async function lmServerSettingsPanel() {
+  openModal('<h3>Impostazioni server Ollama</h3><div class="void">caricamento…</div>');
+  const data = await api('GET', '/api/ollama-server-settings');
+  if (data.error) { lmNessunPermesso(); return; }
+  lmRenderServerSettings(data.settings);
+}
+
+function lmRenderServerSettings(s, messaggio) {
+  openModal(`<h3>Impostazioni server Ollama</h3>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:8px">Salvate qui, applicate a mano su Ollama (RFC-011 §3.2, §3.4): «Applica» registra la richiesta e mostra cosa fare, non riavvia Ollama da sola.</div>
+    ${messaggio ? `<div style="font-size:11px;color:var(--ok);margin-bottom:8px">${esc(messaggio)}</div>` : ''}
+    <div class="field"><label>modelli caricati insieme (OLLAMA_MAX_LOADED_MODELS)</label><input type="number" id="lmS_max_loaded_models" value="${s.max_loaded_models ?? 2}"></div>
+    <div class="field"><label>richieste parallele (OLLAMA_NUM_PARALLEL)</label><input type="number" id="lmS_parallel_requests" value="${s.parallel_requests ?? 1}"></div>
+    <div class="field"><label>keep_alive predefinito</label><input type="text" id="lmS_default_keep_alive" value="${esc(s.default_keep_alive || '5m')}"></div>
+    <div class="field"><label><input type="checkbox" id="lmS_flash_attention"${s.flash_attention !== false ? ' checked' : ''}> flash attention</label></div>
+    <div class="field"><label>tipo cache KV</label><select id="lmS_kv_cache_type">
+      ${['f16', 'q8_0', 'q4_0'].map(v => `<option value="${v}"${(s.kv_cache_type || 'q8_0') === v ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div class="field"><label>VRAM totale (GB)</label><input type="number" step="0.1" id="lmS_vram_total_gb" value="${s.vram_total_gb ?? 8}"></div>
+    <div class="field"><label>margine di sicurezza VRAM (GB)</label><input type="number" step="0.1" id="lmS_vram_margin_gb" value="${s.vram_margin_gb ?? 0.5}"></div>
+    <div id="lmSFieldErr" style="display:none;font-size:11px;color:var(--ko);margin-bottom:8px"></div>
+    <div class="row"><button class="primary" id="lmSSave">Salva</button><button class="ghost" id="lmSApply">Applica</button>
+      <span class="spacer"></span><button class="ghost" id="lmSBack">← modelli locali</button></div>
+    <div id="lmSOut" style="margin-top:10px"></div>`);
+  $('lmSBack').onclick = lmRenderLista;
+  $('lmSSave').onclick = () => lmSalvaServerSettings(s.revision);
+  $('lmSApply').onclick = lmApplicaServerSettings;
+}
+
+async function lmSalvaServerSettings(revision) {
+  lmErroreCampo('lmSFieldErr', '');
+  const corpo = {
+    max_loaded_models: lmParseInt('lmS_max_loaded_models'),
+    parallel_requests: lmParseInt('lmS_parallel_requests'),
+    default_keep_alive: $('lmS_default_keep_alive').value.trim(),
+    flash_attention: $('lmS_flash_attention').checked,
+    kv_cache_type: $('lmS_kv_cache_type').value,
+    vram_total_gb: lmParseNum('lmS_vram_total_gb'),
+    vram_margin_gb: lmParseNum('lmS_vram_margin_gb'),
+    revision,
+  };
+  const res = await api('PUT', '/api/ollama-server-settings', corpo);
+  if (res.error) {
+    if (res.current) {
+      lmRenderServerSettings(res.current, 'Modificato nel frattempo: questa è la versione più recente, ricontrolla prima di salvare di nuovo.');
+    }
+    return;
+  }
+  lmRenderServerSettings(res.settings, `Salvato (revisione ${res.settings.revision}). ${res.instructions}`);
+}
+
+async function lmApplicaServerSettings() {
+  const res = await api('POST', '/api/ollama-server-settings/apply', {});
+  const out = $('lmSOut');
+  if (!out) return;
+  if (res.error) { out.innerHTML = `<div style="font-size:11px;color:var(--ko)">${esc(res.error)}</div>`; return; }
+  out.innerHTML = `<div style="font-size:11px;color:var(--ok)">Richiesta registrata.</div>
+    <div style="font-size:11px;color:var(--muted);margin-top:4px">${esc(res.instructions)}</div>`;
+}
+
 async function micListen() {
   $('micBtn').disabled = true;
   try {
@@ -5256,6 +5614,7 @@ const PAGINE = {
   'org/uffici':          { tipo: 'ospitata', apri: () => ufficiPanel() },
   'org/modelliai':       { tipo: 'ospitata', apri: () => modelliAiPanel() },
   'org/modellab':        { tipo: 'ospitata', apri: () => modelLabPanel() },
+  'org/modellilocali':   { tipo: 'ospitata', apri: () => localModelsPanel() },
   'org/governor':        { tipo: 'ospitata', apri: () => governorPanel() },
   'org/durabile':        { tipo: 'ospitata', apri: () => workflowDurevolePanel() },
   'org/grafo':           { tipo: 'ospitata', apri: () => grafoPanel() },
