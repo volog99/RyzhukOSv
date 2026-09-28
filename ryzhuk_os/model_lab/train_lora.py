@@ -162,7 +162,7 @@ def _load_base(base_model: str, device: str, quantized: bool, torch_module):
     base = AutoModelForCausalLM.from_pretrained(base_model, torch_dtype=dtype)
     # transformers tipizza `.to` con un wrapper il cui primo argomento risulta il
     # modello stesso: mypy lo legge male; la chiamata a runtime e' corretta.
-    return base.to(device)  # type: ignore[arg-type]
+    return base.to(device)  # type: ignore[arg-type, unused-ignore]
 
 
 def _append_progress_file(output_dir: Path, progress: dict) -> None:
