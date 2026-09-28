@@ -5,11 +5,23 @@ from __future__ import annotations
 import json
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from ryzhuk_os import division_bundle as db
 from ryzhuk_os.contracts.common import utc_now
 from ryzhuk_os.contracts.work_order import Office
 from ryzhuk_os.promotion import ApprovalToken
+
+
+@pytest.fixture(autouse=True)
+def _isolate_real_paths(tmp_path, monkeypatch):
+    """OS-4: nessuna prova di questo file tocca la posizione reale della
+    chiave di riserva del vault (`~/.config/ryzhukos/...` di default) - ogni
+    prova gia' passa un `vault_path` dentro `tmp_path`, ma la chiave di
+    riserva Fernet usata quando serve va comunque a `default_key_path()` a
+    meno che `XDG_CONFIG_HOME` non punti gia' dentro `tmp_path`."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
 
 
 def _golden_file(tmp_path, rows):
@@ -199,6 +211,32 @@ def test_scan_for_secrets_rileva_pattern_comuni():
     assert findings
 
 
+@pytest.mark.parametrize(
+    "hidden",
+    ["​", "⁠", "­"],
+    ids=["zero-width-space", "word-joiner", "soft-hyphen"],
+)
+def test_scan_for_secrets_rileva_openai_con_caratteri_invisibili(hidden):
+    """Allineamento col sito (S-1): un token noto spezzato da caratteri
+    invisibili (categoria Unicode Cf) resta rilevato dopo la normalizzazione
+    (NFKC + rimozione Cf + trattini Unicode -> '-')."""
+    hex32 = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"
+    obfuscated = "sk-" + hidden.join([hex32[:16], hex32[16:]])
+    bundle = {"roles": [{"system_prompt": "chiave: " + obfuscated}]}
+    findings = db.scan_for_secrets(bundle)
+    assert any("openai" in f for f in findings), findings
+
+
+def test_scan_for_secrets_rileva_openai_con_trattino_unicode_u2011():
+    """`sk‑` con U+2011 (trattino non-interrompibile) invece del trattino
+    ASCII: la normalizzazione lo riporta a '-' prima del confronto."""
+    hex32 = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"
+    obfuscated = "sk‑" + hex32
+    bundle = {"roles": [{"system_prompt": "chiave: " + obfuscated}]}
+    findings = db.scan_for_secrets(bundle)
+    assert any("openai" in f for f in findings), findings
+
+
 # --------------------------------------------------- canonicalizzazione numeri
 
 
@@ -344,3 +382,87 @@ def test_check_limits_entro_i_limiti_nessun_problema():
         "intake": {"instructions": "ok"},
     }
     assert db.check_limits(bundle) == []
+
+
+# ------------------------- vault del bundle (ADR-095 punto 3, T-010-OS) ---
+
+
+def test_ensure_keypair_nuovo_vault_non_contiene_la_chiave_in_chiaro(tmp_path):
+    """Un vault appena creato non ha mai la chiave privata leggibile a occhio
+    nel file su disco, con o senza DPAPI."""
+    vault_path = tmp_path / "vault.json"
+    private_key, public_key = db.ensure_keypair(vault_path)
+    raw = vault_path.read_text(encoding="utf-8")
+    pem = private_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    ).decode("utf-8")
+    assert pem not in raw
+    # Rileggibile e coerente: stessa chiave pubblica al secondo giro.
+    _, public_key2 = db.ensure_keypair(vault_path)
+    assert public_key.public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    ) == public_key2.public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+
+
+def test_ensure_keypair_migra_un_vault_sigillato_col_vecchio_meccanismo(tmp_path, monkeypatch):
+    """Un vault sigillato con il vecchio meccanismo condiviso
+    (`ryzhuk_os.store`, chiave di riserva dentro `data/`) viene letto lo
+    stesso, e riscritto col meccanismo nuovo: la chiave privata non cambia,
+    e il file su disco smette di dipendere dalla chiave condivisa."""
+    from ryzhuk_os import store as _store
+
+    # Vecchia chiave di riserva CONDIVISA, nella stessa cartella del vault
+    # (il difetto di ADR-095 punto 3), forzata sul ramo Fernet (niente DPAPI
+    # in questo test) cosi' com'era prima di T-010-OS.
+    monkeypatch.setattr(_store, "_dpapi", lambda data, unprotect: None)
+    monkeypatch.setattr(_store, "_fernet_key", None, raising=False)
+    monkeypatch.setattr(_store, "FERNET_KEY_FILE", tmp_path / "fernet.key", raising=False)
+
+    private_key = Ed25519PrivateKey.generate()
+    pem = private_key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode("utf-8")
+    old_sealed = _store.seal(pem)
+    assert old_sealed.startswith("fernet:")
+
+    vault_path = tmp_path / "vault.json"
+    vault_path.write_text(json.dumps({"private_key_pem_sealed": old_sealed}), encoding="utf-8")
+
+    loaded_private, loaded_public = db.ensure_keypair(vault_path)
+    assert loaded_private.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    ) == private_key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+
+    new_data = json.loads(vault_path.read_text(encoding="utf-8"))
+    assert new_data["private_key_pem_sealed"] != old_sealed  # risigillato col meccanismo nuovo
+
+    # Rileggere il vault migrato non richiede piu' la vecchia chiave condivisa.
+    reread_private, _ = db.ensure_keypair(vault_path)
+    assert reread_private.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    ) == private_key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+
+
+def test_ensure_keypair_dato_corrotto_da_errore_esplicito_non_vault_vuoto(tmp_path):
+    """Un vault illeggibile (formato di sigillo sconosciuto) non viene MAI
+    trattato come "nessuna chiave": si solleva un errore esplicito."""
+    vault_path = tmp_path / "vault.json"
+    vault_path.write_text(
+        json.dumps({"private_key_pem_sealed": "formato-mai-visto:xyz"}), encoding="utf-8"
+    )
+    with pytest.raises(db.ContractValidationError):
+        db.ensure_keypair(vault_path)
+    # Non ha silenziosamente scritto un vault nuovo sopra quello illeggibile.
+    assert json.loads(vault_path.read_text(encoding="utf-8"))["private_key_pem_sealed"] == (
+        "formato-mai-visto:xyz"
+    )

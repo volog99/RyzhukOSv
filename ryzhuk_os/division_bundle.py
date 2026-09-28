@@ -17,8 +17,8 @@ import base64
 import hashlib
 import json
 import math
-import os
 import re
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +31,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 
 from ryzhuk_os import store as _store
+from ryzhuk_os import vault_key
 from ryzhuk_os.contracts.common import ContractValidationError, utc_now
 from ryzhuk_os.contracts.division_bundle import DivisionBundleRecord
 from ryzhuk_os.contracts.work_order import Office
@@ -331,39 +332,91 @@ def ensure_keypair(
     """La coppia di chiavi del bundle: generata al primo uso, sigillata nel vault.
 
     La chiave privata non esce mai in chiaro dal processo salvo per firmare:
-    sta sigillata con `ryzhuk_os.store.seal` (DPAPI di Windows se disponibile,
-    altrimenti Fernet) nello stesso meccanismo con cui Ryzhuk OS protegge le
-    altre credenziali. `ryzhuk-os bundle keygen` stampa solo la chiave
-    pubblica.
+    sta sigillata con `ryzhuk_os.vault_key.seal` (DPAPI di Windows se
+    disponibile - nessuna chiave persistita in quel caso - altrimenti la
+    chiave di riserva dedicata del vault, che a differenza di quella
+    condivisa di `ryzhuk_os.store` sta sempre FUORI da `data/`: ADR-095
+    punto 3, T-010-OS). Un vault sigillato con il vecchio meccanismo
+    condiviso (`ryzhuk_os.store`, chiave di riserva dentro `data/fernet.key`)
+    viene letto lo stesso e risigillato col meccanismo nuovo, verificando la
+    rilettura prima di scrivere - nessuna perdita di segreti. `ryzhuk-os
+    bundle keygen` stampa solo la chiave pubblica.
     """
     path = Path(vault_path) if vault_path else VAULT_PATH
-    if path.exists():
-        data = json.loads(path.read_text(encoding="utf-8"))
-        sealed = data.get("private_key_pem_sealed", "")
-        pem = _store.unseal(sealed) if sealed else ""
+    # OS-1: tutta la sezione (lettura+migrazione, o generazione+scrittura) e'
+    # sotto lo stesso lock multipiattaforma del vault_key, cosi' due
+    # thread/processi che chiamano ensure_keypair per la prima volta insieme
+    # non si corrompono a vicenda il file (43/200 vault illeggibili prima di
+    # questa correzione, con 2 thread).
+    with vault_key.locked(path):
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            sealed = data.get("private_key_pem_sealed", "")
+            if not sealed:
+                raise ContractValidationError(
+                    "il vault del bundle non contiene una chiave sigillata: " + str(path)
+                )
+            pem = _read_vault_pem(sealed, path)
+            loaded = serialization.load_pem_private_key(pem.encode("utf-8"), password=None)
+            if not isinstance(loaded, Ed25519PrivateKey):
+                raise ContractValidationError("la chiave nel vault del bundle non e' Ed25519")
+            return loaded, loaded.public_key()
+        private_key = Ed25519PrivateKey.generate()
+        pem = private_key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        ).decode("utf-8")
+        payload = json.dumps({"private_key_pem_sealed": vault_key.seal(pem)}, indent=2)
+        vault_key.atomic_write_bytes(path, payload.encode("utf-8"))  # OS-2
+        return private_key, private_key.public_key()
+
+
+def _read_vault_pem(sealed: str, path: Path) -> str:
+    """La chiave privata sigillata, col meccanismo nuovo o - se il vault e'
+    ancora nel vecchio formato - risigillandola dopo averla recuperata da
+    quello vecchio (ADR-095 punto 3: migrazione automatica al primo avvio,
+    nessuna perdita di segreti)."""
+    try:
+        return vault_key.unseal(sealed)
+    except vault_key.VaultKeyError as error:
+        if not sealed.startswith("fernet:"):
+            # Formato riconosciuto (dpapi:/fernet: del meccanismo nuovo) ma
+            # non decifrabile (DPAPI di un altro utente, dato corrotto): mai
+            # un vault vuoto silenzioso, l'errore resta esplicito.
+            raise ContractValidationError(
+                "impossibile leggere la chiave privata del bundle dal vault: " + str(error)
+            ) from error
+        # Vecchio formato: sigillato con la chiave di riserva CONDIVISA di
+        # ryzhuk_os.store (che, senza DPAPI, vive in data/fernet.key - accanto
+        # a questo stesso vault: e' esattamente il difetto di ADR-095 punto 3).
+        # `store.py` resta fuori perimetro: lo si usa solo qui, in lettura,
+        # per recuperare un vault gia' esistente - non lo si tocca ne' si
+        # cancella nulla che appartenga ad altri segreti.
+        pem = _store.unseal(sealed)
         if not pem:
             raise ContractValidationError(
-                "impossibile leggere la chiave privata del bundle dal vault: " + str(path)
-            )
-        loaded = serialization.load_pem_private_key(pem.encode("utf-8"), password=None)
-        if not isinstance(loaded, Ed25519PrivateKey):
-            raise ContractValidationError("la chiave nel vault del bundle non e' Ed25519")
-        return loaded, loaded.public_key()
-    private_key = Ed25519PrivateKey.generate()
-    pem = private_key.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
-    ).decode("utf-8")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps({"private_key_pem_sealed": _store.seal(pem)}, indent=2), encoding="utf-8"
-    )
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
-    return private_key, private_key.public_key()
+                "impossibile leggere la chiave privata del bundle dal vault (ne' col "
+                "meccanismo nuovo ne' con quello legacy): " + str(path)
+            ) from None
+        _reseal_vault(path, pem)
+        return pem
+
+
+def _reseal_vault(path: Path, pem: str) -> None:
+    """Riscrive il vault con la chiave sigillata dal meccanismo nuovo, SOLO
+    dopo aver verificato che la rilettura torni la stessa chiave: se la
+    verifica fallisse, il file esistente non viene toccato. Chiamata solo da
+    dentro il lock che `ensure_keypair` gia' tiene su `path` (OS-1): non ne
+    acquisisce uno proprio, per non tentare di riacquisire lo stesso lock."""
+    new_sealed = vault_key.seal(pem)
+    if vault_key.unseal(new_sealed) != pem:
+        raise ContractValidationError(
+            "migrazione del vault del bundle non verificata: nessuna modifica scritta, "
+            "vault esistente lasciato intatto"
+        )
+    payload = json.dumps({"private_key_pem_sealed": new_sealed}, indent=2)
+    vault_key.atomic_write_bytes(path, payload.encode("utf-8"))  # OS-2
 
 
 def public_key_pem(public_key: Ed25519PublicKey) -> str:
@@ -407,11 +460,30 @@ def _try_base64_decode(token: str) -> str | None:
     return text if text.isprintable() else None
 
 
+# Allineamento col sito (S-1 della sua revisione indipendente,
+# apps/api/src/lib/division-bundle/secret-scanner.ts, `normalizeForScan`):
+# caratteri invisibili (categoria Unicode Cf: zero-width space U+200B, word
+# joiner U+2060, soft hyphen U+00AD, ...) e trattini Unicode che non sono il
+# trattino ASCII (usati per spezzare un pattern noto, es. "sk‑" con U+2011)
+# vengono normalizzati PRIMA di ogni controllo: NFKC, rimozione Cf, trattini
+# U+2010-2015/U+2212/U+FE63/U+FF0D mappati su '-' ASCII. Deve restare
+# identico, carattere per carattere, alla stessa funzione del sito.
+_UNICODE_DASH_RE = re.compile("[‐-―−﹣－]")
+
+
+def _normalize_for_scan(text: str) -> str:
+    normalized = unicodedata.normalize("NFKC", text)
+    normalized = "".join(ch for ch in normalized if unicodedata.category(ch) != "Cf")
+    return _UNICODE_DASH_RE.sub("-", normalized)
+
+
 def _scan_text_for_secrets(text: str, path: str, findings: list[str]) -> None:
-    """Pattern noti sul testo cosi' com'e', poi sulla stessa stringa senza newline
-    (un segreto spezzato su due righe combacia solo cosi'), poi entropia e
-    base64 decodificato per i token opachi >= `ENTROPY_MIN_LENGTH` caratteri.
+    """Pattern noti sul testo cosi' com'e' (dopo `_normalize_for_scan`), poi
+    sulla stessa stringa senza newline (un segreto spezzato su due righe
+    combacia solo cosi'), poi entropia e base64 decodificato per i token
+    opachi >= `ENTROPY_MIN_LENGTH` caratteri.
     """
+    text = _normalize_for_scan(text)
     for name, pattern in SECRET_PATTERNS:
         if pattern.search(text):
             findings.append(f"{path}: corrisponde a {name}")
@@ -577,7 +649,11 @@ def run_gate(
     }
 
     content_hash = compute_content_hash(bundle)
-    token_ok = approval_token.is_valid(content_hash, now)
+    # OS-5: la scadenza del token si confronta con l'OROLOGIO REALE, non con
+    # `now` (che chi chiama controlla - datare `now` nel passato/futuro non
+    # deve mai far sembrare valido un token scaduto o non ancora tale).
+    # `now` resta solo per le date DEL CONTENUTO (created_at/approved_at).
+    token_ok = approval_token.is_valid(content_hash, utc_now())
     checks["approval"] = {
         "ok": token_ok,
         "detail": (
@@ -668,10 +744,11 @@ def export_bundle(
         raise GateError("Gate rifiutato dopo la firma: " + schema_error)
 
     out = Path(out_path)
-    out.parent.mkdir(parents=True, exist_ok=True)
     # Stessa canonicalizzazione usata per l'hash: il file scritto e' cosi'
     # gia' nella forma canonica, coerente con quanto il sito ricalcolera'.
-    out.write_text(_canonical_json_js(bundle), encoding="utf-8")
+    # Scrittura atomica (OS-2/OS-6): temporaneo univoco, fsync, poi
+    # `os.replace` - un errore a meta' non lascia mai un file troncato.
+    vault_key.atomic_write_bytes(out, _canonical_json_js(bundle).encode("utf-8"))
     return bundle, report
 
 

@@ -13,21 +13,19 @@ Fonti e verifica:
   `ryzhuk_os/contracts/costs.py`; T-009 `+2` in `contracts/code_memory.py`; T-007 `+2`
   in `contracts/schedule.py`; T-008 `+3` in `contracts/behavior.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
-  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **270 decoratori,
-  236 path distinti** al 2026-09-28 dopo T-018b3a (2 path in più: `GET
-  /api/assistant-adapter/v1/memory/search`, `POST
-  /api/assistant-adapter/v1/memory/propose` — Assistant Adapter, memoria
-  condivisa: l'assistente cerca con l'ACL dell'attore dedicato
-  `ryzhuk-assistant` e propone SEMPRE tramite il Memory Curator, mai una
-  scrittura diretta; il conteggio verificato sul codice subito prima di
-  T-018b3a era 268 decoratori/234 path, come dichiarato qui per T-018b2,
-  corretto ora, nessuna riga mancante per quel divario secondo
-  `scripts.verify_contract_registry`; prima di T-018b2 erano 265/231 dopo
-  T-018b1, prima ancora 262/229 dopo T-018a1, prima ancora 254/222 dopo
-  T-017).
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **271 decoratori,
+  237 path distinti** al 2026-09-28 dopo T-010-OS (1 path in più: `POST
+  /api/division-bundles/([^/]+)/export` — RFC-010 §4.2, ADR-095: esporta il
+  bundle firmato di una divisione dal pannello, stessa composizione/Gate/firma
+  di `ryzhuk-os bundle export`, riservato al proprietario; il conteggio
+  verificato sul codice subito prima di T-010-OS era 270 decoratori/236 path,
+  come dichiarato qui per T-018b3a, corretto ora, nessuna riga mancante per
+  quel divario secondo `scripts.verify_contract_registry`; prima di T-018b3a
+  erano 268/234 dopo T-018b2, prima ancora 265/231 dopo T-018b1, prima ancora
+  262/229 dopo T-018a1, prima ancora 254/222 dopo T-017).
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
-  numero di righe API della tabella (sezione 1.1) deve restare 236 dopo le
-  2 righe aggiunte da T-018b3a (236 = 234 gia' presenti + 2 nuove).
+  numero di righe API della tabella (sezione 1.1) deve restare 237 dopo la
+  riga aggiunta da T-010-OS (237 = 236 gia' presenti + 1 nuova).
 
 Convenzioni:
 
@@ -62,7 +60,7 @@ Voci esterne già registrate nel registro dell'ecosistema (non verificate qui su
 codice): `rz.api.intake_guest`, `rz.api.quotes`, `rz.api.admin_quote_validate`,
 `rz.api.pricing`, `rz.api.wallet`, `rz.api.divisions`.
 
-### 1.1 Rotte locali di `ryzhuk_os/server.py` — 236 righe, 270 decoratori
+### 1.1 Rotte locali di `ryzhuk_os/server.py` — 237 righe, 271 decoratori
 (titolo non aggiornato da T-017 fino a T-018b1: la tabella stessa era gia'
 a 229 righe prima di questo incarico, verificato contando le righe)
 
@@ -159,6 +157,7 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.dataset | GET | /api/dataset | token/sessione | implemented |
 | rz.api.dataset_export | POST | /api/dataset/export | token/sessione | implemented |
 | rz.api.design_tokens | GET | /api/design-tokens | token/sessione | implemented |
+| rz.api.division_bundles_export | POST | /api/division-bundles/([^/]+)/export | token/sessione + solo-admin | implemented |
 | rz.api.dogfood | GET | /api/dogfood | token/sessione | implemented |
 | rz.api.dogfood_create | POST | /api/dogfood/create | token/sessione | implemented |
 | rz.api.dogfood_step | POST | /api/dogfood/step | token/sessione | implemented |

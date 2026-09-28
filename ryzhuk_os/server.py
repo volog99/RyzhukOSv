@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
 import json
 import os
 import queue
@@ -42,6 +43,7 @@ from . import (
     control_center,
     dashboard,
     design_tokens,
+    division_bundle,
     dogfood_store,
     embeddings,
     events,
@@ -89,8 +91,8 @@ from .cognitive_service import SERVICE as cognitive_service
 from .compute import api as compute_api
 from .compute.control import ControlService
 from .contracts.code_memory import CodePieceUsage
-from .contracts.common import ContractValidationError
-from .contracts.work_order import DataClassification, RiskLevel
+from .contracts.common import ContractValidationError, utc_now
+from .contracts.work_order import DataClassification, Office, RiskLevel
 from .data_center import SERVICE as data_center
 from .hub import Hub
 from .model_gateway import Gateway
@@ -100,6 +102,7 @@ from .model_management import SERVICE as model_service
 from .performance import inventory as performance_inventory
 from .project_intelligence import ProjectIntelligenceService
 from .project_intelligence.contracts import ProjectIntelligenceError
+from .promotion import ApprovalToken
 from .remote_agency import RemoteAgencyService
 from .store import Store, secret_protection
 
@@ -1973,6 +1976,170 @@ def _memory_review_decide(match, body, _query):
         detail=f"[{ref}] voce={entry_id} azione={action} esito={entry['status']}",
     )
     return {"entry": entry, "auditRef": ref}
+
+
+def _seconds_between(earlier_iso: str, later_iso: str) -> float:
+    """`later - earlier` in secondi, per confrontare timestamp ISO-8601 UTC
+    (OS-5): usata sia per "quanto now si scosta dall'orologio" sia per
+    "quanto lontano nel futuro sta expiresAt"."""
+    from datetime import datetime
+
+    def _parse(value: str):
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+    return (_parse(later_iso) - _parse(earlier_iso)).total_seconds()
+
+
+@route("POST", "/api/division-bundles/([^/]+)/export")
+def _division_bundle_export(match, body, _query):
+    """Esporta il bundle firmato `rz.integration.division_bundle` di una
+    divisione (RFC-010 SS4.2, T-010-OS): stessa composizione/Gate/firma di
+    `ryzhuk-os bundle export`, raggiungibile dal pannello. Riservato al
+    proprietario, come le altre rotte riservate di questo server. Nessun
+    file esce se il Gate rifiuta anche una sola condizione (422, coi
+    motivi); ogni esportazione riuscita finisce nel registro firmato.
+    `now` nel corpo e' opzionale (come `--now` della CLI, solo per le date
+    DEL CONTENUTO): rifiutato se si scosta piu' di 5 minuti dall'orologio
+    reale (OS-5) - la scadenza del token si confronta sempre con l'orologio
+    reale, mai con `now`. `approvalToken.id` nel corpo viene ignorato:
+    `approved_by` e' sempre l'utente autenticato (o la chiave API) di questa
+    richiesta, mai un valore che il chiamante puo' scegliere."""
+    if not is_admin():
+        return {"error": "solo il proprietario puo' esportare un bundle di divisione"}, 403
+
+    division = match.group(1)
+    origin = str(body.get("origin") or division)
+    models = body.get("models") or {}
+    try:
+        office = Office(origin)
+        roles = division_bundle.roles_from_office(office, models)
+        origin_id = "office-" + office.value
+    except ValueError:
+        agent = next(
+            (a for a in STORE.agents() if a["id"] == origin or a["name"].lower() == origin.lower()),
+            None,
+        )
+        if agent is None:
+            return {"error": "ufficio o agente sconosciuto: " + origin}, 404
+        roles = division_bundle.roles_from_agent(agent, models or None)
+        origin_id = "agent-" + agent["id"]
+
+    version = str(body.get("version") or "")
+    golden_path_raw = str(body.get("goldenPath") or "")
+    if not version or not golden_path_raw:
+        return {"error": "version e goldenPath sono obbligatori"}, 400
+
+    # OS-7: goldenPath e' un percorso letto dal server su richiesta di un
+    # corpo HTTP - mai un attraversamento di percorso o un condiviso di rete
+    # (UNC): deve risolvere dentro il repository.
+    if golden_path_raw.startswith("\\\\") or golden_path_raw.startswith("//"):
+        return {"error": "goldenPath non puo' essere un percorso di rete (UNC)"}, 400
+    golden_candidate = Path(golden_path_raw)
+    golden_resolved = (
+        golden_candidate.resolve()
+        if golden_candidate.is_absolute()
+        else (division_bundle.ROOT / golden_candidate).resolve()
+    )
+    repo_root = division_bundle.ROOT.resolve()
+    if golden_resolved != repo_root and repo_root not in golden_resolved.parents:
+        return {"error": "goldenPath deve stare dentro il repository"}, 400
+    golden_path = str(golden_resolved)
+
+    now_real = utc_now()
+    now_claimed = body.get("now")
+    if now_claimed:
+        now_claimed = str(now_claimed)
+        if abs(_seconds_between(now_claimed, now_real)) > 5 * 60:
+            return {"error": "now si scosta troppo dall'orologio del server (oltre 5 minuti)"}, 400
+    else:
+        now_claimed = None
+
+    approval = body.get("approvalToken") or {}
+    if not (approval.get("hash") and approval.get("expiresAt")):
+        return {"error": "approvalToken richiede hash ed expiresAt"}, 400
+    expires_at = str(approval["expiresAt"])
+    if _seconds_between(now_real, expires_at) > 24 * 3600:
+        return {"error": "expiresAt non puo' stare oltre 24 ore da ora"}, 400
+
+    actor = current_user() or {"id": "admin", "role": "admin", "username": "admin"}
+    approved_by = actor.get("username") or actor.get("id") or "admin"
+    token = ApprovalToken(
+        id=str(approved_by),
+        artifact_hash=str(approval["hash"]),
+        expires_at=expires_at,
+    )
+
+    import subprocess
+
+    commit = (
+        subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=str(division_bundle.ROOT),
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        or "unknown"
+    )
+    try:
+        import importlib.metadata as metadata
+
+        os_version = metadata.version("ryzhuk-os")
+    except Exception:  # noqa: BLE001 - pacchetto non installato in modalita' editabile
+        os_version = __version__
+
+    out_path = (
+        division_bundle.ROOT / "data" / "division_bundle_exports" / f"{division}@{version}.json"
+    )
+    try:
+        bundle, report = division_bundle.export_bundle(
+            division=division,
+            version=version,
+            origin_id=origin_id,
+            os_version=os_version,
+            os_commit=commit,
+            roles=roles,
+            intake_instructions=str(body.get("intakeInstructions") or ""),
+            golden_path=golden_path,
+            evaluation=body.get("evaluation") or {},
+            costs=body.get("costs") or [],
+            approval_token=token,
+            out_path=out_path,
+            migration_note=body.get("migrationNote") or None,
+            now=now_claimed,
+        )
+    except division_bundle.GateError as error:
+        return {"error": str(error)}, 422
+    except ContractValidationError as error:
+        return {"error": str(error)}, 422
+
+    try:
+        revision = division_bundle.register_bundle(bundle, STORE.contracts)
+    except Exception as error:  # noqa: BLE001 - risposta, non un crash del server
+        # OS-6: se la registrazione fallisce, il file appena scritto non
+        # deve restare come un'esportazione "riuscita" fantasma sul disco.
+        with contextlib.suppress(OSError):
+            out_path.unlink()
+        return {"error": "registrazione nel contract_store fallita: " + str(error)}, 500
+
+    ref = uuid.uuid4().hex[:12]
+    STORE.ledger.write(
+        "division-bundle-export",
+        "esportato",
+        actor="operatore",
+        detail=(
+            f"[{ref}] utente={approved_by} divisione={division} versione={version} "
+            f"hash={bundle['content_hash']} revisione={revision}"
+        ),
+    )
+    return {
+        "bundle": bundle,
+        "contentHash": bundle["content_hash"],
+        "approvedBy": approved_by,
+        "outPath": str(out_path),
+        "revision": revision,
+        "auditRef": ref,
+        "gate": report.checks,
+    }
 
 
 @route("POST", "/api/permissions")
