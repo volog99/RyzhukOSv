@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ryzhukai.net/schemas/rz.data.ollama_server_settings/1.0.json",
+  "title": "rz.data.ollama_server_settings 1.0 (T-040, RFC-011 §3.2)",
+  "description": "Impostazioni del server Ollama, per pannello (T-041): modelli caricati insieme, richieste parallele, keep_alive predefinito, flash attention, cache KV. Solo schema e archivio qui; l'applicazione con riavvio controllato di Ollama e' del pannello (T-041).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id"],
+  "properties": {
+    "id": {
+      "description": "Identificatore fisso 'default': un solo record di impostazioni server per installazione.",
+      "const": "default"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "schema_version": { "const": "1.0" },
+    "max_loaded_models": {
+      "description": "OLLAMA_MAX_LOADED_MODELS (RFC-011 §3.4: 2, un modello grande + embedding).",
+      "type": "integer",
+      "minimum": 1,
+      "default": 2
+    },
+    "parallel_requests": {
+      "description": "OLLAMA_NUM_PARALLEL.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 1
+    },
+    "default_keep_alive": {
+      "type": "string",
+      "default": "5m"
+    },
+    "flash_attention": {
+      "type": "boolean",
+      "default": true
+    },
+    "kv_cache_type": {
+      "description": "Tipo di cache KV (RFC-011 §3.4: 'q8_0' riduce la VRAM con contesti lunghi).",
+      "enum": ["f16", "q8_0", "q4_0"],
+      "default": "q8_0"
+    },
+    "vram_total_gb": {
+      "description": "VRAM totale dichiarata della GPU (ADR-096: si puo' usare tutta, meno il margine di sicurezza).",
+      "type": "number",
+      "minimum": 0,
+      "default": 8
+    },
+    "vram_margin_gb": {
+      "description": "Margine di sicurezza VRAM (ADR-096), sottratto da vram_total_gb per il budget del router. Predefinito 0,5 GB.",
+      "type": "number",
+      "minimum": 0,
+      "default": 0.5
+    },
+    "created_at": { "type": "string", "default": "" },
+    "updated_at": { "type": "string", "default": "" }
+  }
+}
