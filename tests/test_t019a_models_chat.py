@@ -7,7 +7,7 @@ compatibile OpenAI finto (requisito 2, forma OpenAI Chat Completions), 402
 oltre il tetto della missione (requisito 3), costi registrati con
 `mission_id` nello stesso registro di `/api/costs` (requisito 3), nessuna
 chiave nella risposta ne' nel registro firmato (requisito 1), capacita'
-`instradare` come le altre rotte di routing dell'Adapter (requisito 4)."""
+`missioni` come le altre rotte di routing dell'Adapter (requisito 4)."""
 
 from __future__ import annotations
 
@@ -118,15 +118,15 @@ WEATHER_TOOL = {
 
 
 class ModelsChatCase(AdapterRouteCase):
-    """Base comune: concede `instradare` (OFF di default, B3) e ripristina a
+    """Base comune: concede `missioni` (OFF di default, B3) e ripristina a
     fine test - stesso schema di `TestModelsRouteAndContextBuild`."""
 
     def setUp(self) -> None:
         super().setUp()
-        self.addCleanup(self.server_module.STORE.delete_setting, "cap.instradare")
-        self.server_module.STORE.set_setting("cap.instradare", "on")
+        self.addCleanup(self.server_module.STORE.delete_setting, "cap.missioni")
+        self.server_module.STORE.set_setting("cap.missioni", "on")
         self.server_module.permissions.set_assistant_levels(
-            self.server_module.STORE, {"instradare": "on"}
+            self.server_module.STORE, {"missioni": "on"}
         )
 
     def chat(self, payload: dict):
@@ -351,16 +351,16 @@ class TestMissionBudgetCap(ModelsChatCase):
 
 
 class TestModelsChatValidationAndAuth(ModelsChatCase):
-    def test_403_when_instradare_is_off(self):
-        self.server_module.STORE.set_setting("cap.instradare", "off")
+    def test_403_when_missioni_is_off(self):
+        self.server_module.STORE.set_setting("cap.missioni", "off")
         self.server_module.permissions.set_assistant_levels(
-            self.server_module.STORE, {"instradare": "off"}
+            self.server_module.STORE, {"missioni": "off"}
         )
         status, body = self.chat(
             {"messages": [{"role": "user", "content": "ciao"}], "model": "x", "mission_id": "m"}
         )
         self.assertEqual(status, 403)
-        self.assertEqual(body["capability"], "instradare")
+        self.assertEqual(body["capability"], "missioni")
 
     def test_missing_mission_id_is_400(self):
         status, body = self.chat({"messages": [{"role": "user", "content": "ciao"}], "model": "x"})

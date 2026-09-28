@@ -1690,12 +1690,14 @@ def _adapter_models_chat(_match, body, _query):
     aspetta). Nessuna chiave nella risposta ne' nei log: resta dentro
     `providers.run`, che la usa solo per l'intestazione verso il provider.
 
-    Capacita' controllata (B3, come /models/route e /context/build):
-    `instradare`."""
+    Capacita' controllata: `missioni` ("dirigere una missione"), non `instradare`:
+    chi chiama qui e' una missione dell'Assistant che lavora, non un router che
+    sceglie un modello (collaudo reale del 28/09: il proprietario abilita le
+    missioni senza dover accendere il router per tutti gli agenti)."""
     origin, error = _adapter_guard()
     if error:
         return error
-    error = _adapter_require_capability("instradare", origin)
+    error = _adapter_require_capability("missioni", origin)
     if error:
         return error
     messages = body.get("messages")

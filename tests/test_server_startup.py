@@ -1,14 +1,37 @@
 """Avvio del server: la porta si apre subito, l'indice del codice si costruisce in
 sottofondo (collaudo sul PC del 28/09: con l'embedding vero l'avvio restava fermo)."""
 
+import tempfile
 import threading
 import time
+from pathlib import Path
 from unittest import mock
 
-from ryzhuk_os import server
+
+def _server():
+    """Il modulo del server su un archivio temporaneo, come `ServerCase`: importarlo
+    a livello di modulo lo legava all'archivio vero `data/hub.sqlite3` anche per tutti
+    gli altri test della stessa esecuzione (utenti e ricordi accumulati fra un'esecuzione
+    e l'altra: 409 nei test dell'Adapter)."""
+    from ryzhuk_os import store
+
+    original = store.Store
+    db_path = Path(tempfile.mkdtemp()) / "hub.sqlite3"
+
+    class TempStore(original):
+        def __init__(self, path=None):
+            super().__init__(db_path)
+
+    store.Store = TempStore
+    try:
+        from ryzhuk_os import server
+    finally:
+        store.Store = original
+    return server
 
 
 def test_main_does_not_wait_for_the_code_index():
+    server = _server()
     release = threading.Event()
     started = threading.Event()
 
