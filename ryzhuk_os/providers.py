@@ -33,6 +33,7 @@ import sys
 import threading
 import time
 import uuid
+from collections.abc import Callable
 
 import httpx
 
@@ -576,6 +577,14 @@ def _normalize_ollama_tool_calls(raw: list[dict]) -> list[dict]:
     return calls
 
 
+# Controllo della VRAM prima di ogni chiamata a Ollama (T-042 requisito 3,
+# ADR-096): impostato all'avvio dal server (`local_team.install_vram_guard`),
+# riceve il tag del modello e solleva ProviderError se caricarlo sforerebbe il
+# budget anche dopo aver scaricato i modelli meno recenti. None = nessun
+# controllo (test, uso della libreria senza server).
+BEFORE_OLLAMA_CALL: Callable[[str], None] | None = None
+
+
 def _ollama(
     agent: dict,
     secret: str,
@@ -591,6 +600,8 @@ def _ollama(
         {"role": m.get("role") or "user", "content": text_of(m.get("content"))} for m in messages
     ]
     model = agent.get("model") or ""
+    if BEFORE_OLLAMA_CALL is not None:
+        BEFORE_OLLAMA_CALL(model)
     # Unico punto di invio dei parametri a Ollama (T-040, RFC-011 §3.1
     # requisito 7): il profilo del modello (archivio `local_model_profile`)
     # risolto insieme a `roleRules`/`behaviorProfile` (se passati

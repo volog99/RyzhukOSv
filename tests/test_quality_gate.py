@@ -8,7 +8,8 @@ class TestQualityGate(unittest.TestCase):
     def test_build_checks_contains_every_required_gate_in_order(self):
         checks = build_checks("python")
         self.assertEqual(
-            [c.name for c in checks], ["ruff", "format", "mypy", "registry", "unittest", "browser", "pytest"]
+            [c.name for c in checks],
+            ["ruff", "format", "mypy", "registry", "unittest", "browser", "pytest"],
         )
         self.assertIn(
             "error::ResourceWarning", next(c for c in checks if c.name == "unittest").argv

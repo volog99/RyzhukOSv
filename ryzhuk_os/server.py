@@ -6039,6 +6039,10 @@ def _migrate_local_model_profiles() -> None:
 def main() -> None:
     _ensure_admin()
     _migrate_local_model_profiles()
+    # T-042 requisito 3: VRAM controllata prima di ogni chiamata a Ollama. Solo
+    # all'avvio vero del server (non all'import: i test non toccano mai la
+    # VRAM reale del PC su cui girano).
+    local_team.install_vram_guard(STORE)
     _index_sync()
     WATCHER.start()
     SCHEDULER.start()

@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from ryzhuk_os import embeddings, local_model_profile, local_team
+from ryzhuk_os import providers as providers_module
 from ryzhuk_os.contracts.common import ContractValidationError
 from ryzhuk_os.knowledge import Knowledge
 from ryzhuk_os.store import Store
@@ -282,3 +283,62 @@ class TestQwen35RefusesQlora(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestVramGuardInstalled(unittest.TestCase):
+    """Requisito 3: il controllo scatta dal punto unico di invio a Ollama."""
+
+    def setUp(self):
+        self.addCleanup(setattr, providers_module, "BEFORE_OLLAMA_CALL", None)
+
+    def _install(self, loaded, profile, allowed=True):
+        patches = [
+            mock.patch.object(local_team, "_ollama_ps", return_value=loaded),
+            mock.patch.object(local_team.local_model_profile, "get_profile", return_value=profile),
+            mock.patch.object(
+                local_team.local_model_profile, "get_server_settings", return_value={}
+            ),
+            mock.patch.object(
+                local_team,
+                "ensure_vram_budget",
+                return_value=local_team.VramDecision(allowed, (), "motivo di prova"),
+            ),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        local_team.install_vram_guard(store=None)
+        return local_team.ensure_vram_budget
+
+    def test_a_model_over_budget_is_refused_explicitly(self):
+        ensure = self._install([], {"limits": {"vram_max_gb": 7.6}}, allowed=False)
+        with self.assertRaises(providers_module.ProviderError) as ctx:
+            providers_module.BEFORE_OLLAMA_CALL("gemma4:12b")
+        self.assertIn("VRAM insufficiente", str(ctx.exception))
+        ensure.assert_called_once()
+        self.assertEqual(ensure.call_args.args[0], 7.6)
+
+    def test_an_already_loaded_model_is_not_checked_again(self):
+        ensure = self._install([{"name": "qwen3.5:9b"}], {"limits": {"vram_max_gb": 6.6}})
+        providers_module.BEFORE_OLLAMA_CALL("qwen3.5:9b")
+        ensure.assert_not_called()
+
+    def test_a_profile_without_vram_passes(self):
+        ensure = self._install([], {"limits": {}})
+        providers_module.BEFORE_OLLAMA_CALL("qwen3.5:2b")
+        ensure.assert_not_called()
+
+    def test_ollama_call_goes_through_the_guard(self):
+        seen = []
+        providers_module.BEFORE_OLLAMA_CALL = seen.append
+        with mock.patch.object(providers_module, "_open", side_effect=RuntimeError("stop")):
+            with self.assertRaises(RuntimeError):
+                providers_module._ollama(
+                    {"model": "qwen3.5:9b"},
+                    "",
+                    "",
+                    [{"role": "user", "content": "ciao"}],
+                    lambda _c: None,
+                    lambda: False,
+                )
+        self.assertEqual(seen, ["qwen3.5:9b"])

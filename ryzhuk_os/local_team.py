@@ -348,3 +348,42 @@ def configure_embedder(
         provider="ollama",
     )
     return {"source": "local_profile", "provider": "ollama", "model": choice.ollama_tag}
+
+
+def install_vram_guard(store: Any = None, base_url: str = DEFAULT_BASE_URL) -> None:
+    """Collega `ensure_vram_budget` al punto unico di invio a Ollama
+    (`providers.BEFORE_OLLAMA_CALL`, T-042 requisito 3): prima di ogni chiamata
+    si controlla la VRAM del modello richiesto. Un modello gia' caricato non si
+    ricontrolla; un profilo senza `limits.vram_max_gb` non ha una misura su cui
+    decidere e passa (lo dice il registro solo quando serve scaricare); se il
+    budget non basta nemmeno scaricando, la chiamata fallisce con un errore
+    esplicito invece di finire sulla CPU in silenzio."""
+    from . import providers
+
+    def guard(model_tag: str) -> None:
+        if not model_tag:
+            return
+        try:
+            loaded = _ollama_ps(base_url)
+        except Exception:  # noqa: BLE001 - Ollama spento: lo dira' la chiamata stessa
+            return
+        if any((m.get("name") or m.get("model")) == model_tag for m in loaded):
+            return
+        profile = local_model_profile.get_profile(
+            local_model_profile.profile_id_for_tag(model_tag),
+            local_model_profile.DEFAULT_ARCHIVE_DIR,
+        )
+        vram = ((profile or {}).get("limits") or {}).get("vram_max_gb")
+        if not vram:
+            return
+        try:
+            settings = local_model_profile.get_server_settings()
+        except Exception:  # noqa: BLE001 - impostazioni illeggibili: default del contratto
+            settings = None
+        decision = ensure_vram_budget(
+            float(vram), base_url=base_url, server_settings=settings, loaded=loaded, store=store
+        )
+        if not decision.allowed:
+            raise providers.ProviderError(f"VRAM insufficiente per {model_tag}: {decision.reason}")
+
+    providers.BEFORE_OLLAMA_CALL = guard
