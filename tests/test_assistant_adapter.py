@@ -724,7 +724,7 @@ def _memory_curator_sources(store: Store) -> memory_curator.CuratorSources:
 
 class TestProposeSharedMemories(unittest.TestCase):
     """T-018b3a: `POST /memory/propose` dell'Adapter - sempre tramite il
-    Memory Curator, `self_initiative` sempre in coda (ADR-078)."""
+    Memory Curator, `self_initiative` sempre in coda (ADR-079)."""
 
     GOOD_FACTORS = {
         "provenance": 1.0,

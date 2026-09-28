@@ -335,7 +335,7 @@ class TestAutoSave(unittest.TestCase):
 
 
 class TestForceReview(unittest.TestCase):
-    """T-018b3a (ADR-078): `force_review=True` rimanda in coda anche un
+    """T-018b3a (ADR-079): `force_review=True` rimanda in coda anche un
     candidato che la pipeline avrebbe salvato subito - usato dall'Assistant
     Adapter per le proposte `self_initiative`."""
 
