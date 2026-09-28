@@ -18,6 +18,7 @@ import json
 import os
 import queue
 import re
+import sys
 import threading
 import time
 import urllib.parse
@@ -5080,6 +5081,12 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     result = function(match, body, query)
                 except Exception as error:  # noqa: BLE001 - answered, not crashed
+                    # Traccia su stderr: senza, un 500 si diagnostica solo a tentativi
+                    # (collaudo reale del 28/09).
+                    import traceback  # noqa: PLC0415 - solo sul percorso d'errore
+
+                    sys.stderr.write(f"errore 500 su {method} {path}:\n")
+                    traceback.print_exc()
                     self._json({"error": f"{type(error).__name__}: {error}"}, 500)
                     return
                 if isinstance(result, _Redirect):
@@ -6078,7 +6085,9 @@ def main() -> None:
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     server.daemon_threads = True
     print("Ryzhuk OS su http://localhost:" + str(PORT))
-    print("Token API (anche in data/token.txt): " + TOKEN)
+    # Mai il token in chiaro sulla console: l'uscita finisce spesso in un file di
+    # registro (avvio nascosto con stdout rediretto) - si indica solo dove sta.
+    print("Token API: in data/token.txt (non stampato)")
     print("Protezione dei segreti: " + secret_protection())
     try:
         server.serve_forever()

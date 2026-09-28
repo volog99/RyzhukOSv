@@ -290,6 +290,117 @@ class TestOpenAICompatToolCallRoundTrip(ModelsChatCase):
         self.assertEqual(len(rows), 1)
 
 
+SECOND_TURN = [
+    {"role": "system", "content": "Sei l'esecutore della missione."},
+    {"role": "user", "content": "che tempo fa a Roma?"},
+    # Forma reale mandata dall'Assistant (.NET, Chat Completions): content null
+    # quando il messaggio porta solo tool_calls.
+    {
+        "role": "assistant",
+        "content": None,
+        "tool_calls": [
+            {
+                "id": "call_1",
+                "type": "function",
+                "function": {"name": "get_weather", "arguments": '{"city": "Roma"}'},
+            }
+        ],
+    },
+    {"role": "tool", "tool_call_id": "call_1", "content": "sereno, 21 gradi"},
+]
+
+
+class TestSecondTurnKeepsToolCycle(ModelsChatCase):
+    """Collaudo reale del 28/09: il secondo giro di una missione (dopo la prima
+    tool call) finiva in 500 (`text_of(None)`), e il ciclo strumento veniva
+    perso verso il provider (tool_calls e tool_call_id scartati). Nomi di
+    modello propri: gli agenti dei test precedenti restano nello STORE condiviso."""
+
+    def test_ollama_second_turn(self):
+        fake = FakeOllama(
+            [
+                {"message": {"role": "assistant", "content": "A Roma e' sereno."}, "done": False},
+                {"done": True, "prompt_eval_count": 30, "eval_count": 6},
+            ]
+        )
+        self.addCleanup(fake.stop)
+        agent = self.server_module.STORE.add_agent(
+            name="Locale",
+            kind="api",
+            provider="ollama",
+            model="llama3-secondo-giro",
+            baseUrl=fake.base,
+        )
+
+        status, body = self.chat(
+            {
+                "messages": SECOND_TURN,
+                "tools": [WEATHER_TOOL],
+                "model": agent["model"],
+                "mission_id": "missione-ollama-2",
+            }
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["message"]["content"], "A Roma e' sereno.")
+        sent = fake.payload["messages"]
+        self.assertEqual([m["role"] for m in sent], ["system", "user", "assistant", "tool"])
+        self.assertEqual(sent[2]["content"], "")
+        # Ollama vuole arguments come oggetto e la risposta con tool_name.
+        self.assertEqual(
+            sent[2]["tool_calls"],
+            [{"function": {"name": "get_weather", "arguments": {"city": "Roma"}}}],
+        )
+        self.assertEqual(sent[3]["tool_name"], "get_weather")
+        self.assertEqual(sent[3]["content"], "sereno, 21 gradi")
+
+    def test_openai_compat_second_turn(self):
+        fake = FakeOpenAICompat(
+            [
+                {
+                    "choices": [
+                        {"delta": {"content": "A Roma e' sereno."}, "finish_reason": "stop"}
+                    ],
+                    "usage": {"prompt_tokens": 30, "completion_tokens": 6},
+                }
+            ]
+        )
+        self.addCleanup(fake.stop)
+        store = self.server_module.STORE
+        cred = store.add_credential("deepseek", "test", "sk-segreto-mai-esposto")
+        agent = store.add_agent(
+            name="DS",
+            kind="api",
+            provider="deepseek",
+            model="deepseek-v4-pro-secondo-giro",
+            baseUrl=fake.base,
+            credentialId=cred["id"],
+        )
+
+        status, body = self.chat(
+            {
+                "messages": SECOND_TURN,
+                "tools": [WEATHER_TOOL],
+                "model": agent["model"],
+                "mission_id": "missione-ds-2",
+            }
+        )
+        self.assertEqual(status, 200, body)
+        sent = fake.payload["messages"]
+        self.assertEqual([m["role"] for m in sent], ["system", "user", "assistant", "tool"])
+        self.assertEqual(
+            sent[2]["tool_calls"],
+            [
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "get_weather", "arguments": '{"city": "Roma"}'},
+                }
+            ],
+        )
+        self.assertEqual(sent[3]["tool_call_id"], "call_1")
+        self.assertEqual(sent[3]["content"], "sereno, 21 gradi")
+
+
 class TestMissionBudgetCap(ModelsChatCase):
     """Requisito 3: tetto di spesa della missione dal registro costi -> 402
     con il totale, quando gia' raggiunto."""

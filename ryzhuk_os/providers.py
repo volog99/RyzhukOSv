@@ -218,6 +218,8 @@ def blocks_of(content) -> list[dict]:
     "name": ...}}. Everything downstream keeps that shape, so an attachment
     travels with the message it belongs to instead of being pasted into it.
     """
+    if content is None:  # un messaggio assistant con sole tool_calls (Chat Completions)
+        return []
     if isinstance(content, str):
         return [{"text": content}]
     return [b for b in content if (b.get("text") or "") or b.get("image")]
@@ -225,6 +227,8 @@ def blocks_of(content) -> list[dict]:
 
 def text_of(content) -> str:
     """The same content as one string, for every destination without a cache."""
+    if content is None:  # un messaggio assistant con sole tool_calls (Chat Completions)
+        return ""
     if isinstance(content, str):
         return content
     parts = []
@@ -477,6 +481,77 @@ def _finalize_tool_calls(acc: dict[int, dict]) -> list[dict]:
     return calls
 
 
+def _openai_tool_calls(message: dict) -> list[dict]:
+    """Le `tool_calls` di un messaggio assistant nella forma Chat Completions,
+    con `arguments` sempre stringa JSON (come la vuole OpenAI/DeepSeek)."""
+    calls = []
+    for call in message.get("tool_calls") or []:
+        function = call.get("function") or {}
+        arguments = function.get("arguments")
+        if arguments is None:
+            arguments = "{}"
+        elif not isinstance(arguments, str):
+            arguments = json.dumps(arguments, ensure_ascii=False)
+        calls.append(
+            {
+                "id": str(call.get("id") or ""),
+                "type": "function",
+                "function": {"name": function.get("name") or "", "arguments": arguments},
+            }
+        )
+    return calls
+
+
+def _openai_message(message: dict) -> dict:
+    """Un messaggio verso un provider compatibile OpenAI, SENZA perdere il ciclo
+    degli strumenti (collaudo reale del 28/09): le `tool_calls` dell'assistente
+    e il `tool_call_id` della risposta dello strumento restano, altrimenti il
+    provider rifiuta il messaggio `tool` o il modello non sa cosa ha gia' fatto."""
+    role = message.get("role") or "user"
+    out: dict = {"role": role, "content": _openai_content(message)}
+    if role == "assistant" and message.get("tool_calls"):
+        out["tool_calls"] = _openai_tool_calls(message)
+    if role == "tool":
+        out["tool_call_id"] = str(message.get("tool_call_id") or "")
+        if message.get("name"):
+            out["name"] = message["name"]
+    return out
+
+
+def _ollama_messages(messages: list[dict]) -> list[dict]:
+    """I messaggi Chat Completions nella forma di Ollama `/api/chat`: le
+    `tool_calls` dell'assistente con `arguments` come oggetto (Ollama non
+    accetta la stringa) e la risposta dello strumento con `tool_name`, risolto
+    dal `tool_call_id` della chiamata corrispondente (Ollama non usa gli id)."""
+    names_by_call_id: dict[str, str] = {}
+    out = []
+    for message in messages:
+        role = message.get("role") or "user"
+        row: dict = {"role": role, "content": text_of(message.get("content"))}
+        if role == "assistant" and message.get("tool_calls"):
+            calls = []
+            for call in _openai_tool_calls(message):
+                name = call["function"]["name"]
+                if call["id"]:
+                    names_by_call_id[call["id"]] = name
+                try:
+                    arguments = json.loads(call["function"]["arguments"] or "{}")
+                except json.JSONDecodeError:
+                    arguments = {}
+                if not isinstance(arguments, dict):
+                    arguments = {}
+                calls.append({"function": {"name": name, "arguments": arguments}})
+            row["tool_calls"] = calls
+        if role == "tool":
+            name = message.get("name") or names_by_call_id.get(
+                str(message.get("tool_call_id") or ""), ""
+            )
+            if name:
+                row["tool_name"] = name
+        out.append(row)
+    return out
+
+
 def _openai_compat(
     agent: dict,
     secret: str,
@@ -490,7 +565,7 @@ def _openai_compat(
     base = agent.get("baseUrl") or DEFAULT_BASE.get(provider) or DEFAULT_BASE["openai"]
     url = base.rstrip("/") + "/chat/completions"
     full = ([{"role": "system", "content": system}] if system else []) + [
-        {"role": m.get("role") or "user", "content": _openai_content(m)} for m in messages
+        _openai_message(m) for m in messages
     ]
     payload = {
         "model": agent.get("model") or "",
@@ -596,9 +671,7 @@ def _ollama(
 ) -> dict:
     base = agent.get("baseUrl") or DEFAULT_BASE["ollama"]
     url = base.rstrip("/") + "/api/chat"
-    full = ([{"role": "system", "content": system}] if system else []) + [
-        {"role": m.get("role") or "user", "content": text_of(m.get("content"))} for m in messages
-    ]
+    full = ([{"role": "system", "content": system}] if system else []) + _ollama_messages(messages)
     model = agent.get("model") or ""
     if BEFORE_OLLAMA_CALL is not None:
         BEFORE_OLLAMA_CALL(model)
