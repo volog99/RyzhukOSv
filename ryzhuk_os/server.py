@@ -1621,19 +1621,155 @@ def _memory_recall(match, _body, _query):
         return {"error": str(error)}, 404
 
 
+def _memory_note(ref: str, detail: str) -> None:
+    """Registra la scrittura gia' avvenuta (`remember`/`patch`/`delete`, RFC-009
+    SS3.1) nel registro firmato: `ref` e' lo stesso `audit_ref` salvato sul
+    ricordo, incorporato nel `detail` cosi' una verifica ritrova la riga
+    esatta con `STORE.ledger.read()`/`STORE.audit()` senza altro."""
+    STORE.note_action("memoria", "fatto", None, f"[{ref}] {detail}", actor="operatore")
+
+
 @route("POST", "/api/memory/([a-z]+)/(.+)")
 def _memory_remember(match, body, _query):
-    """Scrive un ricordo condiviso, se l'attore ne ha il diritto."""
+    """Scrive un ricordo condiviso, se l'attore ne ha il diritto. Ogni
+    scrittura registra l'azione nel registro firmato e salva sul ricordo
+    l'`audit_ref` risolvibile (RFC-009 SS3.1)."""
     actor = current_user() or {"id": "admin", "role": "admin"}
+    level, scope_id = match.group(1), match.group(2)
+    ref = uuid.uuid4().hex[:12]
     try:
         entry = STORE.shared_memory.remember(
-            match.group(1), match.group(2), (body.get("text") or "").strip(), actor
+            level,
+            scope_id,
+            (body.get("text") or "").strip(),
+            actor,
+            kind=body.get("kind") or "note",
+            title=body.get("title") or "",
+            importance=body.get("importance"),
+            confidence=body.get("confidence"),
+            sensitivity=body.get("sensitivity") or "internal",
+            status=body.get("status") or "active",
+            source_kind=body.get("sourceKind") or "",
+            source_ref=body.get("sourceRef") or "",
+            links=body.get("links"),
+            audit_ref=ref,
         )
-        return {"memory": entry}
+        if not entry:
+            return {"error": "testo mancante"}, 400
     except hierarchical_memory.AccessDenied as error:
         return {"error": str(error)}, 403
     except KeyError as error:
         return {"error": str(error)}, 404
+    except ValueError as error:
+        return {"error": str(error)}, 400
+    _memory_note(ref, f"remember livello={level} ambito={scope_id} id={entry['id']}")
+    return {"memory": entry}
+
+
+@route("GET", "/api/memory/search")
+def _memory_search(_match, _body, query):
+    """Ricerca libera su `shared_memory` unita a `knowledge` (RFC-009 SS3.1):
+    ogni risultato porta la fonte, livello/ambito (quando c'e') e un
+    punteggio; esclude `archived` di default e rispetta le ACL di
+    `hierarchical_memory` - `knowledge` non ha ACL propria, e' condivisa."""
+    actor = current_user() or {"id": "admin", "role": "admin"}
+    q = (query.get("q") or [""])[0].strip()
+    levels_raw = (query.get("levels") or [""])[0]
+    levels = [lv.strip() for lv in levels_raw.split(",") if lv.strip()] or None
+    status = (query.get("status") or [""])[0].strip() or None
+    try:
+        limit = int((query.get("limit") or ["20"])[0])
+    except ValueError:
+        limit = 20
+    limit = max(1, min(limit, 200))
+
+    results = []
+    for hit in STORE.shared_memory.search(actor, q, levels=levels, status=status, limit=limit):
+        results.append(
+            {
+                "source": "hierarchical_memory",
+                "id": hit["id"],
+                "level": hit["level"],
+                "scopeId": hit["scopeId"],
+                "title": hit["title"],
+                "text": hit["text"],
+                "status": hit["status"],
+                "score": hit["score"],
+            }
+        )
+    if q:
+        for hit in STORE.knowledge.search(q, k=limit):
+            results.append(
+                {
+                    "source": "knowledge",
+                    "id": hit["id"],
+                    "level": None,
+                    "scopeId": None,
+                    "title": hit["source"],
+                    "text": hit["text"],
+                    "status": "active",
+                    "score": hit["score"],
+                }
+            )
+    results.sort(key=lambda r: r["score"], reverse=True)
+    return {"results": results[:limit]}
+
+
+@route("PATCH", "/api/memory/([a-z]+)/([^/]+)/([^/]+)")
+def _memory_patch(match, body, _query):
+    """Modifica un ricordo condiviso (RFC-009 SS3.1): concorrenza ottimistica
+    sulla `revision` esistente (`Conflict` -> 409), `locked` rifiutato
+    (`Locked` -> 423) salvo lo sblocco riservato al proprietario."""
+    actor = current_user() or {"id": "admin", "role": "admin"}
+    level, scope_id, memory_id = match.group(1), match.group(2), match.group(3)
+    try:
+        base_revision = int(body.get("revision"))
+    except (TypeError, ValueError):
+        return {"error": "revision mancante o non numerica"}, 400
+    changes = {
+        field: body[field]
+        for field in ("text", "title", "importance", "confidence", "sensitivity", "status", "links")
+        if field in body
+    }
+    ref = uuid.uuid4().hex[:12]
+    try:
+        entry = STORE.shared_memory.patch(
+            level, scope_id, memory_id, actor, base_revision, changes, audit_ref=ref
+        )
+    except KeyError as error:
+        return {"error": str(error)}, 404
+    except hierarchical_memory.AccessDenied as error:
+        return {"error": str(error)}, 403
+    except hierarchical_memory.Conflict as error:
+        return {"error": str(error)}, 409
+    except hierarchical_memory.Locked as error:
+        return {"error": str(error)}, 423
+    except ValueError as error:
+        return {"error": str(error)}, 400
+    _memory_note(
+        ref,
+        f"patch livello={level} ambito={scope_id} id={memory_id} campi={','.join(sorted(changes))}",
+    )
+    return {"memory": entry}
+
+
+@route("DELETE", "/api/memory/([a-z]+)/([^/]+)/([^/]+)")
+def _memory_delete(match, _body, _query):
+    """Archivia un ricordo condiviso (RFC-009 SS3.1): mai cancellazione
+    fisica, solo `status = 'archived'`; un `locked` non si archivia."""
+    actor = current_user() or {"id": "admin", "role": "admin"}
+    level, scope_id, memory_id = match.group(1), match.group(2), match.group(3)
+    ref = uuid.uuid4().hex[:12]
+    try:
+        entry = STORE.shared_memory.archive(level, scope_id, memory_id, actor, audit_ref=ref)
+    except KeyError as error:
+        return {"error": str(error)}, 404
+    except hierarchical_memory.AccessDenied as error:
+        return {"error": str(error)}, 403
+    except hierarchical_memory.Locked as error:
+        return {"error": str(error)}, 423
+    _memory_note(ref, f"archivia livello={level} ambito={scope_id} id={memory_id}")
+    return {"memory": entry}
 
 
 @route("POST", "/api/permissions")
