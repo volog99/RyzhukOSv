@@ -1041,6 +1041,21 @@ class Store:
         )
         return round(row.get("spesa", 0) or 0, 6)
 
+    def mission_spent(self, mission_id: str) -> float:
+        """La spesa gia' registrata per una missione (T-019a, RFC-008 §3):
+        somma da `cost_ledger` (`task_id`, il registro costi unico gia'
+        usato da `/api/costs/report?group=task`), non un secondo registro -
+        una missione condivide il campo `task_id` col resto del sistema."""
+        row = (
+            self._row(
+                "SELECT COALESCE(SUM(CAST(actual_cost AS REAL)), 0) AS spesa"
+                " FROM cost_ledger WHERE task_id = ?",
+                (mission_id,),
+            )
+            or {}
+        )
+        return round(row.get("spesa", 0) or 0, 6)
+
     # -- proposte di modifica al codice --------------------------------
 
     def add_proposal(
