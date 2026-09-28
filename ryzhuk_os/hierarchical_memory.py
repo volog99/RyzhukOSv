@@ -183,7 +183,7 @@ class HierarchicalMemory:
         in quel caso `search` ripiega su LIKE."""
         if not self._has_fts:
             return None
-        tokens = re.findall(r"[a-z0-9]+", query.lower())
+        tokens = re.findall(r"\w+", query.lower())
         if not tokens:
             return None
         match_expr = " OR ".join(f'"{tok}"' for tok in tokens)

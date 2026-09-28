@@ -161,6 +161,12 @@ class TestSearch(unittest.TestCase):
         found = self.memory.search(AGENT, "rilascio")
         self.assertEqual([r["id"] for r in found], [other["id"]])
 
+    def test_finds_words_with_accents(self):
+        """Le parole italiane accentate non si spezzano nella ricerca FTS5."""
+        entry = self.memory.remember("agent", "agent-7", "perché la città è ferma", AGENT)
+        ids = [hit["id"] for hit in self.memory.search(AGENT, "perché città")]
+        self.assertIn(entry["id"], ids)
+
     def test_status_filter_can_ask_for_archived_explicitly(self):
         entry = self.memory.remember("agent", "agent-7", "il rilascio slitta", AGENT)
         self.memory.archive("agent", "agent-7", entry["id"], AGENT)
