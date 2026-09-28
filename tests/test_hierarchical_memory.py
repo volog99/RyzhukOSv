@@ -1,11 +1,13 @@
 import sqlite3
 import threading
+import time
 import unittest
 
 from ryzhuk_os.hierarchical_memory import (
     AccessDenied,
     Conflict,
     HierarchicalMemory,
+    Locked,
     can_read,
     can_write,
 )
@@ -106,6 +108,194 @@ class TestHierarchicalMemory(unittest.TestCase):
         )
         found = self.memory.recall(AGENT, "agent", "agent-7")
         self.assertEqual([r["text"] for r in found], ["solo per sette"])
+
+
+class TestMigration(unittest.TestCase):
+    """RFC-009 SS3.1: un database con righe scritte prima dei campi additivi
+    resta leggibile, ogni riga vecchia riceve i default della colonna."""
+
+    def test_a_row_written_with_the_old_schema_gets_the_new_defaults(self):
+        db = sqlite3.connect(":memory:")
+        db.row_factory = sqlite3.Row
+        lock = threading.RLock()
+        # Schema "vecchio": nessuna delle colonne additive esiste ancora.
+        db.execute(
+            "CREATE TABLE shared_memory (id TEXT PRIMARY KEY, level TEXT NOT NULL,"
+            " scope_id TEXT NOT NULL, text TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'note',"
+            " actor TEXT NOT NULL DEFAULT '', revision INTEGER NOT NULL DEFAULT 0,"
+            " created_at REAL NOT NULL, expires_at REAL)"
+        )
+        db.execute(
+            "INSERT INTO shared_memory (id, level, scope_id, text, actor, created_at)"
+            " VALUES ('old1', 'agent', 'agent-7', 'ricordo di prima', 'agent-7', 0.0)"
+        )
+        db.commit()
+
+        memory = HierarchicalMemory(db, lock)
+        found = memory.recall(AGENT, "agent", "agent-7")
+        self.assertEqual(len(found), 1)
+        row = found[0]
+        self.assertEqual(row["text"], "ricordo di prima")
+        self.assertEqual(row["status"], "active")
+        self.assertEqual(row["title"], "")
+        self.assertEqual(row["sensitivity"], "internal")
+        self.assertIsNone(row["importance"])
+        self.assertIsNone(row["confidence"])
+        self.assertEqual(row["links"], [])
+        db.close()
+
+
+class TestSearch(unittest.TestCase):
+    def setUp(self):
+        self.db, self.memory = _memory()
+
+    def tearDown(self):
+        self.db.close()
+
+    def test_finds_by_text_and_excludes_archived_by_default(self):
+        entry = self.memory.remember("agent", "agent-7", "il rilascio slitta a marzo", AGENT)
+        self.memory.remember("agent", "agent-7", "tutt'altro argomento", AGENT)
+        self.memory.archive("agent", "agent-7", entry["id"], AGENT)
+        other = self.memory.remember("agent", "agent-7", "un altro rilascio previsto", AGENT)
+
+        found = self.memory.search(AGENT, "rilascio")
+        self.assertEqual([r["id"] for r in found], [other["id"]])
+
+    def test_finds_words_with_accents(self):
+        """Le parole italiane accentate non si spezzano nella ricerca FTS5."""
+        entry = self.memory.remember("agent", "agent-7", "perché la città è ferma", AGENT)
+        ids = [hit["id"] for hit in self.memory.search(AGENT, "perché città")]
+        self.assertIn(entry["id"], ids)
+
+    def test_status_filter_can_ask_for_archived_explicitly(self):
+        entry = self.memory.remember("agent", "agent-7", "il rilascio slitta", AGENT)
+        self.memory.archive("agent", "agent-7", entry["id"], AGENT)
+        found = self.memory.search(AGENT, "rilascio", status="archived")
+        self.assertEqual([r["id"] for r in found], [entry["id"]])
+
+    def test_level_filter_narrows_the_search(self):
+        self.memory.remember("agent", "agent-7", "nota sul rilascio", AGENT)
+        self.memory.remember("office", "web", "nota sul rilascio", OWNER)
+        found = self.memory.search(OWNER, "rilascio", levels=["office"])
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["level"], "office")
+
+    def test_acl_hides_what_the_actor_cannot_read(self):
+        self.memory.remember("agent", "agent-7", "segreto di sette", AGENT)
+        other_agent = {"id": "agent-8", "role": "agent"}
+        found = self.memory.search(other_agent, "segreto", levels=["agent"])
+        self.assertEqual(found, [])
+
+    def test_search_is_fast_on_a_thousand_rows(self):
+        for i in range(1000):
+            self.memory.remember("agent", "agent-7", f"nota numero {i} sul progetto", AGENT)
+        start = time.monotonic()
+        found = self.memory.search(AGENT, "progetto", limit=20)
+        elapsed = time.monotonic() - start
+        self.assertLessEqual(len(found), 20)
+        self.assertLess(elapsed, 1.0)
+
+
+class TestPatch(unittest.TestCase):
+    def setUp(self):
+        self.db, self.memory = _memory()
+
+    def tearDown(self):
+        self.db.close()
+
+    def test_patch_changes_fields_and_bumps_the_revision(self):
+        entry = self.memory.remember("agent", "agent-7", "prima", AGENT)
+        updated = self.memory.patch(
+            "agent",
+            "agent-7",
+            entry["id"],
+            AGENT,
+            0,
+            {"title": "titolo", "importance": 0.5, "status": "deprecated"},
+        )
+        self.assertEqual(updated["revision"], 1)
+        self.assertEqual(updated["title"], "titolo")
+        self.assertEqual(updated["importance"], 0.5)
+        self.assertEqual(updated["status"], "deprecated")
+
+    def test_a_stale_revision_is_a_conflict(self):
+        entry = self.memory.remember("agent", "agent-7", "prima", AGENT)
+        self.memory.patch("agent", "agent-7", entry["id"], AGENT, 0, {"title": "uno"})
+        with self.assertRaises(Conflict):
+            self.memory.patch("agent", "agent-7", entry["id"], AGENT, 0, {"title": "due"})
+
+    def test_a_locked_memory_refuses_any_change(self):
+        entry = self.memory.remember("agent", "agent-7", "prima", AGENT)
+        self.memory.patch("agent", "agent-7", entry["id"], AGENT, 0, {"status": "locked"})
+        with self.assertRaises(Locked):
+            self.memory.patch(
+                "agent", "agent-7", entry["id"], AGENT, 1, {"title": "non dovrebbe passare"}
+            )
+
+    def test_only_the_owner_can_unlock_a_locked_memory(self):
+        entry = self.memory.remember("agent", "agent-7", "prima", AGENT)
+        self.memory.patch("agent", "agent-7", entry["id"], AGENT, 0, {"status": "locked"})
+        with self.assertRaises(Locked):
+            self.memory.patch("agent", "agent-7", entry["id"], AGENT, 1, {"status": "active"})
+        unlocked = self.memory.patch(
+            "agent", "agent-7", entry["id"], OWNER, 1, {"status": "active"}
+        )
+        self.assertEqual(unlocked["status"], "active")
+
+    def test_an_out_of_range_importance_is_refused(self):
+        entry = self.memory.remember("agent", "agent-7", "prima", AGENT)
+        with self.assertRaises(ValueError):
+            self.memory.patch("agent", "agent-7", entry["id"], AGENT, 0, {"importance": 3})
+
+    def test_patch_stores_the_audit_ref(self):
+        entry = self.memory.remember("agent", "agent-7", "prima", AGENT)
+        updated = self.memory.patch(
+            "agent", "agent-7", entry["id"], AGENT, 0, {"title": "t"}, audit_ref="ref-123"
+        )
+        self.assertEqual(updated["auditRef"], "ref-123")
+
+
+class TestArchive(unittest.TestCase):
+    def setUp(self):
+        self.db, self.memory = _memory()
+
+    def tearDown(self):
+        self.db.close()
+
+    def test_archive_sets_status_and_the_row_still_exists(self):
+        entry = self.memory.remember("agent", "agent-7", "da archiviare", AGENT)
+        archived = self.memory.archive("agent", "agent-7", entry["id"], AGENT, audit_ref="r1")
+        self.assertEqual(archived["status"], "archived")
+        self.assertEqual(archived["auditRef"], "r1")
+        row = self.memory._row("SELECT * FROM shared_memory WHERE id = ?", (entry["id"],))
+        self.assertIsNotNone(row)
+        self.assertEqual(row["status"], "archived")
+
+    def test_archived_memories_do_not_appear_in_the_default_search(self):
+        entry = self.memory.remember("agent", "agent-7", "da archiviare presto", AGENT)
+        self.memory.archive("agent", "agent-7", entry["id"], AGENT)
+        found = self.memory.search(AGENT, "archiviare")
+        self.assertEqual(found, [])
+
+    def test_a_locked_memory_cannot_be_archived(self):
+        entry = self.memory.remember("agent", "agent-7", "prima", AGENT)
+        self.memory.patch("agent", "agent-7", entry["id"], AGENT, 0, {"status": "locked"})
+        with self.assertRaises(Locked):
+            self.memory.archive("agent", "agent-7", entry["id"], AGENT)
+
+
+class TestRecallUpdatesLastUsed(unittest.TestCase):
+    def setUp(self):
+        self.db, self.memory = _memory()
+
+    def tearDown(self):
+        self.db.close()
+
+    def test_recall_stamps_last_used_at(self):
+        entry = self.memory.remember("agent", "agent-7", "nota", AGENT)
+        self.assertIsNone(entry["lastUsedAt"])
+        found = self.memory.recall(AGENT, "agent", "agent-7")
+        self.assertIsNotNone(found[0]["lastUsedAt"])
 
 
 if __name__ == "__main__":

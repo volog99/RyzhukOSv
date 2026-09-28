@@ -13,14 +13,18 @@ Fonti e verifica:
   `ryzhuk_os/contracts/costs.py`; T-009 `+2` in `contracts/code_memory.py`; T-007 `+2`
   in `contracts/schedule.py`; T-008 `+3` in `contracts/behavior.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
-  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **259 decoratori,
-  227 path distinti** al 2026-09-28 dopo T-018a1 (5 path in più: `POST
-  /api/models/route`, `POST /api/models/compare` — Model Router esposto via HTTP,
-  RFC-009 §3.4 — e `POST /api/context/build`, `POST /api/context/preview`,
-  `GET /api/context/runs/([a-f0-9]+)` — Context Builder, RFC-009 §3.3; prima di
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **265 decoratori,
+  231 path distinti** al 2026-09-28 dopo T-018b1 (2 path in più: `GET
+  /api/memory/search`, `PATCH`/`DELETE /api/memory/([a-z]+)/([^/]+)/([^/]+)` —
+  Advanced Memory Engine, RFC-009 §3.1: ricerca libera e PATCH/DELETE additivi
+  su `shared_memory`; il conteggio verificato sul codice subito prima di
+  T-018b1 era 262 decoratori/229 path — 3 decoratori e 2 path oltre il
+  259/227 dichiarato qui per T-018a1, corretto ora, nessuna riga mancante
+  per quel divario secondo `scripts.verify_contract_registry`; prima di
   T-018a1 erano 254/222 dopo T-017).
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
-  numero di righe della tabella deve restare 227.
+  numero di righe API della tabella (sezione 1.1) deve restare 231 dopo le
+  2 righe aggiunte da T-018b1 (231 = 229 gia' presenti + 2 nuove).
 
 Convenzioni:
 
@@ -55,7 +59,9 @@ Voci esterne già registrate nel registro dell'ecosistema (non verificate qui su
 codice): `rz.api.intake_guest`, `rz.api.quotes`, `rz.api.admin_quote_validate`,
 `rz.api.pricing`, `rz.api.wallet`, `rz.api.divisions`.
 
-### 1.1 Rotte locali di `ryzhuk_os/server.py` — 222 righe, 254 decoratori
+### 1.1 Rotte locali di `ryzhuk_os/server.py` — 231 righe, 265 decoratori
+(titolo non aggiornato da T-017 fino a T-018b1: la tabella stessa era gia'
+a 229 righe prima di questo incarico, verificato contando le righe)
 
 Righe non-`/api` montate prima di `_dispatch` (nessuna riga nella tabella perché non
 sono rotte `/api`): `/`, `/index.html` (pagina), `/events` (SSE, token in query),
@@ -200,6 +206,8 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.memories | GET, POST | /api/memories | token/sessione | implemented |
 | rz.api.memories_forget | POST | /api/memories/forget | token/sessione | implemented |
 | rz.api.memory_item | GET, POST | /api/memory/([a-z]+)/(.+) | token/sessione | implemented |
+| rz.api.memory_item_by_id | PATCH, DELETE | /api/memory/([a-z]+)/([^/]+)/([^/]+) | token/sessione | implemented |
+| rz.api.memory_search | GET | /api/memory/search | token/sessione | implemented |
 | rz.api.mentions | GET | /api/mentions | token/sessione | implemented |
 | rz.api.messages | GET | /api/messages | token/sessione | implemented |
 | rz.api.metrics | GET | /api/metrics | token/sessione | implemented |
