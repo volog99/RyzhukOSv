@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -286,8 +287,9 @@ class TestDivisionBundleExportRoute(ServerCase):
 
         out_path = Path(body_resp["outPath"])
         self.assertTrue(out_path.exists())
-        mode = out_path.stat().st_mode & 0o777
-        self.assertEqual(mode, 0o600)  # OS-2: scrittura atomica con permessi stretti
+        if os.name != "nt":  # su Windows i permessi POSIX non esistono (ACL del profilo)
+            mode = out_path.stat().st_mode & 0o777
+            self.assertEqual(mode, 0o600)  # OS-2: scrittura atomica con permessi stretti
 
 
 if __name__ == "__main__":

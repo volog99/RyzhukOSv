@@ -104,7 +104,11 @@ def dpapi(data: bytes, unprotect: bool) -> bytes | None:
         class BLOB(ctypes.Structure):
             _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
 
-        crypt = ctypes.windll.crypt32
+        # Istanze PRIVATE delle DLL (WinDLL, non ctypes.windll condiviso): gli
+        # argtypes impostati qui non devono cambiare le stesse funzioni usate
+        # da altri moduli (store.py, assistant_proxy.py) con le loro strutture,
+        # altrimenti le loro chiamate falliscono con ArgumentError (visto sul PC).
+        crypt = ctypes.WinDLL("crypt32.dll")
         crypt.CryptProtectData.argtypes = [
             ctypes.POINTER(BLOB),
             wintypes.LPCWSTR,
@@ -125,7 +129,7 @@ def dpapi(data: bytes, unprotect: bool) -> bytes | None:
             ctypes.POINTER(BLOB),
         ]
         crypt.CryptUnprotectData.restype = wintypes.BOOL
-        kernel32 = ctypes.windll.kernel32
+        kernel32 = ctypes.WinDLL("kernel32.dll")
         kernel32.LocalFree.argtypes = [ctypes.c_void_p]
         kernel32.LocalFree.restype = ctypes.c_void_p
 
