@@ -8,6 +8,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -214,6 +215,26 @@ class TestLookupBeforeFix(FailureMemoryRouteCase):
         self.assertTrue(
             any(m["id"] == "ERR-001" for m in proposal["failureMemory"]["catalogMatches"])
         )
+
+    def test_selfedit_propose_survives_a_broken_failure_lookup(self):
+        """Un errore nella ricerca del catalogo non blocca mai la proposta."""
+        project_root = Path(tempfile.mkdtemp())
+        (project_root / "modulo.py").write_text("valore = 1\n", encoding="utf-8")
+        editor = self.server_module.selfedit.Editor(self.server_module.STORE, root=project_root)
+        with mock.patch.object(
+            self.server_module.selfedit.failure_memory,
+            "lookup_before_fix",
+            side_effect=ValueError("catalogo illeggibile"),
+        ):
+            proposal = editor.propose(
+                {"id": "agente-test", "name": "Agente"},
+                "modulo.py",
+                "valore = 1",
+                "valore = 2",
+                why="503 dal gateway AI",
+            )
+        self.assertFalse(proposal["failureMemory"]["searchedBeforeFix"])
+        self.assertIn("catalogo illeggibile", proposal["failureMemory"]["error"])
 
 
 if __name__ == "__main__":

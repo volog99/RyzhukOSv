@@ -223,9 +223,17 @@ class Editor:
         catalog = self.store.failure_memory_catalog()
         if catalog is None:
             return {"searchedBeforeFix": False, "catalogMatches": [], "codeMemoryMatches": []}
-        return failure_memory.lookup_before_fix(
-            catalog, why, [relative], code_memory=self.store.code_memory
-        )
+        try:
+            return failure_memory.lookup_before_fix(
+                catalog, why, [relative], code_memory=self.store.code_memory
+            )
+        except Exception as error:  # noqa: BLE001 - la ricerca non deve mai bloccare la proposta
+            return {
+                "searchedBeforeFix": False,
+                "catalogMatches": [],
+                "codeMemoryMatches": [],
+                "error": "ricerca nel catalogo errori non riuscita: " + str(error),
+            }
 
     def _checkpoint(self) -> str:
         """Un checkpoint git dell'intero albero, o '' se non e' un repo git.
