@@ -603,7 +603,7 @@ SETTINGS: list[dict] = [
         "key": "embedding_base",
         "group": "Conoscenza",
         "label": "Indirizzo del servizio di embedding",
-        "help": "es. https://api.openai.com/v1 o http://localhost:11434.",
+        "help": "es. https://api.openai.com/v1 o http://127.0.0.1:11434.",
         "type": "text",
         "default": "",
         "danger": 0,

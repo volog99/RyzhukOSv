@@ -24,7 +24,7 @@ import httpx
 from . import embeddings, local_model_profile, model_routing
 from .contracts.common import ContractValidationError
 
-DEFAULT_BASE_URL = "http://localhost:11434"
+DEFAULT_BASE_URL = "http://127.0.0.1:11434"
 
 # RFC-011 §3.3 (fonti verificate il 2026-09-28, ADR-096): squadra iniziale per
 # i modelli gia' installati sul PC del proprietario. `roles` = {ruolo: priorita'},

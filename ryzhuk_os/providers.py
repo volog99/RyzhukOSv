@@ -46,7 +46,7 @@ DEFAULT_BASE = {
     "deepseek": "https://api.deepseek.com",
     "openrouter": "https://openrouter.ai/api/v1",
     "openai": "https://api.openai.com/v1",
-    "ollama": "http://localhost:11434",
+    "ollama": "http://127.0.0.1:11434",
     "deepinfra": "https://api.deepinfra.com/v1/openai",
     "fireworks": "https://api.fireworks.ai/inference/v1",
 }

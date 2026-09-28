@@ -126,7 +126,7 @@ def openai_embedder(
     return embed
 
 
-def ollama_embedder(base_url: str = "http://localhost:11434", model: str = "nomic-embed-text"):
+def ollama_embedder(base_url: str = "http://127.0.0.1:11434", model: str = "nomic-embed-text"):
     """Un modello di embedding locale, via Ollama (`/api/embed`)."""
     url = base_url.rstrip("/") + "/api/embed"
 
@@ -161,7 +161,7 @@ def configure(store) -> None:
         )
     elif provider == "ollama":
         set_embedder(
-            ollama_embedder(base or "http://localhost:11434", model or "nomic-embed-text"),
+            ollama_embedder(base or "http://127.0.0.1:11434", model or "nomic-embed-text"),
             provider="ollama",
         )
     else:

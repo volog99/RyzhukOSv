@@ -6062,7 +6062,11 @@ def main() -> None:
     _ensure_admin()
     _migrate_local_model_profiles()
     _start_local_team()
-    _index_sync()
+    # L'indice del codice si costruisce in sottofondo: con l'embedding vero (T-042)
+    # ogni file passa da Ollama, e all'avvio questo teneva il server fermo per minuti
+    # senza ascoltare sulla porta (collaudo sul PC del 28/09). Il pannello risponde
+    # subito; la ricerca nel codice si completa man mano.
+    threading.Thread(target=_index_sync, name="index-sync", daemon=True).start()
     WATCHER.start()
     SCHEDULER.start()
     TELEGRAM.start()
