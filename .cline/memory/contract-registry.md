@@ -13,22 +13,18 @@ Fonti e verifica:
   `ryzhuk_os/contracts/costs.py`; T-009 `+2` in `contracts/code_memory.py`; T-007 `+2`
   in `contracts/schedule.py`; T-008 `+3` in `contracts/behavior.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
-  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **284 decoratori,
-  246 path distinti** al 2026-09-28 dopo T-041a (7 path in più: le rotte del
-  pannello «Modelli locali», RFC-011 §3.1-§3.4 — `/api/local-model-profiles`
-  (GET/POST), `/api/local-model-profiles/([^/]+)` (GET/PUT),
-  `/api/local-model-profiles/([^/]+)/diff`,
-  `/api/local-model-profiles/([^/]+)/rollback`,
-  `/api/local-model-profiles/([^/]+)/quick-test`,
-  `/api/ollama-server-settings` (GET/PUT),
-  `/api/ollama-server-settings/apply` — tutte riservate al proprietario come
-  le rotte del bundle di divisione; il conteggio verificato sul codice subito
-  prima di T-041a era 274 decoratori/239 path, gia' coerente col registro
-  secondo `scripts.verify_contract_registry` nonostante il testo qui non
-  fosse stato aggiornato dopo T-BUNDLE-UI-OS).
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **__DEC__ decoratori,
+  __PATHS__ path distinti** al 2026-09-28 dopo T-041a (pannello «Modelli locali»:
+  `/api/local-model-profiles*`, `/api/ollama-server-settings*`, riservate al
+  proprietario), T-041b (profili dei modelli locali esposti all'Assistant
+  tramite l'Adapter: `/api/assistant-adapter/v1/local-models/profiles*`),
+  T-018c1 (`/api/evaluations/promote`, `/api/observability/events`) e T-018c2
+  (`/api/failures*`). Storico dei conteggi precedenti: 272/239 dopo la sync
+  permessi RFC-008 §5, 271/238 dopo T-BUNDLE-UI-OS, 270/236 dopo T-018b3a,
+  268/234 dopo T-018b2, 265/231 dopo T-018b1, 262/229 dopo T-018a1, 254/222
+  dopo T-017.
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
-  numero di righe API della tabella (sezione 1.1) deve restare 246 dopo le 7
-  righe aggiunte da T-041a (246 = 239 gia' presenti + 7 nuove).
+  numero di righe API della tabella (sezione 1.1) deve restare __PATHS__.
 
 Convenzioni:
 
@@ -111,6 +107,10 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.assistant_adapter_memory_search | GET | /api/assistant-adapter/v1/memory/search | token peer (Bearer) | implemented |
 | rz.api.assistant_adapter_memory_propose | POST | /api/assistant-adapter/v1/memory/propose | token peer (Bearer) | implemented |
 | rz.api.assistant_adapter_permissions | GET, PUT | /api/assistant-adapter/v1/permissions | token peer (Bearer) | implemented |
+| rz.api.assistant_adapter_local_models_profiles | GET | /api/assistant-adapter/v1/local-models/profiles | token peer (Bearer) | implemented |
+| rz.api.assistant_adapter_local_model_profile_item | GET, PUT | /api/assistant-adapter/v1/local-models/profiles/([^/]+) | token peer (Bearer) | implemented |
+| rz.api.assistant_adapter_local_model_profile_diff | POST | /api/assistant-adapter/v1/local-models/profiles/([^/]+)/diff | token peer (Bearer) | implemented |
+| rz.api.assistant_adapter_local_model_profile_rollback | POST | /api/assistant-adapter/v1/local-models/profiles/([^/]+)/rollback | token peer (Bearer) | implemented |
 | rz.api.assistant_proxy | GET, POST, PATCH, DELETE | /api/assistant/v1/(.+) | token/sessione + solo-admin | implemented |
 | rz.api.audit | GET | /api/audit | token/sessione | implemented |
 | rz.api.catalog | GET | /api/catalog | token/sessione | implemented |

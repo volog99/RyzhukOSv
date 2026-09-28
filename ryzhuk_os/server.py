@@ -1793,6 +1793,161 @@ def _adapter_sync_permissions(_match, body, _query):
     }
 
 
+# ------------------------------------ profili dei modelli locali (T-041b) --
+#
+# RFC-011 §3.2 «una sola fonte, due pannelli»: Ryzhuk OS resta l'unica fonte
+# (`local_model_profile.py`, gia' T-040), l'Assistant legge e modifica i
+# profili SOLO tramite queste rotte - mai un secondo archivio scrivibile.
+# `GET` (elenco/singolo) e `POST .../diff` sono sola lettura/anteprima, come
+# identity/state/graph: nessuna origine, nessun controllo di capacita', nessun
+# 423 (non toccano l'archivio ne' il registro firmato). `PUT` e
+# `POST .../rollback` SONO le scritture di questo gruppo: stessa
+# `_adapter_guard()` (423 durante l'emergenza reale, origine D2 obbligatoria)
+# di ogni altra rotta che scrive, piu' il controllo di capacita' sotto.
+#
+# Capacita' controllata: `instradare` (RFC-008 D8 non ha un permesso "model_manage"-
+# equivalente fra le 19 capacita' di `permissions.CAPABILITIES` - decisione gia'
+# registrata in `ASSISTANT_TO_CAPABILITY`, che lascia `model_manage` senza
+# corrispondenza). Fra le capacita' esistenti, `instradare` ("Usare il router":
+# "Far scegliere a un modello router a quale altro modello affidare una
+# richiesta") e' quella che gia' governa il sottosistema modelli dell'Adapter
+# per l'Assistant - le uniche 2 rotte finora sotto quel controllo sono
+# POST .../models/route e POST .../context/build, entrambe RFC-009. RFC-011 §2
+# descrive esplicitamente "il gateway dei modelli, il router... e il registro
+# modelli" di Ryzhuk OS come lo stesso sottosistema: un profilo e' cio' che il
+# router applica a ogni richiesta (T-040, `ollama_payload_fields`), quindi
+# riusare `instradare` invece di aggiungere una capacita' nuova tiene un solo
+# interruttore per "l'Assistant puo' toccare i modelli locali di Ryzhuk OS",
+# coerente col principio "una sola fonte" del §3.2 stesso.
+_LOCAL_MODEL_CAPABILITY = "instradare"
+
+# L'attore/agente scritti nel registro firmato da `local_model_profile._audit`
+# (via `save_profile`/`rollback_profile`) per ogni scrittura fatta da questa
+# rotta: stessa coppia usata altrove nell'Adapter per l'agente sintetico
+# (`annotate_audit`, `create_task`) - "agente" distingue nel registro un
+# modello da un operatore umano (`ledger.py`), l'id/nome individuano quale.
+_ASSISTANT_ACTOR = "agente"
+_ASSISTANT_AGENT = {"id": "ryzhuk-assistant", "name": "Ryzhuk Assistant"}
+
+
+@route("GET", "/api/assistant-adapter/v1/local-models/profiles")
+def _adapter_local_model_profiles_list(_match, _body, _query):
+    """Elenco profili + revisioni (requisito 1): sola lettura, nessuna origine."""
+    return {"profiles": local_model_profile.list_profiles()}
+
+
+@route("GET", "/api/assistant-adapter/v1/local-models/profiles/([^/]+)")
+def _adapter_local_model_profile_get(match, _body, _query):
+    """Un profilo per id, con la sua revisione attuale."""
+    profile = local_model_profile.get_profile(match.group(1))
+    if profile is None:
+        return {"error": "profilo sconosciuto: " + match.group(1)}, 404
+    return {"profile": profile}
+
+
+@route("POST", "/api/assistant-adapter/v1/local-models/profiles/([^/]+)/diff")
+def _adapter_local_model_profile_diff(match, body, _query):
+    """Anteprima: differenza fra il profilo attuale e i campi proposti nel
+    corpo, PRIMA di un `PUT` (requisito 5 di RFC-011 §3.1). Non tocca
+    l'archivio: nessuna origine richiesta, come le altre rotte di sola
+    lettura/anteprima dell'Adapter."""
+    profile_id = match.group(1)
+    candidate = {**(body or {}), "id": profile_id}
+    filled = local_model_profile.apply_profile_defaults(candidate)
+    errors = local_model_profile.validate_profile(filled)
+    if errors:
+        return {"error": "profilo proposto non valido: " + "; ".join(errors)}, 400
+    current = local_model_profile.get_profile(profile_id)
+    changes = local_model_profile.diff_profiles(current, filled)
+    return {
+        "profileId": profile_id,
+        "currentRevision": current["revision"] if current else None,
+        "changes": changes,
+    }
+
+
+@route("PUT", "/api/assistant-adapter/v1/local-models/profiles/([^/]+)")
+def _adapter_local_model_profile_put(match, body, _query):
+    """Salva un profilo (nuovo o modificato) con controllo di revisione
+    ottimistico: `expectedRevision` deve combaciare con la revisione attuale
+    (0 se il profilo non esiste ancora), altrimenti 409 - cosi' due modifiche
+    concorrenti (pannello di Ryzhuk OS e Assistant) non si sovrascrivono in
+    silenzio. Passa da `save_profile` (T-040: valida, calcola la differenza,
+    registro firmato, snapshot di storico) con autore = assistente, cosi' nel
+    registro firmato si vede chi ha modificato (requisito 1)."""
+    origin, error = _adapter_guard()
+    if error:
+        return error
+    error = _adapter_require_capability(_LOCAL_MODEL_CAPABILITY, origin)
+    if error:
+        return error
+    profile_id = match.group(1)
+    if "expectedRevision" not in (body or {}):
+        return {"error": "serve expectedRevision"}, 400
+    try:
+        expected_revision = int(body["expectedRevision"])
+    except (TypeError, ValueError):
+        return {"error": "expectedRevision deve essere un intero"}, 400
+    current = local_model_profile.get_profile(profile_id)
+    current_revision = int(current["revision"]) if current else 0
+    if expected_revision != current_revision:
+        return {
+            "error": "revisione superata: attuale " + str(current_revision),
+            "currentRevision": current_revision,
+            "profile": current,
+        }, 409
+    data = {k: v for k, v in body.items() if k != "expectedRevision"}
+    data["id"] = profile_id
+    try:
+        saved = local_model_profile.save_profile(
+            data,
+            store=STORE,
+            actor=_ASSISTANT_ACTOR,
+            agent=_ASSISTANT_AGENT,
+            why="Ryzhuk Assistant via Adapter · comando " + origin.command_id,
+        )
+    except local_model_profile.ProfileError as error:
+        return {"error": str(error)}, 400
+    publish({"kind": "panel"})
+    return {"profile": saved, "commandId": origin.command_id}
+
+
+@route("POST", "/api/assistant-adapter/v1/local-models/profiles/([^/]+)/rollback")
+def _adapter_local_model_profile_rollback(match, body, _query):
+    """Ritorno indietro con un clic (requisito 1, RFC-011 §3.2): senza
+    `toRevision` torna alla revisione appena precedente. Stessa `save_profile`
+    dell'archivio (`rollback_profile`, T-040): registro firmato con autore =
+    assistente, mai una nuova revisione (ripristina bit per bit)."""
+    origin, error = _adapter_guard()
+    if error:
+        return error
+    error = _adapter_require_capability(_LOCAL_MODEL_CAPABILITY, origin)
+    if error:
+        return error
+    profile_id = match.group(1)
+    to_revision_raw = (body or {}).get("toRevision")
+    to_revision = None
+    if to_revision_raw is not None:
+        try:
+            to_revision = int(to_revision_raw)
+        except (TypeError, ValueError):
+            return {"error": "toRevision deve essere un intero"}, 400
+    try:
+        restored = local_model_profile.rollback_profile(
+            profile_id,
+            to_revision=to_revision,
+            store=STORE,
+            actor=_ASSISTANT_ACTOR,
+            agent=_ASSISTANT_AGENT,
+            why="Ryzhuk Assistant via Adapter · comando " + origin.command_id,
+        )
+    except local_model_profile.ProfileError as error:
+        status = 404 if "sconosciuto" in str(error) else 400
+        return {"error": str(error)}, status
+    publish({"kind": "panel"})
+    return {"profile": restored, "commandId": origin.command_id}
+
+
 @route("GET", "/api/memory/([a-z]+)/(.+)")
 def _memory_recall(match, _body, _query):
     """I ricordi condivisi visibili all'utente in un livello/ambito."""

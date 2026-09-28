@@ -710,6 +710,182 @@ class TestPermissionsSync(AdapterRouteCase):
         self.assertIn("nessuna modifica", after[0]["detail"])
 
 
+class TestLocalModelProfiles(AdapterRouteCase):
+    """`/api/assistant-adapter/v1/local-models/profiles*` (T-041b, RFC-011
+    §3.2 «una sola fonte, due pannelli»): l'Assistant legge e modifica i
+    profili di Ryzhuk OS SOLO tramite queste rotte. Scrive per davvero
+    nell'archivio reale (`local_model_profile.DEFAULT_ARCHIVE_DIR`, la stessa
+    fonte del pannello di Ryzhuk OS - nessun secondo archivio di prova): ogni
+    test ripulisce il profilo di prova che ha creato."""
+
+    PROFILE_ID = "test-adapter-t041b"
+    BASE_PATH = "/api/assistant-adapter/v1/local-models/profiles/" + PROFILE_ID
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.addCleanup(self._delete_test_profile)
+        self._delete_test_profile()  # nessun residuo di un run precedente interrotto
+        # "instradare" e' OFF di default (B3): senza accenderlo ogni PUT/rollback
+        # negherebbe con 403 prima di arrivare al codice sotto test.
+        self.addCleanup(self.server_module.STORE.delete_setting, "cap.instradare")
+        self.server_module.STORE.set_setting("cap.instradare", "on")
+        self.server_module.permissions.set_assistant_levels(
+            self.server_module.STORE, {"instradare": "on"}
+        )
+
+    def _archive_dir(self):
+        return self.server_module.local_model_profile.DEFAULT_ARCHIVE_DIR
+
+    def _delete_test_profile(self) -> None:
+        import shutil
+
+        archive = self._archive_dir()
+        profile_file = archive / (self.PROFILE_ID + ".json")
+        if profile_file.exists():
+            profile_file.unlink()
+        history_root = archive / self.PROFILE_ID
+        if history_root.exists():
+            shutil.rmtree(history_root)
+
+    def _profile_body(self, **overrides) -> dict:
+        data = {
+            "ollama_tag": "qwen-test:0.1",
+            "roles": {"assigned": ["general"]},
+            "generation": {"temperature": 0.2, "num_ctx": 8192},
+        }
+        data.update(overrides)
+        return data
+
+    def test_get_unknown_profile_is_404(self):
+        status, body = self.adapter_call("GET", self.BASE_PATH, origin=None)
+        self.assertEqual(status, 404)
+
+    def test_list_includes_the_profile_after_it_is_created(self):
+        status, body = self.adapter_call(
+            "PUT", self.BASE_PATH, {**self._profile_body(), "expectedRevision": 0}
+        )
+        self.assertEqual(status, 200)
+        status, body = self.adapter_call(
+            "GET", "/api/assistant-adapter/v1/local-models/profiles", origin=None
+        )
+        self.assertEqual(status, 200)
+        self.assertIn(self.PROFILE_ID, {p["id"] for p in body["profiles"]})
+
+    def test_diff_previews_without_writing_anything(self):
+        status, body = self.adapter_call(
+            "POST", self.BASE_PATH + "/diff", self._profile_body(), origin=None
+        )
+        self.assertEqual(status, 200)
+        self.assertIsNone(body["currentRevision"])
+        self.assertTrue(any(change["path"] == "ollama_tag" for change in body["changes"]))
+        status, _body = self.adapter_call("GET", self.BASE_PATH, origin=None)
+        self.assertEqual(status, 404)  # il diff non ha creato il profilo
+
+    def test_diff_of_an_invalid_candidate_is_400(self):
+        status, body = self.adapter_call(
+            "POST",
+            self.BASE_PATH + "/diff",
+            {"roles": {"assigned": ["ruolo-inventato"]}},
+            origin=None,
+        )
+        self.assertEqual(status, 400)
+
+    def test_put_creates_then_updates_with_the_right_expected_revision(self):
+        status, body = self.adapter_call(
+            "PUT", self.BASE_PATH, {**self._profile_body(), "expectedRevision": 0}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["profile"]["revision"], 1)
+        status, body = self.adapter_call(
+            "PUT",
+            self.BASE_PATH,
+            {
+                **self._profile_body(generation={"temperature": 0.9, "num_ctx": 8192}),
+                "expectedRevision": 1,
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["profile"]["revision"], 2)
+        self.assertEqual(body["profile"]["generation"]["temperature"], 0.9)
+
+    def test_put_with_a_stale_expected_revision_is_409(self):
+        status, _body = self.adapter_call(
+            "PUT", self.BASE_PATH, {**self._profile_body(), "expectedRevision": 0}
+        )
+        self.assertEqual(status, 200)
+        status, body = self.adapter_call(
+            "PUT", self.BASE_PATH, {**self._profile_body(), "expectedRevision": 0}
+        )
+        self.assertEqual(status, 409)
+        self.assertEqual(body["currentRevision"], 1)
+
+    def test_put_without_expected_revision_is_400(self):
+        status, body = self.adapter_call("PUT", self.BASE_PATH, self._profile_body())
+        self.assertEqual(status, 400)
+
+    def test_put_is_403_when_instradare_is_off(self):
+        self.server_module.STORE.set_setting("cap.instradare", "off")
+        status, body = self.adapter_call(
+            "PUT", self.BASE_PATH, {**self._profile_body(), "expectedRevision": 0}
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(body["capability"], "instradare")
+
+    def test_put_records_the_assistant_as_author_in_the_signed_ledger(self):
+        status, _body = self.adapter_call(
+            "PUT", self.BASE_PATH, {**self._profile_body(), "expectedRevision": 0}
+        )
+        self.assertEqual(status, 200)
+        rows = self.server_module.STORE.ledger.read(limit=1000)
+        saved = next(row for row in rows if row["action"] == "local_model_profile.saved")
+        self.assertEqual(saved["actor"], "agente")
+        self.assertEqual(saved["actorId"], "ryzhuk-assistant")
+
+    def test_rollback_restores_the_previous_revision_and_is_audited(self):
+        status, _body = self.adapter_call(
+            "PUT", self.BASE_PATH, {**self._profile_body(), "expectedRevision": 0}
+        )
+        self.assertEqual(status, 200)
+        status, _body = self.adapter_call(
+            "PUT",
+            self.BASE_PATH,
+            {
+                **self._profile_body(generation={"temperature": 0.9, "num_ctx": 8192}),
+                "expectedRevision": 1,
+            },
+        )
+        self.assertEqual(status, 200)
+        status, body = self.adapter_call("POST", self.BASE_PATH + "/rollback", {})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["profile"]["generation"]["temperature"], 0.2)
+        rows = self.server_module.STORE.ledger.read(limit=1000)
+        rolled = next(row for row in rows if row["action"] == "local_model_profile.rollback")
+        self.assertEqual(rolled["actorId"], "ryzhuk-assistant")
+
+    def test_rollback_of_an_unknown_profile_is_404(self):
+        status, body = self.adapter_call(
+            "POST", "/api/assistant-adapter/v1/local-models/profiles/non-esiste/rollback", {}
+        )
+        self.assertEqual(status, 404)
+
+    def test_rollback_without_an_earlier_revision_is_400(self):
+        status, _body = self.adapter_call(
+            "PUT", self.BASE_PATH, {**self._profile_body(), "expectedRevision": 0}
+        )
+        self.assertEqual(status, 200)
+        status, body = self.adapter_call("POST", self.BASE_PATH + "/rollback", {})
+        self.assertEqual(status, 400)
+
+    def test_rollback_is_403_when_instradare_is_off(self):
+        status, _body = self.adapter_call(
+            "PUT", self.BASE_PATH, {**self._profile_body(), "expectedRevision": 0}
+        )
+        self.assertEqual(status, 200)
+        self.server_module.STORE.set_setting("cap.instradare", "off")
+        status, body = self.adapter_call("POST", self.BASE_PATH + "/rollback", {})
+        self.assertEqual(status, 403)
+
+
 class TestEmergency(AdapterRouteCase):
     """Revisione Director (decisione 1): il 423 deve riflettere l'emergenza
     REALE - qui si tirano DAVVERO i kill switch di Ryzhuk OS con le rotte
@@ -739,6 +915,21 @@ class TestEmergency(AdapterRouteCase):
             "PUT",
             "/api/assistant-adapter/v1/permissions",
             {"permissions": {"execute_commands": "on"}},
+        ),
+        (
+            "PUT",
+            "/api/assistant-adapter/v1/local-models/profiles/test-adapter-t041b-emergency",
+            {
+                "ollama_tag": "qwen-test:0.1",
+                "roles": {"assigned": ["general"]},
+                "generation": {"temperature": 0.2, "num_ctx": 8192},
+                "expectedRevision": 0,
+            },
+        ),
+        (
+            "POST",
+            "/api/assistant-adapter/v1/local-models/profiles/test-adapter-t041b-emergency/rollback",
+            {},
         ),
     )
 
