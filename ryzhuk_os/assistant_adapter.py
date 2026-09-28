@@ -632,7 +632,7 @@ def propose_shared_memories(
 ) -> dict:
     """`POST /memory/propose` dell'Adapter: SEMPRE la pipeline del curatore
     (mai una scrittura diretta, §2 requisito) - `force_review=True` solo per
-    `self_initiative` (ADR-078: l'iniziativa dell'assistente chiede sempre
+    `self_initiative` (ADR-079: l'iniziativa dell'assistente chiede sempre
     conferma, anche di un candidato che il curatore salverebbe subito);
     `owner_command` decide normalmente (un segreto va comunque in coda, regola
     1 del curatore, invariata). `untrusted_content` non arriva qui: lo

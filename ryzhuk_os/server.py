@@ -1646,7 +1646,7 @@ def _adapter_memory_propose(_match, body, _query):
     """Propone candidati di memoria condivisa (T-018b3a, decisione del
     Director): SEMPRE tramite il Memory Curator, mai una scrittura diretta.
     `self_initiative` -> sempre in coda (`needs_review`), anche se il curatore
-    l'avrebbe salvata (ADR-078); `owner_command` -> il curatore decide
+    l'avrebbe salvata (ADR-079); `owner_command` -> il curatore decide
     normalmente (un segreto resta comunque in coda, regola 1 invariata).
     `untrusted_content` e' gia' un 403 da `_adapter_guard` (D2), non arriva
     qui."""

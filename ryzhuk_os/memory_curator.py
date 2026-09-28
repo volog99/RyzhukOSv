@@ -410,7 +410,7 @@ def curate_candidates(
     (passato a `quality.score_record`), `deprecated` e `target_id` (per
     ricurare un ricordo esistente invece di crearne uno nuovo).
 
-    `force_review` (T-018b3a, ADR-078): quando vero, un candidato che la
+    `force_review` (T-018b3a, ADR-079): quando vero, un candidato che la
     pipeline classificherebbe come `saved` finisce SEMPRE in coda
     (`needs_review`) invece di essere scritto - usato dall'Assistant Adapter
     per le proposte `self_initiative`, che chiedono sempre conferma anche
@@ -461,11 +461,11 @@ def curate_candidates(
                 masked=result.get("masked", False),
             )
             queued.append(queue.to_public(entry))
-        elif force_review:  # "saved", ma self_initiative (ADR-078): mai un salvataggio diretto
+        elif force_review:  # "saved", ma self_initiative (ADR-079): mai un salvataggio diretto
             entry = queue.add(
                 status="needs_review",
                 reason="proposta self_initiative: in coda anche se il curatore l'avrebbe"
-                " salvata direttamente (ADR-078, mai un salvataggio diretto su iniziativa"
+                " salvata direttamente (ADR-079, mai un salvataggio diretto su iniziativa"
                 " dell'assistente)",
                 level=candidate["level"],
                 scope_id=candidate["scope_id"],
