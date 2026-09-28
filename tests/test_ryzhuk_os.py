@@ -2339,6 +2339,24 @@ class TestSelfEdit(unittest.TestCase):
             with self.assertRaises(selfedit.EditError, msg=attempt):
                 self.editor.resolve(attempt)
 
+    def test_virtualenvs_and_caches_are_neither_listed_nor_editable(self):
+        """Una .venv dentro il progetto (come sul PC) non entra nell'elenco
+        degli agenti e le dipendenze installate non si possono modificare."""
+        for folder in (
+            ".venv/lib/site-packages/pkg",
+            "venv/lib/pkg",
+            "node_modules/pkg",
+            ".mypy_cache/3.11",
+            "ryzhuk.egg-info",
+        ):
+            (self.root / folder).mkdir(parents=True)
+            (self.root / folder / "README.md").write_text("# terzi\n", encoding="utf-8")
+        listing = self.editor.listing()
+        self.assertEqual([p for p in listing if p.endswith("README.md")], [])
+        for attempt in (".venv/lib/site-packages/pkg/README.md", "ryzhuk.egg-info/README.md"):
+            with self.assertRaises(selfedit.EditError, msg=attempt):
+                self.editor.resolve(attempt)
+
     def test_it_lists_and_reads_what_it_may_change(self):
         listing = self.editor.listing()
         self.assertIn("mini.py", listing)

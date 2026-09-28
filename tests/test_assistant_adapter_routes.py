@@ -225,7 +225,11 @@ class TestProposals(AdapterRouteCase):
         listing = self.server_module.selfedit.Editor(self.server_module.STORE).listing()
         target = next((p for p in listing if p.endswith("README.md")), listing[0])
         original = (self.server_module.selfedit.ROOT / target).read_text(encoding="utf-8")
-        first_line = original.splitlines()[0]
+        # Una riga che compare una sola volta: la proposta richiede un testo
+        # univoco, e la prima riga di un README puo' ripetersi (es. il titolo).
+        first_line = next(
+            line for line in original.splitlines() if line.strip() and original.count(line) == 1
+        )
         status, body = self.adapter_call(
             "POST",
             "/api/assistant-adapter/v1/proposals",
