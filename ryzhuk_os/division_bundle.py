@@ -41,6 +41,10 @@ from ryzhuk_os.promotion import ApprovalToken
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = Path(__file__).resolve().parent / "schemas" / "division-bundle.schema.json"
 DEFAULT_CEILINGS_PATH = ROOT / "data" / "pricing" / "unit_ceilings.json"
+# Segnaposto versionato (DA VERIFICARE) usato solo se il proprietario non ha
+# ancora scritto i suoi valori in data/ (cartella non versionata): cosi' una
+# installazione nuova, la CI e i test hanno sempre gli stessi tetti espliciti.
+PACKAGED_CEILINGS_PATH = Path(__file__).resolve().parent / "schemas" / "unit_ceilings.default.json"
 VAULT_PATH = ROOT / "data" / "division_bundle_vault.json"
 GOLDEN_SCORE_THRESHOLD = 0.8
 ROLES = ("pm", "generator", "critic")
@@ -563,7 +567,12 @@ def check_limits(bundle: dict) -> list[str]:
 
 
 def load_unit_ceilings(path: str | Path | None = None) -> dict:
-    ceilings_path = Path(path) if path else DEFAULT_CEILINGS_PATH
+    if path:
+        ceilings_path = Path(path)
+    elif DEFAULT_CEILINGS_PATH.exists():
+        ceilings_path = DEFAULT_CEILINGS_PATH
+    else:
+        ceilings_path = PACKAGED_CEILINGS_PATH
     if not ceilings_path.exists():
         raise ContractValidationError("tetti di costo per unita' mancanti: " + str(ceilings_path))
     data = json.loads(ceilings_path.read_text(encoding="utf-8"))
