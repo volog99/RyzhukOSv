@@ -16,6 +16,7 @@ import threading
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid as uuid_module
 from http.server import ThreadingHTTPServer
@@ -1142,9 +1143,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.wait_for_function(
                 "document.getElementById('asstContenuto').innerText.trim().length > 0", timeout=8000
             )
-        self.page.click(f"{colonna} [data-asst-scheda='tools']")
-        self.assertIn("Disponibile con T-016", self.page.inner_text("#asstContenuto"))
-        self.assertIn("in arrivo", self.page.inner_text(f"{colonna} [data-asst-scheda='tools']"))
+        self.page.click(f"{colonna} [data-asst-scheda='observability']")
+        self.assertIn("Disponibile con T-018", self.page.inner_text("#asstContenuto"))
+        self.assertIn("in arrivo", self.page.inner_text(f"{colonna} [data-asst-scheda='observability']"))
         self.assertNotIn("in arrivo", self.page.inner_text(f"{colonna} [data-asst-scheda='overview']"))
         # la barra dei controlli resta su ogni scheda
         self.assertEqual(self.page.locator("#asstBarra").count(), 1)
@@ -1485,6 +1486,396 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 break
             self.page.wait_for_timeout(100)
         self.assertEqual(azioni, [("POST", "/nodes/permission:write_files/actions/enable")])
+
+    # -- T-106c: Approvazioni, Permessi, Snapshot, Strumenti/MCP, Registro modelli ----
+
+    def _mocka_schede(self, gestore_rotte):
+        """Assistant finto per le schede T-106c. `gestore_rotte(metodo, percorso,
+        corpo)` restituisce (status, corpo) oppure None (-> 404). Restituisce
+        l'elenco delle richieste mutanti (metodo, percorso, corpo)."""
+        mutanti = []
+
+        def gestore(route):
+            req = route.request
+            percorso = urllib.parse.unquote(req.url.split("/api/assistant/v1", 1)[1].split("?")[0])
+            if percorso.startswith("/events") or percorso.startswith("/graph/events"):
+                route.abort()
+                return
+            corpo = json.loads(req.post_data) if req.post_data else None
+            if req.method != "GET":
+                mutanti.append((req.method, percorso, corpo))
+            if req.method == "GET" and percorso == "/status":
+                esito = (200, dict(self._STATO_FINTO))
+            elif req.method == "GET" and percorso == "/config":
+                esito = (200, {"workspace_path": "C:\\lavoro\\ryzhuk"})
+            else:
+                esito = gestore_rotte(req.method, percorso, corpo) or (404, {"error": "not_found", "message": "non trovato"})
+            route.fulfill(status=esito[0], content_type="application/json", body=json.dumps(esito[1]))
+
+        self.page.route("**/api/assistant/v1/**", gestore)
+        self.addCleanup(lambda: self.page.unroute("**/api/assistant/v1/**", gestore))
+        return mutanti
+
+    def _cattura_scheda(self, nome):
+        Path("/home/claude/g-shots").mkdir(exist_ok=True)
+        self.page.set_viewport_size({"width": 1366, "height": 1000})
+        self.page.evaluate("() => { document.querySelectorAll('*').forEach((e) => { if (e.scrollTop) e.scrollTop = 0; }); window.scrollTo(0, 0); }")
+        self.page.screenshot(path=f"/home/claude/g-shots/t106c-{nome}-1366.png")
+
+    _ALLOW = {"decision": "allow", "reason": "ok", "origin": "owner_command", "snapshot_required": False}
+
+    def test_B11j_approvazioni_elenco_approva_con_conferma_e_nega(self):
+        """T-106c: le voci vengono da GET /approvals (campi di ApprovalItemDto);
+        Approva passa dal modale e invia l'hash della risorsa mostrata; Nega
+        chiama la rotta; dopo l'azione l'elenco si rilegge e il conteggio scende."""
+        voci = [
+            {"id": "ap-1", "kind": "approval", "resource_ref": "model:qwen", "resource_hash": "h-uno", "state": "pending",
+             "requested_by": "self_initiative", "reason": "Passare il modello a stable", "created_at": "2026-09-29T08:00:00Z",
+             "expires_at": "2099-01-01T00:00:00Z", "action_kind": "model.patch"},
+            {"id": "ap-2", "kind": "cost", "resource_ref": "tool:shell.run", "resource_hash": "", "state": "pending",
+             "requested_by": "mission:m1", "reason": "Costo stimato oltre soglia", "created_at": "2026-09-29T08:05:00Z",
+             "expires_at": "2000-01-01T00:00:00Z", "action_kind": "tool_call.execute"},
+        ]
+
+        def rotte(metodo, percorso, corpo):
+            if metodo == "GET" and percorso == "/approvals":
+                return 200, [v for v in voci if v["state"] == "pending"]
+            if metodo == "POST" and percorso == "/approvals/ap-1/approve":
+                voci[0]["state"] = "approved"
+                return 200, {"item": voci[0], "result": {}}
+            if metodo == "POST" and percorso == "/approvals/ap-2/deny":
+                voci[1]["state"] = "denied"
+                return 200, {"item": voci[1]}
+            return None
+
+        mutanti = self._mocka_schede(rotte)
+        self._apri_scheda_assistant("approvals")
+        self.page.wait_for_selector("[data-appr='ap-1']", timeout=8000)
+        self.assertEqual(self.page.locator("[data-appr]").count(), 2)
+        testo = self.page.inner_text("[data-appr='ap-1']")
+        for atteso in ("Passare il modello a stable", "self_initiative", "model:qwen", "model.patch"):
+            self.assertIn(atteso, testo)
+        self.assertIn("scaduta", self.page.inner_text("[data-appr='ap-2']"))
+        self.assertTrue(self.page.is_disabled("[data-appr='ap-2'] [data-as-az='approve']"))
+        self.assertNotIn("in arrivo", self.page.inner_text("[data-asst-scheda='approvals']"))
+        self.assertEqual(self.page.inner_text("[data-asst-scheda='approvals'] .asst-conta"), "2")
+        self._cattura_scheda("approvazioni")
+        self.page.click("[data-appr='ap-1'] [data-as-az='approve']")
+        self.page.wait_for_selector("#asConfSi", timeout=4000)
+        self.assertEqual(mutanti, [], "nulla parte prima della conferma")
+        self.assertIn("Passare il modello a stable", self.page.inner_text("#sheet"))
+        self.page.click("#asConfSi")
+        self.page.wait_for_selector("[data-appr='ap-1']", state="detached", timeout=4000)
+        self.assertEqual(mutanti, [("POST", "/approvals/ap-1/approve", {"current_hash": "h-uno"})])
+        self.assertIn("Approvata", self.page.inner_text("#asEsito"))
+        self.assertEqual(self.page.inner_text("[data-asst-scheda='approvals'] .asst-conta"), "1")
+        self.page.click("[data-appr='ap-2'] [data-as-az='deny']")
+        self.page.wait_for_function("document.getElementById('asstContenuto').innerText.includes('Nessuna approvazione in attesa')", timeout=4000)
+        self.assertEqual(mutanti[-1], ("POST", "/approvals/ap-2/deny", None))
+        self.assertIn("Richiesta negata", self.page.inner_text("#asEsito"))
+        self.assertEqual(self.page.locator("[data-asst-scheda='approvals'] .asst-conta").count(), 0)
+
+    def test_B11k_permessi_modifica_con_riepilogo_e_decisione(self):
+        """T-106c: ogni modifica ai permessi mostra la differenza nel modale e
+        parte solo alla conferma con PATCH /permissions; l'esito legge
+        `decision` (202 require_approval, 200 allow con snapshot_required)."""
+        permessi = {
+            "write_files": {"state": "off", "scope": [], "owner_command_only": False},
+            "governor_manage": {"state": "on", "scope": ["*"], "owner_command_only": True},
+        }
+        risposte = []
+
+        def rotte(metodo, percorso, corpo):
+            if metodo == "GET" and percorso == "/permissions":
+                return 200, permessi
+            if metodo == "PATCH" and percorso == "/permissions":
+                return risposte.pop(0)
+            return None
+
+        mutanti = self._mocka_schede(rotte)
+        self._apri_scheda_assistant("permissions")
+        self.page.wait_for_selector("[data-perm='write_files']", timeout=8000)
+        self.assertIn("solo comando del proprietario", self.page.inner_text("[data-perm='governor_manage']"))
+        self._cattura_scheda("permessi")
+        risposte.append((202, {"decision": {**self._ALLOW, "decision": "require_approval", "reason": "Serve il tuo consenso", "required_approval": "owner"}, "approval_id": "ap-9"}))
+        self.page.click("[data-perm='write_files'] [data-as-az='perm-toggle']")
+        self.page.wait_for_selector("#asDiff", timeout=4000)
+        self.assertIn("spento", self.page.inner_text("#asDiff"))
+        self.assertIn("attivo", self.page.inner_text("#asDiff"))
+        self.assertEqual(mutanti, [])
+        self.page.click("#asConfSi")
+        self.page.wait_for_function("document.getElementById('asEsito').innerText.includes('in attesa di approvazione')", timeout=4000)
+        self.assertEqual(mutanti[0], ("PATCH", "/permissions", {"write_files": {"state": "on", "scope": [], "owner_command_only": False}}))
+        self.assertIn("decisione: require_approval", self.page.inner_text("#asEsito"))
+        self.assertIn("ap-9", self.page.inner_text("#asEsito"))
+        # modifica dello scope: form, poi riepilogo, poi conferma
+        risposte.append((200, {"decision": {**self._ALLOW, "snapshot_required": True}, "result": permessi}))
+        self.page.click("[data-perm='write_files'] [data-as-az='perm-modifica']")
+        self.page.fill("#asPermScope", "C:\\lavoro\\ryzhuk\n  D:\\dati ")
+        self.page.click("#asModSi")
+        self.page.wait_for_selector("#asDiff", timeout=4000)
+        self.assertIn("C:\\lavoro\\ryzhuk, D:\\dati", self.page.inner_text("#asDiff"))
+        self.page.click("#asConfSi")
+        self.page.wait_for_function("document.getElementById('asEsito').innerText.includes('aggiornato')", timeout=4000)
+        self.assertEqual(mutanti[1], ("PATCH", "/permissions", {"write_files": {"state": "off", "scope": ["C:\\lavoro\\ryzhuk", "D:\\dati"], "owner_command_only": False}}))
+        self.assertIn("Rollback disponibile", self.page.inner_text("#asEsito"))
+        self.assertIn("decisione: allow", self.page.inner_text("#asEsito"))
+        # nessuna differenza: il riepilogo non parte
+        self.page.click("[data-perm='governor_manage'] [data-as-az='perm-modifica']")
+        self.page.click("#asModSi")
+        self.assertIn("Nessuna differenza", self.page.inner_text("#asModErr"))
+        self.assertEqual(len(mutanti), 2)
+
+    def test_B11l_snapshot_crea_e_ripristina_con_conferma(self):
+        """T-106c: elenco da GET /snapshots, «Crea snapshot» = POST /snapshots,
+        «Ripristina» chiede conferma dicendo cosa verra' ripristinato e chiama
+        POST /rollback/{id}."""
+        snap = [
+            {"id": "snap-1", "created_at": "2026-09-28T10:00:00Z", "sha256": "a" * 64, "scope": "full", "automatic": False},
+            {"id": "snap-2", "created_at": "2026-09-29T07:00:00Z", "sha256": "b" * 64, "scope": "full", "automatic": True},
+        ]
+
+        def rotte(metodo, percorso, corpo):
+            if metodo == "GET" and percorso == "/snapshots":
+                return 200, snap
+            if metodo == "POST" and percorso == "/snapshots":
+                snap.append({"id": "snap-3", "created_at": "2026-09-29T09:00:00Z", "sha256": "c" * 64, "scope": "full", "automatic": False})
+                return 201, {"decision": self._ALLOW, "result": snap[-1]}
+            if metodo == "POST" and percorso == "/rollback/snap-1":
+                return 200, {"decision": {**self._ALLOW, "snapshot_required": True, "risk_class": "g3"}, "result": {"restored": True, "id": "snap-1"}}
+            return None
+
+        mutanti = self._mocka_schede(rotte)
+        self._apri_scheda_assistant("snapshots")
+        self.page.wait_for_selector("[data-snap='snap-1']", timeout=8000)
+        self.assertEqual(self.page.locator("[data-snap]").count(), 2)
+        self.assertIn("automatico", self.page.inner_text("[data-snap='snap-2']"))
+        self.assertNotIn("in arrivo", self.page.inner_text("[data-asst-scheda='snapshots']"))
+        self._cattura_scheda("snapshot")
+        self.page.click("#asSnapCrea")
+        self.page.wait_for_selector("[data-snap='snap-3']", timeout=4000)
+        self.assertEqual(mutanti, [("POST", "/snapshots", None)])
+        self.assertIn("Snapshot creato", self.page.inner_text("#asEsito"))
+        self.page.click("[data-snap='snap-1'] [data-as-az='ripristina']")
+        self.page.wait_for_selector("#asConfSi", timeout=4000)
+        conferma = self.page.inner_text("#sheet")
+        self.assertIn("modelli, strumenti e server MCP", conferma)
+        self.assertEqual(len(mutanti), 1)
+        self.assertTrue(self.page.evaluate("document.getElementById('asConfSi').classList.contains('pericolosa')"))
+        self.page.click("#asConfSi")
+        self.page.wait_for_function("document.getElementById('asEsito').innerText.includes('ripristinato')", timeout=4000)
+        self.assertEqual(mutanti[-1], ("POST", "/rollback/snap-1", None))
+        self.assertIn("rischio g3", self.page.inner_text("#asEsito"))
+        self.assertIn("Rollback disponibile", self.page.inner_text("#asEsito"))
+
+    def test_B11m_strumenti_abilita_esporta_importa_e_server_mcp(self):
+        """T-106c: abilitare uno strumento critico chiede conferma, uno a basso
+        rischio si disabilita subito; esporta scarica il JSON del server;
+        importa legge il file scelto e chiede conferma; il server MCP si
+        aggiunge (campo percorso per il comando), si aggiorna e si rimuove."""
+        strumenti = [
+            {"id": "shell.run", "name": "Shell", "provider": "local", "capability": "execute_commands", "risk": "critical",
+             "state": "off", "confirmation_required": True, "created_at": "2026-09-01T00:00:00Z"},
+            {"id": "fs.read", "name": "Lettura file", "provider": "local", "capability": "read_files", "risk": "low",
+             "state": "on", "confirmation_required": False, "created_at": "2026-09-01T00:00:00Z"},
+        ]
+        server = [{"id": "fsmcp", "name": "File MCP", "transport": "stdio", "command": "C:\\bin\\mcp.exe", "arguments": ["--radice", "C:\\lavoro"],
+                   "enabled": True, "tool_count": 3, "last_refresh_at": "2026-09-29T06:00:00Z", "last_error": "timeout", "created_at": "2026-09-02T00:00:00Z"}]
+
+        def rotte(metodo, percorso, corpo):
+            if metodo == "GET" and percorso == "/tools":
+                return 200, strumenti
+            if metodo == "GET" and percorso == "/tools/export":
+                return 200, strumenti
+            if metodo == "GET" and percorso == "/mcp/servers":
+                return 200, server
+            if metodo == "PATCH" and percorso.startswith("/tools/"):
+                t = next(x for x in strumenti if x["id"] == percorso[len("/tools/"):])
+                t["state"] = corpo["state"]
+                return 200, {"decision": self._ALLOW, "result": t}
+            if metodo == "POST" and percorso == "/tools/import":
+                return 200, {"decision": self._ALLOW, "result": corpo}
+            if metodo == "POST" and percorso == "/mcp/servers":
+                server.append({"id": corpo["id"], "name": corpo["name"], "transport": corpo["transport"], "command": corpo.get("command"),
+                               "arguments": corpo.get("arguments"), "enabled": True, "tool_count": 0, "created_at": "2026-09-29T09:00:00Z"})
+                return 200, {"decision": self._ALLOW, "result": server[-1]}
+            if metodo == "POST" and percorso == "/mcp/servers/fsmcp/refresh":
+                return 200, {"decision": self._ALLOW, "result": server[0]}
+            if metodo == "DELETE" and percorso == "/mcp/servers/nuovo":
+                server.pop()
+                return 200, {"decision": self._ALLOW, "result": {"deleted": True}}
+            return None
+
+        mutanti = self._mocka_schede(rotte)
+        self._apri_scheda_assistant("tools")
+        self.page.wait_for_selector("[data-tool='shell.run']", timeout=8000)
+        self.page.wait_for_selector("[data-mcp='fsmcp']", timeout=8000)
+        self.assertNotIn("in arrivo", self.page.inner_text("[data-asst-scheda='tools']"))
+        self.assertIn("rischio critico", self.page.inner_text("[data-tool='shell.run']"))
+        self.assertIn("non consentito", self.page.inner_text("[data-tool='shell.run']"))
+        self.assertIn("timeout", self.page.inner_text("[data-mcp='fsmcp']"))
+        self._cattura_scheda("strumenti")
+        self.page.click("[data-tool='shell.run'] [data-as-az='tool-toggle']")
+        self.page.wait_for_selector("#asConfSi", timeout=4000)
+        self.assertEqual(mutanti, [])
+        self.page.click("#asConfSi")
+        self.page.wait_for_function("document.querySelector(\"[data-tool='shell.run']\").innerText.includes('● consentito')", timeout=4000)
+        self.assertEqual(mutanti[0], ("PATCH", "/tools/shell.run", {"state": "on"}))
+        self.page.click("[data-tool='fs.read'] [data-as-az='tool-toggle']")
+        self.page.wait_for_function("document.querySelector(\"[data-tool='fs.read']\").innerText.includes('○ non consentito')", timeout=4000)
+        self.assertEqual(mutanti[1], ("PATCH", "/tools/fs.read", {"state": "off"}), "basso rischio: nessun modale")
+        # esporta
+        with self.page.expect_download() as scarico:
+            self.page.click("#asToolEsporta")
+        percorso_file = scarico.value.path()
+        self.assertEqual(scarico.value.suggested_filename, "ryzhuk-strumenti.json")
+        self.assertEqual(json.loads(Path(percorso_file).read_text(encoding="utf-8")), strumenti)
+        # importa
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "strumenti.json"
+            f.write_text(json.dumps(strumenti), encoding="utf-8")
+            self.page.set_input_files("#asToolFile", str(f))
+            self.page.wait_for_selector("#asConfSi", timeout=4000)
+            self.assertIn("sostituito", self.page.inner_text("#sheet"))
+            self.page.click("#asConfSi")
+            self.page.wait_for_function("document.getElementById('asEsito').innerText.includes('Importati 2')", timeout=4000)
+            self.assertEqual(mutanti[-1], ("POST", "/tools/import", strumenti))
+            f.write_text('{"non": "un elenco"}', encoding="utf-8")
+            self.page.set_input_files("#asToolFile", str(f))
+            self.page.wait_for_function("document.getElementById('asEsito').innerText.includes('File non valido')", timeout=4000)
+        # server MCP
+        self.page.click("[data-mcp='fsmcp'] [data-as-az='mcp-refresh']")
+        self.page.wait_for_function("document.getElementById('asEsito').innerText.includes('aggiornati')", timeout=4000)
+        self.assertEqual(mutanti[-1], ("POST", "/mcp/servers/fsmcp/refresh", None))
+        self.page.click("#asMcpNuovo")
+        self.page.wait_for_selector("#asMcpId", timeout=4000)
+        self.assertEqual(self.page.locator("#sheet .campo-percorso[data-kind='file'] [data-sfoglia]").count(), 1)
+        self.page.click("#asModSi")
+        self.assertIn("identificativo", self.page.inner_text("#asModErr"))
+        self.page.fill("#asMcpId", "nuovo")
+        self.page.fill("#asMcpNome", "Nuovo server")
+        self.page.fill("#asMcpCmd", "C:\\bin\\nuovo.exe")
+        self.page.fill("#asMcpArgs", "--a\n--b")
+        self.page.click("#asModSi")
+        self.page.wait_for_selector("[data-mcp='nuovo']", timeout=4000)
+        self.assertEqual(mutanti[-1], ("POST", "/mcp/servers", {"id": "nuovo", "name": "Nuovo server", "transport": "stdio", "command": "C:\\bin\\nuovo.exe", "arguments": ["--a", "--b"]}))
+        self.page.click("[data-mcp='nuovo'] [data-as-az='mcp-rimuovi']")
+        self.page.wait_for_selector("#asConfSi", timeout=4000)
+        self.assertTrue(self.page.evaluate("document.getElementById('asConfSi').classList.contains('pericolosa')"))
+        self.page.click("#asConfSi")
+        self.page.wait_for_selector("[data-mcp='nuovo']", state="detached", timeout=4000)
+        self.assertEqual(mutanti[-1], ("DELETE", "/mcp/servers/nuovo", None))
+
+    def test_B11n_registro_modelli_affianca_l_instradamento(self):
+        """T-106c: la scheda Modelli resta con l'instradamento e affianca il
+        Registro: elenco, prova, modifica (PATCH dei soli campi cambiati, con
+        promozione a stable in attesa di approvazione), scopri e rimuovi."""
+        modelli = [{"id": "qwen3.5:9b", "provider": "ollama", "role": "planner", "status": "candidate", "is_primary_for_role": True,
+                    "is_fallback_for_role": False, "base_url": "http://127.0.0.1:11434", "temperature": 0.7, "max_tokens": 4096,
+                    "context_window": 32768, "has_key": False, "created_at": "2026-09-01T00:00:00Z", "updated_at": "2026-09-20T00:00:00Z"}]
+
+        def rotte(metodo, percorso, corpo):
+            if metodo == "GET" and percorso == "/models":
+                return 200, modelli
+            if metodo == "POST" and percorso == "/models/qwen3.5:9b/test":
+                modelli[0]["last_test"] = {"success": True, "latency_ms": 321, "response_excerpt": "ciao", "tested_at": "2026-09-29T09:00:00Z"}
+                return 200, {"decision": self._ALLOW, "result": modelli[0]["last_test"]}
+            if metodo == "PATCH" and percorso == "/models/qwen3.5:9b":
+                if corpo.get("status") == "stable":
+                    return 202, {"decision": {**self._ALLOW, "decision": "require_approval", "reason": "Promozione a stable: serve il proprietario"}, "approval_id": "ap-p"}
+                modelli[0].update({k: v for k, v in corpo.items() if k != "api_key"})
+                return 200, {"decision": self._ALLOW, "result": modelli[0]}
+            if metodo == "POST" and percorso == "/models/discover":
+                return 200, {"decision": self._ALLOW, "result": {"success": True, "models": [{"id": "llama3:8b", "description": "8B"}]}}
+            if metodo == "POST" and percorso == "/models":
+                modelli.append({"id": corpo["id"], "provider": corpo["provider"], "role": corpo["role"], "status": "experimental", "base_url": "http://127.0.0.1:11434",
+                                "has_key": False, "created_at": "2026-09-29T09:00:00Z", "updated_at": "2026-09-29T09:00:00Z"})
+                return 200, {"decision": self._ALLOW, "result": modelli[-1]}
+            if metodo == "DELETE" and percorso == "/models/llama3:8b":
+                modelli.pop()
+                return 200, {"decision": self._ALLOW, "result": {"deleted": True}}
+            return None
+
+        mutanti = self._mocka_schede(rotte)
+        self._apri_scheda_assistant("models")
+        self.page.wait_for_selector("#rtrBtn", timeout=8000)
+        self.assertNotIn("in arrivo", self.page.inner_text("[data-asst-scheda='models']"))
+        self.page.click("#asModVistaReg")
+        self.page.wait_for_selector("[data-model='qwen3.5:9b']", timeout=4000)
+        self.assertIn("primario", self.page.inner_text("[data-model='qwen3.5:9b']"))
+        self.assertIn("Mai provato", self.page.inner_text("[data-model='qwen3.5:9b']"))
+        self._cattura_scheda("modelli")
+        self.page.click("[data-model='qwen3.5:9b'] [data-as-az='mod-prova']")
+        self.page.wait_for_function("document.querySelector(\"[data-model='qwen3.5:9b']\").innerText.includes('321 ms')", timeout=4000)
+        self.assertEqual(mutanti[0], ("POST", "/models/qwen3.5:9b/test", None))
+        self.assertIn("riuscita", self.page.inner_text("#asEsito"))
+        # modifica: solo i campi cambiati
+        self.page.click("[data-model='qwen3.5:9b'] [data-as-az='mod-modifica']")
+        self.page.click("#asModSi")
+        self.assertIn("Nessuna modifica", self.page.inner_text("#asModErr"))
+        self.page.fill("#asModTemp", "0,2")
+        self.page.click("#asModSi")
+        self.page.wait_for_function("document.querySelector(\"[data-model='qwen3.5:9b']\").innerText.includes('0.2')", timeout=4000)
+        self.assertEqual(mutanti[1], ("PATCH", "/models/qwen3.5:9b", {"temperature": 0.2}))
+        self.page.click("[data-model='qwen3.5:9b'] [data-as-az='mod-modifica']")
+        self.page.select_option("#asModStato", "stable")
+        self.page.click("#asModSi")
+        self.page.wait_for_function("document.getElementById('asEsito').innerText.includes('in attesa di approvazione')", timeout=4000)
+        self.assertEqual(mutanti[2], ("PATCH", "/models/qwen3.5:9b", {"status": "stable"}))
+        # scopri e registra
+        self.page.click("#asModScopri")
+        self.page.click("#asModSi")
+        self.page.wait_for_selector("#asScoperti", timeout=4000)
+        self.assertEqual(mutanti[3], ("POST", "/models/discover", {"provider": "ollama"}))
+        self.page.click("#asScoperti [data-as-az='mod-registra']")
+        self.page.select_option("#asRgRuolo", "coder")
+        self.page.click("#asModSi")
+        self.page.wait_for_selector("[data-model='llama3:8b']", timeout=4000)
+        self.assertEqual(mutanti[4], ("POST", "/models", {"id": "llama3:8b", "provider": "ollama", "role": "coder"}))
+        self.page.click("[data-model='llama3:8b'] [data-as-az='mod-rimuovi']")
+        self.page.wait_for_selector("#asConfSi", timeout=4000)
+        self.assertTrue(self.page.evaluate("document.getElementById('asConfSi').classList.contains('pericolosa')"))
+        self.page.click("#asConfSi")
+        self.page.wait_for_selector("[data-model='llama3:8b']", state="detached", timeout=4000)
+        self.assertEqual(mutanti[5], ("DELETE", "/models/llama3:8b", None))
+        # torna all'instradamento: la sezione T-018a resta
+        self.page.click("#asModVistaRoute")
+        self.page.wait_for_selector("#rtrBtn", timeout=4000)
+
+    def test_B11o_schede_t106c_stati_vuoto_offline_senza_permesso_ed_errore(self):
+        """T-106c, D11: elenco vuoto, Assistant offline (503), non autorizzato
+        (403) ed errore del servizio (500) hanno ciascuno il proprio stato,
+        con una frase su cosa fare."""
+        def rotte(metodo, percorso, corpo):
+            if percorso == "/approvals":
+                return 503, {"state": "assistant_offline"}
+            if percorso == "/permissions":
+                return 403, {"error": "forbidden", "message": "Solo il proprietario"}
+            if percorso == "/snapshots":
+                return 500, {"error": "boom", "message": "database bloccato"}
+            if percorso == "/tools" or percorso == "/mcp/servers":
+                return 200, []
+            if percorso == "/models":
+                return 503, {"state": "assistant_not_configured"}
+            return None
+
+        self._mocka_schede(rotte)
+        self._apri_scheda_assistant("approvals")
+        self.page.wait_for_function("document.getElementById('asstContenuto').innerText.includes('Assistant offline')", timeout=8000)
+        self.assertIn("Avvialo", self.page.inner_text("#asstContenuto"))
+        self.page.click("[data-asst-scheda='permissions']")
+        self.page.wait_for_function("document.getElementById('asstContenuto').innerText.includes('Non autorizzato')", timeout=4000)
+        self.assertIn("Solo il proprietario", self.page.inner_text("#asstContenuto"))
+        self.page.click("[data-asst-scheda='snapshots']")
+        self.page.wait_for_function("document.getElementById('asstContenuto').innerText.includes('database bloccato')", timeout=4000)
+        self.assertEqual(self.page.locator("#asSnapCrea").count(), 1)
+        self.assertTrue(self.page.is_disabled("#asSnapCrea"), "senza elenco non si crea nulla")
+        self.page.click("[data-asst-scheda='tools']")
+        self.page.wait_for_function("document.getElementById('asstContenuto').innerText.includes('Nessuno strumento registrato')", timeout=4000)
+        self.assertIn("Nessun server MCP", self.page.inner_text("#asstContenuto"))
+        self.page.click("[data-asst-scheda='models']")
+        self.page.click("#asModVistaReg")
+        self.page.wait_for_function("document.getElementById('asstContenuto').innerText.includes('non è configurato')", timeout=4000)
 
     def test_B12_lo_stato_paused_si_vede_nella_overview(self):
         self._apri()
