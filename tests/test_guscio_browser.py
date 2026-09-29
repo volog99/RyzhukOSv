@@ -98,6 +98,97 @@ NOMI_PAGINE = (
 
 CONTENITORI = {"app": "#app", "propria": "#paginaPropria", "ospitata": "#paginaOspitata"}
 
+# Attende che l'area pagina smetta di cambiare (un pannello asincrono si disegna
+# a piu' riprese) e che le animazioni finite (`.entra`) siano arrivate in fondo:
+# misurare a meta' di una dissolvenza darebbe rettangoli falsi.
+_JS_QUIETE = """() => new Promise((risolvi) => {
+  const corpo = document.getElementById('paginaCorpo');
+  let timer = null, chiuso = false;
+  const fine = () => {
+    if (chiuso) return; chiuso = true; obs.disconnect();
+    const anim = document.getAnimations()
+      .filter(a => a.effect && a.effect.getTiming().iterations !== Infinity)
+      .map(a => a.finished.catch(() => 0));
+    Promise.all(anim).then(() => risolvi(true));
+  };
+  const obs = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(fine, 250); });
+  obs.observe(corpo, {subtree: true, childList: true, characterData: true});
+  timer = setTimeout(fine, 250);
+  setTimeout(fine, 3000);
+})"""
+
+# Verifica di una pagina gia' montata: titolo della testata, elementi
+# interattivi visibili nell'area pagina (T-107a, RFC-023 §3.1). Restituisce la
+# lista dei difetti in chiaro; vuota se la pagina e' a posto.
+_JS_RAGGIUNGIBILITA = """(arg) => {
+  const problemi = [];
+  const vw = document.documentElement.clientWidth;
+  const vh = document.documentElement.clientHeight;
+  const corpoEl = document.getElementById('paginaCorpo');
+  const corpo = corpoEl.getBoundingClientRect();
+  const nome = (el) => {
+    const t = (el.innerText || el.value || el.getAttribute('aria-label') || el.title || '')
+      .trim().replace(/\\s+/g, ' ').slice(0, 28);
+    const cls = typeof el.className === 'string' && el.className.trim()
+      ? '.' + el.className.trim().split(/\\s+/).slice(0, 2).join('.') : '';
+    return el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + cls + (t ? ' «' + t + '»' : '');
+  };
+  const inter = (a, b) => ({
+    left: Math.max(a.left, b.left), top: Math.max(a.top, b.top),
+    right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom),
+  });
+  if (paginaCorrente !== arg.id) problemi.push('pagina corrente ' + paginaCorrente + ' invece di ' + arg.id);
+  const h1 = document.querySelector('#testata h1.ttl');
+  if (!h1 || h1.textContent.trim() !== arg.titolo) {
+    problemi.push('testata «' + (h1 ? h1.textContent.trim() : 'assente') + '» invece di «' + arg.titolo + '»');
+  }
+  const SEL = 'button, a[href], input:not([type=hidden]), select, textarea, summary, ' +
+    '[role=button], [role=tab], [role=link], [tabindex]:not([tabindex="-1"])';
+  const visti = new Set();
+  for (const el of corpoEl.querySelectorAll(SEL)) {
+    if (el.classList.contains('xterm-helper-textarea')) continue;
+    if (el.getClientRects().length === 0) continue;
+    const cs = getComputedStyle(el);
+    if (cs.visibility !== 'visible' || cs.pointerEvents === 'none') continue;
+    const r = el.getBoundingClientRect();
+    const chi = nome(el);
+    const segnala = (msg) => { const k = msg.split(':')[0] + chi; if (!visti.has(k)) { visti.add(k); problemi.push(msg + ' - ' + chi); } };
+    if ((r.width === 0 || r.height === 0) && !(el.type === 'file' || el.type === 'checkbox' || el.type === 'radio')) {
+      segnala('area zero'); continue;
+    }
+    // Contenitori che tagliano: quelli con scorrimento orizzontale rendono
+    // raggiungibile cio' che sta oltre; gli altri lo nascondono davvero.
+    let regione = inter(r, {left: 0, top: 0, right: vw, bottom: vh});
+    regione = inter(regione, corpo);
+    let visibileNoScroll = {left: r.left, right: r.right};
+    let inScorrimentoX = false;
+    if (cs.position !== 'fixed') {
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+        const pc = getComputedStyle(p);
+        if (pc.overflowX === 'visible' && pc.overflowY === 'visible') continue;
+        const pr = p.getBoundingClientRect();
+        regione = inter(regione, pr);
+        if (pc.overflowX === 'auto' || pc.overflowX === 'scroll') inScorrimentoX = true;
+        else if (pc.overflowX !== 'visible') {
+          visibileNoScroll = {left: Math.max(visibileNoScroll.left, pr.left), right: Math.min(visibileNoScroll.right, pr.right)};
+        }
+      }
+    }
+    const larghezza = r.right - r.left;
+    if (!inScorrimentoX && (r.left < -1 || r.right > vw + 1)) segnala('fuori dal viewport (x ' + Math.round(r.left) + '..' + Math.round(r.right) + ' su ' + vw + ')');
+    else if (!inScorrimentoX && (visibileNoScroll.right - visibileNoScroll.left) < larghezza - 2 && larghezza > 0) segnala('tagliato dal contenitore (visibile ' + Math.round(visibileNoScroll.right - visibileNoScroll.left) + ' di ' + Math.round(larghezza) + 'px)');
+    if (regione.right - regione.left < 2 || regione.bottom - regione.top < 2) continue;
+    const cx = (regione.left + regione.right) / 2, cy = (regione.top + regione.bottom) / 2;
+    const hit = document.elementFromPoint(cx, cy);
+    if (!hit) continue;
+    const ok = el.contains(hit)
+      || (el.labels && [...el.labels].some(l => l.contains(hit)))
+      || (hit.closest && hit.closest('label') && hit.closest('label').control === el);
+    if (!ok) segnala('coperto da ' + nome(hit));
+  }
+  return problemi;
+}"""
+
 
 @unittest.skipIf(
     os.environ.get("RZ_SKIP_BROWSER_SUITE") == "1",
@@ -214,7 +305,15 @@ class TestGuscioNelBrowser(unittest.TestCase):
         # navigazione same-document via hash): ogni prova parte da una pagina
         # appena caricata, con i suoi listener e il suo stato pulito.
         self.page.bring_to_front()
-        self.page.goto(self.url + "?_=" + str(time.time_ns()), wait_until="domcontentloaded")
+        # Si parte SEMPRE da un hash esplicito: senza, il guscio riapre l'ultima
+        # pagina salvata in `hub.nav` (quella lasciata dalla prova precedente) e
+        # il suo pannello asincrono si disegna una seconda volta quando la prova
+        # naviga di nuovo alla stessa pagina - cancellando i campi gia' compilati
+        # (causa di B25/B26 «divisione obbligatoria», diagnosi T-107a).
+        self.page.goto(
+            self.url + "?_=" + str(time.time_ns()) + "#/plancia/oggi",
+            wait_until="domcontentloaded",
+        )
         self.page.wait_for_function(
             "document.getElementById('menuVoci') && SEZIONI.length === 10"
             " && document.getElementById('menuVoci').children.length > 0",
@@ -305,18 +404,38 @@ class TestGuscioNelBrowser(unittest.TestCase):
         nulla, il modale non deve apparire. Un openModal dopo un clic
         dell'utente, invece, deve restare visibile come prima."""
         self._apri()
-        # Sotto il carico della suite completa le sezioni (/api/surfaces)
-        # possono arrivare dopo il menu: si naviga solo a pagina davvero
-        # montata, altrimenti il test misurerebbe una navigazione mai avvenuta.
-        self.page.evaluate("vai('squadra', 'connettori')")
-        self.page.wait_for_function(
-            "paginaCorrente === 'squadra/connettori' && modoPagina()", timeout=10000
-        )
-        self.page.evaluate("vai('assistente', 'pannello')")
-        self.page.wait_for_function(
-            "paginaCorrente === 'assistente/pannello' && !modoPagina()", timeout=10000
-        )
-        self.page.evaluate("openModal('<h3>chiamata in ritardo</h3>')")
+        # Il ritardo e' deterministico (come in B1_bis): la risposta di
+        # /api/servers resta ferma finche' il test non la rilascia, cosi' la
+        # chiamata «in ritardo» di squadra/connettori arriva quando decide lui
+        # e non quando capita sotto carico (causa dell'instabilita': la risposta
+        # lenta atterrava fra l'openModal dell'utente e la sua verifica, e il
+        # modale dell'utente veniva chiuso dal ripristino della pagina vecchia).
+        sblocca = threading.Event()
+
+        def rallenta(route):
+            sblocca.wait(timeout=10)
+            route.continue_()
+
+        self.page.route("**/api/servers", rallenta)
+        try:
+            self.page.evaluate("vai('squadra', 'connettori')")
+            self.page.wait_for_function(
+                "paginaCorrente === 'squadra/connettori' && modoPagina()", timeout=10000
+            )
+            self.page.evaluate("vai('assistente', 'pannello')")
+            self.page.wait_for_function(
+                "paginaCorrente === 'assistente/pannello' && !modoPagina()", timeout=10000
+            )
+            sblocca.set()
+            # L'openModal in ritardo del pannello lasciato ATTERRA davvero
+            # (scrive il suo contenuto nel foglio) e non deve coprire la pagina.
+            self.page.wait_for_function(
+                "(document.getElementById('sheet').textContent || '').includes('Connettori (server MCP)')",
+                timeout=10000,
+            )
+        finally:
+            sblocca.set()
+            self.page.unroute("**/api/servers", rallenta)
         self.assertTrue(
             self.page.evaluate("document.getElementById('modal').classList.contains('hidden')"),
             "un openModal in ritardo di un pannello lasciato non deve coprire assistente/pannello",
@@ -953,6 +1072,13 @@ class TestGuscioNelBrowser(unittest.TestCase):
         )
         try:
             # All'apertura la Plancia ha gia' letto la salute vera: la si rilegge con il finto.
+            # _apri() atterra sempre su plancia/oggi, quindi la lettura vera puo' essere
+            # ancora in volo (planciaCaricaSalute ignora una seconda chiamata finche'
+            # `inVolo` e' vero e poi sovrascriverebbe il finto con il vero): si attende
+            # che sia finita prima di sostituirla.
+            self.page.wait_for_function(
+                "plancia.stato !== 'loading' && !plancia.inVolo", timeout=8000
+            )
             self.page.evaluate("plancia.quando = 0; plancia.salute = null; plancia.stato = 'loading'")
             self.page.evaluate("vai('plancia', 'oggi')")
             self.page.wait_for_selector(".pln-tile", timeout=8000)
@@ -3381,6 +3507,62 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.unroute("**/api/state")
             if salvato_id:
                 self.call("DELETE", f"/api/workflows/{salvato_id}")
+
+
+    # -- Raggiungibilita' di ogni pagina (T-107a, RFC-023 §3.1, T-073) --------
+
+    def test_T107_ogni_pagina_e_raggiungibile_a_due_risoluzioni_con_spazio_aperto_e_ridotto(self):
+        """Per OGNI superficie di `/api/surfaces` (ruolo proprietario), a
+        1366x768 e 1920x1080, con lo spazio di lavoro aperto e ridotto: nessun
+        errore JS, testata col titolo giusto, nessun controllo tagliato fuori
+        dal viewport o di area zero, nessun controllo coperto da un altro nel
+        suo centro (limitato alla parte visibile dell'area pagina). Una sola
+        pagina del browser; i difetti si raccolgono tutti e si riportano
+        insieme, cosi' un solo giro li mostra tutti."""
+        status, corpo = self.call("GET", "/api/surfaces")
+        self.assertEqual(status, 200, corpo)
+        superfici = [(sup["id"], sup["title"]) for sez in corpo["sections"] for sup in sez["surfaces"]]
+        self.assertGreaterEqual(len(superfici), 52, "il proprietario deve vedere tutte le pagine")
+        difetti: list[str] = []
+        try:
+            for larghezza, altezza in ((1366, 768), (1920, 1080)):
+                self.page.set_viewport_size({"width": larghezza, "height": altezza})
+                for spazio in ("aperto", "ridotto"):
+                    self._apri()
+                    self.page.evaluate("localStorage.removeItem('hub.workspace')")
+                    self.page.wait_for_selector("#workspace", timeout=8000)
+                    if spazio == "ridotto":
+                        if self.page.is_visible("#wsRiduci"):
+                            self.page.click("#wsRiduci")
+                        self.page.wait_for_selector("#workspace.ridotto", timeout=8000)
+                    else:
+                        if self.page.is_visible("#wsEspandi"):
+                            self.page.click("#wsEspandi")
+                        self.page.wait_for_selector("#workspace:not(.ridotto)", timeout=8000)
+                    for pid, titolo in superfici:
+                        sez, pag = pid.split("/")
+                        dove = f"{larghezza}x{altezza} spazio {spazio} {pid}"
+                        errori_prima = len(self.page_errors)
+                        self.page.evaluate(f"vai({sez!r}, {pag!r})")
+                        contenitore, _tipo = self._contenitore(pid)
+                        self.page.wait_for_function(
+                            "(sel) => { const el = document.querySelector(sel);"
+                            " if (!el) return false; const r = el.getBoundingClientRect();"
+                            " return r.height > 40 && (el.innerText || '').trim().length > 0; }",
+                            arg=contenitore,
+                            timeout=8000,
+                        )
+                        self.page.evaluate(_JS_QUIETE)
+                        for nuovo in self.page_errors[errori_prima:]:
+                            difetti.append(f"{dove}: errore JS: {nuovo}")
+                        for problema in self.page.evaluate(
+                            _JS_RAGGIUNGIBILITA, {"id": pid, "titolo": titolo}
+                        ):
+                            difetti.append(f"{dove}: {problema}")
+        finally:
+            self.page.set_viewport_size({"width": 1440, "height": 900})
+            self.page.evaluate("localStorage.removeItem('hub.workspace')")
+        self.assertEqual(difetti, [], "\n" + "\n".join(difetti))
 
 
 if __name__ == "__main__":
