@@ -945,6 +945,89 @@ h2.asst-h{font-family:var(--display);font-size:16px;font-weight:700;letter-spaci
 @media (max-width:1100px){.asst-riga1{grid-template-columns:1fr}}
 @media (max-width:820px){.asst-corpo{grid-template-columns:1fr}}
 </style>
+<style id="stile-memoria">
+/* T-106b: Memoria e Neural Core (tavola Memoria.dc.html; GRAFICA-G §3) */
+.mem{display:flex;flex-direction:column;gap:12px;min-width:0}
+.mem-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.mem-bar select{min-height:40px;width:auto;max-width:220px}
+.mem-bar .badge{flex:none}
+.mem-cerca{display:flex;align-items:center;gap:8px;flex:1 1 220px;max-width:340px;min-height:40px;padding:0 10px;border-radius:var(--r-btn);background:var(--surface-1);border:1.5px solid var(--border-control)}
+.mem-cerca:focus-within{border-color:var(--focus);box-shadow:0 0 0 3px rgba(63,224,255,.15)}
+.mem-cerca svg{width:16px;height:16px;flex:none;fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mem-cerca input{flex:1 1 auto;min-width:0;background:none;border:0;padding:0;box-shadow:none;color:var(--ink);font:500 13px var(--body);outline:none}
+.mem-esito{min-height:0;font-size:12px}
+.mem-esito:empty{display:none}
+.mem-esito-t{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--ink-2);overflow-wrap:anywhere}
+.mem-esito-t.ko{color:var(--ko)}
+.mem-pillole{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.mem-pill{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border-radius:999px;background:transparent;color:var(--muted);border:1px solid var(--border-control);font:600 11px var(--body);cursor:pointer}
+.mem-pill i,.mem-lv i,.mem-coll-b i,.nc-leg i{display:inline-block;width:8px;height:8px;border-radius:999px;background:var(--lc);flex:none}
+.mem-pill:not(.on) i{background:transparent;box-shadow:inset 0 0 0 1.5px var(--lc)}
+.mem-pill.on{background:var(--surface-1);color:var(--ink);border-color:var(--lc)}
+.mem-pill .m{font:500 10px var(--mono);color:var(--muted)}
+.mem-pill:hover{transform:none;border-color:var(--lc)}
+.mem-pill:focus-visible,.mem-nodo:focus-visible,.mem-coll-b:focus-visible,.nc-voce:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.mem-corpo{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);gap:14px;align-items:start}
+.mem-vista{min-width:0;display:flex;flex-direction:column;gap:8px}
+.mem-grafo{position:relative;border-radius:var(--r-card);overflow:hidden;border:1px solid var(--line-soft);background-color:#03060B;background-image:radial-gradient(420px 260px at 50% 50%,rgba(0,229,255,.06),transparent 70%),radial-gradient(#141F32 1px,transparent 1px);background-size:100% 100%,18px 18px}
+.mem-grafo svg{display:block;width:100%;height:auto;max-height:520px}
+.mem-grafo-n{position:absolute;right:10px;bottom:8px;font-size:11px;color:var(--muted)}
+.mem-nota{font-size:12px;color:var(--muted);line-height:1.5}
+.mem-arco{stroke:rgba(143,227,255,.35);stroke-width:1.4}
+.mem-arco.caldo{stroke:#3FE0FF;stroke-width:2}
+.mem-nodo{cursor:pointer;outline:none}
+.mem-nodo.spento{opacity:.55}
+.mem-nodo:hover circle:nth-of-type(2){stroke-width:3}
+.mem-nodo.sel circle:nth-of-type(2){filter:drop-shadow(0 0 6px rgba(0,229,255,.7))}
+.mem-nodo:focus-visible circle:nth-of-type(2){stroke:#fff}
+.mem-nodo-et{font:600 11px var(--body);fill:#C4CEDA;paint-order:stroke;stroke:#03060B;stroke-width:3px;cursor:pointer}
+.mem-nodo-et.sel{fill:#EAF6FB}
+.mem-centro circle{fill:#0A1220;stroke:#3FE0FF;stroke-width:1.5}
+.mem-centro-et{font:700 11px var(--body);fill:#EAF6FB}
+.mem-elenco{display:flex;flex-direction:column;gap:8px}
+.mem-voce{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:12px;background:var(--surface-1);border:1px solid var(--line-soft)}
+.mem-voce.sel{border-color:rgba(63,224,255,.5)}
+.mem-voce-t,.mem-q-t{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.mem-voce-x{font-size:12px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.mem .m{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.mem-lv{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;font:600 11px var(--body);color:var(--lc,var(--ink));border:1px solid var(--lc,var(--border-control))}
+.mem-scheda{background:var(--card);border:1px solid var(--line-soft);border-radius:var(--r-card);padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.mem-scheda-t{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.mem-scheda-t .m{overflow-wrap:anywhere}
+h2.mem-scheda-h{font-family:var(--display);font-size:17px;line-height:1.3;margin:0;text-transform:none;letter-spacing:0;color:var(--ink)}
+.mem-scheda-x{margin:0;font-size:13px;line-height:1.55;color:var(--ink-2);white-space:pre-wrap;overflow-wrap:anywhere}
+.mem-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px 12px;padding:10px 12px;border-radius:12px;background:var(--surface-1);border:1px solid var(--line-soft)}
+.mem-kv:empty{display:none}
+.kv{display:flex;flex-direction:column;gap:2px;min-width:0}
+.kv span:first-child{font-size:11px;color:var(--muted)}
+.kv span:last-child{font:500 12px var(--mono);color:var(--ink-2);overflow-wrap:anywhere}
+.mem-coll{display:flex;flex-direction:column;gap:6px}
+.mem-coll-l{display:flex;flex-wrap:wrap;gap:6px}
+.mem-coll-b{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 9px;border-radius:8px;background:var(--surface-1);border:1px solid var(--border-control);color:var(--ink);font:600 11px var(--body);cursor:pointer}
+.mem-strumenti{display:flex;flex-wrap:wrap;gap:6px}
+.mem-strumenti button{min-height:32px;padding:0 10px;font-size:12px}
+.mem-form{display:flex;flex-direction:column;gap:2px;padding-top:6px;border-top:1px solid var(--line-soft)}
+.mem-form-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mem-coda{background:var(--card);border:1px solid var(--line-soft);border-radius:var(--r-card);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.mem-coda-t{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+h2.mem-h{font-family:var(--display);font-size:15px;margin:0;text-transform:none;letter-spacing:0;color:var(--ink)}
+.mem-coda-t select{min-height:32px;width:auto}
+.mem-coda-t button{min-height:32px;padding:0 10px;font-size:12px}
+.mem-coda-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.mem-q{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--surface-1);border:1px solid var(--line-soft);min-width:0}
+.mem-q-m{font-size:12px}
+.mem-q-d{font-size:11px}
+.mem-q-az{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}
+.mem-q-az button{min-height:32px;padding:0 10px;font-size:12px}
+.badge.b-mock{color:#FFC85C;background:transparent;border:1px dashed rgba(255,200,92,.7)}
+.nc-leg{display:inline-flex;align-items:center;gap:6px;font:500 11px var(--mono);color:var(--ink-2)}
+.nc-box{height:440px}
+.nc-lista{display:flex;flex-direction:column;gap:6px;max-height:440px;overflow:auto}
+.nc-voce{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:left;padding:10px 12px;border-radius:12px;background:var(--surface-1);border:1px solid var(--line-soft);color:var(--ink)}
+.nc-voce.mock{border-style:dashed}
+.nc-voce:hover{transform:none;border-color:rgba(63,224,255,.4)}
+@media (max-width:1100px){.mem-corpo{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
 <div id="avvio" class="avvio" hidden role="img" aria-label="RyzhukOS si sta avviando">
@@ -7553,20 +7636,16 @@ const ASST_SCHEDE = [
   { id: 'developer',     nome: 'Sviluppo',          gruppo: 'Lavoro',    prossimo: 'T-020', pronta: true },
 ];
 
-// Modalita' che il servizio accetta in PATCH /config {autonomy_mode} (RFC-008
-// SS4.1, T-013). "emergency_stop" ha il suo bottone con conferma. Se /status
-// espone `available_modes` vale quell'elenco (feature detection).
+// Modalita' del contratto AutonomyMode (RFC-008 SS4.1) che il servizio accetta
+// in PATCH /config {autonomy_mode}; "emergency_stop" ha il suo bottone con
+// conferma e non compare qui.
 const ASST_MODI = {
   locked: 'Solo lettura, nessuna scrittura nemmeno su ordine',
-  safe_mode: 'Solo lettura e diagnosi',
   manual: 'Conferma su ogni azione da G1 in su',
   supervised: 'I tuoi ordini nel perimetro si eseguono; le iniziative chiedono conferma',
   mission: 'La missione approvata vale come ordine per i suoi passi',
   sandbox: 'Solo in isolamento, nessun effetto sullo stabile',
-};
-const ASST_PRESENZE = {
-  work: 'Predefinita', focus: 'Solo avvisi urgenti', silent: 'Nessuna uscita vocale',
-  'private': 'Niente percezione, memoria di sessione o modelli cloud',
+  safe_mode: 'Solo lettura e diagnosi',
 };
 
 // I 9 stati di D11, gestiti in modo generico (badge unico per tutte le
@@ -7737,13 +7816,7 @@ function assistantBarraHtml() {
   const inEmergenza = ok && modo === 'emergency_stop';
   const inPausa = ok && s.state === 'paused';
   const occupato = !!assistantAzioneInCorso;
-  const endpoint = ok ? assistantCampo(s, ['endpoint', 'api', 'base_url', 'listen']) : '';
-  const commit = ok ? (assistantCampo(s, ['commit', 'git_commit']) || assistantCampo(s.build, ['commit'])) : '';
-  const sotto = [endpoint, commit ? commit.slice(0, 12) : ''].filter(Boolean).join(' · ');
-  const modi = Array.isArray(s.available_modes) && s.available_modes.length
-    ? s.available_modes.filter((m) => m !== 'emergency_stop')
-    : Object.keys(ASST_MODI);
-  const presenza = ok && typeof s.presence === 'string' ? s.presence : '';
+  const modi = Object.keys(ASST_MODI);
   const seg = (chiave, elenco, attivo, tips, dataAttr, etichetta) => `
     <span class="lbl" id="asstLab-${chiave}">${etichetta}</span>
     <div class="seg" role="group" aria-labelledby="asstLab-${chiave}">${elenco.map((m) =>
@@ -7751,8 +7824,7 @@ function assistantBarraHtml() {
         title="${esc(tips[m] || '')}"${occupato ? ' disabled' : ''}>${esc(m)}</button>`).join('')}</div>`;
   let controlli = '';
   if (ok) {
-    controlli = `<div class="asst-ctrl">${seg('modo', modi, modo, ASST_MODI, 'data-asst-modo', 'Modalità')}
-      ${presenza ? seg('presenza', Object.keys(ASST_PRESENZE), presenza, ASST_PRESENZE, 'data-asst-presenza', 'Presenza') : ''}</div>`;
+    controlli = `<div class="asst-ctrl">${seg('modo', modi, modo, ASST_MODI, 'data-asst-modo', 'Modalità')}</div>`;
   } else if (assistantFase !== 'loading') {
     controlli = `<div class="asst-ctrl asst-nota">I comandi compaiono quando l'Assistant è raggiungibile.</div>`;
   } else {
@@ -7776,8 +7848,7 @@ function assistantBarraHtml() {
   }
   return `<div class="asst-id"><img src="/vendor/brand/ryzhukos-icona.svg" alt="" width="40" height="40">
       <div class="asst-id-t"><span class="asst-nome">Ryzhuk Assistant</span>
-        <span class="badge ${st.classe}" id="asstStatoBarra" role="status">${esc(st.testo)}</span>
-        ${sotto ? `<span class="asst-sotto">${esc(sotto)}</span>` : ''}</div></div>
+        <span class="badge ${st.classe}" id="asstStatoBarra" role="status">${esc(st.testo)}</span></div></div>
     ${controlli}${azioni}
     <div class="asst-esito" id="asstEsito" aria-live="polite">${assistantEsitoHtml()}</div>`;
 }
@@ -7794,7 +7865,6 @@ function assistantCollegaBarra(b) {
     if (!t || t.disabled || !b.contains(t)) return;
     if (t.dataset.asstAzione) assistantEsegui(t.dataset.asstAzione);
     else if (t.dataset.asstModo) assistantRichiesta('modo', 'PATCH', '/api/assistant/v1/config', { autonomy_mode: t.dataset.asstModo });
-    else if (t.dataset.asstPresenza) assistantRichiesta('presenza', 'PATCH', '/api/assistant/v1/config', { presence: t.dataset.asstPresenza });
   };
 }
 
@@ -8054,31 +8124,55 @@ async function assistantEseguiContesto(el) {
 // client `assistantFetch` delle altre schede (ADR-077): non assume il corpo
 // {decision, result} dell'Adapter, che qui non esiste.
 const ASST_MEM_LIVELLI = ['personal', 'system', 'project', 'office', 'agent', 'mission', 'temporary'];
+// Nome e colore dei livelli di hierarchical_memory.LEVELS (tavola Memoria): il
+// colore non porta mai da solo l'informazione, ogni livello ha nome e conteggio.
+const ASST_MEM_LIV = {
+  personal: { nome: 'Personale', c: '#FF9226' },
+  system: { nome: 'Sistema', c: '#8FE3FF' },
+  project: { nome: 'Progetto', c: '#3FE0FF' },
+  office: { nome: 'Ufficio', c: '#C084FC' },
+  agent: { nome: 'Agente', c: '#7AF0A8' },
+  mission: { nome: 'Missione', c: '#FFC85C' },
+  temporary: { nome: 'Temporaneo', c: '#9DB0C8' },
+};
 const ASST_MEM_STATI_RICERCA = ['active', 'deprecated', 'locked', 'archived', ''];
-const ASST_MEM_STATI_CODA = [
-  '', 'needs_review', 'conflict_detected', 'sensitive', 'low_confidence',
-  'deprecated_candidate', 'approved', 'rejected', 'archived',
-];
+// Simbolo + parola + classe badge: il colore non e' mai l'unico segnale.
+const ASST_MEM_STATO_RICORDO = {
+  active: ['●', 'attivo', 'b-ok'], locked: ['◐', 'bloccato', 'b-warn'],
+  deprecated: ['◐', 'deprecato', 'b-neutro'], archived: ['○', 'archiviato', 'b-neutro'],
+};
+const ASST_MEM_STATI_CODA = {
+  needs_review: ['◐', 'da rivedere', 'b-warn'], conflict_detected: ['✕', 'conflitto', 'b-err'],
+  sensitive: ['◐', 'sensibile', 'b-warn'], low_confidence: ['◐', 'poco affidabile', 'b-warn'],
+  deprecated_candidate: ['◐', 'da deprecare', 'b-neutro'], approved: ['✓', 'approvata', 'b-ok'],
+  rejected: ['✕', 'rifiutata', 'b-neutro'], archived: ['○', 'archiviata', 'b-neutro'],
+};
 const ASST_MEM_AZIONI_DECIDIBILI = ['needs_review', 'conflict_detected', 'sensitive', 'low_confidence', 'deprecated_candidate'];
 const ASST_MEM_AZIONI_LABEL = { approve: 'approvare', reject: 'rifiutare', archive: 'archiviare' };
+const ASST_MEM_MAX_NODI = 60;
+const ASST_MEM_LIMITE = 200; // massimo che GET /api/memory/search accetta
 
-let assistantMemSubTab = 'cerca'; // 'cerca' | 'coda'
+let assistantMemVista = 'grafo'; // 'grafo' | 'elenco'
 let assistantMemQuery = '';
-let assistantMemLivelliSel = []; // vuoto = tutti i livelli
+let assistantMemLivelliOff = []; // livelli nascosti dai filtri a pillola (vuoto = tutti visibili)
 let assistantMemStato = 'active';
 let assistantMemRicercaStato = 'idle'; // 'idle'|'loading'|'ok'|'vuoto'|'errore'
 let assistantMemRicercaErrore = '';
+let assistantMemRicercaSeq = 0; // scarta le risposte di ricerche superate da una piu' recente
 let assistantMemRisultati = [];
 let assistantMemDettaglio = null; // copia di lavoro del ricordo aperto (dal risultato di ricerca)
+let assistantMemModifica = false; // form di modifica aperto nella scheda
 let assistantMemDettaglioEsito = null; // { tipo: 'saved'|'errore', testo } oppure null
 let assistantMemDettaglioInCorso = false;
+let assistantMemEsitoGlobale = null; // esito di «Cura adesso» / «Nuovo ricordo»
 
 let assistantMemCodaStato = '';
-let assistantMemCodaCaricamento = 'idle'; // 'idle'|'loading'|'ok'|'vuoto'|'errore'
+let assistantMemCodaCaricamento = 'idle'; // 'idle'|'loading'|'ok'|'vuoto'|'errore'|'no-permission'
 let assistantMemCodaErrore = '';
 let assistantMemCodaVoci = [];
 let assistantMemCodaAzioneInCorso = ''; // id della voce in decisione, oppure ''
 let assistantMemCodaAzioneErrore = '';
+let assistantMemCodaPrima = {}; // id -> stato prima della decisione: la voce decisa resta nel filtro finche' non lo cambi
 
 // Legge il motivo di un fallimento sulle rotte DIRETTE di memoria (non passano
 // da assistantInterpretaEsito/Risultato, tarate sul corpo {decision,...}
@@ -8096,102 +8190,283 @@ function assistantMemErroreTesto(status, data) {
   return (data && data.error) || `Errore inatteso (${status}).`;
 }
 
-function assistantMemStatoChip(status) {
-  const s = status || 'active';
-  const colori = { active: 'var(--ok)', locked: '#f59e0b', deprecated: 'var(--muted)', archived: 'var(--muted)' };
-  const colore = colori[s] || 'var(--muted)';
-  return `<span class="chip" style="color:${colore};border-color:${colore}">${esc(s)}</span>`;
+function assistantMemAttiva() {
+  return assistantTab === 'memory' && paginaCorrente === 'assistente/pannello';
+}
+
+function assistantMemData(v) {
+  if (typeof v !== 'number' || !isFinite(v)) return '';
+  const d = new Date(v < 1e12 ? v * 1000 : v);
+  return isNaN(d.getTime()) ? '' : d.toLocaleString('it-IT');
+}
+
+function assistantMemStatoBadge(status) {
+  const [sim, parola, cl] = ASST_MEM_STATO_RICORDO[status || 'active'] || ['○', status, 'b-neutro'];
+  return `<span class="badge ${cl}">${sim} ${esc(parola)}</span>`;
+}
+
+function assistantMemLivelloChip(level) {
+  const l = ASST_MEM_LIV[level];
+  if (!l) return `<span class="mem-lv">${esc(level || 'conoscenza')}</span>`;
+  return `<span class="mem-lv" style="--lc:${l.c}"><i></i>${esc(l.nome)}</span>`;
+}
+
+function assistantMemTitolo(r) {
+  const t = (r.title || '').trim() || (r.text || '').trim().split('\n')[0];
+  return t.length > 60 ? t.slice(0, 59) + '…' : (t || r.id);
+}
+
+// Solo i ricordi di hierarchical_memory hanno livello e revisione; i risultati
+// di `knowledge` compaiono nell'Elenco, non nel grafo.
+function assistantMemNodi() {
+  return assistantMemRisultati.filter((r) => r.level && !assistantMemLivelliOff.includes(r.level));
+}
+
+function assistantMemConteggi() {
+  const c = {};
+  assistantMemRisultati.forEach((r) => { if (r.level) c[r.level] = (c[r.level] || 0) + 1; });
+  return c;
 }
 
 function assistantMontaMemory(el) {
-  el.innerHTML = `
-    <div class="row" style="margin-bottom:14px"><span class="sez-etichetta">Memory</span></div>
-    <div class="row" style="gap:4px;margin-bottom:12px">
-      <button class="${assistantMemSubTab === 'cerca' ? 'primary' : 'ghost'}" id="memSubCerca" type="button" style="font-size:12px">Ricerca</button>
-      <button class="${assistantMemSubTab === 'coda' ? 'primary' : 'ghost'}" id="memSubCoda" type="button" style="font-size:12px">Coda di revisione</button>
+  // Le risposte asincrone rimontano il contenitore che avevano in mano: se nel
+  // frattempo la scheda e' stata ricreata (cambio di scheda, ricarico dello
+  // stato) il vecchio nodo e' staccato e si scrive nel contenitore vivo.
+  if (!el.isConnected) {
+    const vivo = document.getElementById('asstContenuto');
+    if (!vivo || !assistantMemAttiva()) return;
+    el = vivo;
+  }
+  const conteggi = assistantMemConteggi();
+  const troncato = assistantMemRisultati.filter((r) => r.source === 'hierarchical_memory').length >= ASST_MEM_LIMITE;
+  const pillole = ASST_MEM_LIVELLI.map((lv) => {
+    const l = ASST_MEM_LIV[lv];
+    const on = !assistantMemLivelliOff.includes(lv);
+    return `<button type="button" class="mem-pill${on ? ' on' : ''}" data-mem-liv="${lv}" aria-pressed="${on}" style="--lc:${l.c}">
+      <i></i>${esc(l.nome)}<span class="m">${conteggi[lv] || 0}${troncato && conteggi[lv] ? '+' : ''}</span></button>`;
+  }).join('');
+  el.innerHTML = `<div class="mem">
+    <div class="mem-bar">
+      <label class="mem-cerca" for="memQuery">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>
+        <input id="memQuery" type="text" value="${esc(assistantMemQuery)}" placeholder="Cerca nei ricordi…" autocomplete="off"></label>
+      <select id="memStato" aria-label="Stato dei ricordi">
+        ${ASST_MEM_STATI_RICERCA.map((s) => `<option value="${s}"${s === assistantMemStato ? ' selected' : ''}>${s || 'tutti (esclusi archiviati)'}</option>`).join('')}
+      </select>
+      <button class="ghost" id="memCercaBtn" type="button"${assistantMemRicercaStato === 'loading' ? ' disabled' : ''}>Cerca</button>
+      <div class="seg" role="group" aria-label="Vista">
+        <button type="button" id="memVistaGrafo" aria-pressed="${assistantMemVista === 'grafo'}"${assistantMemVista === 'grafo' ? ' class="on"' : ''}>Grafo</button>
+        <button type="button" id="memVistaElenco" aria-pressed="${assistantMemVista === 'elenco'}"${assistantMemVista === 'elenco' ? ' class="on"' : ''}>Elenco</button>
+      </div>
+      <span class="spacer"></span>
+      <button class="ghost" id="memCuraBtn" type="button">Cura adesso</button>
+      <button class="primary" id="memNuovoBtn" type="button">Nuovo ricordo</button>
     </div>
-    <div id="memCorpo"></div>`;
-  $('memSubCerca').onclick = () => { assistantMemSubTab = 'cerca'; assistantMontaMemory(el); };
-  $('memSubCoda').onclick = () => {
-    assistantMemSubTab = 'coda';
-    assistantMemDettaglio = null;
-    assistantMontaMemory(el);
-    assistantMemCaricaCoda(el);
+    <div id="memEsitoGlobale" class="mem-esito" aria-live="polite">${assistantMemEsitoGlobaleHtml()}</div>
+    <div class="mem-pillole" role="group" aria-label="Filtra per livello">${pillole}</div>
+    <div class="mem-corpo">
+      <div class="mem-vista" id="memVista">${assistantMemVistaHtml()}</div>
+      <section class="mem-scheda" id="memScheda" aria-label="Scheda del ricordo">${assistantMemSchedaHtml()}</section>
+    </div>
+    <section class="mem-coda" aria-labelledby="memHCoda">${assistantMemCodaHtml()}</section>
+  </div>`;
+  assistantMemCollega(el);
+  if (assistantMemRicercaStato === 'idle') assistantMemEseguiCerca(el);
+  if (assistantMemCodaCaricamento === 'idle') assistantMemCaricaCoda(el);
+}
+
+function assistantMemEsitoGlobaleHtml() {
+  const e = assistantMemEsitoGlobale;
+  if (!e) return '';
+  if (e.tipo === 'saving') return `<span class="mem-esito-t">${assistantBadge('saving')}</span>`;
+  if (e.tipo === 'saved') return `<span class="mem-esito-t">${assistantBadge('saved')} ${esc(e.testo)}</span>`;
+  return `<span class="mem-esito-t ko">${assistantBadge(e.tipo === 'no-permission' ? 'no-permission' : 'error')} ${esc(e.testo)}</span>`;
+}
+
+function assistantMemCollega(el) {
+  const q = $('memQuery');
+  q.oninput = () => { assistantMemQuery = q.value; };
+  q.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); $('memCercaBtn').click(); } };
+  $('memStato').onchange = () => { assistantMemStato = $('memStato').value; };
+  $('memCercaBtn').onclick = () => {
+    assistantMemQuery = ($('memQuery').value || '').trim();
+    assistantMemStato = $('memStato').value;
+    assistantMemEseguiCerca(el);
   };
-  const corpo = $('memCorpo');
-  if (assistantMemSubTab === 'coda') { assistantMontaMemoriaCoda(corpo, el); return; }
-  if (assistantMemDettaglio) { assistantMontaMemoriaDettaglio(corpo, el); return; }
-  assistantMontaMemoriaCerca(corpo, el);
+  $('memVistaGrafo').onclick = () => { assistantMemVista = 'grafo'; assistantMontaMemory(el); };
+  $('memVistaElenco').onclick = () => { assistantMemVista = 'elenco'; assistantMontaMemory(el); };
+  $('memCuraBtn').onclick = () => assistantMemModaleCura(el);
+  $('memNuovoBtn').onclick = () => assistantMemModaleNuovo(el);
+  el.querySelectorAll('[data-mem-liv]').forEach((b) => {
+    b.onclick = () => {
+      const lv = b.dataset.memLiv;
+      assistantMemLivelliOff = assistantMemLivelliOff.includes(lv)
+        ? assistantMemLivelliOff.filter((x) => x !== lv) : assistantMemLivelliOff.concat(lv);
+      assistantMontaMemory(el);
+    };
+  });
+  const apri = (id) => {
+    const r = assistantMemRisultati.find((x) => x.id === id);
+    if (!r || r.source !== 'hierarchical_memory') return;
+    assistantMemDettaglio = JSON.parse(JSON.stringify(r));
+    assistantMemDettaglioEsito = null;
+    assistantMemModifica = false;
+    assistantMontaMemory(el);
+  };
+  el.querySelectorAll('[data-mem-apri]').forEach((b) => { b.onclick = () => apri(b.dataset.memApri); });
+  el.querySelectorAll('[data-mem-nodo]').forEach((n) => {
+    n.onclick = () => apri(n.dataset.memNodo);
+    n.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); apri(n.dataset.memNodo); } };
+  });
+  el.querySelectorAll('[data-mem-collegato]').forEach((b) => { b.onclick = () => apri(b.dataset.memCollegato); });
+  assistantMemCollegaScheda(el);
+  assistantMemCollegaCoda(el);
+}
+
+// -- Vista: grafo per livello oppure elenco -------------------------------
+
+function assistantMemVistaHtml() {
+  if (assistantMemRicercaStato === 'loading') return `<div class="void">${assistantBadge('loading')} ricerca in corso...</div>`;
+  if (assistantMemRicercaStato === 'errore') {
+    return `<div class="void">${assistantBadge(assistantMemRicercaErrore.startsWith('Non autorizzato') ? 'no-permission' : 'error')} ${esc(assistantMemRicercaErrore)}</div>`;
+  }
+  if (assistantMemRicercaStato === 'idle') return '';
+  if (!assistantMemRisultati.length) {
+    return `<div class="void">${assistantBadge('empty')} Nessun ricordo per questa ricerca. Cambia le parole o lo stato, oppure crea un ricordo con «Nuovo ricordo».</div>`;
+  }
+  return assistantMemVista === 'grafo' ? assistantMemGrafoHtml() : assistantMemElencoHtml();
+}
+
+function assistantMemElencoHtml() {
+  const righe = assistantMemRisultati.filter((r) => !r.level || !assistantMemLivelliOff.includes(r.level));
+  if (!righe.length) return `<div class="void">${assistantBadge('empty')} Tutti i livelli con risultati sono nascosti dai filtri.</div>`;
+  return `<div class="mem-elenco">${righe.map((r) => {
+    const modificabile = r.source === 'hierarchical_memory';
+    const testo = r.text || '';
+    const sel = assistantMemDettaglio && assistantMemDettaglio.id === r.id;
+    return `<div class="mem-voce${sel ? ' sel' : ''}">
+      <div class="mem-voce-t">
+        <span class="chip">${esc(r.source)}</span>
+        ${r.level ? assistantMemLivelloChip(r.level) + `<span class="m">${esc(r.scopeId || '—')}</span>` : ''}
+        ${assistantMemStatoBadge(r.status)}
+        <span class="m">importanza ${r.importance != null ? esc(String(r.importance)) : '—'}</span>
+        <span class="m">confidenza ${r.confidence != null ? esc(String(r.confidence)) : '—'}</span>
+      </div>
+      ${r.title ? `<b>${esc(r.title)}</b>` : ''}
+      <div class="mem-voce-x">${esc(testo.slice(0, 280))}${testo.length > 280 ? '…' : ''}</div>
+      ${modificabile ? `<div><button class="ghost" data-mem-apri="${esc(r.id)}" type="button">Apri</button></div>` : ''}
+    </div>`;
+  }).join('')}</div>`;
+}
+
+// Disposizione a spicchi per livello: l'ampiezza dello spicchio segue il
+// numero di ricordi, i nodi riempiono anelli concentrici. Nessuna linea
+// nasce dalla disposizione: le linee vengono solo dal campo `links`.
+function assistantMemPosizioni(nodi) {
+  const cx = 304, cy = 206, pos = {};
+  const livelli = ASST_MEM_LIVELLI.filter((lv) => nodi.some((n) => n.level === lv));
+  if (!livelli.length) return pos;
+  const pesi = livelli.map((lv) => Math.max(1.5, nodi.filter((n) => n.level === lv).length));
+  const somma = pesi.reduce((a, b) => a + b, 0);
+  let inizio = -Math.PI / 2;
+  livelli.forEach((lv, i) => {
+    const ampiezza = (2 * Math.PI * pesi[i]) / somma;
+    const a0 = inizio + 0.06, a1 = inizio + ampiezza - 0.06;
+    inizio += ampiezza;
+    const gruppo = nodi.filter((n) => n.level === lv);
+    let piazzati = 0, anello = 0;
+    while (piazzati < gruppo.length) {
+      const r = Math.min(92 + anello * 34, 200);
+      const capienza = anello >= 6 ? gruppo.length - piazzati : Math.max(1, Math.floor(((a1 - a0) * r) / 34));
+      const n = Math.min(capienza, gruppo.length - piazzati);
+      for (let k = 0; k < n; k++) {
+        const a = n === 1 ? (a0 + a1) / 2 : a0 + ((a1 - a0) * (k + 0.5)) / n;
+        pos[gruppo[piazzati + k].id] = { x: cx + Math.cos(a) * r * 1.42, y: cy + Math.sin(a) * r * 0.95 };
+      }
+      piazzati += n; anello++;
+    }
+  });
+  return pos;
+}
+
+function assistantMemCollegamenti(nodi) {
+  const perId = new Map(nodi.map((n) => [n.id, n]));
+  const visti = new Set(), archi = [];
+  nodi.forEach((n) => {
+    (Array.isArray(n.links) ? n.links : []).forEach((l) => {
+      const chiave = String(l);
+      const bersaglio = perId.get(chiave) || perId.get(chiave.split('/').pop());
+      if (!bersaglio || bersaglio.id === n.id) return;
+      const k = [n.id, bersaglio.id].sort().join('|');
+      if (visti.has(k)) return;
+      visti.add(k);
+      archi.push([n.id, bersaglio.id]);
+    });
+  });
+  return archi;
+}
+
+function assistantMemGrafoHtml() {
+  const tutti = assistantMemNodi();
+  if (!tutti.length) {
+    return `<div class="void">${assistantBadge('empty')} Nessun ricordo con un livello tra i risultati visibili: guarda l'Elenco oppure riattiva un livello.</div>`;
+  }
+  const nodi = tutti.slice(0, ASST_MEM_MAX_NODI);
+  const pos = assistantMemPosizioni(nodi);
+  const archi = assistantMemCollegamenti(nodi);
+  const selId = assistantMemDettaglio ? assistantMemDettaglio.id : '';
+  const conEtichetta = nodi.length <= 12;
+  const linee = archi.map(([a, b]) => {
+    const caldo = a === selId || b === selId;
+    return `<line x1="${pos[a].x.toFixed(1)}" y1="${pos[a].y.toFixed(1)}" x2="${pos[b].x.toFixed(1)}" y2="${pos[b].y.toFixed(1)}"
+      class="mem-arco${caldo ? ' caldo' : ''}"/>`;
+  }).join('');
+  const cerchi = nodi.map((n) => {
+    const p = pos[n.id], c = (ASST_MEM_LIV[n.level] || {}).c || '#9DB0C8';
+    const d = Math.round(12 + (typeof n.importance === 'number' ? n.importance : 0.3) * 10);
+    const sel = n.id === selId;
+    const opaco = n.status === 'archived' || n.status === 'deprecated';
+    const et = assistantMemTitolo(n);
+    const testo = conEtichetta || sel ? `<text x="${(p.x > 304 ? d / 2 + 6 : -d / 2 - 6).toFixed(1)}" y="4" text-anchor="${p.x > 304 ? 'start' : 'end'}"
+      class="mem-nodo-et${sel ? ' sel' : ''}">${esc(et.length > 24 ? et.slice(0, 23) + '…' : et)}</text>` : '';
+    return `<g class="mem-nodo${sel ? ' sel' : ''}${opaco ? ' spento' : ''}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"
+      data-mem-nodo="${esc(n.id)}" tabindex="0" role="button" aria-pressed="${sel}"
+      aria-label="${esc(et)} — ${esc((ASST_MEM_LIV[n.level] || {}).nome || n.level)}, ${esc(n.status || 'active')}">
+      <title>${esc(et)} · ${esc((ASST_MEM_LIV[n.level] || {}).nome || n.level)} · ${esc(n.status || 'active')}</title>
+      <circle r="${d / 2 + 6}" fill="transparent"/>
+      <circle r="${d / 2}" fill="${sel ? c : '#141F32'}" stroke="${c}" stroke-width="2"${n.status === 'locked' ? ' stroke-dasharray="3 2"' : ''}/>${testo}</g>`;
+  }).join('');
+  const troncati = tutti.length > nodi.length
+    ? `<div class="mem-nota">Mostrati ${nodi.length} di ${tutti.length} ricordi: restringi con la ricerca o con i filtri per livello.</div>` : '';
+  const fuori = assistantMemRisultati.filter((r) => !r.level).length;
+  const notaKnowledge = fuori ? `<div class="mem-nota">${fuori} risultat${fuori === 1 ? 'o' : 'i'} della base di conoscenza senza livello: li trovi nell'Elenco.</div>` : '';
+  return `<div class="mem-grafo">
+    <svg viewBox="0 0 608 412" role="group" aria-label="Grafo dei ricordi per livello, ${nodi.length} nodi" preserveAspectRatio="xMidYMid meet">
+      ${linee}
+      <g class="mem-centro"><circle cx="304" cy="206" r="28"/><image href="/vendor/brand/ryzhukos-icona.svg" x="288" y="190" width="32" height="32" alt=""/></g>
+      <text x="304" y="252" text-anchor="middle" class="mem-centro-et">Ryzhuk Assistant</text>
+      ${cerchi}
+    </svg>
+    <span class="mem-grafo-n m">${nodi.length} di ${tutti.length} ricordi · clic per aprire</span>
+  </div>
+  <div class="mem-nota">Colore e nome = livello (usa i filtri sopra come legenda), tratteggio = ricordo bloccato, dimensione = importanza.
+    ${archi.length ? `${archi.length} collegament${archi.length === 1 ? 'o' : 'i'} dichiarat${archi.length === 1 ? 'o' : 'i'} nel campo «links».` : 'Nessun ricordo dichiara collegamenti (campo «links»): non vengono disegnate linee tra i ricordi.'}</div>
+  ${troncati}${notaKnowledge}`;
 }
 
 // -- Ricerca (GET /api/memory/search, RFC-009 SS3.1) ------------------------
 
-function assistantMemRisultatiHtml() {
-  if (assistantMemRicercaStato === 'loading') return `<div class="void">${assistantBadge('loading')} ricerca in corso...</div>`;
-  if (assistantMemRicercaStato === 'errore') return `<div class="void">${assistantBadge('error')} ${esc(assistantMemRicercaErrore)}</div>`;
-  if (assistantMemRicercaStato === 'idle') return '';
-  if (!assistantMemRisultati.length) return `<div class="void">${assistantBadge('empty')} Nessun risultato.</div>`;
-  return assistantMemRisultati.map((r) => {
-    const modificabile = r.source === 'hierarchical_memory';
-    const ambito = r.level ? `${esc(r.level)}/${esc(r.scopeId || '—')}` : '—';
-    const testo = r.text || '';
-    return `<div class="riquadro" style="margin-bottom:8px">
-      <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:4px">
-        <span class="chip">${esc(r.source)}</span>
-        <span class="chip">${ambito}</span>
-        ${assistantMemStatoChip(r.status)}
-        <span class="chip">sensibilita': ${esc(r.sensitivity || '—')}</span>
-        <span class="chip">importanza: ${r.importance != null ? esc(String(r.importance)) : '—'}</span>
-        <span class="chip">confidenza: ${r.confidence != null ? esc(String(r.confidence)) : '—'}</span>
-      </div>
-      ${r.title ? `<b>${esc(r.title)}</b><br>` : ''}
-      <div style="font-size:12px;color:var(--muted);white-space:pre-wrap">${esc(testo.slice(0, 280))}${testo.length > 280 ? '…' : ''}</div>
-      ${modificabile ? `<div class="row" style="margin-top:8px"><button class="ghost" data-mem-apri="${esc(r.id)}" type="button" style="font-size:12px">Apri</button></div>` : ''}
-    </div>`;
-  }).join('');
-}
-
-function assistantMontaMemoriaCerca(el, box) {
-  el.innerHTML = `
-    <div class="field"><label>Testo</label><input type="text" id="memQuery" value="${esc(assistantMemQuery)}" placeholder="parola o frase"></div>
-    <div class="field"><label>Livelli (nessuno selezionato = tutti)</label>
-      <div class="row" style="flex-wrap:wrap;gap:10px">${ASST_MEM_LIVELLI.map((lv) => `
-        <label style="font-size:12px;display:flex;gap:4px;align-items:center">
-          <input type="checkbox" data-mem-livello="${lv}" ${assistantMemLivelliSel.includes(lv) ? 'checked' : ''}>${lv}</label>`).join('')}
-      </div></div>
-    <div class="field"><label>Stato</label><select id="memStato">
-      ${ASST_MEM_STATI_RICERCA.map((s) => `<option value="${s}"${s === assistantMemStato ? ' selected' : ''}>${s || '(tutti, esclude archiviati)'}</option>`).join('')}
-    </select></div>
-    <div class="row" style="gap:8px;margin:12px 0">
-      <button class="primary" id="memCercaBtn" type="button" ${assistantMemRicercaStato === 'loading' ? 'disabled' : ''}>Cerca</button>
-    </div>
-    <div id="memRisultati">${assistantMemRisultatiHtml()}</div>`;
-  $('memCercaBtn').onclick = () => {
-    assistantMemQuery = ($('memQuery').value || '').trim();
-    assistantMemLivelliSel = ASST_MEM_LIVELLI.filter((lv) => el.querySelector(`[data-mem-livello="${lv}"]`).checked);
-    assistantMemStato = $('memStato').value;
-    assistantMemEseguiCerca(box);
-  };
-  el.querySelectorAll('[data-mem-apri]').forEach((b) => {
-    b.onclick = () => {
-      const risultato = assistantMemRisultati.find((r) => r.id === b.dataset.memApri);
-      if (!risultato) return;
-      assistantMemDettaglio = JSON.parse(JSON.stringify(risultato));
-      assistantMemDettaglioEsito = null;
-      assistantMontaMemory(box);
-    };
-  });
-}
-
 async function assistantMemEseguiCerca(box) {
+  const seq = ++assistantMemRicercaSeq;
   assistantMemRicercaStato = 'loading';
   assistantMemRicercaErrore = '';
   assistantMontaMemory(box);
   const parametri = new URLSearchParams();
   if (assistantMemQuery) parametri.set('q', assistantMemQuery);
-  if (assistantMemLivelliSel.length) parametri.set('levels', assistantMemLivelliSel.join(','));
   if (assistantMemStato) parametri.set('status', assistantMemStato);
+  parametri.set('limit', String(ASST_MEM_LIMITE));
   const { status, data } = await assistantFetch('GET', '/api/memory/search?' + parametri.toString());
+  if (!assistantMemAttiva() || seq !== assistantMemRicercaSeq) return;
   if (status === 200 && data && Array.isArray(data.results)) {
     assistantMemRisultati = data.results;
     assistantMemRicercaStato = assistantMemRisultati.length ? 'ok' : 'vuoto';
@@ -8203,7 +8478,19 @@ async function assistantMemEseguiCerca(box) {
   assistantMontaMemory(box);
 }
 
-// -- Dettaglio: PATCH/DELETE /api/memory/{level}/{scope}/{id} (RFC-009 SS3.1) --
+// -- Scheda del ricordo: PATCH/DELETE /api/memory/{level}/{scope}/{id} -------
+
+function assistantMemPercorso(d) {
+  return `/api/memory/${encodeURIComponent(d.level)}/${encodeURIComponent(d.scopeId)}/${encodeURIComponent(d.id)}`;
+}
+
+// GET /api/memory/search restituisce `revision` per i ricordi di
+// hierarchical_memory; se un risultato ne fosse privo (fonte diversa o dato
+// incompleto) la scrittura resta disabilitata: la revisione non si inventa
+// mai lato client (concorrenza ottimistica, RFC-009 SS3.1).
+function assistantMemNonModificabile(d) {
+  return d.status === 'locked' || d.revision == null;
+}
 
 function assistantMemDettaglioEsitoHtml() {
   if (assistantMemDettaglioInCorso) return `<div class="void" style="margin-bottom:10px">${assistantBadge('saving')}</div>`;
@@ -8232,47 +8519,80 @@ function assistantMemAggiornaBottoniInCorso(inCorso) {
   const archivia = $('memDArchivia'); if (archivia) archivia.disabled = inCorso || nonModificabile;
 }
 
-// GET /api/memory/search restituisce `revision` per i ricordi di
-// hierarchical_memory; se un risultato ne fosse privo (fonte diversa o dato
-// incompleto) la scrittura resta disabilitata: la revisione non si inventa
-// mai lato client (concorrenza ottimistica, RFC-009 SS3.1).
-function assistantMemNonModificabile(d) {
-  return d.status === 'locked' || d.revision == null;
-}
-
-function assistantMontaMemoriaDettaglio(el, box) {
+function assistantMemSchedaHtml() {
   const d = assistantMemDettaglio;
+  if (!d) {
+    return `<div class="void">Seleziona un ricordo dal grafo o dall'elenco per vederne livello, stato, metadati e strumenti.</div>`;
+  }
   const statoBloccato = d.status === 'locked';
   const revisioneAssente = d.revision == null;
-  const nonModificabile = assistantMemNonModificabile(d); // statoBloccato || revisioneAssente
-  const campoDisabilitato = statoBloccato || revisioneAssente; // niente da editare se non si puo' salvare
-  el.innerHTML = `
-    <div class="row" style="margin-bottom:10px"><button class="ghost" id="memChiudiDettaglio" type="button" style="font-size:12px">← Torna alla ricerca</button></div>
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">
-      <span class="chip">${esc(d.level)}/${esc(d.scopeId || '—')}</span>
-      ${assistantMemStatoChip(d.status)}
-      <span class="chip">revisione ${d.revision != null ? esc(String(d.revision)) : '—'}</span>
+  const nonModificabile = assistantMemNonModificabile(d);
+  const kv = [];
+  const voce = (k, v) => { if (v !== null && v !== undefined && v !== '') kv.push(`<div class="kv"><span>${esc(k)}</span><span>${esc(String(v))}</span></div>`); };
+  voce('Ambito', d.scopeId);
+  voce('Importanza', d.importance);
+  voce('Confidenza', d.confidence);
+  voce('Revisione', d.revision);
+  voce('Sensibilità', d.sensitivity);
+  voce('Attore', d.actor);
+  voce('Fonte', [d.sourceKind, d.sourceRef].filter(Boolean).join(' · '));
+  voce('Scade il', assistantMemData(d.expiresAt));
+  voce('Creato il', assistantMemData(d.createdAt));
+  voce('Aggiornato il', assistantMemData(d.updatedAt));
+  voce('Ultimo uso', assistantMemData(d.lastUsedAt));
+  voce('Riferimento audit', d.auditRef);
+  const links = Array.isArray(d.links) ? d.links : [];
+  const collegati = links.length ? `<div class="mem-coll"><span class="lbl">Collegato a · ${links.length}</span>
+    <div class="mem-coll-l">${links.map((l) => {
+      const chiave = String(l);
+      const t = assistantMemRisultati.find((r) => r.id === chiave || r.id === chiave.split('/').pop());
+      return t && t.level
+        ? `<button type="button" class="mem-coll-b" data-mem-collegato="${esc(t.id)}" style="--lc:${(ASST_MEM_LIV[t.level] || {}).c || '#9DB0C8'}"><i></i>${esc(assistantMemTitolo(t))}</button>`
+        : `<span class="chip m">${esc(chiave)}</span>`;
+    }).join('')}</div></div>` : '';
+  const dis = nonModificabile || assistantMemDettaglioInCorso ? ' disabled' : '';
+  const form = assistantMemModifica ? `<div class="mem-form" id="memDForm">
+      ${revisioneAssente ? `<div class="void" style="margin-bottom:10px">${assistantBadge('error')} La ricerca non restituisce la revisione di questo ricordo: modifica, blocco e archiviazione non sono disponibili da qui (limite della rotta /api/memory/search, RFC-009 SS3.1).</div>` : ''}
+      <div class="field"><label for="memDTitolo">Titolo</label><input type="text" id="memDTitolo" value="${esc(d.title || '')}"${nonModificabile ? ' disabled' : ''}></div>
+      <div class="field"><label for="memDTesto">Testo</label><textarea id="memDTesto" style="min-height:100px"${nonModificabile ? ' disabled' : ''}>${esc(d.text || '')}</textarea></div>
+      <div class="mem-form-2">
+        <div class="field"><label for="memDImportanza">Importanza (0-1)</label><input type="number" id="memDImportanza" min="0" max="1" step="0.05" value="${d.importance != null ? esc(String(d.importance)) : ''}"${nonModificabile ? ' disabled' : ''}></div>
+        <div class="field"><label for="memDConfidenza">Confidenza (0-1)</label><input type="number" id="memDConfidenza" min="0" max="1" step="0.05" value="${d.confidence != null ? esc(String(d.confidence)) : ''}"${nonModificabile ? ' disabled' : ''}></div>
+      </div>
+      <div class="field"><label for="memDSensibilita">Sensibilità</label><select id="memDSensibilita"${nonModificabile ? ' disabled' : ''}>
+        ${['public', 'internal', 'private', 'secret'].map((s) => `<option value="${s}"${s === (d.sensitivity || 'internal') ? ' selected' : ''}>${s}</option>`).join('')}
+      </select></div>
+      <div class="field"><label for="memDLink">Collegamenti (uno per riga)</label>
+        <textarea id="memDLink" style="min-height:56px"${nonModificabile ? ' disabled' : ''}>${esc(links.join('\n'))}</textarea></div>
+      <div class="row" style="gap:8px"><button class="primary" id="memDSalva" type="button"${dis}>Salva modifiche</button></div>
+    </div>` : '';
+  return `<div class="mem-scheda-t">
+      ${assistantMemLivelloChip(d.level)}
+      <span class="m">${d.kind ? esc(d.kind) + ' · ' : ''}${esc(d.id)}</span>
+      <span class="spacer"></span>${assistantMemStatoBadge(d.status)}
     </div>
-    ${revisioneAssente ? `<div class="void" style="margin-bottom:10px">${assistantBadge('error')} La ricerca non restituisce la revisione di questo ricordo: modifica, blocco e archiviazione non sono disponibili da qui (limite della rotta /api/memory/search, RFC-009 SS3.1).</div>` : ''}
+    <h2 class="mem-scheda-h" id="memHScheda">${esc(assistantMemTitolo(d))}</h2>
+    <p class="mem-scheda-x">${esc(d.text || '')}</p>
     <div id="memDEsitoBox">${assistantMemDettaglioEsitoHtml()}</div>
-    <div class="field"><label>Titolo</label><input type="text" id="memDTitolo" value="${esc(d.title || '')}" ${campoDisabilitato ? 'disabled' : ''}></div>
-    <div class="field"><label>Testo</label><textarea id="memDTesto" style="min-height:100px" ${campoDisabilitato ? 'disabled' : ''}>${esc(d.text || '')}</textarea></div>
-    <div class="field"><label>Importanza (0-1, facoltativa)</label><input type="number" id="memDImportanza" min="0" max="1" step="0.05" value="${d.importance != null ? esc(String(d.importance)) : ''}" ${campoDisabilitato ? 'disabled' : ''}></div>
-    <div class="field"><label>Confidenza (0-1, facoltativa)</label><input type="number" id="memDConfidenza" min="0" max="1" step="0.05" value="${d.confidence != null ? esc(String(d.confidence)) : ''}" ${campoDisabilitato ? 'disabled' : ''}></div>
-    <div class="field"><label>Sensibilita'</label><select id="memDSensibilita" ${campoDisabilitato ? 'disabled' : ''}>
-      ${['public', 'internal', 'private', 'secret'].map((s) => `<option value="${s}"${s === (d.sensitivity || 'internal') ? ' selected' : ''}>${s}</option>`).join('')}
-    </select></div>
-    <div class="field"><label>Collegamenti (uno per riga, facoltativi)</label>
-      <textarea id="memDLink" style="min-height:60px" ${campoDisabilitato ? 'disabled' : ''}>${esc((d.links || []).join('\n'))}</textarea></div>
-    <div class="row" style="gap:8px;margin:12px 0;flex-wrap:wrap">
-      <button class="primary" id="memDSalva" type="button" ${nonModificabile || assistantMemDettaglioInCorso ? 'disabled' : ''}>Salva modifiche</button>
-      <button class="ghost" id="memDBloccoBtn" type="button" ${nonModificabile || assistantMemDettaglioInCorso ? 'disabled' : ''}>${statoBloccato ? 'Sblocca' : 'Blocca'}</button>
-      <button class="danger" id="memDArchivia" type="button" ${nonModificabile || assistantMemDettaglioInCorso ? 'disabled' : ''}>Archivia</button>
-    </div>`;
-  $('memChiudiDettaglio').onclick = () => { assistantMemDettaglio = null; assistantMemDettaglioEsito = null; assistantMontaMemory(box); };
-  $('memDSalva').onclick = () => assistantMemConfermaSalva(box);
-  $('memDBloccoBtn').onclick = () => assistantMemConfermaBlocco(box, !statoBloccato);
+    <div class="mem-kv">${kv.join('')}</div>
+    ${collegati}
+    <div class="mem-strumenti">
+      <button class="ghost" id="memDModificaBtn" type="button" aria-expanded="${assistantMemModifica}">${assistantMemModifica ? 'Chiudi la modifica' : 'Modifica'}</button>
+      <button class="ghost" id="memDBloccoBtn" type="button"${dis}>${statoBloccato ? 'Sblocca' : 'Blocca'}</button>
+      <button class="pericolosa" id="memDArchivia" type="button"${dis}>Archivia…</button>
+      <button class="quiet" id="memDChiudi" type="button">Chiudi la scheda</button>
+    </div>
+    ${form}`;
+}
+
+function assistantMemCollegaScheda(box) {
+  if (!assistantMemDettaglio) return;
+  $('memDChiudi').onclick = () => { assistantMemDettaglio = null; assistantMemDettaglioEsito = null; assistantMemModifica = false; assistantMontaMemory(box); };
+  $('memDModificaBtn').onclick = () => { assistantMemModifica = !assistantMemModifica; assistantMontaMemory(box); };
+  $('memDBloccoBtn').onclick = () => assistantMemConfermaBlocco(box, assistantMemDettaglio.status !== 'locked');
   $('memDArchivia').onclick = () => assistantMemConfermaArchivia(box);
+  const salva = $('memDSalva');
+  if (salva) salva.onclick = () => assistantMemConfermaSalva(box);
 }
 
 function assistantMemLeggiCampi() {
@@ -8296,13 +8616,14 @@ async function assistantMemEseguiPatch(box, cambi, messaggioSalvato) {
   assistantMemAggiornaEsitoBox();
   assistantMemAggiornaBottoniInCorso(true);
   const corpo = Object.assign({ revision: d.revision }, cambi);
-  const percorso = `/api/memory/${encodeURIComponent(d.level)}/${encodeURIComponent(d.scopeId)}/${encodeURIComponent(d.id)}`;
-  const { status, data } = await assistantFetch('PATCH', percorso, corpo);
+  const { status, data } = await assistantFetch('PATCH', assistantMemPercorso(d), corpo);
   assistantMemDettaglioInCorso = false;
+  if (!assistantMemAttiva()) return;
   if (status === 200 && data && data.memory) {
     assistantMemDettaglio = data.memory;
+    assistantMemModifica = false;
     assistantMemDettaglioEsito = { tipo: 'saved', testo: messaggioSalvato };
-    assistantMemRisultati = assistantMemRisultati.map((r) => (r.id === data.memory.id ? data.memory : r));
+    assistantMemRisultati = assistantMemRisultati.map((r) => (r.id === data.memory.id ? Object.assign({}, r, data.memory) : r));
     assistantMontaMemory(box); // successo: i campi mostrati sono quelli appena confermati dal server
   } else {
     // 409/423: nessuna sovrascrittura - ne' del server sul client (non si
@@ -8346,28 +8667,33 @@ function assistantMemConfermaBlocco(box, vaBloccato) {
   };
 }
 
+// La rotta DELETE di Ryzhuk OS non cancella mai fisicamente: archivia
+// (`status = 'archived'`, RFC-009 SS3.1). Per questo l'azione si chiama
+// «Archivia» e la conferma lo dice. La revisione letta dalla scheda viaggia
+// nella richiesta (`?revision=`): oggi la rotta non la verifica.
 function assistantMemConfermaArchivia(box) {
+  const d = assistantMemDettaglio;
   openModal(`<h3>Archiviare questo ricordo?</h3>
-    <div style="font-size:13px;color:var(--muted);margin:8px 0">Archiviazione logica: il ricordo non compare piu' nella ricerca di default, ma non viene cancellato.</div>
+    <div style="font-size:13px;color:var(--muted);margin:8px 0">«${esc(assistantMemTitolo(d))}» non comparirà più nella ricerca di default. Archiviazione logica: il ricordo non viene cancellato dal disco.</div>
     <div class="row" style="gap:8px;justify-content:flex-end">
       <button class="ghost" id="memAnnullaArchivia" type="button">Annulla</button>
-      <button class="danger" id="memConfermaArchivia" type="button">Archivia</button>
+      <button class="pericolosa" id="memConfermaArchivia" type="button">Archivia</button>
     </div>`);
   $('memAnnullaArchivia').onclick = () => closeModal();
   $('memConfermaArchivia').onclick = async () => {
     closeModal();
-    const d = assistantMemDettaglio;
     assistantMemDettaglioInCorso = true;
     assistantMemDettaglioEsito = null;
     assistantMemAggiornaEsitoBox();
     assistantMemAggiornaBottoniInCorso(true);
-    const percorso = `/api/memory/${encodeURIComponent(d.level)}/${encodeURIComponent(d.scopeId)}/${encodeURIComponent(d.id)}`;
-    const { status, data } = await assistantFetch('DELETE', percorso);
+    const { status, data } = await assistantFetch('DELETE', assistantMemPercorso(d) + '?revision=' + encodeURIComponent(String(d.revision)));
     assistantMemDettaglioInCorso = false;
+    if (!assistantMemAttiva()) return;
     if (status === 200 && data && data.memory) {
       assistantMemDettaglio = data.memory;
+      assistantMemModifica = false;
       assistantMemDettaglioEsito = { tipo: 'saved', testo: 'Archiviato.' };
-      assistantMemRisultati = assistantMemRisultati.map((r) => (r.id === data.memory.id ? data.memory : r));
+      assistantMemRisultati = assistantMemRisultati.map((r) => (r.id === data.memory.id ? Object.assign({}, r, data.memory) : r));
       assistantMontaMemory(box);
     } else {
       assistantMemDettaglioEsito = { tipo: 'errore', testo: assistantMemErroreTesto(status, data) };
@@ -8377,71 +8703,169 @@ function assistantMemConfermaArchivia(box) {
   };
 }
 
-// -- Coda di revisione (GET .../review-queue, POST .../decide, RFC-009 SS3.2) --
+// -- Nuovo ricordo (POST /api/memory/{level}/{scope}) e Cura adesso ----------
+
+function assistantMemOpzioniLivello(scelto) {
+  return ASST_MEM_LIVELLI.map((lv) => `<option value="${lv}"${lv === scelto ? ' selected' : ''}>${esc(ASST_MEM_LIV[lv].nome)} (${lv})</option>`).join('');
+}
+
+function assistantMemModaleNuovo(box) {
+  const d = assistantMemDettaglio;
+  openModal(`<h3>Nuovo ricordo</h3>
+    <div class="field"><label for="memNLivello">Livello</label><select id="memNLivello">${assistantMemOpzioniLivello(d ? d.level : 'project')}</select></div>
+    <div class="field"><label for="memNAmbito">Ambito (id del progetto, ufficio, agente…)</label><input type="text" id="memNAmbito" value="${esc(d ? d.scopeId : '')}"></div>
+    <div class="field"><label for="memNTitolo">Titolo (facoltativo)</label><input type="text" id="memNTitolo"></div>
+    <div class="field"><label for="memNTesto">Testo</label><textarea id="memNTesto" style="min-height:90px"></textarea></div>
+    <div id="memNErrore" class="mem-esito" aria-live="polite"></div>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button class="ghost" id="memNAnnulla" type="button">Annulla</button>
+      <button class="primary" id="memNCrea" type="button">Crea il ricordo</button>
+    </div>`);
+  $('memNAnnulla').onclick = () => closeModal();
+  $('memNCrea').onclick = async () => {
+    const livello = $('memNLivello').value;
+    const ambito = ($('memNAmbito').value || '').trim();
+    const testo = ($('memNTesto').value || '').trim();
+    if (!ambito || !testo) {
+      $('memNErrore').innerHTML = `<span class="mem-esito-t ko">${assistantBadge('error')} Servono l'ambito e il testo.</span>`;
+      return;
+    }
+    $('memNCrea').disabled = true;
+    $('memNErrore').innerHTML = `<span class="mem-esito-t">${assistantBadge('saving')}</span>`;
+    const { status, data } = await assistantFetch('POST',
+      `/api/memory/${encodeURIComponent(livello)}/${encodeURIComponent(ambito)}`,
+      { text: testo, title: ($('memNTitolo').value || '').trim() });
+    if (status === 200 && data && data.memory) {
+      closeModal();
+      assistantMemEsitoGlobale = { tipo: 'saved', testo: 'Ricordo creato.' };
+      assistantMemDettaglio = null;
+      assistantMemRicercaStato = 'idle';
+      assistantMontaMemory(box);
+    } else {
+      $('memNCrea').disabled = false;
+      $('memNErrore').innerHTML = `<span class="mem-esito-t ko">${assistantBadge(status === 403 ? 'no-permission' : 'error')} ${esc(assistantMemErroreTesto(status, data))}</span>`;
+    }
+  };
+}
+
+// POST /api/memory/curate: la rotta chiede un livello e un ambito (ogni
+// ricordo attivo di quell'ambito viene riesaminato) ed e' riservata al
+// proprietario. I candidati dubbi finiscono nella coda qui sotto.
+function assistantMemModaleCura(box) {
+  const d = assistantMemDettaglio;
+  openModal(`<h3>Cura adesso</h3>
+    <div style="font-size:13px;color:var(--muted);margin:8px 0">Il Memory Curator riesamina i ricordi attivi di un ambito: duplicati, conflitti e segreti finiscono nella coda «da decidere», niente cambia senza la tua conferma.</div>
+    <div class="field"><label for="memCLivello">Livello</label><select id="memCLivello">${assistantMemOpzioniLivello(d ? d.level : 'project')}</select></div>
+    <div class="field"><label for="memCAmbito">Ambito</label><input type="text" id="memCAmbito" value="${esc(d ? d.scopeId : '')}"></div>
+    <div id="memCErrore" class="mem-esito" aria-live="polite"></div>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button class="ghost" id="memCAnnulla" type="button">Annulla</button>
+      <button class="primary" id="memCEsegui" type="button">Esegui il curatore</button>
+    </div>`);
+  $('memCAnnulla').onclick = () => closeModal();
+  $('memCEsegui').onclick = async () => {
+    const ambito = ($('memCAmbito').value || '').trim();
+    if (!ambito) {
+      $('memCErrore').innerHTML = `<span class="mem-esito-t ko">${assistantBadge('error')} Serve l'ambito da curare.</span>`;
+      return;
+    }
+    const livello = $('memCLivello').value;
+    closeModal();
+    assistantMemEsitoGlobale = { tipo: 'saving' };
+    assistantMontaMemory(box);
+    const { status, data } = await assistantFetch('POST', '/api/memory/curate', { level: livello, scopeId: ambito });
+    if (!assistantMemAttiva()) return;
+    if (status === 200 && data && typeof data === 'object') {
+      const n = (k) => (Array.isArray(data[k]) ? data[k].length : 0);
+      assistantMemEsitoGlobale = { tipo: 'saved',
+        testo: `Curati ${livello}/${ambito}: ${n('saved')} salvati, ${n('queued')} in coda, ${n('discardedDuplicates')} duplicati scartati, ${n('lockedSkipped')} bloccati saltati, ${n('errors')} errori.` };
+      assistantMemCodaCaricamento = 'idle';
+    } else {
+      assistantMemEsitoGlobale = { tipo: status === 403 ? 'no-permission' : 'errore', testo: assistantMemErroreTesto(status, data) };
+    }
+    assistantMontaMemory(box);
+  };
+}
+
+// -- Coda del Memory Curator (GET .../review-queue, POST .../decide, RFC-009 SS3.2) --
 
 async function assistantMemCaricaCoda(box) {
   assistantMemCodaCaricamento = 'loading';
   assistantMemCodaErrore = '';
   assistantMemCodaAzioneErrore = '';
   assistantMontaMemory(box);
-  const parametri = new URLSearchParams();
-  if (assistantMemCodaStato) parametri.set('status', assistantMemCodaStato);
-  const percorso = '/api/memory/review-queue' + (parametri.toString() ? '?' + parametri.toString() : '');
-  const { status, data } = await assistantFetch('GET', percorso);
+  const { status, data } = await assistantFetch('GET', '/api/memory/review-queue');
+  if (!assistantMemAttiva()) return;
   if (status === 200 && data && Array.isArray(data.queue)) {
     assistantMemCodaVoci = data.queue;
     assistantMemCodaCaricamento = assistantMemCodaVoci.length ? 'ok' : 'vuoto';
   } else {
     assistantMemCodaVoci = [];
-    assistantMemCodaCaricamento = 'errore';
+    assistantMemCodaCaricamento = status === 403 ? 'no-permission' : 'errore';
     assistantMemCodaErrore = assistantMemErroreTesto(status, data);
   }
   assistantMontaMemory(box);
 }
 
+function assistantMemCodaBadgeConteggi() {
+  const c = {};
+  assistantMemCodaVoci.forEach((v) => { if (ASST_MEM_AZIONI_DECIDIBILI.includes(v.status)) c[v.status] = (c[v.status] || 0) + 1; });
+  return Object.keys(c).map((s) => {
+    const [sim, parola, cl] = ASST_MEM_STATI_CODA[s];
+    return `<span class="badge ${cl}">${sim} ${esc(parola)} ${c[s]}</span>`;
+  }).join('');
+}
+
 function assistantMemCodaListaHtml() {
   if (assistantMemCodaCaricamento === 'loading') return `<div class="void">${assistantBadge('loading')} caricamento...</div>`;
+  if (assistantMemCodaCaricamento === 'no-permission') return `<div class="void">${assistantBadge('no-permission')} ${esc(assistantMemCodaErrore)}</div>`;
   if (assistantMemCodaCaricamento === 'errore') return `<div class="void">${assistantBadge('error')} ${esc(assistantMemCodaErrore)}</div>`;
   if (assistantMemCodaCaricamento === 'idle') return '';
   const testata = assistantMemCodaAzioneErrore
     ? `<div class="void" style="margin-bottom:10px">${assistantBadge('error')} ${esc(assistantMemCodaAzioneErrore)}</div>` : '';
-  if (!assistantMemCodaVoci.length) return testata + `<div class="void">${assistantBadge('empty')} Nessuna voce.</div>`;
-  const righe = assistantMemCodaVoci.map((v) => {
+  const voci = assistantMemCodaVoci.filter((v) => !assistantMemCodaStato || v.status === assistantMemCodaStato || assistantMemCodaPrima[v.id] === assistantMemCodaStato);
+  if (!voci.length) return testata + `<div class="void">${assistantBadge('empty')} ${assistantMemCodaVoci.length ? 'Nessuna voce in questo stato.' : 'Niente da decidere: il Curator non ha voci in coda.'}</div>`;
+  return testata + `<div class="mem-coda-g">${voci.map((v) => {
     const c = v.candidate || {};
     const decidibile = ASST_MEM_AZIONI_DECIDIBILI.includes(v.status);
     const inCorso = assistantMemCodaAzioneInCorso === v.id;
     const testo = c.text || '';
-    return `<div class="riquadro" style="margin-bottom:8px">
-      <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:4px">
-        <span class="chip">${esc(v.status)}</span>
-        <span class="chip">${esc(v.level)}/${esc(v.scopeId || '—')}</span>
-        <span class="chip">${esc(v.kind)}</span>
-      </div>
-      <div style="font-size:12px;margin-bottom:4px"><b>Motivo:</b> ${esc(v.reason || '—')}</div>
-      ${c.title ? `<b>${esc(c.title)}</b><br>` : ''}
-      <div style="font-size:12px;color:var(--muted);white-space:pre-wrap">${esc(testo.slice(0, 280))}</div>
-      ${v.decidedBy ? `<div style="font-size:11px;color:var(--muted);margin-top:6px">Deciso da ${esc(v.decidedBy)} (${esc(v.decidedAction || '—')})</div>` : ''}
-      ${decidibile ? `<div class="row" style="gap:6px;margin-top:8px">
-        <button class="primary" data-mem-decidi="${esc(v.id)}" data-mem-azione="approve" type="button" style="font-size:12px" ${inCorso ? 'disabled' : ''}>Approva</button>
-        <button class="ghost" data-mem-decidi="${esc(v.id)}" data-mem-azione="reject" type="button" style="font-size:12px" ${inCorso ? 'disabled' : ''}>Rifiuta</button>
-        ${v.targetId ? `<button class="danger" data-mem-decidi="${esc(v.id)}" data-mem-azione="archive" type="button" style="font-size:12px" ${inCorso ? 'disabled' : ''}>Archivia</button>` : ''}
+    const [sim, parola, cl] = ASST_MEM_STATI_CODA[v.status] || ['○', v.status, 'b-neutro'];
+    return `<div class="mem-q">
+      <div class="mem-q-t"><span class="badge ${cl}">${sim} ${esc(parola)}</span><span class="chip m">${esc(v.status)}</span>
+        <span class="m">${esc(v.level)}/${esc(v.scopeId || '—')}</span><span class="m">${esc(v.kind)}</span></div>
+      <div class="mem-q-m"><b>Motivo:</b> ${esc(v.reason || '—')}</div>
+      ${c.title ? `<b>${esc(c.title)}</b>` : ''}
+      <div class="mem-voce-x">${esc(testo.slice(0, 280))}</div>
+      ${v.decidedBy ? `<div class="m mem-q-d">Deciso da ${esc(v.decidedBy)} (${esc(v.decidedAction || '—')})</div>` : ''}
+      ${decidibile ? `<div class="mem-q-az">
+        <button class="ghost" data-mem-decidi="${esc(v.id)}" data-mem-azione="approve" type="button"${inCorso ? ' disabled' : ''}>Approva</button>
+        <button class="ghost" data-mem-decidi="${esc(v.id)}" data-mem-azione="reject" type="button"${inCorso ? ' disabled' : ''}>Rifiuta</button>
+        ${v.targetId ? `<button class="pericolosa" data-mem-decidi="${esc(v.id)}" data-mem-azione="archive" type="button"${inCorso ? ' disabled' : ''}>Archivia…</button>` : ''}
       </div>` : ''}
     </div>`;
-  }).join('');
-  return testata + righe;
+  }).join('')}</div>`;
 }
 
-function assistantMontaMemoriaCoda(el, box) {
-  el.innerHTML = `
-    <div class="field"><label>Stato</label><select id="memCodaStato">
-      ${ASST_MEM_STATI_CODA.map((s) => `<option value="${s}"${s === assistantMemCodaStato ? ' selected' : ''}>${s || '(tutte)'}</option>`).join('')}
-    </select></div>
+function assistantMemCodaHtml() {
+  const pendenti = assistantMemCodaVoci.filter((v) => ASST_MEM_AZIONI_DECIDIBILI.includes(v.status)).length;
+  return `<div class="mem-coda-t">
+      <h2 id="memHCoda" class="mem-h">Memory Curator · da decidere</h2>
+      ${assistantMemCodaCaricamento === 'ok' || assistantMemCodaCaricamento === 'vuoto' ? `<span class="badge b-neutro">${pendenti} da decidere</span>${assistantMemCodaBadgeConteggi()}` : ''}
+      <span class="spacer"></span>
+      <label class="lbl" for="memCodaStato">Stato</label>
+      <select id="memCodaStato">
+        ${['', ...Object.keys(ASST_MEM_STATI_CODA)].map((s) => `<option value="${s}"${s === assistantMemCodaStato ? ' selected' : ''}>${s || '(tutte)'}</option>`).join('')}
+      </select>
+      <button class="ghost" id="memCodaRicarica" type="button">Ricarica</button>
+    </div>
     <div id="memCodaLista">${assistantMemCodaListaHtml()}</div>`;
-  $('memCodaStato').onchange = () => {
-    assistantMemCodaStato = $('memCodaStato').value;
-    assistantMemCaricaCoda(box);
-  };
-  el.querySelectorAll('[data-mem-decidi]').forEach((b) => {
+}
+
+function assistantMemCollegaCoda(box) {
+  $('memCodaStato').onchange = () => { assistantMemCodaStato = $('memCodaStato').value; assistantMemCodaPrima = {}; assistantMontaMemory(box); };
+  $('memCodaRicarica').onclick = () => assistantMemCaricaCoda(box);
+  box.querySelectorAll('[data-mem-decidi]').forEach((b) => {
     b.onclick = () => assistantMemConfermaDecisione(box, b.dataset.memDecidi, b.dataset.memAzione);
   });
 }
@@ -8450,7 +8874,7 @@ function assistantMemConfermaDecisione(box, entryId, azione) {
   openModal(`<h3>Confermi di ${ASST_MEM_AZIONI_LABEL[azione] || azione} questa voce?</h3>
     <div class="row" style="gap:8px;justify-content:flex-end">
       <button class="ghost" id="memAnnullaDecisione" type="button">Annulla</button>
-      <button class="${azione === 'archive' ? 'danger' : 'primary'}" id="memConfermaDecisione" type="button">Conferma</button>
+      <button class="${azione === 'archive' ? 'pericolosa' : 'primary'}" id="memConfermaDecisione" type="button">Conferma</button>
     </div>`);
   $('memAnnullaDecisione').onclick = () => closeModal();
   $('memConfermaDecisione').onclick = async () => {
@@ -8461,7 +8885,10 @@ function assistantMemConfermaDecisione(box, entryId, azione) {
     const percorso = `/api/memory/review-queue/${encodeURIComponent(entryId)}/decide`;
     const { status, data } = await assistantFetch('POST', percorso, { action: azione });
     assistantMemCodaAzioneInCorso = '';
+    if (!assistantMemAttiva()) return;
     if (status === 200 && data && data.entry) {
+      const prima = assistantMemCodaVoci.find((v) => v.id === data.entry.id);
+      if (prima) assistantMemCodaPrima[prima.id] = prima.status;
       assistantMemCodaVoci = assistantMemCodaVoci.map((v) => (v.id === data.entry.id ? data.entry : v));
     } else {
       assistantMemCodaAzioneErrore = assistantMemErroreTesto(status, data);
@@ -8469,6 +8896,7 @@ function assistantMemConfermaDecisione(box, entryId, azione) {
     assistantMontaMemory(box);
   };
 }
+
 
 // ----------------------------------------------------------------------------
 // Missions (T-019c, contratto in 10_NEXT_TASKS_FOR_CLINE.md "T-019c"): rotte
@@ -9078,36 +9506,31 @@ function assistantNeuralRiquadroHtml() {
       <button type="button" class="quiet asst-vai" data-asst-vai="neuralcore">Apri il grafo →</button></div>${corpo}</section>`;
 }
 
-const ASST_CHIAVI_PERCORSO = ['workspace_path', 'project_path', 'repo_path', 'workdir', 'install_path'];
-
 function assistantSedeHtml() {
+  // Solo i campi di AssistantStatusDto (contratto del servizio): modello
+  // principale, tool e task attivi, raggiungibilita' di Ryzhuk OS, replica dell'audit.
   const s = assistantOverview || {};
   const righe = [];
-  const riga = (k, v, mono) => righe.push(`<dt>${esc(k)}</dt><dd${mono ? ' class="m"' : ''}>${esc(v)}</dd>`);
-  const chiave = assistantConfig ? ASST_CHIAVI_PERCORSO.find((k) => typeof assistantConfig[k] === 'string') : '';
-  const percorso = chiave ? assistantConfig[chiave] : (assistantCampo(s, ASST_CHIAVI_PERCORSO));
-  const repo = assistantCampo(s, ['repository', 'repo', 'git_remote']);
-  const commit = assistantCampo(s, ['commit', 'git_commit']) || assistantCampo(s.build, ['commit']);
-  const api = assistantCampo(s, ['endpoint', 'api', 'base_url', 'listen']);
-  if (percorso && !chiave) riga('Percorso', percorso, true);
-  if (repo) riga('Repository', repo, true);
-  if (commit) riga('Commit', commit.slice(0, 12), true);
-  if (api) riga('API', api, true);
-  const adapter = s.ryzhuk_os_reachable
-    ? '<span class="badge b-ok">● raggiungibile</span>' : '<span class="badge b-err">✕ non raggiungibile</span>';
-  righe.push(`<dt>Adapter di Ryzhuk OS</dt><dd>${adapter}</dd>`);
-  let campo = '';
-  if (chiave && typeof window.campoPercorsoHtml === 'function') {
-    campo = window.campoPercorsoHtml({ id: 'asstSedePercorso', kind: 'dir', label: 'Cartella principale', value: percorso }) +
-      `<div class="asst-sede-az"><button type="button" class="ghost" data-asst-salva-percorso="${esc(chiave)}">Salva cartella</button></div>`;
-  } else if (chiave) {
-    riga('Percorso', percorso, true);
+  const riga = (k, v, mono) => righe.push(`<dt>${esc(k)}</dt><dd${mono ? ' class="m"' : ''}>${v}</dd>`);
+  const num = (v) => (typeof v === 'number' ? esc(String(v)) : '—');
+  riga('Modello principale', s.primary_model ? esc(s.primary_model) : '—', true);
+  riga('Tool attivi', num(s.active_tools), true);
+  riga('Task attivi', num(s.active_tasks), true);
+  riga('Ryzhuk OS', s.ryzhuk_os_reachable === true
+    ? '<span class="badge b-ok">● raggiungibile</span>'
+    : (s.ryzhuk_os_reachable === false ? '<span class="badge b-err">✕ non raggiungibile</span>' : '—'));
+  const ar = s.audit_replica;
+  if (ar && typeof ar === 'object') {
+    const parti = [`${num(ar.queued)} in coda`];
+    if (ar.last_sent_at) parti.push('ultimo invio ' + esc(ar.last_sent_at));
+    const errore = ar.last_error ? `<div class="asst-nota" style="color:var(--ko)">✕ ultimo errore: ${esc(ar.last_error)}</div>` : '';
+    riga('Replica audit', parti.join(' · ') + errore, true);
+  } else {
+    riga('Replica audit', '—', true);
   }
-  const nota = (!percorso && !repo && !commit && !api)
-    ? '<div class="asst-nota">Il servizio non espone altro su sede e versione.</div>' : '';
   return `<section class="asst-card" aria-labelledby="asstHSede">
     <div class="asst-card-t"><h2 id="asstHSede" class="asst-h">Sede e servizio</h2></div>
-    <dl class="asst-kv">${righe.join('')}</dl>${campo}${nota}</section>`;
+    <dl class="asst-kv">${righe.join('')}</dl></section>`;
 }
 
 function assistantRenderOverview(el, degrado, erroreTesto, nonAutorizzato) {
@@ -9153,16 +9576,6 @@ function assistantRenderOverview(el, degrado, erroreTesto, nonAutorizzato) {
       const box = document.getElementById('asstContenuto');
       const radice = box && box.closest('.asst');
       if (radice) { assistantRenderSchede(radice); assistantMontaScheda(radice); }
-    };
-  }
-  const salva = el.querySelector('[data-asst-salva-percorso]');
-  if (salva) {
-    salva.onclick = () => {
-      const chiave = salva.dataset.asstSalvaPercorso;
-      const valore = (document.getElementById('asstSedePercorso').value || '').trim();
-      if (!valore) return;
-      assistantRichiesta('config', 'PATCH', '/api/assistant/v1/config', { [chiave]: valore },
-        () => { if (assistantConfig) assistantConfig[chiave] = valore; });
     };
   }
 }
@@ -9341,6 +9754,11 @@ async function assistantMontaNeuralCore(el) {
     assistantRenderNeuralCore(el, (data && data.state) || 'assistant_offline');
     return;
   }
+  if (status === 401 || status === 403) {
+    neuralGraph = null;
+    assistantRenderNeuralCore(el, 'no-permission', (data && (data.message || data.error)) || 'Non autorizzato.');
+    return;
+  }
   if (status === 0 || status >= 400) {
     neuralGraph = null;
     assistantRenderNeuralCore(el, 'error', (data && (data.message || data.error)) || `Errore (${status}).`);
@@ -9367,6 +9785,10 @@ function assistantRenderNeuralCore(el, stato, erroreTesto) {
         raggiungibile (RFC-008 D7): questo e' un degrado, non un errore bloccante.</div></div>`;
     return;
   }
+  if (stato === 'no-permission') {
+    el.innerHTML = `<div class="void">${assistantBadge('no-permission')} ${esc(erroreTesto || 'Non autorizzato.')}</div>`;
+    return;
+  }
   if (stato === 'error') {
     el.innerHTML = `<div class="void">${assistantBadge('error')} ${esc(erroreTesto || 'errore sconosciuto.')}</div>`;
     return;
@@ -9378,30 +9800,38 @@ function assistantRenderNeuralCore(el, stato, erroreTesto) {
   }
   const tipi = [...new Set(grafo.nodes.map((n) => n.type))].sort();
   const owner = [...new Set(grafo.nodes.map((n) => n.owner))].sort();
-  el.innerHTML = `
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center">
-      ${assistantBadge('connected')}
-      <select id="ncFiltroTipo" style="font-size:12px" aria-label="Filtra per tipo"><option value="">Tutti i tipi</option>
+  const stati = [...new Set(grafo.nodes.map((n) => n.status || 'idle'))].sort();
+  const prova = grafo.nodes.some((n) => n.mock);
+  el.innerHTML = `<div class="mem nc">
+    <div class="mem-bar">
+      <span class="badge b-ok">● connesso</span>
+      <select id="ncFiltroTipo" aria-label="Filtra per tipo"><option value="">Tutti i tipi</option>
         ${tipi.map((t) => `<option value="${esc(t)}"${t === neuralFiltroTipo ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
-      <select id="ncFiltroOwner" style="font-size:12px" aria-label="Filtra per owner"><option value="">Tutti gli owner</option>
+      <select id="ncFiltroOwner" aria-label="Filtra per owner"><option value="">Tutti gli owner</option>
         ${owner.map((o) => `<option value="${esc(o)}"${o === neuralFiltroOwner ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>
-      <input id="ncRicerca" type="search" placeholder="Cerca id o etichetta..." value="${esc(neuralRicerca)}"
-        aria-label="Cerca nel grafo" style="font-size:12px;min-width:160px">
+      <label class="mem-cerca" for="ncRicerca">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>
+        <input id="ncRicerca" type="search" placeholder="Cerca id o etichetta…" value="${esc(neuralRicerca)}" aria-label="Cerca nel grafo"></label>
       <span class="spacer"></span>
       <button class="ghost" id="ncFit" type="button" title="Adatta alla vista">Adatta</button>
-      <button class="ghost" id="ncZoomIn" type="button" title="Zoom avanti">+</button>
-      <button class="ghost" id="ncZoomOut" type="button" title="Zoom indietro">-</button>
+      <button class="ghost" id="ncZoomIn" type="button" aria-label="Aumenta lo zoom">+</button>
+      <button class="ghost" id="ncZoomOut" type="button" aria-label="Riduci lo zoom">−</button>
       <button class="ghost" id="ncVista" type="button">${neuralVistaLista ? 'Vista grafo' : 'Vista lista'}</button>
     </div>
-    <div class="row" style="gap:10px;align-items:flex-start;flex-wrap:wrap">
-      <div style="flex:1;min-width:260px">
-        <div id="neuralGrafoBox" style="height:420px;border:1px solid rgba(148,163,184,.25);border-radius:8px;background:rgba(255,255,255,.02);${neuralVistaLista ? 'display:none' : ''}"></div>
-        <div id="neuralListaBox" role="list" aria-label="Nodi del grafo (vista lista)" style="max-height:420px;overflow:auto;${neuralVistaLista ? '' : 'display:none'}"></div>
+    <div class="mem-pillole" aria-label="Legenda degli stati">
+      ${stati.map((s) => `<span class="nc-leg" style="--lc:${NEURAL_COLORI_STATO[s] || '#9ca3af'}"><i></i>${esc(s)}</span>`).join('')}
+      ${prova ? '<span class="badge b-mock">◆ tratteggiato = dati di prova</span>' : ''}
+      <span class="nc-leg m">${grafo.nodes.length} nodi · ${grafo.edges.length} relazioni</span>
+    </div>
+    <div class="mem-corpo">
+      <div class="mem-vista">
+        <div id="neuralGrafoBox" class="mem-grafo nc-box" style="${neuralVistaLista ? 'display:none' : ''}"></div>
+        <div id="neuralListaBox" role="list" aria-label="Nodi del grafo (vista lista)" class="nc-lista" style="${neuralVistaLista ? '' : 'display:none'}"></div>
       </div>
-      <div id="neuralDettaglio" class="riquadro" style="width:260px;flex:none;font-size:12px">
-        <div class="void">Seleziona un nodo per vedere i dettagli.</div>
-      </div>
-    </div>`;
+      <section id="neuralDettaglio" class="mem-scheda" aria-label="Dettaglio del nodo">
+        <div class="void">Seleziona un nodo per vedere tipo, stato, riferimenti e azioni.</div>
+      </section>
+    </div></div>`;
 
   $('ncFiltroTipo').onchange = (e) => { neuralFiltroTipo = e.target.value; assistantNeuralApplicaFiltri(); };
   $('ncFiltroOwner').onchange = (e) => { neuralFiltroOwner = e.target.value; assistantNeuralApplicaFiltri(); };
@@ -9424,16 +9854,16 @@ function assistantNeuralInizializzaCytoscape(grafo) {
   }
   const elementi = [
     ...grafo.nodes.map((n) => ({
-      data: { id: n.id, label: n.label, tipo: n.type, owner: n.owner, status: n.status, risk: n.risk_level || '' },
-      classes: 'nc-stato-' + (n.status || 'idle') + (n.risk_level === 'critical' ? ' nc-critical' : ''),
+      data: { id: n.id, label: n.mock ? n.label + ' · dati di prova' : n.label, tipo: n.type, owner: n.owner, status: n.status, risk: n.risk_level || '' },
+      classes: 'nc-stato-' + (n.status || 'idle') + (n.risk_level === 'critical' ? ' nc-critical' : '') + (n.mock ? ' nc-mock' : ''),
     })),
-    ...grafo.edges.map((e) => ({ data: { id: e.id, source: e.source, target: e.target, label: e.type } })),
+    ...grafo.edges.map((e) => ({ data: { id: e.id, source: e.source, target: e.target, label: e.type }, classes: e.mock ? 'nc-mock' : '' })),
   ];
   neuralCy = cytoscape({
     container: box,
     elements: elementi,
     style: neuralStileCytoscape(),
-    layout: { name: 'cose', animate: false, fit: true, padding: 20 },
+    layout: { name: 'cose', animate: false, fit: true, padding: 24 },
     wheelSensitivity: 0.2,
   });
   neuralCy.on('tap', 'node', (ev) => assistantNeuralApriDettaglio(ev.target.id()));
@@ -9441,10 +9871,13 @@ function assistantNeuralInizializzaCytoscape(grafo) {
   assistantNeuralApplicaFiltri();
 }
 
+// Stile della tavola Memoria/Neural Core: nodo scuro con bordo del colore
+// dello stato, etichetta chiara, archi ciano tenui; i nodi `mock` hanno il
+// bordo tratteggiato (e l'etichetta «dati di prova»).
 function neuralStileCytoscape() {
   const regoleStato = Object.entries(NEURAL_COLORI_STATO).map(([stato, colore]) => ({
     selector: `node.nc-stato-${stato}`,
-    style: { 'background-color': colore },
+    style: { 'border-color': colore },
   }));
   const regoleForma = Object.entries(NEURAL_FORME).map(([tipo, forma]) => ({
     selector: `node[tipo = "${tipo}"]`,
@@ -9452,20 +9885,23 @@ function neuralStileCytoscape() {
   }));
   return [
     { selector: 'node', style: {
-      shape: 'ellipse', 'background-color': '#9ca3af', label: 'data(label)',
-      'font-size': 9, color: '#e5e7eb', 'text-valign': 'bottom', 'text-margin-y': 4,
-      'text-wrap': 'ellipsis', 'text-max-width': '80px', width: 26, height: 26,
-      'border-width': 1.5, 'border-color': 'rgba(0,0,0,.35)',
+      shape: 'ellipse', 'background-color': '#141F32', label: 'data(label)',
+      'font-family': 'Manrope, sans-serif', 'font-size': 10, 'font-weight': 600, color: '#C4CEDA',
+      'text-valign': 'bottom', 'text-margin-y': 5, 'text-wrap': 'ellipsis', 'text-max-width': '96px',
+      'text-background-color': '#03060B', 'text-background-opacity': 0.78, 'text-background-padding': 2,
+      width: 28, height: 28, 'border-width': 2, 'border-color': '#9ca3af',
     } },
     ...regoleForma,
     ...regoleStato,
-    { selector: 'node.nc-critical', style: { 'border-width': 3, 'border-color': '#ef4444' } },
-    { selector: 'node:selected', style: { 'border-width': 3, 'border-color': '#38bdf8' } },
+    { selector: 'node.nc-mock', style: { 'border-style': 'dashed', color: '#FFC85C' } },
+    { selector: 'node.nc-critical', style: { 'border-width': 4, 'border-color': '#FF8C8C' } },
+    { selector: 'node:selected', style: { 'background-color': '#1B2A41', 'overlay-color': '#3FE0FF', 'overlay-opacity': 0.18, 'overlay-padding': 6 } },
     { selector: 'edge', style: {
-      width: 1.4, 'line-color': 'rgba(148,163,184,.55)', 'target-arrow-color': 'rgba(148,163,184,.55)',
+      width: 1.3, 'line-color': 'rgba(143,227,255,.38)', 'target-arrow-color': 'rgba(143,227,255,.38)',
       'target-arrow-shape': 'triangle', 'curve-style': 'bezier', label: 'data(label)',
-      'font-size': 7, color: 'rgba(148,163,184,.9)', 'text-rotation': 'autorotate',
+      'font-size': 8, color: '#7488A3', 'text-rotation': 'autorotate',
     } },
+    { selector: 'edge.nc-mock', style: { 'line-style': 'dashed' } },
     { selector: '.nc-hidden', style: { display: 'none' } },
   ];
 }
@@ -9517,11 +9953,11 @@ function assistantNeuralRenderLista() {
   const grafo = neuralGraph || { nodes: [], edges: [] };
   const nodi = grafo.nodes.filter(assistantNeuralCorrisponde);
   box.innerHTML = nodi.length ? nodi.map((n) => `
-    <button class="riquadro clic" role="listitem" data-nc-nodo="${esc(n.id)}" type="button"
-      style="display:block;width:100%;text-align:left;margin-bottom:4px">
+    <button class="nc-voce${n.mock ? ' mock' : ''}" role="listitem" data-nc-nodo="${esc(n.id)}" type="button">
       <b>${esc(n.label)}</b>
-      <div style="font-size:11px;color:var(--muted)">${esc(n.type)} · ${esc(n.owner)} ·
-        <span style="color:${NEURAL_COLORI_STATO[n.status] || 'inherit'}">${esc(n.status)}</span></div>
+      <span class="m">${esc(n.type)} · ${esc(n.owner)} ·
+        <span style="color:${NEURAL_COLORI_STATO[n.status] || 'inherit'}">${esc(n.status)}</span></span>
+      ${n.mock ? '<span class="badge b-mock">◆ dati di prova</span>' : ''}
     </button>`).join('') : '<div class="void">Nessun nodo corrisponde ai filtri.</div>';
   box.querySelectorAll('[data-nc-nodo]').forEach((b) => {
     b.onclick = () => assistantNeuralApriDettaglio(b.dataset.ncNodo);
@@ -9535,7 +9971,7 @@ async function assistantNeuralApriDettaglio(id) {
   box.innerHTML = `<div class="void">${assistantBadge('loading')} nodo...</div>`;
   const { status, data } = await assistantFetch('GET', '/api/assistant/v1/nodes/' + id);
   if (status !== 200) {
-    box.innerHTML = `<div class="void">${assistantBadge('error')} ${esc((data && (data.message || data.error)) || 'nodo non trovato.')}</div>`;
+    box.innerHTML = `<div class="void">${assistantBadge(status === 401 || status === 403 ? 'no-permission' : 'error')} ${esc((data && (data.message || data.error)) || 'nodo non trovato.')}</div>`;
     return;
   }
   assistantNeuralRenderDettaglio(box, data);
@@ -9543,30 +9979,54 @@ async function assistantNeuralApriDettaglio(id) {
 
 function assistantNeuralRenderDettaglio(box, nodo, esito) {
   const azioni = NEURAL_AZIONI_PER_TIPO[nodo.type] || [];
-  const righe = [
-    ['Tipo', nodo.type], ['Owner', nodo.owner], ['Stato', nodo.status],
-    ['Rischio', nodo.risk_level || '—'], ["Modalita'", nodo.autonomy_mode || '—'],
-  ];
+  const colore = NEURAL_COLORI_STATO[nodo.status] || '#9ca3af';
+  const kv = [];
+  const voce = (k, v) => { if (v !== null && v !== undefined && v !== '') kv.push(`<div class="kv"><span>${esc(k)}</span><span>${esc(String(v))}</span></div>`); };
+  voce('Tipo', nodo.type);
+  voce('Owner', nodo.owner);
+  voce('Rischio', nodo.risk_level);
+  voce("Modalità", nodo.autonomy_mode);
+  voce('Configurazione', nodo.config_ref);
+  voce('Permessi', nodo.permissions_ref);
+  voce('Runtime', nodo.runtime_ref);
+  const metriche = nodo.metrics && typeof nodo.metrics === 'object' ? Object.entries(nodo.metrics) : [];
+  metriche.forEach(([k, v]) => voce(k, typeof v === 'object' && v !== null ? JSON.stringify(v) : v));
   const messaggioEsito = esito
-    ? `<div style="font-size:11px;margin:6px 0;color:${esito.tipo === 'pending' ? '#f59e0b' : (esito.tipo === 'saved' ? 'var(--ok)' : 'var(--ko)')}">${esc(esito.testo)}</div>`
+    ? `<div class="mem-esito-t${esito.tipo === 'errore' ? ' ko' : ''}" style="margin:6px 0;color:${esito.tipo === 'pending' ? '#FFC85C' : (esito.tipo === 'saved' ? 'var(--ok)' : 'var(--ko)')}">${esc(esito.testo)}</div>`
     : '';
+  const pericolosa = (a) => nodo.type === 'permission';
   box.innerHTML = `
-    <div class="row" style="justify-content:space-between;align-items:flex-start">
-      <b style="word-break:break-all">${esc(nodo.label)}</b>
-      <button class="ghost" id="ncChiudiDettaglio" type="button" title="Chiudi" style="padding:0 6px">×</button>
+    <div class="mem-scheda-t">
+      <span class="mem-lv" style="--lc:${colore}"><i></i>${esc(nodo.status || 'idle')}</span>
+      <span class="m" style="word-break:break-all">${esc(nodo.id)}</span>
+      <span class="spacer"></span>
+      <button class="quiet" id="ncChiudiDettaglio" type="button" aria-label="Chiudi il dettaglio">Chiudi</button>
     </div>
-    <div style="font-size:11px;color:var(--muted);word-break:break-all;margin-bottom:6px">${esc(nodo.id)}</div>
-    ${righe.map(([k, v]) => `<div style="margin-bottom:3px"><span style="color:var(--muted)">${esc(k)}:</span> ${esc(String(v))}</div>`).join('')}
+    <h2 class="mem-scheda-h">${esc(nodo.label)}</h2>
+    ${nodo.mock ? '<div><span class="badge b-mock">◆ dati di prova</span></div>' : ''}
+    <div class="mem-kv">${kv.join('')}</div>
     ${messaggioEsito}
-    ${azioni.length ? `<div class="row" style="gap:4px;margin-top:8px;flex-wrap:wrap">
-      ${azioni.map((a) => `<button class="ghost" data-nc-azione="${esc(a)}" type="button" style="font-size:11px">${esc(a)}</button>`).join('')}
-    </div>` : '<div style="font-size:11px;color:var(--muted);margin-top:8px">Nessuna azione disponibile per questo tipo di nodo.</div>'}`;
+    ${azioni.length ? `<div class="mem-strumenti">
+      ${azioni.map((a) => `<button class="${pericolosa(a) ? 'pericolosa' : 'ghost'}" data-nc-azione="${esc(a)}" type="button">${esc(a)}${pericolosa(a) ? '…' : ''}</button>`).join('')}
+    </div>` : '<div class="mem-nota">Questo tipo di nodo non espone azioni.</div>'}`;
   $('ncChiudiDettaglio').onclick = () => {
     neuralNodoSelezionato = null;
-    box.innerHTML = '<div class="void">Seleziona un nodo per vedere i dettagli.</div>';
+    box.innerHTML = '<div class="void">Seleziona un nodo per vedere tipo, stato, riferimenti e azioni.</div>';
   };
   box.querySelectorAll('[data-nc-azione]').forEach((b) => {
-    b.onclick = () => assistantNeuralEseguiAzione(box, nodo, b.dataset.ncAzione);
+    b.onclick = () => {
+      const azione = b.dataset.ncAzione;
+      if (!pericolosa(azione)) { assistantNeuralEseguiAzione(box, nodo, azione); return; }
+      // Permessi: azione pericolosa (GRAFICA-G §2.5), sempre con conferma nel modale dell'app.
+      openModal(`<h3>Confermi «${esc(azione)}» sul permesso ${esc(nodo.label)}?</h3>
+        <div style="font-size:13px;color:var(--muted);margin:8px 0">Cambia i permessi dell'assistente. La decisione finale resta al Control Plane Gate, che può chiedere un'ulteriore approvazione.</div>
+        <div class="row" style="gap:8px;justify-content:flex-end">
+          <button class="ghost" id="ncAnnullaAzione" type="button">Annulla</button>
+          <button class="pericolosa" id="ncConfermaAzione" type="button">${esc(azione)}</button>
+        </div>`);
+      $('ncAnnullaAzione').onclick = () => closeModal();
+      $('ncConfermaAzione').onclick = () => { closeModal(); assistantNeuralEseguiAzione(box, nodo, azione); };
+    };
   });
 }
 
