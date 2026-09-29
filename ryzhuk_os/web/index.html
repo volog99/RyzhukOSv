@@ -637,6 +637,78 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
 }
 </style>
 <link rel="stylesheet" href="/vendor/xterm/xterm.css">
+<style id="stile-percorso">
+/* T-103: campo percorso e selettore di cartelle/file (GRAFICA-G §5) */
+.campo-percorso{display:flex;flex-direction:column;gap:6px;min-width:0;margin-bottom:13px}
+.campo-percorso>label{display:block;font-family:var(--body);font-weight:600;font-size:12px;line-height:1.4;letter-spacing:0;text-transform:none;color:var(--ink-2)}
+.cp-riga{display:flex;gap:8px;align-items:center;min-width:0}
+.cp-riga input{flex:1 1 auto;width:auto;min-width:0;min-height:40px;font-family:var(--mono);font-size:12px;background:var(--surface-1);border:1.5px solid var(--border-control)}
+.cp-riga button{flex:none;min-height:40px;white-space:nowrap}
+.campo-percorso[data-stato="warn"] .cp-riga input{border-color:var(--gold)}
+.campo-percorso[data-stato="err"] .cp-riga input,.campo-percorso .cp-riga input[aria-invalid="true"]{border-color:var(--ko)}
+.cp-stato{font-family:var(--mono);font-size:11px;font-weight:500;line-height:1.4;min-height:16px;color:var(--muted);overflow-wrap:anywhere}
+.cp-stato.ok{color:var(--ok)}
+.cp-stato.warn{color:var(--gold)}
+.cp-stato.info{color:#8FE3FF}
+.cp-stato.ko{color:var(--ko)}
+.cp-aiuto{font-size:11px;color:var(--muted);line-height:1.5}
+.cp-sezione{padding:18px;margin:14px 0 6px;display:flex;flex-direction:column;gap:2px}
+.cp-sezione h3{margin:0 0 6px}
+.cp-inserisci{margin-top:6px}
+.pc-velo{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(3,6,11,.74);backdrop-filter:blur(2px)}
+.pc-dialog{width:min(820px,100%);height:min(640px,100%);display:flex;flex-direction:column;border-radius:20px;background:var(--card);border:1px solid var(--line-strong);box-shadow:0 30px 80px -20px rgba(0,0,0,.8),0 0 0 1px rgba(63,224,255,.12);color:var(--ink);overflow:hidden}
+.pc-testa{display:flex;align-items:center;gap:12px;padding:18px 20px 12px}
+.pc-testa>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pc-testa h2{margin:0;font-family:var(--display);font-size:20px;font-weight:700;letter-spacing:0;text-transform:none}
+.pc-testa span{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.pc-ib{width:36px;min-height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.pc-ib:disabled,.pc-pic:disabled,#pcUsa:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.pc-icona{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.pc-icona.s{width:15px;height:15px}
+.pc-barra{display:flex;align-items:center;gap:6px;padding:0 20px 12px;border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
+.pc-briciole{display:flex;align-items:center;flex:1 1 200px;min-width:0;min-height:36px;padding:0 6px;border-radius:10px;background:var(--bg-base);border:1px solid var(--line-strong);overflow-x:auto;white-space:nowrap}
+.pc-briciole button{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--ink-2);background:none;border:0;border-radius:6px;padding:4px 6px;min-height:0;cursor:pointer}
+.pc-briciole button:hover{background:rgba(255,255,255,.04);color:var(--ink);transform:none}
+.pc-briciole button[aria-current="location"]{color:var(--ink);font-weight:700}
+.pc-briciole i{font-style:normal;color:var(--border-control)}
+.pc-pic{min-height:36px;padding:0 10px;font-size:12px}
+.pc-nuova{display:flex;align-items:flex-end;gap:8px;padding:10px 20px;border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
+.pc-nuova[hidden]{display:none}
+.pc-nuova .pc-cf{flex:1 1 220px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.pc-nuova label{font-size:12px;font-weight:600;color:var(--ink-2)}
+.pc-nuova input{width:100%;min-height:40px}
+.pc-err{width:100%;font-family:var(--mono);font-size:11px;color:var(--ko)}
+.pc-corpo{flex:1;min-height:0;display:flex}
+.pc-posizioni{width:200px;flex:none;padding:12px 10px;display:flex;flex-direction:column;gap:2px;border-right:1px solid var(--line-soft);overflow:auto}
+.pc-cap{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8FE3FF;padding:10px 10px 6px}
+.pc-cap:first-child{padding-top:4px}
+.pc-src{display:flex;align-items:center;gap:10px;min-height:34px;padding:0 10px;border-radius:8px;font-size:13px;font-weight:600;color:var(--ink-2);background:none;border:0;text-align:left;cursor:pointer;width:100%}
+.pc-src span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pc-src:hover{background:rgba(255,255,255,.04);color:var(--ink);transform:none}
+.pc-src[aria-current="location"]{background:var(--surface-2);color:var(--ink)}
+.pc-elenco{flex:1;min-width:0;padding:10px 14px;display:flex;flex-direction:column;gap:2px;overflow:auto}
+.pc-riga,.pc-intest{display:grid;grid-template-columns:minmax(0,1fr) 110px 120px;gap:12px;align-items:center}
+.pc-intest{padding:4px 12px 8px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.pc-riga{width:100%;min-height:36px;padding:0 12px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ink);font:600 13px var(--body);text-align:left;cursor:pointer}
+.pc-riga:hover{background:rgba(255,255,255,.04);transform:none;border-color:transparent}
+.pc-riga[aria-pressed="true"]{background:var(--surface-2);border-color:rgba(63,224,255,.55)}
+.pc-riga .pc-nome{display:flex;align-items:center;gap:10px;min-width:0}
+.pc-riga .pc-nome span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pc-riga .pc-nome svg{color:var(--cyan-soft)}
+.pc-riga[data-nascosta="1"] .pc-nome svg{color:var(--muted)}
+.pc-riga[data-tipo="file"] .pc-nome svg{color:var(--ink-2)}
+.pc-riga .pc-m{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--muted)}
+.pc-stato{padding:26px 12px;text-align:center;font-size:12.5px;line-height:1.6;color:var(--muted-2);display:flex;flex-direction:column;align-items:center;gap:10px}
+.pc-stato.ko{color:var(--ko)}
+.pc-nota{padding:8px 12px;font-size:11px;color:var(--gold);font-family:var(--mono)}
+.pc-piede{padding:14px 20px 18px;border-top:1px solid var(--line-soft);display:flex;flex-direction:column;gap:10px}
+.pc-piede label{font-size:12px;font-weight:600;color:var(--ink-2)}
+.pc-piede input{width:100%;min-height:40px;font-family:var(--mono);font-size:12px;border-color:var(--cyan-soft)}
+.pc-azioni{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pc-azioni .pc-badge{display:flex;gap:8px;flex-wrap:wrap;flex:1;min-width:0}
+.pc-dialog .badge.b-info{color:#8FE3FF;background:rgba(143,227,255,.08);border-color:rgba(143,227,255,.35)}
+@media (max-width:640px){.pc-posizioni{display:none}.pc-riga,.pc-intest{grid-template-columns:minmax(0,1fr) 90px}.pc-riga>:nth-child(3),.pc-intest>:nth-child(3){display:none}}
+</style>
 </head>
 <body>
 <div id="avvio" class="avvio" hidden role="img" aria-label="RyzhukOS si sta avviando">
@@ -1208,8 +1280,7 @@ function renderAgentPane(a) {
     <h2 style="margin:16px 0 8px">Comandi</h2>
     <div class="field"><label><input type="checkbox" id="fShell" ${(a.params || {}).shell ? 'checked' : ''}> puo' eseguire comandi</label>
       <div style="font-size:11px;color:#64748b;margin-top:4px">Esegue solo dentro la cartella qui sotto e solo i comandi elencati. Senza entrambi non esegue niente.</div></div>
-    <div class="field"><label>cartella di lavoro</label>
-      <input type="text" id="fShellCwd" value="${esc((a.params || {}).shellCwd || '')}" placeholder="C:\\Users\\...\\progetto"></div>
+    <div class="campo-percorso" data-kind="dir"><label for="fShellCwd">cartella di lavoro</label><div class="cp-riga"><input id="fShellCwd" type="text" autocomplete="off" value="${esc((a.params || {}).shellCwd || '')}" placeholder="C:\\Users\\...\\progetto"><button type="button" class="ghost" data-sfoglia>Sfoglia…</button></div><div class="cp-stato" aria-live="polite"></div></div>
     <div class="field"><label>comandi consentiti (virgole)</label>
       <input type="text" id="fShellAllow" value="${esc(((a.params || {}).shellAllow || []).join(', '))}" placeholder="git, python -m pytest, dir"></div>
     <div class="row"><button id="saveShell">salva i comandi</button></div>
@@ -2175,7 +2246,7 @@ async function projectBrainPanel() {
     ${projects.map(p => `<div class="mRow"><span class="mName">${esc(p.id)}</span><span style="font-size:10px;color:var(--muted)">${esc(p.root)}</span><span class="chip">${p.readOnly ? 'sola lettura' : 'scrittura autorizzata'}</span><button class="ghost" onclick="projectBrainScan('${esc(p.id)}')">analizza</button></div>`).join('') || '<div class="void">Nessun progetto collegato.</div>'}
     <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">
       <div class="field"><label>ID progetto</label><input id="piId" placeholder="es. ryzhuk-os"></div>
-      <div class="field"><label>Cartella locale</label><input id="piRoot" placeholder="C:\\progetti\\mio-progetto"></div>
+      <div class="campo-percorso" data-kind="dir"><label for="piRoot">Cartella locale</label><div class="cp-riga"><input id="piRoot" type="text" autocomplete="off" placeholder="C:\\progetti\\mio-progetto"><button type="button" class="ghost" data-sfoglia>Sfoglia…</button></div><div class="cp-stato" aria-live="polite"></div></div>
       <div class="row"><button class="primary" onclick="projectBrainConnect()">collega in sola lettura</button><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>
     </div>`);
 }
@@ -2837,7 +2908,8 @@ async function serversPanel() {
     <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
       <div style="font-size:11px;color:#64748b;margin-bottom:8px">Oppure a mano, un comando qualunque</div>
       <div class="field"><label>nome</label><input type="text" id="svName" placeholder="es. progetti"></div>
-      <div class="field"><label>comando</label><input type="text" id="svCmd" placeholder="npx -y @modelcontextprotocol/server-filesystem C:\\progetti"></div>
+      <div class="field"><label>comando</label><input type="text" id="svCmd" placeholder="npx -y @modelcontextprotocol/server-filesystem C:\\progetti">
+        <button type="button" class="ghost cp-inserisci" data-inserisci-percorso="svCmd" data-kind="dir" data-titolo="comando">Inserisci percorso…</button></div>
       <div class="field"><label>ambiente (CHIAVE=valore, uno per riga)</label><textarea id="svEnv" placeholder="TOKEN=..."></textarea></div>
       <div class="row"><button class="primary" id="svAdd">aggiungi</button>
         <span class="spacer"></span>
@@ -2880,7 +2952,9 @@ async function serversPanel() {
         const cfg = card.querySelector('.catcfg');
         if (cfg.style.display === 'none') {
           const needs = [];
-          if (e.argLabel) needs.push(`<div class="field"><label>${esc(e.argLabel)}</label><input type="text" class="cfgarg"></div>`);
+          if (e.argLabel) needs.push(/cartella|file|percorso/i.test(e.argLabel)
+            ? campoPercorsoHtml({id: 'cfgarg-' + e.key, label: e.argLabel, classe: 'cfgarg', kind: /file/i.test(e.argLabel) ? 'file' : 'dir', ext: /\.db/i.test(e.argLabel) ? '.db,.sqlite,.sqlite3' : ''})
+            : `<div class="field"><label>${esc(e.argLabel)}</label><input type="text" class="cfgarg"></div>`);
           for (const [k, hint] of Object.entries(e.env || {})) needs.push(`<div class="field"><label>${esc(k)} · ${esc(hint)}</label><input type="password" class="cfgenv" data-env="${esc(k)}"></div>`);
           needs.push(`<div class="row"><span class="spacer"></span><button class="primary" data-confirm>conferma</button></div>`);
           cfg.innerHTML = needs.join('');
@@ -3400,7 +3474,7 @@ async function controlPanel(keepScroll) {
 
   let body = '';
   if (panelTab === 'generale') {
-    body = groups.map(g => `<h3 style="margin:14px 0 2px">${esc(g)}</h3>` +
+    body = sezioneCartelleEPercorsi(data.settings) + groups.map(g => `<h3 style="margin:14px 0 2px">${esc(g)}</h3>` +
       caps.filter(c => c.group === g).map(c => `
         <div class="cap">
           <div class="txt"><div class="nm">${esc(c.label)}${c.ready ? '' : ' <span class="chip">non ancora disponibile</span>'}</div>
@@ -3424,13 +3498,13 @@ async function controlPanel(keepScroll) {
     const byGroup = {};
     for (const row of data.settings) (byGroup[row.group] = byGroup[row.group] || []).push(row);
     body = Object.keys(byGroup).map(g => `<h3 style="margin:14px 0 2px">${esc(g)}</h3>` +
-      byGroup[g].map(row => `
+      byGroup[g].map(row => PERCORSI_IMPOSTAZIONI[row.key] ? campoImpostazione(row) : `
         <div class="cap">
           <div class="txt"><div class="nm">${esc(row.label)}</div><div class="hp">${esc(row.help)}</div></div>
           ${row.type === 'switch'
             ? `<button class="${row.value ? 'danger' : 'ghost'}" data-flag="${row.key}">${row.value ? 'acceso' : 'spento'}</button>`
             : row.type === 'text'
-              ? `<input type="text" data-txt="${row.key}" value="${esc(row.value || '')}" placeholder="C:\\Users\\tu\\progetto" style="width:280px">`
+              ? `<input type="text" data-txt="${row.key}" value="${esc(row.value || '')}" style="width:280px">`
               : row.type === 'select' ? `<select data-txt="${row.key}">${(row.options || []).map(o => `<option value="${esc(o)}" ${row.value === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` : `<input type="number" step="any" data-num="${row.key}" value="${row.value}" style="width:120px">`}
         </div>`).join('')).join('');
   } else if (panelTab === 'comportamento') {
@@ -4040,12 +4114,12 @@ function agentForm() {
       box.innerHTML = `
         <div class="field"><label>comando</label><input type="text" id="nCommand" placeholder="claude -p --output-format stream-json --verbose">
           <div style="font-size:11px;color:#64748b;margin-top:4px">Il testo del messaggio arriva sullo standard input. Usa {prompt} negli argomenti se il programma lo vuole come parametro.</div></div>
-        <div class="field"><label>cartella di lavoro</label><input type="text" id="nCwd" placeholder="C:\\Users\\..."></div>
+        <div class="campo-percorso" data-kind="dir"><label for="nCwd">cartella di lavoro</label><div class="cp-riga"><input id="nCwd" type="text" autocomplete="off" placeholder="C:\\Users\\..."><button type="button" class="ghost" data-sfoglia>Sfoglia…</button></div><div class="cp-stato" aria-live="polite"></div></div>
         <div class="field"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="nStreamJson"> l'output e' stream-json (Claude Code)</label></div>`;
     } else {
       box.innerHTML = `
         <div class="field"><label>indirizzo della chat</label><input type="text" id="bUrl" placeholder="https://claude.ai/new"></div>
-        <div class="field"><label>cartella profilo del browser (dove sei gia' connesso)</label><input type="text" id="bProfile" placeholder="C:\\Users\\...\\RyzhukOSProfile"></div>
+        <div class="campo-percorso" data-kind="dir"><label for="bProfile">cartella profilo del browser (dove sei gia' connesso)</label><div class="cp-riga"><input id="bProfile" type="text" autocomplete="off" placeholder="C:\\Users\\...\\RyzhukOSProfile"><button type="button" class="ghost" data-sfoglia>Sfoglia…</button></div><div class="cp-stato" aria-live="polite"></div></div>
         <div class="field"><label>selettore della casella di testo</label><input type="text" id="bInput" placeholder="div[contenteditable=true]"></div>
         <div class="field"><label>selettore delle risposte</label><input type="text" id="bReply" placeholder=".font-claude-message"></div>
         <div class="warn" style="margin-bottom:8px">Serve Playwright (pip install playwright, poi playwright install chromium). E' la strada piu' fragile: se il sito cambia, i selettori vanno rifatti.</div>`;
@@ -5096,8 +5170,8 @@ async function codeMemoryPanel() {
     <div id="cmScheda"></div>
     <h3 style="margin-top:14px">Radice Code Memory</h3>
     <div style="font-size:11px;color:#64748b;margin-bottom:8px">Cartella «pieces/» da (re)indicizzare. Vuota: si usa la variabile d'ambiente RYZHUK_OS_CODE_MEMORY_ROOT; senza nessuna delle due, nessuna radice (le rotte rispondono con un errore esplicito, mai indovinata).</div>
+    <div class="campo-percorso" data-kind="dir"><label for="cmRootInput">Cartella «pieces/»</label><div class="cp-riga"><input id="cmRootInput" type="text" autocomplete="off" placeholder="es. ...\\ryzhukai.net\\docs\\code-memory\\pieces"><button type="button" class="ghost" data-sfoglia>Sfoglia…</button></div><div class="cp-stato" aria-live="polite"></div></div>
     <div class="row">
-      <input type="text" id="cmRootInput" placeholder="es. ...\\ryzhukai.net\\docs\\code-memory\\pieces" style="flex:1;padding:8px 10px">
       <button class="primary" id="cmRootSalva">salva radice</button>
     </div>
     <div class="row" style="margin-top:10px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
@@ -5135,6 +5209,7 @@ async function codeMemoryPanel() {
   const panel = await api('GET', '/api/panel');
   const rootSetting = (panel.settings || []).find(s => s.key === 'code_memory_root') || {};
   $('cmRootInput').value = rootSetting.value || '';
+  verificaCampoPercorso($('cmRootInput'));
   $('cmRootStato').textContent = rootSetting.value
     ? `radice: ${rootSetting.value}` : "radice: non impostata (ripiego: variabile d'ambiente, poi nessuna)";
   $('cmRootSalva').onclick = async () => {
@@ -8544,6 +8619,517 @@ connect();
 caricaSezioni()
   .catch(() => 0)
   .then(() => avviaGuscio());
+</script>
+<script id="js-percorso">
+// T-103: campo percorso con «Sfoglia…» e selettore di cartelle/file (GRAFICA-G §5).
+// Contratto del markup: .campo-percorso[data-kind][data-ext] > label + .cp-riga(input, [data-sfoglia]) + .cp-stato.
+(function () {
+  'use strict';
+  const ICONA = {
+    cartella: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    file: '<path d="M6 2h8l5 5v15H6zM14 2v5h5"/>',
+    indietro: '<path d="M15 6l-6 6 6 6"/>',
+    su: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+    chiudi: '<path d="M6 6l12 12M18 6L6 18"/>',
+    piu: '<path d="M12 5v14M5 12h14"/>',
+    desktop: '<path d="M3 4h18v12H3zM8 20h8M12 16v4"/>',
+    scarica: '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>',
+    disco: '<path d="M4 6h16v12H4zM8 15h.01"/>',
+    casa: '<path d="M4 11l8-7 8 7v9H5v-9z"/>',
+    orologio: '<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"/>',
+  };
+  const svg = (nome, classe) => '<svg class="pc-icona ' + (classe || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + ICONA[nome] + '</svg>';
+  const esc2 = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+  // Come `api()` ma senza finestre native: qui l'errore si mostra nel punto giusto, con il codice HTTP.
+  async function fsApi(method, path, body) {
+    try {
+      const res = await fetch(path, {
+        method,
+        headers: {'Content-Type': 'application/json', 'X-Hub-Token': TOKEN},
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({error: 'risposta non leggibile'}));
+      if (!res.ok && !data.error) data.error = 'Errore ' + res.status + '.';
+      return {status: res.status, data};
+    } catch (_e) {
+      return {status: 0, data: {error: 'Ryzhuk OS non risponde: controlla che sia acceso e riprova.'}};
+    }
+  }
+
+  const chiaveConf = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  const unisci = (base, nome) => base + (/[\\/]$/.test(base) ? '' : (base.includes('\\') && !base.includes('/') ? '\\' : '/')) + nome;
+  function fmtData(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    const p2 = (n) => String(n).padStart(2, '0');
+    const ora = p2(d.getHours()) + ':' + p2(d.getMinutes());
+    const adesso = new Date();
+    if (d.toDateString() === adesso.toDateString()) return 'oggi ' + ora;
+    const giorno = p2(d.getDate()) + '/' + p2(d.getMonth() + 1);
+    return d.getFullYear() === adesso.getFullYear() ? giorno + ' ' + ora : giorno + '/' + d.getFullYear();
+  }
+  function fmtDim(n) {
+    if (n == null) return '';
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1).replace('.', ',') + ' KB';
+    return (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
+  }
+  function fmtVoci(e) {
+    if (e.kind === 'file') return fmtDim(e.size);
+    if (e.items == null) return '';
+    return e.items === 0 ? 'vuota' : e.items + (e.items === 1 ? ' elemento' : ' elementi');
+  }
+
+  // ------------------------------------------------------------ verifica di un percorso
+  // Frase + simbolo + classe a partire dalla risposta di /api/fs/check.
+  function descriviCheck(r) {
+    if (r.error) return {sym: '✕', cls: 'ko', st: 'err', testo: r.error};
+    if (r.ok && r.inside_authorized) return {sym: '✓', cls: 'ok', st: 'ok', testo: r.message};
+    if (r.ok) return {sym: '⚠', cls: 'warn', st: 'warn', testo: r.message};
+    if (!r.exists) return {sym: '○', cls: 'info', st: 'info', testo: r.message};
+    return {sym: '✕', cls: 'ko', st: 'err', testo: r.message};
+  }
+  const inputDi = (w) => w.querySelector('.cp-riga input');
+  const kindDi = (w) => (w.dataset.kind === 'file' ? 'file' : 'dir');
+  const timerCampo = new WeakMap();
+
+  function mostraStato(w, r) {
+    const st = w.querySelector('.cp-stato'), inp = inputDi(w);
+    if (!st || !inp) return;
+    if (!st.id && inp.id) st.id = 'cpst-' + inp.id;
+    if (st.id && !inp.getAttribute('aria-describedby')) inp.setAttribute('aria-describedby', st.id);
+    if (!r) {
+      st.textContent = ''; st.className = 'cp-stato'; st.removeAttribute('data-stato');
+      delete w.dataset.stato; inp.removeAttribute('aria-invalid');
+      return;
+    }
+    const d = descriviCheck(r);
+    st.textContent = d.sym + ' ' + d.testo;
+    st.className = 'cp-stato ' + d.cls;
+    st.dataset.stato = d.st;
+    w.dataset.stato = d.st;
+    if (d.st === 'err') inp.setAttribute('aria-invalid', 'true'); else inp.removeAttribute('aria-invalid');
+  }
+  async function verificaCampo(w) {
+    const inp = inputDi(w);
+    if (!inp) return;
+    const v = inp.value.trim();
+    const n = (w.__cpN = (w.__cpN || 0) + 1);
+    if (!v) { mostraStato(w, null); return; }
+    const r = await fsApi('GET', '/api/fs/check?path=' + encodeURIComponent(v) + '&kind=' + kindDi(w));
+    if (n !== w.__cpN || inp.value.trim() !== v) return;
+    mostraStato(w, r.status >= 400 || r.data.error ? {error: r.data.error || 'Verifica non riuscita.'} : r.data);
+  }
+  function pianifica(w, ritardo) {
+    clearTimeout(timerCampo.get(w));
+    timerCampo.set(w, setTimeout(() => verificaCampo(w), ritardo));
+  }
+  window.verificaCampoPercorso = function (el) {
+    const w = el && (el.classList && el.classList.contains('campo-percorso') ? el : el.closest && el.closest('.campo-percorso'));
+    if (w) pianifica(w, 0);
+  };
+
+
+  // ------------------------------------------------------------ costruttori di markup
+  window.campoPercorsoHtml = function (o) {
+    const file = o.kind === 'file';
+    return '<div class="campo-percorso" data-kind="' + (file ? 'file' : 'dir') + '"' + (o.ext ? ' data-ext="' + esc2(o.ext) + '"' : '') + '>' +
+      '<label for="' + esc2(o.id) + '">' + esc2(o.label) + '</label><div class="cp-riga">' +
+      '<input id="' + esc2(o.id) + '" type="text" autocomplete="off"' + (o.attrs ? ' ' + o.attrs : '') + (o.classe ? ' class="' + esc2(o.classe) + '"' : '') +
+      ' value="' + esc2(o.value || '') + '"' + (o.placeholder ? ' placeholder="' + esc2(o.placeholder) + '"' : '') + '>' +
+      '<button type="button" class="ghost" data-sfoglia>' + (file ? 'Sfoglia file…' : 'Sfoglia…') + '</button></div>' +
+      '<div class="cp-stato" aria-live="polite"></div>' + (o.aiuto ? '<div class="cp-aiuto">' + esc2(o.aiuto) + '</div>' : '') + '</div>';
+  };
+  // Le chiavi di impostazione (permissions.SETTINGS) che contengono percorsi.
+  const PERCORSI_IMPOSTAZIONI = {
+    cartella_progetto: {kind: 'dir', placeholder: 'C:\\Users\\tu\\progetto'},
+    code_memory_root: {kind: 'dir', placeholder: '...\\docs\\code-memory\\pieces'},
+    failure_catalog_path: {kind: 'file', ext: '.md', placeholder: '...\\docs\\errors-and-fixes\\CATALOG.md'},
+  };
+  window.PERCORSI_IMPOSTAZIONI = PERCORSI_IMPOSTAZIONI;
+  window.campoImpostazione = function (row) {
+    const def = PERCORSI_IMPOSTAZIONI[row.key];
+    if (!def) return '';
+    return window.campoPercorsoHtml({
+      id: 'set_' + row.key, label: row.label, kind: def.kind, ext: def.ext, value: row.value || '',
+      attrs: 'data-txt="' + esc2(row.key) + '"', placeholder: def.placeholder, aiuto: row.help,
+    });
+  };
+  // Impostazioni › Generale: la sezione «Cartelle e percorsi» con le sole chiavi che esistono davvero.
+  window.sezioneCartelleEPercorsi = function (settings) {
+    const campi = (settings || []).filter((r) => PERCORSI_IMPOSTAZIONI[r.key]).map(window.campoImpostazione).join('');
+    if (!campi) return '';
+    return '<section class="card cp-sezione" aria-labelledby="cpTitolo"><h3 id="cpTitolo">Cartelle e percorsi</h3>' +
+      '<div class="cp-aiuto" style="margin-bottom:10px">Ogni percorso si può scegliere con «Sfoglia…», scrivere o incollare. Il controllo lo fa Ryzhuk OS sul tuo PC.</div>' + campi + '</section>';
+  };
+
+  // ------------------------------------------------------------ il selettore
+  let aperto = null;
+
+  window.scegliPercorso = function (opts) {
+    opts = opts || {};
+    if (aperto) aperto(null);
+    return new Promise((risolvi) => {
+      const kind = opts.kind === 'file' ? 'file' : 'dir';
+      const ext = (Array.isArray(opts.ext) ? opts.ext.join(',') : String(opts.ext || '')).trim();
+      const titolo = String(opts.titolo || '').trim();
+      const precedente = document.activeElement;
+      let cur = '', parent = null, crumbs = [], entries = [], troncato = false, nascoste = false;
+      let storia = [], sel = '', errore = '', caricando = true, posti = [], reqId = 0, chiuso = false;
+      let checkRes = null, checkPer = '', timerCheck = null, checkId = 0;
+
+      const velo = document.createElement('div');
+      velo.className = 'pc-velo';
+      velo.id = 'pcVelo';
+      velo.innerHTML =
+        '<div class="pc-dialog" role="dialog" aria-modal="true" aria-labelledby="pcTitolo" aria-describedby="pcSotto">' +
+        '<div class="pc-testa"><div><h2 id="pcTitolo">' + (kind === 'file' ? 'Scegli un file' : 'Scegli una cartella') + '</h2>' +
+        '<span id="pcSotto">' + (titolo ? 'Per il campo «' + esc2(titolo) + '»' : (kind === 'file' ? 'Seleziona un file dal tuo PC' : 'Seleziona una cartella dal tuo PC')) + '</span></div>' +
+        '<button type="button" class="quiet pc-ib" data-pc="chiudi" aria-label="Chiudi">' + svg('chiudi') + '</button></div>' +
+        '<div class="pc-barra">' +
+        '<button type="button" class="quiet pc-ib" data-pc="indietro" aria-label="Indietro" disabled>' + svg('indietro') + '</button>' +
+        '<button type="button" class="quiet pc-ib" data-pc="su" aria-label="Cartella superiore" disabled>' + svg('su') + '</button>' +
+        '<nav class="pc-briciole" id="pcBriciole" aria-label="Percorso della cartella"></nav>' +
+        '<button type="button" class="quiet pc-pic" data-pc="nuova" disabled>' + svg('piu', 's') + ' Nuova cartella</button>' +
+        '<button type="button" class="ghost pc-pic" data-pc="nascoste" aria-pressed="false">Mostra nascoste</button></div>' +
+        '<div class="pc-nuova" id="pcNuova" hidden><div class="pc-cf"><label for="pcNuovaNome">Nome della nuova cartella</label>' +
+        '<input id="pcNuovaNome" type="text" autocomplete="off"></div>' +
+        '<button type="button" class="ghost" data-pc="crea">Crea</button><button type="button" class="quiet" data-pc="annulla-nuova">Annulla</button>' +
+        '<div class="pc-err" id="pcNuovaErr" role="alert"></div></div>' +
+        '<div class="pc-corpo"><nav class="pc-posizioni" id="pcPosizioni" aria-label="Posizioni"></nav>' +
+        '<div class="pc-elenco"><div class="pc-intest"><span>Nome</span><span>Contenuto</span><span>Modificata</span></div>' +
+        '<div id="pcRighe" aria-live="polite" aria-busy="true"></div></div></div>' +
+        '<div class="pc-piede"><div><label for="pcPercorso">Percorso scelto · puoi anche scriverlo o incollarlo</label>' +
+        '<input id="pcPercorso" type="text" autocomplete="off" spellcheck="false"></div>' +
+        '<div class="pc-azioni"><div class="pc-badge" id="pcBadge" aria-live="polite"></div>' +
+        '<button type="button" class="quiet" data-pc="annulla">Annulla</button>' +
+        '<button type="button" class="primary" id="pcUsa" data-pc="usa" disabled>' + (kind === 'file' ? 'Usa questo file' : 'Usa questa cartella') + '</button></div></div></div>';
+      document.body.appendChild(velo);
+      const $q = (s) => velo.querySelector(s);
+      const dlg = $q('.pc-dialog'), campo = $q('#pcPercorso'), righe = $q('#pcRighe');
+      let scritto = false; // l'utente ha gia' scritto nel campo: il caricamento iniziale non lo sovrascrive
+      campo.focus();
+
+      function chiudi(risultato) {
+        if (chiuso) return;
+        chiuso = true; reqId++; checkId++;
+        document.removeEventListener('keydown', suTasto, true);
+        clearTimeout(timerCheck);
+        velo.remove();
+        aperto = null;
+        try { if (precedente && document.contains(precedente) && precedente.focus) precedente.focus(); } catch (_e) { /* niente */ }
+        risolvi(risultato);
+      }
+      aperto = chiudi;
+
+      // ---- disegno
+      function disegnaPosti() {
+        const nomi = {progetti: 'Progetti', utente: 'Accesso rapido', unita: 'Unità', recenti: 'Recenti'};
+        const icone = {home: 'casa', desktop: 'desktop', documenti: 'file', download: 'scarica'};
+        const ordine = ['progetti', 'utente', 'unita', 'recenti'];
+        let html = '';
+        for (const g of ordine) {
+          const del = posti.filter((p) => p.group === g);
+          if (!del.length) continue;
+          html += '<div class="pc-cap">' + esc2(nomi[g] || g) + '</div>';
+          for (const p of del) {
+            const ic = icone[p.id] || (g === 'unita' ? 'disco' : g === 'recenti' ? 'orologio' : 'cartella');
+            html += '<button type="button" class="pc-src" data-posto="' + esc2(p.id) + '"' +
+              (chiaveConf(p.path) === chiaveConf(cur) ? ' aria-current="location"' : '') + ' title="' + esc2(p.path) + '">' +
+              svg(ic, 's') + '<span>' + esc2(p.label) + '</span></button>';
+          }
+        }
+        $q('#pcPosizioni').innerHTML = html || '<div class="pc-cap">Nessuna posizione</div>';
+      }
+      function disegnaBriciole() {
+        $q('#pcBriciole').innerHTML = crumbs.map((c, i) =>
+          '<button type="button" data-briciola="' + i + '"' + (i === crumbs.length - 1 ? ' aria-current="location"' : '') + '>' + esc2(c.name) + '</button>' +
+          (i < crumbs.length - 1 ? '<i aria-hidden="true">›</i>' : '')).join('');
+      }
+      function disegnaRighe() {
+        righe.setAttribute('aria-busy', caricando ? 'true' : 'false');
+        if (caricando) { righe.innerHTML = '<div class="pc-stato" role="status">Sto leggendo la cartella…</div>'; return; }
+        if (errore) {
+          righe.innerHTML = '<div class="pc-stato ko" role="alert"><span>✕ ' + esc2(errore) + '</span>' +
+            '<button type="button" class="ghost" data-pc="riprova">Riprova</button></div>';
+          return;
+        }
+        if (!entries.length) {
+          righe.innerHTML = '<div class="pc-stato">' + (kind === 'file'
+            ? 'Qui non ci sono cartelle né file' + (ext ? ' di tipo ' + esc2(ext.split(',').join(', ')) : '') + '.'
+            : 'Questa cartella non ha sottocartelle.') + (nascoste ? '' : '<br>Le voci nascoste non sono mostrate.') + '</div>';
+        } else {
+          righe.innerHTML = entries.map((e, i) =>
+            '<button type="button" class="pc-riga" data-i="' + i + '" data-tipo="' + e.kind + '"' +
+            (e.name.startsWith('.') ? ' data-nascosta="1"' : '') + ' aria-pressed="' + (e.path === sel) + '" title="' + esc2(e.path) + '">' +
+            '<span class="pc-nome">' + svg(e.kind === 'dir' ? 'cartella' : 'file', 's') + '<span>' + esc2(e.name) + '</span></span>' +
+            '<span class="pc-m">' + esc2(fmtVoci(e)) + '</span><span class="pc-m">' + esc2(fmtData(e.modified)) + '</span></button>').join('');
+        }
+        if (troncato) righe.insertAdjacentHTML('beforeend', '<div class="pc-nota" role="status">⚠ Elenco troncato: ci sono più voci di quelle mostrate. Scrivi il percorso per andare oltre.</div>');
+      }
+      function disegnaTutto() {
+        disegnaPosti(); disegnaBriciole(); disegnaRighe();
+        $q('[data-pc="indietro"]').disabled = !storia.length;
+        $q('[data-pc="su"]').disabled = !parent;
+        $q('[data-pc="nuova"]').disabled = !cur || caricando;
+        const bn = $q('[data-pc="nascoste"]');
+        bn.setAttribute('aria-pressed', String(nascoste));
+        bn.textContent = nascoste ? 'Nascondi nascoste' : 'Mostra nascoste';
+        bn.style.borderColor = nascoste ? 'var(--cyan-soft)' : '';
+      }
+      function usaAbilitato(r) {
+        return !!r && !r.error && (r.ok || (kind === 'dir' && r.exists === false && r.writable));
+      }
+      function disegnaBadge() {
+        const box = $q('#pcBadge'), usa = $q('#pcUsa');
+        const r = checkRes;
+        usa.disabled = !(checkPer === campo.value.trim() && usaAbilitato(r));
+        if (!r || checkPer !== campo.value.trim()) { box.innerHTML = campo.value.trim() ? '<span class="badge b-neutro">… verifico</span>' : ''; return; }
+        const b = (cls, t) => '<span class="badge ' + cls + '">' + esc2(t) + '</span>';
+        let h = '';
+        if (r.error) h = b('b-err', '✕ ' + r.error);
+        else if (r.ok) {
+          h = b('b-ok', '✓ esiste') + b(r.writable ? 'b-ok' : 'b-warn', r.writable ? '✓ scrivibile' : '⚠ sola lettura') +
+            b(r.inside_authorized ? 'b-ok' : 'b-warn', r.inside_authorized ? '✓ nel perimetro di Ryzhuk OS' : '⚠ fuori dalle cartelle autorizzate') +
+            (r.git ? b('b-info', 'git ' + r.git.branch) : '');
+        } else if (!r.exists) h = b('b-info', '○ ' + (r.message || 'non esiste ancora'));
+        else h = b('b-err', '✕ ' + (r.message || 'percorso non utilizzabile'));
+        box.innerHTML = h;
+      }
+
+      // ---- rete
+      async function verifica(v) {
+        const id = ++checkId;
+        const r = await fsApi('GET', '/api/fs/check?path=' + encodeURIComponent(v) + '&kind=' + kind);
+        if (id !== checkId || chiuso) return null;
+        checkRes = r.status >= 400 || r.data.error ? {error: r.data.error || 'Verifica non riuscita.'} : r.data;
+        checkPer = v;
+        disegnaBadge();
+        return checkRes;
+      }
+      function verificaConRitardo() {
+        clearTimeout(timerCheck);
+        checkPer = ''; disegnaBadge();
+        const v = campo.value.trim();
+        if (!v) return;
+        timerCheck = setTimeout(async () => {
+          const r = await verifica(v);
+          // se hai scritto una cartella vera, l'elenco ti ci porta
+          if (r && !r.error && r.exists && r.kind === 'dir' && chiaveConf(r.path) !== chiaveConf(cur)) carica(r.path, {aggiornaCampo: false});
+        }, 350);
+      }
+      async function carica(path, o) {
+        o = o || {};
+        const mio = ++reqId;
+        caricando = true; errore = ''; disegnaTutto();
+        const q = '/api/fs/list?path=' + encodeURIComponent(path) + '&files=' + (kind === 'file' ? 1 : 0) +
+          '&hidden=' + (nascoste ? 1 : 0) + (kind === 'file' && ext ? '&ext=' + encodeURIComponent(ext) : '');
+        const r = await fsApi('GET', q);
+        if (mio !== reqId || chiuso) return false;
+        caricando = false;
+        if (r.status >= 400 || r.data.error) {
+          errore = r.data.error || 'Non riesco a leggere questa cartella.';
+          disegnaTutto();
+          return false;
+        }
+        if (o.storia !== false && cur && chiaveConf(cur) !== chiaveConf(r.data.path)) storia.push(cur);
+        cur = r.data.path; parent = r.data.parent || null; crumbs = r.data.crumbs || [];
+        entries = r.data.entries || []; troncato = !!r.data.truncated;
+        sel = o.seleziona || '';
+        disegnaTutto();
+        if (kind === 'dir' && o.aggiornaCampo !== false) { campo.value = cur; verifica(cur); }
+        if (!dlg.contains(document.activeElement)) (righe.querySelector('.pc-riga') || campo).focus();
+        if (sel) { const el = righe.querySelector('[aria-pressed="true"]'); if (el && el.scrollIntoView) el.scrollIntoView({block: 'nearest'}); }
+        return true;
+      }
+      async function avvia() {
+        const pr = fsApi('GET', '/api/fs/places');
+        let start = String(opts.start || '').trim();
+        const rp = await pr;
+        if (chiuso) return;
+        posti = (rp.data && rp.data.places) || [];
+        if (!scritto) campo.value = start;
+        // dal valore attuale: se non e' una cartella si risale finche' se ne trova una
+        let provo = start, selezione = '';
+        for (let n = 0; provo && n < 12; n++) {
+          if (await carica(provo, {storia: false, aggiornaCampo: false, seleziona: selezione})) break;
+          if (chiuso) return;
+          selezione = selezione || provo;
+          const su = provo.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '');
+          if (!su || su === provo || /^[A-Za-z]:$/.test(su)) { provo = ''; break; }
+          provo = su;
+        }
+        if (!cur) {
+          const primo = posti.find((p) => p.group === 'progetti') || posti[0];
+          if (primo) await carica(primo.path, {storia: false, aggiornaCampo: false});
+          else { caricando = false; errore = rp.data.error || 'Nessuna posizione disponibile.'; disegnaTutto(); }
+        }
+        if (!scritto) {
+          if (start) campo.value = start; else if (kind === 'dir' && cur) campo.value = cur;
+          if (campo.value.trim()) verifica(campo.value.trim());
+        }
+        disegnaTutto();
+      }
+
+      // ---- azioni
+      async function conferma() {
+        clearTimeout(timerCheck);
+        const v = campo.value.trim();
+        if (!v) { checkRes = {error: 'Indica un percorso.'}; checkPer = ''; $q('#pcBadge').innerHTML = '<span class="badge b-err">✕ Indica un percorso.</span>'; return; }
+        const r = await verifica(v);
+        if (r && usaAbilitato(r)) chiudi(r.path || v);
+      }
+      function apriVoce(i) {
+        const e = entries[i];
+        if (!e) return;
+        if (e.kind === 'dir') carica(e.path);
+        else { seleziona(i); conferma(); }
+      }
+      function seleziona(i) {
+        const e = entries[i];
+        if (!e) return;
+        sel = e.path;
+        for (const b of righe.querySelectorAll('.pc-riga')) b.setAttribute('aria-pressed', String(b.dataset.i === String(i)));
+        if (kind === 'dir' || e.kind === 'file') { campo.value = e.path; verifica(e.path); }
+      }
+      function mostraNuova(mostra) {
+        const box = $q('#pcNuova');
+        box.hidden = !mostra;
+        $q('#pcNuovaErr').textContent = '';
+        if (mostra) { const inp = $q('#pcNuovaNome'); inp.value = ''; inp.focus(); } else $q('[data-pc="nuova"]').focus();
+      }
+      async function creaCartella() {
+        const nome = $q('#pcNuovaNome').value.trim(), err = $q('#pcNuovaErr');
+        if (!nome) { err.textContent = '✕ Scrivi il nome della cartella.'; return; }
+        if (/[\\/]/.test(nome) || nome === '.' || nome === '..') { err.textContent = '✕ Il nome non può contenere / o \\ e non può essere . o ..'; return; }
+        err.textContent = '';
+        const r = await fsApi('POST', '/api/fs/mkdir', {path: unisci(cur, nome)});
+        if (chiuso) return;
+        if (r.status >= 400 || r.data.error) { err.textContent = '✕ ' + (r.data.error || 'Non sono riuscito a creare la cartella.'); return; }
+        mostraNuova(false);
+        const ok = await carica(cur, {storia: false, seleziona: r.data.path, aggiornaCampo: false});
+        if (ok) { campo.value = r.data.path; verifica(r.data.path); }
+      }
+
+      // ---- eventi
+      velo.addEventListener('click', (ev) => {
+        if (ev.target === velo) { chiudi(null); return; }
+        const t = ev.target.closest('button');
+        if (!t) return;
+        if (t.dataset.pc) {
+          switch (t.dataset.pc) {
+            case 'chiudi': case 'annulla': chiudi(null); break;
+            case 'usa': conferma(); break;
+            case 'indietro': { const p = storia.pop(); if (p) carica(p, {storia: false}); break; }
+            case 'su': if (parent) carica(parent); break;
+            case 'nuova': mostraNuova(true); break;
+            case 'annulla-nuova': mostraNuova(false); break;
+            case 'crea': creaCartella(); break;
+            case 'nascoste': nascoste = !nascoste; carica(cur, {storia: false, aggiornaCampo: false, seleziona: sel}); break;
+            case 'riprova': carica(cur || (posti[0] && posti[0].path) || '', {storia: false}); break;
+            default: break;
+          }
+        } else if (t.dataset.posto) {
+          const p = posti.find((x) => x.id === t.dataset.posto);
+          if (p) carica(p.path);
+        } else if (t.dataset.briciola !== undefined) {
+          const c = crumbs[Number(t.dataset.briciola)];
+          if (c) carica(c.path);
+        } else if (t.classList.contains('pc-riga')) {
+          seleziona(Number(t.dataset.i));
+        }
+      });
+      velo.addEventListener('dblclick', (ev) => {
+        const t = ev.target.closest('.pc-riga');
+        if (t) apriVoce(Number(t.dataset.i));
+      });
+      campo.addEventListener('input', () => { scritto = true; verificaConRitardo(); });
+      const suTasto = (ev) => {
+        const nuovaAperta = !$q('#pcNuova').hidden;
+        if (ev.key === 'Escape') {
+          ev.preventDefault(); ev.stopPropagation();
+          if (nuovaAperta) mostraNuova(false); else chiudi(null);
+          return;
+        }
+        if (ev.key === 'Tab') {
+          const liste = Array.from(dlg.querySelectorAll('button:not([disabled]),input:not([disabled]),[href],[tabindex]:not([tabindex="-1"])'))
+            .filter((el) => el.offsetParent !== null);
+          if (!liste.length) { ev.preventDefault(); return; }
+          const prima = liste[0], ultima = liste[liste.length - 1];
+          if (!dlg.contains(document.activeElement)) { ev.preventDefault(); prima.focus(); }
+          else if (ev.shiftKey && document.activeElement === prima) { ev.preventDefault(); ultima.focus(); }
+          else if (!ev.shiftKey && document.activeElement === ultima) { ev.preventDefault(); prima.focus(); }
+          return;
+        }
+        if (ev.key === 'Enter') {
+          const t = ev.target;
+          if (t === campo || ((ev.ctrlKey || ev.metaKey) && !nuovaAperta)) { ev.preventDefault(); ev.stopPropagation(); conferma(); return; }
+          if (t.id === 'pcNuovaNome') { ev.preventDefault(); ev.stopPropagation(); creaCartella(); return; }
+          if (t.classList && t.classList.contains('pc-riga')) { ev.preventDefault(); ev.stopPropagation(); apriVoce(Number(t.dataset.i)); return; }
+        }
+        if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && ev.target.classList && ev.target.classList.contains('pc-riga')) {
+          const tutte = Array.from(righe.querySelectorAll('.pc-riga'));
+          const k = tutte.indexOf(ev.target) + (ev.key === 'ArrowDown' ? 1 : -1);
+          if (tutte[k]) { ev.preventDefault(); tutte[k].focus(); }
+        }
+      };
+      // in ascolto sul documento: se la riga col fuoco sparisce (ricarico la cartella) Esc e Tab valgono lo stesso
+      document.addEventListener('keydown', suTasto, true);
+      disegnaTutto();
+      avvia();
+    });
+  };
+
+  // ------------------------------------------------------------ deleghe globali sui campi
+  const inserisciNelComando = (inp, percorso) => {
+    const testo = /\s/.test(percorso) ? '"' + percorso + '"' : percorso;
+    const a = inp.selectionStart == null ? inp.value.length : inp.selectionStart;
+    const b = inp.selectionEnd == null ? a : inp.selectionEnd;
+    inp.value = inp.value.slice(0, a) + testo + inp.value.slice(b);
+    const pos = a + testo.length;
+    try { inp.setSelectionRange(pos, pos); } catch (_e) { /* niente */ }
+    inp.dispatchEvent(new Event('input', {bubbles: true}));
+    inp.dispatchEvent(new Event('change', {bubbles: true}));
+  };
+  document.addEventListener('click', async (ev) => {
+    const ins = ev.target.closest && ev.target.closest('[data-inserisci-percorso]');
+    if (ins) {
+      const inp = document.getElementById(ins.dataset.inserisciPercorso);
+      if (!inp) return;
+      const scelto = await window.scegliPercorso({kind: ins.dataset.kind === 'file' ? 'file' : 'dir', ext: ins.dataset.ext || '', titolo: ins.dataset.titolo || 'Comando'});
+      if (scelto) { inp.focus(); inserisciNelComando(inp, scelto); }
+      return;
+    }
+    const b = ev.target.closest && ev.target.closest('[data-sfoglia]');
+    if (!b) return;
+    const w = b.closest('.campo-percorso'), inp = w && inputDi(w);
+    if (!inp) return;
+    const lab = w.querySelector('label');
+    const scelto = await window.scegliPercorso({
+      kind: kindDi(w), ext: w.dataset.ext || '', start: inp.value.trim(), titolo: lab ? lab.textContent.trim() : '',
+    });
+    if (scelto == null) return;
+    inp.value = scelto;
+    inp.dispatchEvent(new Event('input', {bubbles: true}));
+    inp.dispatchEvent(new Event('change', {bubbles: true}));
+    pianifica(w, 0);
+  });
+  document.addEventListener('input', (ev) => {
+    const w = ev.target && ev.target.closest && ev.target.closest('.campo-percorso');
+    if (w && ev.target === inputDi(w)) pianifica(w, 400);
+  });
+
+  // il markup creato dopo (pannelli che si ridisegnano): i campi gia' compilati si verificano da soli
+  const esamina = (nodo) => {
+    if (nodo.nodeType !== 1) return;
+    const lista = nodo.matches('.campo-percorso') ? [nodo] : Array.from(nodo.querySelectorAll('.campo-percorso'));
+    for (const w of lista) { const inp = inputDi(w); if (inp && inp.value.trim() && !w.dataset.stato) pianifica(w, 0); }
+  };
+  new MutationObserver((muts) => { for (const m of muts) for (const n of m.addedNodes) esamina(n); })
+    .observe(document.body, {childList: true, subtree: true});
+  esamina(document.body);
+})();
 </script>
 </body>
 </html>

@@ -1541,6 +1541,292 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page_errors, [], "pageerror nel browser: " + " | ".join(self.page_errors)
         )
 
+    # ---------------------------------------------------------------- T-103
+    # Campo percorso con «Sfoglia…» e selettore di cartelle/file.
+
+    def _albero_percorso(self):
+        """Una cartella di prova DENTRO il perimetro autorizzato (la cartella dei dati)."""
+        base = Path(self.token_dir) / f"t103-{uuid_module.uuid4().hex[:8]}"
+        for sotto in ("alfa", "beta/interna"):
+            (base / sotto).mkdir(parents=True)
+        (base / "nota.txt").write_text("x", encoding="utf-8")
+        (base / "modello.gguf").write_text("x", encoding="utf-8")
+        (base / "altro.json").write_text("{}", encoding="utf-8")
+        return base.resolve()
+
+    def _crea_campo_percorso(self, kind="dir", ext="", valore=""):
+        self._apri()
+        self.page.evaluate(
+            """([kind, ext, valore]) => {
+              const c = document.createElement('div');
+              c.id = 'tProva';
+              c.style.cssText = 'position:fixed;top:8px;left:8px;width:560px;z-index:150;background:#03060B;padding:8px';
+              c.innerHTML = '<div class="campo-percorso" data-kind="' + kind + '" data-ext="' + ext + '">' +
+                '<label for="tCampo">Cartella di prova</label><div class="cp-riga">' +
+                '<input id="tCampo" type="text" autocomplete="off"><button type="button" class="ghost" data-sfoglia>Sfoglia…</button></div>' +
+                '<div class="cp-stato" aria-live="polite"></div></div>';
+              document.body.appendChild(c);
+              document.getElementById('tCampo').value = valore;
+              window.__pcEsito = 'in attesa';
+            }""",
+            [kind, ext, valore],
+        )
+
+    def _apri_selettore(self):
+        self.page.click("#tProva [data-sfoglia]")
+        self.page.wait_for_selector("#pcVelo [role=dialog]", timeout=5000)
+        self.page.wait_for_selector("#pcRighe[aria-busy=false]", timeout=5000)
+
+    def _attendi_cartella(self, nome):
+        """La lista ha finito di caricare la cartella `nome` (briciola corrente)."""
+        self.page.wait_for_function(
+            """(n) => { const c = document.querySelector('#pcBriciole [aria-current=location]');
+              return c && c.textContent === n && document.getElementById('pcRighe').getAttribute('aria-busy') === 'false'; }""",
+            arg=nome,
+            timeout=5000,
+        )
+
+    def _attendi_percorso(self, atteso):
+        self.page.wait_for_function(
+            "(p) => document.getElementById('pcPercorso').value === p", arg=str(atteso), timeout=5000
+        )
+
+    def test_T103_scegliPercorso_esiste_e_apre_un_dialog_accessibile(self):
+        base = self._albero_percorso()
+        self._crea_campo_percorso(valore=str(base))
+        self.assertEqual(self.page.evaluate("typeof scegliPercorso"), "function")
+        self._apri_selettore()
+        attrs = self.page.evaluate(
+            """() => { const d = document.querySelector('#pcVelo [role=dialog]');
+              return [d.getAttribute('aria-modal'), d.getAttribute('aria-labelledby'),
+                      document.getElementById(d.getAttribute('aria-labelledby')).textContent,
+                      d.contains(document.activeElement)]; }"""
+        )
+        self.assertEqual(attrs, ["true", "pcTitolo", "Scegli una cartella", True])
+        # il Tab non esce mai dal dialog
+        for _ in range(30):
+            self.page.keyboard.press("Tab")
+            self.assertTrue(
+                self.page.evaluate(
+                    "document.querySelector('#pcVelo [role=dialog]').contains(document.activeElement)"
+                )
+            )
+        for _ in range(30):
+            self.page.keyboard.press("Shift+Tab")
+            self.assertTrue(
+                self.page.evaluate(
+                    "document.querySelector('#pcVelo [role=dialog]').contains(document.activeElement)"
+                )
+            )
+        # colonna posizioni, briciole cliccabili, cartella superiore
+        self.assertGreater(self.page.locator("#pcPosizioni .pc-src").count(), 0)
+        self.assertGreater(self.page.locator("#pcBriciole button").count(), 1)
+        self.assertEqual(
+            self.page.get_attribute("#pcBriciole button:last-of-type", "aria-current"), "location"
+        )
+        self.page.keyboard.press("Escape")
+
+    def test_T103_doppio_clic_in_sottocartella_e_usa_riempie_il_campo(self):
+        base = self._albero_percorso()
+        self._crea_campo_percorso(valore=str(base))
+        self._apri_selettore()
+        nomi = self.page.eval_on_selector_all(
+            "#pcRighe .pc-riga", "els => els.map(e => e.querySelector('.pc-nome span').textContent)"
+        )
+        self.assertEqual(nomi, ["alfa", "beta"], "in modalita' cartella nessun file")
+        self.page.dblclick("#pcRighe .pc-riga:has-text('beta')")
+        self._attendi_cartella("beta")
+        self._attendi_percorso(base / "beta")
+        self.assertEqual(
+            self.page.eval_on_selector_all(
+                "#pcRighe .pc-riga", "els => els.map(e => e.querySelector('.pc-nome span').textContent)"
+            ),
+            ["interna"],
+        )
+        self.page.wait_for_function(
+            "!document.getElementById('pcUsa').disabled", timeout=5000
+        )
+        self.page.click("#pcUsa")
+        self.page.wait_for_selector("#pcVelo", state="detached", timeout=5000)
+        self.assertEqual(self.page.input_value("#tCampo"), str(base / "beta"))
+        self.page.wait_for_function(
+            "document.querySelector('#tProva .cp-stato').textContent.startsWith('\u2713')",
+            timeout=5000,
+        )
+        stato = self.page.inner_text("#tProva .cp-stato")
+        self.assertIn("esiste", stato)
+        self.assertEqual(self.page.get_attribute("#tProva .cp-stato", "data-stato"), "ok")
+        self.assertIsNone(self.page.get_attribute("#tCampo", "aria-invalid"))
+
+    def test_T103_clic_e_invio_entra_nella_cartella_e_invio_nel_campo_conferma(self):
+        base = self._albero_percorso()
+        self._crea_campo_percorso(valore=str(base))
+        self._apri_selettore()
+        self.page.click("#pcRighe .pc-riga:has-text('alfa')")
+        self._attendi_percorso(base / "alfa")  # il clic seleziona: il campo segue
+        self.page.keyboard.press("Enter")  # Invio sulla riga: entra
+        self._attendi_cartella("alfa")
+        self.page.wait_for_selector("#pcRighe .pc-stato", timeout=5000)  # vuota: nessuna sottocartella
+        self.page.wait_for_function("!document.getElementById('pcUsa').disabled", timeout=5000)
+        self.page.focus("#pcPercorso")
+        self.page.keyboard.press("Enter")  # Invio nel campo: conferma
+        self.page.wait_for_selector("#pcVelo", state="detached", timeout=5000)
+        self.assertEqual(self.page.input_value("#tCampo"), str(base / "alfa"))
+
+    def test_T103_escape_chiude_senza_cambiare_il_campo(self):
+        base = self._albero_percorso()
+        self._crea_campo_percorso(valore=str(base))
+        self._apri_selettore()
+        self.page.dblclick("#pcRighe .pc-riga:has-text('beta')")
+        self._attendi_percorso(base / "beta")
+        self.page.keyboard.press("Escape")
+        self.page.wait_for_selector("#pcVelo", state="detached", timeout=5000)
+        self.assertEqual(self.page.input_value("#tCampo"), str(base))
+        # Annulla e il tasto Chiudi si comportano allo stesso modo
+        self._apri_selettore()
+        self.page.click("#pcVelo [data-pc=annulla]")
+        self.page.wait_for_selector("#pcVelo", state="detached", timeout=5000)
+        self.assertEqual(self.page.input_value("#tCampo"), str(base))
+
+    def test_T103_nuova_cartella_si_crea_su_disco_dal_modale(self):
+        base = self._albero_percorso()
+        self._crea_campo_percorso(valore=str(base))
+        self._apri_selettore()
+        self.page.click("#pcVelo [data-pc=nuova]")
+        self.page.wait_for_selector("#pcNuova:not([hidden])", timeout=5000)
+        self.page.fill("#pcNuovaNome", "gamma")
+        self.page.keyboard.press("Enter")
+        self.page.wait_for_selector("#pcRighe .pc-riga:has-text('gamma')", timeout=5000)
+        self.assertTrue((base / "gamma").is_dir(), "la cartella deve esistere davvero su disco")
+        self._attendi_percorso(base / "gamma")
+        # una seconda volta: il server risponde 409 e il modale lo dice, senza finestre native
+        self.page.click("#pcVelo [data-pc=nuova]")
+        self.page.fill("#pcNuovaNome", "gamma")
+        self.page.click("#pcVelo [data-pc=crea]")
+        self.page.wait_for_function(
+            "document.getElementById('pcNuovaErr').textContent.includes('Esiste')", timeout=5000
+        )
+        # nomi con separatori: rifiutati prima di toccare il disco
+        self.page.fill("#pcNuovaNome", "../fuori")
+        self.page.click("#pcVelo [data-pc=crea]")
+        self.assertIn("non può contenere", self.page.inner_text("#pcNuovaErr"))
+        self.assertFalse((base.parent / "fuori").exists())
+        # Esc chiude prima il modulo della nuova cartella, poi il dialog
+        self.page.keyboard.press("Escape")
+        self.assertTrue(self.page.locator("#pcVelo").count() == 1)
+        self.assertTrue(self.page.locator("#pcNuova").is_hidden())
+        self.page.keyboard.press("Escape")
+        self.page.wait_for_selector("#pcVelo", state="detached", timeout=5000)
+
+    def test_T103_modalita_file_filtra_per_estensione_e_mostra_nascoste(self):
+        base = self._albero_percorso()
+        (base / ".segreta").mkdir()
+        self._crea_campo_percorso(kind="file", ext=".gguf", valore=str(base))
+        self._apri_selettore()
+        self.assertEqual(self.page.inner_text("#pcTitolo"), "Scegli un file")
+        nomi = self.page.eval_on_selector_all(
+            "#pcRighe .pc-riga", "els => els.map(e => e.querySelector('.pc-nome span').textContent)"
+        )
+        self.assertEqual(nomi, ["alfa", "beta", "modello.gguf"])
+        self.page.click("#pcVelo [data-pc=nascoste]")
+        self.page.wait_for_selector("#pcRighe .pc-riga:has-text('.segreta')", timeout=5000)
+        self.assertEqual(self.page.get_attribute("#pcVelo [data-pc=nascoste]", "aria-pressed"), "true")
+        self.page.click("#pcRighe .pc-riga:has-text('modello.gguf')")
+        self._attendi_percorso(base / "modello.gguf")
+        self.page.wait_for_function("!document.getElementById('pcUsa').disabled", timeout=5000)
+        self.page.click("#pcUsa")
+        self.page.wait_for_selector("#pcVelo", state="detached", timeout=5000)
+        self.assertEqual(self.page.input_value("#tCampo"), str(base / "modello.gguf"))
+
+    def test_T103_errore_del_server_e_percorso_inesistente_si_leggono_nel_selettore(self):
+        base = self._albero_percorso()
+        # start su una cartella che non c'e': il selettore risale alla prima esistente
+        self._crea_campo_percorso(valore=str(base / "beta" / "non-esiste-ancora"))
+        self._apri_selettore()
+        self._attendi_cartella("beta")
+        # il campo del dialog resta quello scritto: "non esiste ancora" ma si puo' usare
+        self.assertEqual(self.page.input_value("#pcPercorso"), str(base / "beta" / "non-esiste-ancora"))
+        self.page.wait_for_function(
+            "document.getElementById('pcBadge').textContent.includes('non esiste ancora')", timeout=5000
+        )
+        self.assertFalse(self.page.is_disabled("#pcUsa"))
+        # un percorso relativo e' un errore del server (400) mostrato in chiaro
+        self.page.fill("#pcPercorso", "cartella/relativa")
+        self.page.wait_for_function(
+            "document.getElementById('pcBadge').textContent.includes('assoluto')", timeout=5000
+        )
+        self.assertTrue(self.page.is_disabled("#pcUsa"))
+        self.page.keyboard.press("Escape")
+
+    def test_T103_il_campo_verifica_da_solo_mentre_si_scrive(self):
+        base = self._albero_percorso()
+        self._crea_campo_percorso()
+        for testo, stato, simbolo in (
+            (str(base), "ok", "\u2713"),
+            (str(base / "nuova"), "info", "\u25cb"),
+            ("relativa/non-va", "err", "\u2715"),
+            (str(Path(tempfile.gettempdir()).resolve()), "warn", "\u26a0"),
+        ):
+            with self.subTest(testo=testo):
+                self.page.fill("#tCampo", testo)
+                self.page.wait_for_function(
+                    "(s) => document.querySelector('#tProva .cp-stato').dataset.stato === s",
+                    arg=stato,
+                    timeout=5000,
+                )
+                self.assertTrue(self.page.inner_text("#tProva .cp-stato").startswith(simbolo))
+        self.assertEqual(self.page.get_attribute("#tProva .campo-percorso", "data-stato"), "warn")
+        self.page.fill("#tCampo", "relativa/non-va")
+        self.page.wait_for_function(
+            "document.getElementById('tCampo').getAttribute('aria-invalid') === 'true'", timeout=5000
+        )
+        self.page.fill("#tCampo", "")
+        self.page.wait_for_function(
+            "document.querySelector('#tProva .cp-stato').textContent === ''", timeout=5000
+        )
+
+    def test_T103_impostazioni_generale_ha_cartelle_e_percorsi_con_sfoglia(self):
+        self._apri()
+        self.page.evaluate("vai('impost', 'generale')")
+        self.page.wait_for_selector("#set_cartella_progetto", timeout=8000)
+        self.assertEqual(self.page.inner_text("#cpTitolo"), "Cartelle e percorsi")
+        for chiave, kind in (
+            ("cartella_progetto", "dir"),
+            ("code_memory_root", "dir"),
+            ("failure_catalog_path", "file"),
+        ):
+            campo = self.page.locator(f".campo-percorso:has(#set_{chiave})")
+            self.assertEqual(campo.get_attribute("data-kind"), kind)
+            self.assertEqual(campo.locator("[data-sfoglia]").count(), 1)
+            self.assertEqual(self.page.get_attribute(f"#set_{chiave}", "data-txt"), chiave)
+        # le chiavi sono quelle vere delle impostazioni
+        _stato, permessi = self.call("GET", "/api/panel")
+        chiavi = {r["key"] for r in permessi["settings"]}
+        self.assertLessEqual(
+            {"cartella_progetto", "code_memory_root", "failure_catalog_path"}, chiavi
+        )
+
+    def test_T103_inserisci_percorso_nel_comando_del_server_mcp(self):
+        base = self._albero_percorso()
+        (base / "con spazio").mkdir()
+        self._apri()
+        self.page.evaluate("vai('squadra', 'connettori')")
+        self.page.wait_for_selector("#svCmd", timeout=8000)
+        self.page.fill("#svCmd", "npx server  --fine")
+        self.page.evaluate(
+            "() => { const i = document.getElementById('svCmd'); i.setSelectionRange(11, 11); }"
+        )
+        self.page.click("[data-inserisci-percorso=svCmd]")
+        self.page.wait_for_selector("#pcVelo [role=dialog]", timeout=5000)
+        self.page.wait_for_selector("#pcRighe[aria-busy=false]", timeout=5000)
+        self.page.fill("#pcPercorso", str(base / "con spazio"))
+        self.page.wait_for_function("!document.getElementById('pcUsa').disabled", timeout=5000)
+        self.page.click("#pcUsa")
+        self.page.wait_for_selector("#pcVelo", state="detached", timeout=5000)
+        self.assertEqual(
+            self.page.input_value("#svCmd"), f'npx server "{base / "con spazio"}" --fine'
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
