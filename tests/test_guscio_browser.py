@@ -1997,12 +1997,17 @@ class TestGuscioNelBrowser(unittest.TestCase):
         return mutanti
 
     def _cattura_scheda(self, nome):
-        Path("/home/claude/g-shots").mkdir(exist_ok=True)
+        # Catture solo su richiesta (RZ_CATTURE_DIR): un test non scrive mai in un
+        # percorso fisso della macchina (sul PC Windows /home/claude non esiste).
+        cartella = os.environ.get("RZ_CATTURE_DIR")
+        if not cartella:
+            return
+        Path(cartella).mkdir(parents=True, exist_ok=True)
         self.page.set_viewport_size({"width": 1366, "height": 1000})
         self.page.evaluate(
             "() => { document.querySelectorAll('*').forEach((e) => { if (e.scrollTop) e.scrollTop = 0; }); window.scrollTo(0, 0); }"
         )
-        self.page.screenshot(path=f"/home/claude/g-shots/t106c-{nome}-1366.png")
+        self.page.screenshot(path=str(Path(cartella) / f"t106c-{nome}-1366.png"))
 
     _ALLOW = {
         "decision": "allow",
@@ -3863,7 +3868,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             for _ in range(50):
                 if inviati:
                     break
-                time.sleep(0.1)
+                self.page.wait_for_timeout(100)
             self.assertEqual(
                 inviati,
                 [
@@ -3896,7 +3901,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             for _ in range(50):
                 if len(inviati) > 1:
                     break
-                time.sleep(0.1)
+                self.page.wait_for_timeout(100)
             self.assertTrue(inviati[1]["allowTerminal"])
         finally:
             self.page.unroute("**/api/missions")
@@ -3964,7 +3969,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 _s, lista = self.call("GET", "/api/workflows")
                 if not [f for f in lista["workflows"] if f["name"] == nome]:
                     break
-                time.sleep(0.1)
+                self.page.wait_for_timeout(100)
             self.assertFalse([f for f in lista["workflows"] if f["name"] == nome])
         finally:
             self.page.unroute("**/api/state")
