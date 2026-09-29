@@ -28,6 +28,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
 
+import httpx
+
 from . import (
     __version__,
     a2a,
@@ -72,6 +74,7 @@ from . import (
     providers,
     quality,
     recipes,
+    role_eval,
     router,
     security_state,
     selfedit,
@@ -3660,6 +3663,93 @@ def _local_model_profile_quick_test(match, body, _query):
     except providers.ProviderError as error:
         return {"error": str(error)}, 503
     return result
+
+
+# ---- valutazione per ruolo e promozione a `stable` (T-043a, RFC-011 §8 punto 4)
+#
+# Stesso schema di autorizzazione delle rotte del pannello: solo proprietario.
+# `role_eval.default_ask`/`default_embedder` sono il punto in cui le prove
+# iniettano un Ollama finto (`mock.patch.object(role_eval, "default_ask", ...)`).
+
+
+@route("POST", "/api/local-model-profiles/([^/]+)/role-eval")
+def _local_model_profile_role_eval_run(match, body, _query):
+    """Avvia la valutazione del modello di un profilo per un ruolo; scrive il
+    report e applica la regola inversa (stable sotto soglia -> recovery)."""
+    if not is_admin():
+        return _local_models_forbidden()
+    profile_id = match.group(1)
+    role = str(body.get("role") or "")
+    if role not in role_eval.ROLES:
+        return {
+            "error": f"ruolo non valutabile: {role!r} (validi: {', '.join(role_eval.ROLES)})"
+        }, 400
+    dest_dir = _lmp_dest_dir()
+    if local_model_profile.get_profile(profile_id, dest_dir) is None:
+        return {"error": f"profilo sconosciuto: {profile_id}"}, 404
+    try:
+        report = role_eval.run_role_eval(profile_id, role, dest_dir=dest_dir)
+        demoted = role_eval.register_evaluation(
+            report, dest_dir=dest_dir, store=STORE, actor=current_user_id() or "admin"
+        )
+    except role_eval.RoleEvalError as error:
+        return {"error": str(error)}, 422
+    except (httpx.HTTPError, OSError) as error:
+        return {"error": f"Ollama non risponde: {error}"}, 503
+    report.pop("reportPath", None)
+    return {"report": report, "demoted": demoted is not None, "profile": demoted}
+
+
+@route("GET", "/api/local-model-profiles/([^/]+)/role-eval/([a-z_]+)")
+def _local_model_profile_role_eval_latest(match, _body, _query):
+    """L'ultimo report di valutazione del modello per un ruolo."""
+    if not is_admin():
+        return _local_models_forbidden()
+    profile_id, role = match.group(1), match.group(2)
+    if role not in role_eval.ROLES:
+        return {"error": f"ruolo non valutabile: {role!r}"}, 400
+    path = role_eval.latest_report_path(profile_id, role)
+    if path is None:
+        return {"error": f"nessun report di '{role}' per {profile_id}"}, 404
+    try:
+        return {"report": role_eval.read_report(path), "reportFile": path.name}
+    except role_eval.RoleEvalError as error:
+        return {"error": str(error)}, 422
+
+
+@route("POST", "/api/local-model-profiles/([^/]+)/role-eval/([a-z_]+)/promote")
+def _local_model_profile_role_eval_promote(match, body, _query):
+    """Richiesta di promozione a `stable`: il corpo deve portare
+    `approvedByOwner: true` (booleano esatto); usa l'ultimo report del ruolo."""
+    if not is_admin():
+        return _local_models_forbidden()
+    profile_id, role = match.group(1), match.group(2)
+    if body.get("approvedByOwner") is not True:
+        return {
+            "error": "serve l'approvazione esplicita del proprietario (approvedByOwner: true)"
+        }, 400
+    if role not in role_eval.ROLES:
+        return {"error": f"ruolo non valutabile: {role!r}"}, 400
+    dest_dir = _lmp_dest_dir()
+    if local_model_profile.get_profile(profile_id, dest_dir) is None:
+        return {"error": f"profilo sconosciuto: {profile_id}"}, 404
+    path = role_eval.latest_report_path(profile_id, role)
+    if path is None:
+        return {"error": f"nessun report di '{role}': avvia prima una valutazione"}, 404
+    try:
+        saved = role_eval.promote_to_stable(
+            profile_id,
+            role,
+            path,
+            True,
+            dest_dir=dest_dir,
+            store=STORE,
+            actor=current_user_id() or "admin",
+            why=str(body.get("why") or ""),
+        )
+    except role_eval.RoleEvalError as error:
+        return {"error": str(error)}, 422
+    return {"profile": saved}
 
 
 @route("GET", "/api/ollama-server-settings")
