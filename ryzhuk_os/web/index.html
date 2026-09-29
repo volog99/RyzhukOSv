@@ -6,7 +6,7 @@
 <title>RyzhukOS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Unbounded:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <style>
 /* Linguaggio visivo Ryzhuk AI: base dark-navy, cristallo di ghiaccio, edge al
    neon cyan -> bianco -> arancio. Gli stessi token del design system del sito,
@@ -25,6 +25,8 @@
   --ink-2:#C4CEDA;
   --muted:#7488A3;
   --muted-2:#66738A;
+  --border-control:#66738A;
+  --focus:#3FE0FF;
   --cyan:#00E5FF;
   --cyan-soft:#3FE0FF;
   --gold:#FFC85C;
@@ -34,8 +36,8 @@
   --neon:linear-gradient(100deg,#00E5FF 0%,#3FE0FF 35%,#FFFFFF 50%,#FFC85C 65%,#FF9226 100%);
   --neon-short:linear-gradient(100deg,#00E5FF 0%,#FFFFFF 50%,#FF9226 100%);
   --r-sm:8px; --r-md:14px; --r-lg:20px; --r-btn:10px; --r-card:16px;
-  --display:'Unbounded',sans-serif;
-  --body:'Plus Jakarta Sans',sans-serif;
+  --display:'Space Grotesk',sans-serif;
+  --body:'Manrope',sans-serif;
   --label:'Space Grotesk',sans-serif;
   --mono:'JetBrains Mono',ui-monospace,monospace;
 }
@@ -173,23 +175,31 @@ button{white-space:nowrap}
 .composer{border-top:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:9px;flex-shrink:0;
   background:linear-gradient(0deg,rgba(20,31,50,.5),transparent)}
 textarea{width:100%;min-height:74px;resize:vertical;font-family:var(--body);font-size:13.5px;color:var(--ink);
-  background:var(--surface-1);border:1.5px solid var(--muted-2);border-radius:var(--r-btn);padding:12px 14px;outline:none;transition:border-color .15s,box-shadow .15s}
+  background:var(--surface-1);border:1.5px solid var(--border-control);border-radius:var(--r-btn);padding:12px 14px;outline:none;transition:border-color .15s,box-shadow .15s}
 textarea:focus{border-color:var(--cyan-soft);box-shadow:0 0 0 3px rgba(63,224,255,.15)}
 .row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 
 button,select,input[type=text],input[type=password],input[type=number],input[type=search]{
   font-family:var(--body);font-size:13px;color:var(--ink);background:var(--surface-1);
-  border:1.5px solid var(--muted-2);border-radius:var(--r-btn);padding:9px 14px;cursor:pointer;outline:none;
+  border:1.5px solid var(--border-control);border-radius:var(--r-btn);padding:9px 14px;cursor:pointer;outline:none;
   transition:border-color .15s,box-shadow .15s,transform .12s}
 input,select{cursor:auto}
 button:focus-visible,select:focus,input:focus{border-color:var(--cyan-soft);box-shadow:0 0 0 3px rgba(63,224,255,.15)}
 button:hover{border-color:var(--cyan-soft);transform:translateY(-1px)}
-button.primary{background:var(--neon-short);color:#03060B;font-weight:700;border:none;padding:10px 20px}
+button.primary{background:var(--neon-short);color:#03060B;font-weight:700;border:none;padding:10px 20px;min-height:44px}
 button.primary:hover{filter:brightness(1.08);transform:translateY(-1px)}
-button.danger{border-color:rgba(255,140,140,.5);color:var(--ko);background:rgba(255,140,140,.07)}
-button.danger:hover{border-color:var(--ko)}
-button.ghost{background:transparent;border-color:var(--line-strong);color:var(--muted)}
-button.ghost:hover{color:var(--ink);border-color:var(--muted-2)}
+button.danger{border-color:var(--ko);color:var(--ko);background:rgba(255,140,140,.07);min-height:40px}
+button.danger:hover{border-color:var(--ko);background:rgba(255,140,140,.14)}
+button.ghost{background:transparent;border-color:var(--border-control);color:var(--ink);min-height:40px}
+button.ghost:hover{color:var(--ink);border-color:var(--cyan-soft)}
+button.quiet{background:transparent;border-color:transparent;color:var(--ink-2);min-height:40px}
+button.quiet:hover{color:var(--ink);border-color:transparent;background:var(--surface-2)}
+button.pericolosa{background:rgba(255,146,38,.10);border-color:var(--orange);color:var(--orange);font-weight:700;min-height:40px}
+button.pericolosa::before{content:"\26A0\FE0E";margin-right:6px}
+button.pericolosa:hover{border-color:var(--orange);background:rgba(255,146,38,.18)}
+/* nei punti densi (intestazioni di colonna, compositore, coda, schede) i
+   bottoni restano compatti: l'altezza piena vale per il resto dell'interfaccia */
+.colhead button,.composer .row button,#coda button,.codaAggiungi button,.stato button,.schede button{min-height:0}
 button:disabled{background:var(--surface-2);border-color:var(--muted-2);color:var(--muted);cursor:not-allowed;transform:none}
 .big{font-size:13.5px;padding:11px 22px}
 
@@ -200,7 +210,7 @@ button:disabled{background:var(--surface-2);border-color:var(--muted-2);color:va
 .chips{display:flex;gap:7px;flex-wrap:wrap}
 
 /* --- multi-select a chip: tag scelti, suggerimenti cliccabili, campo libero */
-.chipfield{border:1.5px solid var(--muted-2);border-radius:var(--r-btn);background:var(--surface-1);padding:10px 12px}
+.chipfield{border:1.5px solid var(--border-control);border-radius:var(--r-btn);background:var(--surface-1);padding:10px 12px}
 .chipfield:focus-within{border-color:var(--cyan-soft);box-shadow:0 0 0 3px rgba(63,224,255,.15)}
 .cfList{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:7px}
 .cfList:empty{display:none}
@@ -357,74 +367,152 @@ label{cursor:pointer}
 .avvio.via{opacity:0;pointer-events:none}
 @media (prefers-reduced-motion: reduce){.avvio .salta{animation:none;opacity:.8}.avvio{transition:none}}
 
+/* anello di focus: visibile su ogni controllo raggiungibile da tastiera */
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,
+summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* badge di stato: pillola mono, fondo 8% e bordo 35% del colore; lo stato e'
+   sempre simbolo + parola nel testo, mai il solo colore */
+.badge{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;font-weight:500;
+  line-height:1.4;padding:3px 10px;border-radius:999px;white-space:nowrap;
+  color:var(--ink-2);background:rgba(196,206,218,.08);border:1px solid rgba(196,206,218,.35)}
+.badge.b-ok{color:var(--ok);background:rgba(122,240,168,.08);border-color:rgba(122,240,168,.35)}
+.badge.b-warn{color:var(--gold);background:rgba(255,200,92,.08);border-color:rgba(255,200,92,.35)}
+.badge.b-err{color:var(--ko);background:rgba(255,140,140,.08);border-color:rgba(255,140,140,.35)}
+.badge.b-info{color:var(--cyan-soft);background:rgba(63,224,255,.08);border-color:rgba(63,224,255,.35)}
+.badge.b-neutro{color:var(--ink-2);background:rgba(196,206,218,.08);border-color:rgba(196,206,218,.35)}
+.badge.b-peric{color:var(--orange);background:rgba(255,146,38,.08);border-color:rgba(255,146,38,.35)}
+
+/* controllo a segmenti: quello attivo ha fondo --surface-3 e anello ciano */
+.seg{display:inline-flex;align-items:center;gap:2px;padding:3px;background:var(--bg-base);
+  border:1px solid var(--border-control);border-radius:var(--r-btn)}
+.seg button{min-height:30px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--muted);
+  font-family:var(--body);font-size:12px;font-weight:600;cursor:pointer;transform:none}
+.seg button:hover{color:var(--ink);border-color:transparent;transform:none}
+.seg button.on,.seg button[aria-pressed="true"],.seg button[aria-selected="true"]{
+  background:var(--surface-3);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(63,224,255,.45)}
+.seg button:focus-visible{outline-offset:-2px}
+
 /* ---------------------------------------------------------------- guscio */
 
-.guscio{display:flex;flex-direction:column;height:100vh;min-height:0}
-.guscio-riga{display:flex;flex:1;min-height:0}
+.guscio{display:flex;flex-direction:row;height:100vh;min-height:0}
+.guscio-dx{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
 
-/* barra in alto */
-.topbar{display:flex;align-items:center;gap:14px;height:56px;padding:0 16px;flex-shrink:0;
-  border-bottom:1px solid var(--line);background:var(--surface-1)}
-.marca-top{display:flex;align-items:center;gap:8px;font-family:var(--label);font-weight:600;
-  font-size:14px;letter-spacing:.12em;color:var(--ink-2);white-space:nowrap}
-.marca-top svg{flex-shrink:0}
-.marca-top .divisore{width:1px;height:18px;background:var(--line-strong);margin:0 2px}
-.marca-top b{background:var(--neon-short);-webkit-background-clip:text;background-clip:text;color:transparent}
-.cmd{display:flex;align-items:center;gap:10px;width:480px;max-width:44vw;height:34px;padding:0 12px;
-  border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--muted);
-  font-family:var(--body);font-size:12.5px;cursor:pointer;text-align:left}
-.cmd .segno{color:var(--cyan-soft);font-family:var(--mono);font-weight:600}
-.cmd kbd{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--muted-2);
-  border:1px solid var(--line);border-radius:4px;padding:2px 5px;background:var(--surface-1)}
-.topbar .spesa{font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap}
-.spesa .bar{display:block;height:3px;border-radius:2px;background:var(--neon);background-size:200% 100%;margin-top:3px}
-.iconbtn{position:relative;width:34px;height:34px;display:flex;align-items:center;justify-content:center;
-  border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--ink-2);cursor:pointer}
-.iconbtn .conta{position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;border-radius:9px;
-  background:var(--orange);color:#2A1405;font-family:var(--mono);font-size:10px;font-weight:700;
-  display:flex;align-items:center;justify-content:center;padding:0 4px}
-.freno{border:1px solid var(--line-strong);border-radius:8px;background:var(--surface-2);color:var(--ink-2);
-  font-family:var(--label);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
-  padding:8px 12px;cursor:pointer}
+/* barra in alto: 64 px */
+.topbar{display:flex;align-items:center;gap:10px;height:64px;padding:0 20px 0 24px;flex-shrink:0;
+  border-bottom:1px solid var(--line-soft);background:var(--bg-base)}
+.crumb-top{display:flex;align-items:center;gap:8px;flex:1 1 auto;min-width:0;font-size:13px}
+.crumb-top .sez{color:var(--muted);white-space:nowrap}
+.crumb-top svg{width:14px;height:14px;flex-shrink:0;color:var(--muted-2)}
+.crumb-top .pag{font-family:var(--label);font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmd{display:flex;align-items:center;gap:10px;width:220px;flex-shrink:0;min-height:40px;padding:0 8px 0 12px;
+  border:1px solid var(--border-control);border-radius:var(--r-btn);background:var(--surface-1);color:var(--muted);
+  font-family:var(--body);font-size:13px;font-weight:500;cursor:pointer;text-align:left}
+.cmd svg{width:16px;height:16px;flex-shrink:0}
+.cmd .cmd-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.cmd kbd,.nota-altre kbd{font-family:var(--mono);font-size:11px;color:var(--ink-2);border:1px solid var(--border-control);
+  border-bottom-width:2px;border-radius:6px;padding:1px 6px;background:transparent}
+.modello-chip{display:flex;align-items:center;gap:8px;flex-shrink:1;min-width:0;max-width:340px;min-height:40px;padding:0 12px;
+  border:1px solid rgba(63,224,255,.45);border-radius:var(--r-btn);background:rgba(63,224,255,.06);color:var(--ink);
+  font-family:var(--mono);font-size:12px;white-space:nowrap;overflow:hidden}
+.modello-chip .mc-pl{width:7px;height:7px;border-radius:50%;flex-shrink:0;background:var(--cyan-soft);box-shadow:0 0 8px var(--cyan)}
+.modello-chip b{font-weight:700;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.modello-chip .mc-x{color:var(--muted);overflow:hidden;text-overflow:ellipsis;min-width:0}
+.modello-chip .mc-x::before{content:"\00B7";margin-right:8px;color:var(--muted-2)}
+.modello-chip .mc-costo{color:var(--ok);flex-shrink:0}
+.modello-chip.nd{border-color:var(--border-control);background:transparent;color:var(--muted)}
+.modello-chip.nd .mc-pl{background:var(--muted-2);box-shadow:none}
+.iconbtn{position:relative;width:40px;height:40px;flex-shrink:0;padding:0;display:flex;align-items:center;justify-content:center;
+  border:1px solid var(--border-control);border-radius:var(--r-btn);background:transparent;color:var(--ink);cursor:pointer}
+.iconbtn svg{width:18px;height:18px}
+.iconbtn .conta{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;border-radius:999px;
+  background:var(--ko);color:#03060B;font-family:var(--mono);font-size:11px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;padding:0 5px}
+.iconbtn .conta[hidden]{display:none}
+.freno{display:flex;align-items:center;gap:8px;flex-shrink:0;min-height:40px;padding:0 14px;
+  border:1px solid var(--ko);border-radius:var(--r-btn);background:rgba(255,140,140,.08);color:var(--ko);
+  font-family:var(--body);font-size:13px;font-weight:700}
+.freno svg{width:16px;height:16px;flex-shrink:0}
+.freno:hover{border-color:var(--ko);background:rgba(255,140,140,.16)}
 .freno.on{background:var(--ko);color:#2A0B0B;border-color:var(--ko)}
 .fascia-freno{height:40px;display:flex;align-items:center;gap:12px;padding:0 16px;flex-shrink:0;
   background:#3A0D0D;border-bottom:1px solid #7A2020;color:#FFC4C4;font-size:12.5px}
 .fascia-freno.hidden{display:none}
 
-/* menu a sinistra */
-.menu{width:244px;flex-shrink:0;display:flex;flex-direction:column;padding:12px 8px;
-  border-right:1px solid var(--line);background:var(--surface-1);overflow-y:auto}
-.menu-label{font-family:var(--label);font-weight:600;font-size:11px;letter-spacing:.16em;
-  text-transform:uppercase;color:var(--muted);padding:4px 10px 10px}
-.menu-item{position:relative;display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;
-  border:none;background:transparent;color:var(--ink-2);font-family:var(--body);font-size:13px;
-  cursor:pointer;text-align:left;border-radius:7px}
-.menu-item .idx{font-family:var(--mono);font-size:10px;color:var(--muted-2);width:16px}
-.menu-item .cnt{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--muted)}
+/* barra laterale: 248 px */
+.menu{width:248px;flex-shrink:0;display:flex;flex-direction:column;background:var(--surface-1);
+  border-right:1px solid var(--line-soft);overflow:hidden}
+.menu-logo{height:76px;flex-shrink:0;display:flex;align-items:center;padding:0 20px;border-bottom:1px solid var(--line-soft)}
+.menu-logo a{display:flex;border-radius:8px}
+.menu-logo img{display:block}
+.menu-logo .logo-pieno{width:150px;height:51px}
+.menu-logo .logo-mini{display:none;width:32px;height:32px}
+.menu-vista{padding:14px 16px 6px;flex-shrink:0}
+.menu-vista .seg{display:flex;width:100%}
+.menu-vista .seg button{flex:1}
+#menuVoci{flex:1;min-height:0;overflow-y:auto;padding:8px 12px 12px;display:flex;flex-direction:column;gap:2px;
+  scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+.menu-item{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:42px;padding:0 12px;
+  border:0;background:transparent;color:var(--muted);font-family:var(--body);font-size:14px;font-weight:600;
+  cursor:pointer;text-align:left;border-radius:10px;text-decoration:none;transform:none}
+.menu-item:hover{color:var(--ink);background:var(--surface-2);transform:none;text-decoration:none}
+.menu-item svg{width:18px;height:18px;flex-shrink:0}
+.menu-item .lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu-item .cnt{font-family:var(--mono);font-size:11px;color:var(--muted)}
 .menu-item .cnt.ambra{color:var(--orange)}
-.menu-item.on{background:var(--surface-2);color:var(--cyan-soft)}
-.menu-item.on::before{content:"";position:absolute;left:-8px;top:8px;bottom:8px;width:2px;
-  background:var(--cyan);border-radius:1px}
-.nuovo{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px 4px 0;padding:9px;
-  border:1px solid transparent;border-radius:9px;cursor:pointer;font-family:var(--label);
-  font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink);
+.menu-item .punto{width:6px;height:6px;border-radius:50%;background:transparent;flex-shrink:0}
+.menu-item.on{background:var(--surface-2);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(63,224,255,.35)}
+.menu-item.on .punto{background:var(--cyan-soft)}
+.menu-item .chev{width:14px;height:14px;color:var(--muted);transition:transform .15s}
+.menu-item[aria-expanded="false"] .chev{transform:rotate(-90deg)}
+.menu-item.sez{min-height:38px;font-size:13px;color:var(--ink-2)}
+.menu-item.sez.att{color:var(--ink)}
+.sez-pagine{display:flex;flex-direction:column;gap:1px;padding:2px 0 6px 30px}
+.sez-pagine[hidden]{display:none}
+.menu-pag{display:flex;align-items:center;min-height:32px;padding:0 12px;border-radius:8px;font-size:13px;font-weight:600;
+  color:var(--muted);text-decoration:none}
+.menu-pag:hover{color:var(--ink);background:var(--surface-2);text-decoration:none}
+.menu-pag.on{background:var(--surface-2);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(63,224,255,.35)}
+.nota-altre{margin-top:12px;padding:12px;border:1px dashed var(--line-strong);border-radius:10px;
+  font-size:12px;line-height:1.6;color:var(--muted)}
+.menu-errore{padding:12px;font-size:12px;color:var(--ko);line-height:1.5}
+.menu-piede{flex-shrink:0;padding:14px 16px 12px;border-top:1px solid var(--line-soft);display:flex;flex-direction:column;gap:8px}
+.stato-riga{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-2)}
+.stato-riga .et{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stato-riga .val{font-family:var(--mono);font-size:11px;white-space:nowrap}
+.stato-riga .val.ok{color:var(--ok)}
+.stato-riga .val.ko{color:var(--ko)}
+.stato-riga .val.nd{color:var(--muted)}
+.pl{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:var(--muted-2)}
+.pl.ok{background:var(--ok)}
+.pl.ko{background:var(--ko)}
+.menu-piede .spesa{display:grid;grid-template-columns:1fr auto;column-gap:8px;font-family:var(--mono);font-size:11px;color:var(--ink-2)}
+.menu-piede .spesa:empty{display:none}
+.menu-piede .spesa .sp-et{font-family:var(--body);font-size:12px}
+.spesa .bar{display:block;grid-column:1/-1;height:3px;border-radius:2px;background:var(--neon);background-size:200% 100%;margin-top:4px}
+.nuovo{display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 12px;
+  border:1px solid transparent;border-radius:var(--r-btn);cursor:pointer;font-family:var(--body);
+  font-size:13px;font-weight:700;color:var(--ink);
   background:linear-gradient(var(--surface-1),var(--surface-1)) padding-box,var(--neon) border-box}
-.menu-versione{margin-top:auto;padding:10px 6px 2px;font-family:var(--mono);font-size:10px;color:var(--muted-2)}
+.nuovo:hover{border-color:transparent;filter:brightness(1.15)}
+.nuovo svg{width:16px;height:16px;flex-shrink:0}
+.menu-versione{padding:2px 2px 0;font-family:var(--mono);font-size:10px;color:var(--muted-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nuovoDrop .menu-item{color:var(--ink-2);min-height:36px;font-size:13px}
 
 /* area pagina + testata */
 .pagina{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
-.testata{position:relative;overflow:hidden;flex-shrink:0;padding:18px 26px 14px;border-bottom:1px solid var(--line)}
+.testata{position:relative;overflow:hidden;flex-shrink:0;padding:14px 24px 14px;border-bottom:1px solid var(--line-soft)}
 .hdr>*{position:relative;z-index:1}
-.testata .crumb{font-family:var(--mono);font-size:12px;color:var(--muted)}
-.testata .crumb b{color:var(--cyan-soft);font-weight:600}
-.testata h1{font-family:var(--display);font-size:28px;font-weight:600;margin:6px 0 0}
+.testata h1{font-family:var(--display);font-size:24px;font-weight:700;letter-spacing:-.01em;margin:0}
 .testata .descr{margin-top:8px;font-size:12.5px;color:var(--muted)}
-.testata .descr::before{content:"#";color:#C084FC;margin-right:6px;font-family:var(--mono)}
-.schede{display:flex;gap:2px;margin-top:14px;border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
-.schede button{background:transparent;border:none;border-top:2px solid transparent;padding:7px 12px;
-  font-family:var(--label);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
-  color:var(--muted);cursor:pointer;flex:0 0 auto}
-.schede button.on{color:var(--ink);border-top-color:var(--cyan)}
+.schede{display:flex;gap:2px;margin-top:12px;padding:3px;width:fit-content;max-width:100%;
+  border:1px solid var(--border-control);border-radius:var(--r-btn);background:var(--bg-base);
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.schede button{background:transparent;border:0;border-radius:8px;padding:0 12px;min-height:30px;
+  font-family:var(--body);font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;flex:0 0 auto;transform:none}
+.schede button:hover{color:var(--ink);border-color:transparent;transform:none}
+.schede button.on{background:var(--surface-3);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(63,224,255,.45)}
+.schede button:focus-visible{outline-offset:-2px}
 .pagina-corpo{flex:1;min-height:0;position:relative;overflow:hidden}
 .pagina-corpo .app{height:100%}
 #paginaPropria{height:100%;overflow:auto;padding:22px 26px}
@@ -444,6 +532,12 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
 .stato .pallino{width:7px;height:7px;border-radius:50%;background:var(--ok)}
 .stato .sse.off{color:var(--ko)}
 .stato .spinta{margin-left:auto;display:flex;align-items:center;gap:12px}
+.stato{white-space:nowrap;overflow:hidden}
+.stato>*{flex-shrink:0}
+.stato .spinta{min-width:0;flex-shrink:1}
+.stato .spinta>*{flex-shrink:0}
+@media (max-width:1500px){#statoVersione{display:none}}
+@media (max-width:1400px){#statoProt{display:none}}
 
 /* ricerca comandi */
 .cmdwin{position:fixed;inset:0;z-index:120;display:flex;align-items:flex-start;justify-content:center;
@@ -506,9 +600,17 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
   .riquadro.clic{transition:none}
 }
 @media (max-width:1100px){
-  .menu{width:60px}.menu-item span,.menu-label,.nuovo span{display:none}
-  .menu-item .cnt{display:none}.menu-versione{display:none}
-  .menu-item{justify-content:center}
+  .menu{width:60px}
+  .menu-logo{height:64px;padding:0;justify-content:center}
+  .menu-logo .logo-pieno{display:none}.menu-logo .logo-mini{display:block}
+  .menu-vista,.nota-altre,.sez-pagine,.menu-item .lbl,.menu-item .cnt,.menu-item .chev,.menu-item .punto,
+  .stato-riga .et,.stato-riga .val,.menu-piede .spesa,.menu-versione,.nuovo .lbl{display:none}
+  #menuVoci{padding:8px 8px 12px}
+  .menu-item{justify-content:center;padding:0}
+  .menu-piede{padding:12px 8px;align-items:center}
+  .nuovo{width:100%;padding:0}
+  .modello-chip .mc-x{display:none}
+  .cmd{width:160px}
 }
 @media (max-width:900px){
   .griglia-pagina{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
@@ -516,11 +618,10 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
   .stato .spinta{margin-left:0}
 }
 @media (max-width:700px){
-  .topbar{height:auto;min-height:56px;flex-wrap:wrap;gap:8px;padding:8px 10px}
-  .topbar .spacer{display:none}
-  .marca-top{font-size:12px}
+  .topbar{height:auto;min-height:64px;flex-wrap:wrap;gap:8px;padding:8px 10px}
+  .crumb-top{flex:1 1 100%}
   .cmd{order:2;width:100%;max-width:none;flex:1 0 100%}
-  .topbar .spesa{margin-left:auto}
+  .modello-chip{max-width:100%}
   #paginaCorpo{overflow:auto}
   #app{min-width:720px}
   #coda{flex-wrap:wrap;gap:8px;overflow-x:hidden}
@@ -531,7 +632,7 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
   .codaAggiungi input{width:auto;min-width:0;flex:1}
   .griglia-pagina{grid-template-columns:1fr !important}
   #sheet.in-pagina{padding:16px}
-  .testata{padding:16px}
+  .testata{padding:14px 16px}
 }
 </style>
 <link rel="stylesheet" href="/vendor/xterm/xterm.css">
@@ -626,30 +727,36 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
 })();
 </script>
 <div class="guscio">
-<header class="topbar">
-  <div class="marca-top" title="RyzhukOS">
-    <svg viewBox="0 0 64 64" width="28" height="28" aria-hidden="true"><defs><linearGradient id="gnTop" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#00E5FF"/><stop offset=".5" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FF9226"/></linearGradient></defs><path d="M32 8 53 20v24L32 56 11 44V20Z" fill="#0d1626" stroke="url(#gnTop)" stroke-width="2.6" stroke-linejoin="round"/><path d="M32 32 11 20M32 32l21-12M32 32v24" stroke="url(#gnTop)" stroke-width="2.6" stroke-linecap="round"/><circle cx="32" cy="32" r="4.6" fill="#fff"/></svg>
-    <span>RYZHUK</span><span class="divisore"></span><b>OS</b>
+<nav class="menu" id="menu" aria-label="Navigazione principale">
+  <div class="menu-logo">
+    <a href="#/plancia/oggi" id="menuLogo" aria-label="Ryzhuk OS, vai alla Plancia"><img class="logo-pieno" src="/vendor/brand/ryzhukos-logo-scuro.svg" alt="Ryzhuk OS" width="150" height="51"><img class="logo-mini" src="/vendor/brand/ryzhukos-icona.svg" alt="" width="32" height="32"></a>
   </div>
-  <button class="cmd" id="cmdBtn" type="button"><span class="segno">&gt;</span><span>Cerca o fai qualcosa…</span><kbd>Ctrl K</kbd></button>
-  <span class="spacer"></span>
-  <div class="spesa" id="spesaTop"></div>
-  <button class="iconbtn" id="permBtn" type="button" title="permessi in attesa" aria-label="permessi in attesa">🛡<span class="conta" id="permConta" hidden></span></button>
-  <button class="iconbtn" id="alertBtn" type="button" title="avvisi" aria-label="avvisi"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></button>
-  <button class="freno" id="frenoBtn" type="button">Freno</button>
+  <div class="menu-vista">
+    <div class="seg" role="group" aria-label="Vista della barra laterale"><button type="button" id="vistaEss" class="on" aria-pressed="true">Essenziale</button><button type="button" id="vistaFull" aria-pressed="false">Completa</button></div>
+  </div>
+  <div id="menuVoci"></div>
+  <div class="menu-piede">
+    <div class="stato-riga" id="menuStatoOs" role="status"><span class="pl" aria-hidden="true"></span><span class="et">Ryzhuk OS</span><span class="val nd">verifica…</span></div>
+    <div class="stato-riga" id="menuStatoAss" role="status"><span class="pl" aria-hidden="true"></span><span class="et">Ryzhuk Assistant</span><span class="val nd">verifica…</span></div>
+    <div class="spesa" id="spesaTop"></div>
+    <button class="nuovo" id="nuovoBtn" type="button" aria-label="Nuovo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="lbl">Nuovo</span></button>
+    <div class="menu-versione" id="menuVersione"></div>
+  </div>
+</nav>
+<div class="guscio-dx">
+<header class="topbar">
+  <nav class="crumb-top" aria-label="Posizione"><span class="sez" id="crumbSez">Ryzhuk OS</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg><span class="pag" id="crumbPag">Plancia</span></nav>
+  <button class="cmd" id="cmdBtn" type="button" aria-label="Cerca o esegui un comando (Ctrl K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg><span class="cmd-t">Cerca o esegui…</span><kbd>Ctrl K</kbd></button>
+  <div class="modello-chip nd" id="modelloChip" role="status" title="Modello attivo non ancora letto"><span class="mc-pl" aria-hidden="true"></span><span>modello: n/d</span></div>
+  <button class="iconbtn" id="permBtn" type="button" title="permessi in attesa" aria-label="permessi in attesa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span class="conta" id="permConta" hidden></span></button>
+  <button class="iconbtn" id="alertBtn" type="button" title="avvisi" aria-label="avvisi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l2 2H4zM10 21h4"/></svg><span class="conta" id="alertConta" hidden></span></button>
+  <button class="freno" id="frenoBtn" type="button" aria-label="Freno: ferma subito missioni e agenti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" stroke-width="2"><path d="M8.5 3h7L21 8.5v7L15.5 21h-7L3 15.5v-7zM9 9h6v6H9z"/></svg><span id="frenoTesto">Freno</span></button>
   <button class="ghost" id="ssoBtn" title="entra con il tuo provider (SSO)" style="display:none">SSO</button>
 </header>
 <div id="fasciaFreno" class="fascia-freno hidden">
   <span>Freno tirato: nessun agente parte e nessuna missione fa altre mosse. Il lavoro fatto resta.</span>
   <button class="ghost" id="fasciaFrenoBtn" type="button">Togli il freno</button>
 </div>
-<div class="guscio-riga">
-<nav class="menu" id="menu" aria-label="sezioni">
-  <div class="menu-label">esplora</div>
-  <div id="menuVoci"></div>
-  <button class="nuovo" id="nuovoBtn" type="button"><span>+ Nuovo</span></button>
-  <div class="menu-versione" id="menuVersione"></div>
-</nav>
 <main class="pagina" id="pagina">
   <div class="testata hdr" id="testata"></div>
   <div class="pagina-corpo" id="paginaCorpo">
@@ -689,7 +796,6 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
       <div id="paginaOspitata" hidden></div>
     </div>
   </main>
-</div>
 <div id="coda">
   <div class="codaTesta">
     <b>coda</b>
@@ -718,6 +824,7 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
     <span id="statoVersione"></span>
   </span>
 </footer>
+</div>
 </div>
 
 <div id="avvisi"></div>
@@ -5658,11 +5765,13 @@ function connect() {
     } else if (data.kind === 'cleared') {
       if (data.thread === threadId()) { messages = []; renderThread(true); }
     }
+    if (data.kind === 'avviso') aggiornaAvvisiConta();
     if (['jobStart', 'jobEnd', 'missions', 'missionEnd', 'approvalNeeded', 'approvalDone',
          'panel', 'avviso', 'agents', 'tasks', 'riserva'].includes(data.kind)) aggiornaGuscio();
   };
   source.onerror = () => {
     if ($('statoSse')) { $('statoSse').textContent = 'riconnessione…'; $('statoSse').classList.add('off'); }
+    aggiornaStatoMenu();
     source.close(); setTimeout(connect, 2500);
   };
 }
@@ -5791,9 +5900,12 @@ function vai(sezione, pagina, opzioni = {}) {
   try { localStorage.setItem('hub.nav', chiave); } catch (e) {}
   if (chiave !== 'progetto/terminale' && term) disposeTerminal();
   confrontoAperto = null;
+  // Entrando in una sezione nuova la vista Completa la apre da sola.
+  if (sezioneMenuPrec !== sezione) { delete sezioniAperte[sezione]; sezioneMenuPrec = sezione; }
   renderMenu();
   renderTestata(sez, pagina);
   montaPagina(chiave, sez, pagina);
+  aggiornaModelloAttivo(true);
 }
 
 function indietro() {
@@ -5891,13 +6003,49 @@ const ICONE = {
   controllo: '<path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
   impost: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   assistente: '<path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/><circle cx="12" cy="12" r="4"/>',
+  org: '<path d="M4 21V4h10v17M14 9h6v12M8 8h2M8 12h2M8 16h2M3 21h18"/>',
+  modelli: '<path d="M7 7h10v10H7zM10 10h4v4h-4zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
+  governor: '<path d="M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 12l4.5-4.5M7 12h1M12 7v1M16 12h1"/>',
 };
 const icona = (id) => `<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONE[id] || ''}</svg>`;
+
+// Vista della barra laterale: Essenziale (7 voci) o Completa (tutte le sezioni
+// del registro con le loro pagine). La scelta resta nel browser; se lo
+// storage non c'e' si parte da Essenziale.
+const CHIAVE_VISTA_MENU = 'hub.menu.vista';
+function leggiVistaMenu() {
+  try { return localStorage.getItem(CHIAVE_VISTA_MENU) === 'completa' ? 'completa' : 'essenziale'; }
+  catch (e) { return 'essenziale'; }
+}
+let vistaMenu = leggiVistaMenu();
+let sezioniAperte = {};
+let sezioneMenuPrec = '';
+let htmlMenuPrec = '';
+function impostaVistaMenu(v) {
+  vistaMenu = v === 'completa' ? 'completa' : 'essenziale';
+  try { localStorage.setItem(CHIAVE_VISTA_MENU, vistaMenu); } catch (e) {}
+  renderMenu();
+}
+// Le sette voci della vista Essenziale: `aree` dice quali pagine la accendono.
+const MENU_ESSENZIALE = [
+  { etichetta: 'Plancia', icona: 'plancia', sez: 'plancia', pag: 'plancia/oggi', aree: ['plancia/'] },
+  { etichetta: 'Uffici', icona: 'org', sez: 'org', pag: 'org/uffici', aree: ['org/uffici'] },
+  { etichetta: 'Automazioni', icona: 'auto', sez: 'auto', pag: 'auto/missioni', aree: ['auto/'] },
+  { etichetta: 'Modelli', icona: 'modelli', sez: 'org', pag: 'org/modellilocali', aree: ['org/modellilocali', 'org/modelliai', 'org/modellab', 'squadra/modelli'] },
+  { etichetta: 'Governor', icona: 'governor', sez: 'org', pag: 'org/governor', aree: ['org/governor'] },
+  { etichetta: 'Ryzhuk Assistant', icona: 'assistente', sez: 'assistente', pag: 'assistente/pannello', aree: ['assistente/'] },
+  { etichetta: 'Impostazioni', icona: 'impost', sez: 'impost', pag: 'impost/generale', aree: ['impost/'] },
+];
 
 function renderMenu() {
   const voci = $('menuVoci');
   if (!voci) return;
+  const bEss = $('vistaEss'), bFull = $('vistaFull');
+  if (bEss) { bEss.classList.toggle('on', vistaMenu === 'essenziale'); bEss.setAttribute('aria-pressed', String(vistaMenu === 'essenziale')); }
+  if (bFull) { bFull.classList.toggle('on', vistaMenu === 'completa'); bFull.setAttribute('aria-pressed', String(vistaMenu === 'completa')); }
+  if ($('menuVersione')) $('menuVersione').textContent = 'RyzhukOS ' + (state.version || '') + ' · locale';
   if (!SEZIONI.length) {
+    htmlMenuPrec = '';
     voci.innerHTML = '<div class="menu-errore" role="status">Menu non disponibile: registro delle superfici non raggiungibile. <button class="ghost" id="menuRiprova" type="button">riprova</button></div>';
     const riprova = $('menuRiprova');
     if (riprova) riprova.onclick = () => caricaSezioni().catch(() => 0).then(() => { renderMenu(); vai('plancia', 'oggi'); });
@@ -5905,28 +6053,75 @@ function renderMenu() {
   }
   const attive = (state.missions || []).filter(m => m.running).length;
   const vivi = live.size;
-  voci.innerHTML = SEZIONI.map((s, i) => {
-    let cnt = '';
-    if (s.id === 'plancia') { const n = (state.waiting || []).length; if (n) cnt = `<span class="cnt ambra">${n}</span>`; }
-    else if (s.id === 'conv') { if (vivi) cnt = '<span class="cnt vivo" style="width:8px;height:8px;border-radius:50%;background:var(--cyan-soft)"></span>'; }
-    else if (s.id === 'squadra') cnt = `<span class="cnt">${(state.agents || []).length}</span>`;
-    else if (s.id === 'auto') { if (attive) cnt = `<span class="cnt">${attive} attive</span>`; }
-    const on = paginaCorrente && paginaCorrente.startsWith(s.id + '/');
-    return `<button class="menu-item${on ? ' on' : ''}" data-sez="${s.id}" type="button" aria-current="${on ? 'page' : 'false'}">${icona(s.id)}<span class="idx">0${i + 1}</span><span>${s.nome}</span>${cnt}</button>`;
-  }).join('');
-  voci.querySelectorAll('[data-sez]').forEach(b => b.onclick = () => vai(b.dataset.sez, sezioneDi(b.dataset.sez).pagine[0][0]));
-  if ($('menuVersione')) $('menuVersione').textContent = 'RyzhukOS ' + (state.version || '') + ' · locale';
+  const attese = (state.waiting || []).length;
+  const corr = paginaCorrente || '';
+  let html;
+  if (vistaMenu === 'essenziale') {
+    const mostrate = MENU_ESSENZIALE.filter(v => sezioneDi(v.sez));
+    const totale = SEZIONI.reduce((n, s) => n + s.pagine.length, 0);
+    const resto = Math.max(0, totale - mostrate.length);
+    html = mostrate.map(v => {
+      const on = v.aree.some(a => corr.startsWith(a));
+      let cnt = '';
+      if (v.sez === 'plancia' && attese) cnt = `<span class="cnt ambra">${attese}</span>`;
+      else if (v.sez === 'auto' && attive) cnt = `<span class="cnt">${attive} attive</span>`;
+      return `<a class="menu-item${on ? ' on' : ''}" href="#/${v.pag}" data-vai="${v.pag}" data-k="e:${v.pag}"${on ? ' aria-current="page"' : ''} aria-label="${esc(v.etichetta)}" title="${esc(v.etichetta)}">${icona(v.icona)}<span class="lbl">${esc(v.etichetta)}</span>${cnt}<span class="punto"></span></a>`;
+    }).join('') + `<div class="nota-altre">Le altre ${resto} pagine: <kbd>Ctrl K</kbd> oppure la vista Completa.</div>`;
+  } else {
+    html = SEZIONI.map(s => {
+      const att = corr.startsWith(s.id + '/');
+      const aperta = sezioniAperte[s.id] !== undefined ? sezioniAperte[s.id] : att;
+      const pagine = s.pagine.filter(p => p[0] !== 'utenti' || eAmministratore());
+      let cnt = `<span class="cnt">${pagine.length}</span>`;
+      if (s.id === 'plancia' && attese) cnt = `<span class="cnt ambra">${attese}</span>`;
+      else if (s.id === 'conv' && vivi) cnt = '<span class="cnt vivo" style="width:8px;height:8px;border-radius:50%;background:var(--cyan-soft)"></span>';
+      else if (s.id === 'auto' && attive) cnt = `<span class="cnt">${attive} attive</span>`;
+      const elenco = pagine.map(p => {
+        const k = s.id + '/' + p[0];
+        const on = corr === k;
+        return `<a class="menu-pag${on ? ' on' : ''}" href="#/${k}" data-vai="${k}" data-k="p:${k}"${on ? ' aria-current="page"' : ''}>${esc(p[1])}</a>`;
+      }).join('');
+      return `<div class="sez-gruppo"><button type="button" class="menu-item sez${att ? ' att' : ''}" data-sez="${s.id}" data-k="s:${s.id}" aria-expanded="${aperta}" aria-controls="menuSez-${s.id}" aria-label="${esc(s.nome)}" title="${esc(s.nome)}">${icona(s.id)}<span class="lbl">${esc(s.nome)}</span>${cnt}<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="sez-pagine" id="menuSez-${s.id}"${aperta ? '' : ' hidden'}>${elenco}</div></div>`;
+    }).join('');
+  }
+  if (html === htmlMenuPrec && voci.childElementCount) return;
+  htmlMenuPrec = html;
+  // Un ridisegno (arriva anche dagli eventi SSE) non deve far perdere il
+  // focus a chi sta navigando con la tastiera.
+  const attivo = document.activeElement;
+  const chiave = attivo && voci.contains(attivo) ? (attivo.dataset.k || '') : '';
+  voci.innerHTML = html;
+  voci.querySelectorAll('[data-vai]').forEach(a => a.onclick = (ev) => {
+    if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button) return;
+    ev.preventDefault();
+    const p = a.dataset.vai.split('/');
+    vai(p[0], p[1]);
+  });
+  voci.querySelectorAll('[data-sez]').forEach(b => b.onclick = () => {
+    const id = b.dataset.sez;
+    // Con la barra ridotta a sole icone le pagine non si vedono: si entra
+    // nella prima pagina della sezione.
+    if (window.matchMedia('(max-width:1100px)').matches) { vai(id, sezioneDi(id).pagine[0][0]); return; }
+    const corrente = sezioniAperte[id] !== undefined ? sezioniAperte[id] : (paginaCorrente || '').startsWith(id + '/');
+    sezioniAperte[id] = !corrente;
+    renderMenu();
+  });
+  if (chiave) {
+    const n = [...voci.querySelectorAll('[data-k]')].find(x => x.dataset.k === chiave);
+    if (n) n.focus();
+  }
 }
 
 function renderTestata(sez, pagina) {
+  const pag = (sez.pagine || []).find(p => p[0] === pagina) || [pagina, pagina];
+  if ($('crumbSez')) $('crumbSez').textContent = sez.nome || sez.id;
+  if ($('crumbPag')) $('crumbPag').textContent = pag[1];
   const t = $('testata');
   if (!t) return;
-  const pag = (sez.pagine || []).find(p => p[0] === pagina) || [pagina, pagina];
   const pagine = (sez.pagine || []).filter(p => p[0] !== 'utenti' || eAmministratore());
   const schede = pagine.length > 1
-    ? `<div class="schede" role="tablist">${pagine.map(p => `<button role="tab" aria-selected="${p[0] === pagina}" class="${p[0] === pagina ? 'on' : ''}" data-pag="${p[0]}">${p[1]}</button>`).join('')}</div>` : '';
-  t.innerHTML = `<div class="crumb">~/ryzhukos/<b>${sez.id}</b>/${pagina}</div>
-    <h1 class="ttl">${esc(pag[1])}</h1>
+    ? `<div class="schede seg" role="tablist" aria-label="Pagine di ${esc(sez.nome || sez.id)}">${pagine.map(p => `<button role="tab" type="button" aria-selected="${p[0] === pagina}" class="${p[0] === pagina ? 'on' : ''}" data-pag="${p[0]}">${p[1]}</button>`).join('')}</div>` : '';
+  t.innerHTML = `<h1 class="ttl">${esc(pag[1])}</h1>
     <span class="ttl-bar"></span>
     <div class="descr">${esc(sez.descr)}</div>${schede}`;
   t.querySelectorAll('[data-pag]').forEach(b => b.onclick = () => vai(sez.id, b.dataset.pag));
@@ -5942,8 +6137,81 @@ function aggiornaStato() {
   if ($('statoProt')) $('statoProt').textContent = state.protection || '';
   if ($('statoVersione')) $('statoVersione').textContent = 'RyzhukOS ' + (state.version || '');
   if ($('statoSse')) { $('statoSse').textContent = 'connesso'; $('statoSse').classList.remove('off'); }
+  aggiornaStatoMenu();
   aggiornaSpesa();
   aggiornaFreno();
+}
+
+// Stato di Ryzhuk OS in fondo alla barra laterale: legge lo stesso #statoSse
+// che il piede della pagina tiene aggiornato (connesso / riconnessione).
+function aggiornaStatoMenu() {
+  const el = $('menuStatoOs');
+  if (!el) return;
+  const spento = !!($('statoSse') && $('statoSse').classList.contains('off'));
+  const testo = spento ? 'riconnessione…' : 'attivo · ' + (location.port || '8801');
+  el.title = 'Ryzhuk OS: ' + testo;
+  el.innerHTML = `<span class="pl ${spento ? 'ko' : 'ok'}" aria-hidden="true"></span><span class="et">Ryzhuk OS</span><span class="val ${spento ? 'ko' : 'ok'}">${esc(testo)}</span>`;
+}
+
+// Stato di Ryzhuk Assistant: una sola chiamata leggera; qualunque cosa che
+// non sia 200 e' «offline» e non blocca nulla.
+async function aggiornaStatoAssistant() {
+  const el = $('menuStatoAss');
+  if (!el) return;
+  let ok = false;
+  try { const r = await assistantFetch('GET', '/api/assistant/v1/status'); ok = r.status === 200; } catch (e) { ok = false; }
+  const testo = ok ? 'raggiungibile' : 'offline';
+  el.title = 'Ryzhuk Assistant: ' + testo;
+  el.innerHTML = `<span class="pl ${ok ? 'ok' : 'ko'}" aria-hidden="true"></span><span class="et">Ryzhuk Assistant</span><span class="val ${ok ? 'ok' : 'ko'}">${testo}</span>`;
+}
+
+// Chip del modello attivo (GET /api/models/active). Non inventa nulla: se la
+// rotta manca o non risponde mostra «modello: n/d». Al piu' una chiamata ogni
+// 30 s dal timer, piu' una a ogni cambio pagina (ma mai due a meno di 2 s).
+let modelloUltimo = 0;
+let modelloInVolo = false;
+function renderModelloChip(m) {
+  const el = $('modelloChip');
+  if (!el) return;
+  if (!m || !m.model) {
+    el.className = 'modello-chip nd';
+    el.title = 'Modello attivo non disponibile';
+    el.innerHTML = '<span class="mc-pl" aria-hidden="true"></span><span>modello: n/d</span>';
+    return;
+  }
+  const extra = [m.provider, m.role].filter(x => x !== undefined && x !== null && String(x) !== '');
+  const costo = (m.cost_hint !== undefined && m.cost_hint !== null && String(m.cost_hint) !== '') ? String(m.cost_hint) : '';
+  const descr = [m.model, ...extra, costo].join(' · ');
+  el.className = 'modello-chip';
+  el.title = 'Modello attivo: ' + descr;
+  el.innerHTML = `<span class="mc-pl" aria-hidden="true"></span><b>${esc(String(m.model))}</b>${extra.map(x => `<span class="mc-x">${esc(String(x))}</span>`).join('')}${costo ? `<span class="mc-costo">${esc(costo)}</span>` : ''}`;
+}
+async function aggiornaModelloAttivo(daPagina) {
+  const ora = Date.now();
+  if (modelloInVolo || ora - modelloUltimo < (daPagina ? 2000 : 25000)) return;
+  modelloInVolo = true;
+  modelloUltimo = ora;
+  try {
+    const r = await assistantFetch('GET', '/api/models/active');
+    renderModelloChip(r.status === 200 ? r.data : null);
+  } catch (e) {
+    renderModelloChip(null);
+  } finally {
+    modelloInVolo = false;
+  }
+}
+
+// Conteggio degli avvisi sul campanello (GET /api/alerts, gia' usata dal menu).
+async function aggiornaAvvisiConta() {
+  const c = $('alertConta');
+  if (!c) return;
+  try {
+    const dati = await api('GET', '/api/alerts');
+    const n = (dati.alerts || []).length;
+    c.hidden = !n;
+    c.textContent = n > 99 ? '99+' : String(n);
+    $('alertBtn').setAttribute('aria-label', n ? 'avvisi: ' + n : 'avvisi');
+  } catch (e) { /* il campanello resta com'era */ }
 }
 
 function aggiornaSpesa() {
@@ -5952,19 +6220,23 @@ function aggiornaSpesa() {
   const spento = state.spentToday || 0;
   const imp = state.impostazioni || {};
   const tetto = imp.tetto_giorno ? Number(imp.tetto_giorno) : 0;
-  let html = '$' + Number(spento).toFixed(3);
+  let val = '$' + Number(spento).toFixed(3);
+  let barra = '';
   if (tetto > 0) {
     const pct = Math.min(100, spento / tetto * 100);
-    html += ' / $' + Number(tetto).toFixed(0) + `<span class="bar" style="width:${Math.max(2, pct)}%"></span>`;
+    val += ' / $' + Number(tetto).toFixed(0);
+    barra = `<span class="bar" style="width:${Math.max(2, pct)}%"></span>`;
   }
-  el.innerHTML = html;
+  el.innerHTML = `<span class="sp-et">Spesa oggi</span><span class="sp-val">${val}</span>${barra}`;
 }
 
 function aggiornaFreno() {
   const b = $('frenoBtn'), f = $('fasciaFreno');
   if (!b) return;
   const pausa = !!state.paused;
-  b.textContent = pausa ? 'Togli il freno' : 'Freno';
+  const testoFreno = pausa ? 'Togli il freno' : 'Freno';
+  if ($('frenoTesto')) $('frenoTesto').textContent = testoFreno; else b.textContent = testoFreno;
+  b.setAttribute('aria-label', pausa ? 'Togli il freno: fai ripartire missioni e agenti' : 'Freno: ferma subito missioni e agenti');
   b.classList.toggle('on', pausa);
   if (f) f.classList.toggle('hidden', !pausa);
   const n = (state.waiting || []).length;
@@ -6009,6 +6281,7 @@ async function caricaPannello() {
     }
   }
   aggiornaGuscio();
+  aggiornaAvvisiConta();
 }
 
 async function renderPlancia(box) {
@@ -8181,6 +8454,16 @@ function avviaGuscio() {
   $('frenoBtn').onclick = async () => { await caricaPannello(); await api('POST', '/api/settings', {key: 'pausa', value: !state.paused}); };
   $('fasciaFrenoBtn').onclick = async () => { await api('POST', '/api/settings', {key: 'pausa', value: false}); };
   $('cmdBtn').onclick = apriRicerca;
+  $('vistaEss').onclick = () => impostaVistaMenu('essenziale');
+  $('vistaFull').onclick = () => impostaVistaMenu('completa');
+  $('menuLogo').onclick = (ev) => {
+    if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button) return;
+    ev.preventDefault();
+    vai('plancia', 'oggi');
+  };
+  aggiornaStatoAssistant();
+  setInterval(aggiornaStatoAssistant, 60000);
+  setInterval(() => aggiornaModelloAttivo(false), 30000);
   $('permBtn').onclick = () => vai('controllo', 'permessi');
   $('alertBtn').onclick = async (ev) => {
     ev.stopPropagation();
@@ -8189,12 +8472,13 @@ function avviaGuscio() {
     const elenco = (dati.alerts || []).slice(0, 10);
     const d = document.createElement('div');
     d.id = 'alertDrop';
-    d.style.cssText = 'position:fixed;top:60px;right:16px;z-index:130;width:min(320px, calc(100vw - 32px));background:var(--card);border:1px solid var(--line-strong);border-radius:10px;padding:12px;box-shadow:0 20px 50px -20px rgba(0,0,0,.9)';
+    d.style.cssText = 'position:fixed;top:72px;right:16px;z-index:130;width:min(320px, calc(100vw - 32px));background:var(--card);border:1px solid var(--line-strong);border-radius:10px;padding:12px;box-shadow:0 20px 50px -20px rgba(0,0,0,.9)';
     d.innerHTML = `<div style="font-family:var(--label);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px">Avvisi</div>
       ${elenco.map(a => `<div style="border-top:1px solid var(--line);padding:6px 0;font-size:12px"><b>${esc(a.tipo)}</b> <span style="color:var(--muted)">${esc(a.testo)}</span></div>`).join('') || '<div class="void">Nessun avviso.</div>'}
-      <button class="ghost" style="margin-top:8px" id="alertSvuota">svuota</button>`;
+      ${PAGINE['plancia/errori'] ? '<button class="ghost" style="margin-top:8px;margin-right:8px" id="alertErrori" type="button">Apri il pannello errori</button>' : ''}<button class="ghost" style="margin-top:8px" id="alertSvuota">svuota</button>`;
     document.body.appendChild(d);
-    $('alertSvuota').onclick = async (e) => { e.stopPropagation(); await api('POST', '/api/alerts/clear', {}); d.remove(); };
+    $('alertSvuota').onclick = async (e) => { e.stopPropagation(); await api('POST', '/api/alerts/clear', {}); d.remove(); aggiornaAvvisiConta(); };
+    if ($('alertErrori')) $('alertErrori').onclick = (e) => { e.stopPropagation(); d.remove(); vai('plancia', 'errori'); };
   };
   document.addEventListener('click', (ev) => {
     const d = $('alertDrop');
@@ -8211,7 +8495,7 @@ function avviaGuscio() {
     d.id = 'nuovoDrop';
     const menuRight = $('menu') ? $('menu').getBoundingClientRect().right : 0;
     const left = Math.max(8, Math.min(window.innerWidth - 228, menuRight + 8));
-    d.style.cssText = `position:fixed;left:${left}px;bottom:60px;z-index:130;width:220px;max-width:calc(100vw - 16px);background:var(--card);border:1px solid var(--line-strong);border-radius:10px;padding:8px;box-shadow:0 20px 50px -20px rgba(0,0,0,.9)`;
+    d.style.cssText = `position:fixed;left:${left}px;bottom:84px;z-index:130;width:220px;max-width:calc(100vw - 16px);background:var(--card);border:1px solid var(--line-strong);border-radius:10px;padding:8px;box-shadow:0 20px 50px -20px rgba(0,0,0,.9)`;
     d.innerHTML = NUOVO.map((n, i) => `<button class="menu-item" data-nuovo="${i}" type="button"><span>${esc(n.etichetta)}</span></button>`).join('');
     document.body.appendChild(d);
     d.querySelectorAll('[data-nuovo]').forEach(b => b.onclick = () => { d.remove(); NUOVO[Number(b.dataset.nuovo)].azione(); });
