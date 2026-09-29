@@ -401,6 +401,88 @@ class TestSecondTurnKeepsToolCycle(ModelsChatCase):
         self.assertEqual(sent[3]["content"], "sereno, 21 gradi")
 
 
+class TestToolNamesSafeForStrictProviders(ModelsChatCase):
+    """Collaudo reale del 29/09: DeepSeek rifiuta `fs.write` (nomi solo
+    ^[a-zA-Z0-9_-]+$). Verso il provider i nomi diventano sicuri (strumenti e
+    storia), nella risposta tornano quelli originali."""
+
+    def test_dotted_tool_names_are_renamed_on_the_wire_and_restored(self):
+        fake = FakeOpenAICompat(
+            [
+                {
+                    "choices": [
+                        {
+                            "delta": {
+                                "tool_calls": [
+                                    {
+                                        "index": 0,
+                                        "id": "call_9",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "fs_read",
+                                            "arguments": '{"path": "a.txt"}',
+                                        },
+                                    }
+                                ]
+                            },
+                            "finish_reason": "tool_calls",
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 3},
+                }
+            ]
+        )
+        self.addCleanup(fake.stop)
+        store = self.server_module.STORE
+        cred = store.add_credential("deepseek", "test", "sk-segreto-mai-esposto")
+        agent = store.add_agent(
+            name="DS nomi",
+            kind="api",
+            provider="deepseek",
+            model="deepseek-v4-pro-nomi-sicuri",
+            baseUrl=fake.base,
+            credentialId=cred["id"],
+        )
+        tools = [
+            {"type": "function", "function": {"name": "fs.read", "parameters": {"type": "object"}}},
+            {
+                "type": "function",
+                "function": {"name": "fs.write", "parameters": {"type": "object"}},
+            },
+        ]
+        history = [
+            {"role": "user", "content": "leggi a.txt"},
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "call_1",
+                        "type": "function",
+                        "function": {"name": "fs.write", "arguments": "{}"},
+                    }
+                ],
+            },
+            {"role": "tool", "tool_call_id": "call_1", "name": "fs.write", "content": "ok"},
+        ]
+        status, body = self.chat(
+            {
+                "messages": history,
+                "tools": tools,
+                "model": agent["model"],
+                "mission_id": "missione-nomi",
+            }
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(
+            [t["function"]["name"] for t in fake.payload["tools"]], ["fs_read", "fs_write"]
+        )
+        sent = fake.payload["messages"]
+        self.assertEqual(sent[1]["tool_calls"][0]["function"]["name"], "fs_write")
+        self.assertEqual(sent[2]["name"], "fs_write")
+        self.assertEqual(body["message"]["tool_calls"][0]["function"]["name"], "fs.read")
+
+
 class TestMissionBudgetCap(ModelsChatCase):
     """Requisito 3: tetto di spesa della missione dal registro costi -> 402
     con il totale, quando gia' raggiunto."""

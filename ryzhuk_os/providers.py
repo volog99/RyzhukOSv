@@ -28,6 +28,7 @@ install when it is missing.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -502,6 +503,70 @@ def _openai_tool_calls(message: dict) -> list[dict]:
     return calls
 
 
+_SAFE_TOOL_NAME = re.compile(r"[^A-Za-z0-9_-]")
+
+
+def _safe_tool_name_maps(tools: list[dict] | None) -> tuple[dict[str, str], dict[str, str]]:
+    """{originale: sicuro} e il suo inverso, solo per i nomi che ne hanno
+    bisogno; un nome sicuro che collide con un altro riceve un suffisso."""
+    to_safe: dict[str, str] = {}
+    taken = {
+        (t.get("function") or {}).get("name") or ""
+        for t in tools or []
+        if not _SAFE_TOOL_NAME.search((t.get("function") or {}).get("name") or "")
+    }
+    for tool in tools or []:
+        name = (tool.get("function") or {}).get("name") or ""
+        if not name or not _SAFE_TOOL_NAME.search(name) or name in to_safe:
+            continue
+        safe = _SAFE_TOOL_NAME.sub("_", name)
+        candidate, n = safe, 2
+        while candidate in taken:
+            candidate, n = f"{safe}_{n}", n + 1
+        taken.add(candidate)
+        to_safe[name] = candidate
+    return to_safe, {v: k for k, v in to_safe.items()}
+
+
+def _rename_tools(tools: list[dict] | None, to_safe: dict[str, str]) -> list[dict] | None:
+    if not tools:
+        return tools
+    renamed = []
+    for tool in tools:
+        function = dict(tool.get("function") or {})
+        if function.get("name") in to_safe:
+            function["name"] = to_safe[function["name"]]
+        renamed.append({**tool, "function": function})
+    return renamed
+
+
+def _rename_message_tool_calls(message: dict, to_safe: dict[str, str]) -> dict:
+    out = dict(message)
+    if out.get("tool_calls"):
+        calls = []
+        for call in out["tool_calls"]:
+            function = dict(call.get("function") or {})
+            if function.get("name") in to_safe:
+                function["name"] = to_safe[function["name"]]
+            calls.append({**call, "function": function})
+        out["tool_calls"] = calls
+    if out.get("role") == "tool" and out.get("name") in to_safe:
+        out["name"] = to_safe[out["name"]]
+    return out
+
+
+def _restore_tool_call_names(calls: list[dict], to_original: dict[str, str]) -> list[dict]:
+    if not to_original:
+        return calls
+    restored = []
+    for call in calls:
+        function = dict(call.get("function") or {})
+        if function.get("name") in to_original:
+            function["name"] = to_original[function["name"]]
+        restored.append({**call, "function": function})
+    return restored
+
+
 def _openai_message(message: dict) -> dict:
     """Un messaggio verso un provider compatibile OpenAI, SENZA perdere il ciclo
     degli strumenti (collaudo reale del 28/09): le `tool_calls` dell'assistente
@@ -567,6 +632,14 @@ def _openai_compat(
     full = ([{"role": "system", "content": system}] if system else []) + [
         _openai_message(m) for m in messages
     ]
+    # Collaudo reale del 29/09: DeepSeek rifiuta i nomi di strumento fuori da
+    # ^[a-zA-Z0-9_-]+$ ("fs.write"). Nomi resi sicuri solo sul filo verso il
+    # provider (strumenti dichiarati e storia delle tool_calls), poi riportati
+    # agli originali nella risposta: il contratto dell'Assistant non cambia.
+    to_safe, to_original = _safe_tool_name_maps(tools)
+    if to_safe:
+        tools = _rename_tools(tools, to_safe)
+        full = [_rename_message_tool_calls(m, to_safe) for m in full]
     payload = {
         "model": agent.get("model") or "",
         "messages": full,
@@ -576,7 +649,8 @@ def _openai_compat(
     if tools:
         # Punto unico d'invio degli strumenti per i provider compatibili
         # OpenAI (T-019a, RFC-008 §3): la forma e' gia' quella di
-        # `tools`/Chat Completions, passata cosi' com'e' - nessuna traduzione.
+        # `tools`/Chat Completions; solo i nomi fuori da ^[A-Za-z0-9_-]+$ sono
+        # resi sicuri sopra (`_safe_tool_name_maps`) e ripristinati nella risposta.
         payload["tools"] = tools
     temperature = (agent.get("params") or {}).get("temperature")
     if temperature is not None:
@@ -621,7 +695,9 @@ def _openai_compat(
     if isinstance(usage.get("cost"), (int, float)):  # OpenRouter dichiara il costo
         result["costUsd"] = float(usage["cost"])
     if tool_calls_acc:
-        result["toolCalls"] = _finalize_tool_calls(tool_calls_acc)
+        result["toolCalls"] = _restore_tool_call_names(
+            _finalize_tool_calls(tool_calls_acc), to_original
+        )
     return result
 
 
