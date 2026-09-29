@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_assistant_proxy_routes import _FakeAssistantService  # noqa: E402
 
 try:
+    from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import sync_playwright
 
     _HAS_PLAYWRIGHT = True
@@ -4449,6 +4450,59 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertEqual(difetti, [], f"{dove}: " + "; ".join(difetti))
         return testo
 
+    # Messaggi con cui Playwright segnala una rotta/pagina ormai non piu' utilizzabile:
+    # sono l'unico caso in cui un gestore puo' ignorare l'errore (corsa con la
+    # navigazione o con il cleanup); qualsiasi altro errore viene registrato e fa
+    # fallire la prova in `_s466_verifica`, mai trasportato in una chiamata successiva.
+    _S466_ROTTA_CHIUSA = re.compile(
+        r"already handled|has been closed|Target closed|Target page, context or browser"
+        r"|Request context disposed|Navigation .* interrupted|Frame was detached",
+        re.IGNORECASE,
+    )
+
+    def _s466_tollera(self, gestore):
+        """Avvolge un gestore di rotta: ignora solo «gia' gestita / pagina chiusa»."""
+
+        def avvolto(route):
+            try:
+                gestore(route)
+            except PlaywrightError as errore:
+                if not self._S466_ROTTA_CHIUSA.search(str(errore)):
+                    self._s466_errori_rotte.append(repr(errore))
+
+        return avvolto
+
+    def _s466_rotta(self, endpoint, gestore):
+        self.page.route("**" + endpoint + "*", self._s466_tollera(gestore))
+
+    def _s466_rilascia(self, tenute):
+        """Rilascia (una sola volta) le richieste trattenute, tollerando le gia' chiuse."""
+        while tenute:
+            try:
+                tenute.pop().continue_()
+            except PlaywrightError as errore:
+                if not self._S466_ROTTA_CHIUSA.search(str(errore)):
+                    self._s466_errori_rotte.append(repr(errore))
+
+    def _s466_quieta(self, tenute):
+        """Pagina quieta e nessuna rotta viva: navigazione a about:blank (chiude le
+        richieste in volo e ferma il polling), poi unroute_all in modalita' `wait` che
+        attende i gestori ancora in esecuzione (errori gia' assorbiti dal wrapper)."""
+        prima = len(self.page_errors)
+        try:
+            self.page.goto("about:blank", wait_until="domcontentloaded", timeout=10000)
+        except PlaywrightError as errore:
+            if not self._S466_ROTTA_CHIUSA.search(str(errore)):
+                self._s466_errori_rotte.append(repr(errore))
+        # L'init script del contesto (sessionStorage) non puo' girare su about:blank
+        # (origine opaca): quel solo errore, generato dal nostro stesso spostamento,
+        # non e' un difetto dell'app e non deve sporcare il controllo di sessione.
+        self.page_errors[prima:] = [
+            e for e in self.page_errors[prima:] if "Access is denied for this document" not in e
+        ]
+        self._s466_rilascia(tenute)
+        self.page.unroute_all(behavior="wait")
+
     def _s466_verifica(self, pid, stato, voce, eps):
         sezione, pagina = pid.split("/")
         dove = f"{pid} [{stato}]"
@@ -4459,6 +4513,8 @@ class TestGuscioNelBrowser(unittest.TestCase):
             _dismiss_dialog(d)
 
         tenute: list = []
+        self._s466_errori_rotte = []
+        self.page.unroute_all(behavior="wait")  # ogni prova parte da rotte pulite
         self.page.on("dialog", dialogo)
         try:
             self._apri()
@@ -4466,11 +4522,18 @@ class TestGuscioNelBrowser(unittest.TestCase):
             errori_prima = len(self.page_errors)
             if stato == "carica":
                 for ep in eps:
-                    self.page.route("**" + ep + "*", lambda r: tenute.append(r))
+                    self._s466_rotta(ep, lambda r: tenute.append(r))
             elif stato == "vuoto" and voce[0] == "svuota":
 
                 def svuotata(route):
-                    risposta = route.fetch()
+                    try:
+                        risposta = route.fetch(timeout=10000)
+                    except PlaywrightError as errore:
+                        if self._S466_ROTTA_CHIUSA.search(str(errore)):
+                            return
+                        self._s466_errori_rotte.append(repr(errore))
+                        route.abort()
+                        return
                     try:
                         corpo = json.dumps(self._s466_svuota(risposta.json()))
                     except ValueError:
@@ -4478,20 +4541,20 @@ class TestGuscioNelBrowser(unittest.TestCase):
                     route.fulfill(response=risposta, body=corpo)
 
                 for ep in eps:
-                    self.page.route("**" + ep + "*", svuotata)
+                    self._s466_rotta(ep, svuotata)
             elif stato in ("errore", "permesso"):
                 codice = 500 if stato == "errore" else 403
                 corpo_err = json.dumps({"error": voce[1]})
                 for ep in eps:
-                    self.page.route(
-                        "**" + ep + "*",
+                    self._s466_rotta(
+                        ep,
                         lambda r: r.fulfill(
                             status=codice, content_type="application/json", body=corpo_err
                         ),
                     )
             elif stato == "offline":
                 for ep in eps:
-                    self.page.route("**" + ep + "*", lambda r: r.abort())
+                    self._s466_rotta(ep, lambda r: r.abort())
             elif stato == "vuoto" and voce[0] == "stato":
                 self.page.evaluate("state.agents = []; state.rooms = []; renderSide()")
             self.page.evaluate(f"vai({sezione!r}, {pagina!r})")
@@ -4501,8 +4564,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 self.assertRegex(testo, "(?i)" + voce, f"{dove}: {testo!r}")
                 self.assertEqual(len(tenute) > 0, True, f"{dove}: nessuna richiesta trattenuta")
                 self.assertEqual(self.page_errors[errori_prima:], [])
-                for richiesta in tenute:
-                    richiesta.continue_()
+                self._s466_rilascia(tenute)
                 self.page.evaluate(_JS_QUIETE)
                 testo = self._s466_controlla_pagina(pid, dove, errori_prima)
                 self.assertGreater(len(testo.strip()), 20, f"{dove}: dopo il caricamento e' vuota")
@@ -4531,12 +4593,11 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.assertNotIn("undefined", testo, dove)
         finally:
             self.page.remove_listener("dialog", dialogo)
-            self.page.unroute_all()
-            for richiesta in tenute:
-                try:
-                    richiesta.continue_()
-                except Exception:  # noqa: BLE001 - gia' rilasciata o pagina chiusa
-                    pass
+            self._s466_quieta(tenute)
+            if sys.exc_info()[0] is None:  # non mascherare un'asserzione gia' fallita
+                self.assertEqual(
+                    self._s466_errori_rotte, [], f"{dove}: errori nei gestori di rotta"
+                )
 
     def _s466_bundle_senza_permesso(self):
         """controllo/bundle dichiara lo stato «nessun permesso» (rotta di esportazione 403)."""
