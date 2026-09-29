@@ -1020,29 +1020,236 @@ class TestGuscioNelBrowser(unittest.TestCase):
 
     def test_B11_resume_e_visibile_per_paused_e_per_emergency_stop(self):
         """RFC-008 SS4.3 (revisione del Director): Resume esce sia da `paused`
-        che da `emergency_stop` - deve essere premibile in entrambi i casi, e
-        disabilitato altrimenti."""
+        che da `emergency_stop` - deve essere premibile in entrambi i casi e
+        non c'e' altrimenti. (T-106a: i comandi stanno nella barra dei
+        controlli; senza nulla da riprendere il bottone non si disegna.)"""
         self._apri()
         casi = [
-            ({"state": "paused", "autonomy_mode": "supervised"}, False),
-            ({"state": "online", "autonomy_mode": "emergency_stop"}, False),
-            ({"state": "online", "autonomy_mode": "supervised"}, True),
+            ({"state": "paused", "autonomy_mode": "supervised"}, True),
+            ({"state": "online", "autonomy_mode": "emergency_stop"}, True),
+            ({"state": "online", "autonomy_mode": "supervised"}, False),
         ]
-        for stato, atteso_disabilitato in casi:
-            disabilitato = self.page.evaluate(
+        for stato, atteso_presente in casi:
+            esito = self.page.evaluate(
                 """(s) => {
                   assistantOverview = s;
+                  assistantFase = 'ok';
+                  assistantAzioneInCorso = '';
                   const el = document.createElement('div');
-                  assistantRenderOverview(el);
-                  return el.querySelector('[data-asst-azione="resume"]').disabled;
+                  el.innerHTML = assistantBarraHtml();
+                  const b = el.querySelector('[data-asst-azione="resume"]');
+                  return b ? { presente: true, disabilitato: b.disabled } : { presente: false, disabilitato: null };
                 }""",
                 stato,
             )
             self.assertEqual(
-                disabilitato,
-                atteso_disabilitato,
-                f"Resume con stato={stato}: atteso disabled={atteso_disabilitato}",
+                esito["presente"],
+                atteso_presente,
+                f"Resume con stato={stato}: atteso presente={atteso_presente}",
             )
+            if atteso_presente:
+                self.assertFalse(esito["disabilitato"], f"Resume con stato={stato} deve essere premibile")
+
+    _STATO_FINTO = {
+        "state": "online",
+        "autonomy_mode": "supervised",
+        "primary_model": "qwen3.5:9b",
+        "active_tools": 4,
+        "active_tasks": 1,
+        "ryzhuk_os_reachable": True,
+        "endpoint": "127.0.0.1:8802",
+        "commit": "56e5eab0123456789",
+    }
+    _GRAFO_FINTO = {
+        "nodes": [
+            {"id": "assistant_core", "type": "assistant_core", "label": "Ryzhuk Assistant",
+             "status": "online", "mock": False},
+            {"id": "os:ryzhuk_os", "type": "ryzhuk_os", "label": "Ryzhuk OS", "status": "online", "mock": False},
+            {"id": "tool:shell.run", "type": "tool", "label": "shell.run", "status": "idle", "mock": False},
+        ],
+        "edges": [
+            {"id": "e1", "type": "observes", "source": "assistant_core", "target": "os:ryzhuk_os"},
+            {"id": "e2", "type": "uses_tool", "source": "assistant_core", "target": "tool:shell.run"},
+        ],
+    }
+
+    def _mocka_assistente(self, stato=None, config=None, verso_config=None):
+        """Assistant finto a livello di rete del browser: `stato` cambia con i
+        PATCH /config e con i POST di controllo, come farebbe il servizio.
+        Restituisce l'elenco delle richieste mutanti ricevute."""
+        stato = dict(self._STATO_FINTO if stato is None else stato)
+        config = {"workspace_path": "C:\\lavoro\\ryzhuk"} if config is None else config
+        richieste = []
+
+        def risposta(route, corpo, status=200):
+            route.fulfill(status=status, content_type="application/json", body=json.dumps(corpo))
+
+        def gestore(route):
+            req = route.request
+            percorso = req.url.split("/api/assistant/v1", 1)[1].split("?")[0]
+            if percorso.startswith("/events") or percorso.startswith("/graph/events"):
+                route.abort()
+                return
+            if req.method == "GET":
+                if percorso == "/status":
+                    risposta(route, stato)
+                elif percorso == "/config":
+                    risposta(route, config)
+                elif percorso == "/graph":
+                    risposta(route, self._GRAFO_FINTO)
+                else:
+                    risposta(route, {"error": "not_found"}, 404)
+                return
+            corpo = json.loads(req.post_data) if req.post_data else {}
+            richieste.append((req.method, percorso, corpo))
+            if percorso == "/config":
+                stato.update(corpo)
+                config.update({k: v for k, v in corpo.items() if k in config})
+            elif percorso == "/pause":
+                stato["state"] = "paused"
+            elif percorso == "/resume":
+                stato["state"] = "online"
+                if stato.get("autonomy_mode") == "emergency_stop":
+                    stato["autonomy_mode"] = "supervised"
+            risposta(route, {"decision": {"decision": "allow", "reason": "ok"}, "result": {}})
+
+        self.page.route("**/api/assistant/v1/**", gestore)
+        self.addCleanup(lambda: self.page.unroute("**/api/assistant/v1/**", gestore))
+        return richieste
+
+    def test_B11a_le_17_schede_sono_raggiungibili_dalla_colonna(self):
+        """T-106a: la colonna raggruppa le 17 schede di RFC-008 D11 in
+        quattro gruppi; ogni scheda e' raggiungibile con un clic, la scheda
+        attiva porta aria-current e le non costruite l'etichetta «in arrivo»."""
+        self._mocka_assistente()
+        self._apri()
+        self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.wait_for_selector("nav[aria-label=\"Schede dell'assistente\"] [data-asst-scheda]", timeout=8000)
+        colonna = "nav[aria-label=\"Schede dell'assistente\"]"
+        ids = self.page.eval_on_selector_all(f"{colonna} [data-asst-scheda]", "els => els.map(e => e.dataset.asstScheda)")
+        self.assertEqual(len(ids), 17)
+        self.assertEqual(len(set(ids)), 17)
+        gruppi = self.page.eval_on_selector_all(f"{colonna} .asst-gruppo-t", "els => els.map(e => e.textContent)")
+        self.assertEqual(gruppi, ["Stato", "Capacità", "Controllo", "Lavoro"])
+        for scheda in ids:
+            self.page.click(f"{colonna} [data-asst-scheda='{scheda}']")
+            self.assertEqual(
+                self.page.get_attribute(f"{colonna} [data-asst-scheda='{scheda}']", "aria-current"),
+                "page",
+                f"la scheda {scheda} deve risultare attiva",
+            )
+            self.assertEqual(self.page.locator(f"{colonna} [aria-current='page']").count(), 1)
+            self.page.wait_for_function(
+                "document.getElementById('asstContenuto').innerText.trim().length > 0", timeout=8000
+            )
+        self.page.click(f"{colonna} [data-asst-scheda='tools']")
+        self.assertIn("Disponibile con T-016", self.page.inner_text("#asstContenuto"))
+        self.assertIn("in arrivo", self.page.inner_text(f"{colonna} [data-asst-scheda='tools']"))
+        self.assertNotIn("in arrivo", self.page.inner_text(f"{colonna} [data-asst-scheda='overview']"))
+        # la barra dei controlli resta su ogni scheda
+        self.assertEqual(self.page.locator("#asstBarra").count(), 1)
+        self.assertIn("connesso", self.page.inner_text("#asstStatoBarra"))
+
+    def test_B11b_arresto_di_emergenza_chiede_conferma_e_chiama_la_rotta(self):
+        """T-106a: l'arresto di emergenza sta nella barra, passa dal modale
+        (mai window.confirm) e chiama PATCH /config {autonomy_mode:
+        emergency_stop}; poi «Riprendi da arresto» chiama POST /resume. Nulla
+        di tutto cio' resta nella Panoramica."""
+        dialoghi = []
+        richieste = self._mocka_assistente()
+        self._apri()
+        self.page.on("dialog", lambda d: dialoghi.append(d.message))
+        self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.wait_for_selector("#asstBarra [data-asst-azione='emergency_stop']", timeout=8000)
+        self.page.wait_for_selector("#asstContenuto .riquadro", timeout=8000)
+        self.assertEqual(self.page.locator("#asstContenuto [data-asst-azione]").count(), 0)
+        self.assertIn("127.0.0.1:8802", self.page.inner_text("#asstBarra"))
+        self.assertIn("56e5eab", self.page.inner_text("#asstBarra"))
+        # annulla: nessuna richiesta
+        self.page.click("[data-asst-azione='emergency_stop']")
+        self.page.wait_for_selector("#asstConfermaEmergenza", timeout=4000)
+        self.assertEqual(richieste, [])
+        self.page.click("#asstAnnullaEmergenza")
+        self.assertEqual(richieste, [])
+        # conferma: la rotta attesa, poi lo stato nella barra
+        self.page.click("[data-asst-azione='emergency_stop']")
+        self.page.click("#asstConfermaEmergenza")
+        self.page.wait_for_function(
+            "document.getElementById('asstStatoBarra').innerText.includes('arresto di emergenza')", timeout=8000
+        )
+        self.assertEqual(richieste, [("PATCH", "/config", {"autonomy_mode": "emergency_stop"})])
+        self.assertEqual(dialoghi, [], "nessun confirm/alert del browser")
+        self.page.wait_for_selector("#asstBarra [data-asst-azione='resume']", timeout=4000)
+        self.assertIn("Riprendi da arresto", self.page.inner_text("#asstBarra"))
+        self.page.click("#asstBarra [data-asst-azione='resume']")
+        self.page.wait_for_function(
+            "document.getElementById('asstStatoBarra').innerText.includes('connesso')", timeout=8000
+        )
+        self.assertEqual(richieste[-1], ("POST", "/resume", {}))
+
+    def test_B11c_modalita_pausa_e_percorso_usano_le_rotte_esistenti(self):
+        """T-106a: la modalita' e' un `.seg` che invia PATCH /config
+        {autonomy_mode}; Pausa chiama POST /pause e diventa Riprendi; la
+        presenza compare solo se lo stato la espone; il percorso della sede
+        e' un campo percorso e si salva con PATCH /config."""
+        richieste = self._mocka_assistente()
+        self._apri()
+        self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.wait_for_selector("#asstBarra [data-asst-modo]", timeout=8000)
+        modi = self.page.eval_on_selector_all("#asstBarra [data-asst-modo]", "els => els.map(e => e.dataset.asstModo)")
+        self.assertEqual(modi, ["locked", "safe_mode", "manual", "supervised", "mission", "sandbox"])
+        self.assertEqual(self.page.get_attribute("#asstBarra [data-asst-modo='supervised']", "aria-pressed"), "true")
+        self.assertEqual(self.page.locator("#asstBarra [data-asst-presenza]").count(), 0, "presenza non esposta: non si disegna")
+        self.page.click("#asstBarra [data-asst-modo='manual']")
+        self.page.wait_for_function(
+            "document.querySelector(\"#asstBarra [data-asst-modo='manual']\").getAttribute('aria-pressed') === 'true'",
+            timeout=8000,
+        )
+        self.assertEqual(richieste[-1], ("PATCH", "/config", {"autonomy_mode": "manual"}))
+        self.page.wait_for_selector("#asstEsito .chip", timeout=4000)
+        self.page.click("#asstBarra [data-asst-azione='pause']")
+        self.page.wait_for_selector("#asstBarra [data-asst-azione='resume']", timeout=8000)
+        self.assertEqual(richieste[-1], ("POST", "/pause", {}))
+        self.assertIn("in pausa", self.page.inner_text("#asstStatoBarra"))
+        # sede: campo percorso dal /config, salvataggio con PATCH /config
+        self.page.wait_for_selector("#asstSedePercorso", timeout=8000)
+        self.assertEqual(self.page.input_value("#asstSedePercorso"), "C:\\lavoro\\ryzhuk")
+        self.assertEqual(self.page.locator("#asstContenuto [data-sfoglia]").count(), 1)
+        self.page.fill("#asstSedePercorso", "C:\\altro")
+        self.page.click("[data-asst-salva-percorso]")
+        self.page.wait_for_function(
+            "document.getElementById('asstSedePercorso') && document.getElementById('asstSedePercorso').value === 'C:\\\\altro'"
+            " && !document.querySelector('#asstBarra [disabled]')",
+            timeout=8000,
+        )
+        self.assertEqual(richieste[-1], ("PATCH", "/config", {"workspace_path": "C:\\altro"}))
+        # riquadro Neural Core con il grafo reale e niente auto-miglioramento inventato
+        self.assertEqual(self.page.locator("#asstContenuto .asst-nc svg circle").count() >= 3, True)
+        self.assertIn("3 nodi · 2 relazioni", self.page.inner_text("#asstContenuto .asst-nc"))
+        self.assertNotIn("Auto-miglioramento", self.page.inner_text("#asstContenuto"))
+        self.page.click("[data-asst-vai='neuralcore']")
+        self.assertEqual(self.page.get_attribute("[data-asst-scheda='neuralcore']", "aria-current"), "page")
+
+    def test_B11d_la_barra_mostra_offline_e_non_configurato(self):
+        """T-106a, RFC-008 D7: se l'Assistant non risponde la barra dice
+        «offline» (o «non configurato») e non offre comandi; e' un degrado,
+        non un errore bloccante, su ogni scheda."""
+        def offline(route):
+            route.fulfill(status=503, content_type="application/json", body=json.dumps({"state": "assistant_offline"}))
+
+        self.page.route("**/api/assistant/v1/**", offline)
+        self.addCleanup(lambda: self.page.unroute("**/api/assistant/v1/**", offline))
+        self._apri()
+        self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.wait_for_function(
+            "document.getElementById('asstStatoBarra') && document.getElementById('asstStatoBarra').innerText.includes('offline')",
+            timeout=8000,
+        )
+        self.assertEqual(self.page.locator("#asstBarra button").count(), 0)
+        self.assertIn("Assistant offline", self.page.inner_text("#asstContenuto"))
+        self.page.click("[data-asst-scheda='tools']")
+        self.assertIn("offline", self.page.inner_text("#asstStatoBarra"))
+        self.assertEqual(self.page.locator("#asstBarra").count(), 1)
 
     def test_B12_lo_stato_paused_si_vede_nella_overview(self):
         self._apri()

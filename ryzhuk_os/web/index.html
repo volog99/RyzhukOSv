@@ -897,6 +897,54 @@ a.pln-tile:hover{border-color:var(--cyan-soft);color:var(--ink)}
 .pc-dialog .badge.b-info{color:#8FE3FF;background:rgba(143,227,255,.08);border-color:rgba(143,227,255,.35)}
 @media (max-width:640px){.pc-posizioni{display:none}.pc-riga,.pc-intest{grid-template-columns:minmax(0,1fr) 90px}.pc-riga>:nth-child(3),.pc-intest>:nth-child(3){display:none}}
 </style>
+<style id="stile-assistant">
+/* T-106a: pannello Ryzhuk Assistant (GRAFICA-G §6; tavole AssistantBar, AssistantRail, Assistant) */
+.asst{display:flex;flex-direction:column;gap:14px;min-width:0}
+.asst-barra{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px;padding:14px 18px;background:var(--card);border:1px solid var(--line-soft);border-radius:var(--r-card)}
+.asst-id{display:flex;align-items:center;gap:12px;flex:0 1 262px;min-width:200px}
+.asst-id img{width:40px;height:40px;flex:none;display:block}
+.asst-id-t{display:flex;flex-direction:column;gap:4px;min-width:0}
+.asst-nome{font-family:var(--display);font-size:17px;font-weight:700;color:var(--ink)}
+.asst-sotto{font-family:var(--mono);font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.asst-id-t .badge{align-self:flex-start}
+.asst-ctrl{flex:1 1 300px;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;align-items:center;justify-content:start}
+.asst-ctrl .lbl{font-size:12px;font-weight:600;color:var(--ink-2)}
+.asst-ctrl .seg{justify-self:start;flex-wrap:wrap;max-width:100%}
+.asst-ctrl .seg button{font-family:var(--mono);font-size:11px;font-weight:500;min-height:26px;padding:0 10px}
+.asst-ctrl .seg button:disabled{opacity:.5;cursor:not-allowed}
+.asst-nota{font-size:12px;color:var(--muted);line-height:1.5}
+.asst-az{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none;margin-left:auto}
+.asst-az button{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.asst-az button svg{width:16px;height:16px;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.asst-az button:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.asst-esito{flex-basis:100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
+.asst-esito:empty{display:none}
+.asst-esito-t{color:var(--ink-2);overflow-wrap:anywhere}
+.asst-esito-t.ko{color:var(--ko)}
+.asst-corpo{display:grid;grid-template-columns:208px minmax(0,1fr);gap:16px;align-items:start}
+.asst-contenuto{min-width:0}
+.asst-rail{display:flex;flex-direction:column;gap:1px;padding:12px 10px;background:var(--surface-1);border:1px solid var(--line-soft);border-radius:var(--r-card)}
+.asst-gruppo-t{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8FE3FF;padding:10px 10px 4px}
+.asst-gruppo:first-child .asst-gruppo-t{padding-top:2px}
+button.asst-voce{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-family:var(--body);font-size:13px;font-weight:600;text-align:left;transform:none}
+button.asst-voce:hover{color:var(--ink);background:var(--surface-2);border-color:transparent;transform:none}
+button.asst-voce.on{background:var(--surface-3);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(63,224,255,.35)}
+button.asst-voce:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.asst-voce-n{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asst-arrivo{flex:none;font-family:var(--mono);font-size:10px;font-weight:500;padding:1px 7px;border-radius:999px;color:var(--ink-2);border:1px dashed var(--ink-2)}
+.asst-riga1{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;margin-bottom:16px}
+.asst-card{background:var(--card);border:1px solid var(--line-soft);border-radius:var(--r-card);padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.asst-card-t{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+h2.asst-h{font-family:var(--display);font-size:16px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink);flex:1 1 auto;margin:0}
+.asst-vai{min-height:32px;padding:0 10px;font-size:12px;color:var(--cyan-soft)}
+.asst-kv{display:grid;grid-template-columns:minmax(90px,auto) minmax(0,1fr);gap:8px 12px;margin:0;font-size:12px;align-items:center}
+.asst-kv dt{color:var(--ink-2);font-weight:600}
+.asst-kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.asst-kv dd.m{font-family:var(--mono);color:var(--muted)}
+.asst-sede-az{margin-top:-6px}
+@media (max-width:1100px){.asst-riga1{grid-template-columns:1fr}}
+@media (max-width:820px){.asst-corpo{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
 <div id="avvio" class="avvio" hidden role="img" aria-label="RyzhukOS si sta avviando">
@@ -7478,30 +7526,48 @@ async function renderDataCenter(box) {
 // /api/assistant/v1/* (proxy di Ryzhuk OS verso il servizio .NET separato).
 // Il browser non vede mai il token dell'assistente: lo aggiunge il server.
 
-// Le 17 schede di RFC-008 SS8. "prossimo" e' l'incarico che porta i dati reali
-// di quella scheda (mappa T-015...T-020 di 10_NEXT_TASKS_FOR_CLINE.md); senza
-// "prossimo" non esiste ancora un incarico assegnato. Finche' non arriva, la
-// scheda resta in stato "empty" con il testo che lo dice: mai dati inventati
+// Le 17 schede di RFC-008 SS8, raggruppate come nella colonna della tavola
+// AssistantRail (T-106a). "prossimo" e' l'incarico che porta i dati reali di
+// quella scheda (mappa T-015...T-020 di 10_NEXT_TASKS_FOR_CLINE.md); "pronta"
+// segna le schede che oggi hanno contenuto vero: le altre mostrano lo stato
+// vuoto onesto e, nella colonna, l'etichetta "in arrivo". Mai dati inventati
 // (regola permanente del proprietario).
+const ASST_GRUPPI = ['Stato', 'Capacità', 'Controllo', 'Lavoro'];
 const ASST_SCHEDE = [
-  { id: 'overview',      nome: 'Overview' },
-  { id: 'neuralcore',    nome: 'Neural Core' },
-  { id: 'models',        nome: 'Models',            prossimo: 'T-016' },
-  { id: 'tools',         nome: 'Tools',             prossimo: 'T-016' },
-  { id: 'memory',        nome: 'Memory' },
-  { id: 'agents',        nome: 'Agents',            prossimo: 'T-019' },
-  { id: 'missions',      nome: 'Missions' },
-  { id: 'ryzhukos',      nome: 'Ryzhuk OS Access',  prossimo: 'T-017' },
-  { id: 'voice',         nome: 'Voice' },
-  { id: 'permissions',   nome: 'Permissions',       prossimo: 'T-016' },
-  { id: 'approvals',     nome: 'Approvals',         prossimo: 'T-016' },
-  { id: 'audit',         nome: 'Audit' },
-  { id: 'snapshots',     nome: 'Snapshots',         prossimo: 'T-016' },
-  { id: 'quality',       nome: 'Quality',           prossimo: 'T-018' },
-  { id: 'observability', nome: 'Observability',     prossimo: 'T-018' },
-  { id: 'skills',        nome: 'Skills' },
-  { id: 'developer',     nome: 'Developer',         prossimo: 'T-020' },
+  { id: 'overview',      nome: 'Panoramica',        gruppo: 'Stato', pronta: true },
+  { id: 'neuralcore',    nome: 'Neural Core',       gruppo: 'Stato', pronta: true },
+  { id: 'observability', nome: 'Osservabilità',     gruppo: 'Stato',     prossimo: 'T-018' },
+  { id: 'quality',       nome: 'Qualità',           gruppo: 'Stato',     prossimo: 'T-018' },
+  { id: 'models',        nome: 'Modelli',           gruppo: 'Capacità',  prossimo: 'T-016', pronta: true },
+  { id: 'tools',         nome: 'Strumenti',         gruppo: 'Capacità',  prossimo: 'T-016' },
+  { id: 'skills',        nome: 'Skill',             gruppo: 'Capacità' },
+  { id: 'memory',        nome: 'Memoria',           gruppo: 'Capacità', pronta: true },
+  { id: 'agents',        nome: 'Agenti',            gruppo: 'Capacità',  prossimo: 'T-019' },
+  { id: 'missions',      nome: 'Missioni',          gruppo: 'Capacità', pronta: true },
+  { id: 'voice',         nome: 'Voce',              gruppo: 'Capacità' },
+  { id: 'permissions',   nome: 'Permessi',          gruppo: 'Controllo', prossimo: 'T-016' },
+  { id: 'approvals',     nome: 'Approvazioni',      gruppo: 'Controllo', prossimo: 'T-016' },
+  { id: 'audit',         nome: 'Audit',             gruppo: 'Controllo' },
+  { id: 'snapshots',     nome: 'Snapshot',          gruppo: 'Controllo', prossimo: 'T-016' },
+  { id: 'ryzhukos',      nome: 'Accesso Ryzhuk OS', gruppo: 'Controllo', prossimo: 'T-017' },
+  { id: 'developer',     nome: 'Sviluppo',          gruppo: 'Lavoro',    prossimo: 'T-020', pronta: true },
 ];
+
+// Modalita' che il servizio accetta in PATCH /config {autonomy_mode} (RFC-008
+// SS4.1, T-013). "emergency_stop" ha il suo bottone con conferma. Se /status
+// espone `available_modes` vale quell'elenco (feature detection).
+const ASST_MODI = {
+  locked: 'Solo lettura, nessuna scrittura nemmeno su ordine',
+  safe_mode: 'Solo lettura e diagnosi',
+  manual: 'Conferma su ogni azione da G1 in su',
+  supervised: 'I tuoi ordini nel perimetro si eseguono; le iniziative chiedono conferma',
+  mission: 'La missione approvata vale come ordine per i suoi passi',
+  sandbox: 'Solo in isolamento, nessun effetto sullo stabile',
+};
+const ASST_PRESENZE = {
+  work: 'Predefinita', focus: 'Solo avvisi urgenti', silent: 'Nessuna uscita vocale',
+  'private': 'Niente percezione, memoria di sessione o modelli cloud',
+};
 
 // I 9 stati di D11, gestiti in modo generico (badge unico per tutte le
 // schede): solo Overview ne attraversa la maggior parte davvero (le altre 16
@@ -7530,6 +7596,14 @@ let assistantEventi = [];
 let assistantEventSource = null;
 let assistantAzioneInCorso = '';
 let assistantEsitoUltimo = null; // { tipo: 'saved'|'pending'|'errore', testo } oppure null
+// Fase della connessione, condivisa fra barra dei controlli e Panoramica:
+// 'loading' | 'ok' | 'assistant_offline' | 'assistant_not_configured' |
+// 'no-permission' | 'error'.
+let assistantFase = 'loading';
+let assistantFaseTesto = '';
+let assistantConfig = null;   // GET /config, solo per il campo percorso della Panoramica
+let assistantGrafoMini = null; // { fase, grafo, testo } per il riquadro Neural Core
+let assistantBarraTimer = null;
 
 // Client dedicato a questo pannello (revisione del Director, 2026-09-27):
 // espone lo status HTTP, cosa che l'helper globale `api()` non fa (parsa solo
@@ -7592,20 +7666,175 @@ function assistantInterpretaEsito(status, data) {
   return { tipo: 'errore', testo: (data && (data.message || data.error)) || `Errore inatteso (${status}).` };
 }
 
+function assistantCampo(oggetto, nomi) {
+  if (!oggetto || typeof oggetto !== 'object') return '';
+  for (const n of nomi) {
+    const v = oggetto[n];
+    if (typeof v === 'string' && v.trim()) return v.trim();
+  }
+  return '';
+}
+
+// Stato letto da GET /status, condiviso fra la barra e la Panoramica.
+async function assistantCaricaStato() {
+  const { status, data } = await assistantFetch('GET', '/api/assistant/v1/status');
+  if (status === 503) {
+    assistantOverview = null;
+    assistantFase = (data && data.state) === 'assistant_not_configured' ? 'assistant_not_configured' : 'assistant_offline';
+    assistantFaseTesto = '';
+  } else if (status === 401 || status === 403) {
+    assistantOverview = null;
+    assistantFase = 'no-permission';
+    assistantFaseTesto = (data && (data.message || data.error)) || 'Non hai il permesso di usare l\'Assistant.';
+  } else if (status === 0 || status >= 400) {
+    assistantOverview = null;
+    assistantFase = 'error';
+    assistantFaseTesto = (data && (data.message || data.error)) || `Errore (${status}).`;
+  } else {
+    assistantOverview = data;
+    assistantFase = 'ok';
+    assistantFaseTesto = '';
+  }
+  assistantAggiornaBarra();
+  return { status, data };
+}
+
+function assistantBarraStato() {
+  const s = assistantOverview || {};
+  if (assistantFase === 'loading') return { classe: 'b-neutro', testo: '… caricamento' };
+  if (assistantFase === 'assistant_offline') return { classe: 'b-warn', testo: '○ offline' };
+  if (assistantFase === 'assistant_not_configured') return { classe: 'b-neutro', testo: '○ non configurato' };
+  if (assistantFase === 'no-permission') return { classe: 'b-err', testo: '✕ non autorizzato' };
+  if (assistantFase === 'error') return { classe: 'b-err', testo: '✕ errore' };
+  if (s.autonomy_mode === 'emergency_stop') return { classe: 'b-err', testo: '■ arresto di emergenza' };
+  if (s.state === 'paused') return { classe: 'b-warn', testo: '❚❚ in pausa' };
+  return { classe: 'b-ok', testo: '● connesso' + (s.state ? ` · runtime ${s.state}` : '') };
+}
+
+function assistantEsitoHtml() {
+  if (assistantAzioneInCorso) return `${assistantBadge('saving')}`;
+  const e = assistantEsitoUltimo;
+  if (!e) return '';
+  if (e.tipo === 'saved') return assistantBadge('saved');
+  if (e.tipo === 'pending') {
+    return `<span class="badge b-warn">◔ in attesa di approvazione</span><span class="asst-esito-t">${esc(e.testo)}</span>`;
+  }
+  return `${assistantBadge('error')}<span class="asst-esito-t ko">${esc(e.testo)}</span>`;
+}
+
+const ASST_SVG_PAUSA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>';
+const ASST_SVG_PLAY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>';
+const ASST_SVG_STOP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M8.5 3h7L21 8.5v7L15.5 21h-7L3 15.5v-7zM9 9h6v6H9z"/></svg>';
+
+// Barra dei controlli: sempre presente sopra colonna e contenuto (tavola
+// AssistantBar). I comandi compaiono solo se l'Assistant risponde: senza
+// servizio non c'e' nulla da comandare (RFC-008 D7, degrado e non errore).
+function assistantBarraHtml() {
+  const s = assistantOverview || {};
+  const ok = assistantFase === 'ok';
+  const st = assistantBarraStato();
+  const modo = ok ? (s.autonomy_mode || '') : '';
+  const inEmergenza = ok && modo === 'emergency_stop';
+  const inPausa = ok && s.state === 'paused';
+  const occupato = !!assistantAzioneInCorso;
+  const endpoint = ok ? assistantCampo(s, ['endpoint', 'api', 'base_url', 'listen']) : '';
+  const commit = ok ? (assistantCampo(s, ['commit', 'git_commit']) || assistantCampo(s.build, ['commit'])) : '';
+  const sotto = [endpoint, commit ? commit.slice(0, 12) : ''].filter(Boolean).join(' · ');
+  const modi = Array.isArray(s.available_modes) && s.available_modes.length
+    ? s.available_modes.filter((m) => m !== 'emergency_stop')
+    : Object.keys(ASST_MODI);
+  const presenza = ok && typeof s.presence === 'string' ? s.presence : '';
+  const seg = (chiave, elenco, attivo, tips, dataAttr, etichetta) => `
+    <span class="lbl" id="asstLab-${chiave}">${etichetta}</span>
+    <div class="seg" role="group" aria-labelledby="asstLab-${chiave}">${elenco.map((m) =>
+      `<button type="button" ${dataAttr}="${esc(m)}" aria-pressed="${m === attivo}"${m === attivo ? ' class="on"' : ''}
+        title="${esc(tips[m] || '')}"${occupato ? ' disabled' : ''}>${esc(m)}</button>`).join('')}</div>`;
+  let controlli = '';
+  if (ok) {
+    controlli = `<div class="asst-ctrl">${seg('modo', modi, modo, ASST_MODI, 'data-asst-modo', 'Modalità')}
+      ${presenza ? seg('presenza', Object.keys(ASST_PRESENZE), presenza, ASST_PRESENZE, 'data-asst-presenza', 'Presenza') : ''}</div>`;
+  } else if (assistantFase !== 'loading') {
+    controlli = `<div class="asst-ctrl asst-nota">I comandi compaiono quando l'Assistant è raggiungibile.</div>`;
+  } else {
+    controlli = '<div class="asst-ctrl"></div>';
+  }
+  let azioni = '';
+  if (ok) {
+    const dis = occupato ? ' disabled' : '';
+    let centrale;
+    if (inEmergenza) {
+      centrale = `<button type="button" class="primary" data-asst-azione="resume"${dis}>${ASST_SVG_PLAY}Riprendi da arresto</button>`;
+    } else {
+      centrale = (inPausa
+        ? `<button type="button" class="ghost" data-asst-azione="resume"${dis}>${ASST_SVG_PLAY}Riprendi</button>`
+        : `<button type="button" class="ghost" data-asst-azione="pause"${dis}>${ASST_SVG_PAUSA}Pausa</button>`)
+        + `<button type="button" class="danger" data-asst-azione="emergency_stop"${dis}>${ASST_SVG_STOP}Arresto di emergenza</button>`;
+    }
+    azioni = `<div class="asst-az" role="group" aria-label="Azioni sul runtime">
+      <button type="button" class="quiet" data-asst-azione="start"${dis}>Avvia</button>
+      <button type="button" class="quiet" data-asst-azione="stop"${dis}>Ferma</button>${centrale}</div>`;
+  }
+  return `<div class="asst-id"><img src="/vendor/brand/ryzhukos-icona.svg" alt="" width="40" height="40">
+      <div class="asst-id-t"><span class="asst-nome">Ryzhuk Assistant</span>
+        <span class="badge ${st.classe}" id="asstStatoBarra" role="status">${esc(st.testo)}</span>
+        ${sotto ? `<span class="asst-sotto">${esc(sotto)}</span>` : ''}</div></div>
+    ${controlli}${azioni}
+    <div class="asst-esito" id="asstEsito" aria-live="polite">${assistantEsitoHtml()}</div>`;
+}
+
+function assistantAggiornaBarra() {
+  const b = document.getElementById('asstBarra');
+  if (!b) return;
+  b.innerHTML = assistantBarraHtml();
+}
+
+function assistantCollegaBarra(b) {
+  b.onclick = (ev) => {
+    const t = ev.target.closest && ev.target.closest('button');
+    if (!t || t.disabled || !b.contains(t)) return;
+    if (t.dataset.asstAzione) assistantEsegui(t.dataset.asstAzione);
+    else if (t.dataset.asstModo) assistantRichiesta('modo', 'PATCH', '/api/assistant/v1/config', { autonomy_mode: t.dataset.asstModo });
+    else if (t.dataset.asstPresenza) assistantRichiesta('presenza', 'PATCH', '/api/assistant/v1/config', { presence: t.dataset.asstPresenza });
+  };
+}
+
+// Colonna delle schede (tavola AssistantRail): quattro gruppi, `aria-current`
+// sulla scheda attiva; le schede non ancora costruite portano "in arrivo".
+function assistantRailHtml() {
+  return ASST_GRUPPI.map((g, i) => {
+    const voci = ASST_SCHEDE.filter((s) => s.gruppo === g).map((s) => {
+      const att = assistantTab === s.id;
+      return `<button type="button" class="asst-voce${att ? ' on' : ''}" data-asst-scheda="${s.id}"${att ? ' aria-current="page"' : ''}>
+        <span class="asst-voce-n">${esc(s.nome)}</span>${s.pronta ? '' : '<span class="asst-arrivo">in arrivo</span>'}</button>`;
+    }).join('');
+    return `<div class="asst-gruppo" role="group" aria-labelledby="asstG${i}"><div class="asst-gruppo-t" id="asstG${i}">${esc(g)}</div>${voci}</div>`;
+  }).join('');
+}
+
 function renderAssistantPanel(box) {
-  box.innerHTML = `
-    <div class="row" style="margin-bottom:14px"><span class="sez-etichetta">Ryzhuk Assistant</span></div>
-    <div class="row" id="asstSchede" style="margin:0 0 12px;flex-wrap:wrap;gap:4px"></div>
-    <div id="asstContenuto"></div>`;
+  box.innerHTML = `<div class="asst">
+    <section class="asst-barra" id="asstBarra" aria-label="Controlli dell'assistente">${assistantBarraHtml()}</section>
+    <div class="asst-corpo">
+      <nav class="asst-rail" id="asstRail" aria-label="Schede dell'assistente">${assistantRailHtml()}</nav>
+      <div id="asstContenuto" class="asst-contenuto"></div>
+    </div></div>`;
+  assistantCollegaBarra(box.querySelector('#asstBarra'));
   assistantRenderSchede(box);
   assistantMontaScheda(box);
+  // Le altre schede non leggono lo stato da sole: la barra lo carica qui.
+  if (assistantTab !== 'overview') assistantCaricaStato();
+  if (!assistantBarraTimer) {
+    assistantBarraTimer = setInterval(() => {
+      if (paginaCorrente !== 'assistente/pannello') { clearInterval(assistantBarraTimer); assistantBarraTimer = null; return; }
+      if (!assistantAzioneInCorso) assistantCaricaStato();
+    }, 15000);
+  }
 }
 
 function assistantRenderSchede(box) {
-  const barra = box.querySelector('#asstSchede');
-  barra.innerHTML = ASST_SCHEDE.map((s) => `<button class="${assistantTab === s.id ? 'primary' : 'ghost'}"
-    data-asst-scheda="${s.id}" type="button" style="font-size:12px">${esc(s.nome)}</button>`).join('');
-  barra.querySelectorAll('[data-asst-scheda]').forEach((b) => {
+  const rail = box.querySelector('#asstRail');
+  rail.innerHTML = assistantRailHtml();
+  rail.querySelectorAll('[data-asst-scheda]').forEach((b) => {
     b.onclick = () => {
       assistantTab = b.dataset.asstScheda;
       assistantRenderSchede(box);
@@ -7628,7 +7857,7 @@ function assistantMontaScheda(box) {
     ? `Disponibile con ${esc(scheda.prossimo)}.`
     : 'Disponibile con un incarico futuro (non ancora assegnato).';
   contenuto.innerHTML = `<div class="void" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
-    ${assistantBadge('empty')}<div>${testo}</div></div>`;
+    <b style="color:var(--ink)">${esc(scheda.nome)}</b>${assistantBadge('empty')}<div>${testo}</div></div>`;
 }
 
 // Interpreta l'esito di una chiamata che restituisce un risultato da mostrare
@@ -8755,28 +8984,133 @@ async function assistantMissEseguiAzione(azione, corpo) {
 
 async function assistantMontaOverview(el) {
   el.innerHTML = `<div class="void">${assistantBadge('loading')} caricamento stato...</div>`;
-  const { status, data } = await assistantFetch('GET', '/api/assistant/v1/status');
+  await assistantCaricaStato();
   // T-018a3: se nel frattempo si e' cambiata scheda (es. Models/Developer)
   // o pagina, questa risposta in ritardo non deve sovrascrivere un
   // contenuto che l'utente sta gia' guardando (stessa classe di difetto di
   // B1_ter, qui sul contenuto della scheda invece che sul modale).
   if (assistantTab !== 'overview' || paginaCorrente !== 'assistente/pannello') return;
-  if (status === 503) {
-    assistantOverview = null;
-    assistantRenderOverview(el, (data && data.state) || 'assistant_offline');
+  if (!assistantOverview) {
+    assistantRenderOverview(el, assistantFase === 'assistant_offline' || assistantFase === 'assistant_not_configured' ? assistantFase : null,
+      assistantFase === 'error' || assistantFase === 'no-permission' ? assistantFaseTesto : null, assistantFase === 'no-permission');
     return;
   }
-  if (status === 0 || status >= 400) {
-    assistantOverview = null;
-    assistantRenderOverview(el, null, (data && (data.message || data.error)) || `Errore (${status}).`);
-    return;
-  }
-  assistantOverview = data;
+  assistantConfig = null;
+  assistantGrafoMini = { fase: 'loading' };
   assistantRenderOverview(el);
   assistantApriEventi(el);
+  // Grafo e configurazione arrivano dopo: la Panoramica non aspetta il grafo.
+  const [cfg, gr] = await Promise.all([
+    assistantFetch('GET', '/api/assistant/v1/config'),
+    assistantFetch('GET', '/api/assistant/v1/graph'),
+  ]);
+  if (assistantTab !== 'overview' || paginaCorrente !== 'assistente/pannello' || !assistantOverview) return;
+  assistantConfig = cfg.status >= 200 && cfg.status < 300 && cfg.data && typeof cfg.data === 'object' ? cfg.data : null;
+  if (gr.status === 503) {
+    assistantGrafoMini = { fase: 'offline', testo: "Il grafo non è disponibile finché l'Assistant non risponde." };
+  } else if (gr.status === 0 || gr.status >= 400) {
+    assistantGrafoMini = { fase: 'error', testo: (gr.data && (gr.data.message || gr.data.error)) || `Errore (${gr.status}).` };
+  } else if (!gr.data || !Array.isArray(gr.data.nodes) || !gr.data.nodes.length) {
+    assistantGrafoMini = { fase: 'empty', testo: "Il grafo è vuoto: l'Assistant non ha ancora registrato nodi." };
+  } else {
+    assistantGrafoMini = { fase: 'ok', grafo: gr.data };
+  }
+  assistantRenderOverview(el);
 }
 
-function assistantRenderOverview(el, degrado, erroreTesto) {
+// Grafo in piccolo: il nodo centrale piu' i nodi con piu' relazioni, su una
+// corona ellittica. Nessuna libreria: e' una vista d'insieme, l'esplorazione
+// vera resta nella scheda Neural Core (Cytoscape).
+function assistantMiniGrafoSvg(grafo) {
+  const nodi = grafo.nodes;
+  const archi = Array.isArray(grafo.edges) ? grafo.edges : [];
+  const grado = {};
+  archi.forEach((e) => { grado[e.source] = (grado[e.source] || 0) + 1; grado[e.target] = (grado[e.target] || 0) + 1; });
+  const perGrado = (a, b) => (grado[b.id] || 0) - (grado[a.id] || 0);
+  const centro = nodi.find((n) => n.type === 'assistant_core') || nodi.slice().sort(perGrado)[0];
+  const altri = nodi.filter((n) => n !== centro).sort(perGrado).slice(0, 10);
+  const cx = 252, cy = 124, rx = 180, ry = 84;
+  const pos = {};
+  pos[centro.id] = [cx, cy];
+  altri.forEach((n, i) => {
+    const a = -Math.PI / 2 + (i * 2 * Math.PI) / altri.length;
+    pos[n.id] = [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
+  });
+  const linee = archi.filter((e) => pos[e.source] && pos[e.target]).map((e) => {
+    const [x1, y1] = pos[e.source], [x2, y2] = pos[e.target];
+    return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#66738A" stroke-width="1.3"></line>`;
+  }).join('');
+  const punti = altri.map((n) => {
+    const [x, y] = pos[n.id];
+    const col = NEURAL_COLORI_STATO[n.status] || '#66738A';
+    const destra = x >= cx;
+    const nome = String(n.label || n.id || '');
+    const testo = nome.length > 18 ? nome.slice(0, 17) + '…' : nome;
+    return `<g><title>${esc(nome)} · ${esc(n.type || '')} · ${esc(n.status || '')}${n.mock ? ' · dato di prova' : ''}</title>
+      <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="#141F32" stroke="${col}" stroke-width="2"${n.mock ? ' stroke-dasharray="3 3"' : ''}></circle>
+      <text x="${(x + (destra ? 14 : -14)).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${destra ? 'start' : 'end'}"
+        style="font:600 11px Manrope,sans-serif;fill:#EAF6FB">${esc(testo)}</text></g>`;
+  }).join('');
+  const colC = NEURAL_COLORI_STATO[centro.status] || '#3FE0FF';
+  return `<svg viewBox="0 0 505 252" width="100%" height="252" role="img"
+    aria-label="Grafo sintetico: ${esc(String(centro.label || centro.id))} al centro con ${altri.length} dei nodi collegati">
+    ${linee}${punti}
+    <circle cx="${cx}" cy="${cy}" r="30" fill="#0A1220" stroke="${colC}" stroke-width="1.8"></circle>
+    <image href="/vendor/brand/ryzhukos-icona.svg" x="${cx - 17}" y="${cy - 17}" width="34" height="34"></image>
+  </svg>`;
+}
+
+function assistantNeuralRiquadroHtml() {
+  const g = assistantGrafoMini;
+  let corpo, conteggio = '';
+  if (!g || g.fase === 'loading') {
+    corpo = `<div class="void">${assistantBadge('loading')} caricamento grafo...</div>`;
+  } else if (g.fase === 'ok') {
+    const n = g.grafo.nodes.length, r = Array.isArray(g.grafo.edges) ? g.grafo.edges.length : 0;
+    const prova = g.grafo.nodes.some((x) => x.mock);
+    conteggio = `<span class="badge b-neutro">${n} nodi · ${r} relazioni</span>${prova ? '<span class="badge b-warn">contiene dati di prova</span>' : ''}`;
+    corpo = assistantMiniGrafoSvg(g.grafo);
+  } else {
+    corpo = `<div class="void">${assistantBadge(g.fase === 'offline' ? 'assistant-offline' : g.fase === 'empty' ? 'empty' : 'error')} ${esc(g.testo || '')}</div>`;
+  }
+  return `<section class="asst-card asst-nc" aria-labelledby="asstHNc">
+    <div class="asst-card-t"><h2 id="asstHNc" class="asst-h">Neural Core</h2>${conteggio}
+      <button type="button" class="quiet asst-vai" data-asst-vai="neuralcore">Apri il grafo →</button></div>${corpo}</section>`;
+}
+
+const ASST_CHIAVI_PERCORSO = ['workspace_path', 'project_path', 'repo_path', 'workdir', 'install_path'];
+
+function assistantSedeHtml() {
+  const s = assistantOverview || {};
+  const righe = [];
+  const riga = (k, v, mono) => righe.push(`<dt>${esc(k)}</dt><dd${mono ? ' class="m"' : ''}>${esc(v)}</dd>`);
+  const chiave = assistantConfig ? ASST_CHIAVI_PERCORSO.find((k) => typeof assistantConfig[k] === 'string') : '';
+  const percorso = chiave ? assistantConfig[chiave] : (assistantCampo(s, ASST_CHIAVI_PERCORSO));
+  const repo = assistantCampo(s, ['repository', 'repo', 'git_remote']);
+  const commit = assistantCampo(s, ['commit', 'git_commit']) || assistantCampo(s.build, ['commit']);
+  const api = assistantCampo(s, ['endpoint', 'api', 'base_url', 'listen']);
+  if (percorso && !chiave) riga('Percorso', percorso, true);
+  if (repo) riga('Repository', repo, true);
+  if (commit) riga('Commit', commit.slice(0, 12), true);
+  if (api) riga('API', api, true);
+  const adapter = s.ryzhuk_os_reachable
+    ? '<span class="badge b-ok">● raggiungibile</span>' : '<span class="badge b-err">✕ non raggiungibile</span>';
+  righe.push(`<dt>Adapter di Ryzhuk OS</dt><dd>${adapter}</dd>`);
+  let campo = '';
+  if (chiave && typeof window.campoPercorsoHtml === 'function') {
+    campo = window.campoPercorsoHtml({ id: 'asstSedePercorso', kind: 'dir', label: 'Cartella principale', value: percorso }) +
+      `<div class="asst-sede-az"><button type="button" class="ghost" data-asst-salva-percorso="${esc(chiave)}">Salva cartella</button></div>`;
+  } else if (chiave) {
+    riga('Percorso', percorso, true);
+  }
+  const nota = (!percorso && !repo && !commit && !api)
+    ? '<div class="asst-nota">Il servizio non espone altro su sede e versione.</div>' : '';
+  return `<section class="asst-card" aria-labelledby="asstHSede">
+    <div class="asst-card-t"><h2 id="asstHSede" class="asst-h">Sede e servizio</h2></div>
+    <dl class="asst-kv">${righe.join('')}</dl>${campo}${nota}</section>`;
+}
+
+function assistantRenderOverview(el, degrado, erroreTesto, nonAutorizzato) {
   if (degrado) {
     const messaggio = degrado === 'assistant_not_configured'
       ? "L'Assistant non e' ancora configurato su questo PC (nessun token del proprietario)."
@@ -8787,6 +9121,10 @@ function assistantRenderOverview(el, degrado, erroreTesto) {
         raggiungibile (RFC-008 D7): questo e' un degrado, non un errore bloccante.</div></div>`;
     return;
   }
+  if (nonAutorizzato) {
+    el.innerHTML = `<div class="void">${assistantBadge('no-permission')} ${esc(erroreTesto || 'Non autorizzato.')}</div>`;
+    return;
+  }
   if (erroreTesto) {
     el.innerHTML = `<div class="void">${assistantBadge('error')} ${esc(erroreTesto)}</div>`;
     return;
@@ -8794,28 +9132,10 @@ function assistantRenderOverview(el, degrado, erroreTesto) {
   const s = assistantOverview || {};
   const modo = s.autonomy_mode || '—';
   const inPausa = s.state === 'paused';
-  const inEmergenza = modo === 'emergency_stop';
-  // Resume esce sia da `paused` che da `emergency_stop` (RFC-008 SS4.3: stato
-  // del runtime e modalita' sono indipendenti, POST /resume serve a entrambi).
-  const mostraResume = inPausa || inEmergenza;
-  let extra = '';
-  if (assistantAzioneInCorso) {
-    extra = assistantBadge('saving');
-  } else if (inPausa) {
-    extra = `<span class="chip" style="color:#f59e0b;border-color:#f59e0b">In pausa</span>`;
-  }
-  if (assistantEsitoUltimo && !assistantAzioneInCorso) {
-    if (assistantEsitoUltimo.tipo === 'saved') extra += assistantBadge('saved');
-    else if (assistantEsitoUltimo.tipo === 'pending') {
-      extra += `<span class="chip" style="color:#f59e0b;border-color:#f59e0b">In attesa di approvazione</span>`;
-    } else if (assistantEsitoUltimo.tipo === 'errore') extra += assistantBadge('error');
-  }
-  const messaggioEsito = (assistantEsitoUltimo && assistantEsitoUltimo.tipo !== 'saved' && !assistantAzioneInCorso)
-    ? `<div style="font-size:12px;margin:4px 0 10px;color:${assistantEsitoUltimo.tipo === 'pending' ? '#f59e0b' : 'var(--ko)'}">${esc(assistantEsitoUltimo.testo)}</div>`
-    : '';
+  const extra = inPausa ? `<span class="chip" style="color:#f59e0b;border-color:#f59e0b">In pausa</span>` : '';
   el.innerHTML = `
     <div style="margin-bottom:10px;display:flex;gap:6px">${assistantBadge('connected')}${extra}</div>
-    ${messaggioEsito}
+    <div class="asst-riga1">${assistantNeuralRiquadroHtml()}${assistantSedeHtml()}</div>
     <div class="griglia-pagina">
       <div class="riquadro"><b>Stato</b><div style="font-size:12px;color:var(--muted)">${esc(s.state || '—')}</div></div>
       <div class="riquadro"><b>Modalità</b><div style="font-size:12px;color:var(--muted)">${esc(modo)}</div></div>
@@ -8824,25 +9144,33 @@ function assistantRenderOverview(el, degrado, erroreTesto) {
       <div class="riquadro"><b>Task attivi</b><div style="font-size:12px;color:var(--muted)">${s.active_tasks ?? '—'}</div></div>
       <div class="riquadro"><b>Ryzhuk OS</b><div style="font-size:12px;color:${s.ryzhuk_os_reachable ? 'var(--ok)' : 'var(--ko)'}">${s.ryzhuk_os_reachable ? 'raggiungibile' : 'non raggiungibile'}</div></div>
     </div>
-    <div class="row" style="gap:8px;margin:12px 0;flex-wrap:wrap">
-      <button class="primary" data-asst-azione="start" type="button">Start</button>
-      <button class="ghost" data-asst-azione="pause" type="button">Pause</button>
-      <button class="ghost" data-asst-azione="stop" type="button">Stop</button>
-      <button class="ghost" data-asst-azione="safe_mode" type="button">Safe mode</button>
-      <button class="danger" data-asst-azione="emergency_stop" type="button">Emergency stop</button>
-      <button class="ghost" data-asst-azione="resume" type="button" ${mostraResume ? '' : 'disabled'}>Resume</button>
-    </div>
     <h3>Timeline eventi</h3>
     <div id="asstEventi" style="max-height:220px;overflow:auto;font-family:var(--mono);font-size:11.5px">${assistantEventiHtml()}</div>`;
-  el.querySelectorAll('[data-asst-azione]').forEach((b) => {
-    b.onclick = () => assistantEsegui(el, b.dataset.asstAzione);
-  });
+  const vai = el.querySelector('[data-asst-vai]');
+  if (vai) {
+    vai.onclick = () => {
+      assistantTab = vai.dataset.asstVai;
+      const box = document.getElementById('asstContenuto');
+      const radice = box && box.closest('.asst');
+      if (radice) { assistantRenderSchede(radice); assistantMontaScheda(radice); }
+    };
+  }
+  const salva = el.querySelector('[data-asst-salva-percorso]');
+  if (salva) {
+    salva.onclick = () => {
+      const chiave = salva.dataset.asstSalvaPercorso;
+      const valore = (document.getElementById('asstSedePercorso').value || '').trim();
+      if (!valore) return;
+      assistantRichiesta('config', 'PATCH', '/api/assistant/v1/config', { [chiave]: valore },
+        () => { if (assistantConfig) assistantConfig[chiave] = valore; });
+    };
+  }
 }
 
-// Un solo posto per le 5 azioni semplici (le altre due - emergency_stop e la
-// conferma - restano a parte perche' passano da un modal proprio). Mappa
-// azione -> (metodo, percorso, corpo): "resume" chiama il verbo dedicato
-// POST /resume (RFC-008 SS4.3), MAI un giro attorno via PATCH /config.
+// Un solo posto per le azioni semplici (emergency_stop passa da un modal
+// proprio). Mappa azione -> (metodo, percorso, corpo): "resume" chiama il
+// verbo dedicato POST /resume (RFC-008 SS4.3), MAI un giro attorno via PATCH
+// /config.
 const ASST_AZIONI = {
   start: ['POST', '/api/assistant/v1/start'],
   pause: ['POST', '/api/assistant/v1/pause'],
@@ -8851,49 +9179,55 @@ const ASST_AZIONI = {
   safe_mode: ['PATCH', '/api/assistant/v1/config', { autonomy_mode: 'safe_mode' }],
 };
 
-async function assistantEsegui(el, azione) {
-  if (azione === 'emergency_stop') { assistantConfermaEmergenza(el); return; }
+// Esegue una richiesta di controllo mostrando saving -> esito nella barra e
+// rileggendo lo stato: l'esito si legge da `decision.decision`, mai dal solo
+// status HTTP (assistantInterpretaEsito).
+async function assistantRichiesta(chiave, metodo, percorso, corpo, dopoOk) {
+  assistantAzioneInCorso = chiave;
+  assistantEsitoUltimo = null;
+  assistantAggiornaBarra();
+  const { status, data } = await assistantFetch(metodo, percorso, corpo);
+  assistantEsitoUltimo = assistantInterpretaEsito(status, data);
+  assistantAzioneInCorso = '';
+  const salvato = assistantEsitoUltimo.tipo === 'saved';
+  if (salvato && dopoOk) dopoOk();
+  await assistantCaricaStato();
+  if (salvato) {
+    setTimeout(() => { assistantEsitoUltimo = null; assistantAggiornaBarra(); }, 2500);
+  }
+  const contenuto = document.getElementById('asstContenuto');
+  if (contenuto && assistantTab === 'overview' && paginaCorrente === 'assistente/pannello') {
+    if (assistantOverview) assistantRenderOverview(contenuto);
+    else assistantMontaOverview(contenuto);
+  }
+  return assistantEsitoUltimo;
+}
+
+async function assistantEsegui(azione) {
+  if (azione === 'emergency_stop') { assistantConfermaEmergenza(); return; }
   const s = assistantOverview || {};
   const puoRipartire = s.state === 'paused' || s.autonomy_mode === 'emergency_stop';
   if (azione === 'resume' && !puoRipartire) return;
   const richiesta = ASST_AZIONI[azione];
   if (!richiesta) return;
-  assistantAzioneInCorso = azione;
-  assistantEsitoUltimo = null;
-  assistantRenderOverview(el);
   const [metodo, percorso, corpo] = richiesta;
-  const { status, data } = await assistantFetch(metodo, percorso, corpo);
-  assistantEsitoUltimo = assistantInterpretaEsito(status, data);
-  assistantAzioneInCorso = '';
-  if (assistantEsitoUltimo.tipo === 'saved') {
-    setTimeout(() => { assistantEsitoUltimo = null; if ($('asstEventi')) assistantRenderOverview(el); }, 2500);
-  }
-  await assistantMontaOverview(el);
+  await assistantRichiesta(azione, metodo, percorso, corpo);
 }
 
-function assistantConfermaEmergenza(el) {
+function assistantConfermaEmergenza() {
   // Mai confirm()/alert() del browser per una leva cosi' distruttiva: un
   // modal proprio, come richiesto dal Direttore per questo incarico.
   openModal(`<h3>Fermare tutto adesso?</h3>
     <div style="font-size:13px;color:var(--muted);margin:8px 0">L'Assistant passa in <b>emergency_stop</b>: ogni
-      azione viene rifiutata finche' non premi «Resume» di persona. Confermi?</div>
+      azione viene rifiutata finche' non premi «Riprendi da arresto» di persona. Confermi?</div>
     <div class="row" style="gap:8px;justify-content:flex-end">
       <button class="ghost" id="asstAnnullaEmergenza" type="button">Annulla</button>
       <button class="danger" id="asstConfermaEmergenza" type="button">Ferma tutto</button>
     </div>`);
   $('asstAnnullaEmergenza').onclick = () => closeModal();
-  $('asstConfermaEmergenza').onclick = async () => {
+  $('asstConfermaEmergenza').onclick = () => {
     closeModal();
-    assistantAzioneInCorso = 'emergency_stop';
-    assistantEsitoUltimo = null;
-    assistantRenderOverview(el);
-    const { status, data } = await assistantFetch('PATCH', '/api/assistant/v1/config', { autonomy_mode: 'emergency_stop' });
-    assistantEsitoUltimo = assistantInterpretaEsito(status, data);
-    assistantAzioneInCorso = '';
-    if (assistantEsitoUltimo.tipo === 'saved') {
-      setTimeout(() => { assistantEsitoUltimo = null; if ($('asstEventi')) assistantRenderOverview(el); }, 2500);
-    }
-    await assistantMontaOverview(el);
+    assistantRichiesta('emergency_stop', 'PATCH', '/api/assistant/v1/config', { autonomy_mode: 'emergency_stop' });
   };
 }
 
