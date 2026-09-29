@@ -1028,6 +1028,49 @@ h2.mem-h{font-family:var(--display);font-size:15px;margin:0;text-transform:none;
 .nc-voce:hover{transform:none;border-color:rgba(63,224,255,.4)}
 @media (max-width:1100px){.mem-corpo{grid-template-columns:1fr}}
 </style>
+<style id="stile-assistant-schede">
+/* T-106c: Approvazioni, Permessi, Snapshot, Strumenti e Registro modelli (GRAFICA-G §3) */
+.as{display:flex;flex-direction:column;gap:12px;min-width:0}
+.as-testa{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.as-testa:not(:first-child){margin-top:10px}
+h2.as-h{font-family:var(--display);font-size:16px;margin:0;text-transform:none;letter-spacing:0;color:var(--ink)}
+.as-sp{flex:1 1 auto}
+.as-testa button{min-height:36px;padding:0 12px;font-size:12.5px}
+.as-esito:empty{display:none}
+.as-esito-r{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--ink-2)}
+.as-esito-r.ko{color:var(--ko)}
+.as-esito-t{overflow-wrap:anywhere}
+.as-esito-r button{min-height:28px;padding:0 8px;font-size:12px}
+.as-stato{display:flex;flex-direction:column;align-items:center;gap:8px;border-radius:var(--r-card);background:var(--surface-1);border:1px solid var(--line-soft)}
+.as-nota{margin:0;font-size:12px;line-height:1.5;color:var(--muted)}
+.as-err{margin:0;font-size:12px;color:var(--ko);overflow-wrap:anywhere}
+.as-elenco{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
+.as-voce{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line-soft);min-width:0}
+.as-voce-t{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.as-voce .m,.as-nome.m{font-family:var(--mono);font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.as-nome{color:var(--ink);font-size:13px;overflow-wrap:anywhere}
+.as-motivo{margin:0;font-size:13px;line-height:1.5;color:var(--ink);overflow-wrap:anywhere}
+.as-az{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}
+.as-az button{min-height:32px;padding:0 12px;font-size:12px}
+.as-scope{display:flex;flex-wrap:wrap;gap:6px}
+.as-chip{font:500 11px var(--mono);padding:2px 8px;border-radius:8px;background:var(--surface-1);border:1px solid var(--border-control);color:var(--ink-2);overflow-wrap:anywhere}
+.as-kv{margin:0}
+.as-conf p{margin:8px 0;font-size:13px;line-height:1.5;color:var(--ink-2)}
+.as-conf .as-nota{margin:8px 0}
+.as-diff{list-style:none;margin:10px 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.as-diff li{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px;padding:8px 10px;border-radius:10px;background:var(--surface-1);border:1px solid var(--line-soft)}
+.as-diff .da{color:var(--muted);text-decoration:line-through}
+.as-diff .a{color:var(--ink);font-weight:600}
+.as-check{display:flex!important;align-items:center;gap:8px;text-transform:none!important;letter-spacing:0!important;font-size:13px!important;font-weight:500!important}
+.as-check input{width:auto!important}
+.as-modal-err{min-height:0;margin:0 0 10px;font-size:12px;color:var(--ko)}
+.as-modal-err:empty{display:none}
+.as-modal-2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.as-prova{display:flex;flex-direction:column;gap:4px;font-size:12px}
+.as-seg{align-self:flex-start}
+.asst-conta{flex:none;min-width:18px;padding:0 6px;border-radius:999px;font:700 10px var(--mono);line-height:18px;text-align:center;background:var(--orange);color:#03060B}
+@media (max-width:820px){.as-elenco{grid-template-columns:1fr}.as-modal-2{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
 <div id="avvio" class="avvio" hidden role="img" aria-label="RyzhukOS si sta avviando">
@@ -7680,17 +7723,17 @@ const ASST_SCHEDE = [
   { id: 'neuralcore',    nome: 'Neural Core',       gruppo: 'Stato', pronta: true },
   { id: 'observability', nome: 'Osservabilità',     gruppo: 'Stato',     prossimo: 'T-018' },
   { id: 'quality',       nome: 'Qualità',           gruppo: 'Stato',     prossimo: 'T-018' },
-  { id: 'models',        nome: 'Modelli',           gruppo: 'Capacità',  prossimo: 'T-016', pronta: true },
-  { id: 'tools',         nome: 'Strumenti',         gruppo: 'Capacità',  prossimo: 'T-016' },
+  { id: 'models',        nome: 'Modelli',           gruppo: 'Capacità', pronta: true },
+  { id: 'tools',         nome: 'Strumenti',         gruppo: 'Capacità', pronta: true },
   { id: 'skills',        nome: 'Skill',             gruppo: 'Capacità' },
   { id: 'memory',        nome: 'Memoria',           gruppo: 'Capacità', pronta: true },
   { id: 'agents',        nome: 'Agenti',            gruppo: 'Capacità',  prossimo: 'T-019' },
   { id: 'missions',      nome: 'Missioni',          gruppo: 'Capacità', pronta: true },
   { id: 'voice',         nome: 'Voce',              gruppo: 'Capacità' },
-  { id: 'permissions',   nome: 'Permessi',          gruppo: 'Controllo', prossimo: 'T-016' },
-  { id: 'approvals',     nome: 'Approvazioni',      gruppo: 'Controllo', prossimo: 'T-016' },
+  { id: 'permissions',   nome: 'Permessi',          gruppo: 'Controllo', pronta: true },
+  { id: 'approvals',     nome: 'Approvazioni',      gruppo: 'Controllo', pronta: true },
   { id: 'audit',         nome: 'Audit',             gruppo: 'Controllo' },
-  { id: 'snapshots',     nome: 'Snapshot',          gruppo: 'Controllo', prossimo: 'T-016' },
+  { id: 'snapshots',     nome: 'Snapshot',          gruppo: 'Controllo', pronta: true },
   { id: 'ryzhukos',      nome: 'Accesso Ryzhuk OS', gruppo: 'Controllo', prossimo: 'T-017' },
   { id: 'developer',     nome: 'Sviluppo',          gruppo: 'Lavoro',    prossimo: 'T-020', pronta: true },
 ];
@@ -7834,6 +7877,7 @@ async function assistantCaricaStato() {
     assistantFaseTesto = '';
   }
   assistantAggiornaBarra();
+  if (assistantFase === 'ok' && assistantTab !== 'approvals') assistantSRicarica('approvals', true);
   return { status, data };
 }
 
@@ -7934,7 +7978,7 @@ function assistantRailHtml() {
     const voci = ASST_SCHEDE.filter((s) => s.gruppo === g).map((s) => {
       const att = assistantTab === s.id;
       return `<button type="button" class="asst-voce${att ? ' on' : ''}" data-asst-scheda="${s.id}"${att ? ' aria-current="page"' : ''}>
-        <span class="asst-voce-n">${esc(s.nome)}</span>${s.pronta ? '' : '<span class="asst-arrivo">in arrivo</span>'}</button>`;
+        <span class="asst-voce-n">${esc(s.nome)}</span>${s.pronta ? '' : '<span class="asst-arrivo">in arrivo</span>'}${s.id === 'approvals' && assistantApprConteggio ? `<span class="asst-conta" aria-label="${assistantApprConteggio} in attesa">${assistantApprConteggio}</span>` : ''}</button>`;
     }).join('');
     return `<div class="asst-gruppo" role="group" aria-labelledby="asstG${i}"><div class="asst-gruppo-t" id="asstG${i}">${esc(g)}</div>${voci}</div>`;
   }).join('');
@@ -7980,6 +8024,7 @@ function assistantMontaScheda(box) {
   if (assistantTab === 'models') { assistantMontaModels(contenuto); return; }
   if (assistantTab === 'developer') { assistantMontaDeveloper(contenuto); return; }
   if (assistantTab === 'memory') { assistantMontaMemory(contenuto); return; }
+  if (['approvals', 'permissions', 'snapshots', 'tools'].includes(assistantTab)) { assistantMissFermaPolling(); assistantSRender(assistantTab); return; }
   if (assistantTab === 'missions') { assistantMissFermaPolling(); assistantMontaMissions(contenuto); return; }
   assistantMissFermaPolling();
   const testo = scheda.prossimo
@@ -7987,6 +8032,856 @@ function assistantMontaScheda(box) {
     : 'Disponibile con un incarico futuro (non ancora assegnato).';
   contenuto.innerHTML = `<div class="void" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
     <b style="color:var(--ink)">${esc(scheda.nome)}</b>${assistantBadge('empty')}<div>${testo}</div></div>`;
+}
+
+// ============================================================================
+// T-106c - schede Approvazioni, Permessi, Snapshot, Strumenti (+ server MCP) e
+// Registro modelli. Solo rotte che il servizio Assistant ha gia' (Endpoints/*.cs),
+// tutte dal proxy /api/assistant/v1/<percorso> con assistantFetch. Nessun dato
+// inventato: ogni valore mostrato viene dal DTO del contratto; le azioni che
+// cambiano lo stato passano sempre dal modale dell'app (mai window.confirm).
+const assistantS = {};        // chiave -> { fase, testo, dati }
+const assistantEsiti = {};    // scheda -> { tipo, testo, decision }
+let assistantApprConteggio = null;
+let assistantModVista = 'route';
+let assistantScopri = { fase: 'idle', testo: '', modelli: [] };
+const ASST_SPERCORSI = {
+  approvals: ['/approvals', 'approvals', 'lista'],
+  permissions: ['/permissions', 'permissions', 'oggetto'],
+  snapshots: ['/snapshots', 'snapshots', 'lista'],
+  tools: ['/tools', 'tools', 'lista'],
+  mcp: ['/mcp/servers', 'tools', 'lista'],
+  models: ['/models', 'models', 'lista'],
+};
+
+function assistantSTato(k) {
+  if (!assistantS[k]) assistantS[k] = { fase: 'idle', testo: '', dati: null };
+  return assistantS[k];
+}
+
+function assistantSAttiva(tab) {
+  return assistantTab === tab && paginaCorrente === 'assistente/pannello' && !!document.getElementById('asstContenuto');
+}
+
+function assistantSData(v) {
+  if (!v) return '';
+  const d = new Date(v);
+  return isNaN(d.getTime()) ? String(v) : d.toLocaleString('it-IT');
+}
+
+function assistantSFase(status, data) {
+  if (status === 0) return { fase: 'error', testo: 'Ryzhuk OS non raggiungibile: ' + ((data && data.error) || 'errore di rete.') };
+  if (status === 503) {
+    return {
+      fase: 'assistant-offline',
+      testo: data && data.state === 'assistant_not_configured'
+        ? "L'Assistant non è configurato su questo PC (nessun token del proprietario)."
+        : "L'Assistant non risponde: il servizio è probabilmente spento. Avvialo dalla barra qui sopra.",
+    };
+  }
+  if (status === 401 || status === 403) {
+    return { fase: 'no-permission', testo: (data && (data.message || data.error)) || "Solo il proprietario può usare questa scheda." };
+  }
+  if (status >= 400) return { fase: 'error', testo: (data && (data.message || data.error)) || `Errore inatteso (${status}).` };
+  return { fase: 'ok', testo: '' };
+}
+
+async function assistantSCarica(chiave, percorso, tab, silenzioso, forma) {
+  const s = assistantSTato(chiave);
+  if (!silenzioso) {
+    s.fase = 'loading'; s.testo = '';
+    if (assistantSAttiva(tab)) assistantSRender(tab);
+  }
+  const { status, data } = await assistantFetch('GET', '/api/assistant/v1' + percorso);
+  const f = assistantSFase(status, data);
+  const formaOk = forma === 'oggetto' ? (data && typeof data === 'object' && !Array.isArray(data)) : Array.isArray(data);
+  if (f.fase === 'ok' && !formaOk) {
+    s.fase = 'error'; s.testo = 'Risposta non valida dal servizio.'; s.dati = null;
+  } else {
+    s.fase = f.fase; s.testo = f.testo;
+    s.dati = f.fase === 'ok' ? data : (silenzioso ? s.dati : null);
+  }
+  if (chiave === 'approvals') {
+    if (s.fase === 'ok') assistantApprConteggio = assistantApprInAttesa().length;
+    assistantAggiornaRail();
+  }
+  if (assistantSAttiva(tab)) assistantSRender(tab);
+}
+
+function assistantSRicarica(chiave, silenzioso) {
+  const p = ASST_SPERCORSI[chiave];
+  return assistantSCarica(chiave, p[0], p[1], !!silenzioso, p[2]);
+}
+
+// Carica la scheda al primo ingresso (fase 'idle'); poi solo su richiesta.
+function assistantSAvvia(chiavi) {
+  chiavi.forEach((c) => { if (assistantSTato(c).fase === 'idle') assistantSRicarica(c, false); });
+}
+
+function assistantSRender(tab) {
+  if (!assistantSAttiva(tab)) return;
+  const el = document.getElementById('asstContenuto');
+  if (tab === 'approvals') assistantMontaApprovals(el);
+  else if (tab === 'permissions') assistantMontaPermissions(el);
+  else if (tab === 'snapshots') assistantMontaSnapshots(el);
+  else if (tab === 'tools') assistantMontaTools(el);
+  else if (tab === 'models') assistantMontaModels(el);
+}
+
+function assistantSCorpoStato(chiave) {
+  const s = assistantSTato(chiave);
+  if (s.fase === 'ok') return '';
+  if (s.fase === 'idle' || s.fase === 'loading') {
+    return `<div class="void as-stato" role="status">${assistantBadge('loading')} <span>Caricamento in corso…</span></div>`;
+  }
+  return `<div class="void as-stato" role="alert">${assistantBadge(s.fase)}<span>${esc(s.testo)}</span>
+    <button class="ghost" type="button" data-as-az="ricarica" data-chiave="${chiave}">Riprova</button></div>`;
+}
+
+function assistantSEsitoHtml(tab) {
+  const e = assistantEsiti[tab];
+  if (!e) return '';
+  let badge;
+  if (e.tipo === 'saving') badge = assistantBadge('saving');
+  else if (e.tipo === 'saved') badge = assistantBadge('saved');
+  else if (e.tipo === 'pending') badge = '<span class="badge b-warn">◔ in attesa di approvazione</span>';
+  else if (e.tipo === 'no-permission') badge = assistantBadge('no-permission');
+  else badge = assistantBadge('error');
+  const d = e.decision;
+  const dec = d ? `<span class="badge b-info" title="Esito del motore di regole dell'Assistant">decisione: ${esc(d.decision)}</span>` : '';
+  const rischio = d && d.risk_class ? `<span class="badge b-neutro">rischio ${esc(String(d.risk_class))}</span>` : '';
+  const snap = d && d.snapshot_required && e.tipo === 'saved'
+    ? `${assistantBadge('rollback-available')}<button class="quiet" type="button" data-as-az="vai" data-scheda="snapshots">Vai agli snapshot</button>` : '';
+  const ko = (e.tipo === 'errore' || e.tipo === 'no-permission') ? ' ko' : '';
+  return `<div class="as-esito-r${ko}">${badge}${dec}${rischio}<span class="as-esito-t">${esc(e.testo || '')}</span>${snap}</div>`;
+}
+
+// Legge l'esito reale (decision.decision) come tutte le altre schede; in piu'
+// distingue sandbox_only (409 con decision) e i 422/404 di validazione.
+function assistantSEsito(status, data, salvato) {
+  const d = data && data.decision && typeof data.decision === 'object' && data.decision.decision ? data.decision : null;
+  if (d && status !== 503) {
+    const motivo = d.reason || '';
+    if (d.decision === 'require_approval') {
+      return {
+        tipo: 'pending', decision: d,
+        testo: (motivo || 'Richiede conferma del proprietario.') + (data.approval_id ? ` Richiesta ${data.approval_id}: la trovi in Approvazioni.` : ''),
+      };
+    }
+    if (d.decision === 'deny') return { tipo: 'errore', decision: d, testo: motivo || "Azione rifiutata dall'Assistant." };
+    if (d.decision === 'sandbox_only') {
+      return { tipo: 'errore', decision: d, testo: 'Consentita solo in isolamento (sandbox): ' + (motivo || 'nessun effetto sullo stabile.') };
+    }
+    if (d.decision === 'allow' && status >= 200 && status < 300) return { tipo: 'saved', decision: d, testo: salvato || 'Salvato' };
+  }
+  if (status === 403 && data && data.error === 'forbidden') return { tipo: 'no-permission', testo: data.message || 'Non autorizzato.' };
+  if (status === 422) return { tipo: 'errore', testo: (data && data.message) || 'Dati non validi.' };
+  if (status === 404) return { tipo: 'errore', testo: (data && data.message) || 'Non trovato: ricarica la scheda.' };
+  const e = assistantInterpretaEsito(status, data);
+  if (e.tipo === 'saved' && salvato) e.testo = salvato;
+  return e;
+}
+
+async function assistantSAgisci(tab, metodo, percorso, corpo, opz) {
+  opz = opz || {};
+  assistantEsiti[tab] = { tipo: 'saving', testo: '' };
+  assistantSRender(tab);
+  const { status, data } = await assistantFetch(metodo, '/api/assistant/v1' + percorso, corpo);
+  const e = assistantSEsito(status, data, opz.salvato);
+  assistantEsiti[tab] = e;
+  if (e.tipo === 'saved' && opz.dopo) opz.dopo(data);
+  assistantSRender(tab);
+  if (e.tipo === 'saved' || e.tipo === 'pending') {
+    for (const c of (opz.ricarica || [])) await assistantSRicarica(c, true);
+    if (e.tipo === 'pending' && tab !== 'approvals') assistantSRicarica('approvals', true);
+  }
+  return { status, data, esito: e };
+}
+
+// Conferma nel modale dell'app. `corpo` e' HTML gia' escapato dal chiamante.
+function assistantSConferma(o) {
+  openModal(`<h3>${esc(o.titolo)}</h3>
+    <div class="as-conf">${o.corpo}</div>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button class="ghost" id="asConfNo" type="button">Annulla</button>
+      <button class="${o.pericolosa ? 'pericolosa' : 'primary'}" id="asConfSi" type="button">${esc(o.etichetta)}</button>
+    </div>`);
+  $('asConfNo').onclick = () => closeModal();
+  $('asConfSi').onclick = async () => { closeModal(); await o.onOk(); };
+}
+
+function assistantSKv(coppie) {
+  return `<dl class="asst-kv as-kv">${coppie.filter((c) => c[1] !== '' && c[1] != null).map((c) =>
+    `<dt>${esc(c[0])}</dt><dd${c[2] ? ' class="m"' : ''}>${esc(String(c[1]))}</dd>`).join('')}</dl>`;
+}
+
+function assistantSTesta(titolo, extra) {
+  return `<div class="as-testa"><h2 class="as-h">${esc(titolo)}</h2><span class="as-sp"></span>${extra || ''}</div>`;
+}
+
+function assistantSCollega(el, tab) {
+  el.onclick = (ev) => {
+    const b = ev.target.closest && ev.target.closest('[data-as-az]');
+    if (!b || b.disabled || !el.contains(b)) return;
+    assistantSAzione(tab, b.dataset.asAz, b.dataset);
+  };
+}
+
+function assistantSAzione(tab, az, d) {
+  if (az === 'ricarica') { assistantSRicarica(d.chiave, false); return; }
+  if (az === 'vai') { const r = document.querySelector(`[data-asst-scheda="${d.scheda}"]`); if (r) r.click(); return; }
+  if (tab === 'approvals') assistantApprAzione(az, d);
+  else if (tab === 'permissions') assistantPermAzione(az, d);
+  else if (tab === 'snapshots') assistantSnapAzione(az, d);
+  else if (tab === 'tools') assistantToolAzione(az, d);
+  else if (tab === 'models') assistantModAzione(az, d);
+}
+
+// -- colonna delle schede: conteggio delle approvazioni in attesa -------------
+function assistantAggiornaRail() {
+  const b = document.querySelector('[data-asst-scheda="approvals"]');
+  if (!b) return;
+  let c = b.querySelector('.asst-conta');
+  const n = assistantApprConteggio;
+  if (!n) { if (c) c.remove(); return; }
+  if (!c) { c = document.createElement('span'); c.className = 'asst-conta'; b.appendChild(c); }
+  c.textContent = String(n);
+  c.setAttribute('aria-label', `${n} in attesa`);
+}
+
+// ============================================================================
+// Approvazioni (GET /approvals, POST /approvals/{id}/approve|deny)
+function assistantApprInAttesa() {
+  const d = assistantSTato('approvals').dati;
+  return Array.isArray(d) ? d.filter((x) => !x.state || x.state === 'pending') : [];
+}
+
+function assistantApprPericolosa(it) {
+  return /delete|rollback|import|promot|execute|remove|purge/i.test(String(it.action_kind || ''))
+    || it.kind === 'promotion' || /^g[34]$/i.test(String(it.risk_class || ''));
+}
+
+function assistantApprScaduta(it) {
+  const t = Date.parse(it.expires_at || '');
+  return !isNaN(t) && t < Date.now();
+}
+
+function assistantApprVoceHtml(it) {
+  const origine = it.origin ? (typeof it.origin === 'string' ? it.origin : (it.origin.type || '')) : '';
+  const scaduta = assistantApprScaduta(it);
+  const id = esc(it.id);
+  return `<article class="as-voce" data-appr="${id}" aria-label="Richiesta ${id}">
+    <div class="as-voce-t"><span class="badge b-info">${esc(it.kind || 'approval')}</span>
+      ${origine ? `<span class="badge b-neutro" title="Origine dell'azione">origine: ${esc(origine)}</span>` : ''}
+      ${it.risk_class ? `<span class="badge b-warn" title="Classe di rischio">rischio ${esc(String(it.risk_class))}</span>` : ''}
+      ${scaduta ? '<span class="badge b-err">✕ scaduta</span>' : ''}
+      <span class="m">${id}</span></div>
+    <p class="as-motivo">${esc(it.reason || '(nessun motivo indicato)')}</p>
+    ${assistantSKv([
+      ['Richiesta da', it.requested_by], ['Risorsa', it.resource_ref, true], ['Azione', it.action_kind, true],
+      ['Creata', assistantSData(it.created_at)], ['Scade', assistantSData(it.expires_at)],
+    ])}
+    <div class="as-az">
+      <button class="ghost" type="button" data-as-az="approve" data-id="${id}"${scaduta ? ' disabled' : ''}>Approva</button>
+      <button class="ghost" type="button" data-as-az="deny" data-id="${id}">Nega</button>
+    </div></article>`;
+}
+
+function assistantMontaApprovals(el) {
+  assistantSAvvia(['approvals']);
+  const s = assistantSTato('approvals');
+  const elenco = assistantApprInAttesa();
+  let corpo = assistantSCorpoStato('approvals');
+  if (!corpo) {
+    corpo = elenco.length
+      ? `<div class="as-elenco">${elenco.map(assistantApprVoceHtml).join('')}</div>`
+      : `<div class="void as-stato" role="status">Nessuna approvazione in attesa. Quando l'Assistant o una missione chiede il tuo consenso, la richiesta compare qui.</div>`;
+  }
+  el.innerHTML = `<div class="as">
+    ${assistantSTesta('Approvazioni', `<button class="ghost" type="button" data-as-az="ricarica" data-chiave="approvals"${s.fase === 'loading' ? ' disabled' : ''}>Aggiorna</button>`)}
+    <div class="as-esito" id="asEsito" aria-live="polite">${assistantSEsitoHtml('approvals')}</div>
+    ${corpo}</div>`;
+  assistantSCollega(el, 'approvals');
+}
+
+function assistantApprAzione(az, d) {
+  const it = assistantApprInAttesa().find((x) => x.id === d.id);
+  if (!it) return;
+  const base = `/approvals/${encodeURIComponent(it.id)}/`;
+  if (az === 'deny') {
+    assistantSAgisci('approvals', 'POST', base + 'deny', undefined, { salvato: 'Richiesta negata.', ricarica: ['approvals'] });
+    return;
+  }
+  if (az !== 'approve') return;
+  assistantSConferma({
+    titolo: 'Approvare questa richiesta?',
+    pericolosa: assistantApprPericolosa(it),
+    etichetta: 'Approva ed esegui',
+    corpo: `<p>${esc(it.reason || '')}</p>${assistantSKv([
+      ['Richiesta da', it.requested_by], ['Risorsa', it.resource_ref, true], ['Azione', it.action_kind, true], ['Scade', assistantSData(it.expires_at)],
+    ])}<p class="as-nota">Con l'approvazione l'azione viene eseguita subito. L'approvazione vale per la risorsa esatta che vedi: se nel frattempo è cambiata, il servizio la rifiuta.</p>`,
+    onOk: () => assistantSAgisci('approvals', 'POST', base + 'approve',
+      it.resource_hash ? { current_hash: it.resource_hash } : undefined,
+      { salvato: "Approvata: l'azione è stata eseguita.", ricarica: ['approvals'] }),
+  });
+}
+
+// ============================================================================
+// Permessi (GET/PATCH /permissions): dizionario nome -> {state, scope, owner_command_only}
+function assistantPermVoci() {
+  const d = assistantSTato('permissions').dati;
+  return d && typeof d === 'object' ? Object.keys(d).sort() : [];
+}
+
+function assistantPermNorm(e) {
+  return {
+    state: e && e.state === 'on' ? 'on' : 'off',
+    scope: e && Array.isArray(e.scope) ? e.scope.map(String) : [],
+    owner_command_only: !!(e && e.owner_command_only),
+  };
+}
+
+function assistantMontaPermissions(el) {
+  assistantSAvvia(['permissions']);
+  const s = assistantSTato('permissions');
+  let corpo = assistantSCorpoStato('permissions');
+  if (!corpo) {
+    const nomi = assistantPermVoci();
+    corpo = nomi.length ? `<div class="as-elenco">${nomi.map((n) => {
+      const p = assistantPermNorm(s.dati[n]);
+      const on = p.state === 'on';
+      return `<article class="as-voce as-riga" data-perm="${esc(n)}">
+        <div class="as-voce-t"><span class="as-nome m">${esc(n)}</span>
+          <span class="badge ${on ? 'b-ok' : 'b-neutro'}">${on ? '● attivo' : '○ spento'}</span>
+          ${p.owner_command_only ? '<span class="badge b-info" title="Ha effetto solo per i comandi del proprietario">solo comando del proprietario</span>' : ''}</div>
+        <div class="as-scope">${p.scope.length ? p.scope.map((x) => `<span class="as-chip">${esc(x)}</span>`).join('') : '<span class="as-nota">Nessun ambito limitato indicato.</span>'}</div>
+        <div class="as-az">
+          <button class="ghost" type="button" data-as-az="perm-toggle" data-nome="${esc(n)}">${on ? 'Spegni…' : 'Attiva…'}</button>
+          <button class="ghost" type="button" data-as-az="perm-modifica" data-nome="${esc(n)}">Modifica ambito…</button>
+        </div></article>`;
+    }).join('')}</div>` : '<div class="void as-stato" role="status">L\'Assistant non ha ancora permessi registrati.</div>';
+  }
+  el.innerHTML = `<div class="as">
+    ${assistantSTesta('Permessi', `<button class="ghost" type="button" data-as-az="ricarica" data-chiave="permissions"${s.fase === 'loading' ? ' disabled' : ''}>Aggiorna</button>`)}
+    <p class="as-nota">Ogni modifica ai permessi è un'azione pericolosa: prima di applicarla vedi la differenza e devi confermare.</p>
+    <div class="as-esito" id="asEsito" aria-live="polite">${assistantSEsitoHtml('permissions')}</div>
+    ${corpo}</div>`;
+  assistantSCollega(el, 'permissions');
+}
+
+function assistantPermDiff(cur, nuovo) {
+  const r = [];
+  if (cur.state !== nuovo.state) r.push(['Stato', cur.state === 'on' ? 'attivo' : 'spento', nuovo.state === 'on' ? 'attivo' : 'spento']);
+  if (cur.scope.join('\n') !== nuovo.scope.join('\n')) r.push(['Ambito', cur.scope.join(', ') || '(nessuno)', nuovo.scope.join(', ') || '(nessuno)']);
+  if (cur.owner_command_only !== nuovo.owner_command_only) {
+    r.push(['Solo comando del proprietario', cur.owner_command_only ? 'sì' : 'no', nuovo.owner_command_only ? 'sì' : 'no']);
+  }
+  return r;
+}
+
+function assistantPermConferma(nome, nuovo) {
+  const cur = assistantPermNorm((assistantSTato('permissions').dati || {})[nome]);
+  const diff = assistantPermDiff(cur, nuovo);
+  if (!diff.length) return false;
+  assistantSConferma({
+    titolo: `Cambiare il permesso «${nome}»?`,
+    pericolosa: true,
+    etichetta: 'Applica la modifica',
+    corpo: `<ul class="as-diff" id="asDiff">${diff.map((r) =>
+      `<li><b>${esc(r[0])}</b><span class="da">${esc(r[1])}</span><span aria-hidden="true">→</span><span class="a">${esc(r[2])}</span></li>`).join('')}</ul>
+      <p class="as-nota">Cambia ciò che l'Assistant può fare in assoluto. Il servizio può comunque chiedere l'approvazione del proprietario.</p>`,
+    onOk: () => assistantSAgisci('permissions', 'PATCH', '/permissions',
+      { [nome]: nuovo }, { salvato: `Permesso «${nome}» aggiornato.`, ricarica: ['permissions'] }),
+  });
+  return true;
+}
+
+function assistantPermAzione(az, d) {
+  const dati = assistantSTato('permissions').dati || {};
+  const nome = d.nome;
+  if (!nome || !dati[nome]) return;
+  const cur = assistantPermNorm(dati[nome]);
+  if (az === 'perm-toggle') {
+    assistantPermConferma(nome, Object.assign({}, cur, { state: cur.state === 'on' ? 'off' : 'on' }));
+    return;
+  }
+  if (az !== 'perm-modifica') return;
+  const conOwner = cur.owner_command_only || nome === 'governor_manage';
+  openModal(`<h3>Modifica ambito di «${esc(nome)}»</h3>
+    <div class="field"><label for="asPermStato">Stato</label><select id="asPermStato">
+      <option value="on"${cur.state === 'on' ? ' selected' : ''}>Attivo</option><option value="off"${cur.state === 'off' ? ' selected' : ''}>Spento</option></select></div>
+    <div class="field"><label for="asPermScope">Ambito (uno per riga)</label>
+      <textarea id="asPermScope" rows="4" spellcheck="false" autocomplete="off">${esc(cur.scope.join('\n'))}</textarea></div>
+    ${conOwner ? `<div class="field"><label class="as-check"><input type="checkbox" id="asPermOwner"${cur.owner_command_only ? ' checked' : ''}> Ha effetto solo per i comandi del proprietario</label></div>` : ''}
+    <div class="as-modal-err" id="asModErr" role="alert"></div>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button class="ghost" id="asModNo" type="button">Annulla</button>
+      <button class="primary" id="asModSi" type="button">Rivedi la modifica</button></div>`);
+  $('asModNo').onclick = () => closeModal();
+  $('asModSi').onclick = () => {
+    const nuovo = {
+      state: $('asPermStato').value === 'on' ? 'on' : 'off',
+      scope: $('asPermScope').value.split('\n').map((r) => r.trim()).filter(Boolean),
+      owner_command_only: $('asPermOwner') ? $('asPermOwner').checked : cur.owner_command_only,
+    };
+    if (!assistantPermDiff(cur, nuovo).length) { $('asModErr').textContent = 'Nessuna differenza rispetto ai valori attuali.'; return; }
+    assistantPermConferma(nome, nuovo);
+  };
+}
+
+// ============================================================================
+// Snapshot (GET/POST /snapshots, POST /rollback/{id})
+function assistantMontaSnapshots(el) {
+  assistantSAvvia(['snapshots']);
+  const s = assistantSTato('snapshots');
+  let corpo = assistantSCorpoStato('snapshots');
+  if (!corpo) {
+    const elenco = s.dati.slice().sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+    corpo = elenco.length ? `<div class="as-elenco">${elenco.map((x) => {
+      const id = esc(x.id);
+      return `<article class="as-voce" data-snap="${id}">
+        <div class="as-voce-t"><span class="as-nome m">${id}</span>
+          <span class="badge b-neutro">${esc(x.scope || 'full')}</span>
+          <span class="badge ${x.automatic ? 'b-info' : 'b-ok'}">${x.automatic ? 'automatico' : 'manuale'}</span>
+          ${assistantBadge('rollback-available')}</div>
+        ${assistantSKv([['Creato', assistantSData(x.created_at)], ['SHA-256', x.sha256, true]])}
+        <div class="as-az"><button class="pericolosa" type="button" data-as-az="ripristina" data-id="${id}">Ripristina…</button></div></article>`;
+    }).join('')}</div>` : `<div class="void as-stato" role="status">Nessuno snapshot. Creane uno prima di cambiare permessi, modelli o strumenti: potrai tornare a questo punto.</div>`;
+  }
+  el.innerHTML = `<div class="as">
+    ${assistantSTesta('Snapshot', `<button class="ghost" type="button" data-as-az="ricarica" data-chiave="snapshots"${s.fase === 'loading' ? ' disabled' : ''}>Aggiorna</button>
+      <button class="primary" type="button" id="asSnapCrea" data-as-az="crea"${s.fase !== 'ok' || (assistantEsiti.snapshots && assistantEsiti.snapshots.tipo === 'saving') ? ' disabled' : ''}>Crea snapshot</button>`)}
+    <div class="as-esito" id="asEsito" aria-live="polite">${assistantSEsitoHtml('snapshots')}</div>
+    ${corpo}</div>`;
+  assistantSCollega(el, 'snapshots');
+}
+
+function assistantSnapAzione(az, d) {
+  if (az === 'crea') {
+    assistantSAgisci('snapshots', 'POST', '/snapshots', undefined, { salvato: 'Snapshot creato.', ricarica: ['snapshots'] });
+    return;
+  }
+  if (az !== 'ripristina') return;
+  const x = (assistantSTato('snapshots').dati || []).find((r) => r.id === d.id);
+  if (!x) return;
+  assistantSConferma({
+    titolo: 'Ripristinare questo snapshot?',
+    pericolosa: true,
+    etichetta: 'Ripristina',
+    corpo: `${assistantSKv([['Snapshot', x.id, true], ['Creato', assistantSData(x.created_at)], ['Ambito', x.scope || 'full'], ['Tipo', x.automatic ? 'automatico' : 'manuale']])}
+      <p>Verranno riportati allo stato dello snapshot: <b>configurazione e permessi, modelli, strumenti e server MCP</b>. Le modifiche fatte dopo quel momento andranno perse.</p>
+      <p class="as-nota">Prima del ripristino l'Assistant salva da solo uno snapshot dello stato attuale, così puoi tornare indietro.</p>`,
+    onOk: async () => {
+      const r = await assistantSAgisci('snapshots', 'POST', `/rollback/${encodeURIComponent(x.id)}`, undefined, {
+        salvato: 'Snapshot ripristinato.', ricarica: ['snapshots'],
+      });
+      if (r.esito.tipo === 'saved') {
+        // Il ripristino puo' aver cambiato ogni registro: le altre schede si rileggono all'apertura.
+        ['permissions', 'tools', 'mcp', 'models'].forEach((k) => { assistantSTato(k).fase = 'idle'; });
+        const res = r.data && r.data.result;
+        if (res && res.restored === false) assistantEsiti.snapshots = { tipo: 'errore', testo: 'Nessun ripristino eseguito: snapshot non applicabile.', decision: r.esito.decision };
+        assistantSRender('snapshots');
+      }
+    },
+  });
+}
+
+// ============================================================================
+// Strumenti (GET /tools, PATCH /tools/{id}, GET /tools/export, POST /tools/import)
+// e server MCP (GET/POST /mcp/servers, DELETE /mcp/servers/{id}, POST .../refresh)
+const ASST_RISCHIO_CLASSE = { low: 'b-ok', medium: 'b-info', high: 'b-warn', critical: 'b-err' };
+const ASST_RISCHIO_NOME = { low: 'basso', medium: 'medio', high: 'alto', critical: 'critico' };
+
+function assistantToolVoceHtml(t) {
+  const on = t.state === 'on';
+  const id = esc(t.id);
+  const rischio = t.risk || 'medium';
+  return `<article class="as-voce" data-tool="${id}">
+    <div class="as-voce-t"><b class="as-nome">${esc(t.name || t.id)}</b><span class="m">${id}</span>
+      <span class="badge ${on ? 'b-ok' : 'b-neutro'}">${on ? '● consentito' : '○ non consentito'}</span>
+      <span class="badge ${ASST_RISCHIO_CLASSE[rischio] || 'b-neutro'}">rischio ${esc(ASST_RISCHIO_NOME[rischio] || rischio)}</span>
+      ${t.confirmation_required ? '<span class="badge b-warn">chiede conferma</span>' : ''}</div>
+    ${assistantSKv([
+      ['Origine', t.provider === 'mcp' ? `MCP${t.source_server ? ' · ' + t.source_server : ''}` : 'integrato'],
+      ['Capacità', t.capability, true], ['Ultimo uso', assistantSData(t.last_invoked_at)],
+    ])}
+    ${t.last_error ? `<p class="as-err">Ultimo errore: ${esc(t.last_error)}</p>` : ''}
+    <div class="as-az"><button class="ghost" type="button" data-as-az="tool-toggle" data-id="${id}">${on ? 'Disabilita' : 'Abilita'}</button></div></article>`;
+}
+
+function assistantMcpVoceHtml(m) {
+  const id = esc(m.id);
+  return `<article class="as-voce" data-mcp="${id}">
+    <div class="as-voce-t"><b class="as-nome">${esc(m.name || m.id)}</b><span class="m">${id}</span>
+      <span class="badge b-neutro">${esc(m.transport)}</span>
+      <span class="badge ${m.enabled ? 'b-ok' : 'b-neutro'}">${m.enabled ? '● attivo' : '○ disattivato'}</span></div>
+    ${assistantSKv([
+      ['Comando', m.command, true], ['Argomenti', Array.isArray(m.arguments) ? m.arguments.join(' ') : '', true], ['Indirizzo', m.url, true],
+      ['Strumenti', String(m.tool_count == null ? 0 : m.tool_count)], ['Ultimo aggiornamento', assistantSData(m.last_refresh_at)],
+    ])}
+    ${m.last_error ? `<p class="as-err">Ultimo errore: ${esc(m.last_error)}</p>` : ''}
+    <div class="as-az"><button class="ghost" type="button" data-as-az="mcp-refresh" data-id="${id}">Aggiorna strumenti</button>
+      <button class="pericolosa" type="button" data-as-az="mcp-rimuovi" data-id="${id}">Rimuovi…</button></div></article>`;
+}
+
+function assistantMontaTools(el) {
+  assistantSAvvia(['tools', 'mcp']);
+  const st = assistantSTato('tools');
+  const sm = assistantSTato('mcp');
+  let corpoT = assistantSCorpoStato('tools');
+  if (!corpoT) {
+    corpoT = st.dati.length ? `<div class="as-elenco">${st.dati.map(assistantToolVoceHtml).join('')}</div>`
+      : '<div class="void as-stato" role="status">Nessuno strumento registrato. Aggiungi un server MCP qui sotto o importa un elenco esportato.</div>';
+  }
+  let corpoM = assistantSCorpoStato('mcp');
+  if (!corpoM) {
+    corpoM = sm.dati.length ? `<div class="as-elenco">${sm.dati.map(assistantMcpVoceHtml).join('')}</div>`
+      : '<div class="void as-stato" role="status">Nessun server MCP registrato.</div>';
+  }
+  const occ = assistantEsiti.tools && assistantEsiti.tools.tipo === 'saving';
+  el.innerHTML = `<div class="as">
+    ${assistantSTesta('Strumenti', `<button class="ghost" type="button" data-as-az="ricarica" data-chiave="tools">Aggiorna</button>
+      <button class="ghost" type="button" id="asToolEsporta" data-as-az="tool-esporta"${st.fase !== 'ok' || occ ? ' disabled' : ''}>Esporta…</button>
+      <button class="ghost" type="button" id="asToolImporta" data-as-az="tool-importa"${st.fase !== 'ok' || occ ? ' disabled' : ''}>Importa…</button>
+      <input type="file" id="asToolFile" accept="application/json,.json" hidden>`)}
+    <div class="as-esito" id="asEsito" aria-live="polite">${assistantSEsitoHtml('tools')}</div>
+    ${corpoT}
+    ${assistantSTesta('Server MCP', `<button class="ghost" type="button" data-as-az="ricarica" data-chiave="mcp">Aggiorna</button>
+      <button class="primary" type="button" id="asMcpNuovo" data-as-az="mcp-nuovo">Aggiungi server…</button>`)}
+    ${corpoM}</div>`;
+  assistantSCollega(el, 'tools');
+  const f = document.getElementById('asToolFile');
+  if (f) f.onchange = () => assistantToolLeggiFile(f);
+}
+
+async function assistantToolEsporta() {
+  assistantEsiti.tools = { tipo: 'saving', testo: '' };
+  assistantSRender('tools');
+  const { status, data } = await assistantFetch('GET', '/api/assistant/v1/tools/export');
+  if (status >= 200 && status < 300 && Array.isArray(data)) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'ryzhuk-strumenti.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    assistantEsiti.tools = { tipo: 'saved', testo: `Esportati ${data.length} strumenti in ryzhuk-strumenti.json.` };
+  } else {
+    assistantEsiti.tools = assistantSEsito(status, data);
+    if (assistantEsiti.tools.tipo === 'saved') assistantEsiti.tools = { tipo: 'errore', testo: "Risposta non valida dall'Assistant." };
+  }
+  assistantSRender('tools');
+}
+
+async function assistantToolLeggiFile(input) {
+  const file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  let elenco;
+  try {
+    elenco = JSON.parse(await file.text());
+    if (!Array.isArray(elenco) || !elenco.every((t) => t && typeof t.id === 'string' && typeof t.name === 'string' && typeof t.provider === 'string' && typeof t.created_at === 'string')) {
+      throw new Error("non è un elenco di strumenti esportato da qui");
+    }
+  } catch (e) {
+    assistantEsiti.tools = { tipo: 'errore', testo: `File non valido (${file.name}): ${e.message}` };
+    assistantSRender('tools');
+    return;
+  }
+  assistantSConferma({
+    titolo: 'Importare questi strumenti?',
+    pericolosa: true,
+    etichetta: 'Importa e sostituisci',
+    corpo: `${assistantSKv([['File', file.name], ['Strumenti nel file', String(elenco.length)]])}
+      <p>L'elenco degli strumenti attuale viene <b>sostituito</b> da quello del file: gli strumenti che non ci sono vengono rimossi e stato e rischio tornano quelli del file.</p>`,
+    onOk: () => assistantSAgisci('tools', 'POST', '/tools/import', elenco, { salvato: `Importati ${elenco.length} strumenti.`, ricarica: ['tools', 'mcp'] }),
+  });
+}
+
+function assistantToolAzione(az, d) {
+  if (az === 'tool-esporta') { assistantToolEsporta(); return; }
+  if (az === 'tool-importa') { const f = document.getElementById('asToolFile'); if (f) f.click(); return; }
+  if (az === 'tool-toggle') {
+    const t = (assistantSTato('tools').dati || []).find((x) => x.id === d.id);
+    if (!t) return;
+    const abilita = t.state !== 'on';
+    const go = () => assistantSAgisci('tools', 'PATCH', `/tools/${encodeURIComponent(t.id)}`, { state: abilita ? 'on' : 'off' },
+      { salvato: `«${t.name || t.id}» ${abilita ? 'abilitato' : 'disabilitato'}.`, ricarica: ['tools'] });
+    if (abilita && (t.risk === 'critical' || t.risk === 'high' || t.confirmation_required)) {
+      assistantSConferma({
+        titolo: `Abilitare «${t.name || t.id}»?`,
+        pericolosa: t.risk === 'critical' || t.risk === 'high',
+        etichetta: 'Abilita',
+        corpo: `${assistantSKv([['Rischio', ASST_RISCHIO_NOME[t.risk] || t.risk], ['Capacità', t.capability, true], ['Origine', t.provider === 'mcp' ? 'MCP ' + (t.source_server || '') : 'integrato']])}
+          <p>L'Assistant potrà usare questo strumento${t.confirmation_required ? ', chiedendo conferma a ogni uso' : ''}.</p>`,
+        onOk: go,
+      });
+    } else go();
+    return;
+  }
+  if (az === 'mcp-refresh') {
+    assistantSAgisci('tools', 'POST', `/mcp/servers/${encodeURIComponent(d.id)}/refresh`, undefined, { salvato: 'Strumenti del server aggiornati.', ricarica: ['mcp', 'tools'] });
+    return;
+  }
+  if (az === 'mcp-rimuovi') {
+    const m = (assistantSTato('mcp').dati || []).find((x) => x.id === d.id);
+    if (!m) return;
+    assistantSConferma({
+      titolo: `Rimuovere il server «${m.name || m.id}»?`,
+      pericolosa: true,
+      etichetta: 'Rimuovi',
+      corpo: `${assistantSKv([['Server', m.id, true], ['Strumenti', String(m.tool_count == null ? 0 : m.tool_count)]])}
+        <p>Il server esce dal registro e i suoi strumenti non saranno più disponibili all'Assistant. Puoi ripristinare da uno snapshot.</p>`,
+      onOk: () => assistantSAgisci('tools', 'DELETE', `/mcp/servers/${encodeURIComponent(m.id)}`, undefined, { salvato: `Server «${m.name || m.id}» rimosso.`, ricarica: ['mcp', 'tools'] }),
+    });
+    return;
+  }
+  if (az === 'mcp-nuovo') assistantMcpModaleNuovo();
+}
+
+function assistantMcpModaleNuovo() {
+  openModal(`<h3>Aggiungi un server MCP</h3>
+    <div class="field"><label for="asMcpId">Identificativo</label><input id="asMcpId" type="text" autocomplete="off" spellcheck="false" placeholder="es. filesystem"></div>
+    <div class="field"><label for="asMcpNome">Nome</label><input id="asMcpNome" type="text" autocomplete="off" placeholder="es. File di progetto"></div>
+    <div class="field"><label for="asMcpTrasporto">Trasporto</label><select id="asMcpTrasporto"><option value="stdio">stdio (programma locale)</option><option value="http">http (indirizzo)</option></select></div>
+    <div id="asMcpStdio">
+      <div class="campo-percorso" data-kind="file"><label for="asMcpCmd">Comando (programma da avviare)</label><div class="cp-riga"><input id="asMcpCmd" type="text" autocomplete="off"><button type="button" class="ghost" data-sfoglia>Sfoglia…</button></div><div class="cp-stato" aria-live="polite"></div></div>
+      <div class="field"><label for="asMcpArgs">Argomenti (uno per riga)</label><textarea id="asMcpArgs" rows="3" spellcheck="false" autocomplete="off"></textarea></div>
+    </div>
+    <div id="asMcpHttp" hidden><div class="field"><label for="asMcpUrl">Indirizzo (URL o SSE)</label><input id="asMcpUrl" type="text" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:3000/mcp"></div></div>
+    <div class="as-modal-err" id="asModErr" role="alert"></div>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button class="ghost" id="asModNo" type="button">Annulla</button>
+      <button class="primary" id="asModSi" type="button">Aggiungi</button></div>`);
+  const sync = () => {
+    const stdio = $('asMcpTrasporto').value === 'stdio';
+    $('asMcpStdio').hidden = !stdio; $('asMcpHttp').hidden = stdio;
+  };
+  $('asMcpTrasporto').onchange = sync;
+  $('asModNo').onclick = () => closeModal();
+  $('asModSi').onclick = () => {
+    const stdio = $('asMcpTrasporto').value === 'stdio';
+    const corpo = { id: $('asMcpId').value.trim(), name: $('asMcpNome').value.trim() || $('asMcpId').value.trim(), transport: stdio ? 'stdio' : 'http' };
+    if (!corpo.id) { $('asModErr').textContent = "L'identificativo è obbligatorio."; return; }
+    if (stdio) {
+      corpo.command = $('asMcpCmd').value.trim();
+      const args = $('asMcpArgs').value.split('\n').map((r) => r.trim()).filter(Boolean);
+      if (args.length) corpo.arguments = args;
+      if (!corpo.command) { $('asModErr').textContent = 'Serve il comando da avviare per un server stdio.'; return; }
+    } else {
+      corpo.url = $('asMcpUrl').value.trim();
+      if (!corpo.url) { $('asModErr').textContent = "Serve l'indirizzo per un server http."; return; }
+    }
+    closeModal();
+    assistantSAgisci('tools', 'POST', '/mcp/servers', corpo, { salvato: `Server «${corpo.name}» aggiunto.`, ricarica: ['mcp', 'tools'] });
+  };
+}
+
+// ============================================================================
+// Registro modelli (GET/POST /models, PATCH/DELETE /models/{id}, POST /models/discover, POST /models/{id}/test)
+const ASST_MOD_PROVIDER = ['ollama', 'llama_cpp', 'lm_studio', 'vllm', 'openrouter', 'deepseek_api'];
+const ASST_MOD_STATI = ['stable', 'candidate', 'experimental', 'disabled'];
+
+function assistantModSegHtml() {
+  return `<div class="seg as-seg" role="group" aria-label="Vista dei modelli">
+    <button type="button" id="asModVistaRoute" aria-pressed="${assistantModVista === 'route'}"${assistantModVista === 'route' ? ' class="on"' : ''}>Instradamento</button>
+    <button type="button" id="asModVistaReg" aria-pressed="${assistantModVista === 'registro'}"${assistantModVista === 'registro' ? ' class="on"' : ''}>Registro modelli</button></div>`;
+}
+
+function assistantModSegCollega(el) {
+  const a = el.querySelector('#asModVistaRoute'), b = el.querySelector('#asModVistaReg');
+  if (a) a.onclick = () => { assistantModVista = 'route'; assistantMontaModels(el); };
+  if (b) b.onclick = () => { assistantModVista = 'registro'; assistantMontaModels(el); };
+}
+
+function assistantModVoceHtml(m) {
+  const id = esc(m.id);
+  const t = m.last_test;
+  const prova = t
+    ? `<span class="badge ${t.success ? 'b-ok' : 'b-err'}">${t.success ? '● prova riuscita' : '✕ prova fallita'}</span> <span class="m">${esc(String(t.latency_ms))} ms · ${esc(assistantSData(t.tested_at))}</span>${t.error ? `<p class="as-err">${esc(t.error)}</p>` : ''}${t.response_excerpt ? `<p class="as-nota">${esc(t.response_excerpt)}</p>` : ''}`
+    : '<span class="as-nota">Mai provato.</span>';
+  return `<article class="as-voce" data-model="${id}">
+    <div class="as-voce-t"><b class="as-nome m">${id}</b><span class="badge b-neutro">${esc(m.provider)}</span><span class="badge b-info">${esc(m.role)}</span>
+      <span class="badge ${m.status === 'stable' ? 'b-ok' : (m.status === 'disabled' ? 'b-neutro' : 'b-warn')}">${esc(m.status || 'experimental')}</span>
+      ${m.is_primary_for_role ? '<span class="badge b-ok">primario</span>' : ''}${m.is_fallback_for_role ? '<span class="badge b-neutro">riserva</span>' : ''}</div>
+    ${assistantSKv([
+      ['Indirizzo', m.base_url, true], ['Temperatura', m.temperature], ['Top-p', m.top_p], ['Token massimi', m.max_tokens],
+      ['Finestra di contesto', m.context_window], ['Chiave API', m.has_key ? 'configurata' : 'assente'], ['Aggiornato', assistantSData(m.updated_at)],
+    ])}
+    <div class="as-prova">${prova}</div>
+    <div class="as-az"><button class="ghost" type="button" data-as-az="mod-prova" data-id="${id}">Prova</button>
+      <button class="ghost" type="button" data-as-az="mod-modifica" data-id="${id}">Modifica…</button>
+      <button class="pericolosa" type="button" data-as-az="mod-rimuovi" data-id="${id}">Rimuovi…</button></div></article>`;
+}
+
+function assistantScopriHtml() {
+  const s = assistantScopri;
+  if (s.fase === 'idle') return '';
+  if (s.fase === 'loading') return `<div class="void as-stato" role="status">${assistantBadge('loading')} <span>Ricerca in corso…</span></div>`;
+  if (s.fase !== 'ok') return `<div class="void as-stato" role="alert">${assistantBadge(s.fase)}<span>${esc(s.testo)}</span></div>`;
+  if (!s.modelli.length) return '<div class="void as-stato" role="status">Il provider non ha elencato modelli.</div>';
+  return `<div class="as-elenco" id="asScoperti">${s.modelli.map((m, i) =>
+    `<article class="as-voce as-riga"><div class="as-voce-t"><span class="as-nome m">${esc(m.id)}</span></div>
+      ${m.description ? `<p class="as-nota">${esc(m.description)}</p>` : ''}
+      <div class="as-az"><button class="ghost" type="button" data-as-az="mod-registra" data-i="${i}">Registra…</button></div></article>`).join('')}</div>`;
+}
+
+function assistantMontaModelRegistro(el) {
+  assistantSAvvia(['models']);
+  const s = assistantSTato('models');
+  let corpo = assistantSCorpoStato('models');
+  if (!corpo) {
+    corpo = s.dati.length ? `<div class="as-elenco">${s.dati.map(assistantModVoceHtml).join('')}</div>`
+      : '<div class="void as-stato" role="status">Nessun modello nel registro. Usa «Scopri modelli» per cercarli su un provider e registrarli.</div>';
+  }
+  el.innerHTML = `<div class="as">
+    ${assistantModSegHtml()}
+    ${assistantSTesta('Registro modelli', `<button class="ghost" type="button" data-as-az="ricarica" data-chiave="models"${s.fase === 'loading' ? ' disabled' : ''}>Aggiorna</button>
+      <button class="primary" type="button" id="asModScopri" data-as-az="mod-scopri">Scopri modelli…</button>`)}
+    <div class="as-esito" id="asEsito" aria-live="polite">${assistantSEsitoHtml('models')}</div>
+    ${assistantScopriHtml()}
+    ${corpo}</div>`;
+  assistantModSegCollega(el);
+  assistantSCollega(el, 'models');
+}
+
+function assistantModOpz(elenco, scelto) {
+  return elenco.map((v) => `<option value="${v}"${v === scelto ? ' selected' : ''}>${v}</option>`).join('');
+}
+
+function assistantModAzione(az, d) {
+  const dati = assistantSTato('models').dati || [];
+  const m = dati.find((x) => x.id === d.id);
+  if (az === 'mod-prova' && m) {
+    assistantSAgisci('models', 'POST', `/models/${encodeURIComponent(m.id)}/test`, undefined, {
+      salvato: `Prova di «${m.id}» eseguita.`, ricarica: ['models'],
+      dopo: (data) => {
+        const r = data && data.result;
+        if (r && r.success === false) assistantEsiti.models = { tipo: 'errore', testo: `Prova di «${m.id}» fallita: ${r.error || 'nessuna risposta'}.`, decision: data.decision };
+        else if (r && r.success) assistantEsiti.models.testo = `Prova di «${m.id}» riuscita in ${r.latency_ms} ms.`;
+      },
+    });
+    return;
+  }
+  if (az === 'mod-rimuovi' && m) {
+    assistantSConferma({
+      titolo: `Rimuovere il modello «${m.id}»?`, pericolosa: true, etichetta: 'Rimuovi',
+      corpo: `${assistantSKv([['Modello', m.id, true], ['Ruolo', m.role], ['Provider', m.provider]])}
+        <p>Il modello esce dal registro${m.is_primary_for_role ? ` e non sarà più primario per il ruolo «${esc(m.role)}»` : ''}. Puoi ripristinare da uno snapshot.</p>`,
+      onOk: () => assistantSAgisci('models', 'DELETE', `/models/${encodeURIComponent(m.id)}`, undefined, { salvato: `Modello «${m.id}» rimosso.`, ricarica: ['models'] }),
+    });
+    return;
+  }
+  if (az === 'mod-modifica' && m) { assistantModModaleModifica(m); return; }
+  if (az === 'mod-scopri') { assistantModModaleScopri(); return; }
+  if (az === 'mod-registra') { const sc = assistantScopri.modelli[Number(d.i)]; if (sc) assistantModModaleRegistra(sc); }
+}
+
+function assistantModNumero(id, intero) {
+  const v = ($(id).value || '').trim().replace(',', '.');
+  if (v === '') return { vuoto: true };
+  const n = Number(v);
+  if (!isFinite(n) || (intero && !Number.isInteger(n))) return { errore: true };
+  return { valore: n };
+}
+
+function assistantModModaleModifica(m) {
+  openModal(`<h3>Modifica «${esc(m.id)}»</h3>
+    <div class="field"><label for="asModStato">Stato</label><select id="asModStato">${assistantModOpz(ASST_MOD_STATI, m.status)}</select>
+      <div class="as-nota">Promuovere a «stable» richiede l'approvazione del proprietario.</div></div>
+    <div class="field"><label class="as-check"><input type="checkbox" id="asModPrim"${m.is_primary_for_role ? ' checked' : ''}> Primario per il ruolo «${esc(m.role)}»</label></div>
+    <div class="field"><label class="as-check"><input type="checkbox" id="asModRis"${m.is_fallback_for_role ? ' checked' : ''}> Riserva per il ruolo</label></div>
+    <div class="field"><label for="asModUrl">Indirizzo</label><input id="asModUrl" type="text" autocomplete="off" spellcheck="false" value="${esc(m.base_url || '')}"></div>
+    <div class="as-modal-2">
+      <div class="field"><label for="asModTemp">Temperatura</label><input id="asModTemp" type="text" inputmode="decimal" autocomplete="off" value="${m.temperature == null ? '' : esc(String(m.temperature))}"></div>
+      <div class="field"><label for="asModTopP">Top-p</label><input id="asModTopP" type="text" inputmode="decimal" autocomplete="off" value="${m.top_p == null ? '' : esc(String(m.top_p))}"></div>
+      <div class="field"><label for="asModMax">Token massimi</label><input id="asModMax" type="text" inputmode="numeric" autocomplete="off" value="${m.max_tokens == null ? '' : esc(String(m.max_tokens))}"></div>
+      <div class="field"><label for="asModCtx">Finestra di contesto</label><input id="asModCtx" type="text" inputmode="numeric" autocomplete="off" value="${m.context_window == null ? '' : esc(String(m.context_window))}"></div>
+    </div>
+    <div class="field"><label for="asModKey">Chiave API ${m.has_key ? '(configurata: lascia vuoto per non toccarla)' : '(assente)'}</label><input id="asModKey" type="password" autocomplete="new-password" spellcheck="false"></div>
+    ${m.has_key ? '<div class="field"><label class="as-check"><input type="checkbox" id="asModDelKey"> Cancella la chiave salvata</label></div>' : ''}
+    <div class="as-modal-err" id="asModErr" role="alert"></div>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button class="ghost" id="asModNo" type="button">Annulla</button>
+      <button class="primary" id="asModSi" type="button">Salva</button></div>`);
+  $('asModNo').onclick = () => closeModal();
+  $('asModSi').onclick = () => {
+    const patch = {};
+    const stato = $('asModStato').value;
+    if (stato !== m.status) patch.status = stato;
+    if ($('asModPrim').checked !== !!m.is_primary_for_role) patch.is_primary_for_role = $('asModPrim').checked;
+    if ($('asModRis').checked !== !!m.is_fallback_for_role) patch.is_fallback_for_role = $('asModRis').checked;
+    const url = $('asModUrl').value.trim();
+    if (url && url !== (m.base_url || '')) patch.base_url = url;
+    const campi = [['asModTemp', 'temperature', false], ['asModTopP', 'top_p', false], ['asModMax', 'max_tokens', true], ['asModCtx', 'context_window', true]];
+    for (const [idc, nome, intero] of campi) {
+      const n = assistantModNumero(idc, intero);
+      if (n.errore) { $('asModErr').textContent = `Valore non valido in «${nome}»: serve un numero${intero ? ' intero' : ''}.`; return; }
+      if (!n.vuoto && n.valore !== m[nome]) patch[nome] = n.valore;
+    }
+    const chiave = $('asModKey').value;
+    if (chiave) patch.api_key = chiave;
+    else if ($('asModDelKey') && $('asModDelKey').checked) patch.api_key = '';
+    if (!Object.keys(patch).length) { $('asModErr').textContent = 'Nessuna modifica da salvare.'; return; }
+    closeModal();
+    assistantSAgisci('models', 'PATCH', `/models/${encodeURIComponent(m.id)}`, patch, { salvato: `Modello «${m.id}» aggiornato.`, ricarica: ['models'] });
+  };
+}
+
+function assistantModModaleScopri() {
+  openModal(`<h3>Scopri modelli</h3>
+    <div class="field"><label for="asScProv">Provider</label><select id="asScProv">${assistantModOpz(ASST_MOD_PROVIDER, 'ollama')}</select></div>
+    <div class="field"><label for="asScUrl">Indirizzo (facoltativo: se vuoto usa quello predefinito)</label><input id="asScUrl" type="text" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:11434"></div>
+    <div class="field"><label for="asScKey">Chiave API (facoltativa, non viene salvata)</label><input id="asScKey" type="password" autocomplete="new-password" spellcheck="false"></div>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button class="ghost" id="asModNo" type="button">Annulla</button>
+      <button class="primary" id="asModSi" type="button">Cerca</button></div>`);
+  $('asModNo').onclick = () => closeModal();
+  $('asModSi').onclick = async () => {
+    const corpo = { provider: $('asScProv').value };
+    if ($('asScUrl').value.trim()) corpo.base_url = $('asScUrl').value.trim();
+    if ($('asScKey').value) corpo.api_key = $('asScKey').value;
+    closeModal();
+    assistantScopri = { fase: 'loading', testo: '', modelli: [] };
+    assistantEsiti.models = null;
+    assistantSRender('models');
+    const { status, data } = await assistantFetch('POST', '/api/assistant/v1/models/discover', corpo);
+    const e = assistantSEsito(status, data);
+    const r = data && data.result;
+    if (e.tipo === 'saved' && r && r.success === false) {
+      assistantScopri = { fase: 'error', testo: r.error || 'Il provider non ha risposto.', modelli: [] };
+    } else if (e.tipo === 'saved') {
+      assistantScopri = { fase: 'ok', testo: '', modelli: Array.isArray(r && r.models) ? r.models : [], provider: corpo.provider, base_url: corpo.base_url || '' };
+    } else {
+      assistantScopri = { fase: e.tipo === 'no-permission' ? 'no-permission' : 'error', testo: e.testo, modelli: [] };
+      assistantEsiti.models = e.tipo === 'pending' ? e : null;
+      if (e.tipo === 'pending') assistantScopri = { fase: 'idle', testo: '', modelli: [] };
+    }
+    assistantSRender('models');
+  };
+}
+
+function assistantModModaleRegistra(sc) {
+  const prov = assistantScopri.provider || 'ollama';
+  openModal(`<h3>Registra «${esc(sc.id)}»</h3>
+    <div class="field"><label for="asRgId">Identificativo nel registro</label><input id="asRgId" type="text" autocomplete="off" spellcheck="false" value="${esc(sc.id)}"></div>
+    <div class="field"><label for="asRgProv">Provider</label><select id="asRgProv">${assistantModOpz(ASST_MOD_PROVIDER, prov)}</select></div>
+    <div class="field"><label for="asRgRuolo">Ruolo</label><select id="asRgRuolo">${assistantModOpz(ASST_RUOLI, 'planner')}</select></div>
+    <div class="field"><label for="asRgUrl">Indirizzo (facoltativo)</label><input id="asRgUrl" type="text" autocomplete="off" spellcheck="false" value="${esc(assistantScopri.base_url || '')}"></div>
+    <div class="field"><label for="asRgKey">Chiave API (facoltativa)</label><input id="asRgKey" type="password" autocomplete="new-password" spellcheck="false"></div>
+    <div class="as-modal-err" id="asModErr" role="alert"></div>
+    <div class="row" style="gap:8px;justify-content:flex-end">
+      <button class="ghost" id="asModNo" type="button">Annulla</button>
+      <button class="primary" id="asModSi" type="button">Registra</button></div>`);
+  $('asModNo').onclick = () => closeModal();
+  $('asModSi').onclick = () => {
+    const corpo = { id: $('asRgId').value.trim(), provider: $('asRgProv').value, role: $('asRgRuolo').value };
+    if (!corpo.id) { $('asModErr').textContent = "L'identificativo è obbligatorio."; return; }
+    if ($('asRgUrl').value.trim()) corpo.base_url = $('asRgUrl').value.trim();
+    if ($('asRgKey').value) corpo.api_key = $('asRgKey').value;
+    closeModal();
+    assistantSAgisci('models', 'POST', '/models', corpo, { salvato: `Modello «${corpo.id}» registrato.`, ricarica: ['models'] });
+  };
 }
 
 // Interpreta l'esito di una chiamata che restituisce un risultato da mostrare
@@ -8044,8 +8939,10 @@ let assistantRouterEsito = null; // { stato: 'ok'|'pending'|'errore'|'non-dispon
 let assistantRouterInCorso = false;
 
 function assistantMontaModels(el) {
+  if (assistantModVista === 'registro') { assistantMontaModelRegistro(el); return; }
   el.innerHTML = `
-    <div class="row" style="margin-bottom:14px"><span class="sez-etichetta">Models · Router</span></div>
+    ${assistantModSegHtml()}
+    <div class="row" style="margin:14px 0"><span class="sez-etichetta">Models · Router</span></div>
     <div class="field"><label>Ruolo</label><select id="rtrRuolo">${ASST_RUOLI.map((r) => `<option value="${r}">${r}</option>`).join('')}</select></div>
     <div class="field"><label>Rischio</label><select id="rtrRischio">${ASST_RISCHI.map((r) => `<option value="${r}"${r === 'low' ? ' selected' : ''}>${r}</option>`).join('')}</select></div>
     <div class="field"><label>Classificazione dati</label><select id="rtrClasse">${ASST_CLASSI_DATI.map((c) => `<option value="${c}"${c === 'internal' ? ' selected' : ''}>${c}</option>`).join('')}</select></div>
@@ -8055,6 +8952,7 @@ function assistantMontaModels(el) {
     </div>
     <div id="rtrEsito">${assistantRouterEsitoHtml()}</div>`;
   $('rtrBtn').onclick = () => assistantEseguiRoute(el);
+  assistantModSegCollega(el);
 }
 
 function assistantRouterEsitoHtml() {
