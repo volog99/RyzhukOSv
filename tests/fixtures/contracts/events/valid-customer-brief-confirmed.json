@@ -1,0 +1,24 @@
+{
+  "specversion": "1.0",
+  "datacontenttype": "application/json",
+  "rzschemaversion": "1.0",
+  "id": "4c2e8a10-7d3b-4f6e-9a21-5b8c0d1e2f34",
+  "source": "ryzhukai.net/api",
+  "type": "customer.brief.confirmed",
+  "time": "2026-09-29T09:00:00Z",
+  "subject": "intake_sessions/1e2d3c4b-5a69-4788-9aab-bccddeeff001",
+  "dataschema": "rz.event.customer_brief_confirmed/1.0",
+  "correlationid": "1e2d3c4b-5a69-4788-9aab-bccddeeff001",
+  "rzactortype": "client",
+  "rzactorid": "guest:1e2d3c4b-5a69-4788-9aab-bccddeeff001",
+  "rzvisibility": "client",
+  "rzrisk": "low",
+  "rzdivision": "sviluppo-web",
+  "data": {
+    "intake_session_id": "1e2d3c4b-5a69-4788-9aab-bccddeeff001",
+    "brief_revision": 3,
+    "service_id": "5f6e7d8c-9b0a-4c1d-8e2f-3a4b5c6d7e8f",
+    "complexity_level": "medium",
+    "brief_contract": "rz.data.client_brief/1.0"
+  }
+}

@@ -34,6 +34,7 @@ SCHEMA = FIXTURES / "event-envelope.schema.json"
 VALID_EXAMPLES = (
     "valid-quote-accepted.json",
     "valid-customer-brief-created.json",
+    "valid-customer-brief-confirmed.json",
     "valid-ai-run-completed.json",
 )
 INVALID_EXAMPLES = (
