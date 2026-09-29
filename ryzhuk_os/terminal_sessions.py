@@ -249,6 +249,7 @@ class TerminalSessionManager:
                 {
                     "id": session_id,
                     "profile": session.profile,
+                    "cwd": session.cwd,
                     "alive": session.alive,
                     "exitCode": session.exit_code,
                     "cursor": session.reconnect_cursor,

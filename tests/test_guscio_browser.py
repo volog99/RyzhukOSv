@@ -2310,5 +2310,89 @@ class TestGuscioNelBrowser(unittest.TestCase):
         )
 
 
+    def test_T101b_la_sessione_del_terminale_sopravvive_al_ricaricamento(self):
+        """T-101b: «+» crea una sessione nel server, ricaricare la pagina la
+        riaggancia (stessa linguetta, trascritto con l'output di prima)."""
+        self._apri()
+        self.page.evaluate("localStorage.removeItem('hub.workspace')")
+        try:
+            self.page.click("#wsNuova")
+            self.page.wait_for_selector("[data-ws-sh='s1']", timeout=8000)
+            self.page.wait_for_selector(".ws-termbox .xterm-helper-textarea", state="attached")
+            self.page.focus(".ws-termbox .xterm-helper-textarea")
+            self.page.keyboard.type("echo ciao")
+            self.page.keyboard.press("Enter")
+            # riga digitata + riga stampata dal comando: «ciao» compare due volte
+            self.page.wait_for_function(
+                "document.querySelector('.ws-termbox .xterm-rows').innerText.split('ciao').length > 2",
+                timeout=10000,
+            )
+            _stato, prima = self.call("GET", "/api/terminal-sessions")
+            self.assertEqual(len(prima["sessions"]), 1, prima)
+            sid = prima["sessions"][0]["id"]
+            self._apri()  # navigazione completa: la pagina riparte da zero
+            self.page.wait_for_selector("[data-ws-sh='s1']", timeout=8000)
+            self.page.wait_for_function(
+                "(document.querySelector('.ws-termbox .xterm-rows') || {innerText: ''})"
+                ".innerText.includes('ciao')",
+                timeout=10000,
+            )
+            _stato, dopo = self.call("GET", "/api/terminal-sessions")
+            self.assertEqual([r["id"] for r in dopo["sessions"]], [sid])
+            self.assertTrue(dopo["sessions"][0]["alive"])
+            self.assertEqual(self.page.locator("[data-ws-sh]").count(), 1)
+            sessione = self.server_module.TERMINAL_SESSIONS.get(sid)
+            self.assertIn("ciao", sessione.transcript)
+            # Il pannello si chiude, la sessione del server no.
+            self.page.click("[data-ws-chiudi='s1']")
+            self.page.click("[data-ws-chiudi-si='s1']")
+            self.page.wait_for_selector("[data-ws-sh='s1']", state="detached")
+            _stato, fine = self.call("GET", "/api/terminal-sessions")
+            self.assertEqual(fine["sessions"], [])
+        finally:
+            self.page.evaluate("localStorage.removeItem('hub.workspace')")
+            _stato, resto = self.call("GET", "/api/terminal-sessions")
+            for voce in resto.get("sessions", []):
+                self.call("DELETE", f"/api/terminal-sessions/{voce['id']}")
+
+
+    def test_T101b_sessione_finita_si_riapre_e_il_menu_dei_profili_c_e(self):
+        """T-101b: un processo uscito e' «terminata» con «Riapri»; il menu «▾»
+        elenca i profili dichiarati dal server."""
+        self._apri()
+        self.page.evaluate("localStorage.removeItem('hub.workspace')")
+        try:
+            self.page.click("#wsNuova")
+            self.page.wait_for_selector(".ws-termbox .xterm-helper-textarea", state="attached")
+            self.page.focus(".ws-termbox .xterm-helper-textarea")
+            self.page.keyboard.type("exit")
+            self.page.keyboard.press("Enter")
+            self.page.wait_for_selector("[data-ws-riapri]", timeout=10000)
+            self.assertIn("terminata", self.page.inner_text("[data-ws-sh]"))
+            _stato, prima = self.call("GET", "/api/terminal-sessions")
+            vecchia = prima["sessions"][0]["id"]
+            self.page.click("[data-ws-riapri]")
+            self.page.wait_for_selector("[data-ws-riapri]", state="detached", timeout=10000)
+            self.page.wait_for_function(
+                "document.querySelectorAll('[data-ws-sh]').length === 1", timeout=10000
+            )
+            _stato, dopo = self.call("GET", "/api/terminal-sessions")
+            self.assertEqual(len(dopo["sessions"]), 1)
+            self.assertNotEqual(dopo["sessions"][0]["id"], vecchia)
+            self.assertTrue(dopo["sessions"][0]["alive"])
+            self.assertNotIn("terminata", self.page.inner_text("[data-ws-sh]"))
+            # Menu dei profili: compare quando il server ne dichiara piu' di uno.
+            if len(dopo["profiles"]) > 1:
+                self.page.click("#wsProfili")
+                self.page.wait_for_selector("[data-ws-profilo='default']")
+                self.page.click("[data-ws-profilo='default']")
+                self.page.wait_for_selector("[data-ws-sh='s3']", timeout=10000)
+        finally:
+            self.page.evaluate("localStorage.removeItem('hub.workspace')")
+            _stato, resto = self.call("GET", "/api/terminal-sessions")
+            for voce in resto.get("sessions", []):
+                self.call("DELETE", f"/api/terminal-sessions/{voce['id']}")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
