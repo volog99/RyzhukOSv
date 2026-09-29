@@ -1163,8 +1163,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector("#asstBarra [data-asst-azione='emergency_stop']", timeout=8000)
         self.page.wait_for_selector("#asstContenuto .riquadro", timeout=8000)
         self.assertEqual(self.page.locator("#asstContenuto [data-asst-azione]").count(), 0)
-        self.assertIn("127.0.0.1:8802", self.page.inner_text("#asstBarra"))
-        self.assertIn("56e5eab", self.page.inner_text("#asstBarra"))
+        # T-106b: endpoint e commit non fanno parte di AssistantStatusDto: la barra non li mostra
+        self.assertNotIn("127.0.0.1:8802", self.page.inner_text("#asstBarra"))
+        self.assertNotIn("56e5eab", self.page.inner_text("#asstBarra"))
         # annulla: nessuna richiesta
         self.page.click("[data-asst-azione='emergency_stop']")
         self.page.wait_for_selector("#asstConfermaEmergenza", timeout=4000)
@@ -1190,14 +1191,13 @@ class TestGuscioNelBrowser(unittest.TestCase):
     def test_B11c_modalita_pausa_e_percorso_usano_le_rotte_esistenti(self):
         """T-106a: la modalita' e' un `.seg` che invia PATCH /config
         {autonomy_mode}; Pausa chiama POST /pause e diventa Riprendi; la
-        presenza compare solo se lo stato la espone; il percorso della sede
-        e' un campo percorso e si salva con PATCH /config."""
+        presenza e percorso della sede non sono nel contratto (T-106b) e non si disegnano."""
         richieste = self._mocka_assistente()
         self._apri()
         self.page.evaluate("vai('assistente', 'pannello')")
         self.page.wait_for_selector("#asstBarra [data-asst-modo]", timeout=8000)
         modi = self.page.eval_on_selector_all("#asstBarra [data-asst-modo]", "els => els.map(e => e.dataset.asstModo)")
-        self.assertEqual(modi, ["locked", "safe_mode", "manual", "supervised", "mission", "sandbox"])
+        self.assertEqual(modi, ["locked", "manual", "supervised", "mission", "sandbox", "safe_mode"])
         self.assertEqual(self.page.get_attribute("#asstBarra [data-asst-modo='supervised']", "aria-pressed"), "true")
         self.assertEqual(self.page.locator("#asstBarra [data-asst-presenza]").count(), 0, "presenza non esposta: non si disegna")
         self.page.click("#asstBarra [data-asst-modo='manual']")
@@ -1211,18 +1211,15 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector("#asstBarra [data-asst-azione='resume']", timeout=8000)
         self.assertEqual(richieste[-1], ("POST", "/pause", {}))
         self.assertIn("in pausa", self.page.inner_text("#asstStatoBarra"))
-        # sede: campo percorso dal /config, salvataggio con PATCH /config
-        self.page.wait_for_selector("#asstSedePercorso", timeout=8000)
-        self.assertEqual(self.page.input_value("#asstSedePercorso"), "C:\\lavoro\\ryzhuk")
-        self.assertEqual(self.page.locator("#asstContenuto [data-sfoglia]").count(), 1)
-        self.page.fill("#asstSedePercorso", "C:\\altro")
-        self.page.click("[data-asst-salva-percorso]")
-        self.page.wait_for_function(
-            "document.getElementById('asstSedePercorso') && document.getElementById('asstSedePercorso').value === 'C:\\\\altro'"
-            " && !document.querySelector('#asstBarra [disabled]')",
-            timeout=8000,
-        )
-        self.assertEqual(richieste[-1], ("PATCH", "/config", {"workspace_path": "C:\\altro"}))
+        # sede (T-106b): solo i campi di AssistantStatusDto; niente percorso, repository, commit, endpoint
+        self.page.wait_for_selector("#asstHSede", timeout=8000)
+        sede = self.page.inner_text("#asstHSede >> xpath=ancestor::section")
+        for atteso in ("Modello principale", "Tool attivi", "Task attivi", "Ryzhuk OS", "Replica audit"):
+            self.assertIn(atteso, sede)
+        for assente in ("Repository", "Commit", "API", "Percorso", "Cartella principale"):
+            self.assertNotIn(assente, sede)
+        self.assertEqual(self.page.locator("#asstSedePercorso").count(), 0)
+        self.assertEqual(self.page.locator("[data-asst-salva-percorso]").count(), 0)
         # riquadro Neural Core con il grafo reale e niente auto-miglioramento inventato
         self.assertEqual(self.page.locator("#asstContenuto .asst-nc svg circle").count() >= 3, True)
         self.assertIn("3 nodi · 2 relazioni", self.page.inner_text("#asstContenuto .asst-nc"))
@@ -1250,6 +1247,244 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.click("[data-asst-scheda='tools']")
         self.assertIn("offline", self.page.inner_text("#asstStatoBarra"))
         self.assertEqual(self.page.locator("#asstBarra").count(), 1)
+
+    # -- T-106b: Memoria (grafo, scheda, coda del Curator) e Neural Core -----
+    # Rotte di Ryzhuk OS mockate a livello di rete del browser: dati di prova
+    # dichiarati come tali, nessun ricordo vero viene toccato.
+
+    _RICORDI_FINTI = [
+        {"source": "hierarchical_memory", "id": "m-uno", "level": "project", "scopeId": "prova", "title": "Decisione di prova",
+         "text": "Testo del primo ricordo di prova.", "status": "active", "score": 0.9, "revision": 3,
+         "importance": 0.8, "confidence": 0.9, "sensitivity": "internal", "links": ["m-due"], "updatedAt": 1790000000.0},
+        {"source": "hierarchical_memory", "id": "m-due", "level": "project", "scopeId": "prova", "title": "Secondo di prova",
+         "text": "Secondo ricordo.", "status": "active", "score": 0.5, "revision": 1,
+         "importance": None, "confidence": None, "sensitivity": "private", "links": [], "updatedAt": 1790000100.0},
+        {"source": "hierarchical_memory", "id": "m-tre", "level": "agent", "scopeId": "ag1", "title": "Terzo di prova",
+         "text": "Ricordo di livello agente.", "status": "locked", "score": 0.4, "revision": 2,
+         "importance": 0.5, "confidence": 0.7, "sensitivity": "internal", "links": [], "updatedAt": 1790000200.0},
+        {"source": "hierarchical_memory", "id": "m-quattro", "level": "personal", "scopeId": "owner", "title": "Quarto di prova",
+         "text": "Ricordo personale.", "status": "active", "score": 0.3, "revision": 5,
+         "importance": 0.2, "confidence": 0.6, "sensitivity": "private", "links": [], "updatedAt": 1790000300.0},
+    ]
+    _CODA_FINTA = [
+        {"id": "q-uno", "status": "sensitive", "reason": "segreto rilevato nel testo", "level": "project", "scopeId": "prova",
+         "kind": "new", "targetId": "", "candidate": {"title": "Da mascherare", "text": "testo [mascherato]"}},
+        {"id": "q-due", "status": "conflict_detected", "reason": "conflitto di revisione", "level": "project", "scopeId": "prova",
+         "kind": "update", "targetId": "m-uno", "candidate": {"title": "In conflitto", "text": "altro testo"}},
+    ]
+
+    def _mocka_memoria(self, ricordi=None, coda=None):
+        """Restituisce l'elenco delle richieste mutanti: (metodo, percorso+query, corpo)."""
+        ricordi = json.loads(json.dumps(self._RICORDI_FINTI if ricordi is None else ricordi))
+        coda = json.loads(json.dumps(self._CODA_FINTA if coda is None else coda))
+        mutanti = []
+
+        def gestore(route):
+            req = route.request
+            percorso = req.url.split("/api/memory", 1)[1]
+            nome = percorso.split("?")[0]
+
+            def ris(corpo, status=200):
+                route.fulfill(status=status, content_type="application/json", body=json.dumps(corpo))
+
+            if req.method == "GET" and nome == "/search":
+                ris({"results": ricordi})
+            elif req.method == "GET" and nome == "/review-queue":
+                ris({"queue": coda})
+            elif req.method == "DELETE":
+                mutanti.append(("DELETE", percorso, None))
+                ricordo = next(r for r in ricordi if r["id"] == nome.rsplit("/", 1)[1])
+                ricordo["status"] = "archived"
+                ricordo["revision"] += 1
+                ris({"memory": ricordo})
+            elif req.method == "POST" and nome.endswith("/decide"):
+                corpo = json.loads(req.post_data)
+                mutanti.append(("POST", percorso, corpo))
+                voce = next(v for v in coda if v["id"] == nome.split("/")[2])
+                voce["status"] = "approved"
+                voce["decidedBy"] = "operatore"
+                voce["decidedAction"] = corpo["action"]
+                ris({"entry": voce, "auditRef": "ref1"})
+            else:
+                ris({"error": "non previsto nella prova"}, 404)
+
+        self.page.route("**/api/memory/**", gestore)
+        self.addCleanup(lambda: self.page.unroute("**/api/memory/**", gestore))
+        return mutanti
+
+    def _apri_scheda_assistant(self, scheda):
+        self._apri()
+        self.page.evaluate("vai('assistente', 'pannello')")
+        self.page.click(f'[data-asst-scheda="{scheda}"]')
+
+    def test_B11e_memoria_grafo_dai_risultati_e_filtro_per_livello(self):
+        """T-106b: il grafo ha un nodo per ricordo dei risultati, colorato per
+        livello e con il nodo centrale dell'Assistant; le linee vengono solo
+        dal campo `links`; il filtro a pillola nasconde un livello; il clic su
+        un nodo apre la scheda con i metadati che il dato contiene."""
+        self._mocka_memoria()
+        self._apri_scheda_assistant("memory")
+        self.page.wait_for_selector("#memVista svg .mem-nodo", timeout=8000)
+        self.assertEqual(self.page.locator("#memVista svg .mem-nodo").count(), 4)
+        self.assertIn("Ryzhuk Assistant", self.page.text_content("#memVista svg"))
+        self.assertEqual(self.page.locator("#memVista svg .mem-arco").count(), 1, "solo il collegamento dichiarato in `links`")
+        pillola = self.page.inner_text("[data-mem-liv='project']")
+        self.assertIn("Progetto", pillola)
+        self.assertIn("2", pillola, "conteggio reale dei ricordi di livello project")
+        self.assertIn("1 collegamento", self.page.inner_text("#memVista"))
+        self.assertIn("Seleziona un ricordo", self.page.inner_text("#memScheda"))
+        # filtro per livello
+        self.page.click("[data-mem-liv='project']")
+        self.page.wait_for_function("document.querySelectorAll('#memVista svg .mem-nodo').length === 2", timeout=4000)
+        self.assertEqual(self.page.locator("#memVista svg .mem-arco").count(), 0)
+        self.assertEqual(self.page.get_attribute("[data-mem-liv='project']", "aria-pressed"), "false")
+        self.page.click("[data-mem-liv='project']")
+        self.page.wait_for_function("document.querySelectorAll('#memVista svg .mem-nodo').length === 4", timeout=4000)
+        # clic sul nodo: scheda con i metadati veri (nessun campo inventato)
+        self.page.click("#memVista svg .mem-nodo[data-mem-nodo='m-uno'] circle:nth-of-type(2)")
+        self.page.wait_for_selector("#memHScheda", timeout=4000)
+        scheda = self.page.inner_text("#memScheda")
+        self.assertIn("Decisione di prova", scheda)
+        self.assertIn("Testo del primo ricordo di prova.", scheda)
+        self.assertIn("attivo", scheda)
+        self.assertIn("Revisione", scheda)
+        self.assertIn("internal", scheda)
+        self.assertNotIn("Scade il", scheda, "il dato non ha una scadenza")
+        self.assertNotIn("undefined", scheda)
+        # il collegato e' cliccabile e apre l'altro ricordo
+        self.page.click("[data-mem-collegato='m-due']")
+        self.page.wait_for_function("document.getElementById('memHScheda').innerText === 'Secondo di prova'", timeout=4000)
+        # strumenti presenti solo se la rotta esiste: niente «Sposta di livello», niente «Versione precedente»
+        strumenti = self.page.inner_text("#memScheda")
+        self.assertNotIn("Sposta di livello", strumenti)
+        self.assertNotIn("Versione precedente", strumenti)
+
+    def test_B11f_memoria_archivia_chiede_conferma_e_chiama_delete_con_la_revisione(self):
+        """T-106b: l'azione pericolosa passa dal modale dell'app (mai
+        window.confirm); solo dopo la conferma parte la DELETE, con la
+        revisione letta dalla scheda."""
+        dialoghi = []
+        mutanti = self._mocka_memoria()
+        self._apri_scheda_assistant("memory")
+        self.page.on("dialog", lambda d: dialoghi.append(d.message))
+        self.page.wait_for_selector("#memVista svg .mem-nodo", timeout=8000)
+        self.page.click("#memVista svg .mem-nodo[data-mem-nodo='m-uno'] circle:nth-of-type(2)")
+        self.page.wait_for_selector("#memDArchivia", timeout=4000)
+        self.assertIn("pericolosa", self.page.get_attribute("#memDArchivia", "class"))
+        self.page.click("#memDArchivia")
+        self.page.wait_for_selector("#memConfermaArchivia", timeout=4000)
+        self.assertEqual(mutanti, [])
+        self.page.click("#memAnnullaArchivia")
+        self.assertEqual(mutanti, [])
+        self.page.click("#memDArchivia")
+        self.page.click("#memConfermaArchivia")
+        self.page.wait_for_function("document.getElementById('memScheda').innerText.includes('archiviato')", timeout=4000)
+        self.assertEqual(mutanti, [("DELETE", "/project/prova/m-uno?revision=3", None)])
+        self.assertIn("Archiviato.", self.page.inner_text("#memScheda"))
+        self.assertEqual(dialoghi, [], "nessun confirm/alert del browser")
+
+    def test_B11g_memoria_coda_del_curator_conteggi_e_una_decisione(self):
+        """T-106b: la coda mostra le voci vere con i conteggi per motivo e la
+        decisione `approve` passa dal modale e chiama la rotta `decide`."""
+        mutanti = self._mocka_memoria()
+        self._apri_scheda_assistant("memory")
+        self.page.wait_for_selector("#memCodaLista .mem-q", timeout=8000)
+        self.assertEqual(self.page.locator("#memCodaLista .mem-q").count(), 2)
+        testata = self.page.inner_text("#memHCoda >> xpath=..")
+        self.assertIn("2 da decidere", testata)
+        self.assertIn("sensibile 1", testata)
+        self.assertIn("conflitto 1", testata)
+        testo = self.page.inner_text("#memCodaLista")
+        self.assertIn("segreto rilevato nel testo", testo)
+        # «Archivia» esiste solo dove la voce ha un ricordo di riferimento
+        self.assertEqual(self.page.locator("[data-mem-decidi='q-uno'][data-mem-azione='archive']").count(), 0)
+        self.assertEqual(self.page.locator("[data-mem-decidi='q-due'][data-mem-azione='archive']").count(), 1)
+        self.page.click("[data-mem-decidi='q-uno'][data-mem-azione='approve']")
+        self.page.wait_for_selector("#memConfermaDecisione", timeout=4000)
+        self.assertEqual(mutanti, [])
+        self.page.click("#memConfermaDecisione")
+        self.page.wait_for_selector("[data-mem-decidi='q-uno'][data-mem-azione='approve']", state="detached", timeout=4000)
+        self.assertEqual(mutanti, [("POST", "/review-queue/q-uno/decide", {"action": "approve"})])
+        self.assertIn("Deciso da operatore (approve)", self.page.inner_text("#memCodaLista"))
+        self.assertIn("1 da decidere", self.page.inner_text("#memHCoda >> xpath=.."))
+
+    def test_B11h_memoria_stati_vuoto_e_senza_permesso(self):
+        """T-106b, D11: risultati vuoti -> stato «empty» con cosa fare; coda
+        negata al non proprietario -> «Non autorizzato»."""
+        def gestore(route):
+            percorso = route.request.url.split("/api/memory", 1)[1].split("?")[0]
+            if percorso == "/search":
+                route.fulfill(status=200, content_type="application/json", body='{"results": []}')
+            else:
+                route.fulfill(status=403, content_type="application/json", body='{"error": "solo il proprietario"}')
+        self.page.route("**/api/memory/**", gestore)
+        self.addCleanup(lambda: self.page.unroute("**/api/memory/**", gestore))
+        self._apri_scheda_assistant("memory")
+        self.page.wait_for_function("document.getElementById('memVista').innerText.includes('Nessun ricordo')", timeout=8000)
+        self.assertIn("Nuovo ricordo", self.page.inner_text("#memVista"))
+        self.page.wait_for_function("document.getElementById('memCodaLista').innerText.includes('Non autorizzato')", timeout=8000)
+        self.assertIn("solo il proprietario", self.page.inner_text("#memCodaLista"))
+
+    def test_B11i_neural_core_nodi_di_prova_tratteggiati_e_permesso_con_conferma(self):
+        """T-106b: i nodi `mock:true` sono tratteggiati e dichiarati «dati di
+        prova»; le azioni sul nodo ci sono solo se il tipo le espone e quella
+        su un permesso passa dal modale."""
+        grafo = {
+            "nodes": [
+                {"id": "assistant_core", "type": "assistant_core", "label": "Ryzhuk Assistant", "owner": "assistant", "status": "online", "mock": False},
+                {"id": "permission:write_files", "type": "permission", "label": "write_files", "owner": "assistant", "status": "idle", "mock": False},
+                {"id": "voice:demo", "type": "voice", "label": "Voce demo", "owner": "assistant", "status": "idle", "mock": True},
+            ],
+            "edges": [{"id": "e1", "type": "uses", "source": "assistant_core", "target": "permission:write_files", "mock": False}],
+        }
+        azioni = []
+
+        def gestore(route):
+            req = route.request
+            percorso = req.url.split("/api/assistant/v1", 1)[1].split("?")[0]
+            if percorso.startswith("/events") or percorso.startswith("/graph/events"):
+                route.abort()
+            elif req.method == "GET" and percorso == "/graph":
+                route.fulfill(status=200, content_type="application/json", body=json.dumps(grafo))
+            elif req.method == "GET" and percorso.startswith("/nodes/"):
+                nodo = next(n for n in grafo["nodes"] if n["id"] == percorso[len("/nodes/"):])
+                nodo = dict(nodo, risk_level="high", config_ref="cfg/permissions", metrics={"richieste": 4})
+                route.fulfill(status=200, content_type="application/json", body=json.dumps(nodo))
+            elif req.method == "POST":
+                azioni.append((req.method, percorso))
+                route.fulfill(status=200, content_type="application/json",
+                              body=json.dumps({"decision": {"decision": "allow", "reason": "ok"}, "result": {}}))
+            else:
+                route.fulfill(status=200, content_type="application/json", body="{}")
+
+        self.page.route("**/api/assistant/v1/**", gestore)
+        self.addCleanup(lambda: self.page.unroute("**/api/assistant/v1/**", gestore))
+        self._apri_scheda_assistant("neuralcore")
+        self.page.wait_for_selector("#neuralGrafoBox canvas", timeout=8000)
+        self.assertEqual(self.page.evaluate("neuralCy.nodes('.nc-mock').length"), 1)
+        self.assertEqual(self.page.evaluate("neuralCy.nodes('.nc-mock').first().style('border-style')"), "dashed")
+        self.assertIn("dati di prova", self.page.evaluate("neuralCy.nodes('.nc-mock').first().data('label')"))
+        self.assertIn("tratteggiato = dati di prova", self.page.inner_text(".nc"))
+        self.page.click("#ncVista")
+        self.page.wait_for_selector("#neuralListaBox button", timeout=4000)
+        self.assertIn("dati di prova", self.page.inner_text("#neuralListaBox button[data-nc-nodo='voice:demo']"))
+        self.page.click("#neuralListaBox button[data-nc-nodo='voice:demo']")
+        self.page.wait_for_function("document.getElementById('neuralDettaglio').innerText.includes('dati di prova')", timeout=4000)
+        self.assertIn("non espone azioni", self.page.inner_text("#neuralDettaglio"))
+        self.page.click("#neuralListaBox button[data-nc-nodo='permission:write_files']")
+        self.page.wait_for_selector("#neuralDettaglio [data-nc-azione='enable']", timeout=4000)
+        self.assertIn("richieste", self.page.inner_text("#neuralDettaglio"))
+        self.assertIn("cfg/permissions", self.page.inner_text("#neuralDettaglio"))
+        self.assertEqual(self.page.locator("#neuralDettaglio [data-nc-azione='test']").count(), 0)
+        self.page.click("#neuralDettaglio [data-nc-azione='enable']")
+        self.page.wait_for_selector("#ncConfermaAzione", timeout=4000)
+        self.assertEqual(azioni, [])
+        self.page.click("#ncConfermaAzione")
+        for _ in range(20):
+            if azioni:
+                break
+            self.page.wait_for_timeout(100)
+        self.assertEqual(azioni, [("POST", "/nodes/permission:write_files/actions/enable")])
 
     def test_B12_lo_stato_paused_si_vede_nella_overview(self):
         self._apri()
@@ -1531,6 +1766,10 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.evaluate("vai('assistente', 'pannello')")
         self.page.click('[data-asst-scheda="memory"]')
         self.page.wait_for_selector("#memQuery", timeout=8000)
+        # T-106b: la vista predefinita e' il grafo; queste prove leggono testi
+        # e campi, quindi passano all'Elenco (il grafo ha le sue prove).
+        self.page.wait_for_function("assistantMemRicercaStato !== 'loading'", timeout=8000)
+        self.page.click("#memVistaElenco")
 
     def test_B20_memory_ricerca_mostra_i_risultati(self):
         parola = f"paroladiprova{uuid_module.uuid4().hex[:8]}"
@@ -1555,6 +1794,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.click("#memCercaBtn")
         self.page.wait_for_selector("[data-mem-apri]", timeout=8000)
         self.page.click("[data-mem-apri]")
+        self.page.click("#memDModificaBtn")
         self.page.wait_for_selector("#memDSalva:not([disabled])", timeout=8000)
         status, _ = self.call(
             "PATCH",
@@ -1590,6 +1830,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.click("#memCercaBtn")
         self.page.wait_for_selector("[data-mem-apri]", timeout=8000)
         self.page.click("[data-mem-apri]")
+        self.page.click("#memDModificaBtn")
         self.page.wait_for_selector("#memDSalva", timeout=8000)
         self.assertTrue(self.page.is_disabled("#memDSalva"))
         self.assertTrue(self.page.is_disabled("#memDTesto"))
@@ -1621,7 +1862,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertEqual(voce["status"], "sensitive")
         self.assertNotIn(parola, voce["candidate"]["text"])  # mascherato dal server
         self._apri_memory()
-        self.page.click("#memSubCoda")
+        # T-106b: la coda del Curator sta in fondo alla stessa scheda (non piu' in una sotto-scheda)
         self.page.wait_for_selector("#memCodaStato", timeout=8000)
         self.page.select_option("#memCodaStato", "sensitive")
         self.page.wait_for_function(
