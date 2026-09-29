@@ -111,3 +111,70 @@ Numerazione **locale a questo documento**: `T-100…T-107` qui non sono gli inca
 | T-107a cause dei test instabili del browser (B25/B26/B1_ter) + test di raggiungibilità 52 pagine × 2 risoluzioni × spazio aperto/ridotto | verificato nel cloud | `277270e`, `c06ab0b` |
 
 Non costruito di proposito (nessun backend): scheda «Ricerca» (RFC-025, `T-095`), riquadro VRAM della Plancia (manca una rotta GET dell'uso), presenza work/focus/silent/private (non nel contratto `ConfigPatch`), schede Assistant Osservabilità, Qualità, Skill, Agenti, Voce, Audit, Accesso Ryzhuk OS (restano «in arrivo» con stato vuoto onesto), `repository_id` delle missioni dell'assistente (lavoro di T-061, sessione U), campi della memoria non esposti da `/api/memory/search`.
+
+## 9. Step 466 — stati UI delle pagine non ridisegnate
+
+Le 7 pagine su tavola (§6: `plancia/oggi`, `plancia/errori`, `impost/generale`, `auto/missioni`, `auto/flussi`, `org/modellilocali`, `assistente/pannello`) hanno i propri test di stato. Le altre 45 sono in `STATI_466` (`tests/test_guscio_browser.py`): per ogni pagina e stato una prova nel browser (`T`, rotta simulata con Playwright: caricamento = risposta trattenuta, vuoto = stessa risposta con liste vuote e contatori a zero, errore = 500, offline = richiesta interrotta, permesso = 403 «token mancante o errato») oppure una nota «stato non pertinente» (`N1…`). Ogni prova controlla: nessun errore JS, testo leggibile, motivo mostrato (nella pagina o nell'avviso), nessun controllo tagliato o coperto (stesso controllo di T107). `test_S466_le_45_pagine_…` fallisce se una pagina o uno stato manca. `controllo/bundle` ha in piu' la prova dello stato dichiarato dal suo codice «Nessun permesso» (esportazione rifiutata con 403).
+
+| Pagina | carica | vuoto | errore | offline | permesso |
+|---|---|---|---|---|---|
+| `conv/chat` | N1 | T | N1 | N1 | N1 |
+| `conv/cerca` | N1 | T | N1 | N1 | N1 |
+| `squadra/agenti` | N1 | T | N1 | N1 | N1 |
+| `squadra/stanze` | N1 | T | N1 | N1 | N1 |
+| `squadra/modelli` | T | T | T | T | T |
+| `squadra/connettori` | N2 | T | T | T | T |
+| `auto/orari` | N2 | T | T | T | T |
+| `auto/prompt` | N2 | T | T | T | T |
+| `progetto/file` | N2 | T | T | T | T |
+| `progetto/terminale` | N1 | N3 | N1 | N1 | N1 |
+| `progetto/codice` | N1 | T | N1 | N1 | N1 |
+| `progetto/conoscenza` | N2 | T | T | T | T |
+| `progetto/proposte` | N2 | T | T | T | T |
+| `progetto/materiale` | N2 | T | T | T | T |
+| `qualita/valutazione` | N2 | T | T | T | T |
+| `qualita/confronto` | N1 | N4 | N1 | N1 | N1 |
+| `qualita/arena` | N2 | T | T | T | T |
+| `qualita/tracce` | N2 | T | T | T | T |
+| `qualita/osservabilita` | T | T | T | T | T |
+| `controllo/permessi` | N2 | T | T | T | T |
+| `controllo/limiti` | N2 | T | T | T | T |
+| `controllo/costi` | T | T | T | T | T |
+| `controllo/registro` | N2 | T | T | T | T |
+| `controllo/firmato` | N2 | T | T | T | T |
+| `controllo/bundle` | N2 | T | T | T | T |
+| `org/uffici` | T | T | T | T | T |
+| `org/modelliai` | T | T | T | T | T |
+| `org/modellab` | T | T | T | T | T |
+| `org/governor` | T | T | T | T | T |
+| `org/durabile` | T | T | T | T | T |
+| `org/grafo` | T | T | T | T | T |
+| `org/centro` | T | T | T | T | T |
+| `org/calcolo` | T | T | T | T | T |
+| `org/projectbrain` | T | T | T | T | T |
+| `org/agency` | T | T | T | T | T |
+| `org/strumenti` | T | T | T | T | T |
+| `org/sicurezza` | T | T | T | T | T |
+| `org/dogfooding` | T | T | T | T | T |
+| `org/selfmgmt` | N2 | T | T | T | T |
+| `org/cognitive` | N2 | T | T | T | T |
+| `org/datacenter` | N2 | T | T | T | T |
+| `impost/chiavi` | N1 | N5 | N1 | N1 | N1 |
+| `impost/api` | N2 | T | T | T | T |
+| `impost/utenti` | N2 | T | T | T | T |
+| `impost/esporta` | N1 | N6 | N1 | N1 | N1 |
+
+Note «stato non pertinente»:
+
+- N1: nessuna richiesta a /api/* all'apertura: i dati vengono dallo stato gia' caricato dal guscio.
+- N2: nessun testo di caricamento dichiarato: il contenitore si disegna alla risposta (il contenuto finale e' verificato negli stati errore/offline/permesso).
+- N3: mostra sempre la shell: nessun elenco che possa essere vuoto.
+- N4: e' il modulo di invio: la sua lista compare solo dopo aver chiesto qualcosa.
+- N5: e' l'elenco fisso dei servizi con il campo chiave: non puo' essere vuoto.
+- N6: e' il modulo di esportazione: il file nasce solo dopo il clic.
+
+Difetti reali trovati dai test e corretti in `ryzhuk_os/web/index.html` (senza togliere nulla della grafica):
+
+- `api()`: con Ryzhuk OS non raggiungibile la richiesta lanciava e ogni pagina restava su «caricamento…» o vuota; ora restituisce un errore leggibile (`offline: true`) e avvisa al massimo una volta ogni 30 s.
+- `controlPanel()` (10 pagine: proposte, materiale, valutazione, arena, tracce, permessi, limiti, registro, firmato, utenti): con `/api/panel` in errore la pagina era vuota (eccezione JS); ora mostra «Non riesco a leggere il pannello» con il motivo.
+- `renderDataCenter()`: con errore mostrava «undefined eventi» e «manomissione!»; ora mostra il motivo.

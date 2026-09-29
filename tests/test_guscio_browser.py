@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -188,6 +189,155 @@ _JS_RAGGIUNGIBILITA = """(arg) => {
   }
   return problemi;
 }"""
+
+
+# --- Step 466 (T-073 residuo): stati UI delle pagine NON ridisegnate dal blocco G ---
+# Le 7 pagine su tavola (plancia/oggi, plancia/errori, impost/generale,
+# auto/missioni, auto/flussi, org/modellilocali, assistente/pannello) hanno i
+# loro test di stato; qui ci sono le altre 45. Per ogni pagina e stato: una
+# prova nel browser oppure una `Nota` con il motivo per cui lo stato non c'e'.
+# Gli stati sono solo quelli che il codice della pagina gestisce davvero.
+
+
+class Nota(str):
+    """Motivazione «stato non pertinente» (al posto di una prova)."""
+
+
+_S466_STATI = ("carica", "vuoto", "errore", "offline", "permesso")
+_S466_RIDISEGNATE = frozenset(
+    {
+        "plancia/oggi",
+        "plancia/errori",
+        "impost/generale",
+        "auto/missioni",
+        "auto/flussi",
+        "org/modellilocali",
+        "assistente/pannello",
+    }
+)
+_S466_NO_RICHIESTE = Nota(
+    "nessuna richiesta a /api/* all'apertura: i dati vengono dallo stato gia' caricato dal guscio"
+)
+_S466_NO_CARICA = Nota(
+    "nessun testo di caricamento dichiarato: il contenitore si disegna alla risposta "
+    "(il contenuto finale e' verificato negli stati errore/offline/permesso)"
+)
+
+
+def _s466_pagina(eps, carica=None, vuoto=None):
+    """Pagina che legge dati del server: errore, offline e permesso valgono per tutte
+    (ogni rotta risponde 5xx, cade o rifiuta il token con 403); `carica` e' il testo
+    di caricamento dichiarato dal codice, `vuoto` il testo dello stato vuoto (None =
+    nessun messaggio dedicato, si controlla solo che resti leggibile)."""
+    return {
+        "eps": eps,
+        "carica": carica if carica else _S466_NO_CARICA,
+        "vuoto": ("svuota", vuoto),
+        "errore": ("errore", "guasto simulato"),
+        "offline": ("offline", "non raggiungibile|Failed to fetch"),
+        "permesso": ("permesso", "token mancante o errato"),
+    }
+
+
+def _s466_senza_dati(vuoto, motivo_altri=_S466_NO_RICHIESTE):
+    return {
+        "eps": [],
+        "carica": motivo_altri,
+        "vuoto": vuoto,
+        "errore": motivo_altri,
+        "offline": motivo_altri,
+        "permesso": motivo_altri,
+    }
+
+
+_S466_CARICA = "caricamento"
+STATI_466 = {
+    "conv/chat": _s466_senza_dati(("stato", "Nessun agente")),
+    "conv/cerca": _s466_senza_dati(("iniziale", "Scrivi e premi Invio")),
+    "squadra/agenti": _s466_senza_dati(("stato", "Nessun agente")),
+    "squadra/stanze": _s466_senza_dati(("stato", "Nessuna stanza")),
+    "squadra/modelli": _s466_pagina(
+        ["/api/models/table"], "sto facendo l'elenco", "Nessun servizio"
+    ),
+    "squadra/connettori": _s466_pagina(["/api/servers"], None, "Nessuno configurato"),
+    "auto/orari": _s466_pagina(["/api/schedules"], None, "Nessun orario"),
+    "auto/prompt": _s466_pagina(["/api/prompts"], None, "Nessun prompt salvato"),
+    "progetto/file": _s466_pagina(["/api/files/tree"], None, "Cartella vuota"),
+    "progetto/terminale": _s466_senza_dati(
+        Nota("mostra sempre la shell: nessun elenco che possa essere vuoto")
+    ),
+    "progetto/codice": _s466_senza_dati(("iniziale", "Scrivi e premi Invio")),
+    "progetto/conoscenza": _s466_pagina(["/api/knowledge"], None, "Nessun documento"),
+    "progetto/proposte": _s466_pagina(["/api/panel"], None, "Nessuna proposta di modifica"),
+    "progetto/materiale": _s466_pagina(
+        ["/api/dataset", "/api/panel"], None, "Non hai ancora esportato"
+    ),
+    "qualita/valutazione": _s466_pagina(
+        ["/api/eval-datasets", "/api/evaluations", "/api/panel"], None, "Nessun dataset salvato"
+    ),
+    "qualita/confronto": _s466_senza_dati(
+        Nota("e' il modulo di invio: la sua lista compare solo dopo aver chiesto qualcosa")
+    ),
+    "qualita/arena": _s466_pagina(
+        ["/api/arena", "/api/metrics", "/api/panel"], None, "Nessuna prova ancora"
+    ),
+    "qualita/tracce": _s466_pagina(
+        ["/api/observability/events", "/api/panel", "/api/traces"],
+        None,
+        "Nessuna traccia ancora",
+    ),
+    "qualita/osservabilita": _s466_pagina(
+        ["/api/observability"], "sto leggendo il tracciato", "Ancora nessuna risposta"
+    ),
+    "controllo/permessi": _s466_pagina(["/api/panel"], None, "Nessun agente"),
+    "controllo/limiti": _s466_pagina(["/api/panel"], None, None),
+    "controllo/costi": _s466_pagina(
+        ["/api/costs", "/api/costs/report", "/api/pricing/calendar"],
+        "sto facendo il conto",
+        "Nessuna risposta ancora",
+    ),
+    "controllo/registro": _s466_pagina(["/api/panel"], None, "Ancora niente"),
+    "controllo/firmato": _s466_pagina(
+        ["/api/ledger", "/api/ledger/verify", "/api/panel"], None, "0 righe"
+    ),
+    "controllo/bundle": _s466_pagina(
+        ["/api/agents", "/api/offices"], None, "Nessun ufficio/agente caricato"
+    ),
+    "org/uffici": _s466_pagina(["/api/offices/staffing"], _S466_CARICA, None),
+    "org/modelliai": _s466_pagina(["/api/models/roster"], _S466_CARICA, None),
+    "org/modellab": _s466_pagina(["/api/model-lab/state"], _S466_CARICA, "Nessuna ricetta salvata"),
+    "org/governor": _s466_pagina(["/api/contracts/improvement-proposal"], _S466_CARICA, None),
+    "org/durabile": _s466_pagina(
+        ["/api/contracts/work-order"], _S466_CARICA, "Nessun ordine di lavoro"
+    ),
+    "org/grafo": _s466_pagina(["/api/knowledge-graph"], _S466_CARICA, "Nessun nodo"),
+    "org/centro": _s466_pagina(["/api/control-center"], _S466_CARICA, None),
+    "org/calcolo": _s466_pagina(
+        ["/api/compute/control-state", "/api/compute/inventory", "/api/compute/profiles"],
+        _S466_CARICA,
+        None,
+    ),
+    "org/projectbrain": _s466_pagina(
+        ["/api/project-intelligence/state"], _S466_CARICA, "Nessun progetto collegato"
+    ),
+    "org/agency": _s466_pagina(
+        ["/api/remote-agency/state"], _S466_CARICA, "Nessun host configurato"
+    ),
+    "org/strumenti": _s466_pagina(["/api/tools"], _S466_CARICA, None),
+    "org/sicurezza": _s466_pagina(["/api/security"], _S466_CARICA, "Nessun freno tirato"),
+    "org/dogfooding": _s466_pagina(["/api/dogfood"], _S466_CARICA, None),
+    "org/selfmgmt": _s466_pagina(["/api/model/state"], None, "Nessun artefatto"),
+    "org/cognitive": _s466_pagina(["/api/cognitive/state"], None, "nessuna"),
+    "org/datacenter": _s466_pagina(["/api/data/state"], None, "0 eventi"),
+    "impost/chiavi": _s466_senza_dati(
+        Nota("e' l'elenco fisso dei servizi con il campo chiave: non puo' essere vuoto")
+    ),
+    "impost/api": _s466_pagina(["/api/keys"], None, "Nessuna chiave"),
+    "impost/utenti": _s466_pagina(["/api/panel"], None, "Nessun utente"),
+    "impost/esporta": _s466_senza_dati(
+        Nota("e' il modulo di esportazione: il file nasce solo dopo il clic")
+    ),
+}
 
 
 @unittest.skipIf(
@@ -4267,6 +4417,189 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.set_viewport_size({"width": 1440, "height": 900})
             self.page.evaluate("localStorage.removeItem('hub.workspace')")
         self.assertEqual(difetti, [], "\n" + "\n".join(difetti))
+
+    # -- Stati UI delle pagine non ridisegnate (Step 466, T-073 residuo) ------
+
+    def _s466_titoli(self) -> dict[str, str]:
+        status, corpo = self.call("GET", "/api/surfaces")
+        self.assertEqual(status, 200, corpo)
+        return {s["id"]: s["title"] for sez in corpo["sections"] for s in sez["surfaces"]}
+
+    @staticmethod
+    def _s466_svuota(valore):
+        """Stessa forma della risposta vera, ma senza dati: liste vuote e contatori a zero."""
+        if isinstance(valore, dict):
+            return {k: TestGuscioNelBrowser._s466_svuota(v) for k, v in valore.items()}
+        if isinstance(valore, list):
+            return []
+        if isinstance(valore, bool):
+            return valore
+        if isinstance(valore, (int, float)):
+            return 0
+        return valore
+
+    def _s466_controlla_pagina(self, pid, dove, errori_prima):
+        """Pagina leggibile, senza errori JS e senza controlli tagliati o coperti."""
+        contenitore, _tipo = self._contenitore(pid)
+        testo = self.page.inner_text(contenitore)
+        difetti = [f"errore JS: {e}" for e in self.page_errors[errori_prima:]]
+        difetti += self.page.evaluate(
+            _JS_RAGGIUNGIBILITA, {"id": pid, "titolo": self._s466_titoli()[pid]}
+        )
+        self.assertEqual(difetti, [], f"{dove}: " + "; ".join(difetti))
+        return testo
+
+    def _s466_verifica(self, pid, stato, voce, eps):
+        sezione, pagina = pid.split("/")
+        dove = f"{pid} [{stato}]"
+        messaggi: list[str] = []
+
+        def dialogo(d):
+            messaggi.append(d.message)
+            _dismiss_dialog(d)
+
+        tenute: list = []
+        self.page.on("dialog", dialogo)
+        try:
+            self._apri()
+            contenitore, _tipo = self._contenitore(pid)
+            errori_prima = len(self.page_errors)
+            if stato == "carica":
+                for ep in eps:
+                    self.page.route("**" + ep + "*", lambda r: tenute.append(r))
+            elif stato == "vuoto" and voce[0] == "svuota":
+
+                def svuotata(route):
+                    risposta = route.fetch()
+                    try:
+                        corpo = json.dumps(self._s466_svuota(risposta.json()))
+                    except ValueError:
+                        corpo = risposta.text()
+                    route.fulfill(response=risposta, body=corpo)
+
+                for ep in eps:
+                    self.page.route("**" + ep + "*", svuotata)
+            elif stato in ("errore", "permesso"):
+                codice = 500 if stato == "errore" else 403
+                corpo_err = json.dumps({"error": voce[1]})
+                for ep in eps:
+                    self.page.route(
+                        "**" + ep + "*",
+                        lambda r: r.fulfill(
+                            status=codice, content_type="application/json", body=corpo_err
+                        ),
+                    )
+            elif stato == "offline":
+                for ep in eps:
+                    self.page.route("**" + ep + "*", lambda r: r.abort())
+            elif stato == "vuoto" and voce[0] == "stato":
+                self.page.evaluate("state.agents = []; state.rooms = []; renderSide()")
+            self.page.evaluate(f"vai({sezione!r}, {pagina!r})")
+            if stato == "carica":
+                self.page.wait_for_timeout(500)
+                testo = self.page.inner_text(contenitore)
+                self.assertRegex(testo, "(?i)" + voce, f"{dove}: {testo!r}")
+                self.assertEqual(len(tenute) > 0, True, f"{dove}: nessuna richiesta trattenuta")
+                self.assertEqual(self.page_errors[errori_prima:], [])
+                for richiesta in tenute:
+                    richiesta.continue_()
+                self.page.evaluate(_JS_QUIETE)
+                testo = self._s466_controlla_pagina(pid, dove, errori_prima)
+                self.assertGreater(len(testo.strip()), 20, f"{dove}: dopo il caricamento e' vuota")
+                return
+            self.page.evaluate(_JS_QUIETE)
+            testo = self._s466_controlla_pagina(pid, dove, errori_prima)
+            self.assertGreater(len(testo.strip()), 20, f"{dove}: pagina vuota {testo!r}")
+            if stato == "vuoto":
+                if voce[1]:
+                    self.assertRegex(testo, voce[1], f"{dove}: manca lo stato vuoto")
+                self.assertNotIn("undefined", testo, dove)
+                return
+            # errore / offline / permesso: il motivo si legge nella pagina o nell'avviso.
+            atteso = voce[1]
+            self.assertTrue(
+                re.search(atteso, testo) or any(re.search(atteso, m) for m in messaggi),
+                f"{dove}: il motivo non e' mostrato ({atteso!r}); avvisi {messaggi!r}",
+            )
+            self.assertNotIn("undefined", testo, dove)
+        finally:
+            self.page.remove_listener("dialog", dialogo)
+            self.page.unroute_all()
+            for richiesta in tenute:
+                try:
+                    richiesta.continue_()
+                except Exception:  # noqa: BLE001 - gia' rilasciata o pagina chiusa
+                    pass
+
+    def _s466_bundle_senza_permesso(self):
+        """controllo/bundle dichiara lo stato «nessun permesso» (rotta di esportazione 403)."""
+        division = f"browser-bundle-{uuid_module.uuid4().hex[:8]}"
+        golden = self._golden_file_reale(f"tmp_golden_{division}.jsonl")
+        self._apri_bundle()
+        errori_prima = len(self.page_errors)
+        self._compila_form_bundle(division, golden)
+        self.page.click("#bnPreview")
+        self.page.wait_for_selector("text=hash:", timeout=8000)
+        self.page.route(
+            "**/api/division-bundles/*/export",
+            lambda r: r.fulfill(
+                status=403,
+                content_type="application/json",
+                body=json.dumps({"error": "solo il proprietario puo' esportare un bundle"}),
+            ),
+        )
+        try:
+            self.page.click("#bnApprove")
+            self.page.wait_for_selector("text=Nessun permesso", timeout=8000)
+            testo = self._s466_controlla_pagina(
+                "controllo/bundle", "controllo/bundle [permesso: esportazione]", errori_prima
+            )
+            self.assertIn("solo il proprietario", testo)
+            self.assertTrue(self.page.is_disabled("#bnApprove"))
+        finally:
+            self.page.unroute_all()
+
+    def test_S466_le_45_pagine_non_ridisegnate_hanno_ogni_stato_provato_o_motivato(self):
+        attese = {s["id"] for s in surfaces.surfaces()} - _S466_RIDISEGNATE
+        self.assertEqual(set(STATI_466), attese)
+        self.assertEqual(len(attese), 45)
+        for pid, spec in STATI_466.items():
+            for stato in _S466_STATI:
+                voce = spec[stato]
+                if isinstance(voce, Nota):
+                    self.assertGreater(
+                        len(voce.strip()), 15, f"{pid} [{stato}]: motivo troppo corto"
+                    )
+                else:
+                    self.assertTrue(voce, f"{pid} [{stato}]")
+            # senza richieste al server non c'e' nulla da far fallire: e' un errore
+            # dichiararlo provato.
+            if not spec["eps"]:
+                for stato in ("carica", "errore", "offline", "permesso"):
+                    self.assertIsInstance(spec[stato], Nota, f"{pid} [{stato}]")
+
+
+def _s466_crea_prova(pid):
+    def prova(self):
+        spec = STATI_466[pid]
+        for stato in _S466_STATI:
+            voce = spec[stato]
+            if isinstance(voce, Nota):
+                continue  # verificata da test_S466_le_45_pagine_...
+            with self.subTest(pagina=pid, stato=stato):
+                self._s466_verifica(pid, stato, voce, spec["eps"])
+        if pid == "controllo/bundle":
+            with self.subTest(pagina=pid, stato="permesso (esportazione)"):
+                self._s466_bundle_senza_permesso()
+
+    prova.__name__ = "test_S466_" + pid.replace("/", "_")
+    prova.__doc__ = f"Step 466: stati UI di {pid} (vedi STATI_466)."
+    return prova
+
+
+for _pid in STATI_466:
+    _prova = _s466_crea_prova(_pid)
+    setattr(TestGuscioNelBrowser, _prova.__name__, _prova)
 
 
 if __name__ == "__main__":

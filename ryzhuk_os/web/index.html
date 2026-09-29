@@ -2120,12 +2120,24 @@ async function loadOptions() {
 }
 const clock = (t) => new Date(t * 1000).toLocaleTimeString('it-IT', {hour12: false});
 
+let ultimoAvvisoOffline = 0;
 async function api(method, path, body) {
-  const res = await fetch(path, {
-    method,
-    headers: {'Content-Type': 'application/json', 'X-Hub-Token': TOKEN},
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: {'Content-Type': 'application/json', 'X-Hub-Token': TOKEN},
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (e) {
+    // Senza rete la richiesta lanciava e la pagina restava su «caricamento…» o
+    // vuota (Step 466): ora torna un errore leggibile, come per una risposta
+    // 5xx. L'avviso a finestra non si ripete piu' di una volta ogni 30 s, cosi'
+    // i controlli periodici non ne fanno una raffica.
+    const off = {error: 'Ryzhuk OS non raggiungibile: ' + (e && e.message ? e.message : 'errore di rete'), offline: true};
+    if (Date.now() - ultimoAvvisoOffline > 30000) { ultimoAvvisoOffline = Date.now(); alert(off.error); }
+    return off;
+  }
   const data = await res.json().catch(() => ({error: 'risposta non leggibile'}));
   if (data.error) alert(data.error);
   return data;
@@ -4876,6 +4888,13 @@ async function showTrace(id) {
 
 async function controlPanel(keepScroll) {
   const data = await panelData();
+  if (!data || data.error || !data.groups) {
+    // Step 466: senza i dati del pannello (errore, offline) la pagina restava vuota.
+    openModal('<h3>Pannello di controllo</h3><div class="void" role="alert" data-stato="error">Non riesco a leggere il pannello: '
+      + esc((data && data.error) || 'risposta non valida') + '. Riprova tra poco.</div>'
+      + '<div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>');
+    return;
+  }
   const scroll = keepScroll ? $('sheet').scrollTop : 0;
   const caps = data.capabilities;
   const groups = data.groups;
@@ -8270,6 +8289,12 @@ async function renderCognitive(box) {
 
 async function renderDataCenter(box) {
   const data = await api('GET', '/api/data/state');
+  if (data.error) {
+    // Step 466: prima la pagina mostrava «undefined eventi» e «manomissione!».
+    box.innerHTML = `<div class="row" style="margin-bottom:14px"><span class="sez-etichetta">Data & Learning Center</span></div>
+      <div class="void" role="alert" data-stato="error">Non riesco a leggere lo stato dei dati: ${esc(data.error)}.</div>`;
+    return;
+  }
   box.innerHTML = `
     <div class="row" style="margin-bottom:14px"><span class="sez-etichetta">Data & Learning Center</span></div>
     <div class="griglia-pagina">
