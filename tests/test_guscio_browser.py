@@ -743,6 +743,165 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertIn("Assistant offline", testo)
         self.assertNotIn("undefined", testo)
 
+    def test_B10a_lo_spazio_di_lavoro_resta_cambiando_pagina(self):
+        """T-101: il pannello e' fuori dall'area pagina, quindi la sessione di
+        terminale e la scheda scelta sono le stesse dopo `vai()`."""
+        self._apri()
+        self.page.evaluate("localStorage.removeItem('hub.workspace')")
+        try:
+            self.page.click("#wsNuova")
+            self.page.wait_for_selector("[data-ws-sh='s1']", timeout=8000)
+            self.page.evaluate(
+                "window.__ws_box = document.querySelector('.ws-termbox');"
+                " document.getElementById('wsTabFile').click();"
+                " document.getElementById('wsTabTerm').click();"
+            )
+            for sezione, pagina in (("squadra", "agenti"), ("plancia", "errori"), ("conv", "chat")):
+                self.page.evaluate(f"vai({sezione!r}, {pagina!r})")
+                self.page.wait_for_function(
+                    "PAGINE[paginaCorrente] && paginaCorrente === arguments[0]"
+                    if False
+                    else f"paginaCorrente === {sezione + '/' + pagina!r}"
+                )
+                stesso = self.page.evaluate(
+                    "window.__ws_box === document.querySelector('.ws-termbox')"
+                    " && window.__ws_box.isConnected"
+                    " && !!document.querySelector(\"[data-ws-sh='s1']\")"
+                    " && document.getElementById('wsTabTerm').getAttribute('aria-selected') === 'true'"
+                )
+                self.assertTrue(stesso, f"il terminale e' cambiato andando su {sezione}/{pagina}")
+            # Il pannello non sta nell'area pagina.
+            fuori = self.page.evaluate(
+                "!document.getElementById('paginaCorpo').contains(document.getElementById('workspace'))"
+            )
+            self.assertTrue(fuori)
+            # Chiudere una sessione chiede conferma: il primo clic non la chiude.
+            self.page.click("[data-ws-chiudi='s1']")
+            self.page.wait_for_selector("[data-ws-chiudi-si='s1']")
+            self.assertEqual(self.page.locator(".ws-termbox").count(), 1)
+            self.page.click("[data-ws-chiudi-no='s1']")
+            self.page.wait_for_selector("[data-ws-sh='s1']")
+            self.page.click("[data-ws-chiudi='s1']")
+            self.page.click("[data-ws-chiudi-si='s1']")
+            self.page.wait_for_selector("[data-ws-sh='s1']", state="detached")
+        finally:
+            self.page.evaluate("localStorage.removeItem('hub.workspace')")
+
+    def test_B10b_ridotto_e_scheda_ricordati_dopo_il_ricaricamento(self):
+        self._apri()
+        self.page.evaluate("localStorage.removeItem('hub.workspace')")
+        try:
+            self.page.wait_for_selector("#workspace:not(.ridotto)")
+            alt = self.page.evaluate("document.getElementById('workspace').getBoundingClientRect().height")
+            self.assertAlmostEqual(alt, 248, delta=1)
+            self.page.click("#wsTabLog")
+            self.page.click("#wsRiduci")
+            self.page.wait_for_selector("#workspace.ridotto")
+            alt = self.page.evaluate("document.getElementById('workspace').getBoundingClientRect().height")
+            self.assertAlmostEqual(alt, 40, delta=1)
+            self.assertTrue(self.page.is_visible("#wsEspandi"))
+            self.assertIn("spazio di lavoro", self.page.inner_text("#workspace").lower())
+            self._apri()
+            self.page.wait_for_selector("#workspace.ridotto")
+            self.page.click("#wsEspandi")
+            self.page.wait_for_selector("#workspace:not(.ridotto)")
+            self.assertEqual(
+                self.page.get_attribute("#wsTabLog", "aria-selected"), "true",
+                "la scheda scelta non e' stata ricordata",
+            )
+            self._apri()
+            self.page.wait_for_selector("#workspace:not(.ridotto)")
+            self.assertEqual(self.page.get_attribute("#wsTabLog", "aria-selected"), "true")
+        finally:
+            self.page.evaluate("localStorage.removeItem('hub.workspace')")
+
+    def test_B10c_la_coda_dei_compiti_funziona_nella_scheda_task(self):
+        self._apri()
+        self.page.evaluate("localStorage.removeItem('hub.workspace')")
+        try:
+            dentro = self.page.evaluate(
+                "document.getElementById('workspace').contains(document.getElementById('coda'))"
+            )
+            self.assertTrue(dentro, "#coda deve stare nel pannello, non nel guscio")
+            self.page.click("#wsTabTask")
+            self.page.fill("#codaNuovo", "compito di prova T-101")
+            self.page.press("#codaNuovo", "Enter")
+            self.page.wait_for_selector("#codaLista .compito >> text=compito di prova T-101", timeout=8000)
+            self.assertIn("da fare", self.page.inner_text("#codaConti"))
+        finally:
+            _stato, dati = self.call("GET", "/api/tasks")
+            for compito in dati.get("tasks", []):
+                if compito["title"] == "compito di prova T-101":
+                    self.call("DELETE", f"/api/tasks/{compito['id']}")
+            self.page.evaluate("localStorage.removeItem('hub.workspace')")
+
+    def test_B10d_pagina_errori_elenco_dettaglio_e_stato_vuoto(self):
+        import json as _json
+
+        voci = [
+            {"id": "a1", "severity": "grave", "source": "salute", "title": "Ollama non disponibile",
+             "cause": "Il servizio non risponde.", "impact": "", "suggestion": "Avvia Ollama.",
+             "log": ["18:34:55 ERR ollama timeout"], "at": "2026-09-29T16:34:55+00:00"},
+            {"id": "b2", "severity": "flusso", "source": "flusso", "title": "Errore nel passo Revisore",
+             "cause": "", "impact": "", "suggestion": "", "log": [], "at": None},
+        ]
+        self._apri()
+        self.page.route(
+            "**/api/errors",
+            lambda r: r.fulfill(status=200, content_type="application/json",
+                                body=_json.dumps({"errors": voci, "count": 2})),
+        )
+        try:
+            self.page.evaluate("vai('plancia', 'errori')")
+            self.page.wait_for_selector(".err-voce", timeout=8000)
+            self.assertEqual(self.page.locator(".err-voce").count(), 2)
+            self.assertTrue(self.page.is_visible("text=Stato dei componenti"))
+            dett = self.page.text_content(".err-dett")
+            self.assertIn("Causa", dett)
+            self.assertIn("Cosa fare", dett)
+            self.assertIn("ollama timeout", dett)
+            self.assertNotIn("Impatto", dett, "una sezione vuota non si mostra")
+            self.assertIn("Gravi 1", self.page.text_content(".err-elenco"))
+            self.assertIn("Flussi 1", self.page.text_content(".err-elenco"))
+            self.page.click("[data-err-sel='b2']")
+            dett = self.page.text_content(".err-dett")
+            for assente in ("Causa", "Impatto", "Cosa fare", "Log"):
+                self.assertNotIn(assente, dett, f"«{assente}» vuoto non va mostrato")
+            self.page.click("[data-err-filtro='gravi']")
+            self.assertEqual(self.page.locator(".err-voce").count(), 1)
+            # Copia: in Chromium senza permesso sugli appunti scatta il ripiego, che seleziona il testo.
+            self.page.click("[data-err-filtro='tutti']")
+            self.page.click("[data-err-sel='a1']")
+            self.page.click("[data-err='copia']")
+            self.page.wait_for_function(
+                "document.getElementById('errCopia') || /copiato/.test(document.querySelector('.err-az').innerText)"
+            )
+            # Il pannello si apre sulla scheda Log.
+            self.page.click("[data-err='workspace']")
+            self.assertEqual(self.page.get_attribute("#wsTabLog", "aria-selected"), "true")
+            # Stato vuoto.
+            self.page.unroute("**/api/errors")
+            self.page.route(
+                "**/api/errors",
+                lambda r: r.fulfill(status=200, content_type="application/json",
+                                    body=_json.dumps({"errors": [], "count": 0})),
+            )
+            self.page.evaluate("vai('plancia', 'oggi')")
+            self.page.evaluate("vai('plancia', 'errori')")
+            self.page.wait_for_selector("text=Nessun errore: tutti i componenti sono sani", timeout=8000)
+            # Errore di rete: stato con «riprova».
+            self.page.unroute("**/api/errors")
+            self.page.route("**/api/errors", lambda r: r.abort())
+            self.page.evaluate("vai('plancia', 'oggi')")
+            self.page.evaluate("vai('plancia', 'errori')")
+            self.page.wait_for_selector("[data-err='riprova']", timeout=8000)
+            self.page.unroute("**/api/errors")
+            self.page.click("[data-err='riprova']")
+            self.page.wait_for_selector(".err-vuoto[data-stato='empty'], .err-voce", timeout=8000)
+        finally:
+            self.page.unroute_all()
+            self.page.evaluate("localStorage.removeItem('hub.workspace')")
+
     def test_B11_resume_e_visibile_per_paused_e_per_emergency_stop(self):
         """RFC-008 SS4.3 (revisione del Director): Resume esce sia da `paused`
         che da `emergency_stop` - deve essere premibile in entrambi i casi, e
