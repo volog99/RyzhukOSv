@@ -636,6 +636,138 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
   .testata{padding:14px 16px}
 }
 </style>
+<style id="stile-workspace">
+/* T-101 · spazio di lavoro agganciato e pagina Errori e avvisi (RFC-023 3.3) */
+#workspace{flex:0 0 auto;display:flex;flex-direction:column;height:248px;min-height:0;
+  background:var(--surface-1);border-top:1px solid var(--line-strong);font-family:var(--body);color:var(--ink)}
+#workspace.ridotto{height:40px}
+#workspace.ridotto .ws-corpo,#workspace.ridotto .ws-tabs,#workspace.ridotto .ws-solo-aperto{display:none}
+#workspace:not(.ridotto) .ws-solo-ridotto{display:none}
+.ws-barra{height:40px;flex:0 0 40px;display:flex;align-items:center;gap:4px;padding:0 12px 0 16px;min-width:0;
+  border-bottom:1px solid var(--line-soft)}
+#workspace.ridotto .ws-barra{border-bottom:0;gap:12px}
+.ws-titolo{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8FE3FF;margin-right:12px;white-space:nowrap}
+#workspace.ridotto .ws-titolo{margin-right:0}
+.ws-tabs{display:flex;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.ws-tabs button,.ws-btn{min-height:30px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--muted);
+  font:600 12px var(--body);cursor:pointer;flex:0 0 auto;transform:none}
+.ws-tabs button:hover,.ws-btn:hover{color:var(--ink);border-color:transparent;transform:none}
+.ws-tabs button[aria-selected="true"]{background:var(--surface-3);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(63,224,255,.45)}
+.ws-btn{border:1px solid var(--border-control);color:var(--ink);background:transparent}
+.ws-btn:hover{border-color:var(--cyan-soft);background:transparent}
+.ws-btn.quiet{border-color:transparent;color:var(--ink-2)}
+.ws-btn.quiet:hover{background:var(--surface-2)}
+.ws-btn.pericolosa{border-color:var(--orange);color:var(--orange);background:rgba(255,146,38,.10)}
+.ws-btn.pericolosa::before{content:"\26A0\FE0E";margin-right:6px}
+.ws-sp{flex:1 1 auto}
+.ws-nota{font:500 11px var(--mono);color:var(--muted);margin-right:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ws-mono{font-family:var(--mono);font-size:12px;color:var(--ink-2);white-space:nowrap}
+.ws-tr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ws-corpo{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:288px minmax(0,1fr)}
+.ws-sx{padding:10px 14px;display:flex;flex-direction:column;gap:8px;border-right:1px solid var(--line-soft);min-width:0;overflow:auto}
+.ws-sx .campo-percorso{display:flex;flex-direction:column;gap:5px}
+.ws-sx .campo-percorso label{font-size:12px;font-weight:600;color:var(--ink-2)}
+.ws-sx .cp-riga{display:flex;gap:6px}
+.ws-sx .cp-riga input{flex:1;min-width:0;min-height:36px;font-family:var(--mono);font-size:12px}
+.ws-sx .cp-riga button{min-height:36px;padding:0 10px;font-size:12px}
+.ws-sx .cp-stato{font-size:11px;color:var(--muted);min-height:0}
+.ws-msg{font-size:11px;color:var(--muted);line-height:1.4}
+.ws-msg.ko{color:var(--ko)}
+.ws-git{display:flex;align-items:center;gap:8px;font:500 12px var(--mono);color:var(--ink-2);min-width:0}
+.ws-git svg,.ws-ico{width:15px;height:15px;flex:0 0 15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ws-corso{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;background:var(--card);border:1px solid var(--line-soft)}
+.ws-corso .r{display:flex;align-items:center;gap:8px}
+.ws-corso[hidden]{display:none}
+#workspace #coda{flex-direction:column;gap:6px}
+#workspace .codaAggiungi{display:flex;gap:6px;align-items:center}
+#workspace .codaAggiungi input{flex:1;min-width:0;width:auto;min-height:36px}
+#workspace .codaAggiungi button{min-height:36px}
+.ws-corso b{font-size:12px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ws-corso .s{font:500 11px var(--mono);color:var(--cyan-soft);white-space:nowrap}
+.ws-barra-av{height:6px;border-radius:999px;background:var(--surface-3);overflow:hidden}
+.ws-barra-av i{display:block;height:100%;background:linear-gradient(90deg,#00E5FF,#8FE3FF)}
+.ws-riquadro{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg-base)}
+.ws-riquadro[hidden]{display:none}
+.ws-scorri{flex:1;min-height:0;overflow:auto;padding:8px 14px}
+.ws-stato{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px 4px;font-size:12.5px;line-height:1.5;color:var(--ink-2)}
+.ws-stato[data-stato="error"],.ws-stato[data-stato="offline"]{color:var(--ko)}
+.ws-stato .t{font-weight:700;color:var(--ink)}
+.ws-lgbar{height:34px;flex:0 0 34px;display:flex;align-items:center;gap:2px;padding:0 8px;border-bottom:1px solid var(--line-soft);overflow-x:auto;scrollbar-width:none}
+.ws-lg{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto}
+.ws-lg>button{min-height:26px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--muted);font:500 11px var(--mono);cursor:pointer;transform:none}
+.ws-lg>button:hover{color:var(--ink);transform:none;border-color:transparent}
+.ws-lg[data-on="1"]>button:first-child{background:var(--surface-2);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(63,224,255,.35)}
+.ws-lg .x{width:22px;padding:0;font-size:14px;line-height:1}
+.ws-lg .ws-btn{min-height:24px;font-size:11px;padding:0 8px}
+#wsTermArea{flex:1;min-height:0;position:relative;padding:6px 8px;background:#02050A}
+.ws-termbox{position:absolute;inset:6px 8px;display:none}
+.ws-termbox.on{display:block}
+#wsTermStato{position:absolute;inset:0;overflow:auto;padding:8px 14px}
+#wsTermStato[hidden]{display:none}
+.ws-albero .f{display:flex;align-items:center;gap:6px;width:100%;min-height:24px;padding:0 6px;border:0;border-radius:6px;background:transparent;
+  color:var(--ink-2);font:500 12px var(--mono);text-align:left;cursor:pointer;transform:none}
+.ws-albero .f:hover{background:var(--surface-2);color:var(--ink);transform:none;border-color:transparent}
+.ws-albero .f.d{color:var(--ink)}
+.ws-albero .f .z{margin-left:auto;color:var(--muted-2);font-size:11px}
+.ws-riga{display:flex;align-items:baseline;gap:8px;font:500 11px/1.7 var(--mono);color:var(--ink-2);min-width:0}
+.ws-riga .ora{color:var(--muted);flex:0 0 auto}
+.ws-riga .lv{flex:0 0 74px;font-weight:700}
+.ws-riga .lv.info{color:var(--cyan-soft)}.ws-riga .lv.att{color:var(--gold)}.ws-riga .lv.grave{color:var(--ko)}.ws-riga .lv.ok{color:var(--ok)}
+.ws-riga .tx{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ws-riga .tx.wrap{white-space:normal}
+.ws-sez{font:700 11px var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:6px 0 4px}
+.ws-piede{display:flex;align-items:center;gap:10px;padding:6px 14px;border-top:1px solid var(--line-soft)}
+.ws-piede a{font-size:12px;font-weight:600;cursor:pointer;background:none;border:0;color:var(--cyan-soft);padding:0}
+#workspace #coda{border:0;background:none;flex:1;min-height:0;padding:8px 14px;overflow:auto}
+#workspace #coda .codaTesta b{display:none}
+#workspace #coda .codaTesta{min-width:0;justify-content:flex-start}
+#workspace .codaLista{flex-wrap:wrap;overflow-x:hidden;overflow-y:auto;align-content:flex-start;align-items:flex-start;max-height:150px}
+#wsPaneTask{overflow:hidden}
+@media (max-width:1100px){.ws-corpo{grid-template-columns:220px minmax(0,1fr)}}
+@media (max-width:700px){#workspace:not(.ridotto){height:220px}.ws-corpo{grid-template-columns:1fr}.ws-sx{display:none}.ws-nota{display:none}}
+
+/* pagina Errori e avvisi */
+.err-pagina{display:flex;flex-direction:column;gap:16px;min-height:100%}
+.err-testa{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.err-testa .tt{flex:1 1 280px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.err-cap{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8FE3FF}
+.err-sub{margin:0;font-size:13px;color:var(--muted);line-height:1.5}
+.err-comp{padding:14px 18px;display:flex;flex-direction:column;gap:10px}
+.err-comp .r{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.err-comp .lbl{font-size:12px;font-weight:600;color:var(--ink-2);flex:1}
+.err-comp .n{font:500 12px var(--mono)}
+.err-hc{display:flex;gap:6px;flex-wrap:wrap}
+.hc{position:relative;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;background:var(--surface-1);border:1px solid var(--line-soft);font:500 12px var(--body);color:var(--ink-2)}
+.hc b{font:500 11px var(--mono)}
+.hc.ok b{color:var(--ok)}.hc.deg{border-color:rgba(255,200,92,.35)}.hc.deg b{color:var(--gold)}
+.hc.ko{border-color:rgba(255,140,140,.35)}.hc.ko b{color:var(--ko)}
+.hc[data-det]:hover::after,.hc[data-det]:focus::after{content:attr(data-det);position:absolute;left:0;top:calc(100% + 6px);z-index:20;width:max-content;max-width:280px;
+  padding:8px 10px;border-radius:8px;background:var(--surface-3);border:1px solid var(--line-strong);color:var(--ink);font:500 12px/1.45 var(--body);white-space:normal;box-shadow:0 12px 30px -12px rgba(0,0,0,.9)}
+.err-griglia{display:grid;grid-template-columns:minmax(300px,420px) minmax(0,1fr);gap:16px;flex:1;min-height:0}
+@media (max-width:900px){.err-griglia{grid-template-columns:1fr}}
+.err-elenco,.err-dett{padding:14px;display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
+.err-dett{padding:18px 20px;gap:14px}
+.err-voce{display:flex;flex-direction:column;gap:6px;width:100%;padding:12px 14px;border-radius:12px;background:var(--surface-1);border:1px solid var(--line-soft);
+  cursor:pointer;text-align:left;color:var(--ink);font:inherit;white-space:normal;transform:none}
+.err-voce:hover{border-color:var(--border-control);transform:none}
+.err-voce[aria-pressed="true"]{background:var(--surface-2);border-color:var(--ko)}
+.err-voce .r{display:flex;align-items:center;gap:8px}
+.err-voce .m{font:500 11px var(--mono);color:var(--muted);margin-left:auto;white-space:nowrap}
+.err-voce .t{font-size:14px;font-weight:700;overflow-wrap:anywhere}
+.err-voce .c{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.err-dett .tit{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.err-dett h2{font-family:var(--display);font-size:20px;text-transform:none;letter-spacing:0;color:var(--ink);flex:1 1 220px;overflow-wrap:anywhere}
+.err-due{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:900px){.err-due{grid-template-columns:1fr}}
+.err-box{padding:12px 14px;border-radius:12px;background:var(--surface-1);border:1px solid var(--line-soft);display:flex;flex-direction:column;gap:6px;min-width:0}
+.err-box p{margin:0;font-size:13px;line-height:1.55;color:var(--ink-2);overflow-wrap:anywhere;white-space:pre-wrap}
+.err-log{background:var(--bg-base);font:500 12px/1.7 var(--mono);color:var(--ink-2)}
+.err-log pre{margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+.err-az{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.err-copia{width:100%;min-height:120px;font:500 12px/1.5 var(--mono);background:var(--bg-base);color:var(--ink);border:1px solid var(--border-control);border-radius:10px;padding:8px}
+.err-vuoto{padding:28px 20px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.err-vuoto .t{font-family:var(--display);font-size:18px;font-weight:600}
+</style>
 <link rel="stylesheet" href="/vendor/xterm/xterm.css">
 </head>
 <body>
@@ -797,6 +929,43 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
       <div id="paginaOspitata" hidden></div>
     </div>
   </main>
+<section id="workspace" class="ws" aria-label="Spazio di lavoro">
+  <div class="ws-barra" id="wsBarra">
+    <span class="ws-titolo">Spazio di lavoro</span>
+    <div class="ws-tabs" role="tablist" aria-label="Schede dello spazio di lavoro">
+      <button type="button" role="tab" id="wsTabTerm" data-ws-tab="term" aria-selected="true" aria-controls="wsPaneTerm">Terminale</button>
+      <button type="button" role="tab" id="wsTabFile" data-ws-tab="file" aria-selected="false" aria-controls="wsPaneFile">File</button>
+      <button type="button" role="tab" id="wsTabOut" data-ws-tab="out" aria-selected="false" aria-controls="wsPaneOut">Output</button>
+      <button type="button" role="tab" id="wsTabLog" data-ws-tab="log" aria-selected="false" aria-controls="wsPaneLog">Log</button>
+      <button type="button" role="tab" id="wsTabTask" data-ws-tab="task" aria-selected="false" aria-controls="wsPaneTask">Task</button>
+    </div>
+    <span class="ws-sp"></span>
+    <span class="ws-nota ws-solo-aperto">le sessioni restano aperte cambiando pagina</span>
+    <span class="ws-mono ws-tr ws-solo-ridotto" id="wsRidSessione">nessuna sessione</span>
+    <span class="ws-mono ws-tr ws-solo-ridotto" id="wsRidCartella" style="color:var(--muted)"></span>
+    <span class="badge b-info ws-solo-ridotto" id="wsRidTask" hidden></span>
+    <button type="button" class="ws-btn quiet ws-solo-ridotto" id="wsEspandi" aria-expanded="false" aria-controls="wsCorpo">Espandi</button>
+    <button type="button" class="ws-btn quiet ws-solo-aperto" id="wsRiduci" aria-expanded="true" aria-controls="wsCorpo" aria-label="Riduci il pannello">Riduci</button>
+  </div>
+  <div class="ws-corpo" id="wsCorpo">
+    <div class="ws-sx" id="wsSx">
+      <div class="campo-percorso" data-kind="dir"><label for="wsCartella">Cartella attiva</label><div class="cp-riga"><input id="wsCartella" type="text" autocomplete="off" spellcheck="false"><button type="button" class="ghost" data-sfoglia>Sfoglia…</button></div><div class="cp-stato" aria-live="polite"></div></div>
+      <div class="ws-msg" id="wsCartellaMsg" role="status" aria-live="polite"></div>
+      <div class="ws-git" id="wsGit"></div>
+      <div class="ws-corso" id="wsCorso" hidden></div>
+    </div>
+    <div style="min-width:0;min-height:0;display:flex">
+      <div class="ws-riquadro" id="wsPaneTerm" role="tabpanel" aria-labelledby="wsTabTerm" style="flex:1">
+        <div class="ws-lgbar" id="wsLgBar" role="tablist" aria-label="Sessioni di terminale"></div>
+        <div id="wsTermArea"><div id="wsTermStato"></div></div>
+      </div>
+      <div class="ws-riquadro" id="wsPaneFile" role="tabpanel" aria-labelledby="wsTabFile" style="flex:1" hidden><div class="ws-scorri ws-albero" id="wsFileCorpo"></div></div>
+      <div class="ws-riquadro" id="wsPaneOut" role="tabpanel" aria-labelledby="wsTabOut" style="flex:1" hidden><div class="ws-scorri" id="wsOutCorpo"></div></div>
+      <div class="ws-riquadro" id="wsPaneLog" role="tabpanel" aria-labelledby="wsTabLog" style="flex:1" hidden>
+        <div class="ws-scorri" id="wsLogCorpo"></div>
+        <div class="ws-piede"><button type="button" id="wsApriErrori" class="ws-btn quiet" style="color:var(--cyan-soft)">Apri il pannello errori</button></div>
+      </div>
+      <div class="ws-riquadro" id="wsPaneTask" role="tabpanel" aria-labelledby="wsTabTask" style="flex:1" hidden>
 <div id="coda">
   <div class="codaTesta">
     <b>coda</b>
@@ -809,6 +978,10 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
     <button class="ghost" id="codaRiduci" title="riduci la coda">–</button>
   </div>
 </div>
+      </div>
+    </div>
+  </div>
+</section>
 <footer class="stato" id="stato">
   <span class="ramo">⎇ main</span>
   <span class="pallino"></span>
@@ -839,6 +1012,549 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
   </div>
 </div>
 
+<script id="js-workspace">
+// T-101 · spazio di lavoro agganciato (RFC-023 3.3) e pagina «Errori e avvisi».
+// Vive fuori dall'area pagina: cambiare pagina non lo tocca. Le funzioni del
+// programma principale (collegaTerminale, vai, TOKEN, state) si usano solo a
+// runtime, dopo che il resto dello script e' stato eseguito.
+(function () {
+  'use strict';
+  const CHIAVE = 'hub.workspace';
+  const SCHEDE = ['term', 'file', 'out', 'log', 'task'];
+  const W = {
+    aperto: true, scheda: 'term',
+    shells: [], attiva: null, seq: 0, reg: [], regErr: '', regSel: null, regInfo: null, regConferma: false,
+    termMsg: '', cartella: '', effettiva: '', ramo: null, gitMsg: '', treeStato: 'loading', tree: [], treeChiusi: new Set(), treeErr: '',
+    log: [], alertsStato: 'loading', alerts: [],
+  };
+  const $$ = (id) => document.getElementById(id);
+  const E = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+  function leggi() { try { return JSON.parse(localStorage.getItem(CHIAVE) || 'null'); } catch (_e) { return null; } }
+  function scrivi() { try { localStorage.setItem(CHIAVE, JSON.stringify({aperto: W.aperto, scheda: W.scheda})); } catch (_e) {} }
+  const salvato = leggi();
+  if (salvato && typeof salvato === 'object') {
+    if (salvato.aperto === false) W.aperto = false;
+    if (SCHEDE.includes(salvato.scheda)) W.scheda = salvato.scheda;
+  }
+
+  // Le chiamate del pannello non usano api(): quella mostra un alert() nativo
+  // a ogni errore, e qui gli errori sono uno stato da disegnare.
+  async function jsu(metodo, percorso, corpo) {
+    try {
+      const r = await fetch(percorso, {
+        method: metodo,
+        headers: {'Content-Type': 'application/json', 'X-Hub-Token': TOKEN},
+        body: corpo === undefined ? undefined : JSON.stringify(corpo),
+      });
+      const d = await r.json().catch(() => ({error: 'risposta non leggibile'}));
+      if (!r.ok && !d.error) d.error = 'errore ' + r.status;
+      return d;
+    } catch (_e) { return {error: 'Ryzhuk OS non risponde', offline: true}; }
+  }
+  const oraDa = (t) => { const d = typeof t === 'number' ? new Date(t * 1000) : new Date(t); return isNaN(d) ? '--:--:--' : d.toLocaleTimeString('it-IT', {hour12: false}); };
+  const statoBlocco = (kind, titolo, testo, azione) =>
+    `<div class="ws-stato" data-stato="${kind}"><span class="t">${E(titolo)}</span><span>${E(testo)}</span>${azione || ''}</div>`;
+
+  // ------------------------------------------------------ apri / riduci / schede
+  function applica() {
+    const ws = $$('workspace');
+    ws.classList.toggle('ridotto', !W.aperto);
+    $$('wsEspandi').setAttribute('aria-expanded', W.aperto ? 'true' : 'false');
+    $$('wsRiduci').setAttribute('aria-expanded', W.aperto ? 'true' : 'false');
+    for (const id of SCHEDE) {
+      const sel = id === W.scheda;
+      const tab = document.querySelector(`[data-ws-tab="${id}"]`);
+      tab.setAttribute('aria-selected', sel ? 'true' : 'false');
+      tab.tabIndex = sel ? 0 : -1;
+      const pane = $$({term: 'wsPaneTerm', file: 'wsPaneFile', out: 'wsPaneOut', log: 'wsPaneLog', task: 'wsPaneTask'}[id]);
+      pane.hidden = !sel;
+    }
+    aggiornaRidotto();
+    if (W.aperto) { if (W.scheda === 'term') mostraShell(); }
+  }
+  function apri(scheda) {
+    if (scheda && SCHEDE.includes(scheda)) W.scheda = scheda;
+    W.aperto = true; scrivi(); applica(); caricaScheda();
+  }
+  function caricaScheda() {
+    if (W.scheda === 'term') caricaRegistro();
+    else if (W.scheda === 'file') caricaAlbero();
+    else if (W.scheda === 'out') disegnaOutput();
+    else if (W.scheda === 'log') caricaAvvisi();
+  }
+  window.wsApri = apri;
+
+  // ------------------------------------------------------------- terminale
+  function shellAttiva() { return W.shells.find(s => s.id === W.attiva) || null; }
+  function mostraShell() {
+    const att = shellAttiva();
+    for (const s of W.shells) s.box.classList.toggle('on', s === att);
+    if (att) setTimeout(() => { try { att.h.fit.fit(); att.h.term.focus(); } catch (_e) {} }, 0);
+    disegnaTerm();
+  }
+  function disegnaTerm() {
+    const bar = $$('wsLgBar'), st = $$('wsTermStato');
+    let html = '';
+    for (const s of W.shells) {
+      const on = s.id === W.attiva && !W.regSel;
+      html += `<span class="ws-lg" data-on="${on ? 1 : 0}">`;
+      if (s.conferma) {
+        html += `<span class="ws-mono" style="padding:0 6px">Chiudere «${E(s.label)}»?</span>
+          <button type="button" class="ws-btn pericolosa" data-ws-chiudi-si="${s.id}">Chiudi la sessione</button>
+          <button type="button" class="ws-btn quiet" data-ws-chiudi-no="${s.id}">Annulla</button>`;
+      } else {
+        html += `<button type="button" role="tab" aria-selected="${on}" data-ws-sh="${s.id}">${s.morta ? '○' : '●'} ${E(s.label)}${s.morta ? ' · terminata' : ''}</button>
+          <button type="button" class="x" aria-label="Chiudi la sessione ${E(s.label)}" data-ws-chiudi="${s.id}">×</button>`;
+      }
+      html += '</span>';
+    }
+    for (const r of W.reg) {
+      const on = W.regSel === r.id;
+      html += `<span class="ws-lg" data-on="${on ? 1 : 0}"><button type="button" role="tab" aria-selected="${on}" data-ws-reg="${E(r.id)}" title="Sessione del registro del server">${r.alive ? '●' : '○'} ${E(r.profile || 'shell')} · registro ${E(String(r.id).slice(0, 6))}</button></span>`;
+    }
+    html += `<button type="button" class="ws-btn quiet" id="wsNuova" aria-label="Nuova sessione di terminale" style="min-height:26px;width:28px;padding:0">+</button>`;
+    bar.innerHTML = html;
+
+    let corpo = '';
+    if (W.regSel) {
+      const r = W.reg.find(x => x.id === W.regSel);
+      if (r) {
+        const i = W.regInfo;
+        corpo = `<div class="ws-stato" data-stato="empty"><span class="t">Sessione del registro · ${E(r.profile || 'shell')} · ${E(String(r.id).slice(0, 8))}</span>
+          <span>${r.alive ? 'In esecuzione' : 'Terminata' + (r.exitCode != null ? ' con codice ' + E(r.exitCode) : '')}${i && i.cursor != null ? ' · ' + E(i.cursor) + ' caratteri di cronologia' : ''}.</span>
+          <span>Questa sessione vive nel server, ma il server non espone ancora un collegamento interattivo: per lavorare in una shell apri una sessione nuova con «+».</span>
+          ${r.conferma
+            ? `<span class="ws-mono">Chiudere questa sessione la termina.</span><span style="display:flex;gap:8px"><button type="button" class="ws-btn pericolosa" data-ws-reg-si="${E(r.id)}">Chiudi la sessione</button><button type="button" class="ws-btn quiet" data-ws-reg-no="${E(r.id)}">Annulla</button></span>`
+            : `<button type="button" class="ws-btn pericolosa" data-ws-reg-chiudi="${E(r.id)}">Chiudi la sessione…</button>`}</div>`;
+      }
+    } else if (W.termMsg) {
+      corpo = statoBlocco('error', 'Terminale non disponibile', W.termMsg,
+        '<button type="button" class="ws-btn" data-ws-riprova-term>Riprova</button>');
+    } else if (!W.shells.length) {
+      if (W.regErr) corpo = statoBlocco('offline', 'Elenco delle sessioni non raggiungibile', W.regErr, '<button type="button" class="ws-btn" data-ws-riprova-term>Riprova</button>');
+      else corpo = statoBlocco('empty', 'Nessuna sessione di terminale aperta',
+        'Apri una shell nella cartella attiva: resta aperta anche cambiando pagina o riducendo il pannello.',
+        '<button type="button" class="ws-btn" data-ws-nuova>Apri una sessione</button>');
+    }
+    st.innerHTML = corpo;
+    st.hidden = !corpo;
+    aggiornaRidotto();
+  }
+  function nuovaShell() {
+    W.termMsg = ''; W.regSel = null;
+    if (typeof Terminal === 'undefined' || typeof FitAddon === 'undefined' || typeof collegaTerminale !== 'function') {
+      W.termMsg = 'Il componente del terminale (xterm.js) non e\' stato caricato in questa pagina.';
+      disegnaTerm(); return;
+    }
+    const id = 's' + (++W.seq);
+    const box = document.createElement('div');
+    box.className = 'ws-termbox';
+    $$('wsTermArea').appendChild(box);
+    const sh = {id, label: 'Shell ' + W.seq, box, h: null, morta: false, conferma: false};
+    W.shells.push(sh);
+    W.attiva = id;
+    for (const s of W.shells) s.box.classList.toggle('on', s === sh);
+    try {
+      sh.h = collegaTerminale(box, {
+        alTermine: () => { sh.morta = true; disegnaTerm(); },
+        alErrore: (testo) => { sh.morta = true; if (testo) W.termMsg = String(testo); disegnaTerm(); },
+        alChiudere: () => { if (!sh.morta) { sh.morta = true; disegnaTerm(); } },
+      });
+    } catch (e) {
+      W.shells.pop(); box.remove(); W.attiva = W.shells.length ? W.shells[W.shells.length - 1].id : null;
+      W.termMsg = 'Non riesco ad aprire il terminale: ' + (e && e.message ? e.message : e);
+    }
+    mostraShell();
+  }
+  function chiudiShell(id) {
+    const i = W.shells.findIndex(s => s.id === id);
+    if (i < 0) return;
+    const sh = W.shells[i];
+    try { sh.h && sh.h.dispose(); } catch (_e) {}
+    sh.box.remove();
+    W.shells.splice(i, 1);
+    if (W.attiva === id) W.attiva = W.shells.length ? W.shells[Math.max(0, i - 1)].id : null;
+    W.termMsg = '';
+    mostraShell();
+  }
+  async function caricaRegistro() {
+    const d = await jsu('GET', '/api/terminal-sessions');
+    if (d.error) { W.reg = []; W.regErr = d.offline ? d.error : 'Il server non elenca le sessioni: ' + d.error; }
+    else { W.regErr = ''; W.reg = (d.sessions || []).map(s => Object.assign({conferma: false}, s)); if (W.regSel && !W.reg.some(r => r.id === W.regSel)) W.regSel = null; }
+    disegnaTerm();
+  }
+  async function scegliReg(id) {
+    W.regSel = id; W.regInfo = null; disegnaTerm();
+    const d = await jsu('GET', '/api/terminal-sessions/' + encodeURIComponent(id) + '/reconnect');
+    if (!d.error && W.regSel === id) { W.regInfo = d; disegnaTerm(); }
+  }
+  window.addEventListener('pagehide', () => { for (const s of W.shells) { try { s.h && s.h.dispose(); } catch (_e) {} } });
+
+  // ------------------------------------------------------------------ file
+  async function caricaAlbero() {
+    W.treeStato = 'loading'; disegnaAlbero();
+    const d = await jsu('GET', '/api/files/tree');
+    if (d.error) { W.treeStato = d.offline ? 'offline' : 'error'; W.treeErr = d.error; W.tree = []; }
+    else { W.tree = d.entries || []; W.effettiva = d.root || W.effettiva; W.treeStato = W.tree.length ? 'ok' : 'empty'; }
+    disegnaAlbero(); aggiornaRidotto();
+  }
+  function disegnaAlbero() {
+    const el = $$('wsFileCorpo');
+    if (W.treeStato === 'loading') { el.innerHTML = statoBlocco('loading', 'Leggo i file…', 'Un istante.'); return; }
+    if (W.treeStato === 'offline' || W.treeStato === 'error') {
+      el.innerHTML = statoBlocco(W.treeStato, W.treeStato === 'offline' ? 'Ryzhuk OS non risponde' : 'Non riesco a leggere la cartella',
+        W.treeErr + (W.treeStato === 'error' ? ' Controlla il percorso della cartella attiva.' : ''), '<button type="button" class="ws-btn" data-ws-riprova-file>Riprova</button>');
+      return;
+    }
+    if (W.treeStato === 'empty') { el.innerHTML = statoBlocco('empty', 'La cartella attiva e\' vuota', 'Scegli un\'altra cartella a sinistra, oppure aggiungi dei file.'); return; }
+    let nascondi = null; const righe = [];
+    for (const e of W.tree) {
+      if (nascondi !== null && e.depth > nascondi) continue;
+      nascondi = null;
+      if (e.dir) {
+        const chiusa = W.treeChiusi.has(e.path);
+        righe.push(`<button type="button" class="f d" data-ws-dir="${E(e.path)}" aria-expanded="${!chiusa}" style="padding-left:${6 + e.depth * 14}px">${chiusa ? '▸' : '▾'} ${E(e.name)}</button>`);
+        if (chiusa) nascondi = e.depth;
+      } else {
+        const z = e.size > 999 ? Math.round(e.size / 1024) + ' k' : e.size + ' B';
+        righe.push(`<button type="button" class="f" data-ws-file="${E(e.path)}" title="${E(e.path)}" style="padding-left:${6 + e.depth * 14}px"><span class="ws-tr">${E(e.name)}</span><span class="z">${z}</span></button>`);
+      }
+    }
+    el.innerHTML = righe.join('');
+  }
+  function apriFile(percorso) {
+    if (typeof vai !== 'function') return;
+    vai('progetto', 'file');
+    // La pagina «File» disegna l'editor in modo asincrono: appena c'e', il file si carica.
+    let prove = 0;
+    const t = setInterval(() => {
+      prove++;
+      if (document.getElementById('edText') && typeof loadFile === 'function') { clearInterval(t); loadFile(percorso); }
+      else if (prove > 40) clearInterval(t);
+    }, 100);
+  }
+
+  // ---------------------------------------------------------------- output
+  function disegnaOutput() {
+    const el = $$('wsOutCorpo');
+    const s = (typeof state !== 'undefined' && state) || {};
+    const lavori = (s.jobs && typeof live !== 'undefined' ? [...live.values()] : (s.jobs || []));
+    const missioni = (s.missions || []).slice(0, 8);
+    let html = '';
+    if (lavori.length) {
+      html += '<div class="ws-sez">Lavori in corso</div>' + lavori.map(j => {
+        const coda = String(j.text || '').trim().split('\n').slice(-2).join(' ').slice(-220);
+        return `<div class="ws-riga"><span class="ora">${oraDa(j.at)}</span><span class="lv info">IN CORSO</span><span class="tx wrap"><b>${E(j.agentName || j.agentId || 'agente')}</b>${coda ? ' · ' + E(coda) : ''}</span></div>`;
+      }).join('');
+    }
+    if (missioni.length) {
+      html += '<div class="ws-sez">Missioni</div>' + missioni.map(m => {
+        const stato = m.running ? ['IN CORSO', 'info'] : (m.closed ? ['CHIUSA', 'ok'] : ['FERMA', 'att']);
+        return `<div class="ws-riga"><span class="ora">${oraDa(m.startedAt)}</span><span class="lv ${stato[1]}">${stato[0]}</span><span class="tx" title="${E(m.objective || m.title)}">${E(m.objective || m.title || 'missione')}${m.boss ? ' · ' + E(m.boss) : ''}</span></div>`;
+      }).join('');
+    }
+    el.innerHTML = html || statoBlocco('empty', 'Ancora nessun risultato', 'Qui compaiono i lavori degli agenti e l\'esito delle missioni appena partono.');
+  }
+
+  // ------------------------------------------------------------------- log
+  const LV = {info: ['INFO', 'info'], attenzione: ['ATTENZIONE', 'att'], grave: ['GRAVE', 'grave'], ok: ['OK', 'ok']};
+  function aggiungiLog(livello, testo, at) {
+    W.log.unshift({livello, testo, at: at || Date.now() / 1000});
+    if (W.log.length > 60) W.log.length = 60;
+    if (W.aperto && W.scheda === 'log') disegnaLog();
+  }
+  // Chiamata dal flusso SSE del programma (una riga in connect()).
+  window.wsEvento = function (d) {
+    if (!d || !d.kind) return;
+    const k = d.kind;
+    if (k === 'jobStart') aggiungiLog('info', 'lavoro avviato · ' + ((d.job && (d.job.agentName || d.job.agentId)) || 'agente'));
+    else if (k === 'jobEnd') aggiungiLog('ok', 'lavoro concluso');
+    else if (k === 'missionEnd') aggiungiLog('ok', 'missione conclusa');
+    else if (k === 'approvalNeeded') aggiungiLog('attenzione', 'serve un permesso: ' + ((d.request && (d.request.action || d.request.what)) || 'richiesta'));
+    else if (k === 'approvalDone') aggiungiLog('info', 'richiesta di permesso risolta');
+    else if (k === 'workflowDone') aggiungiLog('ok', 'flusso concluso');
+    else if (k === 'tasks') { const n = (d.tasks || []).length; if (W.ultimiTask !== n) { aggiungiLog('info', 'coda dei compiti: ' + n + (n === 1 ? ' compito' : ' compiti')); W.ultimiTask = n; } }
+    else if (k === 'avviso') { aggiungiLog(d.livello || 'info', (d.tipo ? d.tipo + ' · ' : '') + (d.testo || ''), d.at); if (W.aperto && W.scheda === 'log') caricaAvvisi(); }
+    else if (k === 'snapshot' || k === 'missions') { if (W.aperto && W.scheda === 'out') disegnaOutput(); aggiornaRidotto(); aggiornaCorso(); }
+  };
+  async function caricaAvvisi() {
+    const d = await jsu('GET', '/api/alerts');
+    if (d.error) { W.alertsStato = d.offline ? 'offline' : 'error'; W.alerts = []; }
+    else { W.alertsStato = 'ok'; W.alerts = d.alerts || []; }
+    disegnaLog();
+  }
+  function disegnaLog() {
+    const el = $$('wsLogCorpo');
+    const voci = [];
+    for (const a of W.alerts) voci.push({livello: a.livello || 'info', testo: (a.tipo ? a.tipo + ' · ' : '') + (a.testo || ''), at: a.at});
+    for (const l of W.log) if (!voci.some(v => v.testo === l.testo && Math.abs((v.at || 0) - l.at) < 2)) voci.push(l);
+    voci.sort((a, b) => (b.at || 0) - (a.at || 0));
+    let html = '';
+    if (W.alertsStato === 'loading' && !voci.length) html = statoBlocco('loading', 'Leggo gli avvisi…', 'Un istante.');
+    else if (W.alertsStato !== 'ok' && W.alertsStato !== 'loading') {
+      html = statoBlocco(W.alertsStato, W.alertsStato === 'offline' ? 'Ryzhuk OS non risponde' : 'Non riesco a leggere gli avvisi',
+        'Gli eventi ricevuti restano qui sotto; riprova tra poco.', '<button type="button" class="ws-btn" data-ws-riprova-log>Riprova</button>');
+    }
+    html += voci.slice(0, 80).map(v => {
+      const l = LV[v.livello] || LV.info;
+      return `<div class="ws-riga"><span class="ora">${oraDa(v.at)}</span><span class="lv ${l[1]}">${l[0]}</span><span class="tx" title="${E(v.testo)}">${E(v.testo)}</span></div>`;
+    }).join('');
+    if (!voci.length && W.alertsStato === 'ok') html = statoBlocco('empty', 'Nessun avviso, nessun evento', 'Quando succede qualcosa (un avviso, un lavoro, un permesso) lo trovi qui, con l\'ora e il livello.');
+    el.innerHTML = html;
+  }
+
+  // ------------------------------------------------ colonna sinistra / barra
+  async function caricaCartella() {
+    const p = await jsu('GET', '/api/panel');
+    if (!p.error) {
+      const r = (p.settings || []).find(x => x.key === 'cartella_progetto');
+      W.cartella = r && r.value ? String(r.value) : '';
+    }
+    const inp = $$('wsCartella');
+    if (document.activeElement !== inp) inp.value = W.cartella;
+    await aggiornaGit();
+  }
+  async function aggiornaGit() {
+    const inp = $$('wsCartella');
+    if (!W.effettiva) { const t = await jsu('GET', '/api/files/tree'); if (!t.error) W.effettiva = t.root || ''; }
+    inp.placeholder = W.effettiva || 'cartella del progetto';
+    const percorso = W.cartella || W.effettiva;
+    W.ramo = null; W.gitMsg = '';
+    if (percorso) {
+      const c = await jsu('GET', '/api/fs/check?path=' + encodeURIComponent(percorso) + '&kind=dir');
+      if (c.error) W.gitMsg = c.offline ? 'Ryzhuk OS non risponde' : c.error;
+      else { W.ramo = c.git && c.git.branch ? c.git.branch : null; W.gitMsg = c.git ? '' : (c.ok ? 'non e\' un repository git' : (c.message || '')); }
+    }
+    disegnaGit(); aggiornaRidotto();
+  }
+  function disegnaGit() {
+    const el = $$('wsGit');
+    const ico = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9"/></svg>';
+    el.innerHTML = W.ramo
+      ? `${ico}<span class="ws-tr">ramo <b>${E(W.ramo)}</b></span>`
+      : `${ico}<span class="ws-tr" style="color:var(--muted)">${E(W.gitMsg || 'ramo git: n/d')}</span>`;
+  }
+  function inCorso() {
+    const s = (typeof state !== 'undefined' && state) || {};
+    const t = (s.tasks || []).find(x => x.state === 'in corso');
+    if (t) return {tipo: 'compito', titolo: t.title, sotto: t.ownerName || t.author || '', prog: null};
+    const m = (s.missions || []).find(x => x.running);
+    if (m) {
+      let prog = null;
+      if (typeof m.progress === 'number') prog = Math.max(0, Math.min(1, m.progress > 1 ? m.progress / 100 : m.progress));
+      else if (m.step != null && m.steps) prog = Math.max(0, Math.min(1, m.step / m.steps));
+      return {tipo: 'missione', titolo: m.objective || m.title || 'missione', sotto: m.boss ? 'affidata a ' + m.boss : '', prog,
+        passo: (m.step != null && m.steps) ? `passo ${m.step} di ${m.steps}` : ''};
+    }
+    return null;
+  }
+  function aggiornaCorso() {
+    const el = $$('wsCorso'), c = inCorso();
+    el.hidden = !c;
+    if (!c) return;
+    el.innerHTML = `<div class="r"><b title="${E(c.titolo)}">${E(c.titolo)}</b><span class="s">● in corso</span></div>
+      ${c.prog != null ? `<div class="ws-barra-av" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(c.prog * 100)}"><i style="width:${Math.round(c.prog * 100)}%"></i></div>` : ''}
+      <span class="ws-mono" style="color:var(--muted);font-size:11px">${E(c.tipo)}${c.sotto ? ' · ' + E(c.sotto) : ''}${c.passo ? ' · ' + E(c.passo) : ''}</span>`;
+  }
+  function aggiornaRidotto() {
+    const att = shellAttiva();
+    $$('wsRidSessione').textContent = att ? att.label + (att.morta ? ' · terminata' : '') : 'nessuna sessione';
+    $$('wsRidCartella').textContent = W.cartella || W.effettiva || '';
+    const b = $$('wsRidTask'), c = inCorso();
+    b.hidden = !c;
+    if (c) b.textContent = '● ' + (c.titolo.length > 34 ? c.titolo.slice(0, 33) + '…' : c.titolo) + ' in corso';
+  }
+  async function salvaCartella() {
+    const inp = $$('wsCartella'), msg = $$('wsCartellaMsg');
+    const v = inp.value.trim();
+    if (v === W.cartella) return;
+    msg.className = 'ws-msg'; msg.textContent = 'Salvo…';
+    const d = await jsu('POST', '/api/settings', {key: 'cartella_progetto', value: v});
+    if (d.error) { msg.className = 'ws-msg ko'; msg.textContent = 'Non l\'ho salvata: ' + d.error; return; }
+    W.cartella = v; W.effettiva = '';
+    msg.textContent = v ? 'Cartella attiva salvata.' : 'Cartella di Ryzhuk OS (predefinita).';
+    await aggiornaGit();
+    if (W.aperto && W.scheda === 'file') caricaAlbero(); else W.treeStato = 'loading';
+  }
+
+  // ------------------------------------------------------------------ avvio
+  function avvia() {
+    const ws = $$('workspace');
+    if (!ws) return;
+    ws.addEventListener('click', (ev) => {
+      const t = ev.target.closest('button');
+      if (!t) return;
+      const d = t.dataset;
+      if (d.wsTab) { W.scheda = d.wsTab; scrivi(); applica(); caricaScheda(); return; }
+      if (t.id === 'wsRiduci') { W.aperto = false; scrivi(); applica(); return; }
+      if (t.id === 'wsEspandi') { apri(); return; }
+      if (t.id === 'wsNuova' || 'wsNuova' in d) { nuovaShell(); return; }
+      if ('wsRiprovaTerm' in d) { W.termMsg = ''; caricaRegistro(); return; }
+      if (d.wsSh) { W.attiva = d.wsSh; W.regSel = null; mostraShell(); return; }
+      if (d.wsChiudi) { const s = W.shells.find(x => x.id === d.wsChiudi); if (s) { s.conferma = true; disegnaTerm(); } return; }
+      if (d.wsChiudiNo) { const s = W.shells.find(x => x.id === d.wsChiudiNo); if (s) { s.conferma = false; disegnaTerm(); } return; }
+      if (d.wsChiudiSi) { chiudiShell(d.wsChiudiSi); return; }
+      if (d.wsReg) { scegliReg(d.wsReg); return; }
+      if (d.wsRegChiudi || d.wsRegNo || d.wsRegSi) {
+        const r = W.reg.find(x => x.id === (d.wsRegChiudi || d.wsRegNo || d.wsRegSi));
+        if (!r) return;
+        if (d.wsRegChiudi) { r.conferma = true; disegnaTerm(); }
+        else if (d.wsRegNo) { r.conferma = false; disegnaTerm(); }
+        else jsu('DELETE', '/api/terminal-sessions/' + encodeURIComponent(r.id)).then(() => { W.regSel = null; caricaRegistro(); });
+        return;
+      }
+      if (d.wsDir) { if (W.treeChiusi.has(d.wsDir)) W.treeChiusi.delete(d.wsDir); else W.treeChiusi.add(d.wsDir); disegnaAlbero(); return; }
+      if (d.wsFile) { apriFile(d.wsFile); return; }
+      if ('wsRiprovaFile' in d) { caricaAlbero(); return; }
+      if ('wsRiprovaLog' in d) { caricaAvvisi(); return; }
+      if (t.id === 'wsApriErrori') { if (typeof vai === 'function') vai('plancia', 'errori'); return; }
+    });
+    // Frecce sinistra/destra tra le schede.
+    ws.querySelector('.ws-tabs').addEventListener('keydown', (ev) => {
+      if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
+      const i = SCHEDE.indexOf(W.scheda), n = SCHEDE[(i + (ev.key === 'ArrowRight' ? 1 : SCHEDE.length - 1)) % SCHEDE.length];
+      W.scheda = n; scrivi(); applica(); caricaScheda();
+      const tab = document.querySelector(`[data-ws-tab="${n}"]`); if (tab) tab.focus();
+    });
+    $$('wsCartella').addEventListener('change', salvaCartella);
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => { const a = shellAttiva(); if (a && W.aperto && W.scheda === 'term') { try { a.h.fit.fit(); } catch (_e) {} } }).observe($$('wsTermArea'));
+    }
+    applica();
+    caricaScheda();
+    disegnaGit(); disegnaOutput(); disegnaLog(); aggiornaCorso();
+    caricaCartella();
+    caricaAvvisi();
+    setInterval(() => { aggiornaCorso(); aggiornaRidotto(); if (W.aperto && W.scheda === 'out') disegnaOutput(); }, 4000);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', avvia); else avvia();
+
+  // ============================================================ pagina errori
+  const F = {tutti: () => true, gravi: e => e.severity === 'grave', degradati: e => e.severity === 'degradato', flussi: e => e.severity === 'flusso'};
+  const ET = {grave: ['✕ Grave', 'b-err'], degradato: ['⚠ Degradato', 'b-warn'], flusso: ['✕ Flusso', 'b-err']};
+  const P = {radice: null, stato: 'loading', errori: [], salute: null, saluteErr: '', errMsg: '', filtro: 'tutti', sel: null, quando: 0, prima: 0, copia: null, esito: ''};
+
+  function testoReport(e) {
+    const et = ET[e.severity] || ['', ''];
+    const righe = [`${e.title}`, `Gravità: ${et[0].replace(/^\S+\s/, '')}`, `Sorgente: ${e.source}`];
+    if (e.at) righe.push('Quando: ' + new Date(e.at).toLocaleString('it-IT'));
+    if (e.cause) righe.push('', 'Causa:', e.cause);
+    if (e.impact) righe.push('', 'Impatto:', e.impact);
+    if (e.suggestion) righe.push('', 'Cosa fare:', e.suggestion);
+    if (e.log && e.log.length) righe.push('', 'Log:', ...e.log);
+    return righe.join('\n');
+  }
+  async function copiaTesto(testo) {
+    try { await navigator.clipboard.writeText(testo); return true; } catch (_e) { return false; }
+  }
+  async function caricaErrori(box) {
+    P.prima = Date.now();
+    const [er, sa] = await Promise.all([jsu('GET', '/api/errors'), jsu('GET', '/api/health')]);
+    if (P.radice !== box) return;
+    if (er.error) { P.stato = er.offline ? 'offline' : 'error'; P.errMsg = er.error; }
+    else {
+      P.stato = 'ok'; P.errori = er.errors || [];
+      if (!P.errori.some(e => e.id === P.sel)) P.sel = P.errori.length ? P.errori[0].id : null;
+    }
+    P.salute = sa.error ? null : sa; P.saluteErr = sa.error ? sa.error : '';
+    P.quando = Date.now();
+    disegnaErrori();
+  }
+  function disegnaSalute() {
+    if (!P.salute) return `<section class="card err-comp" aria-label="Stato dei componenti"><div class="r"><span class="lbl">Stato dei componenti</span></div><span class="err-sub">${E(P.saluteErr ? 'Non riesco a leggere lo stato dei componenti: ' + P.saluteErr : 'Stato dei componenti non disponibile.')}</span></section>`;
+    const voci = P.salute.items || [];
+    const n = (s) => voci.filter(v => v.status === s).length;
+    const chip = voci.map(v => {
+      const k = v.status === 'healthy' ? ['ok', '✓', 'sano'] : v.status === 'degraded' ? ['deg', '⚠', 'degradato'] : ['ko', '✕', 'non disponibile'];
+      const det = (v.detail || '').trim();
+      return `<span class="hc ${k[0]}" tabindex="0" ${det ? `data-det="${E(det)}" title="${E(det)}"` : ''} aria-label="${E(v.label || v.component)}: ${k[2]}${det ? '. ' + E(det) : ''}"><b aria-hidden="true">${k[1]}</b>${E(v.label || v.component)}</span>`;
+    }).join('');
+    return `<section class="card err-comp" aria-label="Stato dei componenti"><div class="r"><span class="lbl">Stato dei componenti</span>
+      <span class="n" style="color:var(--ok)">${n('healthy')} ok</span>
+      ${n('degraded') ? `<span class="n" style="color:var(--gold)">${n('degraded')} degradati</span>` : ''}
+      ${n('unavailable') ? `<span class="n" style="color:var(--ko)">${n('unavailable')} non disponibili</span>` : ''}
+      <span class="n" style="color:var(--muted)">aggiornato ${oraDa(P.quando)}</span></div><div class="err-hc">${chip}</div></section>`;
+  }
+  function disegnaErrori() {
+    const box = P.radice; if (!box) return;
+    const testa = `<div class="err-testa"><div class="tt"><div class="err-cap">Pannello errori</div>
+      <p class="err-sub">Nessun errore resta solo nel terminale: per ognuno trovi causa, impatto e cosa fare.</p></div>
+      <button type="button" class="ghost" data-err="aggiorna">Aggiorna</button>
+      ${P.stato === 'ok' && P.errori.length ? '<button type="button" class="ghost" data-err="copia-tutto">Copia report completo</button>' : ''}</div>`;
+    let corpo = '';
+    if (P.stato === 'loading') {
+      corpo = `<div class="card err-vuoto" data-stato="loading" role="status"><span class="t">Leggo lo stato…</span><span class="err-sub">Un istante: controllo i componenti e gli avvisi.</span></div>`;
+    } else if (P.stato === 'error' || P.stato === 'offline') {
+      corpo = `<div class="card err-vuoto" data-stato="${P.stato}" role="alert"><span class="t">${P.stato === 'offline' ? 'Ryzhuk OS non risponde' : 'Non riesco a leggere gli errori'}</span>
+        <span class="err-sub">${E(P.errMsg)}. ${P.stato === 'offline' ? 'Controlla che il programma sia in esecuzione e riprova.' : 'Riprova tra poco.'}</span><button type="button" class="primary" data-err="riprova">Riprova</button></div>`;
+    } else {
+      const tutti = P.errori;
+      const conta = (k) => tutti.filter(F[k]).length;
+      const lista = tutti.filter(F[P.filtro] || F.tutti);
+      if (!tutti.length) {
+        corpo = disegnaSalute() + `<div class="card err-vuoto" data-stato="empty" role="status"><span class="t">Nessun errore: tutti i componenti sono sani</span>
+          <span class="err-sub">Se qualcosa si rompe compare qui, con la causa e cosa fare.</span></div>`;
+      } else {
+        const seg = [['tutti', 'Tutti'], ['gravi', 'Gravi'], ['degradati', 'Degradati'], ['flussi', 'Flussi']]
+          .map(([k, l]) => `<button type="button" data-err-filtro="${k}" aria-pressed="${P.filtro === k}" class="${P.filtro === k ? 'on' : ''}">${l} ${conta(k)}</button>`).join('');
+        const righe = lista.map(e => {
+          const et = ET[e.severity] || ['', 'b-neutro'];
+          return `<button type="button" class="err-voce" data-err-sel="${E(e.id)}" aria-pressed="${e.id === P.sel}">
+            <div class="r"><span class="badge ${et[1]}">${et[0]}</span><span class="m">${E(e.source)}${e.at ? ' · ' + oraDa(e.at).slice(0, 5) : ''}</span></div>
+            <span class="t">${E(e.title)}</span>${e.cause ? `<span class="c">${E(e.cause.length > 110 ? e.cause.slice(0, 109) + '…' : e.cause)}</span>` : ''}</button>`;
+        }).join('') || '<div class="void">Nessuna voce in questo filtro.</div>';
+        const s = tutti.find(e => e.id === P.sel) || lista[0];
+        let det = '<div class="void">Scegli una voce a sinistra.</div>';
+        if (s) {
+          const et = ET[s.severity] || ['', 'b-neutro'];
+          const due = [s.cause ? `<div class="err-box"><span class="err-cap">Causa</span><p>${E(s.cause)}</p></div>` : '', s.impact ? `<div class="err-box"><span class="err-cap">Impatto</span><p>${E(s.impact)}</p></div>` : ''].filter(Boolean);
+          det = `<div class="tit"><h2 id="errTit">${E(s.title)}</h2><span class="badge ${et[1]}">${et[0]}</span><span class="badge b-neutro">${E(s.source)}</span></div>
+            ${due.length ? `<div class="err-due" style="${due.length === 1 ? 'grid-template-columns:1fr' : ''}">${due.join('')}</div>` : ''}
+            ${s.suggestion ? `<div class="err-box"><span class="err-cap">Cosa fare</span><p>${E(s.suggestion)}</p></div>` : ''}
+            ${s.log && s.log.length ? `<div class="err-box err-log"><span class="err-cap">Log</span><pre>${E(s.log.join('\n'))}</pre></div>` : ''}
+            ${P.copia ? `<div class="err-box"><span class="err-cap">Testo del report</span><textarea class="err-copia" id="errCopia" readonly aria-label="Testo del report">${E(P.copia)}</textarea><span class="err-sub">Non ho potuto usare gli appunti: il testo e' selezionato, premi Ctrl C per copiarlo.</span></div>` : ''}
+            <div class="err-az"><button type="button" class="primary" data-err="copia">Copia report</button><button type="button" class="ghost" data-err="workspace">Apri nello spazio di lavoro</button>
+              <span class="err-sub" role="status" aria-live="polite">${E(P.esito)}</span></div>`;
+        }
+        corpo = disegnaSalute() + `<div class="err-griglia"><section class="card err-elenco" aria-label="Elenco"><div class="seg" role="group" aria-label="Filtro">${seg}</div>${righe}</section>
+          <section class="card err-dett" aria-labelledby="errTit">${det}</section></div>`;
+      }
+    }
+    box.innerHTML = testa + corpo;
+    if (P.copia) { const t = document.getElementById('errCopia'); if (t) { t.focus(); t.select(); } }
+  }
+  function montaErrori(pagina) {
+    // Ridisegnare la pagina a ogni evento farebbe perdere filtro e selezione:
+    // si rilegge dal server al massimo ogni 8 secondi, senza svuotare nulla.
+    let radice = pagina.querySelector(':scope > .err-pagina');
+    if (!radice) {
+      radice = document.createElement('div'); radice.className = 'err-pagina';
+      pagina.appendChild(radice);
+      radice.addEventListener('click', async (ev) => {
+        const b = ev.target.closest('button'); if (!b) return;
+        const d = b.dataset;
+        if (d.errFiltro) { P.filtro = d.errFiltro; disegnaErrori(); return; }
+        if (d.errSel) { P.sel = d.errSel; P.copia = null; P.esito = ''; disegnaErrori(); return; }
+        if (d.err === 'riprova' || d.err === 'aggiorna') { P.stato = d.err === 'riprova' ? 'loading' : P.stato; disegnaErrori(); caricaErrori(radice); return; }
+        if (d.err === 'workspace') { apri('log'); return; }
+        const sel = P.errori.find(e => e.id === P.sel);
+        const testo = d.err === 'copia-tutto' ? P.errori.map(testoReport).join('\n\n----\n\n') : (sel ? testoReport(sel) : '');
+        if (!testo) return;
+        if (await copiaTesto(testo)) { P.copia = null; P.esito = 'Report copiato negli appunti.'; }
+        else { P.copia = testo; P.esito = ''; }
+        disegnaErrori();
+      });
+      P.radice = radice; P.stato = 'loading'; P.copia = null; P.esito = '';
+      disegnaErrori(); caricaErrori(radice);
+      return;
+    }
+    P.radice = radice;
+    if (Date.now() - P.prima > 8000 && P.stato !== 'loading') caricaErrori(radice);
+  }
+  window.renderErrori = montaErrori;
+})();
+</script>
 <script src="/vendor/xterm/xterm.js"></script>
 <script src="/vendor/xterm/addon-fit.js"></script>
 <script src="/vendor/cytoscape/cytoscape.min.js"></script>
@@ -3906,9 +4622,22 @@ function terminalPanel() {
 function apriTerminale() {
   const box = $('termBox');
   if (!box) return;
-  term = new Terminal({ cursorBlink: true, fontSize: 13,
-                        fontFamily: 'JetBrains Mono, monospace',
-                        theme: { background: '#02050A', foreground: '#e2e8f0', cursor: '#38bdf8' } });
+  const h = collegaTerminale(box, { alChiudere: () => { if (termSocket === h.socket) termSocket = null; } });
+  term = h.term;
+  termSocket = h.socket;
+}
+
+// Apre una shell dentro `box` e la collega al WebSocket /terminal. La usano la
+// pagina «Terminale» (apriTerminale) e lo spazio di lavoro agganciato: chi la
+// chiama tiene il valore restituito e lo chiude con `dispose()`. `opzioni`:
+// alTermine (il processo e' finito), alErrore(testo) (errore o messaggio del
+// server), alChiudere (il collegamento si e' chiuso). Dentro la funzione `term`
+// e' il terminale di questa shell, non quello globale della pagina «Terminale».
+function collegaTerminale(box, opzioni) {
+  const o = opzioni || {};
+  const term = new Terminal({ cursorBlink: true, fontSize: 13,
+                              fontFamily: 'JetBrains Mono, monospace',
+                              theme: { background: '#02050A', foreground: '#e2e8f0', cursor: '#38bdf8' } });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open(box);
@@ -3917,32 +4646,49 @@ function apriTerminale() {
   const url = proto + '//' + location.host + '/terminal?token=' + encodeURIComponent(TOKEN) +
               '&cols=' + term.cols + '&rows=' + term.rows;
   const socket = new WebSocket(url);
-  termSocket = socket;
+  const h = { term, socket, fit, vivo: true };
   socket.binaryType = 'arraybuffer';
-  term.onData((d) => { if (socket.readyState === 1) socket.send(d); });
+  // La tastiera parte come frame binario: il server tratta i frame di testo come comandi (resize, close).
+  term.onData((d) => { if (socket.readyState === 1) socket.send(new TextEncoder().encode(d)); });
   term.onResize(({ cols, rows }) => {
     if (socket.readyState === 1) {
       socket.send(JSON.stringify({ type: 'resize', cols, rows }));
     }
   });
   socket.onmessage = (ev) => {
-    // Il terminale puo' essere gia' stato chiuso (disposeTerminal) mentre un
+    // Il terminale puo' essere gia' stato chiuso (dispose) mentre un
     // messaggio era in volo: senza questa guardia la pagina va in errore.
     if (!term) return;
+    if (!h.vivo) return;
     if (typeof ev.data === 'string') {
-      try {
-        const control = JSON.parse(ev.data);
-        if (control.type === 'exit') term.write('\r\n\u001b[90m[processo terminato]\u001b[0m\r\n');
-      } catch (_e) {}
+      let controllo = null;
+      try { controllo = JSON.parse(ev.data); } catch (_e) {}
+      if (controllo && controllo.type === 'exit') {
+        term.write('\r\n\u001b[90m[processo terminato]\u001b[0m\r\n');
+        if (o.alTermine) o.alTermine();
+      } else if (!controllo) {
+        // Un testo che non e' un comando e' il motivo per cui il server non
+        // ha potuto aprire la shell: si mostra, non si scarta.
+        term.write('\r\n\u001b[90m' + ev.data + '\u001b[0m\r\n');
+        if (o.alErrore) o.alErrore(ev.data);
+      }
       return;
     }
     term.write(new Uint8Array(ev.data));
   };
-  socket.onclose = () => { if (termSocket === socket) termSocket = null; };
+  socket.onclose = () => { if (h.vivo && o.alChiudere) o.alChiudere(); };
   socket.onerror = () => {
+    if (!h.vivo) return;
     if (term) term.write('\r\n\u001b[90m[connessione al terminale persa]\u001b[0m\r\n');
+    if (o.alErrore) o.alErrore('');
+  };
+  h.dispose = () => {
+    h.vivo = false;
+    try { socket.onmessage = null; socket.onerror = null; socket.onclose = null; socket.close(); } catch (_e) {}
+    try { term.dispose(); } catch (_e) {}
   };
   term.focus();
+  return h;
 }
 
 // ------------------------------------------------------- multi-select a chip
@@ -5766,6 +6512,7 @@ function connect() {
     } else if (data.kind === 'cleared') {
       if (data.thread === threadId()) { messages = []; renderThread(true); }
     }
+    if (window.wsEvento) window.wsEvento(data);
     if (data.kind === 'avviso') aggiornaAvvisiConta();
     if (['jobStart', 'jobEnd', 'missions', 'missionEnd', 'approvalNeeded', 'approvalDone',
          'panel', 'avviso', 'agents', 'tasks', 'riserva'].includes(data.kind)) aggiornaGuscio();
@@ -5818,6 +6565,7 @@ async function caricaSezioni() {
 
 const PAGINE = {
   'plancia/oggi':        { tipo: 'propria',  render: renderPlancia },
+  'plancia/errori':      { tipo: 'propria',  render: (box) => window.renderErrori(box) },
   'conv/chat':           { tipo: 'app' },
   'conv/cerca':          { tipo: 'ospitata', apri: () => cercaPanel() },
   'squadra/agenti':      { tipo: 'propria',  render: renderElencoAgenti },
