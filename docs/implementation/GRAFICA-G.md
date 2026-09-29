@@ -82,6 +82,8 @@ Le pagine non disegnate in una tavola ricevono solo i nuovi componenti (token, b
 
 ## 7. Incarichi
 
+Numerazione **locale a questo documento**: `T-100…T-107` qui non sono gli incarichi omonimi di `10_NEXT_TASKS_FOR_CLINE.md` del repository del sito (là sono Founder Program e RFC-027). Nei documenti canonici il blocco G è lo Step 465 (ADR-140) e chiude `T-073` e `T-077` (Step 421, 425); residui negli Step 466–468.
+
 | Id | Contenuto | Accettazione osservabile |
 |---|---|---|
 | T-100 | token, font, componenti §3, guscio §4 | 51 pagine raggiungibili da Essenziale+Ctrl K e da Completa; test del guscio verdi; nessuna emoji nel guscio |
