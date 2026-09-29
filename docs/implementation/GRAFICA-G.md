@@ -92,3 +92,20 @@ Le pagine non disegnate in una tavola ricevono solo i nuovi componenti (token, b
 | T-105 | Missione, Flussi, Modelli locali sulle tavole | funzioni esistenti intatte, test verdi |
 | T-106 | pannello Assistant: colonna schede raggruppate, barra controlli, Panoramica, Memory (grafo + scheda del ricordo + coda del Curator su `/api/memory/*`), Developer | 17 schede raggiungibili; 9 stati; azioni con conferma |
 | T-107 | verifica: ogni superficie aperta a 1366×768 e 1920×1080 senza controlli tagliati o sovrapposti (test e2e permanente, T-073 parte grafica), gate Linux e Windows, porta sul PC | resoconto con righe finali dei gate |
+
+## 8. Stato del blocco (2026-09-29)
+
+| Incarico | Stato | Commit |
+|---|---|---|
+| T-100 guscio (token, font, barra Essenziale/Completa, testata con modello attivo) | verificato nel cloud | `ede52b5`, `e9f36cd` |
+| T-101 spazio di lavoro agganciato + pagina `plancia/errori` | verificato nel cloud | `575e480`, `cbe3249` |
+| T-101b terminale agganciato alle sessioni persistenti (`/terminal?session=`) | verificato nel cloud; ConPTY da provare sul PC | `5bc650f`, `1b52e2c` |
+| T-102 `/api/fs/*`, `/api/health`, `/api/errors`, `/api/models/active` | verificato nel cloud | `e605c31` |
+| T-103 campo percorso e selettore su tutti i campi percorso | verificato nel cloud | `e6deb02`, `95bf527` |
+| T-104 Plancia con soli dati reali | verificato nel cloud | `c285b21` |
+| T-105 Missione, Flussi, Modelli locali; difetto CodeMirror `.md` | verificato nel cloud | `bc9655c` |
+| T-105b retry/timeout/budget eseguiti, preset `GET /api/workflows/presets` | verificato nel cloud | `e09303e`, `6a12b22` |
+| T-106a/b/c pannello Assistant: 17 schede raggruppate, barra modalità (contratto `AutonomyMode`), Panoramica, Memoria (grafo, scheda, coda Curator), Neural Core, Approvazioni, Permessi, Snapshot, Strumenti/MCP, Registro modelli | verificato nel cloud (rotte mockate sul contratto) | `9484c6a`, `87550bd`, `3014e1d`, `5056502` |
+| T-107a cause dei test instabili del browser (B25/B26/B1_ter) + test di raggiungibilità 52 pagine × 2 risoluzioni × spazio aperto/ridotto | verificato nel cloud | `277270e`, `c06ab0b` |
+
+Non costruito di proposito (nessun backend): scheda «Ricerca» (RFC-025, `T-095`), riquadro VRAM della Plancia (manca una rotta GET dell'uso), presenza work/focus/silent/private (non nel contratto `ConfigPatch`), schede Assistant Osservabilità, Qualità, Skill, Agenti, Voce, Audit, Accesso Ryzhuk OS (restano «in arrivo» con stato vuoto onesto), `repository_id` delle missioni dell'assistente (lavoro di T-061, sessione U), campi della memoria non esposti da `/api/memory/search`.
