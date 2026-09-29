@@ -69,6 +69,16 @@ sono rotte `/api`): `/`, `/index.html` (pagina), `/events` (SSE, token in query)
 `/terminal` (websocket, token in query), `/vendor/*` (statici). Tutte richiedono Host
 loopback.
 
+`/terminal` (T-101b): senza `session` apre un PTY nuovo che muore con la connessione
+(comportamento storico). Con `?session=<id>&cursor=<n>` si aggancia a una sessione
+persistente di `TerminalSessionManager`: frame di testo JSON `attached` (id, profile,
+replayed, cursor, alive), un frame binario col trascritto redatto dal cursore, poi
+output in diretta come frame binari UTF-8 gia' redatti (il cursore = caratteri
+ricevuti); binario in ingresso = `write`, JSON `{type:'resize',cols,rows}` = `resize`;
+`exit` (exitCode) a processo finito; sessione sconosciuta = JSON `error` + close. Piu'
+WebSocket sulla stessa sessione sono consentiti (ognuno riceve tutto l'output).
+Chiudere il WebSocket NON chiude la sessione: solo `DELETE`. Solo token del proprietario.
+
 `GET /api/assistant-adapter/v1/events` (T-017) è anch'essa intercettata in `do_GET`
 prima di `_dispatch`, come le due SSE sopra — ma qui il chiamante è un servizio (il
 Ryzhuk Assistant .NET), non un browser: l'autenticazione resta quella di tutte le
@@ -335,9 +345,9 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.tasks | GET, POST | /api/tasks | token/sessione | implemented |
 | rz.api.tasks_item | PATCH, DELETE | /api/tasks/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.tasks_clear | POST | /api/tasks/clear | token/sessione | implemented |
-| rz.api.terminal_sessions | GET, POST | /api/terminal-sessions | token/sessione | implemented |
-| rz.api.terminal_sessions_item_delete | DELETE | /api/terminal-sessions/([a-f0-9]+) | token/sessione | implemented |
-| rz.api.terminal_sessions_reconnect_item | GET | /api/terminal-sessions/([a-f0-9]+)/reconnect | token/sessione | implemented |
+| rz.api.terminal_sessions | GET, POST | /api/terminal-sessions | token/sessione + solo-proprietario | implemented |
+| rz.api.terminal_sessions_item_delete | DELETE | /api/terminal-sessions/([a-f0-9]+) | token/sessione + solo-proprietario | implemented |
+| rz.api.terminal_sessions_reconnect_item | GET | /api/terminal-sessions/([a-f0-9]+)/reconnect | token/sessione + solo-proprietario | implemented |
 | rz.api.threads_clear | POST | /api/threads/clear | token/sessione | implemented |
 | rz.api.tools | GET | /api/tools | token/sessione | implemented |
 | rz.api.tools_breaker | POST | /api/tools/breaker | token/sessione | implemented |

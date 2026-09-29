@@ -7311,6 +7311,234 @@ class TestTerminal(unittest.TestCase):
         self.assertTrue(fake.closed)
 
 
+class _WsClient:
+    """Il client WebSocket minimale dei test: socket grezzo, frame mascherati."""
+
+    def __init__(self, port: int, path: str):
+        self.sock = socket.create_connection(("127.0.0.1", port), timeout=10)
+        request = (
+            f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+            "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+            "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+            "Sec-WebSocket-Version: 13\r\n\r\n"
+        )
+        self.sock.sendall(request.encode("ascii"))
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = self.sock.recv(1)
+            if not chunk:
+                break
+            head += chunk
+        self.head = head.decode("latin-1")
+        self.status = int(self.head.split(" ", 2)[1]) if self.head else 0
+        self.decoder = ws.FrameDecoder()
+        self.frames: list[tuple[int, bytes]] = []
+
+    def send(self, opcode: int, payload: bytes = b"") -> None:
+        mask = b"\x0a\x0b\x0c\x0d"
+        masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+        assert len(payload) < 126
+        self.sock.sendall(bytes([0x80 | opcode, 0x80 | len(payload)]) + mask + masked)
+
+    def pull(self, seconds: float = 0.3) -> None:
+        self.sock.settimeout(seconds)
+        try:
+            data = self.sock.recv(65536)
+        except (TimeoutError, OSError):
+            return
+        if data:
+            self.decoder.feed(data)
+        while (frame := self.decoder.next()) is not None:
+            self.frames.append(frame)
+
+    def wait_binary(self, needle: bytes, seconds: float = 10.0) -> bool:
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            if needle in b"".join(p for op, p in self.frames if op == ws.OP_BINARY):
+                return True
+            self.pull()
+        return False
+
+    def wait_text(self, kind: str, seconds: float = 10.0) -> dict | None:
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            for op, payload in self.frames:
+                if op == ws.OP_TEXT:
+                    try:
+                        message = json.loads(payload.decode("utf-8"))
+                    except ValueError:
+                        continue
+                    if message.get("type") == kind:
+                        return message
+            self.pull()
+        return None
+
+    def binary(self) -> bytes:
+        return b"".join(p for op, p in self.frames if op == ws.OP_BINARY)
+
+    def close(self) -> None:
+        with contextlib.suppress(OSError):
+            self.sock.shutdown(socket.SHUT_RDWR)
+        with contextlib.suppress(OSError):
+            self.sock.close()
+
+
+class TestTerminalWebSocketSessions(ServerCase):
+    """`/terminal?session=<id>` si aggancia alle sessioni persistenti (T-101b)."""
+
+    def setUp(self):
+        self.server_module._ensure_admin()
+        self.cwd = tempfile.mkdtemp()
+        status, body = self.call(
+            "POST", "/api/terminal-sessions", {"profile": "default", "cwd": self.cwd}
+        )
+        self.assertEqual(status, 200, body)
+        self.sid = body["id"]
+        self.clients: list[_WsClient] = []
+
+    def tearDown(self):
+        for client in self.clients:
+            client.close()
+        self.call("DELETE", f"/api/terminal-sessions/{self.sid}")
+
+    def open(self, session=None, cursor=None, token=None, extra=""):
+        token = self.server_module.TOKEN if token is None else token
+        path = f"/terminal?token={token}{extra}"
+        if session is not None:
+            path += f"&session={session}"
+        if cursor is not None:
+            path += f"&cursor={cursor}"
+        client = _WsClient(self.port, path)
+        self.clients.append(client)
+        return client
+
+    def session(self):
+        return self.server_module.TERMINAL_SESSIONS.get(self.sid)
+
+    def test_attach_replays_the_transcript_then_streams_and_takes_input(self):
+        self.session().write(b"echo primoMARK\n")
+        self.assertTrue(_wait_for(lambda: "primoMARK" in self.session().transcript))
+        client = self.open(self.sid)
+        self.assertEqual(client.status, 101)
+        info = client.wait_text("attached")
+        self.assertIsNotNone(info)
+        self.assertGreater(info["replayed"], 0)
+        self.assertTrue(client.wait_binary(b"primoMARK"))
+        client.send(ws.OP_BINARY, b"echo secondoMARK\n")
+        self.assertTrue(client.wait_binary(b"secondoMARK"))
+
+    def test_cursor_skips_what_the_client_already_has(self):
+        self.session().write(b"echo vecchioMARK\n")
+        self.assertTrue(_wait_for(lambda: "vecchioMARK" in self.session().transcript))
+        time.sleep(0.4)
+        cursor = self.session().reconnect_cursor
+        client = self.open(self.sid, cursor=cursor)
+        info = client.wait_text("attached")
+        assert info is not None
+        self.assertLessEqual(info["replayed"], 5)  # al piu' un prompt sopraggiunto
+        client.send(ws.OP_BINARY, b"echo nuovoMARK\n")
+        self.assertTrue(client.wait_binary(b"nuovoMARK"))
+        self.assertNotIn(b"vecchioMARK", client.binary())
+
+    def test_resize_reaches_the_session(self):
+        client = self.open(self.sid)
+        client.wait_text("attached")
+        client.send(ws.OP_TEXT, b'{"type":"resize","cols":101,"rows":33}')
+        term = self.session()._term
+        self.assertTrue(_wait_for(lambda: (term.cols, term.rows) == (101, 33)))
+
+    def test_closing_the_websocket_keeps_the_session_and_it_can_be_reattached(self):
+        client = self.open(self.sid)
+        client.wait_text("attached")
+        client.send(ws.OP_BINARY, b"echo restoMARK\n")
+        self.assertTrue(client.wait_binary(b"restoMARK"))
+        client.send(ws.OP_CLOSE)
+        client.close()
+        time.sleep(0.4)
+        status, body = self.call("GET", "/api/terminal-sessions")
+        listed = {entry["id"]: entry for entry in body["sessions"]}
+        self.assertTrue(listed[self.sid]["alive"])
+        # L'output prodotto a pannello staccato finisce comunque nel trascritto.
+        self.session().write(b"echo mentreAssenteMARK\n")
+        self.assertTrue(_wait_for(lambda: "mentreAssenteMARK" in self.session().transcript))
+        again = self.open(self.sid)
+        again.wait_text("attached")
+        self.assertTrue(again.wait_binary(b"restoMARK"))
+        self.assertTrue(again.wait_binary(b"mentreAssenteMARK"))
+
+    def test_two_websockets_on_the_same_session_both_get_the_output(self):
+        first = self.open(self.sid)
+        second = self.open(self.sid)
+        first.wait_text("attached")
+        second.wait_text("attached")
+        first.send(ws.OP_BINARY, b"echo dueMARK\n")
+        self.assertTrue(first.wait_binary(b"dueMARK"))
+        self.assertTrue(second.wait_binary(b"dueMARK"))
+
+    def test_an_unknown_session_gets_a_json_error_and_a_clean_close(self):
+        client = self.open("0123456789abcdef")
+        self.assertEqual(client.status, 101)
+        error = client.wait_text("error")
+        self.assertIsNotNone(error)
+        self.assertIn("sconosciuta", error["message"])
+        deadline = time.time() + 5
+        while time.time() < deadline and not any(op == ws.OP_CLOSE for op, _ in client.frames):
+            client.pull()
+        self.assertTrue(any(op == ws.OP_CLOSE for op, _ in client.frames))
+
+    def test_without_a_session_the_old_behaviour_is_unchanged(self):
+        before = len(self.server_module.TERMINAL_SESSIONS.list_sessions())
+        client = self.open()
+        self.assertEqual(client.status, 101)
+        client.send(ws.OP_BINARY, b"echo compatMARK\n")
+        self.assertTrue(client.wait_binary(b"compatMARK"))
+        self.assertEqual(len(self.server_module.TERMINAL_SESSIONS.list_sessions()), before)
+
+    def test_a_wrong_token_is_refused_before_any_upgrade(self):
+        client = self.open(self.sid, token="sbagliato")
+        self.assertEqual(client.status, 403)
+
+    def test_a_finished_process_is_reported_as_exit(self):
+        client = self.open(self.sid)
+        client.wait_text("attached")
+        client.send(ws.OP_BINARY, b"exit\n")
+        self.assertIsNotNone(client.wait_text("exit"))
+        status, body = self.call("GET", "/api/terminal-sessions")
+        listed = {entry["id"]: entry for entry in body["sessions"]}
+        self.assertFalse(listed[self.sid]["alive"])
+        late = self.open(self.sid)
+        self.assertIsNotNone(late.wait_text("exit"))
+
+    def test_a_missing_cwd_is_a_readable_400(self):
+        status, body = self.call(
+            "POST", "/api/terminal-sessions", {"profile": "default", "cwd": self.cwd + "/nonesiste"}
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("non esiste", body["error"])
+
+    def test_the_list_declares_the_profiles(self):
+        status, body = self.call("GET", "/api/terminal-sessions")
+        self.assertEqual(status, 200)
+        self.assertIn("default", [entry["id"] for entry in body["profiles"]])
+
+    def test_an_operator_cannot_use_the_terminal_routes(self):
+        self.call(
+            "POST", "/api/users", {"username": "op_term", "password": "pw", "role": "operator"}
+        )
+        _, login = self.call(
+            "POST", "/api/login", {"username": "op_term", "password": "pw"}, token=False
+        )
+        operator = login["token"]
+        self.assertEqual(self.call("GET", "/api/terminal-sessions", token=operator)[0], 403)
+        self.assertEqual(
+            self.call("POST", "/api/terminal-sessions", {"profile": "default"}, token=operator)[0],
+            403,
+        )
+        self.assertEqual(
+            self.call("DELETE", f"/api/terminal-sessions/{self.sid}", token=operator)[0], 403
+        )
+
+
 # ------------------------------------------------------------ linguaggio
 
 

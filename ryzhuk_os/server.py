@@ -415,30 +415,51 @@ def _state(_match, _body, _query):
 # ------------------------------------------------- terminal sessions (Task 2)
 
 
+def _terminal_owner_only() -> tuple[dict, int] | None:
+    """Una shell e il suo output sono del proprietario, come il WebSocket `/terminal`."""
+    if not is_admin():
+        return {"error": "solo il proprietario puo' usare i terminali"}, 403
+    return None
+
+
 @route("GET", "/api/terminal-sessions")
 def _terminal_sessions_list(_match, _body, _query):
-    return {"sessions": TERMINAL_SESSIONS.list_sessions()}
+    if (denied := _terminal_owner_only()) is not None:
+        return denied
+    return {
+        "sessions": TERMINAL_SESSIONS.list_sessions(),
+        "profiles": terminal_sessions.available_profiles(),
+    }
 
 
 @route("POST", "/api/terminal-sessions")
 def _terminal_sessions_create(_match, body, _query):
-    profile = (body.get("profile") or "powershell").strip()
-    cwd = (body.get("cwd") or "").strip()
+    if (denied := _terminal_owner_only()) is not None:
+        return denied
+    default_profile = "powershell" if os.name == "nt" else "default"
+    profile = (body.get("profile") or default_profile).strip()
+    cwd = (body.get("cwd") or "").strip() or str(project_root())
+    if not Path(cwd).is_dir():
+        return {"error": f"la cartella «{cwd}» non esiste o non e' una cartella"}, 400
     try:
         session_id = TERMINAL_SESSIONS.create(profile, cwd=cwd)
     except terminal.TerminalError as error:
         return {"error": str(error)}, 503
-    return {"id": session_id, "profile": profile}
+    return {"id": session_id, "profile": profile, "cwd": cwd}
 
 
 @route("DELETE", "/api/terminal-sessions/([a-f0-9]+)")
 def _terminal_sessions_close(match, _body, _query):
+    if (denied := _terminal_owner_only()) is not None:
+        return denied
     TERMINAL_SESSIONS.close(match.group(1))
     return {"closed": match.group(1)}
 
 
 @route("GET", "/api/terminal-sessions/([a-f0-9]+)/reconnect")
 def _terminal_sessions_reconnect(match, _body, _query):
+    if (denied := _terminal_owner_only()) is not None:
+        return denied
     session = TERMINAL_SESSIONS.get(match.group(1))
     if session is None:
         return {"error": "sessione sconosciuta"}, 404
@@ -5426,6 +5447,11 @@ class Handler(BaseHTTPRequestHandler):
         Il browser apre `ws://localhost:PORT/terminal?token=...`; da li' in poi
         i byte scorrono nei due sensi. I messaggi di testo sono controlli
         (resize, close), quelli binari sono l'input da tastiera.
+
+        Con `&session=<id>[&cursor=<n>]` il WebSocket si aggancia invece a una
+        sessione persistente di `TERMINAL_SESSIONS` (vedi `_terminal_ws_session`);
+        senza `session` il comportamento e' quello di sempre: un PTY nuovo che
+        muore con la connessione.
         """
         key = (self.headers.get("Sec-WebSocket-Key") or "").strip()
         if not key:
@@ -5441,6 +5467,10 @@ class Handler(BaseHTTPRequestHandler):
             rows = max(2, int((query.get("rows") or ["24"])[0]))
         except (TypeError, ValueError):
             cols, rows = 80, 24
+        session_id = (query.get("session") or [""])[0].strip()
+        if session_id:
+            self._terminal_ws_session(session_id, query, cols, rows)
+            return
         try:
             term = terminal.Terminal(cwd=str(project_root()), cols=cols, rows=rows)
         except terminal.TerminalError as error:
@@ -5510,6 +5540,116 @@ class Handler(BaseHTTPRequestHandler):
             stop.set()
             term.close()
             self.close_connection = True
+
+    def _terminal_ws_session(self, session_id: str, query, cols: int, rows: int) -> None:
+        """WebSocket agganciato a una sessione persistente (T-101b).
+
+        Prima il trascritto redatto dal cursore, poi l'output nuovo in diretta:
+        entrambi come frame binari di testo UTF-8, gia' redatto, cosi' il cursore
+        del client (caratteri ricevuti) coincide con quello della sessione. Input
+        binario -> `write`, JSON `resize` -> `resize`. Chiudere il WebSocket stacca
+        solo l'ascoltatore: la sessione muore soltanto con `DELETE`. Piu'
+        WebSocket sulla stessa sessione sono consentiti e ricevono tutti lo
+        stesso output. Sessione inesistente: un messaggio JSON `error` e chiusura.
+        """
+        send_lock = threading.Lock()
+
+        def send(opcode: int, payload: bytes = b"") -> bool:
+            try:
+                with send_lock:
+                    self.connection.sendall(ws.encode_frame(opcode, payload))
+                return True
+            except OSError:
+                return False
+
+        self.close_connection = True
+        session = TERMINAL_SESSIONS.get(session_id)
+        if session is None:
+            message = json.dumps(
+                {"type": "error", "message": "sessione terminale sconosciuta"}, ensure_ascii=False
+            )
+            send(ws.OP_TEXT, message.encode("utf-8"))
+            send(ws.OP_CLOSE)
+            return
+        try:
+            cursor = max(0, int((query.get("cursor") or ["0"])[0]))
+        except (TypeError, ValueError):
+            cursor = 0
+        if "cols" in query or "rows" in query:
+            session.resize(cols, rows)
+        replay, listener = session.attach(cursor)
+        stop = threading.Event()
+        info = {
+            "type": "attached",
+            "id": session_id,
+            "profile": session.profile,
+            "replayed": len(replay),
+            "cursor": session.reconnect_cursor,
+            "alive": session.alive,
+        }
+        send(ws.OP_TEXT, json.dumps(info).encode("utf-8"))
+        if replay and not send(ws.OP_BINARY, replay.encode("utf-8")):
+            session.detach(listener)
+            return
+
+        def pump() -> None:
+            while not stop.is_set():
+                try:
+                    text = listener.get(timeout=0.2)
+                except queue.Empty:
+                    continue
+                if text is None:
+                    exit_info = {"type": "exit", "exitCode": session.exit_code}
+                    send(ws.OP_TEXT, json.dumps(exit_info).encode("utf-8"))
+                    send(ws.OP_CLOSE)
+                    break
+                if not send(ws.OP_BINARY, text.encode("utf-8")):
+                    break
+            stop.set()
+
+        threading.Thread(target=pump, daemon=True).start()
+        decoder = ws.FrameDecoder()
+        try:
+            while not stop.is_set():
+                try:
+                    chunk = self.connection.recv(4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                decoder.feed(chunk)
+                while True:
+                    frame = decoder.next()
+                    if frame is None:
+                        break
+                    opcode, payload = frame
+                    if opcode == ws.OP_CLOSE:
+                        return
+                    if opcode == ws.OP_PING:
+                        send(ws.OP_PONG, payload)
+                    elif opcode == ws.OP_BINARY:
+                        session.write(payload)
+                    elif opcode == ws.OP_TEXT:
+                        try:
+                            control = json.loads(payload.decode("utf-8"))
+                        except (UnicodeDecodeError, json.JSONDecodeError):
+                            control = {}
+                        if not isinstance(control, dict):
+                            control = {}
+                        if control.get("type") == "resize":
+                            try:
+                                session.resize(
+                                    max(2, int(control.get("cols") or cols)),
+                                    max(2, int(control.get("rows") or rows)),
+                                )
+                            except (TypeError, ValueError):
+                                pass
+                        elif control.get("type") == "close":
+                            return
+        finally:
+            stop.set()
+            session.detach(listener)
+            send(ws.OP_CLOSE)
 
     def _send(self, payload: str) -> None:
         self.wfile.write(b"data: " + payload.encode("utf-8") + b"\n\n")
