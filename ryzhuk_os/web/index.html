@@ -8229,6 +8229,14 @@ function assistantMemConteggi() {
 }
 
 function assistantMontaMemory(el) {
+  // Le risposte asincrone rimontano il contenitore che avevano in mano: se nel
+  // frattempo la scheda e' stata ricreata (cambio di scheda, ricarico dello
+  // stato) il vecchio nodo e' staccato e si scrive nel contenitore vivo.
+  if (!el.isConnected) {
+    const vivo = document.getElementById('asstContenuto');
+    if (!vivo || !assistantMemAttiva()) return;
+    el = vivo;
+  }
   const conteggi = assistantMemConteggi();
   const troncato = assistantMemRisultati.filter((r) => r.source === 'hierarchical_memory').length >= ASST_MEM_LIMITE;
   const pillole = ASST_MEM_LIVELLI.map((lv) => {
