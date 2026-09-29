@@ -178,6 +178,7 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.events_hooks | GET, POST | /api/events/hooks | token/sessione | implemented |
 | rz.api.events_hooks_item_delete | DELETE | /api/events/hooks/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.export | POST | /api/export | token/sessione | implemented |
+| rz.api.errors | GET | /api/errors | token/sessione | implemented |
 | rz.api.failures | GET, POST | /api/failures | token/sessione + memoria-scrittura per scrivere | implemented |
 | rz.api.failures_item | GET, PATCH | /api/failures/([A-Za-z0-9_-]+) | token/sessione + memoria-scrittura per scrivere | implemented |
 | rz.api.failures_occurrence_item | POST | /api/failures/([A-Za-z0-9_-]+)/occurrence | token/sessione + memoria-scrittura | implemented |
@@ -187,8 +188,13 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.features_reset_item | POST | /api/features/([a-z_]+)/reset | token/sessione + solo-admin | implemented |
 | rz.api.files | GET, POST | /api/files | token/sessione | implemented |
 | rz.api.files_tree | GET | /api/files/tree | token/sessione | implemented |
+| rz.api.fs_check | GET | /api/fs/check | token/sessione + solo-admin | implemented |
+| rz.api.fs_list | GET | /api/fs/list | token/sessione + solo-admin | implemented |
+| rz.api.fs_mkdir | POST | /api/fs/mkdir | token/sessione + solo-admin | implemented |
+| rz.api.fs_places | GET | /api/fs/places | token/sessione + solo-admin | implemented |
 | rz.api.governor_diagnose | POST | /api/governor/diagnose | token/sessione | implemented |
 | rz.api.governor_propose | POST | /api/governor/propose | token/sessione | implemented |
+| rz.api.health | GET | /api/health | token/sessione | implemented |
 | rz.api.greeting | POST | /api/greeting | token/sessione + solo-admin | implemented |
 | rz.api.guardrails_check | POST | /api/guardrails/check | token/sessione | implemented |
 | rz.api.guardrails_redact | POST | /api/guardrails/redact | token/sessione | implemented |
@@ -247,6 +253,7 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.model_rollback | POST | /api/model/rollback | token/sessione + solo-admin | implemented |
 | rz.api.model_state | GET | /api/model/state | token/sessione | implemented |
 | rz.api.models | GET | /api/models | token/sessione | implemented |
+| rz.api.models_active | GET | /api/models/active | token/sessione | implemented |
 | rz.api.behavior_owner | GET | /api/behavior/owner | token/sessione | implemented |
 | rz.api.behavior_profiles | GET | /api/behavior/profiles | token/sessione | implemented |
 | rz.api.behavior_profiles_item | GET, PUT | /api/behavior/profiles/([a-z0-9_]+) | token/sessione + solo-admin (PUT) | implemented |

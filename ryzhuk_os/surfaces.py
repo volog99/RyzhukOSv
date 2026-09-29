@@ -10,7 +10,7 @@ from __future__ import annotations
 
 # sezione -> (id, nome, [(pagina, titolo), ...])
 _SECTIONS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
-    ("plancia", "Plancia", (("oggi", "Oggi"),)),
+    ("plancia", "Plancia", (("oggi", "Oggi"), ("errori", "Errori e avvisi"))),
     ("conv", "Conversazioni", (("chat", "Chat"), ("cerca", "Cerca"))),
     (
         "squadra",
