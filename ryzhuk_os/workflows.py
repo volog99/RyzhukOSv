@@ -15,6 +15,7 @@ Il modello e' un semplice dizionario:
 from __future__ import annotations
 
 import threading
+import time
 import uuid
 
 from . import templates
@@ -168,6 +169,8 @@ class Run:
         self.current = ""
         self.last = ""
         self.log: list[dict] = []
+        self.spent = 0.0  # spesa (USD) delle risposte registrate da questa esecuzione
+        self.reason = ""  # perche' l'esecuzione si e' fermata, quando non e' finita bene
 
     # -- controlli esterni ------------------------------------------------
 
@@ -198,16 +201,159 @@ class Run:
 
     # -- esecuzione -------------------------------------------------------
 
-    def _emit(self, status: str, text: str = "") -> None:
-        self.publish(
-            {
-                "kind": "workflowNode",
-                "runId": self.id,
-                "nodeId": self.current,
-                "status": status,
-                "text": (text or "")[:400],
-            }
-        )
+    def _emit(self, status: str, text: str = "", **extra) -> None:
+        event = {
+            "kind": "workflowNode",
+            "runId": self.id,
+            "nodeId": self.current,
+            "status": status,
+            "text": (text or "")[:400],
+        }
+        event.update({k: v for k, v in extra.items() if v not in (None, "", 0, 0.0)})
+        self.publish(event)
+
+    # -- tentativi, tempo e spesa dei nodi ----------------------------------
+
+    def _snapshot(self, thread: str) -> dict:
+        """Lo stato di un filo prima di una chiamata, per riconoscere cosa e' nuovo dopo."""
+        try:
+            rows = self.store.messages(thread, 20)
+        except Exception:  # noqa: BLE001 - senza filo non si misura, ma non si ferma il flusso
+            rows = []
+        return {
+            "ids": {r["id"] for r in rows},
+            "since": max((r["createdAt"] for r in rows), default=0.0),
+        }
+
+    def _news(self, thread: str, snap: dict) -> list[dict]:
+        try:
+            rows = self.store.messages(thread, 600)
+        except Exception:  # noqa: BLE001
+            return []
+        return [r for r in rows if r["id"] not in snap["ids"] and r["createdAt"] >= snap["since"]]
+
+    def _cancel(self, node: dict, thread: str) -> None:
+        """Chiede al motore di fermare il lavoro di un nodo scaduto, se sa farlo."""
+        try:
+            if node["type"] == "room":
+                stop_room = getattr(self.hub, "stop_room", None)
+                if stop_room:
+                    stop_room(node.get("roomId"))
+                return
+            running = getattr(self.hub, "running_jobs", None)
+            stop = getattr(self.hub, "stop", None)
+            if running and stop:
+                for job in running():
+                    if job.get("thread") == thread:
+                        stop(job["id"])
+        except Exception:  # noqa: BLE001 - l'annullamento e' un tentativo, non una garanzia
+            pass
+
+    def _budget_reason(self) -> str:
+        """Il motivo per cui il budget del flusso non permette altro lavoro, o ''."""
+        budget = self.graph.get("budget")
+        if isinstance(budget, (int, float)) and budget > 0 and self.spent >= budget:
+            return f"budget superato: spesi ${self.spent:.4f} su ${float(budget):.4f}"
+        return ""
+
+    def _attempt(self, node: dict, thread: str, call, timeout: float, guarded: bool) -> dict:
+        """Un tentativo: esito, motivo dell'errore, durata e costo delle risposte nuove."""
+        snap = self._snapshot(thread)
+        started = time.monotonic()
+        box: dict = {}
+
+        def work() -> None:
+            try:
+                box["value"] = call()
+            except Exception as error:  # noqa: BLE001 - un tentativo che cade si puo' ripetere
+                box["exc"] = error
+
+        orphan = False
+        if timeout > 0:
+            worker = threading.Thread(target=work, daemon=True)
+            worker.start()
+            worker.join(timeout)
+            if worker.is_alive():
+                self._cancel(node, thread)
+                worker.join(1.0)
+                orphan = worker.is_alive()
+                box = {"timeout": True}
+        elif guarded:
+            work()
+        else:
+            box["value"] = call()  # senza retry ne' timeout: si comporta come sempre
+        ms = int((time.monotonic() - started) * 1000)
+        news = self._news(thread, snap)
+        cost = sum(float(r.get("costUsd") or 0) for r in news if r["role"] == "agent")
+        out = {"ok": False, "reason": "", "ms": ms, "cost": cost, "orphan": orphan, "value": None}
+        if box.get("timeout"):
+            out["reason"] = "tempo scaduto" + (
+                " (il lavoro non si e' fermato e resta in esecuzione in secondo piano)"
+                if orphan
+                else ""
+            )
+            return out
+        if "exc" in box:
+            error = box["exc"]
+            out["reason"] = f"{type(error).__name__}: {error}"
+            return out
+        value = box["value"]
+        out["value"] = value
+        if isinstance(value, dict) and value.get("error"):
+            out["reason"] = str(value["error"])
+        elif guarded and node["type"] == "room" and not value:
+            out["reason"] = "la stanza non ha risposto"
+        elif (
+            guarded
+            and any(r["role"] == "error" for r in news)
+            and not any(r["role"] == "agent" for r in news)
+        ):
+            out["reason"] = next(r["text"] for r in news if r["role"] == "error")
+        else:
+            out["ok"] = True
+        return out
+
+    def _execute(self, node: dict, thread: str, call) -> dict:
+        """Esegue un nodo agente/stanza con i suoi `retry` e `timeout`.
+
+        Torna l'ultimo tentativo, con `attempt` (quanti ne sono serviti) e il
+        suo `cost` e `ms`; i tentativi caduti restano nel registro, ciascuno
+        con i suoi. Un tentativo scaduto e' un tentativo fallito; se il suo
+        lavoro non si lascia fermare non si riprova (girerebbero due lavori
+        insieme sullo stesso filo). `stopped` e `budget` dicono perche' non si
+        e' arrivati in fondo ai tentativi.
+        """
+        retries = max(0, int(node.get("retry") or 0))
+        timeout = float(node.get("timeout") or 0)
+        guarded = retries > 0 or timeout > 0
+        last: dict = {}
+        for attempt in range(1, retries + 2):
+            if attempt > 1:
+                if self._stop.is_set():
+                    return {**last, "attempt": attempt - 1, "stopped": True, "ok": False}
+                reason = self._budget_reason()
+                if reason:
+                    return {**last, "attempt": attempt - 1, "budget": reason, "ok": False}
+                self._emit("in corso", f"tentativo {attempt} di {retries + 1}", attempt=attempt)
+            last = self._attempt(node, thread, call, timeout, guarded)
+            self.spent += last["cost"]
+            last["attempt"] = attempt
+            if last["ok"]:
+                return last
+            if attempt <= retries and not last["orphan"]:
+                self.log.append(
+                    {"node": node["id"], "failed": last["reason"], **self._figures(last)}
+                )
+                continue
+            break
+        return last
+
+    def _figures(self, out: dict) -> dict:
+        """Tentativo, durata e costo di un nodo, per il registro: solo cio' che si sa."""
+        figures: dict = {"attempt": out["attempt"], "ms": out["ms"]}
+        if out["cost"] > 0:
+            figures["costUsd"] = round(out["cost"], 6)
+        return figures
 
     def run(self) -> dict:
         node: dict | None = self._start_node()
@@ -219,24 +365,61 @@ class Run:
             self.current = node["id"]
             self._emit("in corso")
             kind = node["type"]
-            if kind == "agent":
-                prompt = templates.render(node.get("text") or self.last or "prosegui", self.inputs)
-                result = self.hub.say_to_agent_now(node["agentId"], prompt)
-                if result.get("error"):
-                    self.last = result["error"]
-                    self.log.append({"node": node["id"], "error": result["error"]})
-                    self._emit("errore", result["error"])
-                    node = None
+            if kind in ("agent", "room"):
+                reason = self._budget_reason()
+                if reason:
+                    self.state = "budget superato"
+                    self.reason = reason
+                    self.log.append({"node": node["id"], "budget": reason})
+                    self._emit("interrotto", reason)
+                    break
+                if kind == "agent":
+                    prompt = templates.render(
+                        node.get("text") or self.last or "prosegui", self.inputs
+                    )
+                    out = self._execute(
+                        node,
+                        "agent:" + node["agentId"],
+                        lambda: self.hub.say_to_agent_now(node["agentId"], prompt),
+                    )
                 else:
-                    self.last = result.get("text", "")
-                    self.log.append({"node": node["id"], "text": self.last})
-                    self._emit("fatto", self.last)
+                    out = self._execute(
+                        node,
+                        "room:" + str(node.get("roomId")),
+                        lambda: self.hub.room_turn_now(
+                            node.get("roomId"), int(node.get("rounds") or 1)
+                        ),
+                    )
+                figures = self._figures(out)
+                if out.get("stopped"):
+                    self.state = "interrotto"
+                    self._emit("interrotto")
+                    break
+                if out.get("budget"):
+                    self.state = "budget superato"
+                    self.reason = out["budget"]
+                    self.log.append({"node": node["id"], "budget": out["budget"], **figures})
+                    self._emit("interrotto", out["budget"], **figures)
+                    break
+                if not out["ok"]:
+                    guarded = bool(node.get("retry") or node.get("timeout"))
+                    self.last = out["reason"]
+                    self.log.append({"node": node["id"], "error": out["reason"], **figures})
+                    self._emit("errore", out["reason"], **figures)
+                    if guarded:
+                        self.state = "errore"
+                        self.reason = out["reason"]
+                    node = None
+                elif kind == "agent":
+                    self.last = out["value"].get("text", "")
+                    self.log.append({"node": node["id"], "text": self.last, **figures})
+                    self._emit("fatto", self.last, **figures)
                     node = self._next(node["id"])
-            elif kind == "room":
-                turns = self.hub.room_turn_now(node.get("roomId"), int(node.get("rounds") or 1))
-                self.log.append({"node": node["id"], "turns": turns})
-                self._emit("fatto", f"{turns} interventi")
-                node = self._next(node["id"])
+                else:
+                    turns = out["value"]
+                    self.log.append({"node": node["id"], "turns": turns, **figures})
+                    self._emit("fatto", f"{turns} interventi", **figures)
+                    node = self._next(node["id"])
             elif kind == "condition":
                 value = node.get("value") or ""
                 yes = bool(value) and value.lower() in (self.last or "").lower()
@@ -276,7 +459,16 @@ class Run:
                 node = None
         if self.state == "in corso":
             self.state = "finito"
-        self.publish(
-            {"kind": "workflowDone", "runId": self.id, "state": self.state, "log": self.log}
-        )
-        return {"state": self.state, "log": self.log}
+        done: dict = {
+            "kind": "workflowDone",
+            "runId": self.id,
+            "state": self.state,
+            "log": self.log,
+        }
+        result: dict = {"state": self.state, "log": self.log}
+        if self.reason:
+            done["reason"] = result["reason"] = self.reason
+        if self.spent > 0:
+            done["spentUsd"] = result["spentUsd"] = round(self.spent, 6)
+        self.publish(done)
+        return result

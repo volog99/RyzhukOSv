@@ -3283,6 +3283,105 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.unroute(_re.compile(r"/api/local-model-profiles"))
             self.page.unroute(_re.compile(r"/api/ollama-server-settings$"))
 
+    def test_T105b_flussi_preset_retry_timeout_e_budget_si_salvano_nel_grafo(self):
+        import json as _json
+
+        def stato(route):
+            risposta = route.fetch()
+            dati = risposta.json()
+            dati["agents"] = [{"id": "agT105b", "name": "Analista", "enabled": True, "ready": True}]
+            route.fulfill(response=risposta, body=_json.dumps(dati))
+
+        # Il test precedente lascia in localStorage la sua pagina («squadra/modelli»): al caricamento
+        # l'app la riapre e il suo pannello, che carica in ritardo, coprirebbe l'editor. Si riparte
+        # da una pagina che non carica nulla.
+        self.page.evaluate("try { localStorage.setItem('hub.nav', 'plancia/oggi'); } catch (e) {}")
+        self._apri()
+        self.page.route("**/api/state", stato)
+        nome = f"Preset T105b {uuid_module.uuid4().hex[:6]}"
+        salvato_id = ""
+        try:
+            self.page.evaluate("vai('auto', 'flussi')")
+            self.page.wait_for_selector("#wfNew", timeout=8000)
+            self.page.click("#wfNew")
+            self.page.wait_for_selector("[data-wfusa='programmazione']", timeout=8000)
+            self.assertGreaterEqual(self.page.locator("[data-wfusa]").count(), 4)
+            # flusso vuoto: «Usa» parte senza chiedere conferma
+            self.page.click("[data-wfusa='programmazione']")
+            self.assertEqual(self.page.locator("#wfPresetConf [data-wfusasi]").count(), 0)
+            self.assertEqual(self.page.evaluate("wf.nodes.map(n => n.id).join()"), "capisci,implementa,verifica")
+            self.assertEqual(self.page.input_value("#wfName"), "Programmazione")
+            self.assertEqual(self.page.evaluate("wf.nodes[0].agentId"), "agT105b")
+            self.assertEqual(self.page.evaluate("wf.nodes[2].retry"), 1)  # il preset porta il suo retry
+            self.assertIn("Grafo valido", self.page.inner_text("#wfValido"))
+            # retry e timeout nell'ispettore del nodo
+            self.page.click("[data-wfid='implementa']")
+            self.page.wait_for_selector("#wfF_retry", timeout=5000)
+            self.page.fill("#wfF_retry", "2")
+            self.page.press("#wfF_retry", "Tab")
+            self.page.fill("#wfF_timeout", "30")
+            self.page.press("#wfF_timeout", "Tab")
+            self.assertEqual(self.page.evaluate("wf.nodes[1].retry"), 2)
+            self.assertEqual(self.page.evaluate("wf.nodes[1].timeout"), 30)
+            # come il server: un retry negativo non entra nel grafo e blocca il salvataggio
+            self.page.fill("#wfF_retry", "-1")
+            self.page.press("#wfF_retry", "Tab")
+            self.assertEqual(self.page.get_attribute("#wfF_retry", "aria-invalid"), "true")
+            self.assertEqual(self.page.evaluate("wf.nodes[1].retry"), 2)
+            self.assertIn("da sistemare", self.page.inner_text("#wfValido"))
+            self.page.fill("#wfName", nome)
+            self.page.click("#wfSave")
+            self.page.wait_for_selector("#wfEsito .b-err", timeout=5000)
+            _s, lista = self.call("GET", "/api/workflows")
+            self.assertFalse([f for f in lista["workflows"] if f["name"] == nome])
+            self.page.fill("#wfF_retry", "2")
+            self.page.press("#wfF_retry", "Tab")
+            self.assertEqual(self.page.get_attribute("#wfF_retry", "aria-invalid"), "false")
+            # budget del flusso, con la stessa validazione
+            self.page.fill("#wfBudget", "-3")
+            self.page.press("#wfBudget", "Tab")
+            self.assertEqual(self.page.get_attribute("#wfBudget", "aria-invalid"), "true")
+            self.page.fill("#wfBudget", "1.5")
+            self.page.press("#wfBudget", "Tab")
+            self.assertEqual(self.page.evaluate("wf.budget"), 1.5)
+            # con modifiche non salvate un altro preset chiede conferma nell'app, senza finestre native
+            self.page.click("[data-wfusa='ricerca']")
+            self.page.wait_for_selector("[data-wfusasi]", timeout=5000)
+            self.page.click("[data-wfusano]")
+            self.assertEqual(self.page.evaluate("wf.nodes.length"), 3)
+            self.assertEqual(self.page.input_value("#wfName"), nome)
+            self.assertEqual(self.page.evaluate("wf.nodes[1].id"), "implementa")
+            # salva: il grafo del server porta retry, timeout e budget
+            self.page.click("#wfSave")
+            self.page.wait_for_selector("text=Salvato.", timeout=8000)
+            _s, lista = self.call("GET", "/api/workflows")
+            salvato = [f for f in lista["workflows"] if f["name"] == nome]
+            self.assertEqual(len(salvato), 1)
+            salvato_id = salvato[0]["id"]
+            grafo = salvato[0]["graph"]
+            per_id = {n["id"]: n for n in grafo["nodes"]}
+            self.assertEqual((per_id["implementa"]["retry"], per_id["implementa"]["timeout"]), (2, 30))
+            self.assertEqual(per_id["verifica"]["retry"], 1)
+            self.assertEqual(grafo["budget"], 1.5)
+            # il registro di esecuzione mostra tentativo, durata e costo del nodo
+            self.page.evaluate(
+                "wfLiveNode({runId:'r1', nodeId:'implementa', status:'fatto', text:'ok', attempt:2, ms:1500, costUsd:0.0123})"
+            )
+            riga = self.page.inner_text("#wfRighe")
+            self.assertIn("tentativo 2", riga)
+            self.assertIn("1.5 s", riga)
+            self.assertIn("$0.012", riga)
+            # riaprendo il flusso salvato, i campi tornano
+            self.page.click("#wfIndietro")
+            self.page.wait_for_selector(f"[data-wfedit='{salvato_id}']", timeout=8000)
+            self.page.click(f"[data-wfedit='{salvato_id}']")
+            self.page.wait_for_selector("#wfBudget", timeout=8000)
+            self.assertEqual(self.page.input_value("#wfBudget"), "1.5")
+        finally:
+            self.page.unroute("**/api/state")
+            if salvato_id:
+                self.call("DELETE", f"/api/workflows/{salvato_id}")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1177,6 +1177,12 @@ def _workflows(_match, _body, _query):
     return {"workflows": STORE.workflows(owner=visible_owner())}
 
 
+@route("GET", "/api/workflows/presets")
+def _workflow_presets(_match, _body, _query):
+    """I flussi pronti da cui partire: nome, descrizione e grafo da riempire."""
+    return {"presets": workflows.list_presets()}
+
+
 @route("POST", "/api/workflows")
 def _add_workflow(_match, body, _query):
     name = (body.get("name") or "").strip()

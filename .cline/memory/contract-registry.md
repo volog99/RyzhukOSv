@@ -362,6 +362,7 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.workflow_state | GET | /api/workflow/state | token/sessione | implemented |
 | rz.api.workflows | GET, POST | /api/workflows | token/sessione | implemented |
 | rz.api.workflows_item | PATCH, DELETE | /api/workflows/([a-f0-9]+) | token/sessione + solo-proprietario | implemented |
+| rz.api.workflows_presets | GET | /api/workflows/presets | token/sessione | implemented |
 | rz.api.workflows_run_item | POST | /api/workflows/([a-f0-9]+)/run | token/sessione + solo-proprietario | implemented |
 | rz.api.workflows_trigger_item | POST | /api/workflows/([a-f0-9]+)/trigger | token/sessione + solo-proprietario | implemented |
 | rz.api.workflows_runs_approve_item | POST | /api/workflows/runs/([a-f0-9]+)/approve | token/sessione | implemented |
