@@ -404,3 +404,153 @@ def read_report(path: Path | str) -> dict:
         return json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise RoleEvalError(f"report illeggibile: {error}") from None
+
+
+# ------------------------------------------------------------------- promozione
+
+DEFAULT_MAX_AGE_HOURS = 24.0 * 7  # un report piu' vecchio di una settimana non promuove
+
+
+class PromotionError(RoleEvalError):
+    """La promozione a `stable` e' rifiutata: nessuna scrittura e' avvenuta."""
+
+
+def _parse_utc(value: str) -> datetime:
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        raise PromotionError(f"generatedAt non e' una data valida: {value!r}") from None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _with_quality(profile: dict, **changes: Any) -> dict:
+    quality = {**(profile.get("quality") or {}), **changes}
+    return {**profile, "quality": quality}
+
+
+def promote_to_stable(
+    profile_id: str,
+    role: str,
+    report_path: Path | str,
+    approved_by_owner: bool,
+    *,
+    dest_dir: Path | str | None = None,
+    store: Any = None,
+    actor: str = "operatore",
+    why: str = "",
+    max_age_hours: float = DEFAULT_MAX_AGE_HOURS,
+    now: datetime | None = None,
+    sets_dir: Path | str | None = None,
+) -> dict:
+    """Porta il profilo a `quality.status="stable"` per un ruolo (RFC-011 §8 punto 4).
+
+    Solo se, insieme: `approved_by_owner is True` (esattamente True, mai un valore
+    "vero"); il report e' valido (contratto), completo, dello stesso profilo/modello/
+    ruolo, della revisione attuale del profilo e del set attuale, piu' recente di
+    `max_age_hours`; `quality.min_score` del profilo e' esplicito (> 0) e il
+    punteggio lo raggiunge (>=). Scrive con `save_profile` (revisione, audit, ritorno
+    indietro con `rollback_profile`). Altrimenti solleva `PromotionError` senza
+    toccare l'archivio.
+    """
+    if approved_by_owner is not True:
+        raise PromotionError("serve l'approvazione esplicita del proprietario")
+    _check_role(role)
+    directory = dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
+    profile = local_model_profile.get_profile(profile_id, directory)
+    if profile is None:
+        raise PromotionError(f"profilo sconosciuto: {profile_id}")
+    if role not in (profile.get("roles") or {}).get("assigned", []):
+        raise PromotionError(f"il profilo {profile_id} non ha il ruolo '{role}' assegnato")
+    min_score = float((profile.get("quality") or {}).get("min_score") or 0)
+    if min_score <= 0:
+        raise PromotionError(
+            "quality.min_score e' 0: serve una soglia minima esplicita (> 0) prima di promuovere"
+        )
+
+    report = read_report(report_path)
+    errors = validate_report(report)
+    if errors:
+        raise PromotionError("report non valido: " + "; ".join(errors))
+    if report["status"] != "completed" or report["average"] is None:
+        raise PromotionError(f"valutazione non completata ({report['status']}): niente promozione")
+    if report["role"] != role:
+        raise PromotionError(f"il report e' del ruolo '{report['role']}', non '{role}'")
+    if report["profileId"] != profile["id"] or report["model"] != profile["ollama_tag"]:
+        raise PromotionError("il report non e' di questo profilo/modello")
+    if report["profileRevision"] != int(profile["revision"]):
+        raise PromotionError(
+            f"il profilo e' cambiato dopo la valutazione (revisione {report['profileRevision']} "
+            f"-> {profile['revision']}): rivaluta"
+        )
+    if report["evalSetId"] != eval_set_id(role, sets_dir):
+        raise PromotionError("il set di prova e' cambiato dopo la valutazione: rivaluta")
+    current = now or datetime.now(timezone.utc)
+    age_hours = (current - _parse_utc(report["generatedAt"])).total_seconds() / 3600
+    if age_hours > max_age_hours:
+        raise PromotionError(
+            f"report troppo vecchio ({age_hours:.1f} h, massimo {max_age_hours:g} h): rivaluta"
+        )
+    if age_hours < -1:
+        raise PromotionError("il report e' datato nel futuro")
+    score = float(report["average"])
+    if score < min_score:
+        raise PromotionError(f"punteggio {score:.4f} sotto la soglia min_score {min_score:.4f}")
+
+    return local_model_profile.save_profile(
+        _with_quality(
+            profile,
+            status="stable",
+            last_evaluation=report["generatedAt"],
+            eval_set_id=report["evalSetId"],
+        ),
+        dest_dir=directory,
+        store=store,
+        actor=actor,
+        why=why
+        or (
+            f"promosso a stable per il ruolo '{role}': punteggio {score:.4f} >= {min_score:.4f}, "
+            "approvato dal proprietario"
+        ),
+    )
+
+
+def register_evaluation(
+    report: dict,
+    *,
+    dest_dir: Path | str | None = None,
+    store: Any = None,
+    actor: str = "operatore",
+) -> dict | None:
+    """Registra l'esito di una nuova valutazione sul profilo (regola inversa).
+
+    Un modello `stable` la cui nuova valutazione sta sotto `min_score` passa a
+    `recovery` (mai a `disabled`), con `last_evaluation` aggiornata; se era stato
+    promosso per un altro ruolo (dal prefisso di `quality.eval_set_id`) resta com'e'.
+    Negli altri casi non tocca il profilo (nessuna revisione in piu') e restituisce
+    None. Restituisce il profilo salvato solo se lo ha cambiato.
+    """
+    errors = validate_report(report)
+    if errors:
+        raise RoleEvalError("report non valido: " + "; ".join(errors))
+    if report["status"] != "completed" or report["average"] is None:
+        return None
+    directory = dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
+    profile = local_model_profile.get_profile(report["profileId"], directory)
+    if profile is None:
+        return None
+    quality = profile.get("quality") or {}
+    min_score = float(quality.get("min_score") or 0)
+    promoted_for = str(quality.get("eval_set_id") or "")
+    same_role = not promoted_for or promoted_for.startswith(f"roles/{report['role']}@")
+    if quality.get("status") != "stable" or not same_role or float(report["average"]) >= min_score:
+        return None
+    return local_model_profile.save_profile(
+        _with_quality(profile, status="recovery", last_evaluation=report["generatedAt"]),
+        dest_dir=directory,
+        store=store,
+        actor=actor,
+        why=(
+            f"regola inversa: punteggio {float(report['average']):.4f} sotto min_score "
+            f"{min_score:.4f} per il ruolo '{report['role']}': stable -> recovery"
+        ),
+    )
