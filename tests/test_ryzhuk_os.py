@@ -8527,7 +8527,9 @@ class TestCampoPercorsoStatico(unittest.TestCase):
         chiavi = {riga["key"] for riga in permissions.SETTINGS}
         blocco = self.page.split("const PERCORSI_IMPOSTAZIONI = {", 1)[1].split("};", 1)[0]
         dichiarate = set(re.findall(r"^\s+(\w+): \{kind:", blocco, re.M))
-        self.assertEqual(dichiarate, {"cartella_progetto", "code_memory_root", "failure_catalog_path"})
+        self.assertEqual(
+            dichiarate, {"cartella_progetto", "code_memory_root", "failure_catalog_path"}
+        )
         self.assertLessEqual(dichiarate, chiavi)
 
     def test_comando_del_server_mcp_ha_inserisci_percorso(self):
@@ -8536,7 +8538,14 @@ class TestCampoPercorsoStatico(unittest.TestCase):
 
     def test_il_selettore_e_accessibile(self):
         js = self.page.split('<script id="js-percorso">', 1)[1].split("</script>", 1)[0]
-        for atteso in ('role="dialog"', 'aria-modal="true"', "aria-labelledby", "'Escape'", "'Tab'", "aria-pressed"):
+        for atteso in (
+            'role="dialog"',
+            'aria-modal="true"',
+            "aria-labelledby",
+            "'Escape'",
+            "'Tab'",
+            "aria-pressed",
+        ):
             self.assertIn(atteso, js)
         for vietato in ("window.prompt", "prompt(", "confirm(", "alert("):
             self.assertNotIn(vietato, js, "nel selettore niente finestre native")

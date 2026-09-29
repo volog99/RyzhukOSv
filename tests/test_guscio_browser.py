@@ -584,25 +584,39 @@ class TestGuscioNelBrowser(unittest.TestCase):
             )
             self.assertEqual(
                 etichette,
-                ["Plancia", "Uffici", "Automazioni", "Modelli", "Governor", "Ryzhuk Assistant", "Impostazioni"],
+                [
+                    "Plancia",
+                    "Uffici",
+                    "Automazioni",
+                    "Modelli",
+                    "Governor",
+                    "Ryzhuk Assistant",
+                    "Impostazioni",
+                ],
             )
             resto = len(surfaces.surfaces()) - 7
             nota = self.page.locator("#menuVoci .nota-altre").inner_text()
             self.assertIn(f"Le altre {resto} pagine", nota)
             self.assertIn("Ctrl K", nota)
             self.assertEqual(
-                self.page.evaluate("document.querySelector('#menuVoci a[aria-current=page] .lbl').textContent"),
+                self.page.evaluate(
+                    "document.querySelector('#menuVoci a[aria-current=page] .lbl').textContent"
+                ),
                 "Plancia",
             )
             self.page.click("#menuVoci a[data-vai='org/uffici']")
             self.page.wait_for_function("location.hash === '#/org/uffici'", timeout=3000)
             self.assertEqual(
-                self.page.evaluate("document.querySelector('#menuVoci a[aria-current=page] .lbl').textContent"),
+                self.page.evaluate(
+                    "document.querySelector('#menuVoci a[aria-current=page] .lbl').textContent"
+                ),
                 "Uffici",
             )
             self.page.evaluate("vai('org', 'modellilocali')")
             self.assertEqual(
-                self.page.evaluate("document.querySelector('#menuVoci a[aria-current=page] .lbl').textContent"),
+                self.page.evaluate(
+                    "document.querySelector('#menuVoci a[aria-current=page] .lbl').textContent"
+                ),
                 "Modelli",
             )
             # il logo porta alla Plancia
@@ -616,7 +630,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self._con_vista(None)
             self.page.evaluate("vai('plancia', 'oggi')")
             self.page.click("#vistaFull")
-            self.assertEqual(self.page.evaluate("localStorage.getItem('hub.menu.vista')"), "completa")
+            self.assertEqual(
+                self.page.evaluate("localStorage.getItem('hub.menu.vista')"), "completa"
+            )
             self.assertEqual(self.page.locator("#menuVoci .sez-gruppo").count(), 10)
             self.assertEqual(
                 self.page.locator("#menuVoci a.menu-pag").count(),
@@ -637,7 +653,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.click("#menuVoci a[data-vai='qualita/tracce']")
             self.page.wait_for_function("location.hash === '#/qualita/tracce'", timeout=3000)
             self.assertEqual(
-                self.page.evaluate("document.querySelector('#menuVoci a.menu-pag[aria-current=page]').textContent"),
+                self.page.evaluate(
+                    "document.querySelector('#menuVoci a.menu-pag[aria-current=page]').textContent"
+                ),
                 "Tracce",
             )
             # navigando in un'altra sezione (anche da Ctrl K) quella si apre da sola
@@ -650,7 +668,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.assertEqual(self.page.locator("#menuVoci .sez-gruppo").count(), 10)
             self.assertEqual(self.page.get_attribute("#vistaFull", "aria-pressed"), "true")
             self.page.click("#vistaEss")
-            self.assertEqual(self.page.evaluate("localStorage.getItem('hub.menu.vista')"), "essenziale")
+            self.assertEqual(
+                self.page.evaluate("localStorage.getItem('hub.menu.vista')"), "essenziale"
+            )
             self.assertEqual(self.page.locator("#menuVoci a.menu-item").count(), 7)
         finally:
             self._ripulisci_vista()
@@ -694,7 +714,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         )
         import re
 
-        emoji = re.findall("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B50\u2B55\u231A-\u23FF]", testo)
+        emoji = re.findall("[\U0001f000-\U0001faff\u2600-\u27bf\u2b50\u2b55\u231a-\u23ff]", testo)
         self.assertEqual(emoji, [], "il guscio non deve avere emoji: usare SVG a tratto")
         self.assertEqual(self.page.locator("#permBtn svg").count(), 1)
         for ident in ("permConta", "alertConta"):
@@ -704,7 +724,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
         # rotta assente: «modello: n/d»
         self.page.route(
             "**/api/models/active",
-            lambda route: route.fulfill(status=404, content_type="application/json", body='{"error":"non trovato"}'),
+            lambda route: route.fulfill(
+                status=404, content_type="application/json", body='{"error":"non trovato"}'
+            ),
         )
         try:
             self._apri()
@@ -720,14 +742,20 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 status=200,
                 content_type="application/json",
                 body=json.dumps(
-                    {"model": "qwen3.5:9b", "provider": "ollama", "role": "codice", "cost_hint": "€ 0,00"}
+                    {
+                        "model": "qwen3.5:9b",
+                        "provider": "ollama",
+                        "role": "codice",
+                        "cost_hint": "€ 0,00",
+                    }
                 ),
             ),
         )
         try:
             self._apri()
             self.page.wait_for_function(
-                "document.getElementById('modelloChip').textContent.includes('qwen3.5:9b')", timeout=5000
+                "document.getElementById('modelloChip').textContent.includes('qwen3.5:9b')",
+                timeout=5000,
             )
             chip = self.page.inner_text("#modelloChip")
             for parte in ("ollama", "codice", "€ 0,00"):
@@ -750,7 +778,8 @@ class TestGuscioNelBrowser(unittest.TestCase):
         try:
             self._apri()
             self.page.wait_for_function(
-                "document.getElementById('menuStatoAss').textContent.includes('raggiungibile')", timeout=5000
+                "document.getElementById('menuStatoAss').textContent.includes('raggiungibile')",
+                timeout=5000,
             )
         finally:
             self.page.unroute("**/api/assistant/v1/status")
@@ -788,13 +817,19 @@ class TestGuscioNelBrowser(unittest.TestCase):
                         status=200,
                         content_type="application/json",
                         body=json.dumps(
-                            {"model": "qwen3.5:9b", "provider": "ollama", "role": "codice", "cost_hint": "€ 0,00"}
+                            {
+                                "model": "qwen3.5:9b",
+                                "provider": "ollama",
+                                "role": "codice",
+                                "cost_hint": "€ 0,00",
+                            }
                         ),
                     ),
                 )
                 self.page.reload(wait_until="domcontentloaded")
                 self.page.wait_for_function(
-                    "document.getElementById('modelloChip').textContent.includes('qwen3.5:9b')", timeout=8000
+                    "document.getElementById('modelloChip').textContent.includes('qwen3.5:9b')",
+                    timeout=8000,
                 )
                 self.page.unroute("**/api/models/active")
                 riquadri = self.page.evaluate(
@@ -804,7 +839,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 riquadri.sort(key=lambda r: r[1])
                 self.assertLessEqual(riquadri[-1][2], 1366, vista)
                 for prima, dopo in zip(riquadri, riquadri[1:]):
-                    self.assertLessEqual(prima[2], dopo[1] + 0.5, f"{vista}: {prima[0]} copre {dopo[0]}")
+                    self.assertLessEqual(
+                        prima[2], dopo[1] + 0.5, f"{vista}: {prima[0]} copre {dopo[0]}"
+                    )
                 tagliati = self.page.evaluate(
                     "['.topbar .cmd', '.topbar .modello-chip', '.topbar .freno', '.crumb-top',"
                     " '.menu-piede', '.menu-vista', '#menuVoci', '.stato']"
@@ -912,12 +949,16 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.evaluate("localStorage.removeItem('hub.workspace')")
         try:
             self.page.wait_for_selector("#workspace:not(.ridotto)")
-            alt = self.page.evaluate("document.getElementById('workspace').getBoundingClientRect().height")
+            alt = self.page.evaluate(
+                "document.getElementById('workspace').getBoundingClientRect().height"
+            )
             self.assertAlmostEqual(alt, 248, delta=1)
             self.page.click("#wsTabLog")
             self.page.click("#wsRiduci")
             self.page.wait_for_selector("#workspace.ridotto")
-            alt = self.page.evaluate("document.getElementById('workspace').getBoundingClientRect().height")
+            alt = self.page.evaluate(
+                "document.getElementById('workspace').getBoundingClientRect().height"
+            )
             self.assertAlmostEqual(alt, 40, delta=1)
             self.assertTrue(self.page.is_visible("#wsEspandi"))
             self.assertIn("spazio di lavoro", self.page.inner_text("#workspace").lower())
@@ -926,7 +967,8 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.click("#wsEspandi")
             self.page.wait_for_selector("#workspace:not(.ridotto)")
             self.assertEqual(
-                self.page.get_attribute("#wsTabLog", "aria-selected"), "true",
+                self.page.get_attribute("#wsTabLog", "aria-selected"),
+                "true",
                 "la scheda scelta non e' stata ricordata",
             )
             self._apri()
@@ -946,7 +988,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.click("#wsTabTask")
             self.page.fill("#codaNuovo", "compito di prova T-101")
             self.page.press("#codaNuovo", "Enter")
-            self.page.wait_for_selector("#codaLista .compito >> text=compito di prova T-101", timeout=8000)
+            self.page.wait_for_selector(
+                "#codaLista .compito >> text=compito di prova T-101", timeout=8000
+            )
             self.assertIn("da fare", self.page.inner_text("#codaConti"))
         finally:
             _stato, dati = self.call("GET", "/api/tasks")
@@ -959,17 +1003,37 @@ class TestGuscioNelBrowser(unittest.TestCase):
         import json as _json
 
         voci = [
-            {"id": "a1", "severity": "grave", "source": "salute", "title": "Ollama non disponibile",
-             "cause": "Il servizio non risponde.", "impact": "", "suggestion": "Avvia Ollama.",
-             "log": ["18:34:55 ERR ollama timeout"], "at": "2026-09-29T16:34:55+00:00"},
-            {"id": "b2", "severity": "flusso", "source": "flusso", "title": "Errore nel passo Revisore",
-             "cause": "", "impact": "", "suggestion": "", "log": [], "at": None},
+            {
+                "id": "a1",
+                "severity": "grave",
+                "source": "salute",
+                "title": "Ollama non disponibile",
+                "cause": "Il servizio non risponde.",
+                "impact": "",
+                "suggestion": "Avvia Ollama.",
+                "log": ["18:34:55 ERR ollama timeout"],
+                "at": "2026-09-29T16:34:55+00:00",
+            },
+            {
+                "id": "b2",
+                "severity": "flusso",
+                "source": "flusso",
+                "title": "Errore nel passo Revisore",
+                "cause": "",
+                "impact": "",
+                "suggestion": "",
+                "log": [],
+                "at": None,
+            },
         ]
         self._apri()
         self.page.route(
             "**/api/errors",
-            lambda r: r.fulfill(status=200, content_type="application/json",
-                                body=_json.dumps({"errors": voci, "count": 2})),
+            lambda r: r.fulfill(
+                status=200,
+                content_type="application/json",
+                body=_json.dumps({"errors": voci, "count": 2}),
+            ),
         )
         try:
             self.page.evaluate("vai('plancia', 'errori')")
@@ -1003,12 +1067,17 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.unroute("**/api/errors")
             self.page.route(
                 "**/api/errors",
-                lambda r: r.fulfill(status=200, content_type="application/json",
-                                    body=_json.dumps({"errors": [], "count": 0})),
+                lambda r: r.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=_json.dumps({"errors": [], "count": 0}),
+                ),
             )
             self.page.evaluate("vai('plancia', 'oggi')")
             self.page.evaluate("vai('plancia', 'errori')")
-            self.page.wait_for_selector("text=Nessun errore: tutti i componenti sono sani", timeout=8000)
+            self.page.wait_for_selector(
+                "text=Nessun errore: tutti i componenti sono sani", timeout=8000
+            )
             # Errore di rete: stato con «riprova».
             self.page.unroute("**/api/errors")
             self.page.route("**/api/errors", lambda r: r.abort())
@@ -1037,38 +1106,85 @@ class TestGuscioNelBrowser(unittest.TestCase):
         import json as _json
 
         salute = {
-            "status": "degraded", "components": {}, "details": {},
+            "status": "degraded",
+            "components": {},
+            "details": {},
             "items": [
-                {"component": "governor", "label": "Governor", "status": "healthy", "detail": "Governor in osservazione."},
+                {
+                    "component": "governor",
+                    "label": "Governor",
+                    "status": "healthy",
+                    "detail": "Governor in osservazione.",
+                },
                 {"component": "tool", "label": "Strumenti", "status": "healthy", "detail": "ok"},
-                {"component": "ollama", "label": "Ollama", "status": "degraded", "detail": "Ollama non risponde."},
+                {
+                    "component": "ollama",
+                    "label": "Ollama",
+                    "status": "degraded",
+                    "detail": "Ollama non risponde.",
+                },
             ],
         }
         missioni = [
-            {"id": "aaaa1111bbbb", "objective": "Rifare la Plancia", "boss": "Direttore", "running": True,
-             "closed": False, "messages": 7, "startedAt": 1790000000},
-            {"id": "cccc2222dddd", "objective": "Missione a meta", "boss": "Direttore", "running": False,
-             "closed": False, "messages": 3, "startedAt": 1790000100},
-            {"id": "eeee3333ffff", "objective": "Missione chiusa bene", "boss": "Direttore", "running": False,
-             "closed": True, "messages": 9, "startedAt": 1790000200},
+            {
+                "id": "aaaa1111bbbb",
+                "objective": "Rifare la Plancia",
+                "boss": "Direttore",
+                "running": True,
+                "closed": False,
+                "messages": 7,
+                "startedAt": 1790000000,
+            },
+            {
+                "id": "cccc2222dddd",
+                "objective": "Missione a meta",
+                "boss": "Direttore",
+                "running": False,
+                "closed": False,
+                "messages": 3,
+                "startedAt": 1790000100,
+            },
+            {
+                "id": "eeee3333ffff",
+                "objective": "Missione chiusa bene",
+                "boss": "Direttore",
+                "running": False,
+                "closed": True,
+                "messages": 9,
+                "startedAt": 1790000200,
+            },
         ]
-        attese = [{"id": "w1", "agentId": "a", "agentName": "Direttore", "label": "Eseguire un comando",
-                   "detail": "git merge WO-0007", "key": "terminal"}]
+        attese = [
+            {
+                "id": "w1",
+                "agentId": "a",
+                "agentName": "Direttore",
+                "label": "Eseguire un comando",
+                "detail": "git merge WO-0007",
+                "key": "terminal",
+            }
+        ]
         self._apri()
         self.page.route(
             "**/api/health",
-            lambda r: r.fulfill(status=200, content_type="application/json", body=_json.dumps(salute)),
+            lambda r: r.fulfill(
+                status=200, content_type="application/json", body=_json.dumps(salute)
+            ),
         )
         chiamate = []
         self.page.route(
             "**/api/approvals/*",
-            lambda r: (chiamate.append((r.request.url, r.request.post_data)),
-                       r.fulfill(status=200, content_type="application/json", body="{}")),
+            lambda r: (
+                chiamate.append((r.request.url, r.request.post_data)),
+                r.fulfill(status=200, content_type="application/json", body="{}"),
+            ),
         )
         self.page.route(
             "**/api/missions/*/stop",
-            lambda r: (chiamate.append((r.request.url, r.request.post_data)),
-                       r.fulfill(status=200, content_type="application/json", body="{}")),
+            lambda r: (
+                chiamate.append((r.request.url, r.request.post_data)),
+                r.fulfill(status=200, content_type="application/json", body="{}"),
+            ),
         )
         try:
             # All'apertura la Plancia ha gia' letto la salute vera: la si rilegge con il finto.
@@ -1079,7 +1195,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.wait_for_function(
                 "plancia.stato !== 'loading' && !plancia.inVolo", timeout=8000
             )
-            self.page.evaluate("plancia.quando = 0; plancia.salute = null; plancia.stato = 'loading'")
+            self.page.evaluate(
+                "plancia.quando = 0; plancia.salute = null; plancia.stato = 'loading'"
+            )
             self.page.evaluate("vai('plancia', 'oggi')")
             self.page.wait_for_selector(".pln-tile", timeout=8000)
             self._plancia_dati(missioni, attese, 1.5, 5)
@@ -1103,9 +1221,18 @@ class TestGuscioNelBrowser(unittest.TestCase):
             for finto in ("13 / 15", "€ 1,84", "M-0142", "6,1 / 8,0"):
                 self.assertNotIn(finto, testo)
             # Il riquadro Salute e' un vero collegamento al pannello errori.
-            self.assertEqual(self.page.get_attribute("a.pln-tile[data-vai='plancia/errori']", "href"), "#/plancia/errori")
+            self.assertEqual(
+                self.page.get_attribute("a.pln-tile[data-vai='plancia/errori']", "href"),
+                "#/plancia/errori",
+            )
             # Le azioni rapide restano tutte.
-            for etichetta in ("Affida una missione", "Confronto", "File del progetto", "Costi", "Chiavi"):
+            for etichetta in (
+                "Affida una missione",
+                "Confronto",
+                "File del progetto",
+                "Costi",
+                "Chiavi",
+            ):
                 self.assertTrue(self.page.is_visible(f".pln-rapide >> text={etichetta}"), etichetta)
             # Le azioni esistenti funzionano: permetti, nega, ferma (con conferma), riprendi.
             self.page.click("[data-plc-yes='w1']")
@@ -1120,8 +1247,20 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.assertTrue(self.page.is_visible("[data-plc-mresume='cccc2222dddd']"))
             self.page.wait_for_timeout(300)
             urls = [u for u, _ in chiamate]
-            self.assertTrue(any(u.endswith("/api/approvals/w1") and '"approved":true' in (b or "") for u, b in chiamate), chiamate)
-            self.assertTrue(any(u.endswith("/api/approvals/w1") and '"approved":false' in (b or "") for u, b in chiamate), chiamate)
+            self.assertTrue(
+                any(
+                    u.endswith("/api/approvals/w1") and '"approved":true' in (b or "")
+                    for u, b in chiamate
+                ),
+                chiamate,
+            )
+            self.assertTrue(
+                any(
+                    u.endswith("/api/approvals/w1") and '"approved":false' in (b or "")
+                    for u, b in chiamate
+                ),
+                chiamate,
+            )
             self.assertTrue(any(u.endswith("/api/missions/aaaa1111bbbb/stop") for u in urls), urls)
             # Il clic sul riquadro Salute porta al pannello errori.
             self.page.click("a.pln-tile[data-vai='plancia/errori']")
@@ -1137,9 +1276,13 @@ class TestGuscioNelBrowser(unittest.TestCase):
             # Errore di /api/health: il riquadro lo dice e resta un collegamento.
             self.page.unroute("**/api/health")
             self.page.route("**/api/health", lambda r: r.abort())
-            self.page.evaluate("plancia.quando = 0; plancia.salute = null; plancia.stato = 'loading'")
+            self.page.evaluate(
+                "plancia.quando = 0; plancia.salute = null; plancia.stato = 'loading'"
+            )
             self.page.evaluate("vai('plancia', 'errori'); vai('plancia', 'oggi')")
-            self.page.wait_for_selector("text=Non riesco a leggere lo stato dei componenti", timeout=8000)
+            self.page.wait_for_selector(
+                "text=Non riesco a leggere lo stato dei componenti", timeout=8000
+            )
             self.assertTrue(self.page.is_visible("a.pln-tile[data-vai='plancia/errori']"))
         finally:
             self.page.unroute_all()
@@ -1175,7 +1318,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 f"Resume con stato={stato}: atteso presente={atteso_presente}",
             )
             if atteso_presente:
-                self.assertFalse(esito["disabilitato"], f"Resume con stato={stato} deve essere premibile")
+                self.assertFalse(
+                    esito["disabilitato"], f"Resume con stato={stato} deve essere premibile"
+                )
 
     _STATO_FINTO = {
         "state": "online",
@@ -1189,14 +1334,36 @@ class TestGuscioNelBrowser(unittest.TestCase):
     }
     _GRAFO_FINTO = {
         "nodes": [
-            {"id": "assistant_core", "type": "assistant_core", "label": "Ryzhuk Assistant",
-             "status": "online", "mock": False},
-            {"id": "os:ryzhuk_os", "type": "ryzhuk_os", "label": "Ryzhuk OS", "status": "online", "mock": False},
-            {"id": "tool:shell.run", "type": "tool", "label": "shell.run", "status": "idle", "mock": False},
+            {
+                "id": "assistant_core",
+                "type": "assistant_core",
+                "label": "Ryzhuk Assistant",
+                "status": "online",
+                "mock": False,
+            },
+            {
+                "id": "os:ryzhuk_os",
+                "type": "ryzhuk_os",
+                "label": "Ryzhuk OS",
+                "status": "online",
+                "mock": False,
+            },
+            {
+                "id": "tool:shell.run",
+                "type": "tool",
+                "label": "shell.run",
+                "status": "idle",
+                "mock": False,
+            },
         ],
         "edges": [
             {"id": "e1", "type": "observes", "source": "assistant_core", "target": "os:ryzhuk_os"},
-            {"id": "e2", "type": "uses_tool", "source": "assistant_core", "target": "tool:shell.run"},
+            {
+                "id": "e2",
+                "type": "uses_tool",
+                "source": "assistant_core",
+                "target": "tool:shell.run",
+            },
         ],
     }
 
@@ -1251,12 +1418,18 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self._mocka_assistente()
         self._apri()
         self.page.evaluate("vai('assistente', 'pannello')")
-        self.page.wait_for_selector("nav[aria-label=\"Schede dell'assistente\"] [data-asst-scheda]", timeout=8000)
-        colonna = "nav[aria-label=\"Schede dell'assistente\"]"
-        ids = self.page.eval_on_selector_all(f"{colonna} [data-asst-scheda]", "els => els.map(e => e.dataset.asstScheda)")
+        self.page.wait_for_selector(
+            'nav[aria-label="Schede dell\'assistente"] [data-asst-scheda]', timeout=8000
+        )
+        colonna = 'nav[aria-label="Schede dell\'assistente"]'
+        ids = self.page.eval_on_selector_all(
+            f"{colonna} [data-asst-scheda]", "els => els.map(e => e.dataset.asstScheda)"
+        )
         self.assertEqual(len(ids), 17)
         self.assertEqual(len(set(ids)), 17)
-        gruppi = self.page.eval_on_selector_all(f"{colonna} .asst-gruppo-t", "els => els.map(e => e.textContent)")
+        gruppi = self.page.eval_on_selector_all(
+            f"{colonna} .asst-gruppo-t", "els => els.map(e => e.textContent)"
+        )
         self.assertEqual(gruppi, ["Stato", "Capacità", "Controllo", "Lavoro"])
         for scheda in ids:
             self.page.click(f"{colonna} [data-asst-scheda='{scheda}']")
@@ -1271,8 +1444,12 @@ class TestGuscioNelBrowser(unittest.TestCase):
             )
         self.page.click(f"{colonna} [data-asst-scheda='observability']")
         self.assertIn("Disponibile con T-018", self.page.inner_text("#asstContenuto"))
-        self.assertIn("in arrivo", self.page.inner_text(f"{colonna} [data-asst-scheda='observability']"))
-        self.assertNotIn("in arrivo", self.page.inner_text(f"{colonna} [data-asst-scheda='overview']"))
+        self.assertIn(
+            "in arrivo", self.page.inner_text(f"{colonna} [data-asst-scheda='observability']")
+        )
+        self.assertNotIn(
+            "in arrivo", self.page.inner_text(f"{colonna} [data-asst-scheda='overview']")
+        )
         # la barra dei controlli resta su ogni scheda
         self.assertEqual(self.page.locator("#asstBarra").count(), 1)
         self.assertIn("connesso", self.page.inner_text("#asstStatoBarra"))
@@ -1303,7 +1480,8 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.click("[data-asst-azione='emergency_stop']")
         self.page.click("#asstConfermaEmergenza")
         self.page.wait_for_function(
-            "document.getElementById('asstStatoBarra').innerText.includes('arresto di emergenza')", timeout=8000
+            "document.getElementById('asstStatoBarra').innerText.includes('arresto di emergenza')",
+            timeout=8000,
         )
         self.assertEqual(richieste, [("PATCH", "/config", {"autonomy_mode": "emergency_stop"})])
         self.assertEqual(dialoghi, [], "nessun confirm/alert del browser")
@@ -1323,10 +1501,21 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self._apri()
         self.page.evaluate("vai('assistente', 'pannello')")
         self.page.wait_for_selector("#asstBarra [data-asst-modo]", timeout=8000)
-        modi = self.page.eval_on_selector_all("#asstBarra [data-asst-modo]", "els => els.map(e => e.dataset.asstModo)")
-        self.assertEqual(modi, ["locked", "manual", "supervised", "mission", "sandbox", "safe_mode"])
-        self.assertEqual(self.page.get_attribute("#asstBarra [data-asst-modo='supervised']", "aria-pressed"), "true")
-        self.assertEqual(self.page.locator("#asstBarra [data-asst-presenza]").count(), 0, "presenza non esposta: non si disegna")
+        modi = self.page.eval_on_selector_all(
+            "#asstBarra [data-asst-modo]", "els => els.map(e => e.dataset.asstModo)"
+        )
+        self.assertEqual(
+            modi, ["locked", "manual", "supervised", "mission", "sandbox", "safe_mode"]
+        )
+        self.assertEqual(
+            self.page.get_attribute("#asstBarra [data-asst-modo='supervised']", "aria-pressed"),
+            "true",
+        )
+        self.assertEqual(
+            self.page.locator("#asstBarra [data-asst-presenza]").count(),
+            0,
+            "presenza non esposta: non si disegna",
+        )
         self.page.click("#asstBarra [data-asst-modo='manual']")
         self.page.wait_for_function(
             "document.querySelector(\"#asstBarra [data-asst-modo='manual']\").getAttribute('aria-pressed') === 'true'",
@@ -1341,7 +1530,13 @@ class TestGuscioNelBrowser(unittest.TestCase):
         # sede (T-106b): solo i campi di AssistantStatusDto; niente percorso, repository, commit, endpoint
         self.page.wait_for_selector("#asstHSede", timeout=8000)
         sede = self.page.inner_text("#asstHSede >> xpath=ancestor::section")
-        for atteso in ("Modello principale", "Tool attivi", "Task attivi", "Ryzhuk OS", "Replica audit"):
+        for atteso in (
+            "Modello principale",
+            "Tool attivi",
+            "Task attivi",
+            "Ryzhuk OS",
+            "Replica audit",
+        ):
             self.assertIn(atteso, sede)
         for assente in ("Repository", "Commit", "API", "Percorso", "Cartella principale"):
             self.assertNotIn(assente, sede)
@@ -1352,14 +1547,21 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertIn("3 nodi · 2 relazioni", self.page.inner_text("#asstContenuto .asst-nc"))
         self.assertNotIn("Auto-miglioramento", self.page.inner_text("#asstContenuto"))
         self.page.click("[data-asst-vai='neuralcore']")
-        self.assertEqual(self.page.get_attribute("[data-asst-scheda='neuralcore']", "aria-current"), "page")
+        self.assertEqual(
+            self.page.get_attribute("[data-asst-scheda='neuralcore']", "aria-current"), "page"
+        )
 
     def test_B11d_la_barra_mostra_offline_e_non_configurato(self):
         """T-106a, RFC-008 D7: se l'Assistant non risponde la barra dice
         «offline» (o «non configurato») e non offre comandi; e' un degrado,
         non un errore bloccante, su ogni scheda."""
+
         def offline(route):
-            route.fulfill(status=503, content_type="application/json", body=json.dumps({"state": "assistant_offline"}))
+            route.fulfill(
+                status=503,
+                content_type="application/json",
+                body=json.dumps({"state": "assistant_offline"}),
+            )
 
         self.page.route("**/api/assistant/v1/**", offline)
         self.addCleanup(lambda: self.page.unroute("**/api/assistant/v1/**", offline))
@@ -1380,24 +1582,92 @@ class TestGuscioNelBrowser(unittest.TestCase):
     # dichiarati come tali, nessun ricordo vero viene toccato.
 
     _RICORDI_FINTI = [
-        {"source": "hierarchical_memory", "id": "m-uno", "level": "project", "scopeId": "prova", "title": "Decisione di prova",
-         "text": "Testo del primo ricordo di prova.", "status": "active", "score": 0.9, "revision": 3,
-         "importance": 0.8, "confidence": 0.9, "sensitivity": "internal", "links": ["m-due"], "updatedAt": 1790000000.0},
-        {"source": "hierarchical_memory", "id": "m-due", "level": "project", "scopeId": "prova", "title": "Secondo di prova",
-         "text": "Secondo ricordo.", "status": "active", "score": 0.5, "revision": 1,
-         "importance": None, "confidence": None, "sensitivity": "private", "links": [], "updatedAt": 1790000100.0},
-        {"source": "hierarchical_memory", "id": "m-tre", "level": "agent", "scopeId": "ag1", "title": "Terzo di prova",
-         "text": "Ricordo di livello agente.", "status": "locked", "score": 0.4, "revision": 2,
-         "importance": 0.5, "confidence": 0.7, "sensitivity": "internal", "links": [], "updatedAt": 1790000200.0},
-        {"source": "hierarchical_memory", "id": "m-quattro", "level": "personal", "scopeId": "owner", "title": "Quarto di prova",
-         "text": "Ricordo personale.", "status": "active", "score": 0.3, "revision": 5,
-         "importance": 0.2, "confidence": 0.6, "sensitivity": "private", "links": [], "updatedAt": 1790000300.0},
+        {
+            "source": "hierarchical_memory",
+            "id": "m-uno",
+            "level": "project",
+            "scopeId": "prova",
+            "title": "Decisione di prova",
+            "text": "Testo del primo ricordo di prova.",
+            "status": "active",
+            "score": 0.9,
+            "revision": 3,
+            "importance": 0.8,
+            "confidence": 0.9,
+            "sensitivity": "internal",
+            "links": ["m-due"],
+            "updatedAt": 1790000000.0,
+        },
+        {
+            "source": "hierarchical_memory",
+            "id": "m-due",
+            "level": "project",
+            "scopeId": "prova",
+            "title": "Secondo di prova",
+            "text": "Secondo ricordo.",
+            "status": "active",
+            "score": 0.5,
+            "revision": 1,
+            "importance": None,
+            "confidence": None,
+            "sensitivity": "private",
+            "links": [],
+            "updatedAt": 1790000100.0,
+        },
+        {
+            "source": "hierarchical_memory",
+            "id": "m-tre",
+            "level": "agent",
+            "scopeId": "ag1",
+            "title": "Terzo di prova",
+            "text": "Ricordo di livello agente.",
+            "status": "locked",
+            "score": 0.4,
+            "revision": 2,
+            "importance": 0.5,
+            "confidence": 0.7,
+            "sensitivity": "internal",
+            "links": [],
+            "updatedAt": 1790000200.0,
+        },
+        {
+            "source": "hierarchical_memory",
+            "id": "m-quattro",
+            "level": "personal",
+            "scopeId": "owner",
+            "title": "Quarto di prova",
+            "text": "Ricordo personale.",
+            "status": "active",
+            "score": 0.3,
+            "revision": 5,
+            "importance": 0.2,
+            "confidence": 0.6,
+            "sensitivity": "private",
+            "links": [],
+            "updatedAt": 1790000300.0,
+        },
     ]
     _CODA_FINTA = [
-        {"id": "q-uno", "status": "sensitive", "reason": "segreto rilevato nel testo", "level": "project", "scopeId": "prova",
-         "kind": "new", "targetId": "", "candidate": {"title": "Da mascherare", "text": "testo [mascherato]"}},
-        {"id": "q-due", "status": "conflict_detected", "reason": "conflitto di revisione", "level": "project", "scopeId": "prova",
-         "kind": "update", "targetId": "m-uno", "candidate": {"title": "In conflitto", "text": "altro testo"}},
+        {
+            "id": "q-uno",
+            "status": "sensitive",
+            "reason": "segreto rilevato nel testo",
+            "level": "project",
+            "scopeId": "prova",
+            "kind": "new",
+            "targetId": "",
+            "candidate": {"title": "Da mascherare", "text": "testo [mascherato]"},
+        },
+        {
+            "id": "q-due",
+            "status": "conflict_detected",
+            "reason": "conflitto di revisione",
+            "level": "project",
+            "scopeId": "prova",
+            "kind": "update",
+            "targetId": "m-uno",
+            "candidate": {"title": "In conflitto", "text": "altro testo"},
+        },
     ]
 
     def _mocka_memoria(self, ricordi=None, coda=None):
@@ -1412,7 +1682,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
             nome = percorso.split("?")[0]
 
             def ris(corpo, status=200):
-                route.fulfill(status=status, content_type="application/json", body=json.dumps(corpo))
+                route.fulfill(
+                    status=status, content_type="application/json", body=json.dumps(corpo)
+                )
 
             if req.method == "GET" and nome == "/search":
                 ris({"results": ricordi})
@@ -1454,7 +1726,11 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector("#memVista svg .mem-nodo", timeout=8000)
         self.assertEqual(self.page.locator("#memVista svg .mem-nodo").count(), 4)
         self.assertIn("Ryzhuk Assistant", self.page.text_content("#memVista svg"))
-        self.assertEqual(self.page.locator("#memVista svg .mem-arco").count(), 1, "solo il collegamento dichiarato in `links`")
+        self.assertEqual(
+            self.page.locator("#memVista svg .mem-arco").count(),
+            1,
+            "solo il collegamento dichiarato in `links`",
+        )
         pillola = self.page.inner_text("[data-mem-liv='project']")
         self.assertIn("Progetto", pillola)
         self.assertIn("2", pillola, "conteggio reale dei ricordi di livello project")
@@ -1462,11 +1738,17 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertIn("Seleziona un ricordo", self.page.inner_text("#memScheda"))
         # filtro per livello
         self.page.click("[data-mem-liv='project']")
-        self.page.wait_for_function("document.querySelectorAll('#memVista svg .mem-nodo').length === 2", timeout=4000)
+        self.page.wait_for_function(
+            "document.querySelectorAll('#memVista svg .mem-nodo').length === 2", timeout=4000
+        )
         self.assertEqual(self.page.locator("#memVista svg .mem-arco").count(), 0)
-        self.assertEqual(self.page.get_attribute("[data-mem-liv='project']", "aria-pressed"), "false")
+        self.assertEqual(
+            self.page.get_attribute("[data-mem-liv='project']", "aria-pressed"), "false"
+        )
         self.page.click("[data-mem-liv='project']")
-        self.page.wait_for_function("document.querySelectorAll('#memVista svg .mem-nodo').length === 4", timeout=4000)
+        self.page.wait_for_function(
+            "document.querySelectorAll('#memVista svg .mem-nodo').length === 4", timeout=4000
+        )
         # clic sul nodo: scheda con i metadati veri (nessun campo inventato)
         self.page.click("#memVista svg .mem-nodo[data-mem-nodo='m-uno'] circle:nth-of-type(2)")
         self.page.wait_for_selector("#memHScheda", timeout=4000)
@@ -1480,7 +1762,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertNotIn("undefined", scheda)
         # il collegato e' cliccabile e apre l'altro ricordo
         self.page.click("[data-mem-collegato='m-due']")
-        self.page.wait_for_function("document.getElementById('memHScheda').innerText === 'Secondo di prova'", timeout=4000)
+        self.page.wait_for_function(
+            "document.getElementById('memHScheda').innerText === 'Secondo di prova'", timeout=4000
+        )
         # strumenti presenti solo se la rotta esiste: niente «Sposta di livello», niente «Versione precedente»
         strumenti = self.page.inner_text("#memScheda")
         self.assertNotIn("Sposta di livello", strumenti)
@@ -1505,7 +1789,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertEqual(mutanti, [])
         self.page.click("#memDArchivia")
         self.page.click("#memConfermaArchivia")
-        self.page.wait_for_function("document.getElementById('memScheda').innerText.includes('archiviato')", timeout=4000)
+        self.page.wait_for_function(
+            "document.getElementById('memScheda').innerText.includes('archiviato')", timeout=4000
+        )
         self.assertEqual(mutanti, [("DELETE", "/project/prova/m-uno?revision=3", None)])
         self.assertIn("Archiviato.", self.page.inner_text("#memScheda"))
         self.assertEqual(dialoghi, [], "nessun confirm/alert del browser")
@@ -1524,13 +1810,19 @@ class TestGuscioNelBrowser(unittest.TestCase):
         testo = self.page.inner_text("#memCodaLista")
         self.assertIn("segreto rilevato nel testo", testo)
         # «Archivia» esiste solo dove la voce ha un ricordo di riferimento
-        self.assertEqual(self.page.locator("[data-mem-decidi='q-uno'][data-mem-azione='archive']").count(), 0)
-        self.assertEqual(self.page.locator("[data-mem-decidi='q-due'][data-mem-azione='archive']").count(), 1)
+        self.assertEqual(
+            self.page.locator("[data-mem-decidi='q-uno'][data-mem-azione='archive']").count(), 0
+        )
+        self.assertEqual(
+            self.page.locator("[data-mem-decidi='q-due'][data-mem-azione='archive']").count(), 1
+        )
         self.page.click("[data-mem-decidi='q-uno'][data-mem-azione='approve']")
         self.page.wait_for_selector("#memConfermaDecisione", timeout=4000)
         self.assertEqual(mutanti, [])
         self.page.click("#memConfermaDecisione")
-        self.page.wait_for_selector("[data-mem-decidi='q-uno'][data-mem-azione='approve']", state="detached", timeout=4000)
+        self.page.wait_for_selector(
+            "[data-mem-decidi='q-uno'][data-mem-azione='approve']", state="detached", timeout=4000
+        )
         self.assertEqual(mutanti, [("POST", "/review-queue/q-uno/decide", {"action": "approve"})])
         self.assertIn("Deciso da operatore (approve)", self.page.inner_text("#memCodaLista"))
         self.assertIn("1 da decidere", self.page.inner_text("#memHCoda >> xpath=.."))
@@ -1538,18 +1830,29 @@ class TestGuscioNelBrowser(unittest.TestCase):
     def test_B11h_memoria_stati_vuoto_e_senza_permesso(self):
         """T-106b, D11: risultati vuoti -> stato «empty» con cosa fare; coda
         negata al non proprietario -> «Non autorizzato»."""
+
         def gestore(route):
             percorso = route.request.url.split("/api/memory", 1)[1].split("?")[0]
             if percorso == "/search":
                 route.fulfill(status=200, content_type="application/json", body='{"results": []}')
             else:
-                route.fulfill(status=403, content_type="application/json", body='{"error": "solo il proprietario"}')
+                route.fulfill(
+                    status=403,
+                    content_type="application/json",
+                    body='{"error": "solo il proprietario"}',
+                )
+
         self.page.route("**/api/memory/**", gestore)
         self.addCleanup(lambda: self.page.unroute("**/api/memory/**", gestore))
         self._apri_scheda_assistant("memory")
-        self.page.wait_for_function("document.getElementById('memVista').innerText.includes('Nessun ricordo')", timeout=8000)
+        self.page.wait_for_function(
+            "document.getElementById('memVista').innerText.includes('Nessun ricordo')", timeout=8000
+        )
         self.assertIn("Nuovo ricordo", self.page.inner_text("#memVista"))
-        self.page.wait_for_function("document.getElementById('memCodaLista').innerText.includes('Non autorizzato')", timeout=8000)
+        self.page.wait_for_function(
+            "document.getElementById('memCodaLista').innerText.includes('Non autorizzato')",
+            timeout=8000,
+        )
         self.assertIn("solo il proprietario", self.page.inner_text("#memCodaLista"))
 
     def test_B11i_neural_core_nodi_di_prova_tratteggiati_e_permesso_con_conferma(self):
@@ -1558,11 +1861,40 @@ class TestGuscioNelBrowser(unittest.TestCase):
         su un permesso passa dal modale."""
         grafo = {
             "nodes": [
-                {"id": "assistant_core", "type": "assistant_core", "label": "Ryzhuk Assistant", "owner": "assistant", "status": "online", "mock": False},
-                {"id": "permission:write_files", "type": "permission", "label": "write_files", "owner": "assistant", "status": "idle", "mock": False},
-                {"id": "voice:demo", "type": "voice", "label": "Voce demo", "owner": "assistant", "status": "idle", "mock": True},
+                {
+                    "id": "assistant_core",
+                    "type": "assistant_core",
+                    "label": "Ryzhuk Assistant",
+                    "owner": "assistant",
+                    "status": "online",
+                    "mock": False,
+                },
+                {
+                    "id": "permission:write_files",
+                    "type": "permission",
+                    "label": "write_files",
+                    "owner": "assistant",
+                    "status": "idle",
+                    "mock": False,
+                },
+                {
+                    "id": "voice:demo",
+                    "type": "voice",
+                    "label": "Voce demo",
+                    "owner": "assistant",
+                    "status": "idle",
+                    "mock": True,
+                },
             ],
-            "edges": [{"id": "e1", "type": "uses", "source": "assistant_core", "target": "permission:write_files", "mock": False}],
+            "edges": [
+                {
+                    "id": "e1",
+                    "type": "uses",
+                    "source": "assistant_core",
+                    "target": "permission:write_files",
+                    "mock": False,
+                }
+            ],
         }
         azioni = []
 
@@ -1574,13 +1906,20 @@ class TestGuscioNelBrowser(unittest.TestCase):
             elif req.method == "GET" and percorso == "/graph":
                 route.fulfill(status=200, content_type="application/json", body=json.dumps(grafo))
             elif req.method == "GET" and percorso.startswith("/nodes/"):
-                nodo = next(n for n in grafo["nodes"] if n["id"] == percorso[len("/nodes/"):])
-                nodo = dict(nodo, risk_level="high", config_ref="cfg/permissions", metrics={"richieste": 4})
+                nodo = next(n for n in grafo["nodes"] if n["id"] == percorso[len("/nodes/") :])
+                nodo = dict(
+                    nodo, risk_level="high", config_ref="cfg/permissions", metrics={"richieste": 4}
+                )
                 route.fulfill(status=200, content_type="application/json", body=json.dumps(nodo))
             elif req.method == "POST":
                 azioni.append((req.method, percorso))
-                route.fulfill(status=200, content_type="application/json",
-                              body=json.dumps({"decision": {"decision": "allow", "reason": "ok"}, "result": {}}))
+                route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=json.dumps(
+                        {"decision": {"decision": "allow", "reason": "ok"}, "result": {}}
+                    ),
+                )
             else:
                 route.fulfill(status=200, content_type="application/json", body="{}")
 
@@ -1589,14 +1928,24 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self._apri_scheda_assistant("neuralcore")
         self.page.wait_for_selector("#neuralGrafoBox canvas", timeout=8000)
         self.assertEqual(self.page.evaluate("neuralCy.nodes('.nc-mock').length"), 1)
-        self.assertEqual(self.page.evaluate("neuralCy.nodes('.nc-mock').first().style('border-style')"), "dashed")
-        self.assertIn("dati di prova", self.page.evaluate("neuralCy.nodes('.nc-mock').first().data('label')"))
+        self.assertEqual(
+            self.page.evaluate("neuralCy.nodes('.nc-mock').first().style('border-style')"), "dashed"
+        )
+        self.assertIn(
+            "dati di prova", self.page.evaluate("neuralCy.nodes('.nc-mock').first().data('label')")
+        )
         self.assertIn("tratteggiato = dati di prova", self.page.inner_text(".nc"))
         self.page.click("#ncVista")
         self.page.wait_for_selector("#neuralListaBox button", timeout=4000)
-        self.assertIn("dati di prova", self.page.inner_text("#neuralListaBox button[data-nc-nodo='voice:demo']"))
+        self.assertIn(
+            "dati di prova",
+            self.page.inner_text("#neuralListaBox button[data-nc-nodo='voice:demo']"),
+        )
         self.page.click("#neuralListaBox button[data-nc-nodo='voice:demo']")
-        self.page.wait_for_function("document.getElementById('neuralDettaglio').innerText.includes('dati di prova')", timeout=4000)
+        self.page.wait_for_function(
+            "document.getElementById('neuralDettaglio').innerText.includes('dati di prova')",
+            timeout=4000,
+        )
         self.assertIn("non espone azioni", self.page.inner_text("#neuralDettaglio"))
         self.page.click("#neuralListaBox button[data-nc-nodo='permission:write_files']")
         self.page.wait_for_selector("#neuralDettaglio [data-nc-azione='enable']", timeout=4000)
@@ -1635,8 +1984,13 @@ class TestGuscioNelBrowser(unittest.TestCase):
             elif req.method == "GET" and percorso == "/config":
                 esito = (200, {"workspace_path": "C:\\lavoro\\ryzhuk"})
             else:
-                esito = gestore_rotte(req.method, percorso, corpo) or (404, {"error": "not_found", "message": "non trovato"})
-            route.fulfill(status=esito[0], content_type="application/json", body=json.dumps(esito[1]))
+                esito = gestore_rotte(req.method, percorso, corpo) or (
+                    404,
+                    {"error": "not_found", "message": "non trovato"},
+                )
+            route.fulfill(
+                status=esito[0], content_type="application/json", body=json.dumps(esito[1])
+            )
 
         self.page.route("**/api/assistant/v1/**", gestore)
         self.addCleanup(lambda: self.page.unroute("**/api/assistant/v1/**", gestore))
@@ -1645,22 +1999,47 @@ class TestGuscioNelBrowser(unittest.TestCase):
     def _cattura_scheda(self, nome):
         Path("/home/claude/g-shots").mkdir(exist_ok=True)
         self.page.set_viewport_size({"width": 1366, "height": 1000})
-        self.page.evaluate("() => { document.querySelectorAll('*').forEach((e) => { if (e.scrollTop) e.scrollTop = 0; }); window.scrollTo(0, 0); }")
+        self.page.evaluate(
+            "() => { document.querySelectorAll('*').forEach((e) => { if (e.scrollTop) e.scrollTop = 0; }); window.scrollTo(0, 0); }"
+        )
         self.page.screenshot(path=f"/home/claude/g-shots/t106c-{nome}-1366.png")
 
-    _ALLOW = {"decision": "allow", "reason": "ok", "origin": "owner_command", "snapshot_required": False}
+    _ALLOW = {
+        "decision": "allow",
+        "reason": "ok",
+        "origin": "owner_command",
+        "snapshot_required": False,
+    }
 
     def test_B11j_approvazioni_elenco_approva_con_conferma_e_nega(self):
         """T-106c: le voci vengono da GET /approvals (campi di ApprovalItemDto);
         Approva passa dal modale e invia l'hash della risorsa mostrata; Nega
         chiama la rotta; dopo l'azione l'elenco si rilegge e il conteggio scende."""
         voci = [
-            {"id": "ap-1", "kind": "approval", "resource_ref": "model:qwen", "resource_hash": "h-uno", "state": "pending",
-             "requested_by": "self_initiative", "reason": "Passare il modello a stable", "created_at": "2026-09-29T08:00:00Z",
-             "expires_at": "2099-01-01T00:00:00Z", "action_kind": "model.patch"},
-            {"id": "ap-2", "kind": "cost", "resource_ref": "tool:shell.run", "resource_hash": "", "state": "pending",
-             "requested_by": "mission:m1", "reason": "Costo stimato oltre soglia", "created_at": "2026-09-29T08:05:00Z",
-             "expires_at": "2000-01-01T00:00:00Z", "action_kind": "tool_call.execute"},
+            {
+                "id": "ap-1",
+                "kind": "approval",
+                "resource_ref": "model:qwen",
+                "resource_hash": "h-uno",
+                "state": "pending",
+                "requested_by": "self_initiative",
+                "reason": "Passare il modello a stable",
+                "created_at": "2026-09-29T08:00:00Z",
+                "expires_at": "2099-01-01T00:00:00Z",
+                "action_kind": "model.patch",
+            },
+            {
+                "id": "ap-2",
+                "kind": "cost",
+                "resource_ref": "tool:shell.run",
+                "resource_hash": "",
+                "state": "pending",
+                "requested_by": "mission:m1",
+                "reason": "Costo stimato oltre soglia",
+                "created_at": "2026-09-29T08:05:00Z",
+                "expires_at": "2000-01-01T00:00:00Z",
+                "action_kind": "tool_call.execute",
+            },
         ]
 
         def rotte(metodo, percorso, corpo):
@@ -1679,7 +2058,12 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector("[data-appr='ap-1']", timeout=8000)
         self.assertEqual(self.page.locator("[data-appr]").count(), 2)
         testo = self.page.inner_text("[data-appr='ap-1']")
-        for atteso in ("Passare il modello a stable", "self_initiative", "model:qwen", "model.patch"):
+        for atteso in (
+            "Passare il modello a stable",
+            "self_initiative",
+            "model:qwen",
+            "model.patch",
+        ):
             self.assertIn(atteso, testo)
         self.assertIn("scaduta", self.page.inner_text("[data-appr='ap-2']"))
         self.assertTrue(self.page.is_disabled("[data-appr='ap-2'] [data-as-az='approve']"))
@@ -1696,7 +2080,10 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertIn("Approvata", self.page.inner_text("#asEsito"))
         self.assertEqual(self.page.inner_text("[data-asst-scheda='approvals'] .asst-conta"), "1")
         self.page.click("[data-appr='ap-2'] [data-as-az='deny']")
-        self.page.wait_for_function("document.getElementById('asstContenuto').innerText.includes('Nessuna approvazione in attesa')", timeout=4000)
+        self.page.wait_for_function(
+            "document.getElementById('asstContenuto').innerText.includes('Nessuna approvazione in attesa')",
+            timeout=4000,
+        )
         self.assertEqual(mutanti[-1], ("POST", "/approvals/ap-2/deny", None))
         self.assertIn("Richiesta negata", self.page.inner_text("#asEsito"))
         self.assertEqual(self.page.locator("[data-asst-scheda='approvals'] .asst-conta").count(), 0)
@@ -1721,29 +2108,71 @@ class TestGuscioNelBrowser(unittest.TestCase):
         mutanti = self._mocka_schede(rotte)
         self._apri_scheda_assistant("permissions")
         self.page.wait_for_selector("[data-perm='write_files']", timeout=8000)
-        self.assertIn("solo comando del proprietario", self.page.inner_text("[data-perm='governor_manage']"))
+        self.assertIn(
+            "solo comando del proprietario", self.page.inner_text("[data-perm='governor_manage']")
+        )
         self._cattura_scheda("permessi")
-        risposte.append((202, {"decision": {**self._ALLOW, "decision": "require_approval", "reason": "Serve il tuo consenso", "required_approval": "owner"}, "approval_id": "ap-9"}))
+        risposte.append(
+            (
+                202,
+                {
+                    "decision": {
+                        **self._ALLOW,
+                        "decision": "require_approval",
+                        "reason": "Serve il tuo consenso",
+                        "required_approval": "owner",
+                    },
+                    "approval_id": "ap-9",
+                },
+            )
+        )
         self.page.click("[data-perm='write_files'] [data-as-az='perm-toggle']")
         self.page.wait_for_selector("#asDiff", timeout=4000)
         self.assertIn("spento", self.page.inner_text("#asDiff"))
         self.assertIn("attivo", self.page.inner_text("#asDiff"))
         self.assertEqual(mutanti, [])
         self.page.click("#asConfSi")
-        self.page.wait_for_function("document.getElementById('asEsito').innerText.includes('in attesa di approvazione')", timeout=4000)
-        self.assertEqual(mutanti[0], ("PATCH", "/permissions", {"write_files": {"state": "on", "scope": [], "owner_command_only": False}}))
+        self.page.wait_for_function(
+            "document.getElementById('asEsito').innerText.includes('in attesa di approvazione')",
+            timeout=4000,
+        )
+        self.assertEqual(
+            mutanti[0],
+            (
+                "PATCH",
+                "/permissions",
+                {"write_files": {"state": "on", "scope": [], "owner_command_only": False}},
+            ),
+        )
         self.assertIn("decisione: require_approval", self.page.inner_text("#asEsito"))
         self.assertIn("ap-9", self.page.inner_text("#asEsito"))
         # modifica dello scope: form, poi riepilogo, poi conferma
-        risposte.append((200, {"decision": {**self._ALLOW, "snapshot_required": True}, "result": permessi}))
+        risposte.append(
+            (200, {"decision": {**self._ALLOW, "snapshot_required": True}, "result": permessi})
+        )
         self.page.click("[data-perm='write_files'] [data-as-az='perm-modifica']")
         self.page.fill("#asPermScope", "C:\\lavoro\\ryzhuk\n  D:\\dati ")
         self.page.click("#asModSi")
         self.page.wait_for_selector("#asDiff", timeout=4000)
         self.assertIn("C:\\lavoro\\ryzhuk, D:\\dati", self.page.inner_text("#asDiff"))
         self.page.click("#asConfSi")
-        self.page.wait_for_function("document.getElementById('asEsito').innerText.includes('aggiornato')", timeout=4000)
-        self.assertEqual(mutanti[1], ("PATCH", "/permissions", {"write_files": {"state": "off", "scope": ["C:\\lavoro\\ryzhuk", "D:\\dati"], "owner_command_only": False}}))
+        self.page.wait_for_function(
+            "document.getElementById('asEsito').innerText.includes('aggiornato')", timeout=4000
+        )
+        self.assertEqual(
+            mutanti[1],
+            (
+                "PATCH",
+                "/permissions",
+                {
+                    "write_files": {
+                        "state": "off",
+                        "scope": ["C:\\lavoro\\ryzhuk", "D:\\dati"],
+                        "owner_command_only": False,
+                    }
+                },
+            ),
+        )
         self.assertIn("Rollback disponibile", self.page.inner_text("#asEsito"))
         self.assertIn("decisione: allow", self.page.inner_text("#asEsito"))
         # nessuna differenza: il riepilogo non parte
@@ -1757,18 +2186,41 @@ class TestGuscioNelBrowser(unittest.TestCase):
         «Ripristina» chiede conferma dicendo cosa verra' ripristinato e chiama
         POST /rollback/{id}."""
         snap = [
-            {"id": "snap-1", "created_at": "2026-09-28T10:00:00Z", "sha256": "a" * 64, "scope": "full", "automatic": False},
-            {"id": "snap-2", "created_at": "2026-09-29T07:00:00Z", "sha256": "b" * 64, "scope": "full", "automatic": True},
+            {
+                "id": "snap-1",
+                "created_at": "2026-09-28T10:00:00Z",
+                "sha256": "a" * 64,
+                "scope": "full",
+                "automatic": False,
+            },
+            {
+                "id": "snap-2",
+                "created_at": "2026-09-29T07:00:00Z",
+                "sha256": "b" * 64,
+                "scope": "full",
+                "automatic": True,
+            },
         ]
 
         def rotte(metodo, percorso, corpo):
             if metodo == "GET" and percorso == "/snapshots":
                 return 200, snap
             if metodo == "POST" and percorso == "/snapshots":
-                snap.append({"id": "snap-3", "created_at": "2026-09-29T09:00:00Z", "sha256": "c" * 64, "scope": "full", "automatic": False})
+                snap.append(
+                    {
+                        "id": "snap-3",
+                        "created_at": "2026-09-29T09:00:00Z",
+                        "sha256": "c" * 64,
+                        "scope": "full",
+                        "automatic": False,
+                    }
+                )
                 return 201, {"decision": self._ALLOW, "result": snap[-1]}
             if metodo == "POST" and percorso == "/rollback/snap-1":
-                return 200, {"decision": {**self._ALLOW, "snapshot_required": True, "risk_class": "g3"}, "result": {"restored": True, "id": "snap-1"}}
+                return 200, {
+                    "decision": {**self._ALLOW, "snapshot_required": True, "risk_class": "g3"},
+                    "result": {"restored": True, "id": "snap-1"},
+                }
             return None
 
         mutanti = self._mocka_schede(rotte)
@@ -1787,9 +2239,15 @@ class TestGuscioNelBrowser(unittest.TestCase):
         conferma = self.page.inner_text("#sheet")
         self.assertIn("modelli, strumenti e server MCP", conferma)
         self.assertEqual(len(mutanti), 1)
-        self.assertTrue(self.page.evaluate("document.getElementById('asConfSi').classList.contains('pericolosa')"))
+        self.assertTrue(
+            self.page.evaluate(
+                "document.getElementById('asConfSi').classList.contains('pericolosa')"
+            )
+        )
         self.page.click("#asConfSi")
-        self.page.wait_for_function("document.getElementById('asEsito').innerText.includes('ripristinato')", timeout=4000)
+        self.page.wait_for_function(
+            "document.getElementById('asEsito').innerText.includes('ripristinato')", timeout=4000
+        )
         self.assertEqual(mutanti[-1], ("POST", "/rollback/snap-1", None))
         self.assertIn("rischio g3", self.page.inner_text("#asEsito"))
         self.assertIn("Rollback disponibile", self.page.inner_text("#asEsito"))
@@ -1800,13 +2258,41 @@ class TestGuscioNelBrowser(unittest.TestCase):
         importa legge il file scelto e chiede conferma; il server MCP si
         aggiunge (campo percorso per il comando), si aggiorna e si rimuove."""
         strumenti = [
-            {"id": "shell.run", "name": "Shell", "provider": "local", "capability": "execute_commands", "risk": "critical",
-             "state": "off", "confirmation_required": True, "created_at": "2026-09-01T00:00:00Z"},
-            {"id": "fs.read", "name": "Lettura file", "provider": "local", "capability": "read_files", "risk": "low",
-             "state": "on", "confirmation_required": False, "created_at": "2026-09-01T00:00:00Z"},
+            {
+                "id": "shell.run",
+                "name": "Shell",
+                "provider": "local",
+                "capability": "execute_commands",
+                "risk": "critical",
+                "state": "off",
+                "confirmation_required": True,
+                "created_at": "2026-09-01T00:00:00Z",
+            },
+            {
+                "id": "fs.read",
+                "name": "Lettura file",
+                "provider": "local",
+                "capability": "read_files",
+                "risk": "low",
+                "state": "on",
+                "confirmation_required": False,
+                "created_at": "2026-09-01T00:00:00Z",
+            },
         ]
-        server = [{"id": "fsmcp", "name": "File MCP", "transport": "stdio", "command": "C:\\bin\\mcp.exe", "arguments": ["--radice", "C:\\lavoro"],
-                   "enabled": True, "tool_count": 3, "last_refresh_at": "2026-09-29T06:00:00Z", "last_error": "timeout", "created_at": "2026-09-02T00:00:00Z"}]
+        server = [
+            {
+                "id": "fsmcp",
+                "name": "File MCP",
+                "transport": "stdio",
+                "command": "C:\\bin\\mcp.exe",
+                "arguments": ["--radice", "C:\\lavoro"],
+                "enabled": True,
+                "tool_count": 3,
+                "last_refresh_at": "2026-09-29T06:00:00Z",
+                "last_error": "timeout",
+                "created_at": "2026-09-02T00:00:00Z",
+            }
+        ]
 
         def rotte(metodo, percorso, corpo):
             if metodo == "GET" and percorso == "/tools":
@@ -1816,14 +2302,24 @@ class TestGuscioNelBrowser(unittest.TestCase):
             if metodo == "GET" and percorso == "/mcp/servers":
                 return 200, server
             if metodo == "PATCH" and percorso.startswith("/tools/"):
-                t = next(x for x in strumenti if x["id"] == percorso[len("/tools/"):])
+                t = next(x for x in strumenti if x["id"] == percorso[len("/tools/") :])
                 t["state"] = corpo["state"]
                 return 200, {"decision": self._ALLOW, "result": t}
             if metodo == "POST" and percorso == "/tools/import":
                 return 200, {"decision": self._ALLOW, "result": corpo}
             if metodo == "POST" and percorso == "/mcp/servers":
-                server.append({"id": corpo["id"], "name": corpo["name"], "transport": corpo["transport"], "command": corpo.get("command"),
-                               "arguments": corpo.get("arguments"), "enabled": True, "tool_count": 0, "created_at": "2026-09-29T09:00:00Z"})
+                server.append(
+                    {
+                        "id": corpo["id"],
+                        "name": corpo["name"],
+                        "transport": corpo["transport"],
+                        "command": corpo.get("command"),
+                        "arguments": corpo.get("arguments"),
+                        "enabled": True,
+                        "tool_count": 0,
+                        "created_at": "2026-09-29T09:00:00Z",
+                    }
+                )
                 return 200, {"decision": self._ALLOW, "result": server[-1]}
             if metodo == "POST" and percorso == "/mcp/servers/fsmcp/refresh":
                 return 200, {"decision": self._ALLOW, "result": server[0]}
@@ -1845,11 +2341,21 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector("#asConfSi", timeout=4000)
         self.assertEqual(mutanti, [])
         self.page.click("#asConfSi")
-        self.page.wait_for_function("document.querySelector(\"[data-tool='shell.run']\").innerText.includes('● consentito')", timeout=4000)
+        self.page.wait_for_function(
+            "document.querySelector(\"[data-tool='shell.run']\").innerText.includes('● consentito')",
+            timeout=4000,
+        )
         self.assertEqual(mutanti[0], ("PATCH", "/tools/shell.run", {"state": "on"}))
         self.page.click("[data-tool='fs.read'] [data-as-az='tool-toggle']")
-        self.page.wait_for_function("document.querySelector(\"[data-tool='fs.read']\").innerText.includes('○ non consentito')", timeout=4000)
-        self.assertEqual(mutanti[1], ("PATCH", "/tools/fs.read", {"state": "off"}), "basso rischio: nessun modale")
+        self.page.wait_for_function(
+            "document.querySelector(\"[data-tool='fs.read']\").innerText.includes('○ non consentito')",
+            timeout=4000,
+        )
+        self.assertEqual(
+            mutanti[1],
+            ("PATCH", "/tools/fs.read", {"state": "off"}),
+            "basso rischio: nessun modale",
+        )
         # esporta
         with self.page.expect_download() as scarico:
             self.page.click("#asToolEsporta")
@@ -1864,18 +2370,27 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.wait_for_selector("#asConfSi", timeout=4000)
             self.assertIn("sostituito", self.page.inner_text("#sheet"))
             self.page.click("#asConfSi")
-            self.page.wait_for_function("document.getElementById('asEsito').innerText.includes('Importati 2')", timeout=4000)
+            self.page.wait_for_function(
+                "document.getElementById('asEsito').innerText.includes('Importati 2')", timeout=4000
+            )
             self.assertEqual(mutanti[-1], ("POST", "/tools/import", strumenti))
             f.write_text('{"non": "un elenco"}', encoding="utf-8")
             self.page.set_input_files("#asToolFile", str(f))
-            self.page.wait_for_function("document.getElementById('asEsito').innerText.includes('File non valido')", timeout=4000)
+            self.page.wait_for_function(
+                "document.getElementById('asEsito').innerText.includes('File non valido')",
+                timeout=4000,
+            )
         # server MCP
         self.page.click("[data-mcp='fsmcp'] [data-as-az='mcp-refresh']")
-        self.page.wait_for_function("document.getElementById('asEsito').innerText.includes('aggiornati')", timeout=4000)
+        self.page.wait_for_function(
+            "document.getElementById('asEsito').innerText.includes('aggiornati')", timeout=4000
+        )
         self.assertEqual(mutanti[-1], ("POST", "/mcp/servers/fsmcp/refresh", None))
         self.page.click("#asMcpNuovo")
         self.page.wait_for_selector("#asMcpId", timeout=4000)
-        self.assertEqual(self.page.locator("#sheet .campo-percorso[data-kind='file'] [data-sfoglia]").count(), 1)
+        self.assertEqual(
+            self.page.locator("#sheet .campo-percorso[data-kind='file'] [data-sfoglia]").count(), 1
+        )
         self.page.click("#asModSi")
         self.assertIn("identificativo", self.page.inner_text("#asModErr"))
         self.page.fill("#asMcpId", "nuovo")
@@ -1884,10 +2399,27 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.fill("#asMcpArgs", "--a\n--b")
         self.page.click("#asModSi")
         self.page.wait_for_selector("[data-mcp='nuovo']", timeout=4000)
-        self.assertEqual(mutanti[-1], ("POST", "/mcp/servers", {"id": "nuovo", "name": "Nuovo server", "transport": "stdio", "command": "C:\\bin\\nuovo.exe", "arguments": ["--a", "--b"]}))
+        self.assertEqual(
+            mutanti[-1],
+            (
+                "POST",
+                "/mcp/servers",
+                {
+                    "id": "nuovo",
+                    "name": "Nuovo server",
+                    "transport": "stdio",
+                    "command": "C:\\bin\\nuovo.exe",
+                    "arguments": ["--a", "--b"],
+                },
+            ),
+        )
         self.page.click("[data-mcp='nuovo'] [data-as-az='mcp-rimuovi']")
         self.page.wait_for_selector("#asConfSi", timeout=4000)
-        self.assertTrue(self.page.evaluate("document.getElementById('asConfSi').classList.contains('pericolosa')"))
+        self.assertTrue(
+            self.page.evaluate(
+                "document.getElementById('asConfSi').classList.contains('pericolosa')"
+            )
+        )
         self.page.click("#asConfSi")
         self.page.wait_for_selector("[data-mcp='nuovo']", state="detached", timeout=4000)
         self.assertEqual(mutanti[-1], ("DELETE", "/mcp/servers/nuovo", None))
@@ -1896,26 +2428,68 @@ class TestGuscioNelBrowser(unittest.TestCase):
         """T-106c: la scheda Modelli resta con l'instradamento e affianca il
         Registro: elenco, prova, modifica (PATCH dei soli campi cambiati, con
         promozione a stable in attesa di approvazione), scopri e rimuovi."""
-        modelli = [{"id": "qwen3.5:9b", "provider": "ollama", "role": "planner", "status": "candidate", "is_primary_for_role": True,
-                    "is_fallback_for_role": False, "base_url": "http://127.0.0.1:11434", "temperature": 0.7, "max_tokens": 4096,
-                    "context_window": 32768, "has_key": False, "created_at": "2026-09-01T00:00:00Z", "updated_at": "2026-09-20T00:00:00Z"}]
+        modelli = [
+            {
+                "id": "qwen3.5:9b",
+                "provider": "ollama",
+                "role": "planner",
+                "status": "candidate",
+                "is_primary_for_role": True,
+                "is_fallback_for_role": False,
+                "base_url": "http://127.0.0.1:11434",
+                "temperature": 0.7,
+                "max_tokens": 4096,
+                "context_window": 32768,
+                "has_key": False,
+                "created_at": "2026-09-01T00:00:00Z",
+                "updated_at": "2026-09-20T00:00:00Z",
+            }
+        ]
 
         def rotte(metodo, percorso, corpo):
             if metodo == "GET" and percorso == "/models":
                 return 200, modelli
             if metodo == "POST" and percorso == "/models/qwen3.5:9b/test":
-                modelli[0]["last_test"] = {"success": True, "latency_ms": 321, "response_excerpt": "ciao", "tested_at": "2026-09-29T09:00:00Z"}
+                modelli[0]["last_test"] = {
+                    "success": True,
+                    "latency_ms": 321,
+                    "response_excerpt": "ciao",
+                    "tested_at": "2026-09-29T09:00:00Z",
+                }
                 return 200, {"decision": self._ALLOW, "result": modelli[0]["last_test"]}
             if metodo == "PATCH" and percorso == "/models/qwen3.5:9b":
                 if corpo.get("status") == "stable":
-                    return 202, {"decision": {**self._ALLOW, "decision": "require_approval", "reason": "Promozione a stable: serve il proprietario"}, "approval_id": "ap-p"}
+                    return 202, {
+                        "decision": {
+                            **self._ALLOW,
+                            "decision": "require_approval",
+                            "reason": "Promozione a stable: serve il proprietario",
+                        },
+                        "approval_id": "ap-p",
+                    }
                 modelli[0].update({k: v for k, v in corpo.items() if k != "api_key"})
                 return 200, {"decision": self._ALLOW, "result": modelli[0]}
             if metodo == "POST" and percorso == "/models/discover":
-                return 200, {"decision": self._ALLOW, "result": {"success": True, "models": [{"id": "llama3:8b", "description": "8B"}]}}
+                return 200, {
+                    "decision": self._ALLOW,
+                    "result": {
+                        "success": True,
+                        "models": [{"id": "llama3:8b", "description": "8B"}],
+                    },
+                }
             if metodo == "POST" and percorso == "/models":
-                modelli.append({"id": corpo["id"], "provider": corpo["provider"], "role": corpo["role"], "status": "experimental", "base_url": "http://127.0.0.1:11434",
-                                "has_key": False, "created_at": "2026-09-29T09:00:00Z", "updated_at": "2026-09-29T09:00:00Z"})
+                modelli.append(
+                    {
+                        "id": corpo["id"],
+                        "provider": corpo["provider"],
+                        "role": corpo["role"],
+                        "status": "experimental",
+                        "base_url": "http://127.0.0.1:11434",
+                        "has_key": False,
+                        "created_at": "2026-09-29T09:00:00Z",
+                        "updated_at": "2026-09-29T09:00:00Z",
+                    }
+                )
                 return 200, {"decision": self._ALLOW, "result": modelli[-1]}
             if metodo == "DELETE" and percorso == "/models/llama3:8b":
                 modelli.pop()
@@ -1932,7 +2506,10 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertIn("Mai provato", self.page.inner_text("[data-model='qwen3.5:9b']"))
         self._cattura_scheda("modelli")
         self.page.click("[data-model='qwen3.5:9b'] [data-as-az='mod-prova']")
-        self.page.wait_for_function("document.querySelector(\"[data-model='qwen3.5:9b']\").innerText.includes('321 ms')", timeout=4000)
+        self.page.wait_for_function(
+            "document.querySelector(\"[data-model='qwen3.5:9b']\").innerText.includes('321 ms')",
+            timeout=4000,
+        )
         self.assertEqual(mutanti[0], ("POST", "/models/qwen3.5:9b/test", None))
         self.assertIn("riuscita", self.page.inner_text("#asEsito"))
         # modifica: solo i campi cambiati
@@ -1941,12 +2518,18 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertIn("Nessuna modifica", self.page.inner_text("#asModErr"))
         self.page.fill("#asModTemp", "0,2")
         self.page.click("#asModSi")
-        self.page.wait_for_function("document.querySelector(\"[data-model='qwen3.5:9b']\").innerText.includes('0.2')", timeout=4000)
+        self.page.wait_for_function(
+            "document.querySelector(\"[data-model='qwen3.5:9b']\").innerText.includes('0.2')",
+            timeout=4000,
+        )
         self.assertEqual(mutanti[1], ("PATCH", "/models/qwen3.5:9b", {"temperature": 0.2}))
         self.page.click("[data-model='qwen3.5:9b'] [data-as-az='mod-modifica']")
         self.page.select_option("#asModStato", "stable")
         self.page.click("#asModSi")
-        self.page.wait_for_function("document.getElementById('asEsito').innerText.includes('in attesa di approvazione')", timeout=4000)
+        self.page.wait_for_function(
+            "document.getElementById('asEsito').innerText.includes('in attesa di approvazione')",
+            timeout=4000,
+        )
         self.assertEqual(mutanti[2], ("PATCH", "/models/qwen3.5:9b", {"status": "stable"}))
         # scopri e registra
         self.page.click("#asModScopri")
@@ -1957,10 +2540,17 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.select_option("#asRgRuolo", "coder")
         self.page.click("#asModSi")
         self.page.wait_for_selector("[data-model='llama3:8b']", timeout=4000)
-        self.assertEqual(mutanti[4], ("POST", "/models", {"id": "llama3:8b", "provider": "ollama", "role": "coder"}))
+        self.assertEqual(
+            mutanti[4],
+            ("POST", "/models", {"id": "llama3:8b", "provider": "ollama", "role": "coder"}),
+        )
         self.page.click("[data-model='llama3:8b'] [data-as-az='mod-rimuovi']")
         self.page.wait_for_selector("#asConfSi", timeout=4000)
-        self.assertTrue(self.page.evaluate("document.getElementById('asConfSi').classList.contains('pericolosa')"))
+        self.assertTrue(
+            self.page.evaluate(
+                "document.getElementById('asConfSi').classList.contains('pericolosa')"
+            )
+        )
         self.page.click("#asConfSi")
         self.page.wait_for_selector("[data-model='llama3:8b']", state="detached", timeout=4000)
         self.assertEqual(mutanti[5], ("DELETE", "/models/llama3:8b", None))
@@ -1972,6 +2562,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         """T-106c, D11: elenco vuoto, Assistant offline (503), non autorizzato
         (403) ed errore del servizio (500) hanno ciascuno il proprio stato,
         con una frase su cosa fare."""
+
         def rotte(metodo, percorso, corpo):
             if percorso == "/approvals":
                 return 503, {"state": "assistant_offline"}
@@ -1987,21 +2578,36 @@ class TestGuscioNelBrowser(unittest.TestCase):
 
         self._mocka_schede(rotte)
         self._apri_scheda_assistant("approvals")
-        self.page.wait_for_function("document.getElementById('asstContenuto').innerText.includes('Assistant offline')", timeout=8000)
+        self.page.wait_for_function(
+            "document.getElementById('asstContenuto').innerText.includes('Assistant offline')",
+            timeout=8000,
+        )
         self.assertIn("Avvialo", self.page.inner_text("#asstContenuto"))
         self.page.click("[data-asst-scheda='permissions']")
-        self.page.wait_for_function("document.getElementById('asstContenuto').innerText.includes('Non autorizzato')", timeout=4000)
+        self.page.wait_for_function(
+            "document.getElementById('asstContenuto').innerText.includes('Non autorizzato')",
+            timeout=4000,
+        )
         self.assertIn("Solo il proprietario", self.page.inner_text("#asstContenuto"))
         self.page.click("[data-asst-scheda='snapshots']")
-        self.page.wait_for_function("document.getElementById('asstContenuto').innerText.includes('database bloccato')", timeout=4000)
+        self.page.wait_for_function(
+            "document.getElementById('asstContenuto').innerText.includes('database bloccato')",
+            timeout=4000,
+        )
         self.assertEqual(self.page.locator("#asSnapCrea").count(), 1)
         self.assertTrue(self.page.is_disabled("#asSnapCrea"), "senza elenco non si crea nulla")
         self.page.click("[data-asst-scheda='tools']")
-        self.page.wait_for_function("document.getElementById('asstContenuto').innerText.includes('Nessuno strumento registrato')", timeout=4000)
+        self.page.wait_for_function(
+            "document.getElementById('asstContenuto').innerText.includes('Nessuno strumento registrato')",
+            timeout=4000,
+        )
         self.assertIn("Nessun server MCP", self.page.inner_text("#asstContenuto"))
         self.page.click("[data-asst-scheda='models']")
         self.page.click("#asModVistaReg")
-        self.page.wait_for_function("document.getElementById('asstContenuto').innerText.includes('non è configurato')", timeout=4000)
+        self.page.wait_for_function(
+            "document.getElementById('asstContenuto').innerText.includes('non è configurato')",
+            timeout=4000,
+        )
 
     def test_B12_lo_stato_paused_si_vede_nella_overview(self):
         self._apri()
@@ -2828,7 +3434,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
 
     def _attendi_percorso(self, atteso):
         self.page.wait_for_function(
-            "(p) => document.getElementById('pcPercorso').value === p", arg=str(atteso), timeout=5000
+            "(p) => document.getElementById('pcPercorso').value === p",
+            arg=str(atteso),
+            timeout=5000,
         )
 
     def test_T103_scegliPercorso_esiste_e_apre_un_dialog_accessibile(self):
@@ -2879,13 +3487,12 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self._attendi_percorso(base / "beta")
         self.assertEqual(
             self.page.eval_on_selector_all(
-                "#pcRighe .pc-riga", "els => els.map(e => e.querySelector('.pc-nome span').textContent)"
+                "#pcRighe .pc-riga",
+                "els => els.map(e => e.querySelector('.pc-nome span').textContent)",
             ),
             ["interna"],
         )
-        self.page.wait_for_function(
-            "!document.getElementById('pcUsa').disabled", timeout=5000
-        )
+        self.page.wait_for_function("!document.getElementById('pcUsa').disabled", timeout=5000)
         self.page.click("#pcUsa")
         self.page.wait_for_selector("#pcVelo", state="detached", timeout=5000)
         self.assertEqual(self.page.input_value("#tCampo"), str(base / "beta"))
@@ -2906,7 +3513,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self._attendi_percorso(base / "alfa")  # il clic seleziona: il campo segue
         self.page.keyboard.press("Enter")  # Invio sulla riga: entra
         self._attendi_cartella("alfa")
-        self.page.wait_for_selector("#pcRighe .pc-stato", timeout=5000)  # vuota: nessuna sottocartella
+        self.page.wait_for_selector(
+            "#pcRighe .pc-stato", timeout=5000
+        )  # vuota: nessuna sottocartella
         self.page.wait_for_function("!document.getElementById('pcUsa').disabled", timeout=5000)
         self.page.focus("#pcPercorso")
         self.page.keyboard.press("Enter")  # Invio nel campo: conferma
@@ -2970,7 +3579,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertEqual(nomi, ["alfa", "beta", "modello.gguf"])
         self.page.click("#pcVelo [data-pc=nascoste]")
         self.page.wait_for_selector("#pcRighe .pc-riga:has-text('.segreta')", timeout=5000)
-        self.assertEqual(self.page.get_attribute("#pcVelo [data-pc=nascoste]", "aria-pressed"), "true")
+        self.assertEqual(
+            self.page.get_attribute("#pcVelo [data-pc=nascoste]", "aria-pressed"), "true"
+        )
         self.page.click("#pcRighe .pc-riga:has-text('modello.gguf')")
         self._attendi_percorso(base / "modello.gguf")
         self.page.wait_for_function("!document.getElementById('pcUsa').disabled", timeout=5000)
@@ -2985,9 +3596,12 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self._apri_selettore()
         self._attendi_cartella("beta")
         # il campo del dialog resta quello scritto: "non esiste ancora" ma si puo' usare
-        self.assertEqual(self.page.input_value("#pcPercorso"), str(base / "beta" / "non-esiste-ancora"))
+        self.assertEqual(
+            self.page.input_value("#pcPercorso"), str(base / "beta" / "non-esiste-ancora")
+        )
         self.page.wait_for_function(
-            "document.getElementById('pcBadge').textContent.includes('non esiste ancora')", timeout=5000
+            "document.getElementById('pcBadge').textContent.includes('non esiste ancora')",
+            timeout=5000,
         )
         self.assertFalse(self.page.is_disabled("#pcUsa"))
         # un percorso relativo e' un errore del server (400) mostrato in chiaro
@@ -3018,7 +3632,8 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertEqual(self.page.get_attribute("#tProva .campo-percorso", "data-stato"), "warn")
         self.page.fill("#tCampo", "relativa/non-va")
         self.page.wait_for_function(
-            "document.getElementById('tCampo').getAttribute('aria-invalid') === 'true'", timeout=5000
+            "document.getElementById('tCampo').getAttribute('aria-invalid') === 'true'",
+            timeout=5000,
         )
         self.page.fill("#tCampo", "")
         self.page.wait_for_function(
@@ -3067,7 +3682,6 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.input_value("#svCmd"), f'npx server "{base / "con spazio"}" --fine'
         )
 
-
     def test_T101b_la_sessione_del_terminale_sopravvive_al_ricaricamento(self):
         """T-101b: «+» crea una sessione nel server, ricaricare la pagina la
         riaggancia (stessa linguetta, trascritto con l'output di prima)."""
@@ -3113,7 +3727,6 @@ class TestGuscioNelBrowser(unittest.TestCase):
             for voce in resto.get("sessions", []):
                 self.call("DELETE", f"/api/terminal-sessions/{voce['id']}")
 
-
     def test_T101b_sessione_finita_si_riapre_e_il_menu_dei_profili_c_e(self):
         """T-101b: un processo uscito e' «terminata» con «Riapri»; il menu «▾»
         elenca i profili dichiarati dal server."""
@@ -3151,7 +3764,6 @@ class TestGuscioNelBrowser(unittest.TestCase):
             for voce in resto.get("sessions", []):
                 self.call("DELETE", f"/api/terminal-sessions/{voce['id']}")
 
-
     def test_T105_file_md_si_apre_senza_errori_js(self):
         """Progetto > File: un .md apre l'editor CodeMirror senza «lang is not iterable»."""
         folder = tempfile.mkdtemp()
@@ -3169,26 +3781,40 @@ class TestGuscioNelBrowser(unittest.TestCase):
         )
         self.assertEqual(self.page_errors[prima:], [])
 
-
     def test_T105_errori_voce_selezionata_ha_il_bordo_della_sua_gravita(self):
         import json as _json
 
         voci = [
-            {"id": f"e{i}", "severity": sev, "source": "salute", "title": f"Voce {sev}", "cause": "",
-             "impact": "", "suggestion": "", "log": [], "at": None}
+            {
+                "id": f"e{i}",
+                "severity": sev,
+                "source": "salute",
+                "title": f"Voce {sev}",
+                "cause": "",
+                "impact": "",
+                "suggestion": "",
+                "log": [],
+                "at": None,
+            }
             for i, sev in enumerate(("grave", "degradato", "flusso"))
         ]
         self._apri()
         self.page.route(
             "**/api/errors",
-            lambda r: r.fulfill(status=200, content_type="application/json",
-                                body=_json.dumps({"errors": voci, "count": 3})),
+            lambda r: r.fulfill(
+                status=200,
+                content_type="application/json",
+                body=_json.dumps({"errors": voci, "count": 3}),
+            ),
         )
         try:
             self.page.evaluate("vai('plancia', 'errori')")
             self.page.wait_for_selector(".err-voce", timeout=8000)
-            attesi = {"grave": "rgb(255, 140, 140)", "degradato": "rgb(255, 200, 92)",
-                      "flusso": "rgb(255, 146, 38)"}
+            attesi = {
+                "grave": "rgb(255, 140, 140)",
+                "degradato": "rgb(255, 200, 92)",
+                "flusso": "rgb(255, 146, 38)",
+            }
             for i, sev in enumerate(("grave", "degradato", "flusso")):
                 self.page.click(f"[data-err-sel='e{i}']")
                 colore = self.page.evaluate(
@@ -3211,8 +3837,11 @@ class TestGuscioNelBrowser(unittest.TestCase):
         def rotta(route):
             if route.request.method == "POST":
                 inviati.append(_json.loads(route.request.post_data))
-                route.fulfill(status=200, content_type="application/json",
-                              body=_json.dumps({"missionId": "abc123", "agentIds": []}))
+                route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=_json.dumps({"missionId": "abc123", "agentIds": []}),
+                )
             else:
                 route.continue_()
 
@@ -3235,13 +3864,25 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 if inviati:
                     break
                 time.sleep(0.1)
-            self.assertEqual(inviati, [{
-                "boss": "ag1", "objective": "Sistema la home", "maxAgents": 3, "maxRounds": 5,
-                "allowTerminal": False, "allowBrowser": True}])
+            self.assertEqual(
+                inviati,
+                [
+                    {
+                        "boss": "ag1",
+                        "objective": "Sistema la home",
+                        "maxAgents": 3,
+                        "maxRounds": 5,
+                        "allowTerminal": False,
+                        "allowBrowser": True,
+                    }
+                ],
+            )
             # comandi sul computer: prima la conferma nell'app, poi la chiamata
             # (pagina nuova: select() dopo la prima missione naviga ancora in background)
             self._apri()
-            self.page.evaluate("state.agents = [{id:'ag1', name:'Capo', model:'m', enabled:true, ready:true}]")
+            self.page.evaluate(
+                "state.agents = [{id:'ag1', name:'Capo', model:'m', enabled:true, ready:true}]"
+            )
             self.page.evaluate("vai('auto', 'missioni')")
             self.page.wait_for_selector("[data-nuova-missione]", timeout=8000)
             self.page.click("[data-nuova-missione]")
@@ -3277,7 +3918,12 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.wait_for_selector("#wfNew", timeout=8000)
             self.page.click("#wfNew")
             self.page.wait_for_selector("#wfCanvas svg", timeout=8000)
-            for parte in ("Nodi disponibili", "Tela del flusso", "Proprietà del nodo", "Esecuzione"):
+            for parte in (
+                "Nodi disponibili",
+                "Tela del flusso",
+                "Proprietà del nodo",
+                "Esecuzione",
+            ):
                 self.assertTrue(self.page.locator(f"[aria-label='{parte}']").count() >= 1, parte)
             self.assertIn("da sistemare", self.page.inner_text("#wfValido"))
             self.page.fill("#wfName", nome)
@@ -3328,17 +3974,42 @@ class TestGuscioNelBrowser(unittest.TestCase):
         import re as _re
 
         pieno = {
-            "id": "p1", "ollama_tag": "qwen3.5:9b", "enabled": True, "origin": "library", "license": "Apache 2.0",
+            "id": "p1",
+            "ollama_tag": "qwen3.5:9b",
+            "enabled": True,
+            "origin": "library",
+            "license": "Apache 2.0",
             "roles": {"assigned": ["general", "code"], "capabilities": [], "priority": {}},
-            "generation": {"temperature": 0.2, "num_ctx": 8192}, "instructions": {}, "limits": {"vram_max_gb": 6.1},
-            "rules": {}, "quality": {"status": "stable"}, "revision": 3,
+            "generation": {"temperature": 0.2, "num_ctx": 8192},
+            "instructions": {},
+            "limits": {"vram_max_gb": 6.1},
+            "rules": {},
+            "quality": {"status": "stable"},
+            "revision": 3,
         }
-        parziale = {"id": "p2", "ollama_tag": "tiny:1b", "enabled": False, "origin": "library",
-                    "generation": {"temperature": 0.5}, "revision": 1}
-        storia = [{"revision": 3, "current": True, "updatedAt": "t3"}, {"revision": 2, "updatedAt": "t2"},
-                  {"revision": 1, "updatedAt": "t1"}]
-        settings = {"vram_total_gb": 8, "vram_margin_gb": 0.5, "max_loaded_models": 2, "flash_attention": True,
-                    "kv_cache_type": "q8_0", "default_keep_alive": "5m", "parallel_requests": 1, "revision": 1}
+        parziale = {
+            "id": "p2",
+            "ollama_tag": "tiny:1b",
+            "enabled": False,
+            "origin": "library",
+            "generation": {"temperature": 0.5},
+            "revision": 1,
+        }
+        storia = [
+            {"revision": 3, "current": True, "updatedAt": "t3"},
+            {"revision": 2, "updatedAt": "t2"},
+            {"revision": 1, "updatedAt": "t1"},
+        ]
+        settings = {
+            "vram_total_gb": 8,
+            "vram_margin_gb": 0.5,
+            "max_loaded_models": 2,
+            "flash_attention": True,
+            "kv_cache_type": "q8_0",
+            "default_keep_alive": "5m",
+            "parallel_requests": 1,
+            "revision": 1,
+        }
         chiamate = {"diff": None, "rollback": None}
         stato = {"settings_ok": True, "rev": 3}
 
@@ -3349,15 +4020,25 @@ class TestGuscioNelBrowser(unittest.TestCase):
             req, url = route.request, route.request.url
             path = url.split("/api/", 1)[1].split("?")[0]
             if path == "local-model-profiles" and req.method == "GET":
-                return json_ok(route, {"profiles": [pieno, parziale],
-                                       "unprofiled": [{"ollamaTag": "gemma4:12b", "sizeBytes": 7.6e9}]})
+                return json_ok(
+                    route,
+                    {
+                        "profiles": [pieno, parziale],
+                        "unprofiled": [{"ollamaTag": "gemma4:12b", "sizeBytes": 7.6e9}],
+                    },
+                )
             if path == "local-model-profiles/p1" and req.method == "GET":
-                return json_ok(route, {"profile": {**pieno, "revision": stato["rev"]}, "history": storia})
+                return json_ok(
+                    route, {"profile": {**pieno, "revision": stato["rev"]}, "history": storia}
+                )
             if path == "local-model-profiles/p2" and req.method == "GET":
                 return json_ok(route, {"profile": parziale, "history": []})
             if path == "local-model-profiles/p1/diff":
                 chiamate["diff"] = _json.loads(req.post_data)
-                return json_ok(route, {"diff": [{"path": "generation.num_ctx", "before": 8192, "after": 32768}]})
+                return json_ok(
+                    route,
+                    {"diff": [{"path": "generation.num_ctx", "before": 8192, "after": 32768}]},
+                )
             if path == "local-model-profiles/p1/rollback":
                 chiamate["rollback"] = _json.loads(req.post_data)
                 stato["rev"] = 4
@@ -3379,16 +4060,27 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.assertIn("6.1 / 7.5 GB", self.page.inner_text(".lm-striscia"))
             self.assertIn("cache KV: q8_0", self.page.inner_text(".lm-striscia"))
             elenco = self.page.text_content("#lmElenco")
-            for atteso in ("Generale", "Senza ruolo", "qwen3.5:9b", "tiny:1b", "gemma4:12b", "senza profilo"):
+            for atteso in (
+                "Generale",
+                "Senza ruolo",
+                "qwen3.5:9b",
+                "tiny:1b",
+                "gemma4:12b",
+                "senza profilo",
+            ):
                 self.assertIn(atteso, elenco)
             # solo le schede dei gruppi che il profilo ha davvero
             self.page.click("[data-lm-apri='p2']")
             self.page.wait_for_selector("#lmF_temperature", timeout=8000)
-            self.assertEqual(self.page.locator("[data-lm-scheda]").all_inner_texts(), ["Identità", "Parametri"])
+            self.assertEqual(
+                self.page.locator("[data-lm-scheda]").all_inner_texts(), ["Identità", "Parametri"]
+            )
             self.page.click("[data-lm-apri='p1']")
             self.page.wait_for_selector("#lmF_temperature", timeout=8000)
-            self.assertEqual(self.page.locator("[data-lm-scheda]").all_inner_texts(),
-                             ["Identità", "Ruoli", "Parametri", "Istruzioni", "Limiti", "Regole", "Qualità"])
+            self.assertEqual(
+                self.page.locator("[data-lm-scheda]").all_inner_texts(),
+                ["Identità", "Ruoli", "Parametri", "Istruzioni", "Limiti", "Regole", "Qualità"],
+            )
             self.page.fill("#lmF_num_ctx", "32768")
             self.page.click("#lmDiffBtn")
             self.page.wait_for_selector("text=generation.num_ctx", timeout=8000)
@@ -3435,10 +4127,14 @@ class TestGuscioNelBrowser(unittest.TestCase):
             # flusso vuoto: «Usa» parte senza chiedere conferma
             self.page.click("[data-wfusa='programmazione']")
             self.assertEqual(self.page.locator("#wfPresetConf [data-wfusasi]").count(), 0)
-            self.assertEqual(self.page.evaluate("wf.nodes.map(n => n.id).join()"), "capisci,implementa,verifica")
+            self.assertEqual(
+                self.page.evaluate("wf.nodes.map(n => n.id).join()"), "capisci,implementa,verifica"
+            )
             self.assertEqual(self.page.input_value("#wfName"), "Programmazione")
             self.assertEqual(self.page.evaluate("wf.nodes[0].agentId"), "agT105b")
-            self.assertEqual(self.page.evaluate("wf.nodes[2].retry"), 1)  # il preset porta il suo retry
+            self.assertEqual(
+                self.page.evaluate("wf.nodes[2].retry"), 1
+            )  # il preset porta il suo retry
             self.assertIn("Grafo valido", self.page.inner_text("#wfValido"))
             # retry e timeout nell'ispettore del nodo
             self.page.click("[data-wfid='implementa']")
@@ -3486,7 +4182,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
             salvato_id = salvato[0]["id"]
             grafo = salvato[0]["graph"]
             per_id = {n["id"]: n for n in grafo["nodes"]}
-            self.assertEqual((per_id["implementa"]["retry"], per_id["implementa"]["timeout"]), (2, 30))
+            self.assertEqual(
+                (per_id["implementa"]["retry"], per_id["implementa"]["timeout"]), (2, 30)
+            )
             self.assertEqual(per_id["verifica"]["retry"], 1)
             self.assertEqual(grafo["budget"], 1.5)
             # il registro di esecuzione mostra tentativo, durata e costo del nodo
@@ -3508,7 +4206,6 @@ class TestGuscioNelBrowser(unittest.TestCase):
             if salvato_id:
                 self.call("DELETE", f"/api/workflows/{salvato_id}")
 
-
     # -- Raggiungibilita' di ogni pagina (T-107a, RFC-023 §3.1, T-073) --------
 
     def test_T107_ogni_pagina_e_raggiungibile_a_due_risoluzioni_con_spazio_aperto_e_ridotto(self):
@@ -3521,7 +4218,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
         insieme, cosi' un solo giro li mostra tutti."""
         status, corpo = self.call("GET", "/api/surfaces")
         self.assertEqual(status, 200, corpo)
-        superfici = [(sup["id"], sup["title"]) for sez in corpo["sections"] for sup in sez["surfaces"]]
+        superfici = [
+            (sup["id"], sup["title"]) for sez in corpo["sections"] for sup in sez["surfaces"]
+        ]
         self.assertGreaterEqual(len(superfici), 52, "il proprietario deve vedere tutte le pagine")
         difetti: list[str] = []
         try:
