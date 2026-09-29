@@ -1282,19 +1282,21 @@ h2.mem-h{font-family:var(--display);font-size:15px;margin:0;text-transform:none;
   const SCHEDE = ['term', 'file', 'out', 'log', 'task'];
   const W = {
     aperto: true, scheda: 'term',
-    shells: [], attiva: null, seq: 0, reg: [], regErr: '', regSel: null, regInfo: null, regConferma: false,
-    termMsg: '', cartella: '', effettiva: '', ramo: null, gitMsg: '', treeStato: 'loading', tree: [], treeChiusi: new Set(), treeErr: '',
+    shells: [], attiva: null, seq: 0, regErr: '', profili: [], menuProfili: false, sessioneSalvata: '', profiloScelto: '',
+    termMsg: '', termKind: 'error', cartella: '', effettiva: '', ramo: null, gitMsg: '', treeStato: 'loading', tree: [], treeChiusi: new Set(), treeErr: '',
     log: [], alertsStato: 'loading', alerts: [],
   };
   const $$ = (id) => document.getElementById(id);
   const E = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
   function leggi() { try { return JSON.parse(localStorage.getItem(CHIAVE) || 'null'); } catch (_e) { return null; } }
-  function scrivi() { try { localStorage.setItem(CHIAVE, JSON.stringify({aperto: W.aperto, scheda: W.scheda})); } catch (_e) {} }
+  function scrivi() { try { const att = shellAttiva(); localStorage.setItem(CHIAVE, JSON.stringify({aperto: W.aperto, scheda: W.scheda, sessione: att ? att.sid : W.sessioneSalvata, profilo: W.profiloScelto})); } catch (_e) {} }
   const salvato = leggi();
   if (salvato && typeof salvato === 'object') {
     if (salvato.aperto === false) W.aperto = false;
     if (SCHEDE.includes(salvato.scheda)) W.scheda = salvato.scheda;
+    if (typeof salvato.sessione === 'string') W.sessioneSalvata = salvato.sessione;
+    if (typeof salvato.profilo === 'string') W.profiloScelto = salvato.profilo;
   }
 
   // Le chiamate del pannello non usano api(): quella mostra un alert() nativo
@@ -1345,108 +1347,160 @@ h2.mem-h{font-family:var(--display);font-size:15px;margin:0;text-transform:none;
   window.wsApri = apri;
 
   // ------------------------------------------------------------- terminale
+  // T-101b · le linguette sono le sessioni del registro del server
+  // (GET /api/terminal-sessions): ogni linguetta e' una shell viva nel server e il
+  // pannello ci si aggancia con /terminal?session=<id>. Cambiare linguetta o
+  // ricaricare la pagina riaggancia la stessa shell con il suo trascritto; chiudere
+  // il pannello o la pagina NON la chiude (solo «×» + conferma, che fa DELETE).
   function shellAttiva() { return W.shells.find(s => s.id === W.attiva) || null; }
+  function stacca(sh) {
+    if (!sh) return;
+    try { sh.h && sh.h.dispose(); } catch (_e) {}
+    sh.h = null;
+    if (sh.box) { sh.box.remove(); sh.box = null; }
+  }
+  function aggancia(sh) {
+    if (!sh || sh.h) return;
+    for (const s of W.shells) if (s !== sh) stacca(s);
+    if (typeof Terminal === 'undefined' || typeof FitAddon === 'undefined' || typeof collegaTerminale !== 'function') {
+      W.termMsg = 'Il componente del terminale (xterm.js) non e\' stato caricato in questa pagina.'; W.termKind = 'error';
+      return;
+    }
+    const box = document.createElement('div');
+    box.className = 'ws-termbox on';
+    $$('wsTermArea').appendChild(box);
+    sh.box = box; sh.staccata = false;
+    try {
+      sh.h = collegaTerminale(box, {
+        sessione: sh.sid,
+        alTermine: () => { sh.morta = true; disegnaTerm(); caricaRegistro(); },
+        alErrore: (testo) => { sh.staccata = true; disegnaTerm(); if (testo) caricaRegistro(); },
+        alChiudere: () => { if (!sh.morta) { sh.staccata = true; } disegnaTerm(); },
+      });
+    } catch (e) {
+      stacca(sh);
+      W.termMsg = 'Non riesco ad aprire il terminale: ' + (e && e.message ? e.message : e); W.termKind = 'error';
+    }
+  }
   function mostraShell() {
     const att = shellAttiva();
-    for (const s of W.shells) s.box.classList.toggle('on', s === att);
-    if (att) setTimeout(() => { try { att.h.fit.fit(); att.h.term.focus(); } catch (_e) {} }, 0);
+    if (att && W.aperto && W.scheda === 'term') {
+      if (!att.h && !att.staccata) aggancia(att);
+      for (const s of W.shells) if (s !== att) stacca(s);
+      if (att.h) setTimeout(() => { try { att.h.fit.fit(); att.h.term.focus(); } catch (_e) {} }, 0);
+    }
     disegnaTerm();
   }
   function disegnaTerm() {
     const bar = $$('wsLgBar'), st = $$('wsTermStato');
     let html = '';
     for (const s of W.shells) {
-      const on = s.id === W.attiva && !W.regSel;
+      const on = s.id === W.attiva;
+      const stato = s.morta ? ' · terminata' : (s.staccata ? ' · scollegata' : '');
       html += `<span class="ws-lg" data-on="${on ? 1 : 0}">`;
       if (s.conferma) {
         html += `<span class="ws-mono" style="padding:0 6px">Chiudere «${E(s.label)}»?</span>
           <button type="button" class="ws-btn pericolosa" data-ws-chiudi-si="${s.id}">Chiudi la sessione</button>
           <button type="button" class="ws-btn quiet" data-ws-chiudi-no="${s.id}">Annulla</button>`;
       } else {
-        html += `<button type="button" role="tab" aria-selected="${on}" data-ws-sh="${s.id}">${s.morta ? '○' : '●'} ${E(s.label)}${s.morta ? ' · terminata' : ''}</button>
-          <button type="button" class="x" aria-label="Chiudi la sessione ${E(s.label)}" data-ws-chiudi="${s.id}">×</button>`;
+        html += `<button type="button" role="tab" aria-selected="${on}" data-ws-sh="${s.id}" title="${E((s.profile || 'shell') + (s.cwd ? ' · ' + s.cwd : ''))}">${s.morta || s.staccata ? '○' : '●'} ${E(s.label)}${stato}</button>`;
+        if (on && s.morta) html += `<button type="button" class="ws-btn" data-ws-riapri="${s.id}" title="Avvia una shell nuova con lo stesso profilo e la stessa cartella">Riapri</button>`;
+        html += `<button type="button" class="x" aria-label="Chiudi la sessione ${E(s.label)}" data-ws-chiudi="${s.id}">×</button>`;
       }
       html += '</span>';
     }
-    for (const r of W.reg) {
-      const on = W.regSel === r.id;
-      html += `<span class="ws-lg" data-on="${on ? 1 : 0}"><button type="button" role="tab" aria-selected="${on}" data-ws-reg="${E(r.id)}" title="Sessione del registro del server">${r.alive ? '●' : '○'} ${E(r.profile || 'shell')} · registro ${E(String(r.id).slice(0, 6))}</button></span>`;
-    }
     html += `<button type="button" class="ws-btn quiet" id="wsNuova" aria-label="Nuova sessione di terminale" style="min-height:26px;width:28px;padding:0">+</button>`;
+    if (W.profili.length > 1) {
+      html += `<button type="button" class="ws-btn quiet" id="wsProfili" aria-label="Scegli il profilo della nuova sessione" aria-haspopup="true" aria-expanded="${W.menuProfili}" style="min-height:26px;width:22px;padding:0">▾</button>`;
+      if (W.menuProfili) {
+        html += `<span role="menu" aria-label="Profili di terminale" style="display:inline-flex;gap:2px">` +
+          W.profili.map(p => `<button type="button" role="menuitem" class="ws-btn quiet" data-ws-profilo="${E(p.id)}" style="min-height:26px">${E(p.label || p.id)}</button>`).join('') + `</span>`;
+      }
+    }
     bar.innerHTML = html;
 
     let corpo = '';
-    if (W.regSel) {
-      const r = W.reg.find(x => x.id === W.regSel);
-      if (r) {
-        const i = W.regInfo;
-        corpo = `<div class="ws-stato" data-stato="empty"><span class="t">Sessione del registro · ${E(r.profile || 'shell')} · ${E(String(r.id).slice(0, 8))}</span>
-          <span>${r.alive ? 'In esecuzione' : 'Terminata' + (r.exitCode != null ? ' con codice ' + E(r.exitCode) : '')}${i && i.cursor != null ? ' · ' + E(i.cursor) + ' caratteri di cronologia' : ''}.</span>
-          <span>Questa sessione vive nel server, ma il server non espone ancora un collegamento interattivo: per lavorare in una shell apri una sessione nuova con «+».</span>
-          ${r.conferma
-            ? `<span class="ws-mono">Chiudere questa sessione la termina.</span><span style="display:flex;gap:8px"><button type="button" class="ws-btn pericolosa" data-ws-reg-si="${E(r.id)}">Chiudi la sessione</button><button type="button" class="ws-btn quiet" data-ws-reg-no="${E(r.id)}">Annulla</button></span>`
-            : `<button type="button" class="ws-btn pericolosa" data-ws-reg-chiudi="${E(r.id)}">Chiudi la sessione…</button>`}</div>`;
-      }
-    } else if (W.termMsg) {
-      corpo = statoBlocco('error', 'Terminale non disponibile', W.termMsg,
+    if (W.termMsg) {
+      corpo = statoBlocco(W.termKind === 'empty' ? 'empty' : 'error', W.termKind === 'empty' ? 'Nessun terminale su questa macchina' : 'Terminale non disponibile', W.termMsg,
         '<button type="button" class="ws-btn" data-ws-riprova-term>Riprova</button>');
     } else if (!W.shells.length) {
       if (W.regErr) corpo = statoBlocco('offline', 'Elenco delle sessioni non raggiungibile', W.regErr, '<button type="button" class="ws-btn" data-ws-riprova-term>Riprova</button>');
       else corpo = statoBlocco('empty', 'Nessuna sessione di terminale aperta',
-        'Apri una shell nella cartella attiva: resta aperta anche cambiando pagina o riducendo il pannello.',
+        'Apri una shell nella cartella attiva: resta viva nel server anche se ricarichi la pagina o riduci il pannello.',
         '<button type="button" class="ws-btn" data-ws-nuova>Apri una sessione</button>');
     }
     st.innerHTML = corpo;
     st.hidden = !corpo;
     aggiornaRidotto();
   }
-  function nuovaShell() {
-    W.termMsg = ''; W.regSel = null;
-    if (typeof Terminal === 'undefined' || typeof FitAddon === 'undefined' || typeof collegaTerminale !== 'function') {
-      W.termMsg = 'Il componente del terminale (xterm.js) non e\' stato caricato in questa pagina.';
-      disegnaTerm(); return;
+  // Crea una sessione nel server (nella cartella attiva) e ci si aggancia.
+  async function nuovaShell(profilo, ereditaDa) {
+    W.termMsg = ''; W.menuProfili = false;
+    const corpo = {};
+    const p = profilo || W.profiloScelto;
+    if (p && (!W.profili.length || W.profili.some(x => x.id === p))) corpo.profile = p;
+    const cwd = ereditaDa ? ereditaDa.cwd : (W.cartella || W.effettiva);
+    if (cwd) corpo.cwd = cwd;
+    if (ereditaDa && ereditaDa.profile) corpo.profile = ereditaDa.profile;
+    disegnaTerm();
+    const d = await jsu('POST', '/api/terminal-sessions', corpo);
+    if (d.error) {
+      W.termMsg = String(d.error);
+      W.termKind = /nessun terminale/i.test(W.termMsg) ? 'empty' : 'error';
+      disegnaTerm(); return null;
     }
-    const id = 's' + (++W.seq);
-    const box = document.createElement('div');
-    box.className = 'ws-termbox';
-    $$('wsTermArea').appendChild(box);
-    const sh = {id, label: 'Shell ' + W.seq, box, h: null, morta: false, conferma: false};
-    W.shells.push(sh);
-    W.attiva = id;
-    for (const s of W.shells) s.box.classList.toggle('on', s === sh);
-    try {
-      sh.h = collegaTerminale(box, {
-        alTermine: () => { sh.morta = true; disegnaTerm(); },
-        alErrore: (testo) => { sh.morta = true; if (testo) W.termMsg = String(testo); disegnaTerm(); },
-        alChiudere: () => { if (!sh.morta) { sh.morta = true; disegnaTerm(); } },
-      });
-    } catch (e) {
-      W.shells.pop(); box.remove(); W.attiva = W.shells.length ? W.shells[W.shells.length - 1].id : null;
-      W.termMsg = 'Non riesco ad aprire il terminale: ' + (e && e.message ? e.message : e);
-    }
-    mostraShell();
+    if (!ereditaDa && corpo.profile) W.profiloScelto = corpo.profile;
+    await caricaRegistro(d.id);
+    return d.id;
   }
-  function chiudiShell(id) {
+  async function riapriShell(id) {
+    const s = W.shells.find(x => x.id === id);
+    if (!s) return;
+    const nuova = await nuovaShell(s.profile, {cwd: s.cwd, profile: s.profile});
+    if (nuova) { await jsu('DELETE', '/api/terminal-sessions/' + encodeURIComponent(s.sid)); await caricaRegistro(nuova); }
+  }
+  async function chiudiShell(id) {
     const i = W.shells.findIndex(s => s.id === id);
     if (i < 0) return;
     const sh = W.shells[i];
-    try { sh.h && sh.h.dispose(); } catch (_e) {}
-    sh.box.remove();
-    W.shells.splice(i, 1);
+    const d = await jsu('DELETE', '/api/terminal-sessions/' + encodeURIComponent(sh.sid));
+    if (d.error) { sh.conferma = false; W.termMsg = 'Non riesco a chiudere la sessione: ' + d.error; W.termKind = 'error'; disegnaTerm(); return; }
+    stacca(sh);
+    const j = W.shells.indexOf(sh);
+    if (j >= 0) W.shells.splice(j, 1);
     if (W.attiva === id) W.attiva = W.shells.length ? W.shells[Math.max(0, i - 1)].id : null;
     W.termMsg = '';
-    mostraShell();
+    scrivi(); mostraShell();
   }
-  async function caricaRegistro() {
+  // Allinea le linguette al registro del server. `preferita`: id di sessione da attivare.
+  async function caricaRegistro(preferita) {
     const d = await jsu('GET', '/api/terminal-sessions');
-    if (d.error) { W.reg = []; W.regErr = d.offline ? d.error : 'Il server non elenca le sessioni: ' + d.error; }
-    else { W.regErr = ''; W.reg = (d.sessions || []).map(s => Object.assign({conferma: false}, s)); if (W.regSel && !W.reg.some(r => r.id === W.regSel)) W.regSel = null; }
-    disegnaTerm();
-  }
-  async function scegliReg(id) {
-    W.regSel = id; W.regInfo = null; disegnaTerm();
-    const d = await jsu('GET', '/api/terminal-sessions/' + encodeURIComponent(id) + '/reconnect');
-    if (!d.error && W.regSel === id) { W.regInfo = d; disegnaTerm(); }
+    if (d.error) { W.regErr = d.offline ? d.error : 'Il server non elenca le sessioni: ' + d.error; disegnaTerm(); return; }
+    W.regErr = '';
+    W.profili = (d.profiles || []).filter(p => p && p.id);
+    const elenco = d.sessions || [];
+    for (const s of W.shells.slice()) {
+      if (!elenco.some(r => r.id === s.sid)) {
+        stacca(s); W.shells.splice(W.shells.indexOf(s), 1);
+        if (W.attiva === s.id) W.attiva = null;
+      }
+    }
+    for (const r of elenco) {
+      let s = W.shells.find(x => x.sid === r.id);
+      if (!s) {
+        const n = ++W.seq;
+        s = {id: 's' + n, sid: r.id, label: 'Shell ' + n, box: null, h: null, morta: false, staccata: false, conferma: false};
+        W.shells.push(s);
+      }
+      s.profile = r.profile || ''; s.cwd = r.cwd || ''; s.exitCode = r.exitCode;
+      s.morta = !r.alive;
+    }
+    const scelta = (preferita && W.shells.find(s => s.sid === preferita)) || shellAttiva() ||
+      W.shells.find(s => s.sid === W.sessioneSalvata) || W.shells.find(s => !s.morta) || W.shells[0] || null;
+    const cambia = scelta && scelta.id !== W.attiva;
+    W.attiva = scelta ? scelta.id : null;
+    if (cambia || preferita) scrivi();
+    mostraShell();
   }
   window.addEventListener('pagehide', () => { for (const s of W.shells) { try { s.h && s.h.dispose(); } catch (_e) {} } });
 
@@ -1649,20 +1703,18 @@ h2.mem-h{font-family:var(--display);font-size:15px;margin:0;text-transform:none;
       if (t.id === 'wsRiduci') { W.aperto = false; scrivi(); applica(); return; }
       if (t.id === 'wsEspandi') { apri(); return; }
       if (t.id === 'wsNuova' || 'wsNuova' in d) { nuovaShell(); return; }
+      if (t.id === 'wsProfili') { W.menuProfili = !W.menuProfili; disegnaTerm(); return; }
+      if (d.wsProfilo) { nuovaShell(d.wsProfilo); return; }
       if ('wsRiprovaTerm' in d) { W.termMsg = ''; caricaRegistro(); return; }
-      if (d.wsSh) { W.attiva = d.wsSh; W.regSel = null; mostraShell(); return; }
+      if (d.wsSh) {
+        const s = W.shells.find(x => x.id === d.wsSh);
+        if (s) { if (s.staccata) stacca(s); s.staccata = false; W.attiva = s.id; W.menuProfili = false; scrivi(); mostraShell(); }
+        return;
+      }
+      if (d.wsRiapri) { riapriShell(d.wsRiapri); return; }
       if (d.wsChiudi) { const s = W.shells.find(x => x.id === d.wsChiudi); if (s) { s.conferma = true; disegnaTerm(); } return; }
       if (d.wsChiudiNo) { const s = W.shells.find(x => x.id === d.wsChiudiNo); if (s) { s.conferma = false; disegnaTerm(); } return; }
       if (d.wsChiudiSi) { chiudiShell(d.wsChiudiSi); return; }
-      if (d.wsReg) { scegliReg(d.wsReg); return; }
-      if (d.wsRegChiudi || d.wsRegNo || d.wsRegSi) {
-        const r = W.reg.find(x => x.id === (d.wsRegChiudi || d.wsRegNo || d.wsRegSi));
-        if (!r) return;
-        if (d.wsRegChiudi) { r.conferma = true; disegnaTerm(); }
-        else if (d.wsRegNo) { r.conferma = false; disegnaTerm(); }
-        else jsu('DELETE', '/api/terminal-sessions/' + encodeURIComponent(r.id)).then(() => { W.regSel = null; caricaRegistro(); });
-        return;
-      }
       if (d.wsDir) { if (W.treeChiusi.has(d.wsDir)) W.treeChiusi.delete(d.wsDir); else W.treeChiusi.add(d.wsDir); disegnaAlbero(); return; }
       if (d.wsFile) { apriFile(d.wsFile); return; }
       if ('wsRiprovaFile' in d) { caricaAlbero(); return; }
@@ -1678,7 +1730,7 @@ h2.mem-h{font-family:var(--display);font-size:15px;margin:0;text-transform:none;
     });
     $$('wsCartella').addEventListener('change', salvaCartella);
     if (typeof ResizeObserver === 'function') {
-      new ResizeObserver(() => { const a = shellAttiva(); if (a && W.aperto && W.scheda === 'term') { try { a.h.fit.fit(); } catch (_e) {} } }).observe($$('wsTermArea'));
+      new ResizeObserver(() => { const a = shellAttiva(); if (a && a.h && W.aperto && W.scheda === 'term') { try { a.h.fit.fit(); } catch (_e) {} } }).observe($$('wsTermArea'));
     }
     applica();
     caricaScheda();
@@ -4892,7 +4944,9 @@ function apriTerminale() {
 // pagina «Terminale» (apriTerminale) e lo spazio di lavoro agganciato: chi la
 // chiama tiene il valore restituito e lo chiude con `dispose()`. `opzioni`:
 // alTermine (il processo e' finito), alErrore(testo) (errore o messaggio del
-// server), alChiudere (il collegamento si e' chiuso). Dentro la funzione `term`
+// server), alChiudere (il collegamento si e' chiuso), sessione (id di una sessione
+// persistente del server: ci si aggancia col suo trascritto e chiudere il
+// collegamento non la chiude). Dentro la funzione `term`
 // e' il terminale di questa shell, non quello globale della pagina «Terminale».
 function collegaTerminale(box, opzioni) {
   const o = opzioni || {};
@@ -4905,7 +4959,8 @@ function collegaTerminale(box, opzioni) {
   try { fit.fit(); } catch (_e) {}
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const url = proto + '//' + location.host + '/terminal?token=' + encodeURIComponent(TOKEN) +
-              '&cols=' + term.cols + '&rows=' + term.rows;
+              '&cols=' + term.cols + '&rows=' + term.rows +
+              (o.sessione ? '&session=' + encodeURIComponent(o.sessione) + '&cursor=0' : '');
   const socket = new WebSocket(url);
   const h = { term, socket, fit, vivo: true };
   socket.binaryType = 'arraybuffer';
@@ -4927,6 +4982,10 @@ function collegaTerminale(box, opzioni) {
       if (controllo && controllo.type === 'exit') {
         term.write('\r\n\u001b[90m[processo terminato]\u001b[0m\r\n');
         if (o.alTermine) o.alTermine();
+      } else if (controllo && controllo.type === 'error') {
+        const testo = String(controllo.message || 'errore del terminale');
+        term.write('\r\n\u001b[90m' + testo + '\u001b[0m\r\n');
+        if (o.alErrore) o.alErrore(testo);
       } else if (!controllo) {
         // Un testo che non e' un comando e' il motivo per cui il server non
         // ha potuto aprire la shell: si mostra, non si scarta.

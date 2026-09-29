@@ -119,6 +119,48 @@ class TestTerminalSessionManager(unittest.TestCase):
         self.assertEqual(cursor, len(session.transcript))
 
 
+class TestTerminalSessionAttach(unittest.TestCase):
+    def test_attach_replays_from_the_cursor_then_streams_redacted_text(self):
+        session = TerminalSession("cmd", max_transcript=1024)
+        session._append(b"uno ")
+        replay, listener = session.attach(0)
+        self.assertEqual(replay, "uno ")
+        session._append(b"due " + b"f" * 32)
+        live = listener.get(timeout=1)
+        self.assertEqual(live.split(" ")[0], "due")
+        self.assertNotIn("f" * 32, live)
+        again, _ = session.attach(len("uno "))
+        self.assertTrue(again.startswith("due"))
+
+    def test_the_cursor_is_absolute_across_truncation(self):
+        session = TerminalSession("cmd", max_transcript=8)
+        session._append(b"abcdefghij")
+        session._append(b"klmnop")
+        self.assertEqual(session.reconnect_cursor, 16)
+        replay, _ = session.attach(14)
+        self.assertEqual(replay, "op")
+        stale, _ = session.attach(0)  # il cursore e' ormai fuori dal trascritto
+        self.assertEqual(stale, session.transcript)
+
+    def test_a_multibyte_char_split_across_chunks_is_kept(self):
+        session = TerminalSession("cmd", max_transcript=64)
+        raw = "è".encode()
+        session._append(raw[:1])
+        session._append(raw[1:])
+        self.assertEqual(session.transcript, "è")
+
+    def test_detach_and_finish_notify_listeners(self):
+        session = TerminalSession("cmd", max_transcript=64)
+        _, first = session.attach(0)
+        _, second = session.attach(0)
+        session.detach(second)
+        session._finish()
+        self.assertIsNone(first.get(timeout=1))
+        self.assertTrue(second.empty())
+        _, late = session.attach(0)
+        self.assertIsNone(late.get(timeout=1))
+
+
 class TestTerminalSessionLifecycle(unittest.TestCase):
     def test_cancel_stops_a_running_session(self):
         session = TerminalSession("cmd", max_transcript=1024)
