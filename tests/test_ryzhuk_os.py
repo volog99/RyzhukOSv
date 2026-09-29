@@ -8245,5 +8245,74 @@ class TestSnapshotVersion(ServerCase):
         self.assertEqual(body.get("version"), ryzhuk_os.__version__)
 
 
+class TestCampoPercorsoStatico(unittest.TestCase):
+    """T-103: ogni input che chiede un percorso e' un `.campo-percorso` con «Sfoglia…»."""
+
+    page = (Path(__file__).resolve().parent.parent / "ryzhuk_os" / "web" / "index.html").read_text(
+        encoding="utf-8"
+    )
+
+    # id -> dove vive (tutti gli input di percorso convertiti da T-103)
+    CAMPI = {
+        "fShellCwd": "Squadra > Agenti (scheda dei comandi)",
+        "piRoot": "Progetto > Project Brain (collega un progetto)",
+        "nCwd": "Squadra > Nuovo agente terminale",
+        "bProfile": "Squadra > Nuovo agente browser",
+        "cmRootInput": "Progetto > Code Memory (radice)",
+    }
+
+    def _blocco(self, ident: str) -> str:
+        """Il markup del `.campo-percorso` che contiene l'input `ident`."""
+        alla = self.page.split(f'id="{ident}"', 1)[0]
+        inizio = alla.rfind('<div class="campo-percorso"')
+        self.assertGreaterEqual(inizio, 0, f"{ident} non sta dentro un .campo-percorso")
+        resto = self.page[inizio:]
+        return resto.split('<div class="cp-stato"', 1)[0] + '<div class="cp-stato"'
+
+    def test_scegliPercorso_e_definita(self):
+        self.assertIn("window.scegliPercorso = function", self.page)
+        self.assertIn('<style id="stile-percorso">', self.page)
+        self.assertIn('<script id="js-percorso">', self.page)
+        for rotta in ("/api/fs/places", "/api/fs/list", "/api/fs/check", "/api/fs/mkdir"):
+            self.assertIn(rotta, self.page)
+
+    def test_ogni_input_di_percorso_sta_in_un_campo_con_sfoglia(self):
+        for ident, dove in self.CAMPI.items():
+            with self.subTest(campo=ident, dove=dove):
+                blocco = self._blocco(ident)
+                self.assertIn(f'<label for="{ident}">', blocco)
+                self.assertIn("data-sfoglia", blocco)
+                self.assertIn('data-kind="dir"', blocco)
+                self.assertIn('autocomplete="off"', blocco)
+                self.assertIn(">Sfoglia…</button>", blocco)
+
+    def test_argomenti_del_catalogo_e_impostazioni_usano_il_costruttore(self):
+        self.assertIn("campoPercorsoHtml({id: 'cfgarg-' + e.key", self.page)
+        self.assertIn("classe: 'cfgarg'", self.page)
+        self.assertIn("sezioneCartelleEPercorsi(data.settings)", self.page)
+        self.assertIn("PERCORSI_IMPOSTAZIONI[row.key] ? campoImpostazione(row)", self.page)
+        self.assertIn("Cartelle e percorsi", self.page)
+
+    def test_le_chiavi_di_percorso_sono_impostazioni_vere(self):
+        from ryzhuk_os import permissions
+
+        chiavi = {riga["key"] for riga in permissions.SETTINGS}
+        blocco = self.page.split("const PERCORSI_IMPOSTAZIONI = {", 1)[1].split("};", 1)[0]
+        dichiarate = set(re.findall(r"^\s+(\w+): \{kind:", blocco, re.M))
+        self.assertEqual(dichiarate, {"cartella_progetto", "code_memory_root", "failure_catalog_path"})
+        self.assertLessEqual(dichiarate, chiavi)
+
+    def test_comando_del_server_mcp_ha_inserisci_percorso(self):
+        self.assertIn('data-inserisci-percorso="svCmd"', self.page)
+        self.assertIn(">Inserisci percorso…</button>", self.page)
+
+    def test_il_selettore_e_accessibile(self):
+        js = self.page.split('<script id="js-percorso">', 1)[1].split("</script>", 1)[0]
+        for atteso in ('role="dialog"', 'aria-modal="true"', "aria-labelledby", "'Escape'", "'Tab'", "aria-pressed"):
+            self.assertIn(atteso, js)
+        for vietato in ("window.prompt", "prompt(", "confirm(", "alert("):
+            self.assertNotIn(vietato, js, "nel selettore niente finestre native")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
