@@ -902,6 +902,122 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.unroute_all()
             self.page.evaluate("localStorage.removeItem('hub.workspace')")
 
+    def _plancia_dati(self, missioni, in_attesa, speso, tetto):
+        """Imposta lo stato del client come lo darebbe il flusso SSE e ridisegna la Plancia."""
+        self.page.evaluate(
+            """(d) => {
+              state.missions = d.missioni; state.interrupted = d.missioni.filter(m => !m.running && m.closed === false).map(m => m.id);
+              state.waiting = d.attese; state.spentToday = d.speso; state.impostazioni = d.tetto ? {tetto_giorno: d.tetto} : {};
+              renderPropriaSeServe();
+            }""",
+            {"missioni": missioni, "attese": in_attesa, "speso": speso, "tetto": tetto},
+        )
+
+    def test_B10e_plancia_mostra_i_dati_veri_e_lo_stato_vuoto(self):
+        import json as _json
+
+        salute = {
+            "status": "degraded", "components": {}, "details": {},
+            "items": [
+                {"component": "governor", "label": "Governor", "status": "healthy", "detail": "Governor in osservazione."},
+                {"component": "tool", "label": "Strumenti", "status": "healthy", "detail": "ok"},
+                {"component": "ollama", "label": "Ollama", "status": "degraded", "detail": "Ollama non risponde."},
+            ],
+        }
+        missioni = [
+            {"id": "aaaa1111bbbb", "objective": "Rifare la Plancia", "boss": "Direttore", "running": True,
+             "closed": False, "messages": 7, "startedAt": 1790000000},
+            {"id": "cccc2222dddd", "objective": "Missione a meta", "boss": "Direttore", "running": False,
+             "closed": False, "messages": 3, "startedAt": 1790000100},
+            {"id": "eeee3333ffff", "objective": "Missione chiusa bene", "boss": "Direttore", "running": False,
+             "closed": True, "messages": 9, "startedAt": 1790000200},
+        ]
+        attese = [{"id": "w1", "agentId": "a", "agentName": "Direttore", "label": "Eseguire un comando",
+                   "detail": "git merge WO-0007", "key": "terminal"}]
+        self._apri()
+        self.page.route(
+            "**/api/health",
+            lambda r: r.fulfill(status=200, content_type="application/json", body=_json.dumps(salute)),
+        )
+        chiamate = []
+        self.page.route(
+            "**/api/approvals/*",
+            lambda r: (chiamate.append((r.request.url, r.request.post_data)),
+                       r.fulfill(status=200, content_type="application/json", body="{}")),
+        )
+        self.page.route(
+            "**/api/missions/*/stop",
+            lambda r: (chiamate.append((r.request.url, r.request.post_data)),
+                       r.fulfill(status=200, content_type="application/json", body="{}")),
+        )
+        try:
+            # All'apertura la Plancia ha gia' letto la salute vera: la si rilegge con il finto.
+            self.page.evaluate("plancia.quando = 0; plancia.salute = null; plancia.stato = 'loading'")
+            self.page.evaluate("vai('plancia', 'oggi')")
+            self.page.wait_for_selector(".pln-tile", timeout=8000)
+            self._plancia_dati(missioni, attese, 1.5, 5)
+            self.page.wait_for_selector("text=Governor: Governor in osservazione.", timeout=8000)
+            testo = self.page.inner_text("#paginaPropria")
+            self.assertIn("Una missione sta lavorando per te.", testo)
+            self.assertIn("1 decisione ti aspetta", testo)
+            self.assertIn("$1.500", testo)
+            self.assertIn("tetto $5", testo)
+            self.assertIn("2 / 3", testo, "componenti sani su totale, da /api/health")
+            self.assertIn("1 degradato", testo)
+            self.assertIn("1 interrotta", testo)
+            self.assertIn("Rifare la Plancia", testo)
+            self.assertIn("In corso", testo)
+            self.assertIn("Interrotta", testo)
+            self.assertIn("Completata", testo)
+            self.assertIn("Direttore chiede: Eseguire un comando", testo)
+            self.assertNotIn("VRAM", testo, "senza una fonte reale il riquadro VRAM non si disegna")
+            self.assertNotIn("Avvisi recenti", testo)
+            # Nessun numero dimostrativo: le cifre della tavola non compaiono.
+            for finto in ("13 / 15", "€ 1,84", "M-0142", "6,1 / 8,0"):
+                self.assertNotIn(finto, testo)
+            # Il riquadro Salute e' un vero collegamento al pannello errori.
+            self.assertEqual(self.page.get_attribute("a.pln-tile[data-vai='plancia/errori']", "href"), "#/plancia/errori")
+            # Le azioni rapide restano tutte.
+            for etichetta in ("Affida una missione", "Confronto", "File del progetto", "Costi", "Chiavi"):
+                self.assertTrue(self.page.is_visible(f".pln-rapide >> text={etichetta}"), etichetta)
+            # Le azioni esistenti funzionano: permetti, nega, ferma (con conferma), riprendi.
+            self.page.click("[data-plc-yes='w1']")
+            self.page.click("[data-plc-no='w1']")
+            # La conferma di «Ferma»: si accetta al posto del gestore che la scarta di norma.
+            self.page.remove_listener("dialog", _dismiss_dialog)
+            self.page.once("dialog", lambda dlg: dlg.accept())
+            try:
+                self.page.click("[data-plc-mstop='aaaa1111bbbb']")
+            finally:
+                self.page.on("dialog", _dismiss_dialog)
+            self.assertTrue(self.page.is_visible("[data-plc-mresume='cccc2222dddd']"))
+            self.page.wait_for_timeout(300)
+            urls = [u for u, _ in chiamate]
+            self.assertTrue(any(u.endswith("/api/approvals/w1") and '"approved":true' in (b or "") for u, b in chiamate), chiamate)
+            self.assertTrue(any(u.endswith("/api/approvals/w1") and '"approved":false' in (b or "") for u, b in chiamate), chiamate)
+            self.assertTrue(any(u.endswith("/api/missions/aaaa1111bbbb/stop") for u in urls), urls)
+            # Il clic sul riquadro Salute porta al pannello errori.
+            self.page.click("a.pln-tile[data-vai='plancia/errori']")
+            self.page.wait_for_function("location.hash === '#/plancia/errori'", timeout=3000)
+            # Stato vuoto: nessuna missione, nessuna decisione, nessuna spesa.
+            self.page.evaluate("vai('plancia', 'oggi')")
+            self._plancia_dati([], [], 0, 0)
+            testo = self.page.inner_text("#paginaPropria")
+            self.assertIn("Tutto fermo: nessun lavoro in corso.", testo)
+            self.assertIn("Nessuna decisione in attesa", testo)
+            self.assertIn("Nessuna missione ancora", testo)
+            self.assertIn("Nessun tetto giornaliero impostato", testo)
+            # Errore di /api/health: il riquadro lo dice e resta un collegamento.
+            self.page.unroute("**/api/health")
+            self.page.route("**/api/health", lambda r: r.abort())
+            self.page.evaluate("plancia.quando = 0; plancia.salute = null; plancia.stato = 'loading'")
+            self.page.evaluate("vai('plancia', 'errori'); vai('plancia', 'oggi')")
+            self.page.wait_for_selector("text=Non riesco a leggere lo stato dei componenti", timeout=8000)
+            self.assertTrue(self.page.is_visible("a.pln-tile[data-vai='plancia/errori']"))
+        finally:
+            self.page.unroute_all()
+            self.page.evaluate("localStorage.removeItem('hub.workspace')")
+
     def test_B11_resume_e_visibile_per_paused_e_per_emergency_stop(self):
         """RFC-008 SS4.3 (revisione del Director): Resume esce sia da `paused`
         che da `emergency_stop` - deve essere premibile in entrambi i casi, e

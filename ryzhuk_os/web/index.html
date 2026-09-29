@@ -636,6 +636,62 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
   .testata{padding:14px 16px}
 }
 </style>
+<style id="stile-plancia">
+/* T-104 · Plancia › Oggi (tavola Main): intestazione, indicatori, missioni, decisioni */
+.pln{display:flex;flex-direction:column;gap:16px;width:100%;min-width:0;font-family:var(--body);color:var(--ink)}
+.pln-testa{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.pln-testo{flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:4px}
+.pln-cap{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8FE3FF}
+.pln-titolo{margin:0;font-family:var(--display);font-size:26px;line-height:1.25;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink)}
+.pln-sub{margin:0;font-size:13px;line-height:1.5;color:var(--muted)}
+.pln-az{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.pln-az button{white-space:nowrap}
+.pln-az button.primary{min-height:44px}
+.pln-indicatori{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
+.pln-tile{display:flex;flex-direction:column;gap:10px;padding:16px;min-width:0;color:var(--ink);text-decoration:none;
+  background:var(--card);border:1px solid var(--line-soft);border-radius:16px}
+a.pln-tile:hover{border-color:var(--cyan-soft);color:var(--ink)}
+.pln-r{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
+.pln-r>*{min-width:0}
+.pln-lbl{font-size:12px;font-weight:600;color:var(--ink-2);line-height:1.4}
+.pln-link{font-size:12px;font-weight:600;color:var(--cyan-soft);white-space:nowrap}
+.pln-val{font:700 22px var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
+.pln-nota{font:500 12px var(--mono);color:var(--muted);text-align:right;overflow-wrap:anywhere}
+.pln-nota.warn{color:var(--gold)}
+.pln-nota.ko{color:var(--ko)}
+.pln-barra{height:6px;border-radius:999px;background:var(--surface-3);overflow:hidden;display:flex;gap:2px}
+.pln-barra>i{display:block;height:100%}
+.pln-stato{font-size:12.5px;line-height:1.5;color:var(--ink-2)}
+.pln-stato b{color:var(--ink)}
+.pln-colonne{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:1180px){.pln-colonne{grid-template-columns:minmax(0,1fr)}}
+.pln-sez{background:var(--card);border:1px solid var(--line-soft);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.pln-sez-t{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pln-sez-t h2{margin:0;font-family:var(--display);font-size:16px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink)}
+.pln-sez-t button.quiet{min-height:32px;padding:0 10px;color:var(--cyan-soft);font-size:13px;font-weight:600}
+.pln-mr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:12px 8px;border-top:1px solid var(--line-soft)}
+.pln-mr:first-of-type{border-top:0}
+.pln-mt{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pln-mt button.pln-titolo-riga{all:unset;cursor:pointer;font-size:14px;line-height:1.35;font-weight:700;color:var(--ink);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;min-width:0}
+.pln-mt button.pln-titolo-riga:hover{color:var(--cyan-soft)}
+.pln-mt button.pln-titolo-riga:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+.pln-titolo-solo{font-size:14px;line-height:1.35;font-weight:700;overflow-wrap:anywhere}
+.pln-meta{font:500 11px var(--mono);line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.pln-mr .pln-bott{display:flex;gap:8px;align-items:center}
+.pln-mr button{min-height:34px;padding:0 12px;font-size:12px}
+.pln-ap{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:var(--surface-1);border:1px solid var(--line-soft);flex-wrap:wrap}
+.pln-ap .pln-mt{flex:1 1 180px}
+.pln-ap .pln-bott{display:flex;gap:8px;flex:0 0 auto}
+.pln-ap button{min-height:34px;padding:0 12px;font-size:12px}
+.pln-gov{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;border:1px dashed var(--line-strong);font-size:12px;color:var(--ink-2)}
+.pln-gov span{flex:1;min-width:0;overflow-wrap:anywhere}
+.pln-gov button{min-height:30px;padding:0 10px;font-size:12px}
+.pln-rapide{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pln-rapide .pln-lbl{margin-right:4px}
+.pln-rapide button{min-height:36px;padding:0 14px;font-size:12px}
+.pln-vuoto{font-size:12.5px;line-height:1.5;color:var(--ink-2);padding:8px 4px}
+.pln-vuoto[data-stato="error"]{color:var(--ko)}
+</style>
 <style id="stile-workspace">
 /* T-101 · spazio di lavoro agganciato e pagina Errori e avvisi (RFC-023 3.3) */
 #workspace{flex:0 0 auto;display:flex;flex-direction:column;height:248px;min-height:0;
@@ -7108,62 +7164,211 @@ async function caricaPannello() {
   aggiornaAvvisiConta();
 }
 
-async function renderPlancia(box) {
-  const pronti = (state.agents || []).filter(a => a.ready).length;
-  const totale = (state.agents || []).length;
-  const scrivendo = live.size;
-  const inCorso = (state.missions || []).filter(m => m.running).length;
-  const interrotte = (state.interrupted || []).length;
-  const attese = (state.waiting || []).length;
-  const spento = state.spentToday || 0;
-  const tetto = (state.impostazioni || {}).tetto_giorno || 0;
-  const avvisi = await api('GET', '/api/alerts');
-  const recenti = (avvisi.alerts || []).slice(0, 3);
-  const decisioni = (state.waiting || []).map(w => `
-    <div class="row" style="border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:6px">
-      <div style="flex:1"><b>${esc(w.agentName)}</b> chiede: ${esc(w.label)}
-        <div style="font-size:11px;color:var(--muted)">${esc(w.detail || '')}</div></div>
-      <button class="primary" data-plc-yes="${w.id}">Permetti</button>
-      <button class="ghost" data-plc-no="${w.id}">Nega</button></div>`).join('');
-  const lavoro = [...live.values()].map(j => `
-    <div class="row" style="border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:6px">
-      <span class="vivo" style="width:8px;height:8px;border-radius:50%;background:var(--cyan-soft)"></span>
-      <div style="flex:1"><b>${esc(j.agentName)}</b> ${esc((j.text || '').slice(0, 80))}</div>
-      <button class="ghost" data-plc-stop="${j.id}">Ferma</button></div>`).join('');
-  const missioni = (state.missions || []).filter(m => m.running).map(m => `
-    <div class="row" style="border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:6px">
-      <div style="flex:1"><b>${esc(m.objective || m.title || 'missione')}</b>
-        <span class="chip">${esc(m.boss || '')}</span><span class="chip">${num(m.messages)} passaggi</span></div>
-      <button class="ghost" data-plc-mstop="${m.id}">Ferma</button></div>`).join('');
-  const rigaAvvisi = recenti.map(a => `
-    <div style="border-top:1px solid var(--line);padding:6px 0;font-size:12px"><b>${esc(a.tipo)}</b> <span style="color:var(--muted)">${esc(a.testo)}</span></div>`).join('');
-  box.innerHTML = `
-    <div class="griglia-pagina" style="margin-top:4px">
-      <button class="riquadro clic" type="button" data-vai="squadra/agenti"><b>Agenti</b><div style="font-size:12px;color:var(--muted)">${pronti} pronti su ${totale}${scrivendo ? ` · ${scrivendo} sta scrivendo` : ''}</div></button>
-      <button class="riquadro clic" type="button" data-vai="auto/missioni"><b>Missioni</b><div style="font-size:12px;color:var(--muted)">${inCorso} in corso${interrotte ? ` · ${interrotte} interrotte` : ''}</div></button>
-      <button class="riquadro clic" type="button" data-vai="controllo/costi"><b>Spesa di oggi</b><div style="font-size:12px;color:var(--muted)">$${Number(spento).toFixed(3)}${tetto ? ' su $' + tetto : ''}</div></button>
-      <button class="riquadro clic" type="button" data-vai="controllo/permessi"><b>Decisioni in attesa</b><div style="font-size:12px;color:var(--muted)">${attese}</div></button>
+// Plancia › Oggi (T-104): solo dati veri. Missioni, decisioni, spesa e agenti
+// vengono dallo stato del client (`state`, `live`); la salute dei componenti da
+// GET /api/health, tenuta in cache per non interrogarla a ogni ridisegno.
+// Non esiste una rotta GET per la VRAM della squadra locale: il riquadro non si disegna.
+const plancia = { salute: null, errore: '', stato: 'loading', quando: 0, inVolo: false, timer: null, firma: '' };
+
+async function planciaCaricaSalute(box) {
+  if (plancia.inVolo) return;
+  plancia.inVolo = true;
+  try {
+    const res = await fetch('/api/health', { headers: { 'X-Hub-Token': TOKEN } });
+    const dati = await res.json().catch(() => ({}));
+    if (!res.ok || dati.error || !Array.isArray(dati.items)) throw new Error(dati.error || ('HTTP ' + res.status));
+    plancia.salute = dati; plancia.stato = 'ok'; plancia.errore = '';
+  } catch (e) {
+    plancia.stato = 'error'; plancia.errore = String((e && e.message) || e);
+  } finally {
+    plancia.inVolo = false; plancia.quando = Date.now();
+  }
+  if (box.isConnected && paginaCorrente === 'plancia/oggi') renderPlancia(box);
+}
+
+function planciaBadgeMissione(m) {
+  if (m.running) return '<span class="badge b-info">&#9679; In corso</span>';
+  if (m.closed === false) return '<span class="badge b-warn">&#9888; Interrotta</span>';
+  return '<span class="badge b-ok">&#10003; Completata</span>';
+}
+
+function planciaRigaMissione(m) {
+  const agente = (state.agents || []).find(a => a.name === m.boss);
+  const meta = ['M-' + String(m.id || '').slice(0, 8), m.boss ? 'capo ' + m.boss : '', agente && agente.model ? agente.model : '',
+    num(m.messages) + ' passaggi',
+    m.startedAt ? 'avviata ' + new Date(m.startedAt * 1000).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '']
+    .filter(Boolean).join(' · ');
+  const titolo = m.objective || m.title || 'missione';
+  const azione = m.running
+    ? `<button class="danger" type="button" data-plc-mstop="${esc(m.id)}" aria-label="Ferma la missione ${esc(titolo)}">Ferma</button>`
+    : (m.closed === false ? `<button class="ghost" type="button" data-plc-mresume="${esc(m.id)}" aria-label="Riprendi la missione ${esc(titolo)}">Riprendi</button>` : '');
+  return `<div class="pln-mr">
+    <div class="pln-mt"><button type="button" class="pln-titolo-riga" data-plc-apri="${esc(m.id)}" title="${esc(titolo)}">${esc(titolo)}</button>
+      <div class="pln-meta" title="${esc(meta)}">${esc(meta)}</div></div>
+    <div class="pln-bott">${azione}</div>${planciaBadgeMissione(m)}</div>`;
+}
+
+function planciaFirma() {
+  return JSON.stringify([
+    (state.missions || []).map(m => [m.id, m.running, m.closed, m.messages]),
+    (state.waiting || []).map(w => w.id), [...live.keys()], state.spentToday, state.paused,
+    (state.impostazioni || {}).tetto_giorno, (state.agents || []).map(a => [a.id, a.ready]),
+    plancia.stato, plancia.quando,
+  ]);
+}
+
+function renderPlancia(box) {
+  if (!box) return;
+  if (!plancia.quando || Date.now() - plancia.quando > 20000) planciaCaricaSalute(box);
+  const oggi = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+  const caricato = Array.isArray(state.missions);
+  const missioni = state.missions || [];
+  const inCorso = missioni.filter(m => m.running);
+  const interrotte = missioni.filter(m => !m.running && m.closed === false);
+  const concluse = missioni.filter(m => !m.running && m.closed !== false);
+  const lavoro = [...live.values()];
+  const attese = state.waiting || [];
+  const agenti = state.agents || [];
+  const pronti = agenti.filter(a => a.ready).length;
+  const salute = plancia.salute;
+  const governor = salute && (salute.items || []).find(i => i.component === 'governor');
+
+  // Intestazione
+  let titolo;
+  if (!caricato) titolo = 'Leggo lo stato di Ryzhuk OS…';
+  else if (inCorso.length) titolo = inCorso.length === 1 ? 'Una missione sta lavorando per te.' : `${inCorso.length} missioni stanno lavorando per te.`;
+  else if (lavoro.length) titolo = lavoro.length === 1 ? 'Un agente sta scrivendo per te.' : `${lavoro.length} agenti stanno scrivendo per te.`;
+  else titolo = 'Tutto fermo: nessun lavoro in corso.';
+  const sub = [
+    attese.length ? (attese.length === 1 ? '1 decisione ti aspetta' : `${attese.length} decisioni ti aspettano`) : 'Nessuna decisione in attesa',
+    interrotte.length ? (interrotte.length === 1 ? '1 missione interrotta' : `${interrotte.length} missioni interrotte`) : '',
+    governor ? 'Governor: ' + (governor.detail || governor.status) : '',
+    agenti.length ? `${pronti} agenti pronti su ${agenti.length}` : '',
+    state.paused ? 'Freno tirato: missioni e agenti fermi' : '',
+  ].filter(Boolean).join(' · ');
+
+  // Riquadro Spesa di oggi (stessa fonte di #spesaTop)
+  const tetto = Number((state.impostazioni || {}).tetto_giorno) || 0;
+  let spesa;
+  if (state.spentToday === undefined) {
+    spesa = `<div class="pln-lbl">Spesa di oggi</div><div class="pln-stato" data-stato="loading" role="status">Leggo la spesa…</div>`;
+  } else {
+    const spento = Number(state.spentToday) || 0;
+    const pct = tetto > 0 ? Math.min(100, spento / tetto * 100) : 0;
+    spesa = `<div class="pln-r"><span class="pln-lbl">Spesa di oggi</span>${tetto > 0 ? `<span class="badge b-neutro">tetto $${tetto.toFixed(0)}</span>` : ''}</div>
+      <div class="pln-r"><span class="pln-val">$${spento.toFixed(3)}</span>${tetto > 0 ? `<span class="pln-nota">${pct.toFixed(0)}%</span>` : ''}</div>
+      ${tetto > 0 ? `<div class="pln-barra" role="img" aria-label="${pct.toFixed(0)}% del tetto giornaliero"><i style="width:${Math.max(2, pct)}%;background:linear-gradient(90deg,#00E5FF,#8FE3FF)"></i></div>`
+        : '<div class="pln-stato">Nessun tetto giornaliero impostato.</div>'}`;
+  }
+
+  // Riquadro Missioni
+  let mis;
+  if (!caricato) {
+    mis = `<div class="pln-lbl">Missioni</div><div class="pln-stato" data-stato="loading" role="status">Leggo le missioni…</div>`;
+  } else if (!missioni.length) {
+    mis = `<div class="pln-lbl">Missioni</div><div class="pln-stato" data-stato="empty">Nessuna missione ancora. Affidane una con «Nuova missione».</div>`;
+  } else {
+    const tot = missioni.length;
+    const seg = (n, colore) => n ? `<i style="width:${n / tot * 100}%;background:${colore}"></i>` : '';
+    mis = `<div class="pln-r"><span class="pln-lbl">Missioni</span><span class="badge b-neutro">${concluse.length} ${concluse.length === 1 ? 'conclusa' : 'concluse'}</span></div>
+      <div class="pln-r"><span class="pln-val">${inCorso.length} ${inCorso.length === 1 ? 'attiva' : 'attive'}</span>${interrotte.length ? `<span class="pln-nota warn">&#9888; ${interrotte.length} ${interrotte.length === 1 ? 'interrotta' : 'interrotte'}</span>` : ''}</div>
+      <div class="pln-barra" role="img" aria-label="${inCorso.length} attive, ${interrotte.length} interrotte, ${concluse.length} concluse">${seg(inCorso.length, '#3FE0FF')}${seg(interrotte.length, '#FFC85C')}${seg(concluse.length, '#7AF0A8')}</div>`;
+  }
+
+  // Riquadro Salute dei componenti (link al pannello errori)
+  let sal;
+  if (plancia.stato === 'loading' && !salute) {
+    sal = `<div class="pln-lbl">Salute dei componenti</div><div class="pln-stato" data-stato="loading" role="status">Controllo i componenti…</div>`;
+  } else if (!salute) {
+    sal = `<div class="pln-r"><span class="pln-lbl">Salute dei componenti</span><span class="pln-link">Vedi errori &rarr;</span></div>
+      <div class="pln-stato" data-stato="error" style="color:var(--ko)">Non riesco a leggere lo stato dei componenti: ${esc(plancia.errore)}. Apri il pannello errori per riprovare.</div>`;
+  } else {
+    const voci = salute.items || [];
+    const n = (s) => voci.filter(v => v.status === s).length;
+    const sani = n('healthy'), deg = n('degraded'), ko = n('unavailable');
+    if (!voci.length) {
+      sal = `<div class="pln-r"><span class="pln-lbl">Salute dei componenti</span><span class="pln-link">Vedi errori &rarr;</span></div>
+        <div class="pln-stato" data-stato="empty">Nessun componente misurato.</div>`;
+    } else {
+      const seg = (k, colore) => k ? `<i style="width:${k / voci.length * 100}%;background:${colore}"></i>` : '';
+      sal = `<div class="pln-r"><span class="pln-lbl">Salute dei componenti</span><span class="pln-link">Vedi errori &rarr;</span></div>
+        <div class="pln-r"><span class="pln-val">${sani} / ${voci.length}</span>
+          <span class="pln-nota ${ko ? 'ko' : deg ? 'warn' : ''}">${ko ? `&#10005; ${ko} non ${ko === 1 ? 'disponibile' : 'disponibili'}` : ''}${ko && deg ? ' · ' : ''}${deg ? `&#9888; ${deg} ${deg === 1 ? 'degradato' : 'degradati'}` : ''}${!ko && !deg ? '&#10003; tutti sani' : ''}</span></div>
+        <div class="pln-barra" role="img" aria-label="${sani} sani, ${deg} degradati, ${ko} non disponibili">${seg(sani, '#7AF0A8')}${seg(deg, '#FFC85C')}${seg(ko, '#FF8C8C')}</div>`;
+    }
+  }
+
+  // Missioni in corso (più le interrotte e le ultime concluse) e agenti al lavoro
+  const elenco = [...inCorso, ...interrotte, ...concluse.slice(0, 3)];
+  const righeMis = elenco.map(planciaRigaMissione).join('');
+  const righeLavoro = lavoro.map(j => `<div class="pln-mr">
+      <div class="pln-mt"><span class="pln-titolo-solo">${esc(j.agentName)}</span><div class="pln-meta" title="${esc((j.text || '').slice(0, 120))}">${esc((j.text || 'sta scrivendo…').replace(/\s+/g, ' ').slice(0, 120))}</div></div>
+      <div class="pln-bott"><button class="danger" type="button" data-plc-stop="${esc(j.id)}" aria-label="Ferma ${esc(j.agentName)}">Ferma</button></div>
+      <span class="badge b-info">&#9679; In corso</span></div>`).join('');
+  let corpoMis;
+  if (!caricato) corpoMis = '<div class="pln-vuoto" data-stato="loading" role="status">Leggo le missioni…</div>';
+  else if (!righeMis && !righeLavoro) corpoMis = '<div class="pln-vuoto" data-stato="empty">Tutto fermo: nessun lavoro in corso. Affida la prima missione con «Nuova missione».</div>';
+  else corpoMis = righeMis + righeLavoro;
+
+  // Da approvare
+  const righeApp = attese.map(w => `<div class="pln-ap">
+      <div class="pln-mt"><span class="pln-titolo-solo" title="${esc(w.agentName)} chiede: ${esc(w.label)}"><b>${esc(w.agentName)}</b> chiede: ${esc(w.label)}</span>
+        <div class="pln-meta" title="${esc(w.detail || '')}">${esc(w.detail || '')}</div></div>
+      <div class="pln-bott"><button class="ghost" type="button" data-plc-yes="${esc(w.id)}">Permetti</button>
+        <button class="quiet" type="button" data-plc-no="${esc(w.id)}">Nega</button></div></div>`).join('');
+
+  box.innerHTML = `<div class="pln">
+    <div class="pln-testa">
+      <div class="pln-testo"><div class="pln-cap">Plancia · ${esc(oggi)}</div>
+        <h2 class="pln-titolo">${esc(titolo)}</h2><p class="pln-sub">${esc(sub)}</p></div>
+      <div class="pln-az"><button class="ghost" type="button" data-vai="auto/flussi">Apri i flussi</button>
+        <button class="primary" type="button" data-rapida="missione">+ Nuova missione</button></div>
     </div>
-    <h3>Serve la tua decisione</h3>
-    ${decisioni || '<div class="ok">Nessuna decisione in attesa.</div>'}
-    <h3>Al lavoro adesso</h3>
-    ${lavoro}${missioni}${(!lavoro && !missioni) ? '<div class="void">Tutto fermo: nessun lavoro in corso.</div>' : ''}
-    <h3>Avvisi recenti</h3>
-    ${rigaAvvisi || '<div class="ok">Nessun avviso.</div>'}
-    <h3>Azioni rapide</h3>
-    <div class="griglia-pagina" style="grid-template-columns:repeat(5,1fr)">
-      <button class="riquadro clic" type="button" data-rapida="missione">affida una missione</button>
-      <button class="riquadro clic" type="button" data-vai="qualita/confronto">confronto</button>
-      <button class="riquadro clic" type="button" data-vai="progetto/file">file del progetto</button>
-      <button class="riquadro clic" type="button" data-vai="controllo/costi">costi</button>
-      <button class="riquadro clic" type="button" data-vai="impost/chiavi">chiavi</button>
-    </div>`;
-  box.querySelectorAll('[data-vai]').forEach(n => n.onclick = () => { const p = n.dataset.vai.split('/'); vai(p[0], p[1]); });
+    <div class="pln-indicatori">
+      <a class="pln-tile" href="#/controllo/costi" data-vai="controllo/costi">${spesa}</a>
+      <a class="pln-tile" href="#/auto/missioni" data-vai="auto/missioni">${mis}</a>
+      <a class="pln-tile" href="#/plancia/errori" data-vai="plancia/errori" aria-label="Salute dei componenti: apri il pannello errori">${sal}</a>
+    </div>
+    <div class="pln-colonne">
+      <section class="pln-sez" aria-labelledby="pln-h-mis">
+        <div class="pln-sez-t"><h2 id="pln-h-mis">Missioni in corso</h2><button class="quiet" type="button" data-vai="auto/missioni">Tutte le missioni &rarr;</button></div>
+        ${corpoMis}
+      </section>
+      <section class="pln-sez" aria-labelledby="pln-h-app">
+        <div class="pln-sez-t"><h2 id="pln-h-app">Da approvare</h2>${attese.length ? `<span class="badge b-warn">&#9888; ${attese.length} in attesa</span>` : ''}</div>
+        ${righeApp || '<div class="pln-vuoto" data-stato="empty"><span class="ok">&#10003;</span> Nessuna decisione in attesa.</div>'}
+        <div class="pln-sez-t"><button class="quiet" type="button" data-vai="controllo/permessi">Tutti i permessi &rarr;</button></div>
+        ${governor ? `<div class="pln-gov"><span>Governor: ${esc(governor.detail || governor.status)}</span><button class="ghost" type="button" data-plc-governor>Apri</button></div>` : ''}
+      </section>
+    </div>
+    <div class="pln-rapide" role="group" aria-label="Azioni rapide"><span class="pln-lbl">Azioni rapide</span>
+      <button class="ghost" type="button" data-rapida="missione">Affida una missione</button>
+      <button class="ghost" type="button" data-vai="qualita/confronto">Confronto</button>
+      <button class="ghost" type="button" data-vai="progetto/file">File del progetto</button>
+      <button class="ghost" type="button" data-vai="controllo/costi">Costi</button>
+      <button class="ghost" type="button" data-vai="impost/chiavi">Chiavi</button>
+    </div></div>`;
+
+  const apri = (chiave) => { const p = chiave.split('/'); vai(p[0], p[1]); };
+  box.querySelectorAll('[data-vai]').forEach(n => n.onclick = (ev) => { ev.preventDefault(); apri(n.dataset.vai); });
   box.querySelectorAll('[data-rapida="missione"]').forEach(n => n.onclick = () => { ospita('auto', 'missioni', missionForm); });
+  box.querySelectorAll('[data-plc-apri]').forEach(n => n.onclick = () => select('mission', n.dataset.plcApri));
+  box.querySelectorAll('[data-plc-governor]').forEach(n => n.onclick = () => governorPanel());
   box.querySelectorAll('[data-plc-yes]').forEach(b => b.onclick = async () => { await api('POST', '/api/approvals/' + b.dataset.plcYes, {approved: true}); });
   box.querySelectorAll('[data-plc-no]').forEach(b => b.onclick = async () => { await api('POST', '/api/approvals/' + b.dataset.plcNo, {approved: false}); });
   box.querySelectorAll('[data-plc-stop]').forEach(b => b.onclick = () => api('POST', '/api/jobs/' + b.dataset.plcStop + '/stop', {}));
   box.querySelectorAll('[data-plc-mstop]').forEach(b => b.onclick = () => { if (confirm('Fermare la missione?')) api('POST', '/api/missions/' + b.dataset.plcMstop + '/stop', {}); });
+  box.querySelectorAll('[data-plc-mresume]').forEach(b => b.onclick = () => api('POST', '/api/missions/' + b.dataset.plcMresume + '/resume', {}));
+
+  // Tiene la pagina allineata a missioni e agenti (che arrivano dal flusso SSE)
+  // senza ridisegnare se nulla e' cambiato: ridisegnare a vuoto mangerebbe i clic.
+  plancia.firma = planciaFirma();
+  if (plancia.timer) clearInterval(plancia.timer);
+  plancia.timer = setInterval(() => {
+    if (!box.isConnected || paginaCorrente !== 'plancia/oggi') { clearInterval(plancia.timer); plancia.timer = null; return; }
+    if (Date.now() - plancia.quando > 20000) planciaCaricaSalute(box);
+    if (planciaFirma() !== plancia.firma) renderPlancia(box);
+  }, 3000);
 }
 
 async function renderModelSelf(box) {
