@@ -50,6 +50,8 @@ from . import (
     events,
     experience,
     feature_flags,
+    fs_browser,
+    grafica_api,
     greeting,
     guardrails,
     hierarchical_memory,
@@ -446,6 +448,114 @@ def _terminal_sessions_reconnect(match, _body, _query):
         "exitCode": session.exit_code,
         "alive": session.alive,
     }
+
+
+# ---------------------------------- selettore di percorso e dati grafica (T-102)
+
+
+def _fs_owner_only() -> tuple[dict, int] | None:
+    """Le rotte `/api/fs/*` leggono il disco del computer: solo il proprietario."""
+    if not is_admin():
+        return {"error": "solo il proprietario puo' sfogliare il disco"}, 403
+    return None
+
+
+def _fs_authorized_roots() -> list[Path]:
+    """Le cartelle «autorizzate»: progetto scelto, cartella dati, cartella del pacchetto."""
+    return [project_root().resolve(strict=False), TOKEN_FILE.parent.resolve(strict=False), ROOT]
+
+
+def _fs_query(query: dict, name: str) -> str:
+    return (query.get(name) or [""])[0]
+
+
+@route("GET", "/api/fs/places")
+def _fs_places(_match, _body, _query):
+    """Posizioni rapide del selettore: progetti, home/Desktop/Documenti/Download, unita', recenti."""
+    if (denied := _fs_owner_only()) is not None:
+        return denied
+    return fs_browser.places(
+        [
+            ("Cartella progetto", project_root()),
+            ("Dati di Ryzhuk OS", TOKEN_FILE.parent),
+            ("Ryzhuk OS", ROOT),
+        ]
+    )
+
+
+@route("GET", "/api/fs/list")
+def _fs_list(_match, _body, query):
+    """Il contenuto di una cartella (solo nomi e metadati, mai contenuto di file)."""
+    if (denied := _fs_owner_only()) is not None:
+        return denied
+    try:
+        return fs_browser.list_dir(
+            _fs_query(query, "path"),
+            files=_fs_query(query, "files") == "1",
+            hidden=_fs_query(query, "hidden") == "1",
+            extensions=fs_browser.parse_extensions(_fs_query(query, "ext")),
+        )
+    except fs_browser.FsError as error:
+        return {"error": str(error)}, error.status
+
+
+@route("GET", "/api/fs/check")
+def _fs_check(_match, _body, query):
+    """Un percorso e' usabile? Esiste, tipo, scrivibile, nel perimetro, ramo git."""
+    if (denied := _fs_owner_only()) is not None:
+        return denied
+    try:
+        result = fs_browser.check(
+            _fs_query(query, "path"),
+            "file" if _fs_query(query, "kind") == "file" else "dir",
+            _fs_authorized_roots(),
+        )
+    except fs_browser.FsError as error:
+        return {"error": str(error)}, error.status
+    if result["ok"]:
+        fs_browser.RECENTS.add(
+            result["path"] if result["kind"] == "dir" else Path(result["path"]).parent
+        )
+    return result
+
+
+@route("POST", "/api/fs/mkdir")
+def _fs_mkdir(_match, body, _query):
+    """Crea UNA cartella (il genitore deve esistere) e lo scrive nel registro."""
+    if (denied := _fs_owner_only()) is not None:
+        return denied
+    try:
+        result = fs_browser.make_dir(str(body.get("path") or ""))
+    except fs_browser.FsError as error:
+        return {"error": str(error)}, error.status
+    STORE.note_action("cartella", "creata", None, result["path"])
+    fs_browser.RECENTS.add(result["path"])
+    return result
+
+
+@route("GET", "/api/health")
+def _health(_match, _body, _query):
+    """Salute dei componenti di Ryzhuk OS, ciascuno con la sua frase."""
+    return grafica_api.health_report(
+        STORE, COMPUTE_CONTROL, scheduler=SCHEDULER, terminals=TERMINAL_SESSIONS
+    )
+
+
+@route("GET", "/api/errors")
+def _errors(_match, _body, _query):
+    """Il pannello errori: avvisi gravi, componenti non sani, passi di flusso falliti."""
+    health = grafica_api.health_report(
+        STORE, COMPUTE_CONTROL, scheduler=SCHEDULER, terminals=TERMINAL_SESSIONS
+    )
+    with RUNS_LOCK:
+        runs = list(RUNS.values())
+    return grafica_api.errors_report(health, alerts.recent(), runs)
+
+
+@route("GET", "/api/models/active")
+def _models_active(_match, _body, _query):
+    """Il modello che la plancia sta usando ora (ultima chiamata registrata)."""
+    return grafica_api.active_model(STORE)
 
 
 @route("GET", "/api/compute/inventory")

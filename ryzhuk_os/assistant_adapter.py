@@ -278,6 +278,22 @@ def governor_modes_by_class(store: Any) -> dict[str, str]:
     return {cls.value: mode_for(cls, state).value for cls in AutonomyClass}
 
 
+def core_health_checks(
+    store: Any, mode: GovernorMode, tool_summary: dict, blocked: bool
+) -> list[HealthCheck]:
+    """I controlli di salute di base di Ryzhuk OS, gia' misurabili da registri
+    locali. Un solo punto: li usano sia `state_summary` sia `GET /api/health`."""
+    return [
+        HealthCheck("registro_firmato", "healthy" if _last_ledger_ok(store) else "degraded"),
+        HealthCheck(
+            "governor",
+            "healthy" if mode in (GovernorMode.AUTONOMOUS, GovernorMode.SANDBOX) else "degraded",
+        ),
+        HealthCheck("tool", "degraded" if tool_summary.get("breakerOpen") else "healthy"),
+        HealthCheck("emergenza", "unavailable" if blocked else "healthy"),
+    ]
+
+
 def state_summary(store: Any, version: str, compute_control: Any) -> dict:
     """Il riepilogo reale di GET /state: salute, versione, Governor, uffici,
     flussi, modelli, tool, task attivi - tutto da registri gia' esistenti."""
@@ -292,15 +308,7 @@ def state_summary(store: Any, version: str, compute_control: Any) -> dict:
     workflows = store.workflows()
     tool_summary = store.tools.summary()
     staffing_rows = dashboard.staffing(store.agents(), store.credentials())
-    checks = [
-        HealthCheck("registro_firmato", "healthy" if _last_ledger_ok(store) else "degraded"),
-        HealthCheck(
-            "governor",
-            "healthy" if mode in (GovernorMode.AUTONOMOUS, GovernorMode.SANDBOX) else "degraded",
-        ),
-        HealthCheck("tool", "degraded" if tool_summary.get("breakerOpen") else "healthy"),
-        HealthCheck("emergenza", "unavailable" if blocked else "healthy"),
-    ]
+    checks = core_health_checks(store, mode, tool_summary, blocked)
     return {
         "ryzhukOsVersion": version,
         "health": summarize(checks),
