@@ -1072,6 +1072,13 @@ class TestGuscioNelBrowser(unittest.TestCase):
         )
         try:
             # All'apertura la Plancia ha gia' letto la salute vera: la si rilegge con il finto.
+            # _apri() atterra sempre su plancia/oggi, quindi la lettura vera puo' essere
+            # ancora in volo (planciaCaricaSalute ignora una seconda chiamata finche'
+            # `inVolo` e' vero e poi sovrascriverebbe il finto con il vero): si attende
+            # che sia finita prima di sostituirla.
+            self.page.wait_for_function(
+                "plancia.stato !== 'loading' && !plancia.inVolo", timeout=8000
+            )
             self.page.evaluate("plancia.quando = 0; plancia.salute = null; plancia.stato = 'loading'")
             self.page.evaluate("vai('plancia', 'oggi')")
             self.page.wait_for_selector(".pln-tile", timeout=8000)
