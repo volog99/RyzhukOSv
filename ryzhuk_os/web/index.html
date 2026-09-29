@@ -10516,7 +10516,7 @@ function assistantMissRenderForm(el) {
       </div>
       <div id="missFileEsito" style="font-size:11px;margin-bottom:4px"></div>
       <textarea id="missContract" style="min-height:120px;font-family:var(--mono)">${esc(c.task_contract)}</textarea>${erroreCampo('task_contract')}</div>
-    <div class="field"><label>Cartella di lavoro</label><input type="text" id="missWorkdir" value="${esc(c.workdir)}" placeholder="es. ryzhukai.net">${erroreCampo('workdir')}</div>
+    <div class="field campo-percorso" data-kind="dir"><label for="missWorkdir">Cartella di lavoro (dentro le cartelle consentite agli strumenti locali)</label><div class="cp-riga"><input type="text" id="missWorkdir" value="${esc(c.workdir)}" autocomplete="off"><button type="button" class="ghost" data-sfoglia>Sfoglia…</button></div><div class="cp-stato" aria-live="polite"></div>${erroreCampo('workdir')}</div>
     <div class="field"><label>Branch</label><input type="text" id="missBranch" value="${esc(c.branch)}" placeholder="es. rz/t-019c-scheda">${erroreCampo('branch')}</div>
     <div class="field"><label>Tetto di spesa (EUR)</label><input type="text" id="missBudget" value="${esc(c.budget_eur)}" placeholder="es. 5.00">${erroreCampo('budget_eur')}</div>
     <div class="field"><label>Comandi consentiti (uno per riga, facoltativo)</label>
