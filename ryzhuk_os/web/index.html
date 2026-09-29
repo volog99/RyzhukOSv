@@ -716,6 +716,13 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
 .fl-riga summary{cursor:pointer;color:var(--cyan-soft)}
 .fl-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
 .fl-lista .pg-card{padding:16px;display:flex;flex-direction:column;gap:10px}
+.fl-barra .fl-budget{display:flex;align-items:center;gap:6px}
+.fl-barra .fl-budget input{width:96px;min-height:40px;background:var(--surface-1);border:1.5px solid var(--border-control);border-radius:var(--r-btn);color:var(--ink);font:500 13px var(--body);padding:0 10px}
+.fl-barra .fl-budget input[aria-invalid=true],.fl-ispettore input[aria-invalid=true]{border-color:var(--ko)}
+.fl-preset{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line-soft)}
+.fl-preset b{font:600 13px var(--body);color:var(--ink)}
+.fl-preset button{align-self:flex-start;min-height:32px;padding:0 12px}
+.fl-riga .fl-meta{margin-top:2px;color:var(--muted);font:500 11px var(--mono)}
 
 /* Modelli locali: striscia VRAM · profili per ruolo | editor a schede */
 .lm-striscia{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:24px;align-items:center;padding:14px 18px}
@@ -3610,6 +3617,10 @@ let wfSporco = false; // modifiche non ancora salvate
 let wfStati = {};     // id nodo -> ultimo stato ricevuto dall'esecuzione lanciata da qui
 let wfRegistro = [];  // eventi dell'esecuzione: {nodeId, status, text}
 let wfFine = '';      // stato finale dell'esecuzione (finito, negato, interrotto...)
+let wfMotivo = '';    // perche' si e' fermata (tempo scaduto, budget superato...) e quanto e' costata
+let wfCampiErr = {};  // «nodo.campo» -> {raw, msg}: retry/timeout scritti male, non ancora nel grafo
+let wfBudgetErr = ''; // il budget scritto male, non ancora nel grafo
+let wfPresets = [];   // i preset pronti, da /api/workflows/presets
 const WF_W = 172, WF_H = 56;
 const WF_COLORE = { agent: '#3FE0FF', room: '#8FE3FF', condition: '#FFC85C', approval: '#FF9226', end: '#C4CEDA' };
 const WF_ICONE = {
@@ -3645,9 +3656,54 @@ function wfSub(n) {
 function wfNomeNodo(n) { return wfSub(n) || wfTitle(n); }
 
 // Le stesse regole del server (workflows.validate): l'ultima parola resta al server al salvataggio.
+function wfErroriNumerici() {
+  const msgs = [];
+  for (const [k, e] of Object.entries(wfCampiErr)) {
+    const n = wfNodeById(k.split('.')[0]);
+    if (n) msgs.push(`Il nodo «${wfNomeNodo(n)}»: ${e.msg}`);
+  }
+  if (wfBudgetErr) msgs.push(wfBudgetErr);
+  return msgs;
+}
+
+// retry: intero >= 0; timeout: numero >= 0 (secondi); come workflows.validate.
+function wfNumNodo(n, key, raw) {
+  const t = String(raw).trim(), k = n.id + '.' + key;
+  let msg = '';
+  if (t === '') delete n[key];
+  else if (key === 'retry') {
+    if (!/^\d+$/.test(t)) msg = 'il retry deve essere un intero non negativo.'; else n.retry = parseInt(t, 10);
+  } else {
+    const x = Number(t);
+    if (!isFinite(x) || x < 0) msg = 'il timeout deve essere un numero non negativo.'; else n.timeout = x;
+  }
+  if (msg) wfCampiErr[k] = { raw: t, msg }; else delete wfCampiErr[k];
+  wfSporco = true;
+  wfDraw();
+}
+
+// Il budget del flusso e' in dollari, come la contabilita' dei costi; vuoto (o 0) = nessun limite.
+function wfBudgetImposta(raw) {
+  const t = String(raw).trim();
+  if (t === '') { delete wf.budget; wfBudgetErr = ''; }
+  else {
+    const x = Number(t);
+    if (!isFinite(x) || x < 0) wfBudgetErr = 'Il budget deve essere un numero non negativo.';
+    else { wf.budget = x; wfBudgetErr = ''; }
+  }
+  wfSporco = true;
+  wfDisegnaBarra();
+  if (wfBudgetErr) wfEsito('err', wfBudgetErr); else wfEsito('', '');
+}
+
+function wfSincBudget() {
+  const el = $('wfBudget'); if (!el) return;
+  el.value = wf.budget === undefined ? '' : String(wf.budget);
+}
+
 function wfControllo() {
-  const problemi = [];
-  if (!wf.nodes.length) return ['Il flusso è vuoto: aggiungi almeno un nodo.'];
+  const problemi = wfErroriNumerici();
+  if (!wf.nodes.length) return ['Il flusso è vuoto: aggiungi almeno un nodo.', ...problemi];
   for (const n of wf.nodes) {
     if (n.type === 'agent' && !n.agentId) problemi.push(`Il nodo «${wfNomeNodo(n)}» non ha un agente.`);
     if (n.type === 'room' && !n.roomId) problemi.push(`Il nodo «${wfNomeNodo(n)}» non ha una stanza.`);
@@ -3704,6 +3760,7 @@ async function wfEdit(id) {
       name = found.name;
       wf = { nodes: (found.graph.nodes || []).map(n => ({ ...n, x: n.x ?? 40, y: n.y ?? 40 })),
              edges: found.graph.edges || [] };
+      if (typeof found.graph.budget === 'number') wf.budget = found.graph.budget;
     } else {
       wf = { nodes: [], edges: [] };
     }
@@ -3712,16 +3769,19 @@ async function wfEdit(id) {
   }
   wfId = id || '';
   wfSel = null; wfFrom = null; wfArco = null; wfSporco = !id;
-  wfStati = {}; wfRegistro = []; wfFine = ''; wfRunId = null;
+  wfStati = {}; wfRegistro = []; wfFine = ''; wfMotivo = ''; wfRunId = null;
+  wfCampiErr = {}; wfBudgetErr = '';
   openModal(`<div class="pg">
     <div class="pg-testa"><div class="pg-testo"><div class="pg-cap">Automazioni · Flussi</div>
-      <h1 class="pg-titolo">${id ? 'Modifica flusso' : 'Nuovo flusso'}</h1></div>
+      <h1 class="pg-titolo" id="wfTitolo">${id ? 'Modifica flusso' : 'Nuovo flusso'}</h1></div>
       <div class="pg-azioni"><button class="ghost" id="wfIndietro" type="button">← Tutti i flussi</button></div></div>
     <div class="fl">
       <div class="fl-barra">
         <input class="fl-nome" id="wfName" aria-label="Nome del flusso" placeholder="nome del flusso" value="${esc(name)}">
         <span id="wfValido"></span><span id="wfSalvato"></span>
         <span id="wfEsito" class="pg-nota" role="status" aria-live="polite"></span>
+        <span class="fl-budget"><label class="pg-lbl" for="wfBudget">Budget ($)</label>
+          <input type="number" id="wfBudget" min="0" step="0.01" placeholder="nessun limite" title="Spesa massima del flusso in dollari: prima di ogni nodo che può spendere si controlla, e se è superata il flusso si ferma. Vuoto o 0: nessun limite."></span>
         <span class="spacer"></span>
         <button class="ghost" id="wfSave" type="button">Salva</button>
         <button class="primary" id="wfRun" type="button" style="min-height:40px">Esegui</button>
@@ -3731,6 +3791,9 @@ async function wfEdit(id) {
           ${[['agent', 'Agente'], ['room', 'Stanza'], ['condition', 'Condizione'],
              ['approval', 'Approvazione'], ['end', 'Fine']].map(([t, l]) =>
             `<button class="fl-pal" type="button" data-wfadd="${t}"><svg viewBox="0 0 24 24" style="color:${WF_COLORE[t]}" aria-hidden="true"><path d="${WF_ICONE[t]}"/></svg>${l}</button>`).join('')}
+          <div class="pg-cap" style="margin-top:8px">Preset</div>
+          <div id="wfPresetConf" role="status" aria-live="polite"></div>
+          <div id="wfPreset" style="display:flex;flex-direction:column;gap:8px"><span class="pg-nota">Carico i preset…</span></div>
           <p class="pg-nota" style="margin:auto 0 0">Clicca un nodo per aggiungerlo alla tela. Trascinalo per spostarlo; clicca il pallino a destra e poi un altro nodo per collegarli.</p></aside>
         <div class="fl-tavola" id="wfCanvas" aria-label="Tela del flusso"></div>
         <aside class="fl-ispettore" id="wfProps" aria-label="Proprietà del nodo"></aside>
@@ -3746,6 +3809,62 @@ async function wfEdit(id) {
   $('wfIndietro').onclick = () => workflowsPanel();
   $('wfSave').onclick = wfSave;
   $('wfRun').onclick = wfRun;
+  wfSincBudget();
+  $('wfBudget').onchange = () => wfBudgetImposta($('wfBudget').value);
+  wfDraw();
+  wfCaricaPreset();
+}
+
+// I preset: un punto di partenza da /api/workflows/presets. «Usa» apre un flusso NUOVO (non salvato)
+// con i nodi del preset; se in modifica c'e' del lavoro non salvato, prima lo chiede nell'app.
+async function wfCaricaPreset() {
+  const out = await api('GET', '/api/workflows/presets');
+  const box = $('wfPreset'); if (!box) return;
+  wfPresets = out.presets || [];
+  box.innerHTML = wfPresets.map(p => `<div class="fl-preset" data-wfpreset="${esc(p.id)}"><b>${esc(p.name)}</b>
+      <span class="pg-nota">${esc(p.description || '')}</span>
+      <button class="ghost" type="button" data-wfusa="${esc(p.id)}" aria-label="Usa il preset ${esc(p.name)}">Usa</button></div>`).join('')
+    || '<span class="pg-nota">Nessun preset disponibile.</span>';
+  box.querySelectorAll('[data-wfusa]').forEach(b => b.onclick = () => wfUsaPreset(b.dataset.wfusa));
+}
+
+function wfUsaPreset(id) {
+  const p = wfPresets.find(x => x.id === id); if (!p) return;
+  const conf = $('wfPresetConf');
+  if (wfSporco && wf.nodes.length) {
+    conf.innerHTML = `<div class="pg-conferma" role="alertdialog" aria-label="Sostituire il flusso in modifica">
+      <div>Il flusso in modifica ha modifiche non salvate: usare «${esc(p.name)}» le scarta.</div>
+      <div class="row"><button class="pericolosa" type="button" data-wfusasi>Usa e scarta</button>
+        <button class="ghost" type="button" data-wfusano>Annulla</button></div></div>`;
+    conf.querySelector('[data-wfusasi]').onclick = () => { conf.innerHTML = ''; wfApplicaPreset(p); };
+    conf.querySelector('[data-wfusano]').onclick = () => { conf.innerHTML = ''; };
+    conf.querySelector('[data-wfusasi]').focus();
+    return;
+  }
+  conf.innerHTML = '';
+  wfApplicaPreset(p);
+}
+
+function wfApplicaPreset(p) {
+  const g = JSON.parse(JSON.stringify(p.graph || {}));
+  const { w } = wfDim();
+  const colonne = Math.max(1, Math.floor((w - 40) / (WF_W + 36)));
+  const nodes = (g.nodes || []).map((n, i) => {
+    const m = { ...n, x: 30 + (i % colonne) * (WF_W + 36), y: 40 + Math.floor(i / colonne) * (WF_H + 44) };
+    if (m.type === 'agent' && !m.agentId) m.agentId = (wfAgents[0] || {}).id || '';
+    if (m.type === 'room' && !m.roomId) m.roomId = (wfRooms[0] || {}).id || '';
+    return m;
+  });
+  wf = { nodes, edges: g.edges || [] };
+  if (typeof g.budget === 'number') wf.budget = g.budget;
+  wfId = '';
+  wfSel = null; wfFrom = null; wfArco = null; wfSporco = true;
+  wfCampiErr = {}; wfBudgetErr = '';
+  if (!wfRunId) { wfStati = {}; wfRegistro = []; wfFine = ''; wfMotivo = ''; }
+  $('wfName').value = p.name;
+  $('wfTitolo').textContent = 'Nuovo flusso';
+  wfEsito('ok', `Preset «${p.name}» caricato: scegli gli agenti e salva.`);
+  wfSincBudget();
   wfDraw();
 }
 
@@ -3825,6 +3944,18 @@ function wfProps() {
   } else if (n.type === 'approval') {
     fields = `<div class="pg-fld"><label class="pg-lbl" for="wfF_label">Domanda</label><input type="text" id="wfF_label" data-wf="label" value="${esc(n.label || '')}"></div>`;
   }
+  if (n.type === 'agent' || n.type === 'room') {
+    const campo = (key, label, attrs) => {
+      const err = wfCampiErr[n.id + '.' + key];
+      const val = err ? err.raw : (n[key] === undefined ? '' : n[key]);
+      return `<div class="pg-fld" style="flex:1"><label class="pg-lbl" for="wfF_${key}">${label}</label>
+        <input type="number" id="wfF_${key}" data-wf="${key}" value="${esc(String(val))}" ${attrs} aria-invalid="${err ? 'true' : 'false'}"${err ? ` aria-describedby="wfE_${key}"` : ''}></div>`;
+    };
+    const errori = ['retry', 'timeout'].filter(k => wfCampiErr[n.id + '.' + k])
+      .map(k => `<span class="pg-nota" id="wfE_${k}" style="color:var(--ko)">✕ ${esc(wfCampiErr[n.id + '.' + k].msg)}</span>`).join('');
+    fields += `<div class="pg-riga" style="align-items:flex-start;gap:8px">${campo('retry', 'Retry', 'min="0" step="1" placeholder="0"')}${campo('timeout', 'Timeout (s)', 'min="0" step="any" placeholder="nessuno"')}</div>
+      ${errori}<span class="pg-nota">Retry: quante volte rifare il nodo se cade. Timeout: secondi massimi per ogni tentativo.</span>`;
+  }
   const links = wf.edges.map((e, i) => ({ e, i })).filter(({ e }) => e.from === n.id || e.to === n.id);
   const linkRows = links.length ? `<div class="pg-fld"><span class="pg-lbl">Collegamenti</span><div class="fl-legami">${links.map(({ e, i }) => {
     const other = wfNodeById(e.from === n.id ? e.to : e.from);
@@ -3850,6 +3981,7 @@ function wfConnect(from, to) {
 
 function wfDisegnaBarra() {
   if (!$('wfValido')) return;
+  if ($('wfBudget')) $('wfBudget').setAttribute('aria-invalid', wfBudgetErr ? 'true' : 'false');
   const problemi = wfControllo();
   $('wfValido').innerHTML = problemi.length
     ? `<span class="badge b-err" title="${esc(problemi.join(' '))}">✕ ${problemi.length} da sistemare</span>`
@@ -3864,6 +3996,8 @@ function wfEsito(tipo, testo) {
   if (el) el.innerHTML = testo ? `<span class="badge ${tipo === 'err' ? 'b-err' : 'b-ok'}">${tipo === 'err' ? '✕' : '✓'} ${esc(testo)}</span>` : '';
 }
 
+function wfDurata(ms) { return ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(1) + ' s'; }
+
 function wfDisegnaEsec() {
   const box = $('wfRighe'); if (!box) return;
   const ordine = [];
@@ -3874,12 +4008,13 @@ function wfDisegnaEsec() {
     const testo = (r.text || '').trim();
     const esito = !testo ? '<span class="pg-nota">—</span>'
       : (testo.length > 90 ? `<details><summary>${esc(testo.slice(0, 90))}…</summary><div class="tx">${esc(testo)}</div></details>` : `<div class="tx">${esc(testo)}</div>`);
-    return `<div class="fl-riga"><span style="overflow-wrap:anywhere">${esc(n ? wfNomeNodo(n) : id)}</span><span>${esc(WF_STATO_TXT[r.status] || r.status)}</span>${esito}</div>`;
+    const meta = [r.attempt > 1 ? `tentativo ${r.attempt}` : '', r.ms ? wfDurata(r.ms) : '', r.costUsd ? money(r.costUsd) : ''].filter(Boolean).join(' · ');
+    return `<div class="fl-riga"><span style="overflow-wrap:anywhere">${esc(n ? wfNomeNodo(n) : id)}</span><span>${esc(WF_STATO_TXT[r.status] || r.status)}</span><div>${esito}${meta ? `<div class="fl-meta">${esc(meta)}</div>` : ''}</div></div>`;
   }).join('');
   box.innerHTML = righe ? `<div class="fl-riga h"><span>nodo</span><span>stato</span><span>esito</span></div>${righe}`
     : '<div class="pg-vuoto" style="padding:14px 16px">Nessuna esecuzione da questa pagina. «Esegui» salva il flusso e lo avvia; qui compare il registro di ogni nodo.</div>';
   $('wfRunEt').textContent = wfRunId ? ' · ' + String(wfRunId).slice(0, 6) : '';
-  $('wfFine').innerHTML = wfFine ? `<span class="badge ${wfFine === 'finito' ? 'b-ok' : 'b-err'}">${wfFine === 'finito' ? '✓' : '✕'} ${esc(wfFine)}</span>` : '';
+  $('wfFine').innerHTML = wfFine ? `<span class="badge ${wfFine === 'finito' ? 'b-ok' : 'b-err'}">${wfFine === 'finito' ? '✓' : '✕'} ${esc(wfFine)}</span>${wfMotivo ? ` <span class="pg-nota">${esc(wfMotivo)}</span>` : ''}` : '';
 }
 
 function wfDisegnaProps() {
@@ -3902,6 +4037,7 @@ function wfDisegnaProps() {
     input.onchange = () => {
       const n = wfNodeById(wfSel); if (!n) return;
       const v = input.value;
+      if (input.dataset.wf === 'retry' || input.dataset.wf === 'timeout') { wfNumNodo(n, input.dataset.wf, v); return; }
       n[input.dataset.wf] = input.dataset.wf === 'rounds' ? (parseInt(v, 10) || 1) : v;
       wfSporco = true;
       wfDraw();
@@ -3946,7 +4082,10 @@ function wfDraw() {
 async function wfSave() {
   const name = ($('wfName').value || '').trim();
   if (!name) { wfEsito('err', 'Dai un nome al flusso.'); $('wfName').focus(); return false; }
+  const numerici = wfErroriNumerici();
+  if (numerici.length) { wfEsito('err', numerici[0]); return false; }
   const graph = { nodes: wf.nodes.map(({ x, y, ...rest }) => rest), edges: wf.edges };
+  if (typeof wf.budget === 'number') graph.budget = wf.budget;
   const out = wfId ? await api('PATCH', '/api/workflows/' + wfId, { name, graph })
                    : await api('POST', '/api/workflows', { name, graph });
   if (out.error) { wfEsito('err', out.error); return false; }
@@ -3960,7 +4099,7 @@ async function wfSave() {
 async function wfRun() {
   if (!(await wfSave())) return;
   if (!wfId) return;
-  wfStati = {}; wfRegistro = []; wfFine = '';
+  wfStati = {}; wfRegistro = []; wfFine = ''; wfMotivo = '';
   const out = await api('POST', '/api/workflows/' + wfId + '/run', {});
   if (out.error) { wfEsito('err', out.error); return; }
   wfRunId = out.runId || null;
@@ -3985,7 +4124,8 @@ function wfLiveNode(data) {
   if (!$('wfStatus')) return;
   if (wfRunId && data.runId && data.runId !== wfRunId) return;
   wfStati[data.nodeId] = data.status;
-  wfRegistro.push({ nodeId: data.nodeId, status: data.status, text: data.text || '' });
+  wfRegistro.push({ nodeId: data.nodeId, status: data.status, text: data.text || '',
+                   attempt: data.attempt || 0, ms: data.ms || 0, costUsd: data.costUsd || 0 });
   wfDisegnaTela();
   wfDisegnaEsec();
   if (wfSel === data.nodeId) wfDisegnaProps();
@@ -4016,6 +4156,7 @@ function wfLiveDone(data) {
   if (!$('wfStatus')) return;
   if (!data.runId || data.runId === wfRunId) { wfRunId = null; if ($('wfStop')) $('wfStop').remove(); }
   wfFine = data.state || '';
+  wfMotivo = [data.reason || '', data.spentUsd ? 'speso ' + money(data.spentUsd) : ''].filter(Boolean).join(' · ');
   wfDisegnaEsec();
 }
 
