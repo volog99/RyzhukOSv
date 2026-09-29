@@ -7531,7 +7531,9 @@ function montaPagina(chiave, sez, pagina) {
     // coerente invece di lasciare il modale a galleggiare.
     const miaChiave = chiave;
     risultato.finally(() => {
-      if (paginaCorrente !== miaChiave && !modoPagina()) {
+      // Solo se dopo aver lasciato la pagina l'utente non ha piu' toccato nulla:
+      // altrimenti il modale aperto adesso e' suo, non quello in ritardo (T-107a).
+      if (paginaCorrente !== miaChiave && !modoPagina() && ospitataLasciataSenzaInput) {
         $('modal').classList.add('hidden');
       }
     });
