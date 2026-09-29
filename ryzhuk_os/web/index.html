@@ -1427,7 +1427,7 @@ h2.as-h{font-family:var(--display);font-size:16px;margin:0;text-transform:none;l
 </div>
 </div>
 
-<div id="avvisi"></div>
+<div id="avvisi" role="status" aria-live="polite"></div>
 
 <div class="modal hidden" id="modal"><div class="sheet" id="sheet"></div></div>
 
@@ -2132,10 +2132,10 @@ async function api(method, path, body) {
   } catch (e) {
     // Senza rete la richiesta lanciava e la pagina restava su «caricamento…» o
     // vuota (Step 466): ora torna un errore leggibile, come per una risposta
-    // 5xx. L'avviso a finestra non si ripete piu' di una volta ogni 30 s, cosi'
+    // 5xx. L'avviso in pagina (mostraAvviso, mai un dialog nativo) non si ripete piu' di una volta ogni 30 s, cosi'
     // i controlli periodici non ne fanno una raffica.
     const off = {error: 'Ryzhuk OS non raggiungibile: ' + (e && e.message ? e.message : 'errore di rete'), offline: true};
-    if (Date.now() - ultimoAvvisoOffline > 30000) { ultimoAvvisoOffline = Date.now(); alert(off.error); }
+    if (Date.now() - ultimoAvvisoOffline > 30000) { ultimoAvvisoOffline = Date.now(); mostraAvviso({tipo: 'rete', livello: 'attenzione', testo: off.error, chiudi: true}); }
     return off;
   }
   const data = await res.json().catch(() => ({error: 'risposta non leggibile'}));
@@ -7312,6 +7312,14 @@ function mostraAvviso(a) {
   box.dataset.livello = a.livello || 'info';
   box.innerHTML = `<div class="q">${esc(a.tipo)}</div><div class="t">${esc(a.testo)}</div>`;
   box.onclick = () => box.remove();
+  if (a.chiudi) {
+    const x = document.createElement('button');
+    x.type = 'button'; x.className = 'ghost'; x.textContent = 'Chiudi';
+    x.setAttribute('aria-label', 'Chiudi l\'avviso');
+    x.style.marginTop = '6px';
+    x.onclick = (ev) => { ev.stopPropagation(); box.remove(); };
+    box.appendChild(x);
+  }
   $('avvisi').appendChild(box);
   const vita = (a.livello === 'grave') ? 30000 : 12000;
   setTimeout(() => box.remove(), vita);

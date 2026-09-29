@@ -4517,10 +4517,17 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 return
             # errore / offline / permesso: il motivo si legge nella pagina o nell'avviso.
             atteso = voce[1]
-            self.assertTrue(
-                re.search(atteso, testo) or any(re.search(atteso, m) for m in messaggi),
-                f"{dove}: il motivo non e' mostrato ({atteso!r}); avvisi {messaggi!r}",
-            )
+            if stato == "offline":
+                # Step 466-fix: l'errore di rete non apre MAI un dialog nativo; il
+                # motivo sta nella pagina o nella regione di avviso #avvisi.
+                self.assertEqual(messaggi, [], f"{dove}: dialog nativo aperto {messaggi!r}")
+                testo = testo + "\n" + self.page.inner_text("#avvisi")
+                self.assertRegex(testo, atteso, f"{dove}: il motivo non e' mostrato ({atteso!r})")
+            else:
+                self.assertTrue(
+                    re.search(atteso, testo) or any(re.search(atteso, m) for m in messaggi),
+                    f"{dove}: il motivo non e' mostrato ({atteso!r}); avvisi {messaggi!r}",
+                )
             self.assertNotIn("undefined", testo, dove)
         finally:
             self.page.remove_listener("dialog", dialogo)
