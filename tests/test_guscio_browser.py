@@ -215,7 +215,8 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.bring_to_front()
         self.page.goto(self.url + "?_=" + str(time.time_ns()), wait_until="domcontentloaded")
         self.page.wait_for_function(
-            "document.getElementById('menuVoci') && document.getElementById('menuVoci').children.length === 10",
+            "document.getElementById('menuVoci') && SEZIONI.length === 10"
+            " && document.getElementById('menuVoci').children.length > 0",
             timeout=10000,
         )
 
@@ -436,6 +437,267 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertIsNotNone(box)
         self.assertGreaterEqual(box["x"], 0)
         self.assertLessEqual(box["x"] + box["width"], 390)
+
+    # ---- T-100: nuovo guscio grafico (barra laterale, testata, token) ------
+
+    def _con_vista(self, vista):
+        """Apre la pagina con la vista della barra laterale scelta."""
+        self._apri()
+        if vista is None:
+            self.page.evaluate("localStorage.removeItem('hub.menu.vista')")
+        else:
+            self.page.evaluate(f"localStorage.setItem('hub.menu.vista', {vista!r})")
+        self._apri()
+
+    def _ripulisci_vista(self):
+        try:
+            self.page.evaluate("localStorage.removeItem('hub.menu.vista')")
+        except Exception:  # noqa: BLE001
+            pass
+
+    def test_B30_barra_essenziale_ha_sette_voci_e_la_nota_delle_altre_pagine(self):
+        try:
+            self._con_vista(None)
+            self.page.evaluate("vai('plancia', 'oggi')")
+            etichette = self.page.evaluate(
+                "[...document.querySelectorAll('#menuVoci a.menu-item .lbl')].map(n => n.textContent.trim())"
+            )
+            self.assertEqual(
+                etichette,
+                ["Plancia", "Uffici", "Automazioni", "Modelli", "Governor", "Ryzhuk Assistant", "Impostazioni"],
+            )
+            resto = len(surfaces.surfaces()) - 7
+            nota = self.page.locator("#menuVoci .nota-altre").inner_text()
+            self.assertIn(f"Le altre {resto} pagine", nota)
+            self.assertIn("Ctrl K", nota)
+            self.assertEqual(
+                self.page.evaluate("document.querySelector('#menuVoci a[aria-current=page] .lbl').textContent"),
+                "Plancia",
+            )
+            self.page.click("#menuVoci a[data-vai='org/uffici']")
+            self.page.wait_for_function("location.hash === '#/org/uffici'", timeout=3000)
+            self.assertEqual(
+                self.page.evaluate("document.querySelector('#menuVoci a[aria-current=page] .lbl').textContent"),
+                "Uffici",
+            )
+            self.page.evaluate("vai('org', 'modellilocali')")
+            self.assertEqual(
+                self.page.evaluate("document.querySelector('#menuVoci a[aria-current=page] .lbl').textContent"),
+                "Modelli",
+            )
+            # il logo porta alla Plancia
+            self.page.click("#menuLogo")
+            self.page.wait_for_function("location.hash === '#/plancia/oggi'", timeout=3000)
+        finally:
+            self._ripulisci_vista()
+
+    def test_B31_barra_completa_mostra_tutte_le_pagine_e_ricorda_la_scelta(self):
+        try:
+            self._con_vista(None)
+            self.page.evaluate("vai('plancia', 'oggi')")
+            self.page.click("#vistaFull")
+            self.assertEqual(self.page.evaluate("localStorage.getItem('hub.menu.vista')"), "completa")
+            self.assertEqual(self.page.locator("#menuVoci .sez-gruppo").count(), 10)
+            self.assertEqual(
+                self.page.locator("#menuVoci a.menu-pag").count(),
+                len(surfaces.surfaces()),
+                "la vista Completa deve avere un link per ogni pagina del registro",
+            )
+            # la sezione corrente e' aperta da sola, le altre chiuse
+            self.assertEqual(
+                self.page.get_attribute("#menuVoci [data-sez='plancia']", "aria-expanded"), "true"
+            )
+            self.assertEqual(
+                self.page.get_attribute("#menuVoci [data-sez='qualita']", "aria-expanded"), "false"
+            )
+            self.page.click("#menuVoci [data-sez='qualita']")
+            self.assertEqual(
+                self.page.get_attribute("#menuVoci [data-sez='qualita']", "aria-expanded"), "true"
+            )
+            self.page.click("#menuVoci a[data-vai='qualita/tracce']")
+            self.page.wait_for_function("location.hash === '#/qualita/tracce'", timeout=3000)
+            self.assertEqual(
+                self.page.evaluate("document.querySelector('#menuVoci a.menu-pag[aria-current=page]').textContent"),
+                "Tracce",
+            )
+            # navigando in un'altra sezione (anche da Ctrl K) quella si apre da sola
+            self.page.evaluate("vai('progetto', 'file')")
+            self.assertEqual(
+                self.page.get_attribute("#menuVoci [data-sez='progetto']", "aria-expanded"), "true"
+            )
+            # la scelta sopravvive al ricaricamento
+            self._apri()
+            self.assertEqual(self.page.locator("#menuVoci .sez-gruppo").count(), 10)
+            self.assertEqual(self.page.get_attribute("#vistaFull", "aria-pressed"), "true")
+            self.page.click("#vistaEss")
+            self.assertEqual(self.page.evaluate("localStorage.getItem('hub.menu.vista')"), "essenziale")
+            self.assertEqual(self.page.locator("#menuVoci a.menu-item").count(), 7)
+        finally:
+            self._ripulisci_vista()
+
+    def test_B32_senza_storage_la_barra_parte_essenziale(self):
+        self._ripulisci_vista()
+        self.page.add_init_script(
+            "const g = Storage.prototype.getItem, s = Storage.prototype.setItem;"
+            "Storage.prototype.getItem = function (k) {"
+            " if (k === 'hub.menu.vista') throw new Error('storage bloccato');"
+            " return g.apply(this, arguments); };"
+            "Storage.prototype.setItem = function (k) {"
+            " if (k === 'hub.menu.vista') throw new Error('storage bloccato');"
+            " return s.apply(this, arguments); };"
+        )
+        try:
+            self.page.goto(self.url + "?_=" + str(time.time_ns()), wait_until="domcontentloaded")
+            self.page.wait_for_function(
+                "document.getElementById('menuVoci') && SEZIONI.length === 10"
+                " && document.getElementById('menuVoci').children.length > 0",
+                timeout=10000,
+            )
+            self.assertEqual(self.page.locator("#menuVoci a.menu-item").count(), 7)
+            self.page.click("#vistaFull")  # non deve lanciare, anche se lo storage e' bloccato
+            self.assertEqual(self.page.locator("#menuVoci .sez-gruppo").count(), 10)
+        finally:
+            # l'init script aggiunto resta sulla pagina: se ne prende una nuova
+            vecchia = self.__class__.page
+            self.__class__.page = self.context.new_page()
+            vecchia.close()
+            self.__class__.page.on("dialog", _dismiss_dialog)
+            self.__class__.page.on("pageerror", lambda exc: self.page_errors.append(str(exc)))
+
+    def test_B33_testata_e_barra_senza_emoji_con_posizione_aggiornata(self):
+        self._apri()
+        self.page.evaluate("vai('qualita', 'tracce')")
+        self.assertEqual(self.page.inner_text("#crumbSez"), "Qualità")
+        self.assertEqual(self.page.inner_text("#crumbPag"), "Tracce")
+        testo = self.page.evaluate(
+            "document.querySelector('.topbar').outerHTML + document.getElementById('menu').outerHTML"
+        )
+        import re
+
+        emoji = re.findall("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B50\u2B55\u231A-\u23FF]", testo)
+        self.assertEqual(emoji, [], "il guscio non deve avere emoji: usare SVG a tratto")
+        self.assertEqual(self.page.locator("#permBtn svg").count(), 1)
+        for ident in ("permConta", "alertConta"):
+            self.assertEqual(self.page.locator(f"#{ident}").count(), 1)
+
+    def test_B34_chip_del_modello_attivo_legge_la_rotta_e_non_inventa(self):
+        # rotta assente: «modello: n/d»
+        self.page.route(
+            "**/api/models/active",
+            lambda route: route.fulfill(status=404, content_type="application/json", body='{"error":"non trovato"}'),
+        )
+        try:
+            self._apri()
+            self.page.wait_for_function(
+                "document.getElementById('modelloChip').textContent.includes('n/d')", timeout=5000
+            )
+        finally:
+            self.page.unroute("**/api/models/active")
+        # rotta presente: nome, provider, ruolo e costo arrivano dal server
+        self.page.route(
+            "**/api/models/active",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps(
+                    {"model": "qwen3.5:9b", "provider": "ollama", "role": "codice", "cost_hint": "€ 0,00"}
+                ),
+            ),
+        )
+        try:
+            self._apri()
+            self.page.wait_for_function(
+                "document.getElementById('modelloChip').textContent.includes('qwen3.5:9b')", timeout=5000
+            )
+            chip = self.page.inner_text("#modelloChip")
+            for parte in ("ollama", "codice", "€ 0,00"):
+                self.assertIn(parte, chip)
+            self.assertNotIn("n/d", chip)
+        finally:
+            self.page.unroute("**/api/models/active")
+
+    def test_B35_stato_di_assistant_in_fondo_alla_barra(self):
+        # il processo di prova non configura l'Assistant: la rotta risponde 503
+        self._apri()
+        self.page.wait_for_function(
+            "document.getElementById('menuStatoAss').textContent.includes('offline')", timeout=5000
+        )
+        self.assertIn("attivo", self.page.inner_text("#menuStatoOs"))
+        self.page.route(
+            "**/api/assistant/v1/status",
+            lambda route: route.fulfill(status=200, content_type="application/json", body="{}"),
+        )
+        try:
+            self._apri()
+            self.page.wait_for_function(
+                "document.getElementById('menuStatoAss').textContent.includes('raggiungibile')", timeout=5000
+            )
+        finally:
+            self.page.unroute("**/api/assistant/v1/status")
+
+    def test_B36_avvisi_con_conteggio_e_voce_pannello_errori_solo_se_esiste(self):
+        self._apri()
+        self.page.click("#alertBtn")
+        self.page.wait_for_selector("#alertDrop", timeout=3000)
+        esiste = self.page.evaluate("!!PAGINE['plancia/errori']")
+        self.assertEqual(self.page.locator("#alertErrori").count(), 1 if esiste else 0)
+        self.page.keyboard.press("Escape")
+
+    def test_B37_anello_di_focus_visibile_sui_controlli(self):
+        self._apri()
+        self.page.keyboard.press("Shift")
+        for selector in ("#cmdBtn", "#frenoBtn", "#vistaFull", "#menuLogo"):
+            self.page.focus(selector)
+            stile = self.page.evaluate(
+                "(s) => { const c = getComputedStyle(document.querySelector(s));"
+                " return [c.outlineStyle, c.outlineColor, c.outlineWidth]; }",
+                selector,
+            )
+            self.assertNotEqual(stile[0], "none", selector)
+            self.assertEqual(stile[1], "rgb(63, 224, 255)", selector)
+            self.assertEqual(stile[2], "2px", selector)
+
+    def test_B38_a_1366x768_testata_e_barra_non_tagliano_ne_si_sovrappongono(self):
+        self.page.set_viewport_size({"width": 1366, "height": 768})
+        try:
+            for vista in ("essenziale", "completa"):
+                self._con_vista(vista)
+                self.page.route(
+                    "**/api/models/active",
+                    lambda route: route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body=json.dumps(
+                            {"model": "qwen3.5:9b", "provider": "ollama", "role": "codice", "cost_hint": "€ 0,00"}
+                        ),
+                    ),
+                )
+                self.page.reload(wait_until="domcontentloaded")
+                self.page.wait_for_function(
+                    "document.getElementById('modelloChip').textContent.includes('qwen3.5:9b')", timeout=8000
+                )
+                self.page.unroute("**/api/models/active")
+                riquadri = self.page.evaluate(
+                    "[...document.querySelectorAll('.topbar > *')].filter(e => e.offsetWidth > 0)"
+                    ".map(e => { const r = e.getBoundingClientRect(); return [e.id || e.className, r.left, r.right]; })"
+                )
+                riquadri.sort(key=lambda r: r[1])
+                self.assertLessEqual(riquadri[-1][2], 1366, vista)
+                for prima, dopo in zip(riquadri, riquadri[1:]):
+                    self.assertLessEqual(prima[2], dopo[1] + 0.5, f"{vista}: {prima[0]} copre {dopo[0]}")
+                tagliati = self.page.evaluate(
+                    "['.topbar .cmd', '.topbar .modello-chip', '.topbar .freno', '.crumb-top',"
+                    " '.menu-piede', '.menu-vista', '#menuVoci', '.stato']"
+                    ".flatMap(s => [...document.querySelectorAll(s)]"
+                    ".filter(e => e.scrollWidth > e.clientWidth + 1).map(e => s))"
+                )
+                self.assertEqual(tagliati, [], f"{vista}: contenuto tagliato")
+                self.assertLessEqual(
+                    self.page.evaluate("document.documentElement.scrollWidth"), 1366, vista
+                )
+        finally:
+            self._ripulisci_vista()
+            self.page.set_viewport_size({"width": 1440, "height": 900})
 
     def test_B8_mobile_chat_columns_are_scrollable_instead_of_trapped(self):
         self.page.set_viewport_size({"width": 390, "height": 844})
