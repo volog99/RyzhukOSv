@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.role_eval_vision_set",
+  "description": "Riga di un set di prova per il ruolo 'vision' (T-043a). Il file `vision.jsonl` NON esiste ancora: nel repository non ci sono tavole di design ne' schermate di pagine reali da usare (nessuna immagine oltre ai loghi in `brand/`). Finche' manca, il report del ruolo vision e' 'blocked_need_context'. Punteggio deterministico a gruppi di parole chiave, come per gli altri ruoli, riportato per `kind` (tavola vs pagina).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "role", "kind", "image", "question", "must_include_any_of_each"],
+  "properties": {
+    "id": {"type": "string", "minLength": 1},
+    "role": {"const": "vision"},
+    "kind": {"enum": ["tavola", "pagina"], "description": "tavola = disegno di design approvato; pagina = schermata dell'interfaccia realizzata."},
+    "image": {"type": "string", "minLength": 1, "description": "Percorso dell'immagine relativo alla radice del repository; deve esistere."},
+    "question": {"type": "string", "minLength": 1},
+    "must_include_any_of_each": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "string", "minLength": 1},
+      "description": "Gruppi con alternative separate da '|' (stessa semantica di eval_golden.score_answer)."
+    }
+  }
+}

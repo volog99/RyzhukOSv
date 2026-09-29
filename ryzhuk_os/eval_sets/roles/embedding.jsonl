@@ -1,0 +1,42 @@
+{"type": "doc", "id": "d01", "source": "docs/ONBOARDING.md", "text": "La piattaforma parte con gli slot delle credenziali vuoti: nessun segreto nel repository, nei log o nei report."}
+{"type": "doc", "id": "d02", "source": "docs/ONBOARDING.md", "text": "Autore, verifier e Release Authority restano identita distinte."}
+{"type": "doc", "id": "d03", "source": "docs/ONBOARDING.md", "text": "Ogni consegna passa da revisione indipendente a rischio medio o superiore."}
+{"type": "doc", "id": "d04", "source": "docs/runbooks/assistant_operations.md", "text": "Il registro firmato (`ryzhuk_os/ledger.py`) non può essere riscritto."}
+{"type": "doc", "id": "d05", "source": "docs/runbooks/assistant_operations.md", "text": "I prompt hanno versioni e rollback (`/api/prompts/<id>/deploy`)."}
+{"type": "doc", "id": "d06", "source": "docs/runbooks/assistant_operations.md", "text": "Il server è un processo separato; i dati vivono in SQLite (`data/hub.sqlite3`)."}
+{"type": "doc", "id": "d07", "source": "docs/runbooks/assistant_operations.md", "text": "L'editor (`ryzhuk_os/selfedit.py`) fa backup/undo prima di ogni modifica."}
+{"type": "doc", "id": "d08", "source": "docs/runbooks/assistant_operations.md", "text": "La plancia è su `http://localhost:8801`. Il token è in `data/token.txt`."}
+{"type": "doc", "id": "d09", "source": "docs/runbooks/compute-desktop-recovery.md", "text": "Ogni operazione distruttiva è preceduta da snapshot/checkpoint e seguita da verifica delle risorse residue presso il provider."}
+{"type": "doc", "id": "d10", "source": "docs/runbooks/compute-desktop-recovery.md", "text": "`stop`, `suspend`, `terminate` e `billing finalized` sono stati distinti."}
+{"type": "doc", "id": "d11", "source": "docs/runbooks/compute-desktop-recovery.md", "text": "il watchdog remoto termina per budget/scadenza"}
+{"type": "doc", "id": "d12", "source": "docs/contracts/assistant_contracts.md", "text": "l'autorità di validazione runtime resta nei dataclass Python"}
+{"type": "doc", "id": "d13", "source": "docs/contracts/assistant_contracts.md", "text": "Le azioni irreversibili (`reversible=false`) e quelle che richiedono segreti (`needsSecrets=true`) passano dal Capability Broker e chiedono conferma."}
+{"type": "doc", "id": "d14", "source": "docs/contracts/assistant_contracts.md", "text": "dedup delle operazioni ripetute, così una ripresa dopo crash non ripete gli effetti collaterali"}
+{"type": "doc", "id": "d15", "source": "docs/implementation/GRAFICA-G.md", "text": "Nessuna funzione esistente sparisce."}
+{"type": "doc", "id": "d16", "source": "docs/implementation/GRAFICA-G.md", "text": "Nell'interfaccia vera non esistono numeri dimostrativi: ogni valore viene da un'API"}
+{"type": "doc", "id": "d17", "source": "docs/implementation/GRAFICA-G.md", "text": "Un comando appare se il backend lo espone (feature detection sulla risposta dell'API); niente bottoni morti."}
+{"type": "doc", "id": "d18", "source": "docs/implementation/GRAFICA-G.md", "text": "il colore non porta mai da solo uno stato (simbolo + parola)"}
+{"type": "doc", "id": "d19", "source": "docs/implementation/GRAFICA-G.md", "text": "Nessuna dipendenza nuova lato browser (niente build)."}
+{"type": "doc", "id": "d20", "source": "docs/ROADMAP-PREZZO.md", "text": "copia con `sqlite3.Connection.backup()`, non copiando il file a caldo"}
+{"type": "doc", "id": "d21", "source": "docs/ROADMAP-PREZZO.md", "text": "Nessuno dei due toglie subito l'avviso di SmartScreen: la reputazione cresce con i download."}
+{"type": "doc", "id": "d22", "source": "docs/ROADMAP-PREZZO.md", "text": "l'estensione `lsp` resta fuori dal pacchetto"}
+{"type": "doc", "id": "d23", "source": "docs/ROADMAP-PREZZO.md", "text": "Chi fallisce blocca l'unione."}
+{"type": "doc", "id": "d24", "source": "docs/ONBOARDING.md", "text": "dalle variabili d ambiente, mai dai file del progetto."}
+{"type": "query", "id": "q01", "query": "Dove finiscono le chiavi e i segreti quando si distribuisce il progetto?", "relevant": ["d01"], "k": 3}
+{"type": "query", "id": "q02", "query": "Chi puo' firmare il rilascio: la stessa persona che ha scritto il codice?", "relevant": ["d02"], "k": 3}
+{"type": "query", "id": "q03", "query": "Quando serve una seconda revisione prima di consegnare?", "relevant": ["d03"], "k": 3}
+{"type": "query", "id": "q04", "query": "Il log delle operazioni firmate puo' essere modificato dopo la scrittura?", "relevant": ["d04"], "k": 3}
+{"type": "query", "id": "q05", "query": "Come si torna a una versione precedente di un prompt?", "relevant": ["d05"], "k": 3}
+{"type": "query", "id": "q06", "query": "In quale database sono salvati i dati del server?", "relevant": ["d06"], "k": 3}
+{"type": "query", "id": "q07", "query": "Cosa succede prima che l'editor integrato cambi un file?", "relevant": ["d07"], "k": 3}
+{"type": "query", "id": "q08", "query": "A quale indirizzo si apre la plancia e dove si trova il token di accesso?", "relevant": ["d08"], "k": 3}
+{"type": "query", "id": "q09", "query": "Cosa si fa prima e dopo aver distrutto una risorsa cloud?", "relevant": ["d09"], "k": 3}
+{"type": "query", "id": "q10", "query": "Chi ferma le risorse remote se il computer locale si disconnette?", "relevant": ["d11"], "k": 3}
+{"type": "query", "id": "q11", "query": "Quale parte del codice decide davvero se un contratto e' valido a runtime?", "relevant": ["d12"], "k": 3}
+{"type": "query", "id": "q12", "query": "Le operazioni irreversibili possono partire senza conferma?", "relevant": ["d13"], "k": 3}
+{"type": "query", "id": "q13", "query": "Come si evita di ripetere un'azione dopo un crash?", "relevant": ["d14"], "k": 3}
+{"type": "query", "id": "q14", "query": "Quando un controllo dell'interfaccia va mostrato all'utente?", "relevant": ["d17"], "k": 3}
+{"type": "query", "id": "q15", "query": "Si possono mostrare cifre di esempio nella schermata reale?", "relevant": ["d16"], "k": 3}
+{"type": "query", "id": "q16", "query": "Come si fa la copia di sicurezza del database SQLite senza copiare il file mentre e' in uso?", "relevant": ["d20"], "k": 3}
+{"type": "query", "id": "q17", "query": "Perche' Windows mostra ancora l'avviso SmartScreen anche con la firma del codice?", "relevant": ["d21"], "k": 3}
+{"type": "query", "id": "q18", "query": "Da dove si leggono le chiavi dei provider?", "relevant": ["d24", "d01"], "k": 3}

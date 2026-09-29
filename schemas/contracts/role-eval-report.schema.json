@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.role_eval_report",
+  "title": "Report di valutazione per ruolo (T-043a, RFC-011 §8 punto 4)",
+  "description": "Un report per esecuzione di (modello, ruolo). Punteggio sempre deterministico (gruppi di parole chiave o richiamo@k), mai un giudice LLM. `status` 'blocked_need_context' = la valutazione non si e' potuta fare (es. ruolo vision senza immagini nel repository): `average` e' null e non vale mai come promozione.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "contract", "model", "profileId", "profileRevision", "role",
+    "evalSetId", "metric", "status", "average", "details", "durationSeconds", "generatedAt"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "contract": {"const": "rz.data.role_eval_report"},
+    "model": {"type": "string", "minLength": 1, "description": "Tag Ollama valutato."},
+    "profileId": {"type": "string", "minLength": 1},
+    "profileRevision": {"type": "integer", "minimum": 1, "description": "Revisione del profilo al momento della valutazione."},
+    "role": {"enum": ["code", "router", "embedding", "vision"]},
+    "evalSetId": {"type": "string", "pattern": "^roles/[a-z]+@[0-9a-f]{12}$|^roles/[a-z]+@none$", "description": "roles/<ruolo>@<12 hex dello sha256 del file>: cambia se il set cambia."},
+    "metric": {"enum": ["keyword_groups", "recall_at_k"]},
+    "k": {"type": "integer", "minimum": 1, "description": "Solo per recall_at_k."},
+    "status": {"enum": ["completed", "blocked_need_context"]},
+    "reason": {"type": "string", "description": "Perche' e' bloccato (solo blocked_need_context)."},
+    "average": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+    "byKind": {"type": "object", "description": "Solo vision: punteggio medio per 'tavola' e 'pagina'.", "additionalProperties": {"type": "number", "minimum": 0, "maximum": 1}},
+    "details": {"type": "array", "items": {"type": "object"}},
+    "durationSeconds": {"type": "number", "minimum": 0},
+    "generatedAt": {"type": "string", "description": "UTC ISO 8601 con 'Z'."}
+  },
+  "allOf": [
+    {"if": {"properties": {"status": {"const": "completed"}}}, "then": {"properties": {"average": {"type": "number"}}}},
+    {"if": {"properties": {"status": {"const": "blocked_need_context"}}}, "then": {"required": ["reason"], "properties": {"average": {"type": "null"}}}}
+  ]
+}
