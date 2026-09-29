@@ -2635,5 +2635,263 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 self.call("DELETE", f"/api/terminal-sessions/{voce['id']}")
 
 
+    def test_T105_file_md_si_apre_senza_errori_js(self):
+        """Progetto > File: un .md apre l'editor CodeMirror senza «lang is not iterable»."""
+        folder = tempfile.mkdtemp()
+        (Path(folder) / "nota.md").write_text("# Titolo\n\ntesto **grassetto**\n", encoding="utf-8")
+        self.call("POST", "/api/settings", {"key": "cartella_progetto", "value": folder})
+        self._apri()
+        prima = len(self.page_errors)
+        self.page.evaluate("vai('progetto', 'file')")
+        self.page.wait_for_selector("[data-file]", timeout=8000)
+        self.page.click("[data-file]")
+        self.page.wait_for_selector(".cm-editor", timeout=8000)
+        self.page.wait_for_function(
+            "(document.querySelector('.cm-content') || {innerText: ''}).innerText.includes('Titolo')",
+            timeout=8000,
+        )
+        self.assertEqual(self.page_errors[prima:], [])
+
+
+    def test_T105_errori_voce_selezionata_ha_il_bordo_della_sua_gravita(self):
+        import json as _json
+
+        voci = [
+            {"id": f"e{i}", "severity": sev, "source": "salute", "title": f"Voce {sev}", "cause": "",
+             "impact": "", "suggestion": "", "log": [], "at": None}
+            for i, sev in enumerate(("grave", "degradato", "flusso"))
+        ]
+        self._apri()
+        self.page.route(
+            "**/api/errors",
+            lambda r: r.fulfill(status=200, content_type="application/json",
+                                body=_json.dumps({"errors": voci, "count": 3})),
+        )
+        try:
+            self.page.evaluate("vai('plancia', 'errori')")
+            self.page.wait_for_selector(".err-voce", timeout=8000)
+            attesi = {"grave": "rgb(255, 140, 140)", "degradato": "rgb(255, 200, 92)",
+                      "flusso": "rgb(255, 146, 38)"}
+            for i, sev in enumerate(("grave", "degradato", "flusso")):
+                self.page.click(f"[data-err-sel='e{i}']")
+                colore = self.page.evaluate(
+                    f"getComputedStyle(document.querySelector(\"[data-err-sel='e{i}']\")).borderTopColor"
+                )
+                self.assertEqual(colore, attesi[sev], sev)
+        finally:
+            self.page.unroute("**/api/errors")
+
+    def test_T105_missione_tre_colonne_stessa_chiamata_e_conferma_dei_comandi(self):
+        import json as _json
+
+        self._apri()
+        self.page.evaluate(
+            "state.agents = [{id:'ag1', name:'Capo', model:'deepseek-v4-pro', provider:'deepseek',"
+            " enabled:true, ready:true, kind:'api'}]"
+        )
+        inviati = []
+
+        def rotta(route):
+            if route.request.method == "POST":
+                inviati.append(_json.loads(route.request.post_data))
+                route.fulfill(status=200, content_type="application/json",
+                              body=_json.dumps({"missionId": "abc123", "agentIds": []}))
+            else:
+                route.continue_()
+
+        self.page.route("**/api/missions", rotta)
+        try:
+            self.page.evaluate("vai('auto', 'missioni')")
+            self.page.wait_for_selector("[data-nuova-missione]", timeout=8000)
+            self.page.click("[data-nuova-missione]")
+            self.page.wait_for_selector(".pg-miss", timeout=8000)
+            self.assertEqual(self.page.locator(".pg-miss > section, .pg-miss > aside").count(), 3)
+            self.assertEqual(self.page.locator("button.primary:visible").count(), 1)
+            self.page.fill("#mGoal", "Sistema la home")
+            self.page.fill("#mAgents", "3")
+            self.page.fill("#mRounds", "5")
+            self.page.check("#mBrowser")
+            self.assertIn("Sistema la home", self.page.inner_text("#mRiepilogo"))
+            self.page.click("#startMission")
+            self.page.wait_for_function("true")
+            for _ in range(50):
+                if inviati:
+                    break
+                time.sleep(0.1)
+            self.assertEqual(inviati, [{
+                "boss": "ag1", "objective": "Sistema la home", "maxAgents": 3, "maxRounds": 5,
+                "allowTerminal": False, "allowBrowser": True}])
+            # comandi sul computer: prima la conferma nell'app, poi la chiamata
+            # (pagina nuova: select() dopo la prima missione naviga ancora in background)
+            self._apri()
+            self.page.evaluate("state.agents = [{id:'ag1', name:'Capo', model:'m', enabled:true, ready:true}]")
+            self.page.evaluate("vai('auto', 'missioni')")
+            self.page.wait_for_selector("[data-nuova-missione]", timeout=8000)
+            self.page.click("[data-nuova-missione]")
+            self.page.wait_for_selector("#mGoal", timeout=8000)
+            self.page.fill("#mGoal", "Lavora sul PC")
+            self.page.check("#mTerminal")
+            self.page.click("#startMission")
+            self.page.wait_for_selector("#mConfermaSi", timeout=5000)
+            self.assertEqual(len(inviati), 1, "prima della conferma non parte nulla")
+            self.page.click("#mConfermaSi")
+            for _ in range(50):
+                if len(inviati) > 1:
+                    break
+                time.sleep(0.1)
+            self.assertTrue(inviati[1]["allowTerminal"])
+        finally:
+            self.page.unroute("**/api/missions")
+
+    def test_T105_flussi_editor_apre_collega_e_salva_un_nodo(self):
+        import json as _json
+
+        def stato(route):
+            risposta = route.fetch()
+            dati = risposta.json()
+            dati["agents"] = [{"id": "agT105", "name": "Analista", "enabled": True, "ready": True}]
+            route.fulfill(response=risposta, body=_json.dumps(dati))
+
+        self._apri()
+        self.page.route("**/api/state", stato)
+        nome = f"Prova T105 {uuid_module.uuid4().hex[:6]}"
+        try:
+            self.page.evaluate("vai('auto', 'flussi')")
+            self.page.wait_for_selector("#wfNew", timeout=8000)
+            self.page.click("#wfNew")
+            self.page.wait_for_selector("#wfCanvas svg", timeout=8000)
+            for parte in ("Nodi disponibili", "Tela del flusso", "Proprietà del nodo", "Esecuzione"):
+                self.assertTrue(self.page.locator(f"[aria-label='{parte}']").count() >= 1, parte)
+            self.assertIn("da sistemare", self.page.inner_text("#wfValido"))
+            self.page.fill("#wfName", nome)
+            self.page.click("[data-wfadd='agent']")
+            self.page.click("[data-wfadd='end']")
+            self.assertEqual(self.page.locator(".fl-nodo").count(), 2)
+            primo = self.page.evaluate("wf.nodes[0].id")
+            self.page.click(f"[data-wfid='{primo}']")
+            self.page.wait_for_selector("#wfF_text", timeout=5000)
+            self.page.fill("#wfF_text", "riassumi il progetto")
+            self.page.press("#wfF_text", "Tab")
+            self.page.click(f"[data-port='{primo}']")
+            self.page.click(f"[data-wfid='{self.page.evaluate('wf.nodes[1].id')}']")
+            self.assertEqual(self.page.evaluate("wf.edges.length"), 1)
+            self.assertIn("Grafo valido", self.page.inner_text("#wfValido"))
+            self.page.click("#wfSave")
+            self.page.wait_for_selector("text=Salvato.", timeout=8000)
+            self.assertIn("salvato", self.page.inner_text("#wfSalvato"))
+            _s, lista = self.call("GET", "/api/workflows")
+            salvato = [f for f in lista["workflows"] if f["name"] == nome]
+            self.assertEqual(len(salvato), 1)
+            grafo = salvato[0]["graph"]
+            self.assertEqual(len(grafo["nodes"]), 2)
+            self.assertEqual(grafo["nodes"][0]["text"], "riassumi il progetto")
+            self.assertEqual(len(grafo["edges"]), 1)
+            # registro per nodo dell'esecuzione (evento dal server)
+            self.page.evaluate(
+                f"wfLiveNode({{runId:'r1', nodeId:{_json.dumps(primo)}, status:'fatto', text:'esito del passo'}})"
+            )
+            self.assertIn("esito del passo", self.page.inner_text("#wfRighe"))
+            # eliminare un flusso salvato chiede conferma nell'app
+            self.page.click("#wfIndietro")
+            self.page.wait_for_selector("[data-wfdel]", timeout=8000)
+            self.page.locator(f"[data-wfcard='{salvato[0]['id']}'] [data-wfdel]").click()
+            self.page.wait_for_selector("[data-wfdelsi]", timeout=5000)
+            self.page.click("[data-wfdelsi]")
+            for _ in range(50):
+                _s, lista = self.call("GET", "/api/workflows")
+                if not [f for f in lista["workflows"] if f["name"] == nome]:
+                    break
+                time.sleep(0.1)
+            self.assertFalse([f for f in lista["workflows"] if f["name"] == nome])
+        finally:
+            self.page.unroute("**/api/state")
+
+    def test_T105_modelli_locali_diff_e_rollback_con_route_mockate(self):
+        import json as _json
+        import re as _re
+
+        pieno = {
+            "id": "p1", "ollama_tag": "qwen3.5:9b", "enabled": True, "origin": "library", "license": "Apache 2.0",
+            "roles": {"assigned": ["general", "code"], "capabilities": [], "priority": {}},
+            "generation": {"temperature": 0.2, "num_ctx": 8192}, "instructions": {}, "limits": {"vram_max_gb": 6.1},
+            "rules": {}, "quality": {"status": "stable"}, "revision": 3,
+        }
+        parziale = {"id": "p2", "ollama_tag": "tiny:1b", "enabled": False, "origin": "library",
+                    "generation": {"temperature": 0.5}, "revision": 1}
+        storia = [{"revision": 3, "current": True, "updatedAt": "t3"}, {"revision": 2, "updatedAt": "t2"},
+                  {"revision": 1, "updatedAt": "t1"}]
+        settings = {"vram_total_gb": 8, "vram_margin_gb": 0.5, "max_loaded_models": 2, "flash_attention": True,
+                    "kv_cache_type": "q8_0", "default_keep_alive": "5m", "parallel_requests": 1, "revision": 1}
+        chiamate = {"diff": None, "rollback": None}
+        stato = {"settings_ok": True, "rev": 3}
+
+        def json_ok(route, corpo, status=200):
+            route.fulfill(status=status, content_type="application/json", body=_json.dumps(corpo))
+
+        def profili(route):
+            req, url = route.request, route.request.url
+            path = url.split("/api/", 1)[1].split("?")[0]
+            if path == "local-model-profiles" and req.method == "GET":
+                return json_ok(route, {"profiles": [pieno, parziale],
+                                       "unprofiled": [{"ollamaTag": "gemma4:12b", "sizeBytes": 7.6e9}]})
+            if path == "local-model-profiles/p1" and req.method == "GET":
+                return json_ok(route, {"profile": {**pieno, "revision": stato["rev"]}, "history": storia})
+            if path == "local-model-profiles/p2" and req.method == "GET":
+                return json_ok(route, {"profile": parziale, "history": []})
+            if path == "local-model-profiles/p1/diff":
+                chiamate["diff"] = _json.loads(req.post_data)
+                return json_ok(route, {"diff": [{"path": "generation.num_ctx", "before": 8192, "after": 32768}]})
+            if path == "local-model-profiles/p1/rollback":
+                chiamate["rollback"] = _json.loads(req.post_data)
+                stato["rev"] = 4
+                return json_ok(route, {"profile": {**pieno, "revision": 4}})
+            return route.continue_()
+
+        def server(route):
+            if stato["settings_ok"]:
+                json_ok(route, {"settings": settings})
+            else:
+                json_ok(route, {"error": "non disponibile"}, 500)
+
+        self._apri()
+        self.page.route(_re.compile(r"/api/local-model-profiles"), profili)
+        self.page.route(_re.compile(r"/api/ollama-server-settings$"), server)
+        try:
+            self.page.evaluate("vai('org', 'modellilocali')")
+            self.page.wait_for_selector("#lmElenco", timeout=8000)
+            self.assertIn("6.1 / 7.5 GB", self.page.inner_text(".lm-striscia"))
+            self.assertIn("cache KV: q8_0", self.page.inner_text(".lm-striscia"))
+            elenco = self.page.text_content("#lmElenco")
+            for atteso in ("Generale", "Senza ruolo", "qwen3.5:9b", "tiny:1b", "gemma4:12b", "senza profilo"):
+                self.assertIn(atteso, elenco)
+            # solo le schede dei gruppi che il profilo ha davvero
+            self.page.click("[data-lm-apri='p2']")
+            self.page.wait_for_selector("#lmF_temperature", timeout=8000)
+            self.assertEqual(self.page.locator("[data-lm-scheda]").all_inner_texts(), ["Identità", "Parametri"])
+            self.page.click("[data-lm-apri='p1']")
+            self.page.wait_for_selector("#lmF_temperature", timeout=8000)
+            self.assertEqual(self.page.locator("[data-lm-scheda]").all_inner_texts(),
+                             ["Identità", "Ruoli", "Parametri", "Istruzioni", "Limiti", "Regole", "Qualità"])
+            self.page.fill("#lmF_num_ctx", "32768")
+            self.page.click("#lmDiffBtn")
+            self.page.wait_for_selector("text=generation.num_ctx", timeout=8000)
+            testo = self.page.inner_text("#lmDiffOut")
+            self.assertIn("8192", testo)
+            self.assertIn("32768", testo)
+            self.assertEqual(chiamate["diff"]["generation"]["num_ctx"], 32768)
+            self.assertEqual(chiamate["diff"]["limits"]["vram_max_gb"], 6.1)
+            self.page.click("[data-lm-rollback='1']")
+            self.page.wait_for_selector("text=Salvato (revisione 4)", timeout=8000)
+            self.assertEqual(chiamate["rollback"], {"toRevision": 1})
+            # senza impostazioni del server la striscia VRAM non si disegna
+            stato["settings_ok"] = False
+            self.page.evaluate("lmRenderLista()")
+            self.page.wait_for_selector("#lmElenco", timeout=8000)
+            self.assertEqual(self.page.locator(".lm-striscia").count(), 0)
+        finally:
+            self.page.unroute(_re.compile(r"/api/local-model-profiles"))
+            self.page.unroute(_re.compile(r"/api/ollama-server-settings$"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

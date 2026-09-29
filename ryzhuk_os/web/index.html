@@ -636,6 +636,121 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
   .testata{padding:14px 16px}
 }
 </style>
+<style id="stile-pagine">
+/* T-105 · Missione, Flussi, Modelli locali (tavole Missione, Flussi, ModelliLocali) */
+.pg{container-type:inline-size;display:flex;flex-direction:column;gap:16px;width:100%;min-width:0;font-family:var(--body);color:var(--ink)}
+.pg-testa{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.pg-testo{flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:4px}
+.pg-cap{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8FE3FF}
+.pg-titolo{margin:0;font-family:var(--display);font-size:26px;line-height:1.25;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink)}
+.pg-sub{margin:0;font-size:13px;color:var(--muted);line-height:1.5}
+.pg-azioni{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pg-card{background:var(--card);border:1px solid var(--line-soft);border-radius:var(--r-card);padding:20px;min-width:0}
+.pg-h{margin:0;font-family:var(--display);font-size:16px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink)}
+.pg-riga{display:flex;align-items:center;gap:10px;min-width:0}
+.pg-fld{display:flex;flex-direction:column;gap:6px;min-width:0}
+.pg-lbl{font-size:12px;font-weight:600;color:var(--ink-2);line-height:1.4;letter-spacing:0;text-transform:none}
+.pg-nota{font-size:12px;line-height:1.5;color:var(--muted)}
+.pg-mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.pg-in,.pg-fld input[type=text],.pg-fld input[type=number],.pg-fld select{width:100%;min-height:40px;background:var(--surface-1);border:1.5px solid var(--border-control);border-radius:var(--r-btn);color:var(--ink);font:500 13px var(--body);padding:0 12px}
+.pg-fld textarea{width:100%;background:var(--surface-1);border:1.5px solid var(--border-control);border-radius:var(--r-btn);color:var(--ink);font:500 13px/1.5 var(--body);padding:10px 12px;min-height:96px;resize:vertical}
+.pg-fld .pg-json{font:500 12px/1.5 var(--mono);min-height:96px}
+.pg-fld input.pg-mod,.pg-fld select.pg-mod{border-color:var(--gold)}
+.pg-box{padding:12px 14px;border-radius:12px;background:var(--surface-1);border:1px solid var(--line-soft);display:flex;flex-direction:column;gap:6px;min-width:0}
+.pg-sep{height:1px;background:var(--line-soft);border:0;margin:0}
+.pg-chk{display:flex;align-items:flex-start;gap:10px;font-size:13px;color:var(--ink-2);line-height:1.45;cursor:pointer}
+.pg-chk input{margin-top:2px;flex-shrink:0}
+.pg-chk.pg-box{flex-direction:row;align-items:flex-start;gap:10px}
+.pg-pericolo{border-color:rgba(255,146,38,.45);background:rgba(255,146,38,.06)}
+.pg-conferma{padding:12px 14px;border-radius:12px;border:1px solid var(--orange);background:rgba(255,146,38,.10);display:flex;flex-direction:column;gap:10px;font-size:13px;line-height:1.5}
+.pg-vuoto{padding:20px;color:var(--muted);font-size:13px;line-height:1.5}
+
+/* Missione: tre colonne (cosa fare · poteri e servizi · anteprima) */
+.pg-miss{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) 340px;gap:16px;align-items:start}
+@container (max-width:860px){.pg-miss{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pg-miss>aside{grid-column:1 / -1}}
+@container (max-width:520px){.pg-miss{grid-template-columns:1fr}}
+.pg-miss .pg-card{display:flex;flex-direction:column;gap:16px}
+.pg-miss .pg-passi{margin:0;padding:0;list-style:none;display:flex;flex-direction:column}
+.pg-miss .pg-passi li{display:flex;gap:12px;align-items:flex-start;padding:8px 0}
+.pg-miss .pg-passi .n{width:24px;height:24px;flex-shrink:0;border-radius:999px;border:1px solid var(--cyan-soft);color:var(--cyan-soft);font:500 11px var(--mono);display:flex;align-items:center;justify-content:center}
+.pg-miss .pg-passi b{display:block;font-size:13px}
+.pg-miss button.primary{width:100%;min-height:44px}
+.pg-servizi{display:flex;flex-direction:column;gap:6px}
+.pg-servizi .r{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:12px;color:var(--ink-2)}
+
+/* Flussi: barra · nodi | tela | ispettore · esecuzione */
+.fl{display:flex;flex-direction:column;gap:0;min-width:0;border:1px solid var(--line-soft);border-radius:var(--r-card);overflow:hidden;background:var(--surface-1)}
+.fl-barra{min-height:56px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--line-soft);background:var(--surface-1)}
+.fl-barra input.fl-nome{flex:1 1 220px;min-width:160px;max-width:420px;min-height:40px;background:transparent;border:1.5px solid transparent;border-radius:var(--r-btn);color:var(--ink);font:700 16px var(--display);padding:0 10px}
+.fl-barra input.fl-nome:hover{border-color:var(--border-control)}
+.fl-barra .spacer{flex:1}
+.fl-corpo{display:grid;grid-template-columns:196px minmax(0,1fr) 312px;min-height:0}
+@container (max-width:820px){.fl-corpo{grid-template-columns:168px minmax(0,1fr)}.fl-ispettore{grid-column:1 / -1;border-left:0;border-top:1px solid var(--line-soft);max-height:none}}
+@container (max-width:560px){.fl-corpo{grid-template-columns:1fr}.fl-tavolozza{border-right:0;border-bottom:1px solid var(--line-soft)}}
+.fl-tavolozza{padding:14px 12px;display:flex;flex-direction:column;gap:8px;border-right:1px solid var(--line-soft);background:var(--surface-1)}
+.fl-tavolozza button.fl-pal{display:flex;align-items:center;gap:10px;justify-content:flex-start;width:100%;min-height:40px;padding:0 10px;text-align:left;background:var(--card);border:1px solid var(--line-soft);border-radius:10px;color:var(--ink);font:600 13px var(--body);transform:none}
+.fl-tavolozza button.fl-pal:hover{border-color:var(--cyan-soft);transform:none}
+.fl-tavolozza svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.fl-tavola{position:relative;min-width:0;height:clamp(340px,46vh,520px);overflow:hidden;background-color:var(--bg-base);background-image:radial-gradient(#1B2A41 1px,transparent 1px);background-size:20px 20px}
+.fl-tavola svg.fl-svg{width:100%;height:100%;display:block}
+.fl-nodo rect{fill:var(--card);stroke:var(--line-strong);stroke-width:1}
+.fl-nodo.sel rect{stroke:var(--cyan-soft);stroke-width:2}
+.fl-nodo.da rect{stroke:var(--gold);stroke-width:2}
+.fl-nodo.s-fatto rect,.fl-nodo.s-approvato rect{stroke:rgba(122,240,168,.5)}
+.fl-nodo.s-errore rect,.fl-nodo.s-negato rect,.fl-nodo.s-interrotto rect{stroke:var(--ko)}
+.fl-nodo.s-incorso rect{stroke:var(--cyan-soft);filter:drop-shadow(0 0 8px rgba(0,229,255,.5))}
+.fl-nodo .t{font:700 10px var(--body);letter-spacing:.12em;text-transform:uppercase}
+.fl-nodo .n{font:600 13px var(--body);fill:var(--ink)}
+.fl-nodo .st{font:500 11px var(--mono);fill:var(--muted)}
+.fl-ispettore{padding:16px;display:flex;flex-direction:column;gap:12px;border-left:1px solid var(--line-soft);background:var(--surface-1);min-width:0;overflow:auto;max-height:clamp(340px,46vh,520px)}
+.fl-ispettore h3{margin:0;font-family:var(--display);font-size:18px}
+.fl-legami{display:flex;flex-direction:column;gap:6px}
+.fl-legami .r{display:flex;align-items:center;gap:8px;font:500 12px var(--mono);color:var(--ink-2);padding:6px 8px;border-radius:10px;background:var(--bg-base);border:1px solid var(--line-soft)}
+.fl-legami .r span{flex:1;min-width:0;overflow-wrap:anywhere}
+.fl-esec{border-top:1px solid var(--line-strong);background:var(--surface-1);display:flex;flex-direction:column;min-width:0}
+.fl-esec-t{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:38px;padding:4px 16px;border-bottom:1px solid var(--line-soft)}
+.fl-riga{display:grid;grid-template-columns:minmax(0,1.2fr) 110px minmax(0,2fr);gap:12px;align-items:baseline;padding:7px 16px;border-bottom:1px solid var(--line-soft);font-size:12px}
+.fl-riga.h{color:var(--muted);font-size:11px}
+.fl-riga .tx{color:var(--ink-2);overflow-wrap:anywhere;white-space:pre-wrap;max-height:4.5em;overflow:hidden}
+.fl-riga details .tx{max-height:none}
+.fl-riga summary{cursor:pointer;color:var(--cyan-soft)}
+.fl-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.fl-lista .pg-card{padding:16px;display:flex;flex-direction:column;gap:10px}
+
+/* Modelli locali: striscia VRAM · profili per ruolo | editor a schede */
+.lm-striscia{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:24px;align-items:center;padding:14px 18px}
+@container (max-width:700px){.lm-striscia{grid-template-columns:1fr}}
+.lm-barra{display:flex;height:12px;border-radius:999px;overflow:hidden;background:var(--surface-3);gap:2px}
+.lm-barra span{display:block;background:linear-gradient(90deg,#00E5FF,#8FE3FF)}
+.lm-barra span.over{background:var(--orange)}
+.lm-griglia{display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;align-items:start}
+@container (max-width:760px){.lm-griglia{grid-template-columns:1fr}}
+.lm-elenco{padding:8px;display:flex;flex-direction:column;gap:2px}
+.lm-grp{font:700 11px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);padding:12px 8px 4px}
+.lm-elenco button.lm-voce{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 10px;text-align:left;background:transparent;border:1px solid transparent;border-radius:10px;color:var(--ink);transform:none;flex-wrap:wrap}
+.lm-elenco button.lm-voce:hover{background:var(--surface-2);border-color:transparent;transform:none}
+.lm-elenco button.lm-voce[aria-pressed="true"]{background:var(--surface-2);border-color:rgba(63,224,255,.4)}
+.lm-voce .tag{flex:1;min-width:0;font:600 13px var(--mono);overflow-wrap:anywhere;text-align:left}
+.lm-voce .sm{font:500 11px var(--mono);color:var(--muted)}
+.lm-editor{padding:18px 20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.lm-editor h2.tag{margin:0;font:700 20px var(--mono);letter-spacing:0;text-transform:none;color:var(--ink);overflow-wrap:anywhere}
+.lm-schede{align-self:flex-start;max-width:100%;overflow-x:auto}
+.lm-schede button{font:600 12px var(--body);min-height:32px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--muted);transform:none}
+.lm-schede button:hover{color:var(--ink);background:transparent;transform:none}
+.lm-schede button[aria-selected="true"]{background:var(--surface-3);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(63,224,255,.4)}
+.lm-pannello[hidden]{display:none}
+.lm-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 20px}
+.lm-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}
+@container (max-width:900px){.lm-g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:520px){.lm-g3,.lm-g2{grid-template-columns:1fr}}
+.lm-ruoli{display:flex;gap:8px 16px;flex-wrap:wrap}
+.lm-diff{padding:12px 14px;border-radius:12px;background:var(--bg-base);border:1px solid rgba(255,200,92,.35);display:flex;flex-direction:column;gap:8px}
+.lm-diff .r{font:500 12px/1.6 var(--mono);overflow-wrap:anywhere}
+.lm-diff .m{color:var(--ko)}
+.lm-diff .p{color:var(--ok)}
+.lm-storia{display:flex;flex-direction:column;gap:4px}
+.lm-storia .r{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line-soft);font-size:12px}
+</style>
 <style id="stile-plancia">
 /* T-104 · Plancia › Oggi (tavola Main): intestazione, indicatori, missioni, decisioni */
 .pln{display:flex;flex-direction:column;gap:16px;width:100%;min-width:0;font-family:var(--body);color:var(--ink)}
@@ -807,6 +922,8 @@ a.pln-tile:hover{border-color:var(--cyan-soft);color:var(--ink)}
   cursor:pointer;text-align:left;color:var(--ink);font:inherit;white-space:normal;transform:none}
 .err-voce:hover{border-color:var(--border-control);transform:none}
 .err-voce[aria-pressed="true"]{background:var(--surface-2);border-color:var(--ko)}
+.err-voce[aria-pressed="true"][data-sev="degradato"]{border-color:var(--gold)}
+.err-voce[aria-pressed="true"][data-sev="flusso"]{border-color:var(--orange)}
 .err-voce .r{display:flex;align-items:center;gap:8px}
 .err-voce .m{font:500 11px var(--mono);color:var(--muted);margin-left:auto;white-space:nowrap}
 .err-voce .t{font-size:14px;font-weight:700;overflow-wrap:anywhere}
@@ -1811,7 +1928,7 @@ h2.mem-h{font-family:var(--display);font-size:15px;margin:0;text-transform:none;
           .map(([k, l]) => `<button type="button" data-err-filtro="${k}" aria-pressed="${P.filtro === k}" class="${P.filtro === k ? 'on' : ''}">${l} ${conta(k)}</button>`).join('');
         const righe = lista.map(e => {
           const et = ET[e.severity] || ['', 'b-neutro'];
-          return `<button type="button" class="err-voce" data-err-sel="${E(e.id)}" aria-pressed="${e.id === P.sel}">
+          return `<button type="button" class="err-voce" data-sev="${E(e.severity)}" data-err-sel="${E(e.id)}" aria-pressed="${e.id === P.sel}">
             <div class="r"><span class="badge ${et[1]}">${et[0]}</span><span class="m">${E(e.source)}${e.at ? ' · ' + oraDa(e.at).slice(0, 5) : ''}</span></div>
             <span class="t">${E(e.title)}</span>${e.cause ? `<span class="c">${E(e.cause.length > 110 ? e.cause.slice(0, 109) + '…' : e.cause)}</span>` : ''}</button>`;
         }).join('') || '<div class="void">Nessuna voce in questo filtro.</div>';
@@ -3433,6 +3550,9 @@ async function knowledgePanel() {
 }
 
 // ------------------------------------------------------------- flussi
+// Editor sulla tavola «Flussi»: barra (nome, validita', stato di salvataggio, azioni),
+// tavolozza dei nodi, tela, ispettore del nodo, esecuzione con il registro per nodo.
+// Le chiamate restano quelle di sempre (/api/workflows...); niente finestre native.
 
 let wf = { nodes: [], edges: [] };
 let wfRunId = null;   // esecuzione in corso lanciata da questo editor
@@ -3442,6 +3562,22 @@ let wfRooms = [];
 let wfSel = null;
 let wfFrom = null;
 let wfDrag = null;
+let wfArco = null;    // collegamento uscente da una condizione, in attesa di «sì» o «no»
+let wfSporco = false; // modifiche non ancora salvate
+let wfStati = {};     // id nodo -> ultimo stato ricevuto dall'esecuzione lanciata da qui
+let wfRegistro = [];  // eventi dell'esecuzione: {nodeId, status, text}
+let wfFine = '';      // stato finale dell'esecuzione (finito, negato, interrotto...)
+const WF_W = 172, WF_H = 56;
+const WF_COLORE = { agent: '#3FE0FF', room: '#8FE3FF', condition: '#FFC85C', approval: '#FF9226', end: '#C4CEDA' };
+const WF_ICONE = {
+  agent: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1a8 8 0 0 1 16 0v1',
+  room: 'M4 5h16v11H9l-5 4z',
+  condition: 'M12 3l9 9-9 9-9-9z',
+  approval: 'M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6zM9 12l2 2 4-4',
+  end: 'M5 21V4M5 4h11l-2 4 2 4H5',
+};
+const WF_STATO_TXT = { 'in corso': '● in corso', fatto: '✓ fatto', errore: '✕ errore', negato: '✕ negato',
+  interrotto: '✕ interrotto', approvato: '✓ approvato', attesa: '◐ attende te' };
 
 function wfNewId() { return 'n' + Date.now().toString(36) + Math.floor(Math.random() * 999); }
 function wfNodeById(id) { return wf.nodes.find(n => n.id === id); }
@@ -3463,25 +3599,57 @@ function wfSub(n) {
   return '';
 }
 
+function wfNomeNodo(n) { return wfSub(n) || wfTitle(n); }
+
+// Le stesse regole del server (workflows.validate): l'ultima parola resta al server al salvataggio.
+function wfControllo() {
+  const problemi = [];
+  if (!wf.nodes.length) return ['Il flusso è vuoto: aggiungi almeno un nodo.'];
+  for (const n of wf.nodes) {
+    if (n.type === 'agent' && !n.agentId) problemi.push(`Il nodo «${wfNomeNodo(n)}» non ha un agente.`);
+    if (n.type === 'room' && !n.roomId) problemi.push(`Il nodo «${wfNomeNodo(n)}» non ha una stanza.`);
+  }
+  if (!wf.nodes.some(n => !wf.edges.some(e => e.to === n.id))) problemi.push('Il flusso non ha un punto di partenza.');
+  return problemi;
+}
+
+function wfDim() {
+  const c = $('wfCanvas');
+  return { w: (c && c.clientWidth) || 780, h: (c && c.clientHeight) || 380 };
+}
+
 async function workflowsPanel() {
   const [wfData, st] = await Promise.all([api('GET', '/api/workflows'), api('GET', '/api/state')]);
   wfAgents = (st.agents || []).filter(a => a.ready);
   wfRooms = st.rooms || [];
   const flows = wfData.workflows || [];
-  openModal(`<h3>Flussi di lavoro</h3>
-    <div style="font-size:11px;color:#64748b;margin-bottom:10px">Un grafo di nodi eseguito in fila: agenti, stanze, condizioni (sì/no), approvazioni di una persona.</div>
-    ${flows.map(f => `<div class="row" style="border-top:1px solid var(--line);padding:6px 0;align-items:center">
-        <b style="flex:1">${esc(f.name)}</b>
-        <span style="font-size:11px;color:#64748b">${num((f.graph.nodes || []).length)} nodi</span>
-        <button class="ghost" data-wfedit="${f.id}">apri</button>
-        <button class="danger" data-wfdel="${f.id}">elimina</button></div>`).join('') || '<div class="void">Nessun flusso ancora.</div>'}
-    <div class="row" style="margin-top:10px"><button class="primary" id="wfNew">+ nuovo flusso</button>
-      <span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+  openModal(`<div class="pg">
+    <div class="pg-testa"><div class="pg-testo"><div class="pg-cap">Automazioni · Flussi</div>
+      <h1 class="pg-titolo">Flussi di lavoro</h1>
+      <p class="pg-sub">Un grafo di nodi eseguito in fila: agenti, stanze, condizioni (sì/no), approvazioni di una persona.</p></div>
+      <div class="pg-azioni"><button class="primary" id="wfNew" type="button">+ Nuovo flusso</button></div></div>
+    <div class="fl-lista">${flows.map(f => `<div class="pg-card" data-wfcard="${f.id}">
+        <h2 class="pg-h">${esc(f.name)}</h2>
+        <div class="pg-nota pg-mono">${num((f.graph.nodes || []).length)} nodi · ${num((f.graph.edges || []).length)} collegamenti</div>
+        <div class="pg-azioni" data-wfazioni="${f.id}"><button class="ghost" type="button" data-wfedit="${f.id}">Apri</button>
+          <button class="danger" type="button" data-wfdel="${f.id}">Elimina</button></div></div>`).join('')
+      || '<div class="pg-card pg-vuoto">Nessun flusso ancora. Creane uno con «+ Nuovo flusso».</div>'}</div></div>`);
   $('wfNew').onclick = () => wfEdit(null);
   for (const b of document.querySelectorAll('[data-wfedit]'))
     b.onclick = () => wfEdit(b.dataset.wfedit);
+  // Eliminare un flusso salvato e' irreversibile: conferma nell'app, nello stesso riquadro.
   for (const b of document.querySelectorAll('[data-wfdel]'))
-    b.onclick = async () => { await api('DELETE', '/api/workflows/' + b.dataset.wfdel); workflowsPanel(); };
+    b.onclick = () => {
+      const id = b.dataset.wfdel;
+      const box = document.querySelector(`[data-wfazioni="${id}"]`);
+      if (!box) return;
+      box.innerHTML = `<span class="pg-nota" style="flex-basis:100%">Eliminare questo flusso? Non si può annullare.</span>
+        <button class="pericolosa" type="button" data-wfdelsi="${id}">Elimina</button>
+        <button class="ghost" type="button" data-wfdelno>Annulla</button>`;
+      box.querySelector('[data-wfdelsi]').onclick = async () => { await api('DELETE', '/api/workflows/' + id); workflowsPanel(); };
+      box.querySelector('[data-wfdelno]').onclick = () => workflowsPanel();
+      box.querySelector('[data-wfdelno]').focus();
+    };
 }
 
 async function wfEdit(id) {
@@ -3500,180 +3668,297 @@ async function wfEdit(id) {
     wf = { nodes: [], edges: [] };
   }
   wfId = id || '';
-  wfSel = null; wfFrom = null;
-  openModal(`<h3>${id ? 'Modifica flusso' : 'Nuovo flusso'}</h3>
-    <div class="row" style="gap:6px;align-items:center;margin-bottom:8px">
-      <input id="wfName" placeholder="nome del flusso" value="${esc(name)}" style="flex:1">
-      <button class="primary" id="wfSave">salva</button>
-      <button class="ghost" id="wfRun">esegui</button>
-      <button class="ghost" onclick="workflowsPanel()">indietro</button>
-    </div>
-    <div class="row" style="gap:4px;margin-bottom:8px;flex-wrap:wrap">
-      ${[['agent', '+ agente'], ['room', '+ stanza'], ['condition', '+ condizione'],
-         ['approval', '+ approvazione'], ['end', '+ fine']].map(([t, l]) =>
-         `<button class="ghost" data-wfadd="${t}">${l}</button>`).join('')}
-      <span class="spacer"></span>
-      <span id="wfStatus" style="font-size:11px;color:#94a3b8"></span>
-    </div>
-    <div id="wfCanvas"></div>
-    <div id="wfProps" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"></div>
-    <div class="row" style="margin-top:10px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+  wfSel = null; wfFrom = null; wfArco = null; wfSporco = !id;
+  wfStati = {}; wfRegistro = []; wfFine = ''; wfRunId = null;
+  openModal(`<div class="pg">
+    <div class="pg-testa"><div class="pg-testo"><div class="pg-cap">Automazioni · Flussi</div>
+      <h1 class="pg-titolo">${id ? 'Modifica flusso' : 'Nuovo flusso'}</h1></div>
+      <div class="pg-azioni"><button class="ghost" id="wfIndietro" type="button">← Tutti i flussi</button></div></div>
+    <div class="fl">
+      <div class="fl-barra">
+        <input class="fl-nome" id="wfName" aria-label="Nome del flusso" placeholder="nome del flusso" value="${esc(name)}">
+        <span id="wfValido"></span><span id="wfSalvato"></span>
+        <span id="wfEsito" class="pg-nota" role="status" aria-live="polite"></span>
+        <span class="spacer"></span>
+        <button class="ghost" id="wfSave" type="button">Salva</button>
+        <button class="primary" id="wfRun" type="button" style="min-height:40px">Esegui</button>
+      </div>
+      <div class="fl-corpo">
+        <aside class="fl-tavolozza" aria-label="Nodi disponibili"><div class="pg-cap">Nodi</div>
+          ${[['agent', 'Agente'], ['room', 'Stanza'], ['condition', 'Condizione'],
+             ['approval', 'Approvazione'], ['end', 'Fine']].map(([t, l]) =>
+            `<button class="fl-pal" type="button" data-wfadd="${t}"><svg viewBox="0 0 24 24" style="color:${WF_COLORE[t]}" aria-hidden="true"><path d="${WF_ICONE[t]}"/></svg>${l}</button>`).join('')}
+          <p class="pg-nota" style="margin:auto 0 0">Clicca un nodo per aggiungerlo alla tela. Trascinalo per spostarlo; clicca il pallino a destra e poi un altro nodo per collegarli.</p></aside>
+        <div class="fl-tavola" id="wfCanvas" aria-label="Tela del flusso"></div>
+        <aside class="fl-ispettore" id="wfProps" aria-label="Proprietà del nodo"></aside>
+      </div>
+      <section class="fl-esec" aria-label="Esecuzione" id="wfEsec">
+        <div class="fl-esec-t"><span class="pg-cap">Esecuzione<span id="wfRunEt"></span></span><span class="pg-nota pg-mono">log per nodo</span>
+          <span id="wfStatus" style="font-size:12px;color:var(--ink-2)"></span><span id="wfFine"></span></div>
+        <div id="wfRighe"></div></section>
+    </div></div>`);
   for (const b of document.querySelectorAll('[data-wfadd]'))
     b.onclick = () => wfAddNode(b.dataset.wfadd);
+  $('wfName').oninput = () => { wfSporco = true; wfDisegnaBarra(); };
+  $('wfIndietro').onclick = () => workflowsPanel();
   $('wfSave').onclick = wfSave;
   $('wfRun').onclick = wfRun;
   wfDraw();
 }
 
 function wfAddNode(type) {
+  const { w } = wfDim();
+  const colonne = Math.max(1, Math.floor((w - 40) / (WF_W + 36)));
+  const i = wf.nodes.length;
   const n = { id: wfNewId(), type,
-              x: 50 + (wf.nodes.length % 4) * 170,
-              y: 50 + Math.floor(wf.nodes.length / 4) * 90 };
+              x: 30 + (i % colonne) * (WF_W + 36),
+              y: 40 + Math.floor(i / colonne) * (WF_H + 44) };
   if (type === 'agent') n.agentId = (wfAgents[0] || {}).id || '';
   if (type === 'room') { n.roomId = (wfRooms[0] || {}).id || ''; n.rounds = 1; }
   if (type === 'condition') n.value = '';
   if (type === 'approval') n.label = 'proseguo?';
   wf.nodes.push(n);
   wfSel = n.id;
+  wfSporco = true;
   wfDraw();
 }
 
+function wfStatoNodo(id) { return (wfStati[id] || '').replace(' ', ''); }
+
 function wfSvg() {
-  const fill = { agent: '#0b2a3a', room: '#132b1a', condition: '#2a1f0b', approval: '#2a0f14', end: '#1e293b' };
+  const { w, h } = wfDim();
+  const taglia = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
   const edges = wf.edges.map(e => {
     const a = wfNodeById(e.from), b = wfNodeById(e.to);
     if (!a || !b) return '';
-    const x1 = a.x + 120, y1 = a.y + 25, x2 = b.x, y2 = b.y + 25, mx = (x1 + x2) / 2;
-    const lbl = e.label ? `<text x="${mx}" y="${(y1 + y2) / 2 - 6}" fill="#fbbf24" font-size="11" text-anchor="middle">${esc(e.label)}</text>` : '';
-    return `<path d="M ${x1} ${y1} C ${mx} ${y1} ${mx} ${y2} ${x2} ${y2}" fill="none" stroke="#38bdf8" stroke-width="2"/>${lbl}`;
+    const x1 = a.x + WF_W, y1 = a.y + WF_H / 2, x2 = b.x, y2 = b.y + WF_H / 2, mx = (x1 + x2) / 2;
+    const fatto = ['fatto', 'approvato'].includes(wfStati[e.from]);
+    const lbl = e.label ? `<text x="${mx}" y="${(y1 + y2) / 2 - 6}" fill="#FFC85C" font-size="11" text-anchor="middle">${esc(e.label)}</text>` : '';
+    return `<path d="M ${x1} ${y1} C ${mx} ${y1} ${mx} ${y2} ${x2} ${y2}" fill="none" style="stroke:${fatto ? 'var(--ok)' : '#66738A'};stroke-width:2" marker-end="url(#wfFreccia)"/>${lbl}`;
   }).join('');
   const nodes = wf.nodes.map(n => {
-    const sel = n.id === wfSel ? '#38bdf8' : (n.id === wfFrom ? '#fbbf24' : '#334d6e');
-    return `<g class="wfnode" data-wfid="${n.id}" transform="translate(${n.x},${n.y})" style="cursor:move">
-      <rect width="120" height="50" rx="9" fill="${fill[n.type] || '#1e293b'}" stroke="${sel}" stroke-width="${n.id === wfSel || n.id === wfFrom ? 2 : 1}"/>
-      <text x="10" y="21" fill="#f8fafc" font-size="13" font-weight="600">${esc(wfTitle(n))}</text>
-      <text x="10" y="38" fill="#94a3b8" font-size="11">${esc(wfSub(n))}</text>
-      <circle class="wfport" data-port="${n.id}" cx="120" cy="25" r="7" fill="#fbbf24" stroke="#0b1220" style="cursor:crosshair"/>
+    const stato = wfStati[n.id] || '';
+    const cls = ['fl-nodo', n.id === wfSel ? 'sel' : '', n.id === wfFrom ? 'da' : '', stato ? 's-' + wfStatoNodo(n.id) : ''].filter(Boolean).join(' ');
+    const nome = wfNomeNodo(n);
+    return `<g class="${cls}" data-wfid="${n.id}" transform="translate(${n.x},${n.y})" style="cursor:move" role="button" tabindex="0" aria-label="Nodo ${esc(wfTitle(n))}: ${esc(nome)}">
+      <title>${esc(wfTitle(n))}: ${esc(nome)}</title>
+      <rect width="${WF_W}" height="${WF_H}" rx="10"/>
+      <text class="t" x="12" y="20" style="fill:${WF_COLORE[n.type] || '#C4CEDA'}">${esc(wfTitle(n))}</text>
+      ${stato ? `<text class="st" x="${WF_W - 12}" y="20" text-anchor="end">${esc(WF_STATO_TXT[stato] || stato)}</text>` : ''}
+      <text class="n" x="12" y="41">${esc(taglia(nome, 22))}</text>
+      <circle class="wfport" data-port="${n.id}" cx="${WF_W}" cy="${WF_H / 2}" r="7" fill="#FFC85C" stroke="#0A1220" style="cursor:crosshair" role="button" tabindex="0" aria-label="Collega dal nodo ${esc(nome)}"/>
     </g>`;
   }).join('');
-  return `<svg viewBox="0 0 780 380" style="width:100%;height:360px;background:#0b1220;border:1px solid #1e293b;border-radius:10px">${edges}${nodes}</svg>`;
+  return `<svg class="fl-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMinYMin meet"><defs>
+      <marker id="wfFreccia" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#66738A"/></marker></defs>${edges}${nodes}</svg>`;
 }
 
 function wfProps() {
+  let arco = '';
+  if (wfArco) {
+    const da = wfNodeById(wfArco.from), a = wfNodeById(wfArco.to);
+    arco = `<div class="pg-conferma" role="group" aria-label="Uscita della condizione">
+      <div>Il collegamento da «${esc(da ? wfNomeNodo(da) : '?')}» a «${esc(a ? wfNomeNodo(a) : '?')}» parte dalla condizione: su quale uscita va?</div>
+      <div class="row"><button class="ghost" type="button" data-wfarco="sì">Uscita «sì»</button>
+        <button class="ghost" type="button" data-wfarco="no">Uscita «no»</button>
+        <button class="quiet" type="button" data-wfarco="__annulla">Annulla</button></div></div>`;
+  }
   const n = wfSel ? wfNodeById(wfSel) : null;
-  if (!n) return '<div class="void" style="padding:8px">Seleziona un nodo. Trascinalo per spostarlo; clicca il pallino a destra e poi un altro nodo per collegarli.</div>';
+  if (!n) {
+    const problemi = wfControllo();
+    return arco + `<div class="pg-cap">Nessun nodo selezionato</div>
+      <p class="pg-nota" style="margin:0">Seleziona un nodo sulla tela per cambiarne le proprietà.</p>
+      ${problemi.length ? `<div class="pg-box"><span class="pg-lbl">Da sistemare prima di eseguire</span>${problemi.map(p => `<span class="pg-nota">✕ ${esc(p)}</span>`).join('')}</div>` : ''}`;
+  }
   let fields = '';
   if (n.type === 'agent') {
-    fields = `<div class="field"><label>agente</label><select data-wf="agentId">${wfAgents.map(a => `<option value="${a.id}" ${a.id === n.agentId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>
-      <div class="field"><label>cosa chiede</label><input type="text" data-wf="text" value="${esc(n.text || '')}" placeholder="es. riassumi il progetto"></div>`;
+    fields = `<div class="pg-fld"><label class="pg-lbl" for="wfF_agent">Agente</label><select id="wfF_agent" data-wf="agentId">${wfAgents.map(a => `<option value="${a.id}" ${a.id === n.agentId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>
+      <div class="pg-fld"><label class="pg-lbl" for="wfF_text">Cosa chiede</label><input type="text" id="wfF_text" data-wf="text" value="${esc(n.text || '')}" placeholder="es. riassumi il progetto"></div>`;
   } else if (n.type === 'room') {
-    fields = `<div class="field"><label>stanza</label><select data-wf="roomId">${wfRooms.map(r => `<option value="${r.id}" ${r.id === n.roomId ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
-      <div class="field"><label>giri</label><input type="number" data-wf="rounds" value="${n.rounds || 1}" min="1" max="10" style="width:90px"></div>`;
+    fields = `<div class="pg-fld"><label class="pg-lbl" for="wfF_room">Stanza</label><select id="wfF_room" data-wf="roomId">${wfRooms.map(r => `<option value="${r.id}" ${r.id === n.roomId ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
+      <div class="pg-fld"><label class="pg-lbl" for="wfF_rounds">Giri</label><input type="number" id="wfF_rounds" data-wf="rounds" value="${n.rounds || 1}" min="1" max="10" style="width:90px"></div>`;
   } else if (n.type === 'condition') {
-    fields = `<div class="field"><label>parola da cercare nella risposta</label><input type="text" data-wf="value" value="${esc(n.value || '')}"></div>`;
+    fields = `<div class="pg-fld"><label class="pg-lbl" for="wfF_value">Parola da cercare nella risposta</label><input type="text" id="wfF_value" data-wf="value" value="${esc(n.value || '')}"></div>`;
   } else if (n.type === 'approval') {
-    fields = `<div class="field"><label>domanda</label><input type="text" data-wf="label" value="${esc(n.label || '')}"></div>`;
+    fields = `<div class="pg-fld"><label class="pg-lbl" for="wfF_label">Domanda</label><input type="text" id="wfF_label" data-wf="label" value="${esc(n.label || '')}"></div>`;
   }
   const links = wf.edges.map((e, i) => ({ e, i })).filter(({ e }) => e.from === n.id || e.to === n.id);
-  const linkRows = links.length ? `<div class="field"><label>collegamenti</label>${links.map(({ e, i }) => {
+  const linkRows = links.length ? `<div class="pg-fld"><span class="pg-lbl">Collegamenti</span><div class="fl-legami">${links.map(({ e, i }) => {
     const other = wfNodeById(e.from === n.id ? e.to : e.from);
-    const verso = e.from === n.id ? '→' : '←';
-    return `<div class="row" style="gap:6px;margin-bottom:4px"><span style="flex:1;font-size:12px">${verso} ${esc(other ? wfTitle(other) : '?')}${e.label ? ` <span class="chip">${esc(e.label)}</span>` : ''}</span>
-      <button class="ghost" data-wfunlink="${i}" style="padding:2px 8px">togli</button></div>`;
-  }).join('')}</div>` : '';
-  return `<div class="row" style="align-items:center"><b style="flex:1">${esc(wfTitle(n))}</b><button class="ghost" data-wfdel="${n.id}">togli nodo</button></div>${fields}${linkRows}`;
+    const verso = e.from === n.id ? 'a →' : 'da ←';
+    return `<div class="r"><span>${verso} ${esc(other ? wfNomeNodo(other) : '?')}${e.label ? ` <span class="badge b-warn">${esc(e.label)}</span>` : ''}</span>
+      <button class="ghost" type="button" data-wfunlink="${i}" style="min-height:30px;padding:0 10px" aria-label="Togli il collegamento">Togli</button></div>`;
+  }).join('')}</div></div>` : '';
+  const stato = wfStati[n.id];
+  return arco + `<div class="pg-fld"><div class="pg-cap">Nodo selezionato · ${esc(wfTitle(n))}</div>
+      <div class="pg-riga"><h3 style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(wfNomeNodo(n))}</h3>${stato ? `<span class="badge b-info">${esc(WF_STATO_TXT[stato] || stato)}</span>` : ''}</div></div>
+    ${fields}${linkRows}
+    <div class="pg-riga" style="margin-top:auto"><button class="quiet" type="button" data-wfnodo-togli="${n.id}" style="color:var(--ko)">Elimina nodo</button></div>`;
 }
 
 function wfConnect(from, to) {
   if (wf.edges.some(e => e.from === from && e.to === to)) return;
   const src = wfNodeById(from);
-  let label = '';
-  if (src && src.type === 'condition') label = confirm('Uscita «sì»? (Annulla = «no»)') ? 'sì' : 'no';
-  wf.edges.push({ from, to, label });
+  if (src && src.type === 'condition') { wfArco = { from, to }; wfSel = from; wfDraw(); return; }
+  wf.edges.push({ from, to, label: '' });
+  wfSporco = true;
   wfDraw();
 }
 
-function wfDraw() {
-  const canvas = $('wfCanvas'); if (!canvas) return;
-  canvas.innerHTML = wfSvg();
-  $('wfProps').innerHTML = wfProps();
-  canvas.querySelectorAll('.wfnode').forEach(g => {
-    g.addEventListener('mousedown', ev => {
-      if (ev.target.classList.contains('wfport')) return;
-      const n = wfNodeById(g.dataset.wfid);
-      wfDrag = { id: g.dataset.wfid, dx: ev.clientX, dy: ev.clientY, ox: n.x, oy: n.y };
-    });
-    g.addEventListener('click', ev => {
-      if (ev.target.classList.contains('wfport')) return;
-      if (wfFrom && wfFrom !== g.dataset.wfid) { wfConnect(wfFrom, g.dataset.wfid); wfFrom = null; }
-      else { wfSel = g.dataset.wfid; wfDraw(); }
-    });
+function wfDisegnaBarra() {
+  if (!$('wfValido')) return;
+  const problemi = wfControllo();
+  $('wfValido').innerHTML = problemi.length
+    ? `<span class="badge b-err" title="${esc(problemi.join(' '))}">✕ ${problemi.length} da sistemare</span>`
+    : '<span class="badge b-ok">✓ Grafo valido</span>';
+  $('wfSalvato').innerHTML = !wfId
+    ? '<span class="badge b-neutro">○ non ancora salvato</span>'
+    : (wfSporco ? '<span class="badge b-warn">◐ modifiche non salvate</span>' : '<span class="badge b-ok">✓ salvato</span>');
+}
+
+function wfEsito(tipo, testo) {
+  const el = $('wfEsito');
+  if (el) el.innerHTML = testo ? `<span class="badge ${tipo === 'err' ? 'b-err' : 'b-ok'}">${tipo === 'err' ? '✕' : '✓'} ${esc(testo)}</span>` : '';
+}
+
+function wfDisegnaEsec() {
+  const box = $('wfRighe'); if (!box) return;
+  const ordine = [];
+  const ultimo = {};
+  for (const r of wfRegistro) { if (!(r.nodeId in ultimo)) ordine.push(r.nodeId); ultimo[r.nodeId] = r; }
+  const righe = ordine.map(id => {
+    const r = ultimo[id]; const n = wfNodeById(id);
+    const testo = (r.text || '').trim();
+    const esito = !testo ? '<span class="pg-nota">—</span>'
+      : (testo.length > 90 ? `<details><summary>${esc(testo.slice(0, 90))}…</summary><div class="tx">${esc(testo)}</div></details>` : `<div class="tx">${esc(testo)}</div>`);
+    return `<div class="fl-riga"><span style="overflow-wrap:anywhere">${esc(n ? wfNomeNodo(n) : id)}</span><span>${esc(WF_STATO_TXT[r.status] || r.status)}</span>${esito}</div>`;
+  }).join('');
+  box.innerHTML = righe ? `<div class="fl-riga h"><span>nodo</span><span>stato</span><span>esito</span></div>${righe}`
+    : '<div class="pg-vuoto" style="padding:14px 16px">Nessuna esecuzione da questa pagina. «Esegui» salva il flusso e lo avvia; qui compare il registro di ogni nodo.</div>';
+  $('wfRunEt').textContent = wfRunId ? ' · ' + String(wfRunId).slice(0, 6) : '';
+  $('wfFine').innerHTML = wfFine ? `<span class="badge ${wfFine === 'finito' ? 'b-ok' : 'b-err'}">${wfFine === 'finito' ? '✓' : '✕'} ${esc(wfFine)}</span>` : '';
+}
+
+function wfDisegnaProps() {
+  const p = $('wfProps'); if (!p) return;
+  p.innerHTML = wfProps();
+  p.querySelectorAll('[data-wfarco]').forEach(b => b.onclick = () => {
+    const a = wfArco; wfArco = null;
+    if (a && b.dataset.wfarco !== '__annulla') { wf.edges.push({ from: a.from, to: a.to, label: b.dataset.wfarco }); wfSporco = true; }
+    wfDraw();
   });
-  canvas.querySelectorAll('.wfport').forEach(c =>
-    c.addEventListener('click', ev => { ev.stopPropagation(); wfFrom = c.dataset.port; wfDraw(); }));
-  document.querySelectorAll('[data-wfdel]').forEach(b =>
+  p.querySelectorAll('[data-wfnodo-togli]').forEach(b =>
     b.onclick = () => {
-      wf.nodes = wf.nodes.filter(x => x.id !== b.dataset.wfdel);
-      wf.edges = wf.edges.filter(e => e.from !== b.dataset.wfdel && e.to !== b.dataset.wfdel);
-      wfSel = null; wfDraw();
+      wf.nodes = wf.nodes.filter(x => x.id !== b.dataset.wfnodoTogli);
+      wf.edges = wf.edges.filter(e => e.from !== b.dataset.wfnodoTogli && e.to !== b.dataset.wfnodoTogli);
+      wfSel = null; wfSporco = true; wfDraw();
     });
-  document.querySelectorAll('[data-wfunlink]').forEach(b =>
-    b.onclick = () => { wf.edges.splice(Number(b.dataset.wfunlink), 1); wfDraw(); });
-  document.querySelectorAll('[data-wf]').forEach(input => {
+  p.querySelectorAll('[data-wfunlink]').forEach(b =>
+    b.onclick = () => { wf.edges.splice(Number(b.dataset.wfunlink), 1); wfSporco = true; wfDraw(); });
+  p.querySelectorAll('[data-wf]').forEach(input => {
     input.onchange = () => {
       const n = wfNodeById(wfSel); if (!n) return;
       const v = input.value;
       n[input.dataset.wf] = input.dataset.wf === 'rounds' ? (parseInt(v, 10) || 1) : v;
+      wfSporco = true;
       wfDraw();
     };
   });
 }
 
+function wfDisegnaTela() {
+  const canvas = $('wfCanvas'); if (!canvas) return;
+  canvas.innerHTML = wfSvg();
+  canvas.querySelectorAll('.wfnode, .fl-nodo').forEach(g => {
+    g.addEventListener('mousedown', ev => {
+      if (ev.target.classList.contains('wfport') || wfFrom) return;
+      const n = wfNodeById(g.dataset.wfid);
+      wfSel = g.dataset.wfid;
+      wfDrag = { id: g.dataset.wfid, dx: ev.clientX, dy: ev.clientY, ox: n.x, oy: n.y, moved: false };
+      wfDisegnaProps();
+    });
+    g.addEventListener('click', ev => {
+      if (ev.target.classList.contains('wfport')) return;
+      if (wfFrom && wfFrom !== g.dataset.wfid) { const da = wfFrom; wfFrom = null; wfConnect(da, g.dataset.wfid); }
+      else { wfSel = g.dataset.wfid; wfDraw(); }
+    });
+    g.addEventListener('keydown', ev => {
+      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === g) { ev.preventDefault(); g.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
+    });
+  });
+  canvas.querySelectorAll('.wfport').forEach(c => {
+    const via = ev => { ev.stopPropagation(); wfFrom = wfFrom === c.dataset.port ? null : c.dataset.port; wfDraw(); };
+    c.addEventListener('click', via);
+    c.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); via(ev); } });
+  });
+}
+
+function wfDraw() {
+  wfDisegnaTela();
+  wfDisegnaProps();
+  wfDisegnaBarra();
+  wfDisegnaEsec();
+}
+
 async function wfSave() {
   const name = ($('wfName').value || '').trim();
-  if (!name) { alert('dai un nome al flusso'); return; }
+  if (!name) { wfEsito('err', 'Dai un nome al flusso.'); $('wfName').focus(); return false; }
   const graph = { nodes: wf.nodes.map(({ x, y, ...rest }) => rest), edges: wf.edges };
   const out = wfId ? await api('PATCH', '/api/workflows/' + wfId, { name, graph })
                    : await api('POST', '/api/workflows', { name, graph });
-  if (out.error) { alert(out.error); return; }
+  if (out.error) { wfEsito('err', out.error); return false; }
   wfId = out.workflow.id;
-  $('wfStatus').innerHTML = '<span class="chip" style="background:#052e1a;color:#22c55e">salvato</span>';
+  wfSporco = false;
+  wfEsito('ok', 'Salvato.');
+  wfDisegnaBarra();
+  return true;
 }
 
 async function wfRun() {
-  await wfSave();
+  if (!(await wfSave())) return;
   if (!wfId) return;
+  wfStati = {}; wfRegistro = []; wfFine = '';
   const out = await api('POST', '/api/workflows/' + wfId + '/run', {});
-  if (out.error) { alert(out.error); return; }
+  if (out.error) { wfEsito('err', out.error); return; }
   wfRunId = out.runId || null;
-  $('wfStatus').innerHTML = 'in corso…';
+  wfDraw();
+  if ($('wfStatus')) $('wfStatus').innerHTML = 'in corso…';
   wfStopButton();
 }
 
 // Il pulsante «ferma» accompagna l'esecuzione finche' non finisce.
 function wfStopButton() {
   if (!wfRunId || !$('wfStatus') || $('wfStop')) return;
-  $('wfStatus').insertAdjacentHTML('afterend', '<button class="danger" id="wfStop" style="margin-left:6px">ferma</button>');
+  $('wfStatus').insertAdjacentHTML('afterend', '<button class="danger" id="wfStop" type="button" style="margin-left:6px;min-height:32px">ferma</button>');
   $('wfStop').onclick = async () => {
     const id = wfRunId; if (!id) return;
     const out = await api('POST', '/api/workflows/runs/' + id + '/stop', {});
-    if (out && out.error) alert(out.error);
+    if (out && out.error) wfEsito('err', out.error);
     $('wfStatus').innerHTML = 'fermo richiesto…';
   };
 }
 
 function wfLiveNode(data) {
   if (!$('wfStatus')) return;
-  const col = { 'in corso': '#0b2a3a', fatto: '#052e1a', errore: '#2a0f14', negato: '#2a0f14', interrotto: '#2a0f14', approvato: '#052e1a' }[data.status] || '#1e293b';
-  $('wfStatus').innerHTML = `<span class="chip" style="background:${col}">${esc(data.status)}</span> ${esc(data.nodeId)}${data.text ? ' · ' + esc(data.text.slice(0, 100)) : ''}`;
+  if (wfRunId && data.runId && data.runId !== wfRunId) return;
+  wfStati[data.nodeId] = data.status;
+  wfRegistro.push({ nodeId: data.nodeId, status: data.status, text: data.text || '' });
+  wfDisegnaTela();
+  wfDisegnaEsec();
+  if (wfSel === data.nodeId) wfDisegnaProps();
+  const col = { 'in corso': 'b-info', fatto: 'b-ok', errore: 'b-err', negato: 'b-err', interrotto: 'b-err', approvato: 'b-ok' }[data.status] || 'b-neutro';
+  const nodo = wfNodeById(data.nodeId);
+  $('wfStatus').innerHTML = `<span class="badge ${col}">${esc(WF_STATO_TXT[data.status] || data.status)}</span> ${esc(nodo ? wfNomeNodo(nodo) : data.nodeId)}${data.text ? ' · ' + esc(data.text.slice(0, 100)) : ''}`;
   wfStopButton();
 }
 
 function wfLiveApproval(data) {
   if (!$('wfStatus')) return;
-  $('wfStatus').innerHTML = `<span class="chip warn">${esc(data.label)}</span>
-    <button class="primary" data-wfyes="${data.runId}">sì</button>
-    <button class="ghost" data-wfno="${data.runId}">no</button>`;
+  wfStati[data.nodeId] = 'attesa';
+  wfDisegnaTela();
+  $('wfStatus').innerHTML = `<span class="badge b-warn">◐ ${esc(data.label)}</span>
+    <button class="primary" type="button" data-wfyes="${data.runId}" style="min-height:32px;padding:4px 14px">sì</button>
+    <button class="ghost" type="button" data-wfno="${data.runId}" style="min-height:32px">no</button>`;
   document.querySelector('[data-wfyes]').onclick = async () => {
     await api('POST', '/api/workflows/runs/' + data.runId + '/approve', { approved: true });
     $('wfStatus').innerHTML = 'approvato, proseguo…';
@@ -3686,20 +3971,25 @@ function wfLiveApproval(data) {
 
 function wfLiveDone(data) {
   if (!$('wfStatus')) return;
-  const ok = data.state === 'finito';
   if (!data.runId || data.runId === wfRunId) { wfRunId = null; if ($('wfStop')) $('wfStop').remove(); }
-  $('wfStatus').innerHTML = `<span class="chip" style="background:${ok ? '#052e1a' : '#2a0f14'};color:${ok ? '#22c55e' : '#ef4444'}">${esc(data.state)}</span>`;
+  wfFine = data.state || '';
+  wfDisegnaEsec();
 }
 
 document.addEventListener('mousemove', ev => {
   if (!wfDrag) return;
   const n = wfNodeById(wfDrag.id);
   if (!n) return;
-  n.x = Math.max(0, Math.min(660, wfDrag.ox + ev.clientX - wfDrag.dx));
-  n.y = Math.max(0, Math.min(330, wfDrag.oy + ev.clientY - wfDrag.dy));
-  wfDraw();
+  const { w, h } = wfDim();
+  n.x = Math.max(0, Math.min(w - WF_W, wfDrag.ox + ev.clientX - wfDrag.dx));
+  n.y = Math.max(0, Math.min(h - WF_H, wfDrag.oy + ev.clientY - wfDrag.dy));
+  wfDrag.moved = true;
+  wfDisegnaTela();
 });
-document.addEventListener('mouseup', () => { wfDrag = null; });
+document.addEventListener('mouseup', () => {
+  if (wfDrag && wfDrag.moved) { wfSporco = true; wfDisegnaBarra(); }
+  wfDrag = null;
+});
 
 async function costsPanel() {
   openModal('<h3>Costi</h3><div class="void">sto facendo il conto...</div>');
@@ -4047,7 +4337,9 @@ function initEditor() {
   if (!host || !window.CM6) return;
   if (cmView) { cmView.destroy(); cmView = null; }
   const binary = !!(openFile && openFile.binary);
-  const lang = openFile && !binary ? window.CM6.languageFor(openFile.path) : [];
+  // languageFor() rende un LanguageSupport (non iterabile) oppure [] per i tipi sconosciuti:
+  // [].concat li porta entrambi a un elenco di estensioni (lo spread diretto dava «lang is not iterable»).
+  const lang = [].concat(openFile && !binary ? window.CM6.languageFor(openFile.path) : []);
   cmView = new window.CM6.EditorView({
     parent: host,
     state: window.CM6.EditorState.create({
@@ -5512,9 +5804,9 @@ const LM_RUOLI = ['general', 'code', 'embedding', 'router', 'local_setter', 'vis
 let __lmGen = 0;
 
 function lmNessunPermesso() {
-  openModal(`<h3>Modelli locali</h3>
-    <div style="font-size:12px;color:var(--ko)">Nessun permesso: solo il proprietario può gestire i modelli locali.</div>
-    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+  openModal(`<div class="pg"><div class="pg-testa"><div class="pg-testo"><div class="pg-cap">Squadra locale</div><h1 class="pg-titolo">Modelli locali</h1></div></div>
+    <div class="pg-card"><span class="badge b-err">✕ Nessun permesso</span>
+    <p class="pg-nota" style="margin:8px 0 0">Solo il proprietario può gestire i modelli locali. Accedi con il profilo del proprietario per continuare.</p></div></div>`);
 }
 
 function lmErroreCampo(id, msg) {
@@ -5524,48 +5816,116 @@ function lmErroreCampo(id, msg) {
   el.textContent = msg || '';
 }
 
+let lmScheda = 'generation';  // scheda aperta dell'editor: ricordata fra un salvataggio e l'altro
+let lmProfiloCorr = null;     // profilo mostrato nell'editor (base per i gruppi non presenti)
+const LM_ETICHETTE = { general: 'Generale', code: 'Codice', embedding: 'Embedding', router: 'Smistatore',
+  local_setter: 'Local Setter', vision: 'Visione', archivist: 'Archivista' };
+
 async function localModelsPanel() {
   await lmRenderLista();
 }
 
 async function lmRenderLista() {
   const gen = ++__lmGen;
-  openModal('<h3>Modelli locali</h3><div class="void">caricamento…</div>');
+  openModal('<div class="pg"><div class="pg-vuoto">caricamento…</div></div>');
   const data = await api('GET', '/api/local-model-profiles');
   if (gen !== __lmGen) return;
   if (data.error) { lmNessunPermesso(); return; }
   const settingsRes = await api('GET', '/api/ollama-server-settings');
   if (gen !== __lmGen) return;
-  const settings = settingsRes.error ? null : settingsRes.settings;
-  const budget = settings ? (settings.vram_total_gb - settings.vram_margin_gb) : null;
+  lmRenderPagina({ data, settings: settingsRes.error ? null : settingsRes.settings, sel: null, history: [], opzioni: {} });
+}
+
+async function lmEditorPanel(profileId, opzioni = {}) {
+  const gen = ++__lmGen;
+  openModal('<div class="pg"><div class="pg-vuoto">caricamento…</div></div>');
+  const [prof, data, settingsRes] = await Promise.all([
+    api('GET', '/api/local-model-profiles/' + encodeURIComponent(profileId)),
+    api('GET', '/api/local-model-profiles'),
+    api('GET', '/api/ollama-server-settings'),
+  ]);
+  if (gen !== __lmGen) return;
+  if (prof.error) {
+    if (/permesso/.test(prof.error)) lmNessunPermesso(); else lmRenderLista();
+    return;
+  }
+  if (data.error) { lmNessunPermesso(); return; }
+  lmRenderPagina({ data, settings: settingsRes.error ? null : settingsRes.settings, sel: prof.profile, history: prof.history || [], opzioni });
+}
+
+function lmStatoBadge(p) {
+  const s = (p.quality || {}).status || 'candidate';
+  if (s === 'stable') return '<span class="badge b-ok">✓ stable</span>';
+  if (s === 'candidate') return '<span class="badge b-warn">◐ candidate</span>';
+  return `<span class="badge b-neutro">○ ${esc(s)}</span>`;
+}
+
+// Pagina Modelli locali: striscia VRAM/Ollama (solo dati dell'API), profili per ruolo, editor a schede.
+function lmRenderPagina({ data, settings, sel, history, opzioni }) {
   const profiles = data.profiles || [];
-  const righe = profiles.map(p => {
-    const ruoli = ((p.roles || {}).assigned || []).join(', ') || '—';
-    const vram = (p.limits || {}).vram_max_gb;
-    const vramTxt = vram != null ? `${vram} GB` + (budget != null ? ` / ${budget.toFixed(1)} GB` : '') : '—';
-    const stato = p.enabled
-      ? '<span class="chip" style="font-size:10px;color:var(--ok)">attivo</span>'
-      : '<span class="chip" style="font-size:10px;color:var(--muted)">disattivo</span>';
-    return `<div class="mRow" data-lm-apri="${esc(p.id)}" style="cursor:pointer">
-      <span class="mName">${esc(p.ollama_tag)}</span>
-      <span style="font-size:10px;color:var(--muted)">ruoli: ${esc(ruoli)}</span>
-      <span style="font-size:10px;color:var(--muted)">VRAM ${esc(vramTxt)}</span>
-      <span class="chip" style="font-size:10px">${esc((p.quality || {}).status || 'candidate')}</span>
-      ${stato}
-    </div>`;
-  }).join('');
-  const nonProfilate = (data.unprofiled || []).map(m => `<div class="mRow">
-      <span class="mName">${esc(m.ollamaTag)}</span>
-      <span style="font-size:10px;color:var(--muted)">${m.sizeBytes ? (m.sizeBytes / 1e9).toFixed(1) + ' GB' : ''}</span>
-      <span class="chip" style="font-size:10px;color:var(--orange)">senza profilo</span>
-      <button class="ghost" data-lm-crea="${esc(m.ollamaTag)}">crea profilo</button>
+  const budget = settings ? (settings.vram_total_gb - settings.vram_margin_gb) : null;
+  let striscia = '';
+  if (settings) {
+    // Caso peggiore: i "modelli insieme" piu' grandi fra i profili attivi, caricati nello stesso momento.
+    const insieme = Math.max(1, Number(settings.max_loaded_models) || 1);
+    const attivi = profiles.filter(p => p.enabled && (p.limits || {}).vram_max_gb != null)
+      .sort((a, b) => Number(b.limits.vram_max_gb) - Number(a.limits.vram_max_gb)).slice(0, insieme);
+    const assegnata = attivi.reduce((s, p) => s + (Number(p.limits.vram_max_gb) || 0), 0);
+    const pct = budget > 0 ? Math.min(100, assegnata / budget * 100) : 0;
+    striscia = `<section class="pg-card lm-striscia" aria-label="Memoria video">
+      <div class="pg-fld" style="gap:8px">
+        <div class="pg-riga" style="justify-content:space-between"><span class="pg-lbl">VRAM · caso peggiore con ${insieme} ${insieme === 1 ? 'modello' : 'modelli'} insieme</span>
+          <span class="pg-mono" style="font-size:13px;font-weight:700">${assegnata.toFixed(1)} / ${budget.toFixed(1)} GB</span></div>
+        <div class="lm-barra" role="img" aria-label="VRAM assegnata ${assegnata.toFixed(1)} su ${budget.toFixed(1)} GB"><span class="${assegnata > budget ? 'over' : ''}" style="width:${pct}%"></span></div>
+        <span class="pg-nota pg-mono">${assegnata > budget ? '⚠ oltre il budget · ' : ''}budget = ${settings.vram_total_gb} GB − margine ${settings.vram_margin_gb} GB${attivi.length ? ' · ' + attivi.map(p => esc(p.ollama_tag) + ' ' + p.limits.vram_max_gb + ' GB').join(' · ') : ''}</span>
+      </div>
+      <div class="chips"><span class="badge b-neutro">modelli insieme: ${esc(settings.max_loaded_models ?? '—')}</span>
+        <span class="badge b-neutro">flash attention: ${settings.flash_attention !== false ? 'attiva' : 'spenta'}</span>
+        <span class="badge b-neutro">cache KV: ${esc(settings.kv_cache_type || '—')}</span>
+        <span class="badge b-neutro">keep_alive: ${esc(settings.default_keep_alive || '—')}</span>
+        <span class="badge b-neutro">richieste parallele: ${esc(settings.parallel_requests ?? '—')}</span></div></section>`;
+  }
+  const gruppi = new Map();
+  for (const p of profiles) {
+    const r = ((p.roles || {}).assigned || [])[0] || '__nessuno';
+    if (!gruppi.has(r)) gruppi.set(r, []);
+    gruppi.get(r).push(p);
+  }
+  const ordine = [...LM_RUOLI, '__nessuno'].filter(r => gruppi.has(r)).concat([...gruppi.keys()].filter(r => ![...LM_RUOLI, '__nessuno'].includes(r)));
+  const voci = ordine.map(r => `<div class="lm-grp">${esc(r === '__nessuno' ? 'Senza ruolo' : (LM_ETICHETTE[r] || r))}</div>` +
+    gruppi.get(r).map(p => {
+      const altri = ((p.roles || {}).assigned || []).slice(1);
+      const vram = (p.limits || {}).vram_max_gb;
+      return `<button type="button" class="lm-voce" data-lm-apri="${esc(p.id)}" aria-pressed="${sel && sel.id === p.id ? 'true' : 'false'}">
+        <span class="tag">${esc(p.ollama_tag)}</span>
+        <span class="sm">${vram != null ? esc(vram) + ' GB' : '—'}</span>
+        ${lmStatoBadge(p)}
+        ${p.enabled ? '' : '<span class="badge b-neutro">○ disattivo</span>'}
+        ${altri.length ? `<span class="sm" style="flex-basis:100%">anche: ${esc(altri.map(a => LM_ETICHETTE[a] || a).join(', '))}</span>` : ''}
+      </button>`;
+    }).join('')).join('');
+  const nonProfilate = (data.unprofiled || []).map(m => `<div class="lm-voce" style="display:flex;align-items:center;gap:8px;padding:6px 10px;flex-wrap:wrap">
+      <span class="tag" style="flex:1 1 100%;min-width:0;font:600 13px var(--mono);overflow-wrap:anywhere">${esc(m.ollamaTag)}</span>
+      <span class="sm">${m.sizeBytes ? (m.sizeBytes / 1e9).toFixed(1) + ' GB' : ''}</span>
+      <span class="badge b-warn">◐ senza profilo</span>
+      <button class="ghost" type="button" data-lm-crea="${esc(m.ollamaTag)}" style="min-height:32px">Crea profilo</button>
     </div>`).join('');
-  openModal(`<h3>Modelli locali</h3>
-    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Profilo per modello Ollama (RFC-011 §3.1): parametri, ruoli, limiti e regole, tutti modificabili qui, mai fissi nel codice. ${budget != null ? `Budget VRAM: ${budget.toFixed(1)} GB (${settings.vram_total_gb} GB − margine ${settings.vram_margin_gb} GB).` : ''}</div>
-    <div class="row" style="margin-bottom:10px"><button class="ghost" id="lmSettingsBtn">Impostazioni server Ollama</button></div>
-    <div id="lmElenco">${righe || '<div class="void">Nessun profilo ancora.</div>'}</div>
-    ${nonProfilate ? `<div style="font-size:12px;font-weight:700;margin:14px 0 4px">Installati senza profilo</div>${nonProfilate}` : ''}
-    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+  openModal(`<div class="pg">
+    <div class="pg-testa"><div class="pg-testo"><div class="pg-cap">Squadra locale · un profilo per modello</div>
+      <h1 class="pg-titolo">Modelli locali</h1>
+      <p class="pg-sub">Parametri, limiti, regole e ruoli si cambiano da qui (RFC-011). Ogni modifica mostra la differenza e si annulla tornando a una revisione dello storico.</p></div>
+      <div class="pg-azioni"><button class="ghost" id="lmSettingsBtn" type="button">Server Ollama</button></div></div>
+    ${striscia || '<div class="pg-card pg-vuoto">Impostazioni del server Ollama non disponibili: il budget VRAM non è mostrato.</div>'}
+    <div class="lm-griglia">
+      <section class="pg-card lm-elenco" aria-label="Profili per ruolo" id="lmElenco">
+        ${voci || '<div class="pg-vuoto">Nessun profilo ancora.</div>'}
+        ${nonProfilate ? `<div class="lm-grp">Installati senza profilo</div>${nonProfilate}` : ''}
+      </section>
+      <section class="pg-card lm-editor" aria-label="Profilo del modello" id="lmEditorBox">
+        ${sel ? lmEditorHtml(sel, history, opzioni) : '<div class="pg-vuoto">Scegli un profilo dall\'elenco per vederne e cambiarne i parametri.</div>'}
+      </section>
+    </div></div>`);
+  lmProfiloCorr = sel;
   $('lmSettingsBtn').onclick = lmServerSettingsPanel;
   document.querySelectorAll('[data-lm-apri]').forEach(el => { el.onclick = () => lmEditorPanel(el.dataset.lmApri); });
   document.querySelectorAll('[data-lm-crea]').forEach(btn => {
@@ -5575,18 +5935,7 @@ async function lmRenderLista() {
       lmEditorPanel(res.profile.id);
     };
   });
-}
-
-async function lmEditorPanel(profileId, opzioni = {}) {
-  const gen = ++__lmGen;
-  openModal('<h3>Profilo modello</h3><div class="void">caricamento…</div>');
-  const data = await api('GET', '/api/local-model-profiles/' + encodeURIComponent(profileId));
-  if (gen !== __lmGen) return;
-  if (data.error) {
-    if (/permesso/.test(data.error)) lmNessunPermesso(); else lmRenderLista();
-    return;
-  }
-  lmRenderEditor(data.profile, data.history || [], opzioni);
+  if (sel) lmCollegaEditor(sel);
 }
 
 function lmParseNum(id) {
@@ -5609,139 +5958,175 @@ function lmThinkValue() {
   return v;
 }
 
-function lmCorpo() {
-  let instructionsPrompt, rules, quality, allowedHours, priority;
-  try { instructionsPrompt = JSON.parse($('lmJPrompt').value.trim() || '{}'); }
-  catch (e) { return { errore: 'System prompt per ruolo: JSON non valido — ' + e.message }; }
-  try { rules = JSON.parse($('lmJRules').value.trim() || '{}'); }
-  catch (e) { return { errore: 'Regole: JSON non valido — ' + e.message }; }
-  try { quality = JSON.parse($('lmJQuality').value.trim() || '{}'); }
-  catch (e) { return { errore: 'Qualità: JSON non valido — ' + e.message }; }
-  try { allowedHours = JSON.parse($('lmJHours').value.trim() || '[]'); }
-  catch (e) { return { errore: 'Fasce orarie: JSON non valido — ' + e.message }; }
-  try { priority = JSON.parse($('lmJPriority').value.trim() || '{}'); }
-  catch (e) { return { errore: 'Priorità per ruolo: JSON non valido — ' + e.message }; }
-  const assigned = [...document.querySelectorAll('.lmRole:checked')].map(c => c.value);
-  return {
-    ollama_tag: $('lmF_ollama_tag').value.trim(),
-    digest: $('lmF_digest').value.trim(),
-    origin: $('lmF_origin').value,
-    license: $('lmF_license').value.trim(),
-    enabled: $('lmF_enabled').checked,
-    roles: { assigned, capabilities: lmParseList('lmF_capabilities'), priority },
-    generation: {
-      temperature: lmParseNum('lmF_temperature'), top_p: lmParseNum('lmF_top_p'),
-      top_k: lmParseInt('lmF_top_k'), min_p: lmParseNum('lmF_min_p'),
-      num_ctx: lmParseInt('lmF_num_ctx'), num_predict: lmParseInt('lmF_num_predict'),
-      repeat_penalty: lmParseNum('lmF_repeat_penalty'), repeat_last_n: lmParseInt('lmF_repeat_last_n'),
-      seed: lmParseInt('lmF_seed'), stop: lmParseList('lmF_stop'),
-      think: lmThinkValue(), format: $('lmF_format').value,
-    },
-    instructions: { system_prompt: instructionsPrompt, template: $('lmF_template').value },
-    limits: {
-      max_input_tokens: lmParseInt('lmF_max_input_tokens'), max_output_tokens: lmParseInt('lmF_max_output_tokens'),
-      timeout_s: lmParseNum('lmF_timeout_s'), parallel_requests: lmParseInt('lmF_parallel_requests'),
-      keep_alive: $('lmF_keep_alive').value.trim(), vram_max_gb: lmParseNum('lmF_vram_max_gb'),
-      max_calls_per_hour: lmParseInt('lmF_max_calls_per_hour'), max_tokens_per_day: lmParseInt('lmF_max_tokens_per_day'),
-      allowed_hours: allowedHours,
-    },
-    rules, quality,
-  };
+function lmCampo(id, etichetta, valore, tipo = 'number', extra = '') {
+  return `<div class="pg-fld"><label class="pg-lbl" for="${id}">${etichetta}</label><input type="${tipo}" id="${id}" data-lm-orig="${esc(String(valore))}" value="${esc(String(valore))}"${extra}></div>`;
 }
 
-function lmRenderEditor(p, history, opzioni = {}) {
+function lmEditorHtml(p, history, opzioni) {
   const g = p.generation || {}, lim = p.limits || {}, ins = p.instructions || {}, roles = p.roles || {};
-  const rolesCk = LM_RUOLI.map(r => `<label style="display:inline-flex;gap:4px;align-items:center;margin-right:10px;font-size:11px">
-      <input type="checkbox" class="lmRole" value="${r}"${(roles.assigned || []).includes(r) ? ' checked' : ''}> ${r}</label>`).join('');
-  const storia = history.slice().reverse().map(h => `<div class="mRow">
-      <span style="font-size:11px">rev. ${h.revision}${h.current ? ' (attuale)' : ''}</span>
-      <span style="font-size:10px;color:var(--muted)">${esc(h.updatedAt || '')}</span>
-      ${h.current ? '' : `<button class="ghost" data-lm-rollback="${h.revision}">ritorna a questa versione</button>`}
-    </div>`).join('') || '<div class="void">Nessuno storico.</div>';
-  openModal(`<h3>Profilo — ${esc(p.ollama_tag)}</h3>
-    <div style="font-size:11px;color:var(--muted);margin-bottom:8px">id: <span style="font-family:var(--mono)">${esc(p.id)}</span> · revisione ${p.revision}</div>
-    ${opzioni.salvato ? `<div style="font-size:11px;color:var(--ok);margin-bottom:8px">Salvato (revisione ${opzioni.salvato}).</div>` : ''}
-    ${opzioni.conflitto ? '<div style="font-size:11px;color:var(--ko);margin-bottom:8px">Modificato nel frattempo: questa è la versione più recente, ricontrolla prima di salvare di nuovo.</div>' : ''}
-
-    <div style="font-size:12px;font-weight:700;margin:10px 0 4px">Identità</div>
-    <div class="field"><label>tag Ollama</label><input type="text" id="lmF_ollama_tag" value="${esc(p.ollama_tag)}"></div>
-    <div class="field"><label>digest</label><input type="text" id="lmF_digest" value="${esc(p.digest || '')}"></div>
-    <div class="field"><label>origine</label><select id="lmF_origin">
-      <option value="library"${p.origin === 'library' ? ' selected' : ''}>libreria</option>
-      <option value="trained"${p.origin === 'trained' ? ' selected' : ''}>addestrato da noi</option></select></div>
-    <div class="field"><label>licenza</label><input type="text" id="lmF_license" value="${esc(p.license || '')}"></div>
-    <div class="field"><label><input type="checkbox" id="lmF_enabled"${p.enabled ? ' checked' : ''}> abilitato</label></div>
-
-    <div style="font-size:12px;font-weight:700;margin:14px 0 4px">Ruoli e capacità</div>
-    <div style="margin-bottom:6px">${rolesCk}</div>
-    <div class="field"><label>capacità (separate da virgola)</label><input type="text" id="lmF_capabilities" value="${esc((roles.capabilities || []).join(', '))}"></div>
-    <div class="field"><label>priorità per ruolo (JSON)</label><textarea id="lmJPriority" style="width:100%;height:40px;font-family:var(--mono);font-size:11px">${esc(JSON.stringify(roles.priority || {}))}</textarea></div>
-
-    <div style="font-size:12px;font-weight:700;margin:14px 0 4px">Parametri di generazione</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px">
-      <div class="field"><label>temperature</label><input type="number" step="0.01" id="lmF_temperature" value="${g.temperature ?? ''}"></div>
-      <div class="field"><label>top_p</label><input type="number" step="0.01" id="lmF_top_p" value="${g.top_p ?? ''}"></div>
-      <div class="field"><label>top_k</label><input type="number" id="lmF_top_k" value="${g.top_k ?? ''}"></div>
-      <div class="field"><label>min_p</label><input type="number" step="0.01" id="lmF_min_p" value="${g.min_p ?? ''}"></div>
-      <div class="field"><label>num_ctx</label><input type="number" id="lmF_num_ctx" value="${g.num_ctx ?? ''}"></div>
-      <div class="field"><label>num_predict</label><input type="number" id="lmF_num_predict" value="${g.num_predict ?? ''}"></div>
-      <div class="field"><label>repeat_penalty</label><input type="number" step="0.01" id="lmF_repeat_penalty" value="${g.repeat_penalty ?? ''}"></div>
-      <div class="field"><label>repeat_last_n</label><input type="number" id="lmF_repeat_last_n" value="${g.repeat_last_n ?? ''}"></div>
-      <div class="field"><label>seed</label><input type="number" id="lmF_seed" value="${g.seed ?? ''}"></div>
-      <div class="field"><label>think</label><select id="lmF_think">
+  // Le schede compaiono solo per i gruppi di campi che il profilo ha davvero.
+  const ha = (k) => p[k] && typeof p[k] === 'object';
+  const schede = [['identity', 'Identità', true], ['roles', 'Ruoli', ha('roles')], ['generation', 'Parametri', ha('generation')],
+    ['instructions', 'Istruzioni', ha('instructions')], ['limits', 'Limiti', ha('limits')], ['rules', 'Regole', ha('rules')],
+    ['quality', 'Qualità', ha('quality')]].filter(s => s[2]);
+  if (!schede.some(s => s[0] === lmScheda)) lmScheda = schede[0][0];
+  const rolesCk = LM_RUOLI.map(r => `<label class="pg-chk"><input type="checkbox" class="lmRole" value="${r}"${(roles.assigned || []).includes(r) ? ' checked' : ''}> ${r}</label>`).join('');
+  const storia = history.slice().reverse().map(h => `<div class="r">
+      <b>rev. ${h.revision}</b>${h.current ? ' <span class="badge b-info">● attuale</span>' : ''}
+      <span class="pg-nota pg-mono" style="flex:1">${esc(h.updatedAt || '')}</span>
+      ${h.current ? '' : `<button class="ghost" type="button" data-lm-rollback="${h.revision}" style="min-height:32px">Ritorna a questa versione</button>`}
+    </div>`).join('') || '<div class="pg-nota">Nessuno storico.</div>';
+  const pannello = (k, corpo) => `<div class="lm-pannello" id="lmGr_${k}" role="tabpanel" aria-label="${esc((schede.find(s => s[0] === k) || [])[1] || k)}"${k === lmScheda ? '' : ' hidden'}>${corpo}</div>`;
+  const pannelli = [
+    pannello('identity', `<div class="lm-g2">
+      ${lmCampo('lmF_ollama_tag', 'Tag Ollama', p.ollama_tag, 'text')}
+      ${lmCampo('lmF_digest', 'Digest', p.digest || '', 'text')}
+      <div class="pg-fld"><label class="pg-lbl" for="lmF_origin">Origine</label><select id="lmF_origin">
+        <option value="library"${p.origin === 'library' ? ' selected' : ''}>libreria</option>
+        <option value="trained"${p.origin === 'trained' ? ' selected' : ''}>addestrato da noi</option></select></div>
+      ${lmCampo('lmF_license', 'Licenza', p.license || '', 'text')}
+      <label class="pg-chk"><input type="checkbox" id="lmF_enabled"${p.enabled ? ' checked' : ''}> abilitato</label></div>`),
+    ha('roles') && pannello('roles', `<div class="pg-fld"><span class="pg-lbl">Ruoli assegnati</span><div class="lm-ruoli">${rolesCk}</div></div>
+      <div class="pg-fld"><label class="pg-lbl" for="lmF_capabilities">Capacità (separate da virgola)</label><input type="text" id="lmF_capabilities" value="${esc((roles.capabilities || []).join(', '))}"></div>
+      <div class="pg-fld"><label class="pg-lbl" for="lmJPriority">Priorità per ruolo (JSON)</label><textarea class="pg-json" id="lmJPriority" style="min-height:64px">${esc(JSON.stringify(roles.priority || {}))}</textarea></div>`),
+    ha('generation') && pannello('generation', `<div class="lm-g3">
+      ${lmCampo('lmF_temperature', 'temperature', g.temperature ?? '', 'number', ' step="0.01"')}
+      ${lmCampo('lmF_top_p', 'top_p', g.top_p ?? '', 'number', ' step="0.01"')}
+      ${lmCampo('lmF_min_p', 'min_p', g.min_p ?? '', 'number', ' step="0.01"')}
+      ${lmCampo('lmF_top_k', 'top_k', g.top_k ?? '')}
+      ${lmCampo('lmF_num_ctx', 'num_ctx', g.num_ctx ?? '')}
+      ${lmCampo('lmF_num_predict', 'num_predict', g.num_predict ?? '')}
+      ${lmCampo('lmF_repeat_penalty', 'repeat_penalty', g.repeat_penalty ?? '', 'number', ' step="0.01"')}
+      ${lmCampo('lmF_repeat_last_n', 'repeat_last_n', g.repeat_last_n ?? '')}
+      ${lmCampo('lmF_seed', 'seed', g.seed ?? '')}
+      <div class="pg-fld"><label class="pg-lbl" for="lmF_think">think</label><select id="lmF_think">
         ${['false', 'true', 'low', 'medium', 'high'].map(v => `<option value="${v}"${String(g.think) === v ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
-      <div class="field"><label>format</label><select id="lmF_format">
+      <div class="pg-fld"><label class="pg-lbl" for="lmF_format">format</label><select id="lmF_format">
         ${['text', 'json', 'schema'].map(v => `<option value="${v}"${(g.format || 'text') === v ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
-      <div class="field"><label>stop (separati da virgola)</label><input type="text" id="lmF_stop" value="${esc((g.stop || []).join(', '))}"></div>
+      ${lmCampo('lmF_stop', 'stop (separati da virgola)', (g.stop || []).join(', '), 'text')}</div>`),
+    ha('instructions') && pannello('instructions', `<div class="pg-fld"><label class="pg-lbl" for="lmJPrompt">System prompt per ruolo (JSON, chiavi = ruoli o '*')</label>
+      <textarea class="pg-json" id="lmJPrompt">${esc(JSON.stringify(ins.system_prompt || {}, null, 2))}</textarea></div>
+      <div class="pg-fld"><label class="pg-lbl" for="lmF_template">Template (facoltativo)</label><textarea id="lmF_template">${esc(ins.template || '')}</textarea></div>`),
+    ha('limits') && pannello('limits', `<div class="lm-g2">
+      ${lmCampo('lmF_max_input_tokens', 'Max token ingresso', lim.max_input_tokens ?? '')}
+      ${lmCampo('lmF_max_output_tokens', 'Max token uscita', lim.max_output_tokens ?? '')}
+      ${lmCampo('lmF_timeout_s', 'Timeout (s)', lim.timeout_s ?? '')}
+      ${lmCampo('lmF_parallel_requests', 'Richieste parallele', lim.parallel_requests ?? '')}
+      ${lmCampo('lmF_keep_alive', 'keep_alive', lim.keep_alive || '', 'text')}
+      ${lmCampo('lmF_vram_max_gb', 'VRAM massima (GB)', lim.vram_max_gb ?? '', 'number', ' step="0.1"')}
+      ${lmCampo('lmF_max_calls_per_hour', 'Chiamate max/ora', lim.max_calls_per_hour ?? '')}
+      ${lmCampo('lmF_max_tokens_per_day', 'Token max/giorno', lim.max_tokens_per_day ?? '')}</div>
+      <div class="pg-fld"><label class="pg-lbl" for="lmJHours">Fasce orarie consentite (JSON, es. ["09:00-18:00"])</label>
+      <textarea class="pg-json" id="lmJHours" style="min-height:52px">${esc(JSON.stringify(lim.allowed_hours || []))}</textarea></div>`),
+    ha('rules') && pannello('rules', `<div class="pg-fld"><label class="pg-lbl" for="lmJRules">Regole (JSON, struttura per T-043/T-044)</label>
+      <textarea class="pg-json" id="lmJRules">${esc(JSON.stringify(p.rules || {}, null, 2))}</textarea></div>`),
+    ha('quality') && pannello('quality', `<div class="pg-fld"><label class="pg-lbl" for="lmJQuality">Qualità (JSON, struttura per T-043/T-044)</label>
+      <textarea class="pg-json" id="lmJQuality">${esc(JSON.stringify(p.quality || {}, null, 2))}</textarea></div>`),
+  ].filter(Boolean).join('');
+  return `<div class="pg-riga" style="flex-wrap:wrap">
+      <h2 class="tag">${esc(p.ollama_tag)}</h2>${lmStatoBadge(p)}
+      ${p.license ? `<span class="badge b-neutro">${esc(p.license)}</span>` : ''}
+      <span class="badge b-neutro">${p.origin === 'trained' ? 'addestrato da noi' : 'libreria Ollama'}</span>
+      <span class="badge b-neutro">revisione ${p.revision}</span>
+      <span style="flex:1"></span>
+      <button class="ghost" type="button" id="lmTestBtn">Prova rapida</button>
+      <button class="primary" type="button" id="lmSaveBtn" style="min-height:44px">Salva modifiche</button>
     </div>
-
-    <div style="font-size:12px;font-weight:700;margin:14px 0 4px">Istruzioni</div>
-    <div class="field"><label>system prompt per ruolo (JSON, chiavi = ruoli o '*')</label>
-      <textarea id="lmJPrompt" style="width:100%;height:60px;font-family:var(--mono);font-size:11px">${esc(JSON.stringify(ins.system_prompt || {}, null, 2))}</textarea></div>
-    <div class="field"><label>template (facoltativo)</label><textarea id="lmF_template">${esc(ins.template || '')}</textarea></div>
-
-    <div style="font-size:12px;font-weight:700;margin:14px 0 4px">Limiti</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px">
-      <div class="field"><label>max token ingresso</label><input type="number" id="lmF_max_input_tokens" value="${lim.max_input_tokens ?? ''}"></div>
-      <div class="field"><label>max token uscita</label><input type="number" id="lmF_max_output_tokens" value="${lim.max_output_tokens ?? ''}"></div>
-      <div class="field"><label>timeout (s)</label><input type="number" id="lmF_timeout_s" value="${lim.timeout_s ?? ''}"></div>
-      <div class="field"><label>richieste parallele</label><input type="number" id="lmF_parallel_requests" value="${lim.parallel_requests ?? ''}"></div>
-      <div class="field"><label>keep_alive</label><input type="text" id="lmF_keep_alive" value="${esc(lim.keep_alive || '')}"></div>
-      <div class="field"><label>VRAM massima (GB)</label><input type="number" step="0.1" id="lmF_vram_max_gb" value="${lim.vram_max_gb ?? ''}"></div>
-      <div class="field"><label>chiamate max/ora</label><input type="number" id="lmF_max_calls_per_hour" value="${lim.max_calls_per_hour ?? ''}"></div>
-      <div class="field"><label>token max/giorno</label><input type="number" id="lmF_max_tokens_per_day" value="${lim.max_tokens_per_day ?? ''}"></div>
+    <div class="pg-nota">id: <span class="pg-mono">${esc(p.id)}</span></div>
+    ${opzioni.salvato ? `<div><span class="badge b-ok">✓ Salvato (revisione ${opzioni.salvato}).</span></div>` : ''}
+    ${opzioni.conflitto ? '<div><span class="badge b-err">✕ Modificato nel frattempo: questa è la versione più recente, ricontrolla prima di salvare di nuovo.</span></div>' : ''}
+    <div class="seg lm-schede" role="tablist" aria-label="Sezioni del profilo">${schede.map(s =>
+      `<button type="button" role="tab" data-lm-scheda="${s[0]}" aria-selected="${s[0] === lmScheda}">${s[1]}</button>`).join('')}</div>
+    ${pannelli}
+    <div id="lmFieldErr" style="display:none;font-size:12px;color:var(--ko)"></div>
+    <div id="lmTestOut"></div>
+    <div class="lm-diff" aria-label="Differenza prima di salvare">
+      <div class="pg-riga"><span class="pg-lbl" style="flex:1">Differenza prima di salvare</span>
+        <span class="pg-mono pg-nota">rev. ${p.revision} → ${p.revision + 1}</span>
+        <button class="ghost" type="button" id="lmDiffBtn" style="min-height:32px">Mostra differenza</button></div>
+      <div id="lmDiffOut"><span class="pg-nota">Premi «Mostra differenza» per vedere cosa cambia rispetto alla revisione ${p.revision}. Salvando resta lo storico e puoi tornare indietro.</span></div>
     </div>
-    <div class="field"><label>fasce orarie consentite (JSON, es. ["09:00-18:00"])</label>
-      <textarea id="lmJHours" style="width:100%;height:36px;font-family:var(--mono);font-size:11px">${esc(JSON.stringify(lim.allowed_hours || []))}</textarea></div>
+    <div class="pg-fld"><span class="pg-lbl">Storico (revisione attuale ${p.revision})</span><div class="lm-storia" id="lmStoria">${storia}</div></div>`;
+}
 
-    <div style="font-size:12px;font-weight:700;margin:14px 0 4px">Regole (JSON, struttura per T-043/T-044)</div>
-    <textarea id="lmJRules" style="width:100%;height:60px;font-family:var(--mono);font-size:11px">${esc(JSON.stringify(p.rules || {}, null, 2))}</textarea>
-
-    <div style="font-size:12px;font-weight:700;margin:14px 0 4px">Qualità (JSON, struttura per T-043/T-044)</div>
-    <textarea id="lmJQuality" style="width:100%;height:50px;font-family:var(--mono);font-size:11px">${esc(JSON.stringify(p.quality || {}, null, 2))}</textarea>
-
-    <div id="lmFieldErr" style="display:none;font-size:11px;color:var(--ko);margin:8px 0"></div>
-    <div class="row" style="margin-top:10px">
-      <button class="ghost" id="lmDiffBtn">Mostra differenza</button>
-      <button class="primary" id="lmSaveBtn">Salva</button>
-      <button class="ghost" id="lmTestBtn">Prova rapida</button>
-      <span class="spacer"></span><button class="ghost" id="lmBackBtn">← elenco</button>
-    </div>
-    <div id="lmDiffOut" style="margin-top:10px"></div>
-    <div id="lmTestOut" style="margin-top:10px"></div>
-
-    <div style="font-size:12px;font-weight:700;margin:16px 0 4px">Storico (revisione attuale ${p.revision})</div>
-    <div id="lmStoria">${storia}</div>
-
-    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
-
-  $('lmBackBtn').onclick = lmRenderLista;
+function lmCollegaEditor(p) {
   $('lmDiffBtn').onclick = () => lmMostraDifferenza(p.id);
   $('lmSaveBtn').onclick = () => lmSalva(p.id, p.revision);
   $('lmTestBtn').onclick = () => lmProvaRapida(p.id);
   document.querySelectorAll('[data-lm-rollback]').forEach(btn => {
     btn.onclick = () => lmRollback(p.id, Number(btn.dataset.lmRollback));
   });
+  document.querySelectorAll('[data-lm-scheda]').forEach(b => {
+    b.onclick = () => {
+      lmScheda = b.dataset.lmScheda;
+      document.querySelectorAll('[data-lm-scheda]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+      document.querySelectorAll('.lm-pannello').forEach(x => { x.hidden = x.id !== 'lmGr_' + lmScheda; });
+    };
+  });
+  // «modificato»: il campo cambiato rispetto al valore salvato prende il bordo ambra.
+  document.querySelectorAll('[data-lm-orig]').forEach(inp => {
+    inp.addEventListener('input', () => inp.classList.toggle('pg-mod', inp.value !== inp.dataset.lmOrig));
+  });
+}
+
+function lmJson(id, etichetta, vuoto) {
+  try { return { v: JSON.parse(($(id).value || '').trim() || vuoto) }; }
+  catch (e) { return { errore: etichetta + ': JSON non valido — ' + e.message }; }
+}
+
+function lmCorpo() {
+  const base = lmProfiloCorr || {};
+  const corpo = {
+    ollama_tag: $('lmF_ollama_tag').value.trim(),
+    digest: $('lmF_digest').value.trim(),
+    origin: $('lmF_origin').value,
+    license: $('lmF_license').value.trim(),
+    enabled: $('lmF_enabled').checked,
+  };
+  // Ogni gruppo si legge dai campi solo se la sua scheda e' nella pagina; altrimenti resta come nel profilo.
+  if ($('lmGr_roles')) {
+    const priority = lmJson('lmJPriority', 'Priorità per ruolo', '{}');
+    if (priority.errore) return { errore: priority.errore };
+    corpo.roles = { assigned: [...document.querySelectorAll('.lmRole:checked')].map(c => c.value),
+      capabilities: lmParseList('lmF_capabilities'), priority: priority.v };
+  } else if (base.roles) corpo.roles = base.roles;
+  if ($('lmGr_generation')) {
+    corpo.generation = {
+      temperature: lmParseNum('lmF_temperature'), top_p: lmParseNum('lmF_top_p'),
+      top_k: lmParseInt('lmF_top_k'), min_p: lmParseNum('lmF_min_p'),
+      num_ctx: lmParseInt('lmF_num_ctx'), num_predict: lmParseInt('lmF_num_predict'),
+      repeat_penalty: lmParseNum('lmF_repeat_penalty'), repeat_last_n: lmParseInt('lmF_repeat_last_n'),
+      seed: lmParseInt('lmF_seed'), stop: lmParseList('lmF_stop'),
+      think: lmThinkValue(), format: $('lmF_format').value,
+    };
+  } else if (base.generation) corpo.generation = base.generation;
+  if ($('lmGr_instructions')) {
+    const prompt = lmJson('lmJPrompt', 'System prompt per ruolo', '{}');
+    if (prompt.errore) return { errore: prompt.errore };
+    corpo.instructions = { system_prompt: prompt.v, template: $('lmF_template').value };
+  } else if (base.instructions) corpo.instructions = base.instructions;
+  if ($('lmGr_limits')) {
+    const ore = lmJson('lmJHours', 'Fasce orarie', '[]');
+    if (ore.errore) return { errore: ore.errore };
+    corpo.limits = {
+      max_input_tokens: lmParseInt('lmF_max_input_tokens'), max_output_tokens: lmParseInt('lmF_max_output_tokens'),
+      timeout_s: lmParseNum('lmF_timeout_s'), parallel_requests: lmParseInt('lmF_parallel_requests'),
+      keep_alive: $('lmF_keep_alive').value.trim(), vram_max_gb: lmParseNum('lmF_vram_max_gb'),
+      max_calls_per_hour: lmParseInt('lmF_max_calls_per_hour'), max_tokens_per_day: lmParseInt('lmF_max_tokens_per_day'),
+      allowed_hours: ore.v,
+    };
+  } else if (base.limits) corpo.limits = base.limits;
+  if ($('lmGr_rules')) {
+    const regole = lmJson('lmJRules', 'Regole', '{}');
+    if (regole.errore) return { errore: regole.errore };
+    corpo.rules = regole.v;
+  } else if (base.rules) corpo.rules = base.rules;
+  if ($('lmGr_quality')) {
+    const qualita = lmJson('lmJQuality', 'Qualità', '{}');
+    if (qualita.errore) return { errore: qualita.errore };
+    corpo.quality = qualita.v;
+  } else if (base.quality) corpo.quality = base.quality;
+  return corpo;
 }
 
 async function lmMostraDifferenza(profileId) {
@@ -5751,12 +6136,12 @@ async function lmMostraDifferenza(profileId) {
   const res = await api('POST', `/api/local-model-profiles/${encodeURIComponent(profileId)}/diff`, corpo);
   const out = $('lmDiffOut');
   if (!out) return;
-  if (res.error) { out.innerHTML = ''; return; }
-  const righe = (res.diff || []).map(c => `<div style="font-size:11px;padding:3px 0;border-top:1px solid var(--line)">
-      <b>${esc(c.path)}</b>: <span style="color:var(--ko)">${esc(JSON.stringify(c.before))}</span> → <span style="color:var(--ok)">${esc(JSON.stringify(c.after))}</span></div>`).join('');
+  if (res.error) { out.innerHTML = `<span class="pg-nota" style="color:var(--ko)">${esc(res.error)}</span>`; return; }
+  const righe = (res.diff || []).map(c => `<div class="r"><div class="m">− ${esc(c.path)}&nbsp;&nbsp;${esc(JSON.stringify(c.before))}</div>
+      <div class="p">+ ${esc(c.path)}&nbsp;&nbsp;${esc(JSON.stringify(c.after))}</div></div>`).join('');
   out.innerHTML = (res.diff && res.diff.length)
-    ? `<div style="border:1px solid var(--line);border-radius:8px;padding:10px">${righe}</div>`
-    : '<div class="void">Nessuna differenza.</div>';
+    ? righe + '<span class="pg-nota pg-mono">registro firmato · effetto dalla richiesta successiva</span>'
+    : '<span class="pg-nota">Nessuna differenza.</span>';
 }
 
 async function lmSalva(profileId, revision) {
@@ -5768,7 +6153,7 @@ async function lmSalva(profileId, revision) {
   const res = await api('PUT', `/api/local-model-profiles/${encodeURIComponent(profileId)}`, { ...corpo, revision });
   if (res.error) {
     if (res.current) await lmEditorPanel(profileId, { conflitto: true });
-    else if (btn) { btn.disabled = false; btn.textContent = 'Salva'; }
+    else if (btn) { btn.disabled = false; btn.textContent = 'Salva modifiche'; }
     return;
   }
   await lmEditorPanel(profileId, { salvato: res.profile.revision });
@@ -5782,13 +6167,13 @@ async function lmRollback(profileId, toRevision) {
 
 async function lmProvaRapida(profileId) {
   const out = $('lmTestOut');
-  if (out) out.innerHTML = '<div class="void">Provo…</div>';
+  if (out) out.innerHTML = '<div class="pg-nota">Provo…</div>';
   const res = await api('POST', `/api/local-model-profiles/${encodeURIComponent(profileId)}/quick-test`, {});
   if (!out) return;
-  if (res.error) { out.innerHTML = `<div style="font-size:11px;color:var(--ko)">${esc(res.error)}</div>`; return; }
-  out.innerHTML = `<div style="border:1px solid var(--line);border-radius:8px;padding:10px;font-size:11px">
-      <div style="white-space:pre-wrap;margin-bottom:6px">${esc(res.response)}</div>
-      <div style="color:var(--muted)">tempo ${num(res.elapsedMs)} ms · token letti ${num(res.tokensIn)} · generati ${num(res.tokensOut)}</div>
+  if (res.error) { out.innerHTML = `<div class="pg-nota" style="color:var(--ko)">${esc(res.error)}</div>`; return; }
+  out.innerHTML = `<div class="pg-box">
+      <div style="white-space:pre-wrap;font-size:12px">${esc(res.response)}</div>
+      <div class="pg-nota pg-mono">tempo ${num(res.elapsedMs)} ms · token letti ${num(res.tokensIn)} · generati ${num(res.tokensOut)}</div>
     </div>`;
 }
 
@@ -5800,21 +6185,26 @@ async function lmServerSettingsPanel() {
 }
 
 function lmRenderServerSettings(s, messaggio) {
-  openModal(`<h3>Impostazioni server Ollama</h3>
-    <div style="font-size:11px;color:var(--muted);margin-bottom:8px">Salvate qui, applicate a mano su Ollama (RFC-011 §3.2, §3.4): «Applica» registra la richiesta e mostra cosa fare, non riavvia Ollama da sola.</div>
-    ${messaggio ? `<div style="font-size:11px;color:var(--ok);margin-bottom:8px">${esc(messaggio)}</div>` : ''}
-    <div class="field"><label>modelli caricati insieme (OLLAMA_MAX_LOADED_MODELS)</label><input type="number" id="lmS_max_loaded_models" value="${s.max_loaded_models ?? 2}"></div>
-    <div class="field"><label>richieste parallele (OLLAMA_NUM_PARALLEL)</label><input type="number" id="lmS_parallel_requests" value="${s.parallel_requests ?? 1}"></div>
-    <div class="field"><label>keep_alive predefinito</label><input type="text" id="lmS_default_keep_alive" value="${esc(s.default_keep_alive || '5m')}"></div>
-    <div class="field"><label><input type="checkbox" id="lmS_flash_attention"${s.flash_attention !== false ? ' checked' : ''}> flash attention</label></div>
-    <div class="field"><label>tipo cache KV</label><select id="lmS_kv_cache_type">
+  openModal(`<div class="pg">
+    <div class="pg-testa"><div class="pg-testo"><div class="pg-cap">Squadra locale</div>
+      <h1 class="pg-titolo">Impostazioni del server Ollama</h1>
+      <p class="pg-sub">Salvate qui, applicate a mano su Ollama (RFC-011 §3.2, §3.4): «Applica» registra la richiesta e mostra cosa fare, non riavvia Ollama da sola.</p></div>
+      <div class="pg-azioni"><button class="ghost" id="lmSBack" type="button">← Modelli locali</button></div></div>
+    <section class="pg-card" style="display:flex;flex-direction:column;gap:14px">
+    ${messaggio ? `<div><span class="badge b-ok">✓ ${esc(messaggio)}</span></div>` : ''}
+    <div class="lm-g2">
+    ${lmCampo('lmS_max_loaded_models', 'Modelli caricati insieme (OLLAMA_MAX_LOADED_MODELS)', s.max_loaded_models ?? 2)}
+    ${lmCampo('lmS_parallel_requests', 'Richieste parallele (OLLAMA_NUM_PARALLEL)', s.parallel_requests ?? 1)}
+    ${lmCampo('lmS_default_keep_alive', 'keep_alive predefinito', s.default_keep_alive || '5m', 'text')}
+    <div class="pg-fld"><label class="pg-lbl" for="lmS_kv_cache_type">Tipo cache KV</label><select id="lmS_kv_cache_type">
       ${['f16', 'q8_0', 'q4_0'].map(v => `<option value="${v}"${(s.kv_cache_type || 'q8_0') === v ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
-    <div class="field"><label>VRAM totale (GB)</label><input type="number" step="0.1" id="lmS_vram_total_gb" value="${s.vram_total_gb ?? 8}"></div>
-    <div class="field"><label>margine di sicurezza VRAM (GB)</label><input type="number" step="0.1" id="lmS_vram_margin_gb" value="${s.vram_margin_gb ?? 0.5}"></div>
-    <div id="lmSFieldErr" style="display:none;font-size:11px;color:var(--ko);margin-bottom:8px"></div>
-    <div class="row"><button class="primary" id="lmSSave">Salva</button><button class="ghost" id="lmSApply">Applica</button>
-      <span class="spacer"></span><button class="ghost" id="lmSBack">← modelli locali</button></div>
-    <div id="lmSOut" style="margin-top:10px"></div>`);
+    ${lmCampo('lmS_vram_total_gb', 'VRAM totale (GB)', s.vram_total_gb ?? 8, 'number', ' step="0.1"')}
+    ${lmCampo('lmS_vram_margin_gb', 'Margine di sicurezza VRAM (GB)', s.vram_margin_gb ?? 0.5, 'number', ' step="0.1"')}
+    </div>
+    <label class="pg-chk"><input type="checkbox" id="lmS_flash_attention"${s.flash_attention !== false ? ' checked' : ''}> flash attention</label>
+    <div id="lmSFieldErr" style="display:none;font-size:12px;color:var(--ko)"></div>
+    <div class="row"><button class="primary" id="lmSSave" type="button">Salva</button><button class="ghost" id="lmSApply" type="button">Applica</button></div>
+    <div id="lmSOut"></div></section></div>`);
   $('lmSBack').onclick = lmRenderLista;
   $('lmSSave').onclick = () => lmSalvaServerSettings(s.revision);
   $('lmSApply').onclick = lmApplicaServerSettings;
@@ -6049,47 +6439,84 @@ $('clearBtn').onclick = async () => {
 function missionForm() {
   const candidates = state.agents.filter(a => a.enabled && a.ready);
   if (!candidates.length) {
-    openModal(`<h3>Missione</h3>
-      <div class="void">Serve almeno un agente pronto a cui affidare la direzione.</div>
-      <div class="row"><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+    openModal(`<div class="pg"><div class="pg-testa"><div class="pg-testo"><div class="pg-cap">Automazioni · Missioni</div>
+      <h1 class="pg-titolo">Affida una missione</h1></div></div>
+      <div class="pg-card"><div class="void">Serve almeno un agente pronto a cui affidare la direzione.</div>
+      <div class="row" style="margin-top:12px"><button class="ghost" type="button" onclick="closeModal()">chiudi</button></div></div></div>`);
     return;
   }
-  openModal(`<h3>Affida una missione</h3>
-    <div class="field"><label>chi dirige</label>
-      <select id="mBoss">${candidates.map(a =>
-        `<option value="${a.id}">${esc(a.name)}${a.model ? ' · ' + esc(a.model) : ''}</option>`).join('')}</select></div>
-    <div class="field"><label>obiettivo</label>
-      <textarea id="mGoal" placeholder="Cosa deve essere portato a termine. Scrivilo come lo spiegheresti a una persona."></textarea></div>
-    <div class="row">
-      <label style="font-size:11px;color:#94a3b8;flex:1">agenti al massimo
-        <input type="number" id="mAgents" value="4" min="0" max="12" style="width:100%"></label>
-      <label style="font-size:11px;color:#94a3b8;flex:1">mosse al massimo
-        <input type="number" id="mRounds" value="6" min="1" max="20" style="width:100%"></label>
-    </div>
-    <div class="field"><label>poteri concessi</label>
-      <label style="display:block;margin-top:4px"><input type="checkbox" id="mTerminal"> puo' creare agenti che <b>eseguono comandi</b> sul tuo computer</label>
-      <label style="display:block;margin-top:4px"><input type="checkbox" id="mBrowser"> puo' creare agenti che guidano una <b>sessione browser</b> gia' connessa</label>
-      <div style="font-size:11px;color:#64748b;margin-top:4px">Con il primo acceso, il capo puo' dare a un suo agente una riga di comando qualunque, che girera' con i tuoi permessi. Accendilo quando la squadra deve davvero lavorare sulla macchina.</div></div>
-    <div class="field"><label>servizi fra cui potra' scegliere</label>
-      <div style="font-size:11px;color:#94a3b8" id="mServices"></div></div>
-    <div class="row"><button class="primary" id="startMission">affida</button>
-      <button class="ghost" onclick="closeModal()">annulla</button>
-      <span class="spacer"></span><span id="mHint" class="warn"></span></div>`);
+  openModal(`<div class="pg">
+    <div class="pg-testa"><div class="pg-testo"><div class="pg-cap">Automazioni · Missioni</div>
+      <h1 class="pg-titolo">Affida una missione</h1>
+      <p class="pg-sub">Parte solo quando la avvii tu. Il capo si organizza la squadra entro i limiti e i poteri che concedi qui.</p></div></div>
+    <div class="pg-miss">
+      <section class="pg-card" aria-label="Cosa deve fare">
+        <div class="pg-fld"><label class="pg-lbl" for="mGoal">Obiettivo</label>
+          <textarea id="mGoal" placeholder="Cosa deve essere portato a termine. Scrivilo come lo spiegheresti a una persona."></textarea></div>
+        <div class="pg-fld"><label class="pg-lbl" for="mBoss">Chi dirige</label>
+          <select id="mBoss">${candidates.map(a =>
+            `<option value="${a.id}">${esc(a.name)}${a.model ? ' · ' + esc(a.model) : ''}</option>`).join('')}</select></div>
+        <div class="lm-g2">
+          <div class="pg-fld"><label class="pg-lbl" for="mAgents">Agenti al massimo</label>
+            <input type="number" id="mAgents" value="4" min="0" max="12"></div>
+          <div class="pg-fld"><label class="pg-lbl" for="mRounds">Mosse al massimo</label>
+            <input type="number" id="mRounds" value="6" min="1" max="20"></div>
+        </div>
+      </section>
+      <section class="pg-card" aria-label="Poteri e servizi">
+        <h2 class="pg-h">Poteri concessi</h2>
+        <label class="pg-chk pg-box pg-pericolo"><input type="checkbox" id="mTerminal"><span>Può creare agenti che <b>eseguono comandi</b> sul tuo computer
+          <span class="badge b-peric" style="margin-left:6px">⚠ azione pericolosa</span>
+          <span class="pg-nota" style="display:block;margin-top:4px">Con questo acceso, il capo può dare a un suo agente una riga di comando qualunque, che girerà con i tuoi permessi. Accendilo quando la squadra deve davvero lavorare sulla macchina.</span></span></label>
+        <label class="pg-chk pg-box"><input type="checkbox" id="mBrowser"><span>Può creare agenti che guidano una <b>sessione browser</b> già connessa</span></label>
+        <hr class="pg-sep">
+        <h2 class="pg-h">Servizi fra cui potrà scegliere</h2>
+        <div class="pg-servizi" id="mServices"></div>
+      </section>
+      <aside class="pg-card" aria-label="Riepilogo">
+        <h2 class="pg-h">Riepilogo</h2>
+        <div class="pg-box" id="mRiepilogo" aria-live="polite"></div>
+        <div id="mConferma"></div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <button class="primary" id="startMission" type="button">Avvia missione</button>
+          <span id="mHint" class="warn"></span>
+          <button class="ghost" type="button" onclick="closeModal()">Annulla</button>
+        </div>
+      </aside>
+    </div></div>`);
 
   const services = {};
   for (const c of state.credentials) (services[c.provider] = services[c.provider] || []).push(c);
   const rows = Object.keys(services).map(id => {
     const models = providerModels(id);
-    return `${esc(id)} (${services[id].length} chiave${services[id].length > 1 ? 'i' : ''})`
-      + (models.length ? ` · ${esc(models.slice(0, 3).join(', '))}` : '');
+    return `<div class="r"><b>${esc(id)}</b> <span class="pg-mono" style="color:var(--muted)">${services[id].length} chiave${services[id].length > 1 ? 'i' : ''}</span>`
+      + (models.length ? `<span class="pg-mono">${esc(models.slice(0, 3).join(', '))}</span>` : '') + '</div>';
   });
   $('mServices').innerHTML = rows.length
-    ? rows.join('<br>')
-    : 'Nessuna chiave salvata: il capo potra' + String.fromCharCode(39) + ' usare solo Ollama, se e' + String.fromCharCode(39) + ' acceso.';
+    ? rows.join('')
+    : '<div class="pg-nota">Nessuna chiave salvata: il capo potra' + String.fromCharCode(39) + ' usare solo Ollama, se e' + String.fromCharCode(39) + ' acceso.</div>';
 
-  $('startMission').onclick = async () => {
+  const riepilogo = () => {
+    const boss = $('mBoss').selectedOptions[0];
+    const goal = $('mGoal').value.trim();
+    $('mRiepilogo').innerHTML = `
+      <div class="pg-lbl">Capo</div><div class="pg-mono" style="font-size:12px">${esc(boss ? boss.textContent : '—')}</div>
+      <div class="pg-lbl">Obiettivo</div><div style="font-size:13px">${goal ? esc(goal.length > 140 ? goal.slice(0, 140) + '…' : goal) : '<span class="badge b-warn">◐ ancora da scrivere</span>'}</div>
+      <div class="pg-lbl">Limiti</div><div class="pg-mono" style="font-size:12px">${esc($('mAgents').value || '0')} agenti · ${esc($('mRounds').value || '0')} mosse</div>
+      <div class="pg-lbl">Poteri</div><div class="chips">
+        <span class="badge ${$('mTerminal').checked ? 'b-peric' : 'b-neutro'}">${$('mTerminal').checked ? '⚠ comandi sul computer' : '○ nessun comando'}</span>
+        <span class="badge ${$('mBrowser').checked ? 'b-info' : 'b-neutro'}">${$('mBrowser').checked ? '● browser' : '○ nessun browser'}</span></div>`;
+  };
+  let confermato = false;
+  const chiudiConferma = () => { confermato = false; $('mConferma').innerHTML = ''; };
+  for (const id of ['mGoal', 'mBoss', 'mAgents', 'mRounds', 'mTerminal', 'mBrowser']) {
+    $(id).addEventListener('input', () => { riepilogo(); if (id === 'mTerminal' && !$('mTerminal').checked) chiudiConferma(); });
+    $(id).addEventListener('change', riepilogo);
+  }
+  riepilogo();
+
+  const avvia = async () => {
     const objective = $('mGoal').value.trim();
-    if (!objective) { $('mHint').textContent = 'manca l\'obiettivo'; return; }
     const started = await api('POST', '/api/missions', {
       boss: $('mBoss').value,
       objective,
@@ -6101,6 +6528,24 @@ function missionForm() {
     if (started.error) { $('mHint').textContent = started.error; return; }
     closeModal();
     select('mission', started.missionId);
+  };
+  $('startMission').onclick = () => {
+    const objective = $('mGoal').value.trim();
+    if (!objective) { $('mHint').textContent = 'manca l\'obiettivo'; return; }
+    $('mHint').textContent = '';
+    // I comandi sul computer sono un'azione pericolosa: conferma nell'app, mai finestre del browser.
+    if ($('mTerminal').checked && !confermato) {
+      confermato = true;
+      $('mConferma').innerHTML = `<div class="pg-conferma" role="alertdialog" aria-label="Conferma dei comandi sul computer">
+        <div>Stai concedendo l'<b>esecuzione di comandi sul tuo computer</b>. Gli agenti creati dal capo potranno lanciarli con i tuoi permessi.</div>
+        <div class="row"><button class="pericolosa" type="button" id="mConfermaSi">Concedi e avvia</button>
+          <button class="ghost" type="button" id="mConfermaNo">Non concedere</button></div></div>`;
+      $('mConfermaSi').onclick = avvia;
+      $('mConfermaNo').onclick = () => { $('mTerminal').checked = false; chiudiConferma(); riepilogo(); };
+      $('mConfermaSi').focus();
+      return;
+    }
+    avvia();
   };
 }
 
