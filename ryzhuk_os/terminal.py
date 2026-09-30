@@ -87,6 +87,8 @@ class _WinPty:
 
     def write(self, data: bytes) -> None:
         # pywinpty 3.x accetta solo str; 2.x accettava bytes: prima str, ripiego su bytes.
+        # In ConPTY Invio e' CR: \r\n e \n isolato diventano \r, altrimenti la riga non parte.
+        data = data.replace(b"\r\n", b"\r").replace(b"\n", b"\r")
         try:
             self.proc.write(data.decode("utf-8", "replace"))
         except TypeError:

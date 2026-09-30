@@ -52,6 +52,23 @@ class TestWinPtyWrite(unittest.TestCase):
         pty.write(b"a\xff\xfeb")
         self.assertEqual(received, ["a��b"])
 
+    def test_invio_normalizzato_a_cr(self):
+        casi = [
+            (b"exit\n", "exit\r"),
+            (b"a\r\nb\n", "a\rb\r"),
+            (b"x\r", "x\r"),
+        ]
+        for dati, atteso in casi:
+            with self.subTest(dati=dati):
+                pty, received = _make(str)
+                pty.write(dati)
+                self.assertEqual(received, [atteso])
+
+    def test_ripiego_su_bytes_riceve_dati_normalizzati(self):
+        pty, received = _make(bytes)
+        pty.write(b"a\r\nb\n")
+        self.assertEqual(received, [b"a\rb\r"])
+
 
 if __name__ == "__main__":
     unittest.main()
