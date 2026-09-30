@@ -86,7 +86,11 @@ class _WinPty:
         self.proc = PtyProcess.spawn(argv, cwd=cwd or None, dimensions=(rows, cols))
 
     def write(self, data: bytes) -> None:
-        self.proc.write(data)
+        # pywinpty 3.x accetta solo str; 2.x accettava bytes: prima str, ripiego su bytes.
+        try:
+            self.proc.write(data.decode("utf-8", "replace"))
+        except TypeError:
+            self.proc.write(data)
 
     def read(self, size: int = READ_CHUNK) -> bytes:
         try:
