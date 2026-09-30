@@ -286,14 +286,37 @@ def question_timeout(profile: dict, override: float | None = None) -> float:
     return DEFAULT_QUESTION_TIMEOUT
 
 
-def eval_fields(model: str, dest_dir: Path | str | None = None) -> dict:
+# Campi sovrascrivibili per la sola valutazione (T-044a): mai `temperature`/`seed`, che la
+# valutazione fissa per la riproducibilita'.
+OVERRIDABLE_FIELDS: frozenset[str] = frozenset({"num_ctx", "num_predict", "think", "keep_alive"})
+
+
+def eval_fields(
+    model: str,
+    dest_dir: Path | str | None = None,
+    param_overrides: dict | None = None,
+) -> dict:
     """Parametri di invio del profilo (`ollama_payload_fields`, lo stesso punto unico di
     `providers._ollama`/`ollama_quick_test`) con, per la sola valutazione,
     `temperature = 0` e `seed` fisso. Il profilo non viene modificato.
+
+    `param_overrides` (T-044a) sovrascrive campi di invio solo per questa valutazione:
+    quelli di `OVERRIDABLE_FIELDS`, nel posto giusto (`options` o livello superiore).
     """
     fields = local_model_profile.ollama_payload_fields(model, dest_dir=_archive_dir(dest_dir))
-    options = {**fields["options"], "temperature": 0, "seed": EVAL_SEED}
-    return {**{k: v for k, v in fields.items() if k != "options"}, "options": options}
+    options = {**fields["options"]}
+    top_level = {k: v for k, v in fields.items() if k != "options"}
+    for name, value in (param_overrides or {}).items():
+        if name not in OVERRIDABLE_FIELDS:
+            raise RoleEvalError(
+                f"parametro non sovrascrivibile: {name!r} (validi: {', '.join(sorted(OVERRIDABLE_FIELDS))})"
+            )
+        if name in local_model_profile.OLLAMA_OPTIONS_FIELDS:
+            options[name] = value
+        else:
+            top_level[name] = value
+    options.update({"temperature": 0, "seed": EVAL_SEED})
+    return {**top_level, "options": options}
 
 
 def default_ask(
@@ -304,6 +327,7 @@ def default_ask(
     dest_dir: Path | str | None = None,
     timeout: float = DEFAULT_QUESTION_TIMEOUT,
     trace: dict | None = None,
+    param_overrides: dict | None = None,
     **kwargs: Any,
 ) -> str:
     """Chiamata reale a Ollama con i parametri del profilo; le prove la sostituiscono.
@@ -315,7 +339,7 @@ def default_ask(
         "model": model,
         "prompt": question,
         "stream": False,
-        **eval_fields(model, dest_dir),
+        **eval_fields(model, dest_dir, param_overrides),
     }
     response = httpx.post(base_url.rstrip("/") + "/api/generate", json=payload, timeout=timeout)
     response.raise_for_status()
@@ -340,6 +364,7 @@ def _evaluate_tracked(
     base_url: str,
     dest_dir: Path | str | None,
     timeout: float,
+    param_overrides: dict | None = None,
 ) -> dict:
     """`eval_golden.evaluate_model` con errori per domanda tracciati (senza modificarlo).
 
@@ -352,11 +377,19 @@ def _evaluate_tracked(
     def tracked(m: str, question: str, *, base_url: str) -> str:
         trace: dict = {}
         traces.append(trace)
+        # `param_overrides` viaggia solo se c'e': le `ask` senza override restano invariate.
+        extra = {"param_overrides": param_overrides} if param_overrides else {}
         try:
             if ask is not None:
-                return ask(m, question, base_url=base_url)
+                return ask(m, question, base_url=base_url, **extra)
             return default_ask(
-                m, question, base_url=base_url, dest_dir=dest_dir, timeout=timeout, trace=trace
+                m,
+                question,
+                base_url=base_url,
+                dest_dir=dest_dir,
+                timeout=timeout,
+                trace=trace,
+                **extra,
             )
         except httpx.HTTPError as error:
             trace["error"] = type(error).__name__
@@ -398,8 +431,14 @@ def run_role_eval(
     repo_root: Path | str | None = None,
     write: bool = True,
     per_question_timeout: float | None = None,
+    param_overrides: dict | None = None,
 ) -> dict:
     """Valuta il modello del profilo per un ruolo e scrive il report JSON.
+
+    `param_overrides` (T-044a, solo ruoli a domande: code/router) sovrascrive i campi di
+    invio per questa sola valutazione, senza salvare il profilo; e' riportato in
+    `appliedParameters.paramOverrides`. Una `ask` iniettata lo riceve come argomento
+    `param_overrides` (solo se presente).
 
     Con l'`ask` predefinito la domanda parte con i parametri del profilo (vedi
     `eval_fields`) e il timeout per domanda e' `per_question_timeout`, altrimenti
@@ -410,6 +449,8 @@ def run_role_eval(
     chiama, senza report. Il report riporta `reportPath` se scritto.
     """
     _check_role(role)
+    if param_overrides and role in ("embedding", "vision"):
+        raise RoleEvalError(f"param_overrides non supportato per il ruolo '{role}'")
     profile = _profile_or_raise(profile_id, dest_dir)
     model = str(profile["ollama_tag"])
     rows = load_set(role, sets_dir)
@@ -455,13 +496,15 @@ def run_role_eval(
         extra["appliedParameters"] = {"model": model}
     else:
         timeout = question_timeout(profile, per_question_timeout)
-        if ask is None:
+        if ask is None or param_overrides:
             extra["appliedParameters"] = {
                 "model": model,
-                **eval_fields(model, dest_dir),
+                **eval_fields(model, dest_dir, param_overrides),
                 "per_question_timeout_s": timeout,
             }
-        result = _evaluate_tracked(model, rows, ask, base_url, dest_dir, timeout)
+            if param_overrides:
+                extra["appliedParameters"]["paramOverrides"] = dict(param_overrides)
+        result = _evaluate_tracked(model, rows, ask, base_url, dest_dir, timeout, param_overrides)
         average, details = result["average"], result["details"]
         extra["errors"] = result["errors"]
         if result["errors"] > MAX_ERROR_RATE * len(rows):

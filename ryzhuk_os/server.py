@@ -82,6 +82,7 @@ from . import (
     sso,
     stt,
     surfaces,
+    team_dev,
     telemetry,
     terminal,
     terminal_sessions,
@@ -3750,6 +3751,190 @@ def _local_model_profile_role_eval_promote(match, body, _query):
     except role_eval.RoleEvalError as error:
         return {"error": str(error)}, 422
     return {"profile": saved}
+
+
+# ------------------------------------------------- auto-sviluppo della squadra (T-044a)
+#
+# Ciclo osserva -> propone -> sperimenta -> applica -> annulla sui soli PARAMETRI del
+# profilo (RFC-011 SS3.6). Solo proprietario, come le rotte dei modelli locali. Un
+# esperimento parte in un thread di background (202) e si legge con GET; applicare
+# richiede `approvedByOwner: true`. L'Ollama finto delle prove entra da
+# `role_eval.default_ask`, come per la valutazione per ruolo.
+
+_TEAM_DEV_STATUS = {
+    "not_found": 404,
+    "conflict": 409,
+    "busy": 409,
+    "forbidden": 403,
+    "invalid": 400,
+}
+
+
+def _team_dev_dir() -> Path:
+    """Letto ogni volta dall'attributo del modulo, cosi' le prove possono isolarlo."""
+    return Path(team_dev.DEFAULT_DATA_DIR)
+
+
+def _team_dev_error(error: "team_dev.TeamDevError"):
+    return {"error": str(error)}, _TEAM_DEV_STATUS.get(error.kind, 400)
+
+
+def _team_dev_actor() -> str:
+    return current_user_id() or "admin"
+
+
+@route("GET", "/api/team-dev/observation")
+def _team_dev_observation(_match, _body, _query):
+    if not is_admin():
+        return _local_models_forbidden()
+    try:
+        return {
+            "observation": team_dev.observe_team(dest_dir=_lmp_dest_dir(), data_dir=_team_dev_dir())
+        }
+    except team_dev.TeamDevError as error:
+        return {"error": str(error)}, 422
+
+
+@route("GET", "/api/team-dev/settings")
+def _team_dev_settings_get(_match, _body, _query):
+    if not is_admin():
+        return _local_models_forbidden()
+    try:
+        return {"settings": team_dev.get_settings(_team_dev_dir())}
+    except team_dev.TeamDevError as error:
+        return {"error": str(error)}, 422
+
+
+@route("PUT", "/api/team-dev/settings")
+def _team_dev_settings_put(_match, body, _query):
+    if not is_admin():
+        return _local_models_forbidden()
+    try:
+        saved = team_dev.save_settings(
+            dict(body),
+            _team_dev_dir(),
+            store=STORE,
+            actor=_team_dev_actor(),
+            why=str(body.get("why") or ""),
+        )
+    except team_dev.TeamDevError as error:
+        return {"error": str(error)}, 400
+    return {"settings": saved}
+
+
+@route("POST", "/api/team-dev/propose")
+def _team_dev_propose(_match, _body, _query):
+    if not is_admin():
+        return _local_models_forbidden()
+    try:
+        result = team_dev.propose_changes(dest_dir=_lmp_dest_dir(), data_dir=_team_dev_dir())
+    except team_dev.TeamDevError as error:
+        return {"error": str(error)}, 422
+    return {
+        "created": result["created"],
+        "existing": result["existing"],
+        "skipped": result["skipped"],
+    }
+
+
+@route("GET", "/api/team-dev/proposals")
+def _team_dev_proposals_list(_match, _body, query):
+    if not is_admin():
+        return _local_models_forbidden()
+    status = (query.get("status") or [""])[0] or None
+    role = (query.get("role") or [""])[0] or None
+    return {"proposals": team_dev.list_proposals(_team_dev_dir(), status=status, role=role)}
+
+
+@route("GET", "/api/team-dev/proposals/([^/]+)")
+def _team_dev_proposal_detail(match, _body, _query):
+    if not is_admin():
+        return _local_models_forbidden()
+    try:
+        return {"proposal": team_dev.get_proposal(match.group(1), _team_dev_dir())}
+    except team_dev.TeamDevError as error:
+        return _team_dev_error(error)
+
+
+@route("POST", "/api/team-dev/proposals/([^/]+)/experiment")
+def _team_dev_proposal_experiment(match, _body, _query):
+    """Controlli subito (404/409), poi l'esperimento gira in un thread: risposta 202."""
+    if not is_admin():
+        return _local_models_forbidden()
+    proposal_id, data_dir, dest_dir = match.group(1), _team_dev_dir(), _lmp_dest_dir()
+    actor = _team_dev_actor()
+    try:
+        proposal = team_dev.begin_experiment(
+            proposal_id, dest_dir=dest_dir, data_dir=data_dir, store=STORE, actor=actor
+        )
+    except team_dev.TeamDevError as error:
+        return _team_dev_error(error)
+
+    def _run():
+        try:
+            team_dev.execute_experiment(
+                proposal_id, dest_dir=dest_dir, data_dir=data_dir, store=STORE, actor=actor
+            )
+        except Exception as error:  # il lock e' gia' rilasciato; lo stato va reso leggibile
+            with contextlib.suppress(Exception):
+                stuck = team_dev.get_proposal(proposal_id, data_dir)
+                if stuck["status"] == "running":
+                    team_dev._fail(stuck, f"errore interno: {error}", data_dir, STORE, actor)
+
+    threading.Thread(target=_run, daemon=True, name=f"team-dev-{proposal_id}").start()
+    return {"proposal": proposal, "status": "running"}, 202
+
+
+@route("POST", "/api/team-dev/proposals/([^/]+)/apply")
+def _team_dev_proposal_apply(match, body, _query):
+    if not is_admin():
+        return _local_models_forbidden()
+    if body.get("approvedByOwner") is not True:
+        return {
+            "error": "serve l'approvazione esplicita del proprietario (approvedByOwner: true)"
+        }, 400
+    try:
+        proposal = team_dev.apply_proposal(
+            match.group(1),
+            True,
+            dest_dir=_lmp_dest_dir(),
+            data_dir=_team_dev_dir(),
+            store=STORE,
+            approved_by=_team_dev_actor(),
+        )
+    except team_dev.TeamDevError as error:
+        return _team_dev_error(error)
+    return {"proposal": proposal}
+
+
+@route("POST", "/api/team-dev/proposals/([^/]+)/undo")
+def _team_dev_proposal_undo(match, _body, _query):
+    if not is_admin():
+        return _local_models_forbidden()
+    try:
+        proposal = team_dev.undo_proposal(
+            match.group(1),
+            dest_dir=_lmp_dest_dir(),
+            data_dir=_team_dev_dir(),
+            store=STORE,
+            actor=_team_dev_actor(),
+        )
+    except team_dev.TeamDevError as error:
+        return _team_dev_error(error)
+    return {"proposal": proposal}
+
+
+@route("POST", "/api/team-dev/proposals/([^/]+)/reject")
+def _team_dev_proposal_reject(match, _body, _query):
+    if not is_admin():
+        return _local_models_forbidden()
+    try:
+        proposal = team_dev.reject_proposal(
+            match.group(1), data_dir=_team_dev_dir(), store=STORE, actor=_team_dev_actor()
+        )
+    except team_dev.TeamDevError as error:
+        return _team_dev_error(error)
+    return {"proposal": proposal}
 
 
 @route("GET", "/api/ollama-server-settings")

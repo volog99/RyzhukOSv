@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.team_observation",
+  "title": "Osservazione della squadra di modelli locali (T-044a, RFC-011 §3.6)",
+  "description": "Fotografia deterministica dei report di valutazione per ruolo e profilo. Nessuna chiamata a Ollama. `flags`: weak, no_evaluation, stale, revision_mismatch, eval_set_mismatch, incomplete, not_evaluable.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "contract", "generatedAt", "staleDays", "roles", "attention"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "contract": {"const": "rz.data.team_observation"},
+    "generatedAt": {"type": "string"},
+    "staleDays": {"type": "number"},
+    "roles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["role", "evaluable", "profiles"],
+        "properties": {
+          "role": {"type": "string"},
+          "evaluable": {"type": "boolean"},
+          "profiles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["profileId", "ollamaTag", "enabled", "revision", "minScore", "qualityStatus", "latest", "gap", "flags"],
+              "properties": {
+                "profileId": {"type": "string"},
+                "ollamaTag": {"type": "string"},
+                "enabled": {"type": "boolean"},
+                "priority": {"type": ["integer", "null"]},
+                "revision": {"type": "integer", "minimum": 1},
+                "minScore": {"type": "number", "minimum": 0, "maximum": 1},
+                "qualityStatus": {"type": "string"},
+                "latest": {
+                  "oneOf": [
+                    {"type": "null"},
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["average", "status", "durationSeconds", "errors", "profileRevision", "evalSetId", "generatedAt", "ageDays", "reportPath"],
+                      "properties": {
+                        "average": {"type": ["number", "null"]},
+                        "status": {"type": "string"},
+                        "durationSeconds": {"type": ["number", "null"]},
+                        "errors": {"type": "integer", "minimum": 0},
+                        "profileRevision": {"type": ["integer", "null"]},
+                        "evalSetId": {"type": ["string", "null"]},
+                        "generatedAt": {"type": ["string", "null"]},
+                        "ageDays": {"type": ["number", "null"]},
+                        "reportPath": {"type": "string", "description": "Relativo alla cartella dei report."}
+                      }
+                    }
+                  ]
+                },
+                "gap": {"type": ["number", "null"], "description": "average - min_score (negativo = sotto soglia); null se non calcolabile."},
+                "flags": {"type": "array", "items": {"enum": ["weak", "no_evaluation", "stale", "revision_mismatch", "eval_set_mismatch", "incomplete", "not_evaluable"]}}
+              }
+            }
+          }
+        }
+      }
+    },
+    "attention": {
+      "type": "array",
+      "description": "Coppie (ruolo, profilo) con almeno un segnale operativo (escluso il solo `not_evaluable`).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["role", "profileId", "flags"],
+        "properties": {
+          "role": {"type": "string"},
+          "profileId": {"type": "string"},
+          "flags": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    }
+  }
+}

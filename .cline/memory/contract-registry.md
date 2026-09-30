@@ -29,6 +29,13 @@ Fonti e verifica:
   schema `schemas/contracts/role-eval-report.schema.json` (`rz.data.role_eval_report`
   1.0, solo schema come `local-model-profile`, non una entry di `register_contract`).
   T-043c: il report ha in piu' (additivi) `appliedParameters`, `errors`, status `incomplete`.
+  T-044a (30/09): +9 rotte `/api/team-dev/*` (auto-sviluppo della squadra di modelli
+  locali, solo proprietario) e tre contratti dati solo-schema, come `role-eval-report`
+  (nessuna entry di `register_contract`, quindi nessuna riga nella sezione 2):
+  `rz.data.team_dev_settings` 1.0 (`schemas/contracts/team-dev-settings.schema.json`),
+  `rz.data.team_proposal` 1.0 (`team-proposal.schema.json`), `rz.data.team_observation`
+  1.0 (`team-observation.schema.json`). Path distinti registro/server dopo T-044a: 281/281
+  (output di `scripts.verify_contract_registry`).
   I conteggi qui sopra sono fermi al 28/09: il controllo vero e' lo script.
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
   numero di righe API della tabella (sezione 1.1) deve restare 256.
@@ -289,6 +296,15 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.local_model_profiles_role_eval | POST | /api/local-model-profiles/([^/]+)/role-eval | token/sessione + solo-admin | implemented |
 | rz.api.local_model_profiles_role_eval_item | GET | /api/local-model-profiles/([^/]+)/role-eval/([a-z_]+) | token/sessione + solo-admin | implemented |
 | rz.api.local_model_profiles_role_eval_promote | POST | /api/local-model-profiles/([^/]+)/role-eval/([a-z_]+)/promote | token/sessione + solo-admin | implemented |
+| rz.api.team_dev_observation | GET | /api/team-dev/observation | token/sessione + solo-admin | implemented |
+| rz.api.team_dev_settings | GET, PUT | /api/team-dev/settings | token/sessione + solo-admin | implemented |
+| rz.api.team_dev_propose | POST | /api/team-dev/propose | token/sessione + solo-admin | implemented |
+| rz.api.team_dev_proposals | GET | /api/team-dev/proposals | token/sessione + solo-admin | implemented |
+| rz.api.team_dev_proposal_item | GET | /api/team-dev/proposals/([^/]+) | token/sessione + solo-admin | implemented |
+| rz.api.team_dev_proposal_experiment | POST | /api/team-dev/proposals/([^/]+)/experiment | token/sessione + solo-admin | implemented |
+| rz.api.team_dev_proposal_apply | POST | /api/team-dev/proposals/([^/]+)/apply | token/sessione + solo-admin | implemented |
+| rz.api.team_dev_proposal_undo | POST | /api/team-dev/proposals/([^/]+)/undo | token/sessione + solo-admin | implemented |
+| rz.api.team_dev_proposal_reject | POST | /api/team-dev/proposals/([^/]+)/reject | token/sessione + solo-admin | implemented |
 | rz.api.ollama_server_settings | GET, PUT | /api/ollama-server-settings | token/sessione + solo-admin | implemented |
 | rz.api.ollama_server_settings_apply | POST | /api/ollama-server-settings/apply | token/sessione + solo-admin | implemented |
 | rz.api.observability | GET | /api/observability | token/sessione | implemented |

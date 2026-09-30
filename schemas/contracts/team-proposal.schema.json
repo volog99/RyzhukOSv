@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.team_proposal",
+  "title": "Proposta di auto-sviluppo della squadra di modelli locali (T-044a, RFC-011 §3.6)",
+  "description": "Una proposta `param_change`: cambia solo parametri del profilo di un ruolo. Id stabile = hash di (profilo, ruolo, revisione base, override). `comparison` compare dopo l'esperimento; `appliedRevision` dopo l'applicazione. Nessun percorso assoluto nei file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "contract", "id", "kind", "role", "profileId", "status", "baseline", "candidate", "cost", "risks", "history", "createdAt", "updatedAt"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "contract": {"const": "rz.data.team_proposal"},
+    "id": {"type": "string", "pattern": "^tp-[0-9a-f]{12}$"},
+    "kind": {"const": "param_change"},
+    "role": {"enum": ["code", "router"]},
+    "profileId": {"type": "string", "minLength": 1},
+    "status": {"enum": ["proposed", "running", "experimented", "approved", "applied", "rejected", "rolled_back", "failed"]},
+    "reason": {"type": "string", "description": "Motivo del fallimento (status failed)."},
+    "triggers": {"type": "array", "items": {"type": "string"}, "description": "Segnali dell'osservazione che hanno generato la proposta."},
+    "baseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "average", "reportPath", "evalSetId"],
+      "properties": {
+        "revision": {"type": "integer", "minimum": 1},
+        "average": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "reportPath": {"type": ["string", "null"], "description": "Relativo alla cartella dei report, mai assoluto."},
+        "evalSetId": {"type": ["string", "null"]}
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["overrides"],
+      "properties": {
+        "overrides": {"type": "object", "minProperties": 1, "description": "Solo i parametri che differiscono da quelli correnti."}
+      }
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minutes_est", "vram_gb_max", "disk_gb"],
+      "properties": {
+        "minutes_est": {"type": "number", "minimum": 0},
+        "vram_gb_max": {"type": ["number", "null"], "minimum": 0, "description": "Tetto `limits.vram_max_gb` del profilo, non misurato; null se il profilo non lo dichiara."},
+        "disk_gb": {"const": 0}
+      }
+    },
+    "risks": {"type": "array", "items": {"type": "string"}},
+    "history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at", "status"],
+        "properties": {
+          "at": {"type": "string"},
+          "status": {"type": "string"},
+          "note": {"type": "string"},
+          "actor": {"type": "string"}
+        }
+      }
+    },
+    "comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baselineAverage", "candidateAverage", "delta", "durationRatio", "errors", "improved"],
+      "properties": {
+        "baselineAverage": {"type": "number", "minimum": 0, "maximum": 1},
+        "candidateAverage": {"type": "number", "minimum": 0, "maximum": 1},
+        "delta": {"type": "number"},
+        "durationRatio": {"type": "number", "minimum": 0},
+        "errors": {"type": "integer", "minimum": 0, "description": "Errori (timeout/rete) del candidato."},
+        "baselineErrors": {"type": "integer", "minimum": 0},
+        "perKind": {"type": "object"},
+        "evalSetId": {"type": "string"},
+        "reports": {"type": "object", "description": "Percorsi relativi dei due report di esperimento."},
+        "improved": {"type": "boolean"}
+      }
+    },
+    "appliedRevision": {"type": "integer", "minimum": 1},
+    "createdAt": {"type": "string"},
+    "updatedAt": {"type": "string"}
+  }
+}
