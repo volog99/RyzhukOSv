@@ -77,6 +77,12 @@ class CodeSetCase(unittest.TestCase):
                 self.assertNotIn("mutation", row, row["id"])
             self.assertIn(fragment, source, row["id"])
 
+    def test_no_alternative_shorter_than_three_chars(self):
+        for row in self.rows:
+            for group in row["must_include_any_of_each"]:
+                for alt in group.split("|"):
+                    self.assertGreaterEqual(len(alt.strip()), 3, f"{row['id']}: {alt!r}")
+
     def test_bug_key_points_only_at_mutated_line(self):
         for row in self.rows:
             if row["kind"] != "bug":
