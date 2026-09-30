@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import httpx
 import jsonschema
 
 from . import embeddings, local_model_profile
@@ -43,6 +44,10 @@ VISION_SCHEMA_PATH = EVAL_SETS_DIR / "vision.schema.json"
 ROLES: tuple[str, ...] = ("code", "router", "embedding", "vision")
 DEFAULT_K = 3
 BLOCKED = "blocked_need_context"
+INCOMPLETE = "incomplete"
+EVAL_SEED = 42  # seed fisso della valutazione (riproducibilita'), non tocca il profilo
+DEFAULT_QUESTION_TIMEOUT = 300.0  # secondi, se il profilo non dichiara `limits.timeout_s`
+MAX_ERROR_RATE = 0.30  # oltre questa quota di domande in errore il report e' `incomplete`
 
 EmbedFunc = Callable[[str], "list[float] | None"]
 
@@ -264,9 +269,60 @@ def evaluate_vision(
 # --------------------------------------------------------- default sostituibili
 
 
-def default_ask(model: str, question: str, *, base_url: str, **kwargs: Any) -> str:
-    """Chiamata reale a Ollama; le prove la sostituiscono (`mock.patch.object`)."""
-    return eval_golden.ask_ollama(model, question, base_url=base_url)
+def _archive_dir(dest_dir: Path | str | None) -> Path | str:
+    return dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
+
+
+def question_timeout(profile: dict, override: float | None = None) -> float:
+    """Timeout per domanda: parametro esplicito, poi `limits.timeout_s` del profilo, poi 300 s."""
+    if override is not None:
+        return float(override)
+    declared = (profile.get("limits") or {}).get("timeout_s")
+    try:
+        if declared is not None and float(declared) > 0:
+            return float(declared)
+    except (TypeError, ValueError):
+        pass
+    return DEFAULT_QUESTION_TIMEOUT
+
+
+def eval_fields(model: str, dest_dir: Path | str | None = None) -> dict:
+    """Parametri di invio del profilo (`ollama_payload_fields`, lo stesso punto unico di
+    `providers._ollama`/`ollama_quick_test`) con, per la sola valutazione,
+    `temperature = 0` e `seed` fisso. Il profilo non viene modificato.
+    """
+    fields = local_model_profile.ollama_payload_fields(model, dest_dir=_archive_dir(dest_dir))
+    options = {**fields["options"], "temperature": 0, "seed": EVAL_SEED}
+    return {**{k: v for k, v in fields.items() if k != "options"}, "options": options}
+
+
+def default_ask(
+    model: str,
+    question: str,
+    *,
+    base_url: str,
+    dest_dir: Path | str | None = None,
+    timeout: float = DEFAULT_QUESTION_TIMEOUT,
+    trace: dict | None = None,
+    **kwargs: Any,
+) -> str:
+    """Chiamata reale a Ollama con i parametri del profilo; le prove la sostituiscono.
+
+    Ritorna solo `response`: il campo `thinking` non entra mai nel punteggio. Se `trace`
+    e' un dizionario, vi scrive `thinking` (bool: c'e' pensiero separato).
+    """
+    payload = {
+        "model": model,
+        "prompt": question,
+        "stream": False,
+        **eval_fields(model, dest_dir),
+    }
+    response = httpx.post(base_url.rstrip("/") + "/api/generate", json=payload, timeout=timeout)
+    response.raise_for_status()
+    data = response.json()
+    if trace is not None:
+        trace["thinking"] = bool(str(data.get("thinking") or "").strip())
+    return str(data.get("response") or "")
 
 
 def default_embedder(model: str, base_url: str) -> EmbedFunc:
@@ -275,6 +331,49 @@ def default_embedder(model: str, base_url: str) -> EmbedFunc:
 
 
 # ----------------------------------------------------------------- esecuzione
+
+
+def _evaluate_tracked(
+    model: str,
+    rows: list[dict],
+    ask: eval_golden.AskFunc | None,
+    base_url: str,
+    dest_dir: Path | str | None,
+    timeout: float,
+) -> dict:
+    """`eval_golden.evaluate_model` con errori per domanda tracciati (senza modificarlo).
+
+    Una domanda in errore vale 0 (risposta vuota) e porta `error` col tipo; una risposta
+    vuota con `thinking` non vuoto porta `emptyResponse: true`.
+    """
+    traces: list[dict] = []
+    first_error: list[BaseException] = []
+
+    def tracked(m: str, question: str, *, base_url: str) -> str:
+        trace: dict = {}
+        traces.append(trace)
+        try:
+            if ask is not None:
+                return ask(m, question, base_url=base_url)
+            return default_ask(
+                m, question, base_url=base_url, dest_dir=dest_dir, timeout=timeout, trace=trace
+            )
+        except httpx.HTTPError as error:
+            trace["error"] = type(error).__name__
+            first_error.append(error)
+            trace["connect"] = isinstance(error, httpx.ConnectError)
+            return ""
+
+    result = eval_golden.evaluate_model(model, rows, base_url=base_url, ask=tracked)
+    errors = sum(1 for t in traces if "error" in t)
+    if errors and all(t.get("connect") for t in traces if "error" in t) and errors == len(traces):
+        raise first_error[0]  # Ollama spento: nessun report, come prima
+    for detail, trace in zip(result["details"], traces, strict=False):
+        if "error" in trace:
+            detail["error"] = trace["error"]
+        elif trace.get("thinking") and not str(detail["answer"]).strip():
+            detail["emptyResponse"] = True
+    return {**result, "errors": errors}
 
 
 def _profile_or_raise(profile_id: str, dest_dir: Path | str | None) -> dict:
@@ -298,11 +397,17 @@ def run_role_eval(
     base_url: str = eval_golden.DEFAULT_OLLAMA_URL,
     repo_root: Path | str | None = None,
     write: bool = True,
+    per_question_timeout: float | None = None,
 ) -> dict:
     """Valuta il modello del profilo per un ruolo e scrive il report JSON.
 
-    Errori di rete/Ollama dell'`ask` risalgono a chi chiama (nessun report
-    parziale). Il report riporta `reportPath` se scritto.
+    Con l'`ask` predefinito la domanda parte con i parametri del profilo (vedi
+    `eval_fields`) e il timeout per domanda e' `per_question_timeout`, altrimenti
+    `limits.timeout_s` del profilo, altrimenti 300 s. Un errore di rete/timeout su
+    una domanda (code/router) la fa valere 0 con `error` nel dettaglio e conta in
+    `errors`; oltre il 30% il report e' `incomplete` e non promuove. Se Ollama non
+    e' raggiungibile per nessuna domanda (solo `ConnectError`) l'errore risale a chi
+    chiama, senza report. Il report riporta `reportPath` se scritto.
     """
     _check_role(role)
     profile = _profile_or_raise(profile_id, dest_dir)
@@ -347,11 +452,24 @@ def run_role_eval(
         result = evaluate_embedding(model, rows, embed)
         average, details = result["average"], result["details"]
         extra["k"] = DEFAULT_K
+        extra["appliedParameters"] = {"model": model}
     else:
-        result = eval_golden.evaluate_model(
-            model, rows, base_url=base_url, ask=ask if ask is not None else default_ask
-        )
+        timeout = question_timeout(profile, per_question_timeout)
+        if ask is None:
+            extra["appliedParameters"] = {
+                "model": model,
+                **eval_fields(model, dest_dir),
+                "per_question_timeout_s": timeout,
+            }
+        result = _evaluate_tracked(model, rows, ask, base_url, dest_dir, timeout)
         average, details = result["average"], result["details"]
+        extra["errors"] = result["errors"]
+        if result["errors"] > MAX_ERROR_RATE * len(rows):
+            status = INCOMPLETE
+            extra["reason"] = (
+                f"{result['errors']} domande su {len(rows)} in errore (timeout/rete): "
+                "valutazione non attendibile"
+            )
 
     report = {
         "schema_version": "1.0",

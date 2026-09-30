@@ -28,6 +28,7 @@ Fonti e verifica:
   ruolo e promozione a `stable`, solo proprietario); il report di valutazione ha lo
   schema `schemas/contracts/role-eval-report.schema.json` (`rz.data.role_eval_report`
   1.0, solo schema come `local-model-profile`, non una entry di `register_contract`).
+  T-043c: il report ha in piu' (additivi) `appliedParameters`, `errors`, status `incomplete`.
   I conteggi qui sopra sono fermi al 28/09: il controllo vero e' lo script.
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
   numero di righe API della tabella (sezione 1.1) deve restare 256.
