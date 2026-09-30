@@ -623,3 +623,149 @@ class RoleEvalOverridesTest(Fixture):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EffectiveParamsTest(Fixture):
+    """T-045c: a revision touching only `quality` invalidates nothing."""
+
+    def quality_only_revision(self) -> dict:
+        current = lmp.get_profile(PID, self.dest)
+        quality = {**current["quality"], "min_score": 0.7}
+        return self.save_profile(quality=quality)
+
+    def strip_fingerprint(self, proposal_id: str) -> None:
+        path = self.data / "proposals" / f"{proposal_id}.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        del data["baseline"]["paramsFingerprint"]
+        path.write_text(json.dumps(data), encoding="utf-8")
+
+    def test_fingerprint_ignores_quality_but_not_generation_limits_or_tag(self):
+        base = lmp.get_profile(PID, self.dest)
+        fp = team_dev.params_fingerprint(base)
+        self.assertEqual(fp, team_dev.params_fingerprint({**base, "quality": {"min_score": 0.1}}))
+        self.assertEqual(fp, team_dev.params_fingerprint({**base, "enabled": False}))
+        self.assertNotEqual(fp, team_dev.params_fingerprint({**base, "generation": {"num_ctx": 1}}))
+        self.assertNotEqual(fp, team_dev.params_fingerprint({**base, "limits": {"timeout_s": 5}}))
+        self.assertNotEqual(fp, team_dev.params_fingerprint({**base, "ollama_tag": "other:1b"}))
+
+    def test_effective_params_unchanged_by_revision_and_snapshot(self):
+        self.quality_only_revision()  # revision 2
+        current = lmp.get_profile(PID, self.dest)
+        self.assertTrue(team_dev.effective_params_unchanged(current, 1, self.dest))
+        self.assertTrue(
+            team_dev.effective_params_unchanged(
+                current, lmp.get_profile_revision(PID, 1, self.dest)
+            )
+        )
+        self.assertFalse(team_dev.effective_params_unchanged(current, 99, self.dest))
+        self.assertFalse(team_dev.effective_params_unchanged(current, None))
+
+    def test_quality_only_revision_gives_no_revision_mismatch(self):
+        self.evaluate(make_ask(1.0, 1.0))
+        saved = self.quality_only_revision()
+        self.assertEqual(saved["revision"], 2)
+        self.assertEqual(self.flags(), [])
+        entry = self.observe()["roles"][0]["profiles"][0]
+        self.assertEqual(entry["revision"], 2)
+        self.assertEqual(entry["latest"]["profileRevision"], 1)
+
+    def test_promote_to_stable_gives_no_revision_mismatch(self):
+        report = self.evaluate(make_ask(1.0, 1.0))
+        path = next(self.reports.rglob("*.json"))
+        role_eval.promote_to_stable(PID, "code", path, True, dest_dir=self.dest)
+        self.assertGreater(lmp.get_profile(PID, self.dest)["revision"], 1)
+        self.assertEqual(report["profileRevision"], 1)
+        self.assertEqual(self.flags(), [])
+
+    def test_real_param_change_gives_revision_mismatch(self):
+        self.evaluate(make_ask(1.0, 1.0))
+        self.save_profile(generation={"num_ctx": 4096})
+        self.assertEqual(self.flags(), ["revision_mismatch"])
+
+    def test_report_of_unknown_revision_is_mismatch(self):
+        self.evaluate(make_ask(1.0, 1.0))
+        self.quality_only_revision()
+        (self.dest / PID / "history" / "000001.json").unlink()
+        self.assertEqual(self.flags(), ["revision_mismatch"])
+
+    def test_proposals_idempotent_across_quality_only_revision(self):
+        first = self.weak_proposals()
+        self.quality_only_revision()
+        self.evaluate(make_ask(0.5, 0.5))
+        again = self.propose()
+        self.assertEqual(again["created"], [])
+        self.assertEqual({p["id"] for p in again["existing"]}, {p["id"] for p in first})
+        self.assertEqual(len(team_dev.list_proposals(self.data)), len(first))
+
+    def test_blocked_survives_quality_only_revision_and_real_change_unblocks(self):
+        created = self.weak_proposals()
+        self.settings()
+        target = next(p for p in created if p["candidate"]["overrides"] == {"think": True})
+        self.experiment(target["id"], make_ask(0.5, 0.9, cand_fail=len(ROWS)))
+        self.quality_only_revision()
+        self.evaluate(make_ask(0.5, 0.5))
+        skipped = [s for s in self.propose()["skipped"] if s["reason"] == "blocked_override"]
+        self.assertEqual(len(skipped), 1)
+        self.save_profile(generation={"num_ctx": 4096})
+        self.evaluate(make_ask(0.5, 0.5))
+        after = self.propose()
+        self.assertFalse([s for s in after["skipped"] if s["reason"] == "blocked_override"])
+        self.assertIn({"think": True}, [p["candidate"]["overrides"] for p in after["created"]])
+
+    def test_experiment_and_apply_accepted_after_quality_only_revision(self):
+        proposal = self.weak_proposals()[0]
+        self.assertTrue(proposal["baseline"]["paramsFingerprint"])
+        self.settings()
+        self.quality_only_revision()
+        done = self.experiment(proposal["id"], make_ask(0.5, 0.9))
+        self.assertEqual(done["status"], "experimented")
+        self.quality_only_revision()
+        applied = team_dev.apply_proposal(done["id"], True, dest_dir=self.dest, data_dir=self.data)
+        self.assertEqual(applied["status"], "applied")
+
+    def test_experiment_and_apply_refused_after_real_change(self):
+        proposal = self.weak_proposals()[0]
+        self.settings()
+        self.save_profile(generation={"num_ctx": 4096})
+        with self.assertRaises(team_dev.TeamDevError) as ctx:
+            self.experiment(proposal["id"], make_ask(0.5, 0.9))
+        self.assertIn("base cambiata", str(ctx.exception))
+
+    def test_apply_refused_after_real_change(self):
+        done = self.experimented()
+        self.save_profile(limits={"timeout_s": 60})
+        with self.assertRaises(team_dev.TeamDevError) as ctx:
+            team_dev.apply_proposal(done["id"], True, dest_dir=self.dest, data_dir=self.data)
+        self.assertIn("base cambiata", str(ctx.exception))
+
+    def test_old_proposals_without_fingerprint_fall_back_to_revision(self):
+        proposal = self.weak_proposals()[0]
+        self.strip_fingerprint(proposal["id"])
+        self.settings()
+        done = self.experiment(proposal["id"], make_ask(0.5, 0.9))  # same revision: accepted
+        self.assertEqual(done["status"], "experimented")
+        self.quality_only_revision()  # old format: revision differs -> conservative refusal
+        with self.assertRaises(team_dev.TeamDevError) as ctx:
+            team_dev.apply_proposal(done["id"], True, dest_dir=self.dest, data_dir=self.data)
+        self.assertIn("base cambiata", str(ctx.exception))
+
+    def test_undo_refused_after_quality_only_change(self):
+        done = self.experimented()
+        team_dev.apply_proposal(done["id"], True, dest_dir=self.dest, data_dir=self.data)
+        self.quality_only_revision()
+        with self.assertRaises(team_dev.TeamDevError) as ctx:
+            team_dev.undo_proposal(done["id"], dest_dir=self.dest, data_dir=self.data)
+        self.assertIn("cambiato dopo l'applicazione", str(ctx.exception))
+
+    def test_proposal_with_fingerprint_matches_schema(self):
+        import jsonschema
+
+        schema = json.loads(
+            (
+                Path(__file__).resolve().parents[1] / "schemas/contracts/team-proposal.schema.json"
+            ).read_text(encoding="utf-8")
+        )
+        proposal = self.weak_proposals()[0]
+        jsonschema.validate(proposal, schema)
+        self.strip_fingerprint(proposal["id"])
+        jsonschema.validate(team_dev.get_proposal(proposal["id"], self.data), schema)

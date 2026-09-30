@@ -22,6 +22,7 @@
       "required": ["revision", "average", "reportPath", "evalSetId"],
       "properties": {
         "revision": {"type": "integer", "minimum": 1},
+        "paramsFingerprint": {"type": "string", "minLength": 1, "description": "Impronta dei parametri effettivi (ollama_tag, generation, limits) alla base; se manca (proposte vecchie) la base cambiata si valuta per numero di revisione."},
         "average": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
         "reportPath": {"type": ["string", "null"], "description": "Relativo alla cartella dei report, mai assoluto."},
         "evalSetId": {"type": ["string", "null"]}

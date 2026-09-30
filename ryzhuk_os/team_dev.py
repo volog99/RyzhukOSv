@@ -12,10 +12,13 @@ Garanzie:
       (baseline e candidato, stesso set e stesso seed) stanno in `<data_dir>/experiments/`,
       separati dai report ufficiali (`role_eval.DEFAULT_REPORTS_DIR`), che restano gli unici
       letti da `observe_team`;
-    * applicare richiede `approved_by_owner is True` e il profilo ancora alla revisione base;
+    * applicare richiede `approved_by_owner is True` e i parametri effettivi del profilo ancora
+      quelli della base (impronta `params_fingerprint`: una revisione di sola `quality` non conta);
       passa da `local_model_profile.save_profile` (revisione, audit) e non promuove: `quality`
       resta com'e' (la promozione a `stable` e' `role_eval.promote_to_stable`);
-    * annullare e' `local_model_profile.rollback_profile` alla revisione base.
+    * annullare e' `local_model_profile.rollback_profile` alla revisione base ed e' legato al
+      NUMERO di revisione applicata (ritorno indietro esatto): se dopo l'applicazione il profilo
+      e' cambiato in qualunque campo, anche solo `quality`, rifiuta (scelta conservativa).
 
 Dati: `data/team_dev/settings.json`, `data/team_dev/proposals/<id>.json` (`data/` e' ignorato
 da git); `data_dir` e' un parametro di ogni funzione per le prove. Nessun percorso assoluto
@@ -305,7 +308,7 @@ def observe_team(
                             flags.append("weak")
                     if age is None or age > float(settings["stale_days"]):
                         flags.append("stale")
-                    if report.get("profileRevision") != int(profile["revision"]):
+                    if _report_revision_mismatch(report, profile, directory):
                         flags.append("revision_mismatch")
                     if report.get("evalSetId") != set_id:
                         flags.append("eval_set_mismatch")
@@ -386,6 +389,7 @@ def _block_override(proposal: dict, reason: str, data_dir: Path | str | None) ->
             "profileId": proposal["profileId"],
             "role": proposal["role"],
             "baseRevision": int(proposal["baseline"]["revision"]),
+            "paramsFingerprint": proposal["baseline"].get("paramsFingerprint"),
             "overrides": proposal["candidate"]["overrides"],
             "reason": reason,
             "at": utc_now(),
@@ -402,8 +406,74 @@ def _proposal_path(proposal_id: str, data_dir: Path | str | None) -> Path:
     return _dir(data_dir) / "proposals" / f"{proposal_id}.json"
 
 
-def proposal_id_for(profile_id: str, role: str, base_revision: int, overrides: dict) -> str:
-    """Id stabile: stessa combinazione + stessa revisione base = stessa proposta."""
+def params_fingerprint(profile: dict) -> str:
+    """Stable hash of the profile fields that change what is sent to Ollama.
+
+    Choice (checked against `local_model_profile.resolve_request_params` and
+    `ollama_payload_fields`): the request parameters are resolved only from
+    `generation` and `limits` (profile level; role rules and task behaviour come from
+    outside the profile), and the evaluated model is `ollama_tag`. Everything else
+    (`quality`, `roles`, `enabled`, notes, audit) does not reach the Ollama payload, so a
+    revision touching only those keeps the same fingerprint.
+    """
+    canonical = json.dumps(
+        {
+            "ollama_tag": profile.get("ollama_tag"),
+            "generation": profile.get("generation") or {},
+            "limits": profile.get("limits") or {},
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
+
+
+def effective_params_unchanged(
+    profile: dict, reference: dict | int | None, dest_dir: Path | str | None = None
+) -> bool:
+    """True if `profile` has the same effective parameters as `reference`.
+
+    `reference` is a profile snapshot or a revision number (rebuilt through
+    `local_model_profile.get_profile_revision`). A missing snapshot counts as changed.
+    """
+    if isinstance(reference, int) and not isinstance(reference, bool):
+        directory = dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
+        reference = local_model_profile.get_profile_revision(profile["id"], reference, directory)
+    if not isinstance(reference, dict):
+        return False
+    return params_fingerprint(profile) == params_fingerprint(reference)
+
+
+def _report_revision_mismatch(report: dict, profile: dict, directory: Path | str) -> bool:
+    """A report is "of another revision" only if the effective parameters differ."""
+    revision = report.get("profileRevision")
+    if revision == int(profile["revision"]):
+        return False
+    if not isinstance(revision, int) or isinstance(revision, bool):
+        return True
+    return not effective_params_unchanged(profile, revision, directory)
+
+
+def _base_changed(proposal: dict, profile: dict) -> bool:
+    """Has the profile moved away from the proposal base? Fingerprint if the proposal has
+    one; older proposals (no `paramsFingerprint`) fall back to the revision number."""
+    baseline = proposal["baseline"]
+    fingerprint = baseline.get("paramsFingerprint")
+    if isinstance(fingerprint, str) and fingerprint:
+        return params_fingerprint(profile) != fingerprint
+    return int(profile["revision"]) != int(baseline["revision"])
+
+
+def proposal_id_for(profile_id: str, role: str, base_fingerprint: str, overrides: dict) -> str:
+    """Stable id: same combination + same effective base parameters = same proposal."""
+    canonical = json.dumps(
+        [profile_id, role, base_fingerprint, overrides], sort_keys=True, ensure_ascii=False
+    )
+    return "tp-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
+
+
+def _legacy_proposal_id(profile_id: str, role: str, base_revision: int, overrides: dict) -> str:
+    """Id of the pre-T-045c format (revision number); only to honour old blocked entries."""
     canonical = json.dumps(
         [profile_id, role, int(base_revision), overrides], sort_keys=True, ensure_ascii=False
     )
@@ -530,7 +600,14 @@ def propose_changes(
     created: list[dict] = []
     existing: list[dict] = []
     skipped: list[dict] = []
-    blocked = {(e["proposalId"], e["baseRevision"]) for e in load_blocked_overrides(data_dir)}
+    blocked_entries = load_blocked_overrides(data_dir)
+    # entries with a fingerprint match by id (which embeds it); older ones by (id, revision)
+    blocked_ids = {e["proposalId"] for e in blocked_entries if e.get("paramsFingerprint")}
+    blocked_legacy = {
+        (e["proposalId"], e["baseRevision"])
+        for e in blocked_entries
+        if not e.get("paramsFingerprint")
+    }
     for item in observation["attention"]:
         role, profile_id, flags = item["role"], item["profileId"], item["flags"]
         trigger = sorted(set(flags) & PROPOSAL_FLAGS)
@@ -573,8 +650,13 @@ def propose_changes(
                 }
             )
         for overrides in overrides_list:
-            proposal_id = proposal_id_for(profile_id, role, int(profile["revision"]), overrides)
-            if (proposal_id, int(profile["revision"])) in blocked:
+            fingerprint = params_fingerprint(profile)
+            proposal_id = proposal_id_for(profile_id, role, fingerprint, overrides)
+            legacy_id = _legacy_proposal_id(profile_id, role, int(profile["revision"]), overrides)
+            if (
+                proposal_id in blocked_ids
+                or (legacy_id, int(profile["revision"])) in blocked_legacy
+            ):
                 skipped.append(
                     {
                         "role": role,
@@ -600,6 +682,7 @@ def propose_changes(
                 "triggers": trigger,
                 "baseline": {
                     "revision": int(profile["revision"]),
+                    "paramsFingerprint": fingerprint,
                     "average": latest.get("average"),
                     "reportPath": latest.get("reportPath") or None,
                     "evalSetId": latest.get("evalSetId"),
@@ -667,10 +750,10 @@ def begin_experiment(
             f"la proposta e' in stato '{proposal['status']}': non si puo' sperimentare", "conflict"
         )
     profile = _profile_of(proposal, dest_dir)
-    if int(profile["revision"]) != int(proposal["baseline"]["revision"]):
+    if _base_changed(proposal, profile):
         raise TeamDevError(
-            "base cambiata: il profilo non e' piu' alla revisione della proposta "
-            f"({proposal['baseline']['revision']} -> {profile['revision']})",
+            "base cambiata: i parametri effettivi del profilo non sono piu' quelli della proposta "
+            f"(revisione {proposal['baseline']['revision']} -> {profile['revision']})",
             "conflict",
         )
     if not _EXPERIMENT_LOCK.acquire(blocking=False):
@@ -770,7 +853,7 @@ def execute_experiment(
                 profile_id, role, param_overrides=overrides, **common
             )
             current = local_model_profile.get_profile(profile_id, directory)
-            if current is None or int(current["revision"]) != int(proposal["baseline"]["revision"]):
+            if current is None or _base_changed(proposal, current):
                 return _fail(
                     proposal, "base cambiata durante l'esperimento", data_dir, store, actor
                 )
@@ -877,10 +960,10 @@ def apply_proposal(
         )
     profile = _profile_of(proposal, dest_dir)
     base = int(proposal["baseline"]["revision"])
-    if int(profile["revision"]) != base:
+    if _base_changed(proposal, profile):
         raise TeamDevError(
-            f"base cambiata: il profilo e' alla revisione {profile['revision']}, "
-            f"la proposta parte dalla {base}",
+            "base cambiata: i parametri effettivi del profilo sono cambiati "
+            f"(revisione {profile['revision']}, la proposta parte dalla {base})",
             "conflict",
         )
     updated = copy.deepcopy(profile)
