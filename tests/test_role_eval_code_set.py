@@ -46,10 +46,18 @@ class CodeSetCase(unittest.TestCase):
             question = row["question"]
             self.assertIn("```python", question, row["id"])
             self.assertIn(row["fragment"], question, row["id"])
-            self.assertIn("Rispondi solo con", question, row["id"])
+            if row["kind"] != "bug":
+                self.assertIn("Rispondi solo con", question, row["id"])
             self.assertIn("senza spiegazioni", question, row["id"])
             for field in ("groundTruth", "derivedBy", "wrongExample", "kind"):
                 self.assertTrue(str(row.get(field) or "").strip(), f"{row['id']}: {field}")
+
+    def test_bug_questions_ask_for_the_wrong_line(self):
+        bugs = [r for r in self.rows if r["kind"] == "bug"]
+        self.assertTrue(bugs)
+        for row in bugs:
+            self.assertIn("SBAGLIATA", row["question"], row["id"])
+            self.assertIn("senza correggerla", row["question"], row["id"])
 
     def test_scoring_ground_truth_empty_and_wrong(self):
         for row in self.rows:
