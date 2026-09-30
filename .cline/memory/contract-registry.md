@@ -14,13 +14,14 @@ Fonti e verifica:
   `ryzhuk_os/contracts/costs.py`; T-009 `+2` in `contracts/code_memory.py`; T-007 `+2`
   in `contracts/schedule.py`; T-008 `+3` in `contracts/behavior.py`).
 - **API Contract**: le rotte HTTP realmente montate da `ryzhuk_os/server.py`,
-  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **296 decoratori,
-  256 path distinti** al 2026-09-28 dopo T-041a (pannello «Modelli locali»:
+  estratte dal decoratore `@route("<METODO>", "<pattern>")`: **323 decoratori,
+  281 path distinti** al 2026-09-30 dopo T-044a (conteggio riallineato in T-045a).
+  Storico: 296/256 al 2026-09-28 dopo T-041a (pannello «Modelli locali»:
   `/api/local-model-profiles*`, `/api/ollama-server-settings*`, riservate al
   proprietario), T-041b (profili dei modelli locali esposti all'Assistant
   tramite l'Adapter: `/api/assistant-adapter/v1/local-models/profiles*`),
   T-018c1 (`/api/evaluations/promote`, `/api/observability/events`) e T-018c2
-  (`/api/failures*`). Storico dei conteggi precedenti: 272/239 dopo la sync
+  (`/api/failures*`); prima ancora 272/239 dopo la sync
   permessi RFC-008 §5, 271/238 dopo T-BUNDLE-UI-OS, 270/236 dopo T-018b3a,
   268/234 dopo T-018b2, 265/231 dopo T-018b1, 262/229 dopo T-018a1, 254/222
   dopo T-017.
@@ -36,9 +37,9 @@ Fonti e verifica:
   `rz.data.team_proposal` 1.0 (`team-proposal.schema.json`), `rz.data.team_observation`
   1.0 (`team-observation.schema.json`). Path distinti registro/server dopo T-044a: 281/281
   (output di `scripts.verify_contract_registry`).
-  I conteggi qui sopra sono fermi al 28/09: il controllo vero e' lo script.
+  I conteggi storici sono fermi alle date indicate: il controllo vero e' lo script.
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
-  numero di righe API della tabella (sezione 1.1) deve restare 256.
+  numero di righe API della tabella (sezione 1.1) deve restare 281 (uguale ai path distinti).
 
 Convenzioni:
 
@@ -73,7 +74,7 @@ Voci esterne già registrate nel registro dell'ecosistema (non verificate qui su
 codice): `rz.api.intake_guest`, `rz.api.quotes`, `rz.api.admin_quote_validate`,
 `rz.api.pricing`, `rz.api.wallet`, `rz.api.divisions`.
 
-### 1.1 Rotte locali di `ryzhuk_os/server.py` — 256 righe, 296 decoratori
+### 1.1 Rotte locali di `ryzhuk_os/server.py` — 281 righe, 323 decoratori
 (titolo non aggiornato da T-017 fino a T-018b1: la tabella stessa era gia'
 a 229 righe prima di questo incarico, verificato contando le righe)
 

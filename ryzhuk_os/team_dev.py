@@ -342,6 +342,57 @@ def observe_team(
 
 # ---------------------------------------------------------------------- proposte
 
+BLOCKED_FILE = "blocked_overrides.json"
+
+
+def _blocked_path(data_dir: Path | str | None) -> Path:
+    return _dir(data_dir) / BLOCKED_FILE
+
+
+def _blocked_entry_ok(entry: Any) -> bool:
+    return (
+        isinstance(entry, dict)
+        and isinstance(entry.get("proposalId"), str)
+        and isinstance(entry.get("profileId"), str)
+        and isinstance(entry.get("role"), str)
+        and isinstance(entry.get("baseRevision"), int)
+        and not isinstance(entry.get("baseRevision"), bool)
+        and isinstance(entry.get("overrides"), dict)
+    )
+
+
+def load_blocked_overrides(data_dir: Path | str | None = None) -> list[dict]:
+    """Blocked override combinations (file `blocked_overrides.json` in `data_dir`).
+
+    A missing, unreadable or malformed file yields an empty list and malformed entries are
+    dropped: a damaged block list must never stop the proposal cycle."""
+    path = _blocked_path(data_dir)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    entries = data.get("blocked") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        return []
+    return [e for e in entries if _blocked_entry_ok(e)]
+
+
+def _block_override(proposal: dict, reason: str, data_dir: Path | str | None) -> None:
+    """Remember that this combination cannot be evaluated for this profile revision."""
+    entries = [e for e in load_blocked_overrides(data_dir) if e["proposalId"] != proposal["id"]]
+    entries.append(
+        {
+            "proposalId": proposal["id"],
+            "profileId": proposal["profileId"],
+            "role": proposal["role"],
+            "baseRevision": int(proposal["baseline"]["revision"]),
+            "overrides": proposal["candidate"]["overrides"],
+            "reason": reason,
+            "at": utc_now(),
+        }
+    )
+    _write_json(_blocked_path(data_dir), {"schema_version": "1.0", "blocked": entries})
+
 
 def _proposal_path(proposal_id: str, data_dir: Path | str | None) -> Path:
     if not (
@@ -479,6 +530,7 @@ def propose_changes(
     created: list[dict] = []
     existing: list[dict] = []
     skipped: list[dict] = []
+    blocked = {(e["proposalId"], e["baseRevision"]) for e in load_blocked_overrides(data_dir)}
     for item in observation["attention"]:
         role, profile_id, flags = item["role"], item["profileId"], item["flags"]
         trigger = sorted(set(flags) & PROPOSAL_FLAGS)
@@ -522,6 +574,16 @@ def propose_changes(
             )
         for overrides in overrides_list:
             proposal_id = proposal_id_for(profile_id, role, int(profile["revision"]), overrides)
+            if (proposal_id, int(profile["revision"])) in blocked:
+                skipped.append(
+                    {
+                        "role": role,
+                        "profileId": profile_id,
+                        "reason": "blocked_override",
+                        "overrides": overrides,
+                    }
+                )
+                continue
             path = _proposal_path(proposal_id, data_dir)
             if path.exists():
                 existing.append(get_proposal(proposal_id, data_dir))
@@ -719,13 +781,10 @@ def execute_experiment(
 
         for label, report in (("baseline", base_report), ("candidato", cand_report)):
             if report["status"] != "completed" or report["average"] is None:
-                return _fail(
-                    proposal,
-                    f"valutazione del {label} non completata ({report['status']})",
-                    data_dir,
-                    store,
-                    actor,
-                )
+                reason = f"valutazione del {label} non completata ({report['status']})"
+                if label == "candidato":  # baseline is fine: the override itself is the culprit
+                    _block_override(proposal, reason, data_dir)
+                return _fail(proposal, reason, data_dir, store, actor)
         base_avg, cand_avg = float(base_report["average"]), float(cand_report["average"])
         delta = round(cand_avg - base_avg, 4)
         ratio = round(

@@ -403,6 +403,54 @@ class ExperimentTest(Fixture):
         self.assertIn("base cambiata", str(ctx.exception))
 
 
+class BlockedOverrideTest(Fixture):
+    def test_incomplete_candidate_blocks_combination_until_new_revision(self):
+        created = self.weak_proposals()
+        self.settings()
+        target = next(p for p in created if p["candidate"]["overrides"] == {"think": True})
+        done = self.experiment(target["id"], make_ask(0.5, 0.9, cand_fail=len(ROWS)))
+        self.assertEqual(done["status"], "failed")
+        self.assertIn("incomplete", done["reason"])
+        blocked = team_dev.load_blocked_overrides(self.data)
+        self.assertEqual([b["proposalId"] for b in blocked], [target["id"]])
+        raw = json.loads((self.data / team_dev.BLOCKED_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(raw["schema_version"], "1.0")
+        self.assertNotIn(str(self.data), json.dumps(raw))
+        # same revision: the combination is skipped, not re-created or listed as existing
+        again = self.propose()
+        self.assertEqual(again["created"], [])
+        self.assertNotIn(target["id"], {p["id"] for p in again["existing"]})
+        skipped = [s for s in again["skipped"] if s["reason"] == "blocked_override"]
+        self.assertEqual(len(skipped), 1)
+        self.assertEqual(skipped[0]["overrides"], {"think": True})
+        # a new profile revision unblocks it (new id, proposable again)
+        self.save_profile(generation={"num_ctx": 8192, "num_predict": 512})
+        self.evaluate(make_ask(0.5, 0.5))
+        after = self.propose()
+        self.assertFalse([s for s in after["skipped"] if s["reason"] == "blocked_override"])
+        self.assertIn({"think": True}, [p["candidate"]["overrides"] for p in after["created"]])
+
+    def test_failing_baseline_does_not_block(self):
+        proposal = self.weak_proposals()[0]
+        self.settings()
+
+        def down(*_a, **_k):
+            raise httpx.ReadTimeout("lento")
+
+        done = self.experiment(proposal["id"], down)
+        self.assertEqual(done["status"], "failed")
+        self.assertEqual(team_dev.load_blocked_overrides(self.data), [])
+
+    def test_malformed_block_file_is_ignored(self):
+        (self.data).mkdir(parents=True, exist_ok=True)
+        path = self.data / team_dev.BLOCKED_FILE
+        path.write_text("{not json", encoding="utf-8")
+        self.assertEqual(team_dev.load_blocked_overrides(self.data), [])
+        path.write_text(json.dumps({"blocked": [{"proposalId": 1}, "x"]}), encoding="utf-8")
+        self.assertEqual(team_dev.load_blocked_overrides(self.data), [])
+        self.assertEqual(len(self.weak_proposals()), 5)
+
+
 class ApplyUndoTest(Fixture):
     def test_apply_needs_strict_owner_approval(self):
         done = self.experimented()

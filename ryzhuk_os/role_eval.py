@@ -91,7 +91,10 @@ def eval_set_id(role: str, sets_dir: Path | str | None = None) -> str:
     path = set_path(role, sets_dir)
     if not path.exists():
         return f"roles/{role}@none"
-    return f"roles/{role}@{hashlib.sha256(path.read_bytes()).hexdigest()[:12]}"
+    # Line endings are normalised (CRLF/CR -> LF) so a Windows checkout with autocrlf and a
+    # Linux one give the same id for the same content.
+    content = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return f"roles/{role}@{hashlib.sha256(content).hexdigest()[:12]}"
 
 
 def _groups_errors(row: dict) -> list[str]:

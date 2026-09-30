@@ -55,6 +55,23 @@ class SetsCase(unittest.TestCase):
             text = (ROOT / row["source"]).read_text(encoding="utf-8")
             self.assertIn(row["symbol"], text, row["id"])
 
+    def test_eval_set_id_ignores_line_endings(self):
+        raw = role_eval.set_path("code").read_bytes().replace(b"\r\n", b"\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            lf, crlf, other = (Path(tmp) / n for n in ("lf", "crlf", "other"))
+            for directory, data in (
+                (lf, raw),
+                (crlf, raw.replace(b"\n", b"\r\n")),
+                (other, raw + b'{"id": "extra"}\n'),
+            ):
+                directory.mkdir()
+                (directory / "code.jsonl").write_bytes(data)
+            self.assertEqual(role_eval.eval_set_id("code", lf), role_eval.eval_set_id("code", crlf))
+            self.assertEqual(role_eval.eval_set_id("code", lf), role_eval.eval_set_id("code"))
+            self.assertNotEqual(
+                role_eval.eval_set_id("code", lf), role_eval.eval_set_id("code", other)
+            )
+
     def test_router_set_matches_local_team(self):
         rows = role_eval.load_set("router")
         self.assertGreaterEqual(len(rows), 12)
