@@ -51,3 +51,22 @@ Endpoint aggiunti:
 - `POST /api/marketplace/preflight`
 - `POST /api/marketplace/update`
 
+
+
+## Discovery online
+
+Il Marketplace ora dispone di discovery **metadata-only** verso due sorgenti:
+
+- **Official MCP Registry**: API read-only v0.1, con ricerca e versioni latest.
+- **GitHub**: ricerca pubblica dei repository, usata per individuare candidati MCP/skill.
+
+Endpoint:
+
+- `GET /api/marketplace/discover-online?source=mcp-registry&search=...`
+- `GET /api/marketplace/discover-online?source=github&search=...`
+- `GET /api/marketplace/check-updates`
+
+La discovery non installa nulla. I risultati GitHub/MCP sono candidati e restano non installabili automaticamente perché normalmente non contengono un artefatto `SKILL.md` verificabile con checksum. L'installazione continua a richiedere un manifest completo, checksum, preflight e approvazione esplicita.
+
+La sincronizzazione è deliberatamente on-demand: evita costi infrastrutturali ricorrenti e non introduce un processo in background che possa modificare il sistema senza controllo.
+
