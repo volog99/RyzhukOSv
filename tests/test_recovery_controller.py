@@ -29,7 +29,7 @@ def test_recovery_controller_reuses_before_escalation():
         def provider_for_model(self, _): return "provider"
     runtime = Runtime()
     cycle = SimpleNamespace(score=0.2, proposal=SimpleNamespace(context={}, model_id="m"))
-    out = RecoveryController(runtime, max_attempts=2).recover(
+    out = RecoveryController(runtime, max_attempts=3).recover(
         "parent", cycle, lambda *_: object(),
         budget_remaining_usd=Decimal("1"),
     )
