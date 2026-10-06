@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from hashlib import sha256
 from collections.abc import Callable
 from dataclasses import replace
 from decimal import Decimal
@@ -106,7 +107,7 @@ class ModelLabService:
             base_id=recipe.base_artifact_id,
             provenance=(recipe.base_artifact_id, recipe.id),
         )
-        self.control_plane.registry.register(artifact)
+        self.governed_pipeline.candidate(artifact)
         completed = replace(
             run,
             status="completed",
@@ -168,14 +169,17 @@ class ModelLabService:
         artifact_id = f"experiment-{experiment_id}"
         status = result["status"]
         if status == "completed":
+            adapter_path = Path(str(result.get("adapter_path") or output_dir / "adapter"))
+            artifact_hash = _hash_tree(adapter_path) if adapter_path.exists() else recipe.fingerprint()
             artifact = ModelArtifact(
                 id=artifact_id,
-                hash=recipe.fingerprint(),
+                hash=artifact_hash,
                 kind="lora" if recipe.kind in {"sft", "lora", "qlora"} else "checkpoint",
                 base_id=recipe.base_artifact_id,
-                provenance=(recipe.base_artifact_id, recipe.id),
+                path=str(adapter_path),
+                provenance=(recipe.base_artifact_id, recipe.id, recipe.dataset_id, artifact_hash),
             )
-            self.control_plane.registry.register(artifact)
+            self.governed_pipeline.candidate(artifact)
         else:
             artifact_id = ""
         completed = replace(
@@ -345,3 +349,14 @@ class ModelLabService:
                 "remoteCompute": "governed",
             },
         }
+
+
+def _hash_tree(path: Path) -> str:
+    """Deterministic SHA-256 of a file or adapter directory."""
+    digest = sha256()
+    files = [path] if path.is_file() else sorted(p for p in path.rglob("*") if p.is_file())
+    for item in files:
+        relative = item.name if path.is_file() else str(item.relative_to(path))
+        digest.update(relative.encode("utf-8"))
+        digest.update(item.read_bytes())
+    return digest.hexdigest()
