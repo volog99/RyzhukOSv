@@ -308,6 +308,24 @@ class ModelLabService:
         self.evaluations[candidate_id] = report
         return report
 
+    def evaluate_and_prepare_release(
+        self,
+        candidate_id: str,
+        base_model: str,
+        candidate_model: str,
+        *,
+        golden_path: Path = DEFAULT_GOLDEN_PATH,
+        comparator: Callable[..., dict] = eval_golden.run_comparison,
+    ) -> dict:
+        """Run the golden evaluation and return release evidence, without promoting."""
+        report = self.evaluate_candidate(
+            candidate_id, base_model, candidate_model,
+            golden_path=golden_path, comparator=comparator,
+        )
+        passed = bool(report.get("passed", report.get("candidateWins", False)))
+        evidence = f"golden:{candidate_id}:{sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()}"
+        return {"candidateId": candidate_id, "passed": passed, "evidence": [evidence], "report": report}
+
     def transition_probe(self, from_id: str, to_id: str, before: dict, after: dict) -> dict:
         brief = build_brief(from_id, to_id, before, after)
         return {
