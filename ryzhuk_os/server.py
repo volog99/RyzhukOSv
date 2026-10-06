@@ -464,6 +464,31 @@ def route(method: str, pattern: str):
 def _state(_match, _body, _query):
     return snapshot()
 
+@route("GET", "/api/operating/health")
+def _operating_health(_match, _body, _query):
+    return OPERATING_SPINE.health()
+
+@route("GET", "/api/operating/observability")
+def _operating_observability(_match, _body, _query):
+    return OPERATING_SPINE.observability.export()
+
+@route("POST", "/api/operating/execute")
+def _operating_execute(_match, body, _query):
+    if not is_admin():
+        return {"error": "owner/admin approval required"}, 403
+    try:
+        request=ExecutionRequest(
+            work_order_id=str(body.get("workOrderId","")), agent_id=str(body.get("agentId","")),
+            objective=str(body.get("objective","")), action=str(body.get("action","")),
+            model_id=str(body.get("modelId","")), connector_id=str(body.get("connectorId","")),
+            target=str(body.get("target","local")), budget_usd=float(body.get("budgetUsd",0)),
+            risk_level=str(body.get("riskLevel","low")), expected_result=str(body.get("expectedResult","")),
+            correlation_id=str(body.get("correlationId","")), metadata=dict(body.get("metadata") or {}))
+        return OPERATING_SPINE.execution.submit(request).to_dict()
+    except (TypeError, ValueError) as exc:
+        return {"error": str(exc)}, 400
+
+
 
 # ------------------------------------------------- terminal sessions (Task 2)
 
