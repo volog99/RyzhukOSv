@@ -278,5 +278,51 @@ class TestTransparency(unittest.TestCase):
         self.assertEqual(record["actualModelId"], "mistralai/mistral-small")
 
 
+class TestOpenRouterSync(unittest.TestCase):
+    def test_sync_respects_allowlist_and_marks_zero_price_as_free(self):
+        gateway = Gateway(environ={})
+        synced = gateway.sync_openrouter_catalog(
+            {
+                "data": [
+                    {
+                        "id": "example/free-model",
+                        "name": "Example Free",
+                        "context_length": 32768,
+                        "pricing": {"prompt": "0", "completion": "0"},
+                    },
+                    {
+                        "id": "example/paid-model",
+                        "name": "Example Paid",
+                        "context_length": 32768,
+                        "pricing": {"prompt": "0.000001", "completion": "0.000002"},
+                    },
+                ]
+            },
+            allowlist=("example/free-model",),
+        )
+        entries = synced.entries_of("OpenRouter")
+        self.assertEqual([entry.model_id for entry in entries], ["example/free-model"])
+        self.assertTrue(entries[0].free)
+        self.assertEqual(entries[0].cost_tier, "free")
+
+    def test_openrouter_free_router_can_never_silently_select_paid_model(self):
+        from ryzhuk_os.model_routing import FreePolicy, RouteRequest, route
+
+        gateway = Gateway(environ={"OPENROUTER_API_KEY": "configured"})
+        decision = route(
+            RouteRequest(
+                alias="coding-strong",
+                role="coder",
+                free_policy=FreePolicy.FREE_ONLY,
+                budget_usd=0,
+            ),
+            gateway=gateway,
+            ready=("OpenRouter",),
+        )
+        self.assertTrue(decision.free)
+        self.assertEqual(decision.provider, "OpenRouter")
+
+
+
 if __name__ == "__main__":
     unittest.main()
