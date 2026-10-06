@@ -25,6 +25,7 @@ from .token_budget import TokenBudgeter
 from .adaptive_router import AdaptiveRouter
 from .model_escalation import ModelEscalationController, RecoveryPlan
 from .recovery_metrics import RecoveryMetrics
+from .recovery_controller import RecoveryController
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ class GovernedAgentRuntime:
         self.adaptive_router = AdaptiveRouter()
         self.recovery_controller = ModelEscalationController()
         self.recovery_metrics: dict[str, RecoveryMetrics] = {}
+        self.recovery_loop = RecoveryController(self)
         self.bus = AgentMessageBus(repository)
         self.work_orders = WorkOrderEngine(repository, self.bus)
         self.context_broker = ContextBroker(repository, self.bus)
@@ -222,6 +224,21 @@ class GovernedAgentRuntime:
             "reason": decision.governor_reason,
         })
         return decision
+
+    def recover(
+        self, work_order_id: str, cycle: AgentCycle, adapter_factory,
+        *, budget_remaining_usd: Decimal | None = None,
+        governor_decision: str = "deny", failure_class: str = "quality",
+        escalation_count: int = 0,
+    ):
+        """Run the complete reuse/continuation/escalation recovery loop."""
+        return self.recovery_loop.recover(
+            work_order_id, cycle, adapter_factory,
+            budget_remaining_usd=budget_remaining_usd,
+            governor_decision=governor_decision,
+            failure_class=failure_class,
+            escalation_count=escalation_count,
+        )
 
     def recovery_metric(self, work_order_id: str) -> RecoveryMetrics:
         return self.recovery_metrics.get(work_order_id, RecoveryMetrics())
