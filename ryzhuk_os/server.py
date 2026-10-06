@@ -447,7 +447,14 @@ def _announce_missions() -> None:
 # Governed operating spine: one composition boundary for execution, memory, connectors, improvement, release and observability.
 from .operating_spine import RyzhukOperatingSpine
 from .execution_plane import ExecutionRequest
+from .governed_runtime import GovernedAgentRuntime
 OPERATING_SPINE = RyzhukOperatingSpine.build(production=os.environ.get("RYZHUK_OS_PRODUCTION","0")=="1")
+GOVERNED_RUNTIME = GovernedAgentRuntime(
+    STORE.contracts,
+    authorize=lambda _request: is_admin(),
+    observability=OPERATING_SPINE.observability,
+    memory=OPERATING_SPINE.memory,
+)
 
 ROUTES: list[tuple[str, re.Pattern, Callable[..., Any]]] = []
 
@@ -471,6 +478,28 @@ def _operating_health(_match, _body, _query):
 @route("GET", "/api/operating/observability")
 def _operating_observability(_match, _body, _query):
     return OPERATING_SPINE.observability.export()
+
+@route("POST", "/api/operating/work-orders/([^/]+)/prepare")
+def _operating_work_order_prepare(match, body, _query):
+    if not is_admin():
+        return {"error": "owner/admin approval required"}, 403
+    try:
+        prepared = GOVERNED_RUNTIME.prepare(
+            match.group(1),
+            model_alias=str(body.get("modelAlias", "")).strip(),
+            role=str(body.get("role", "")).strip(),
+        )
+        return {
+            "workOrderId": prepared.work_order_id,
+            "agentId": prepared.agent_id,
+            "context": prepared.context,
+            "modelId": prepared.model_id,
+            "routeAllowed": prepared.route_allowed,
+            "routeReason": prepared.route_reason,
+        }
+    except (RuntimeError, TypeError, ValueError) as exc:
+        return {"error": str(exc)}, 400
+
 
 @route("POST", "/api/operating/execute")
 def _operating_execute(_match, body, _query):
