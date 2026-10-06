@@ -141,3 +141,19 @@ Il percorso durevole è stato collegato alle primitive già presenti nel Workflo
 Nota: in questa fase non è stata dichiarata l'esecuzione della suite completa; le modifiche sono state verificate a livello di API/codice sorgente.
 
 Costo aggiuntivo: **€0 una tantum / €0 mese fissi**.
+
+
+## Heartbeat + Durable Worker + Automatic Recovery
+
+È stato completato il blocco operativo della coda:
+
+- `WorkflowStore.heartbeat()` rinnova il lease di un queue item in esecuzione.
+- `WorkflowStore.complete()` chiude e rimuove dalla coda un item completato.
+- Nuovo `DurableWorker`: registra l'agente, verifica il lease, prende un Work Order dalla coda, rinnova il heartbeat, esegue tramite il piano durevole e rilascia l'agente.
+- Gli agenti senza heartbeat valido non ricevono nuovo lavoro.
+- `AgentRecovery` rileva agenti offline e queue item stale, li rimette in coda e usa l'ultimo checkpoint disponibile per identificare il lavoro recuperabile.
+- Il worker espone `recover()` per attivare questa procedura senza creare storage parallelo.
+
+Test aggiunto: `tests/test_durable_worker.py`.
+
+Costo aggiuntivo: **€0 una tantum / €0 mese fissi**.
