@@ -264,12 +264,17 @@ MARKETPLACE_INSTALLER = GovernedMarketplaceInstaller(
     MARKETPLACE_RUNTIME,
     skills_root=skills.ROOT,
 )
-MARKETPLACE = SkillPluginManager(
-    audit=lambda event: STORE.note_action(
+def _persist_marketplace(event: dict) -> None:
+    """Persist marketplace metadata after every state transition."""
+    STORE.set_setting("marketplace.packages.v1", MARKETPLACE.snapshot())
+    STORE.note_action(
         "skill_plugin_marketplace", event.get("action", "event"), None,
         f"{event.get('package', '')}@{event.get('version', '')}", event.get("package"),
     )
-)
+
+
+MARKETPLACE = SkillPluginManager(audit=_persist_marketplace)
+MARKETPLACE.restore(STORE.setting("marketplace.packages.v1") or [])
 
 # -- utenti e sessioni -------------------------------------------------
 
