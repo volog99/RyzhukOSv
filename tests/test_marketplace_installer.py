@@ -46,6 +46,22 @@ class MarketplaceInstallerTests(unittest.TestCase):
             self.assertTrue((Path(directory) / "demo" / "SKILL.md").is_file())
             self.assertEqual(runtime.get("marketplace:demo.skill").status, "approved")
 
+    def test_preflight_validates_approved_skill(self):
+        content = b"---\nname: demo\ndescription: Demo\n---\n\nDo the work.\n"
+        manager = SkillPluginManager()
+        manifest = self.manifest(content)
+        manager.discover(manifest)
+        manager.verify(manifest.package_id, security_ok=True, license_ok=True)
+        manager.approve(manifest.package_id)
+        installer = GovernedMarketplaceInstaller(
+            SecureToolRuntime(),
+            fetch=lambda _url: DownloadedPackage(content, "text/markdown", manifest.source_url),
+        )
+        report = installer.preflight(manager.get(manifest.package_id))
+        self.assertTrue(report["securityOk"])
+        self.assertTrue(report["licenseOk"])
+        self.assertEqual(report["sha256"], manifest.checksum)
+
     def test_checksum_mismatch_fails_before_install(self):
         content = b"---\nname: demo\ndescription: Demo\n---\n"
         manager = SkillPluginManager()
