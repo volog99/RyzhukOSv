@@ -1,0 +1,10 @@
+{
+  "contractType": "ryzhuk.peer.envelope",
+  "schemaVersion": "1.0",
+  "data": {
+    "messageId": "msg-1", "correlationId": "corr-1", "senderPeerId": "peer-mobile", "recipientPeerId": "peer-pc",
+    "messageType": "work-order.submit", "protocolVersion": "1.0", "issuedAt": "2026-09-24T12:00:00Z", "expiresAt": "2026-09-24T12:05:00Z", "nonce": "nonce-1",
+    "payload": {"workOrderId": "wo-1", "objective": "add a test"},
+    "payloadSha256": "08b6dd4b70b2b657da9a37cb86ac1120a80bd87c5dcf3e3afe18c3e39139530c"
+  }
+}

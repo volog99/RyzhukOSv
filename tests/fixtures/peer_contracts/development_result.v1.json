@@ -1,0 +1,10 @@
+{
+  "contractType": "ryzhuk.development.result",
+  "schemaVersion": "1.0",
+  "data": {
+    "workOrderId": "wo-1", "runId": "run-1", "status": "succeeded", "workspaceId": "ws-1", "branch": "ryzhuk/wo-1",
+    "changedFiles": ["src/main.py"],
+    "evidence": [{"evidenceId": "ev-1", "workOrderId": "wo-1", "runId": "run-1", "kind": "test-log", "uri": "artifact://run-1/test.log", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "createdAt": "2026-09-24T12:00:00Z", "redacted": true, "schemaVersion": "1.0"}],
+    "failure": null, "approvalRequestId": null, "createdAt": "2026-09-24T12:00:00Z", "finishedAt": null, "schemaVersion": "1.0"
+  }
+}

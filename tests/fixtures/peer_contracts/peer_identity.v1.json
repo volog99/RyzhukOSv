@@ -1,0 +1,16 @@
+{
+  "contractType": "ryzhuk.peer.identity",
+  "schemaVersion": "1.0",
+  "data": {
+    "peerId": "peer-pc-001",
+    "deviceId": "device-pc-001",
+    "office": "pc",
+    "displayName": "Ryzhuk OS PC",
+    "platform": "windows",
+    "protocolVersions": ["1.0"],
+    "publicKeyFingerprint": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "createdAt": "2026-09-24T12:00:00Z",
+    "metadata": {"hardware": "acer-nitro-v16-ai"},
+    "schemaVersion": "1.0"
+  }
+}

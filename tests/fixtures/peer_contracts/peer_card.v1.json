@@ -1,0 +1,21 @@
+{
+  "contractType": "ryzhuk.peer.card",
+  "schemaVersion": "1.0",
+  "data": {
+    "identity": {
+      "peerId": "peer-pc-001", "deviceId": "device-pc-001", "office": "pc",
+      "displayName": "Ryzhuk OS PC", "platform": "windows", "protocolVersions": ["1.0"],
+      "publicKeyFingerprint": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "createdAt": "2026-09-24T12:00:00Z", "metadata": {"hardware": "acer-nitro-v16-ai"}, "schemaVersion": "1.0"
+    },
+    "capabilities": [{
+      "name": "repository.inspect", "version": "1.0", "description": "Inspect a registered repository.",
+      "riskLevel": "low", "requiresOwnerApproval": false, "network": false, "filesystem": true,
+      "secretAccess": false, "inputSchema": {"type": "object"}, "outputSchema": {"type": "object"}, "schemaVersion": "1.0"
+    }],
+    "a2aEndpoint": "http://127.0.0.1:8801/api/a2a/rpc",
+    "mcpEndpoint": "http://127.0.0.1:8801/api/mcp",
+    "healthEndpoint": "http://127.0.0.1:8801/health",
+    "issuedAt": "2026-09-24T12:00:00Z", "expiresAt": "2026-09-25T12:00:00Z", "schemaVersion": "1.0"
+  }
+}
