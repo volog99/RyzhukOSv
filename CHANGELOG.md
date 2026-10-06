@@ -1,5 +1,16 @@
 # Ryzhuk OS — registro delle modifiche
 
+## Unreleased — 6 ottobre 2026
+
+### Marketplace discovery governata
+
+- Discovery online metadata-only collegata all'Official MCP Registry v0.1.
+- Discovery read-only di repository GitHub per candidati MCP/skill.
+- Controllo versioni remote senza aggiornamento automatico.
+- Preflight obbligatorio prima dell'installazione: HTTPS, host pubblico, limite dimensione, checksum, UTF-8, formato `SKILL.md` e licenza.
+- Gli aggiornamenti riportano sempre il package in quarantena e richiedono nuova verifica e approvazione.
+- Nessuna installazione o esecuzione automatica di codice scoperto online.
+
 ## 1.16.0 — 26 settembre 2026
 
 ### Rinomina e pacchetti 4–9
