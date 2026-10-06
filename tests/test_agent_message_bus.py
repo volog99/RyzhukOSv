@@ -61,6 +61,13 @@ class AgentMessageBusTests(unittest.TestCase):
         self.assertEqual(self.bus.pending("backend"), [])
         self.assertEqual(self.bus.status(msg.message_id), "acknowledged")
 
+    def test_ack_must_come_from_the_real_recipient(self):
+        msg = message()
+        self.bus.publish(msg)
+        with self.assertRaises(MessageBusError):
+            self.bus.ack(msg.message_id, "security")
+        self.assertEqual(self.bus.status(msg.message_id), "pending")
+
     def test_reject_is_terminal_and_requires_reason(self):
         msg = message()
         self.bus.publish(msg)
