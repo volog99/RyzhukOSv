@@ -27,7 +27,7 @@ class RyzhukOperatingSpine:
     production: bool = False
 
     @classmethod
-    def build(cls, *, production:bool=False, authorize=None, approve=None):
+    def build(cls, *, production:bool=False, authorize=None, approve=None, memory_writer=None, evaluator=None):
         obs=ObservabilityFabric()
         audit=lambda event: obs.emit(TraceEvent(
             kind="error" if "error" in str(event.get("event","")).lower() else "agent",
@@ -35,7 +35,8 @@ class RyzhukOperatingSpine:
             component="ryzhukos",action=str(event.get("event","event")),
             metadata=event))
         connectors=ConnectorGovernance(audit=audit)
-        return cls(observability=obs, memory=MemoryFabric(audit=audit), connectors=connectors,
+        memory_fabric=MemoryFabric(audit=audit)
+        return cls(observability=obs, memory=memory_fabric, connectors=connectors,
                    execution=ExecutionPlane(authorize=authorize,audit=audit),
                    connector_runtime=ConnectorRuntime(connectors,production=production,audit=audit),
                    improvement=ImprovementLoop(approve=approve,audit=audit),
