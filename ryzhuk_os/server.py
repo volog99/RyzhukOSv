@@ -117,6 +117,7 @@ from .remote_agency import RemoteAgencyService
 from .store import Store, secret_protection
 from .skill_plugin_manager import PackageError, PackageManifest, PackageState, SkillPluginManager
 from .marketplace_installer import GovernedMarketplaceInstaller, MarketplaceInstallError
+from .marketplace_discovery import MCPRegistryDiscovery, MarketplaceDiscoveryError, records_as_dict
 from .secure_tool_runtime import SecureToolRuntime
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -264,6 +265,7 @@ MARKETPLACE_INSTALLER = GovernedMarketplaceInstaller(
     MARKETPLACE_RUNTIME,
     skills_root=skills.ROOT,
 )
+MARKETPLACE_DISCOVERY = MCPRegistryDiscovery()
 def _persist_marketplace(event: dict) -> None:
     """Persist marketplace metadata after every state transition."""
     STORE.set_setting("marketplace.packages.v1", MARKETPLACE.snapshot())
@@ -6400,6 +6402,55 @@ def _integrations(_match, _body, query):
             for item in integration_catalog.online_skill_libraries()
         ],
     }
+
+
+@route("GET", "/api/marketplace/discover-online")
+def _marketplace_discover_online(_match, _body, query):
+    """Discovery live, metadata-only: nessuna installazione automatica."""
+    if not is_admin():
+        return {"error": "solo il proprietario puo' eseguire la discovery online"}, 403
+    search = str((query.get("search") or [""])[0]).strip()
+    try:
+        limit = int((query.get("limit") or ["30"])[0])
+        records = MARKETPLACE_DISCOVERY.discover(search=search, limit=limit, latest_only=True)
+    except (ValueError, MarketplaceDiscoveryError) as error:
+        return {"error": str(error)}, 502
+    return {
+        "source": MARKETPLACE_DISCOVERY.source_id,
+        "count": len(records),
+        "installable": sum(1 for item in records if item.installable),
+        "records": records_as_dict(records),
+    }
+
+
+@route("GET", "/api/marketplace/check-updates")
+def _marketplace_check_updates(_match, _body, _query):
+    """Controlla versioni remote senza modificare il marketplace."""
+    if not is_admin():
+        return {"error": "solo il proprietario puo' controllare gli aggiornamenti"}, 403
+    updates = []
+    for item in MARKETPLACE.list():
+        if item.state is not PackageState.INSTALLED or not item.installed_version:
+            continue
+        try:
+            latest = MARKETPLACE_DISCOVERY.latest(item.manifest.package_id)
+        except MarketplaceDiscoveryError as error:
+            updates.append({
+                "packageId": item.manifest.package_id,
+                "installedVersion": item.installed_version,
+                "error": str(error),
+            })
+            continue
+        if latest and latest.version != item.installed_version:
+            updates.append({
+                "packageId": item.manifest.package_id,
+                "installedVersion": item.installed_version,
+                "latestVersion": latest.version,
+                "status": latest.status,
+                "repositoryUrl": latest.repository_url,
+                "description": latest.description,
+            })
+    return {"source": MARKETPLACE_DISCOVERY.source_id, "updates": updates}
 
 
 @route("GET", "/api/marketplace/packages")
