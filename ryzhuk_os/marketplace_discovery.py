@@ -97,6 +97,42 @@ class MCPRegistryDiscovery:
     def __init__(self, fetcher: SafeJsonFetcher | None = None):
         self.fetcher = fetcher or SafeJsonFetcher()
 
+    def latest(self, package_id: str) -> DiscoveryRecord | None:
+        encoded = urllib.parse.quote(package_id.strip(), safe="")
+        payload = self.fetcher.get(
+            f"{self.base_url}/v0.1/servers/{encoded}/versions/latest"
+        )
+        server = payload.get("server") if isinstance(payload.get("server"), dict) else payload
+        if not isinstance(server, dict):
+            return None
+        name = str(server.get("name") or package_id).strip()
+        version = str(server.get("version") or "").strip()
+        if not version:
+            return None
+        repository = server.get("repository") or {}
+        if not isinstance(repository, dict):
+            repository = {}
+        repository_url = str(repository.get("url") or "").strip()
+        return DiscoveryRecord(
+            source_id=self.source_id,
+            package_id=name,
+            name=str(server.get("title") or name),
+            version=version,
+            kind="mcp",
+            description=str(server.get("description") or ""),
+            source_url=repository_url or str(server.get("websiteUrl") or "").strip(),
+            license_name=str(server.get("license") or "").strip(),
+            repository_url=repository_url,
+            status=str(server.get("status") or "active"),
+            installable=False,
+            metadata={
+                "publishedAt": server.get("publishedAt"),
+                "updatedAt": server.get("updatedAt"),
+                "packages": server.get("packages") or [],
+                "versionDetail": server.get("versionDetail"),
+            },
+        )
+
     def discover(self, *, search: str = "", limit: int = 30, latest_only: bool = True) -> tuple[DiscoveryRecord, ...]:
         limit = max(1, min(int(limit), 100))
         params = {"limit": str(limit)}
