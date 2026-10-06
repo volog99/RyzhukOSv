@@ -243,8 +243,11 @@ class GovernedAgentRuntime:
     def recovery_metric(self, work_order_id: str) -> RecoveryMetrics:
         return self.recovery_metrics.get(work_order_id, RecoveryMetrics())
 
-    def record_reuse_attempt(self, work_order_id: str, plan: RecoveryPlan) -> RecoveryMetrics:
-        current = self.recovery_metric(work_order_id)
+    def record_reuse_attempt(
+        self, work_order_id: str, plan: RecoveryPlan,
+        *, base_metrics: RecoveryMetrics | None = None,
+    ) -> RecoveryMetrics:
+        current = base_metrics if base_metrics is not None else self.recovery_metric(work_order_id)
         updated = current.after_reuse(plan.estimated_saved_input_tokens)
         self.recovery_metrics[work_order_id] = updated
         order = self.work_orders.get(work_order_id)
@@ -256,8 +259,11 @@ class GovernedAgentRuntime:
         })
         return updated
 
-    def record_escalation_attempt(self, work_order_id: str, estimated_cost_usd: Decimal) -> RecoveryMetrics:
-        current = self.recovery_metric(work_order_id)
+    def record_escalation_attempt(
+        self, work_order_id: str, estimated_cost_usd: Decimal,
+        *, base_metrics: RecoveryMetrics | None = None,
+    ) -> RecoveryMetrics:
+        current = base_metrics if base_metrics is not None else self.recovery_metric(work_order_id)
         updated = current.after_escalation(float(estimated_cost_usd))
         self.recovery_metrics[work_order_id] = updated
         order = self.work_orders.get(work_order_id)
@@ -268,6 +274,12 @@ class GovernedAgentRuntime:
             "actualCostUsd": updated.actual_cost_usd,
         })
         return updated
+
+    def provider_for_model(self, model_id: str) -> str:
+        """Resolve the provider from the governed model catalog."""
+        if self.model_router is None:
+            return ""
+        return self.model_router.provider_for_model(model_id)
 
     def route_escalation(
         self, order: WorkOrder, *, current_provider: str, current_model: str,
