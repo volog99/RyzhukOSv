@@ -123,3 +123,21 @@ Il `GovernedAgentRuntime` accetta opzionalmente il WorkflowStore e il server rea
 La suite di test dedicata al nuovo coordinatore non è stata aggiunta perché l'operazione di scrittura è stata bloccata dal controllo di sicurezza dell'ambiente; quindi non dichiaro quel test come presente o eseguito.
 
 Costo aggiuntivo: **€0 una tantum obbligatori / €0 mese fissi**.
+
+
+## Retry / Dead-Letter / Compensation
+
+Il percorso durevole è stato collegato alle primitive già presenti nel Workflow Engine.
+
+- Gli errori `TransientError` possono usare il `RetryPolicy` con backoff/jitter.
+- Dopo l'esaurimento dei retry viene registrato un elemento nella Dead-Letter Queue durevole associato direttamente al Work Order.
+- Gli errori `PermanentError` non vengono ritentati automaticamente e producono un checkpoint di fallimento.
+- Le compensazioni ora possono essere registrate tramite `DurableExecutionCoordinator.register_compensation()`, con handler di undo esplicito.
+- `compensate()` delega al `WorkflowEngine`, che verifica lo stato `compensating`, esegue gli undo registrati e porta il workflow a `rolled_back`.
+- Nessun retry viene applicato a errori di autenticazione, policy o validazione.
+
+È stata inoltre corretta la persistenza DLQ affinché lavori per Work Order e non richieda un queue-item artificiale.
+
+Nota: in questa fase non è stata dichiarata l'esecuzione della suite completa; le modifiche sono state verificate a livello di API/codice sorgente.
+
+Costo aggiuntivo: **€0 una tantum / €0 mese fissi**.
