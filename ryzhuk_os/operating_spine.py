@@ -17,7 +17,6 @@ from .release_plane import ReleasePlane
 
 @dataclass
 class RyzhukOperatingSpine:
-    production: bool = False
     observability:ObservabilityFabric
     memory:MemoryFabric
     connectors:ConnectorGovernance
@@ -25,6 +24,7 @@ class RyzhukOperatingSpine:
     connector_runtime:ConnectorRuntime
     improvement:ImprovementLoop
     release:ReleasePlane
+    production: bool = False
 
     @classmethod
     def build(cls, *, production:bool=False, authorize=None, approve=None):
@@ -35,11 +35,11 @@ class RyzhukOperatingSpine:
             component="ryzhukos",action=str(event.get("event","event")),
             metadata=event))
         connectors=ConnectorGovernance(audit=audit)
-        return cls(obs,MemoryFabric(audit=audit),connectors,
-                   ExecutionPlane(authorize=authorize,audit=audit),
-                   ConnectorRuntime(connectors,production=production,audit=audit),
-                   ImprovementLoop(approve=approve,audit=audit),
-                   ReleasePlane(audit=audit))
+        return cls(observability=obs, memory=MemoryFabric(audit=audit), connectors=connectors,
+                   execution=ExecutionPlane(authorize=authorize,audit=audit),
+                   connector_runtime=ConnectorRuntime(connectors,production=production,audit=audit),
+                   improvement=ImprovementLoop(approve=approve,audit=audit),
+                   release=ReleasePlane(audit=audit), production=production)
     def health(self)->dict[str,Any]:
         return {"status":"ok","production":self.production,
                 "observability":self.observability.summary(),
