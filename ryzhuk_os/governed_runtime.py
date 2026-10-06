@@ -1,0 +1,243 @@
+"""Canonical end-to-end governed runtime for RyzhukOS agent work.
+
+This module composes existing durable work orders, context, cost-aware model
+routing, execution, evaluation, memory and observability without introducing a
+second policy engine or a second source of truth.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from decimal import Decimal
+from typing import Any
+
+from .agent_execution import AgentCycle, AgentExecutionLoop
+from .agent_message_bus import AgentMessageBus
+from .context_broker import ContextBroker, ContextRequest
+from .cost_model_router import CostModelRouter, ModelRouteDecision, ModelRouteRequest
+from .evaluation_score import EvaluationScore, calculate
+from .execution_plane import ExecutionPlane
+from .memory_fabric import MemoryFabric, MemoryRecord
+from .observability_fabric import ObservabilityFabric, TraceEvent
+from .work_order_execution_bridge import WorkOrderExecutionBridge
+from .work_orders import WorkOrder, WorkOrderEngine
+
+
+@dataclass(frozen=True)
+class PreparedWork:
+    work_order_id: str
+    agent_id: str
+    context: dict[str, Any]
+    model_id: str = ""
+    route_allowed: bool = True
+    route_reason: str = ""
+
+
+class GovernedAgentRuntime:
+    """One governed path from a durable Work Order to reusable evidence.
+
+    Execution still requires an explicit adapter supplied by the caller. This
+    facade never discovers or executes arbitrary code by itself.
+    """
+
+    def __init__(
+        self,
+        repository: Any,
+        *,
+        authorize=None,
+        gateway=None,
+        cost_store=None,
+        observability: ObservabilityFabric | None = None,
+        memory: MemoryFabric | None = None,
+    ) -> None:
+        self.repository = repository
+        self.bus = AgentMessageBus(repository)
+        self.work_orders = WorkOrderEngine(repository, self.bus)
+        self.context_broker = ContextBroker(repository, self.bus)
+        self.observability = observability or ObservabilityFabric()
+        self.memory = memory or MemoryFabric(audit=self._audit)
+        self.cost_store = cost_store
+        self.model_router = CostModelRouter(gateway, self.bus) if gateway is not None else None
+        self.execution = ExecutionPlane(authorize=authorize, audit=self._audit)
+        self.agent_loop = AgentExecutionLoop(
+            self.execution,
+            context_provider=lambda proposal: proposal.context,
+            evaluator=self._evaluate_cycle,
+            memory_writer=self._remember_cycle,
+            audit=self._audit,
+        )
+        self.bridge = WorkOrderExecutionBridge(
+            self.work_orders,
+            self.agent_loop,
+            context_provider=self._context_for_order,
+        )
+
+    def prepare(self, work_order_id: str, *, model_alias: str = "", role: str = "") -> PreparedWork:
+        order = self.work_orders.get(work_order_id)
+        if not order.assigned_agent:
+            raise ValueError("work order must be assigned before preparation")
+        context = self._context_for_order(order)
+        model_id = ""
+        route_allowed = True
+        route_reason = ""
+        if model_alias:
+            decision = self.route_model(order, alias=model_alias, role=role or "worker")
+            route_allowed = decision.allowed
+            route_reason = decision.governor_reason
+            if decision.allowed:
+                model_id = decision.chosen.chosen_id
+        self._trace(order, "prepare", "ok" if route_allowed else "blocked", {
+            "agentId": order.assigned_agent,
+            "modelId": model_id,
+            "routeReason": route_reason,
+        })
+        return PreparedWork(
+            work_order_id=order.id,
+            agent_id=order.assigned_agent,
+            context=context,
+            model_id=model_id,
+            route_allowed=route_allowed,
+            route_reason=route_reason,
+        )
+
+    def execute(self, work_order_id: str, adapter: Any) -> AgentCycle:
+        order = self.work_orders.get(work_order_id)
+        self._trace(order, "execute.requested", "ok", {"agentId": order.assigned_agent})
+        try:
+            cycle = self.bridge.execute(work_order_id, adapter)
+        except Exception as exc:
+            current = self.work_orders.get(work_order_id)
+            if current.state in {"assigned", "in_progress", "blocked"}:
+                try:
+                    self.work_orders.fail(work_order_id)
+                except Exception:
+                    pass
+            self._trace(order, "execute.exception", "failed", {"error": type(exc).__name__})
+            raise
+        self._trace(order, "execute.finished", cycle.status, {
+            "cycleId": cycle.cycle_id,
+            "executionId": cycle.execution_id,
+            "score": cycle.score,
+        })
+        return cycle
+
+    def route_model(self, order: WorkOrder, *, alias: str, role: str) -> ModelRouteDecision:
+        if self.model_router is None or self.cost_store is None:
+            raise RuntimeError("model routing requires gateway and cost_store")
+        request = ModelRouteRequest(
+            project_id=order.project_id,
+            task_id=order.id,
+            agent_id=order.assigned_agent,
+            alias=alias,
+            role=role,
+            budget_usd=Decimal(str(order.budget_usd)) if order.budget_usd else None,
+            max_context_tokens=order.max_context_tokens,
+            priority=order.priority,
+            reason=order.objective,
+        )
+        decision = self.model_router.choose(request, store=self.cost_store)
+        self._trace(order, "model.route", "ok" if decision.allowed else "blocked", {
+            "modelId": decision.chosen.chosen_id,
+            "estimatedCostUsd": str(decision.estimated_cost_usd),
+            "governorDecision": decision.governor_decision,
+            "reason": decision.governor_reason,
+        })
+        return decision
+
+    def _context_for_order(self, order: WorkOrder) -> dict[str, Any]:
+        answer = self.context_broker.request(ContextRequest(
+            requester=order.assigned_agent,
+            need=order.objective,
+            project_id=order.project_id,
+            task_id=order.id,
+            max_answer_tokens=max(1, order.max_context_tokens or 1000),
+        ))
+        remembered = self.memory.search(
+            order.objective,
+            scope_id=order.project_id,
+            levels=("project", "long_term"),
+            limit=8,
+        )
+        self._trace(order, "context", "ok", {
+            "refs": list(answer.refs),
+            "confidence": answer.confidence,
+            "memoryRefs": [item.memory_id for item in remembered],
+        })
+        return {
+            "answer": answer.answer,
+            "refs": list(answer.refs),
+            "confidence": answer.confidence,
+            "missingInfo": list(answer.missing_info),
+            "memory": [item.to_dict() for item in remembered],
+        }
+
+    def _evaluate_cycle(self, cycle: AgentCycle) -> float:
+        result = cycle.result or {}
+        quality = result.get("score")
+        if not isinstance(quality, (int, float)):
+            quality = None
+        row = {
+            "answered": cycle.status == "succeeded",
+            "score": quality,
+            "ms": int(result.get("ms") or 0),
+            "costUsd": float(result.get("costUsd") or 0.0),
+        }
+        score: EvaluationScore = calculate([row])
+        self.observability.emit(TraceEvent(
+            kind="agent",
+            correlation_id=cycle.execution_id or cycle.cycle_id,
+            component="evaluation",
+            action="score",
+            status="completed",
+            metadata=asdict(score),
+        ))
+        return score.composite
+
+    def _remember_cycle(self, cycle: AgentCycle) -> None:
+        proposal = cycle.proposal
+        summary = str(cycle.result)
+        record = MemoryRecord(
+            memory_id="cycle:" + cycle.cycle_id,
+            level="task",
+            scope_id=proposal.work_order_id,
+            content=f"{proposal.objective} -> {summary}",
+            source="agent-execution",
+            provenance=(cycle.execution_id,) if cycle.execution_id else (),
+            confidence=max(0.0, min(1.0, float(cycle.score or 0.0))),
+            owner=proposal.agent_id,
+            tags=("execution", cycle.status),
+            metadata={"score": cycle.score, "stages": list(cycle.stages)},
+        )
+        self.memory.put(record)
+        self.observability.emit(TraceEvent(
+            kind="memory",
+            correlation_id=cycle.execution_id or cycle.cycle_id,
+            component="memory-fabric",
+            action="write",
+            status="completed",
+            metadata={"memoryId": record.memory_id},
+        ))
+
+    def _trace(self, order: WorkOrder, action: str, status: str, metadata: dict[str, Any]) -> None:
+        self.observability.emit(TraceEvent(
+            kind="work_order",
+            correlation_id=order.correlation_id or order.id,
+            component="governed-runtime",
+            action=action,
+            status=status,
+            metadata=metadata,
+        ))
+
+    def _audit(self, event: dict[str, Any]) -> None:
+        correlation_id = str(
+            event.get("correlation_id")
+            or event.get("executionId")
+            or event.get("memoryId")
+            or "runtime"
+        )
+        self.observability.emit(TraceEvent(
+            kind="error" if "error" in str(event.get("event", "")).lower() else "agent",
+            correlation_id=correlation_id,
+            component="governed-runtime",
+            action=str(event.get("event") or "event"),
+            metadata=event,
+        ))
