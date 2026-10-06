@@ -10,6 +10,7 @@ from typing import Any, Callable
 from .agent_execution import AgentCycle
 from .model_escalation import RecoveryPlan
 from .recovery_metrics import RecoveryMetrics
+from .no_progress_guard import NoProgressGuard
 
 
 @dataclass(frozen=True)
@@ -47,8 +48,17 @@ class RecoveryController:
         current = cycle
         metrics = self.runtime.recovery_metric(work_order_id)
         reuse_attempted = False
+        progress_guard = NoProgressGuard(max_unchanged=2)
 
         for attempt in range(self.max_attempts):
+            progress = progress_guard.observe({
+                "status": current.status,
+                "score": current.score,
+                "result": current.result,
+                "stages": current.stages,
+            })
+            if progress.should_stop:
+                return RecoveryOutcome("no_progress", current, attempt + 1, metrics, progress.reason)
             if current.score is not None and current.score >= self.threshold:
                 return RecoveryOutcome("completed", current, attempt + 1, metrics, "quality threshold met")
 

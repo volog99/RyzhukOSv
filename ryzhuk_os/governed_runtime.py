@@ -26,6 +26,7 @@ from .adaptive_router import AdaptiveRouter
 from .model_escalation import ModelEscalationController, RecoveryPlan
 from .recovery_metrics import RecoveryMetrics
 from .recovery_controller import RecoveryController
+from .output_budget_guard import OutputBudgetGuard
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,7 @@ class GovernedAgentRuntime:
         self.repository = repository
         self.token_budgeter = TokenBudgeter()
         self.adaptive_router = AdaptiveRouter()
+        self.output_budget_guard = OutputBudgetGuard()
         self.recovery_controller = ModelEscalationController()
         self.recovery_metrics: dict[str, RecoveryMetrics] = {}
         self.recovery_loop = RecoveryController(self)
@@ -206,7 +208,7 @@ class GovernedAgentRuntime:
             alias=plan.alias,
             role=role,
             estimated_tokens_in=budget.context_tokens,
-            estimated_tokens_out=plan.estimated_output_tokens,
+            estimated_tokens_out=self.output_budget_guard.constrain(\n                budget, remaining_work_fraction=1.0\n            ).allowed_tokens,
             budget_usd=Decimal(str(order.budget_usd)) if order.budget_usd else None,
             max_context_tokens=budget.context_tokens,
             priority=order.priority,
@@ -218,7 +220,7 @@ class GovernedAgentRuntime:
             "requestedAlias": plan.alias,
             "adaptiveReason": plan.reason,
             "estimatedInputTokens": budget.context_tokens,
-            "estimatedOutputTokens": plan.estimated_output_tokens,
+            "estimatedOutputTokens": request.estimated_tokens_out,
             "estimatedCostUsd": str(decision.estimated_cost_usd),
             "governorDecision": decision.governor_decision,
             "reason": decision.governor_reason,
@@ -300,7 +302,7 @@ class GovernedAgentRuntime:
             project_id=order.project_id, task_id=order.id,
             agent_id=order.assigned_agent, alias=plan.alias, role=role,
             estimated_tokens_in=budget.context_tokens,
-            estimated_tokens_out=plan.estimated_output_tokens,
+            estimated_tokens_out=self.output_budget_guard.constrain(\n                budget, remaining_work_fraction=1.0\n            ).allowed_tokens,
             budget_usd=Decimal(str(order.budget_usd)) if order.budget_usd else None,
             max_context_tokens=budget.context_tokens, priority=order.priority,
             mission_spent_usd=mission_spent_usd,
