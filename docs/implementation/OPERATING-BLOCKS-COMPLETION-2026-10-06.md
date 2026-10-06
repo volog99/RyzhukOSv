@@ -186,3 +186,21 @@ Integrato il routing adattivo nel Governed Runtime.
 - Una capability esplicita continua ad avere precedenza sulla classificazione automatica.
 
 Costo aggiuntivo: **€0 una tantum / €0 mese fissi**.
+
+
+## Reuse-First Model Recovery
+
+Aggiunto `ryzhuk_os/model_escalation.py` per introdurre una regola esplicita: un risultato insufficiente non viene automaticamente scartato.
+
+Il controller:
+- identifica materiale già prodotto che può essere riutilizzato;
+- costruisce una continuazione mirata che ordina al modello di non rigenerare le parti corrette;
+- stima i token di input potenzialmente risparmiati;
+- tenta il completamento/correzione prima di proporre un modello più potente;
+- limita il numero di escalation;
+- non consente escalation per errori di sicurezza, policy o autorizzazione;
+- considera l'escalation solo quando il Cost Governor l'ha autorizzata e resta budget disponibile.
+
+Questa separazione mantiene il modello di esecuzione governato: il controller decide il percorso di recupero, mentre l'effettiva chiamata al modello resta nel Model/Cost Router e nei relativi adapter.
+
+Costo aggiuntivo: **€0 una tantum / €0 mese fissi**. L'effetto economico atteso è una riduzione del consumo variabile di token grazie al riuso dei risultati parziali.
