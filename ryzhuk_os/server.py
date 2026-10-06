@@ -116,6 +116,8 @@ from .promotion import ApprovalToken
 from .remote_agency import RemoteAgencyService
 from .store import Store, secret_protection
 from .skill_plugin_manager import PackageError, PackageManifest, PackageState, SkillPluginManager
+from .marketplace_installer import GovernedMarketplaceInstaller, MarketplaceInstallError
+from .secure_tool_runtime import SecureToolRuntime
 
 ROOT = Path(__file__).resolve().parents[1]
 TOKEN_FILE = ROOT / "data" / "token.txt"
@@ -257,6 +259,11 @@ COMPUTE_CONTROL = ControlService(
 )
 MODEL_LAB = ModelLabService(model_service, control_service=COMPUTE_CONTROL)
 REMOTE_AGENCY = RemoteAgencyService()
+MARKETPLACE_RUNTIME = SecureToolRuntime()
+MARKETPLACE_INSTALLER = GovernedMarketplaceInstaller(
+    MARKETPLACE_RUNTIME,
+    skills_root=skills.ROOT,
+)
 MARKETPLACE = SkillPluginManager(
     audit=lambda event: STORE.note_action(
         "skill_plugin_marketplace", event.get("action", "event"), None,
@@ -6508,8 +6515,20 @@ def _marketplace_install(_match, body, _query):
         return {"error": str(error)}, 400
     if item.state is not PackageState.APPROVED:
         return {"error": "il pacchetto deve essere approvato prima dell'installazione"}, 409
-    return {"error": "installer governato non ancora collegato", "packageId": package_id,
-            "state": item.state.value}, 409
+    try:
+        result = {}
+        MARKETPLACE.install(package_id, lambda manifest: result.update(
+            MARKETPLACE_INSTALLER.install(MARKETPLACE.get(package_id))
+        ))
+    except (PackageError, MarketplaceInstallError) as error:
+        return {"error": str(error), "packageId": package_id}, 409
+    item = MARKETPLACE.get(package_id)
+    return {
+        "packageId": package_id,
+        "state": item.state.value,
+        "installedVersion": item.installed_version,
+        "result": result,
+    }
 
 
 @route("GET", "/api/tools")
