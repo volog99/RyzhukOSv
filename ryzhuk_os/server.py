@@ -506,13 +506,23 @@ def _operating_execute(_match, body, _query):
     if not is_admin():
         return {"error": "owner/admin approval required"}, 403
     try:
-        request=ExecutionRequest(
-            work_order_id=str(body.get("workOrderId","")), agent_id=str(body.get("agentId","")),
-            objective=str(body.get("objective","")), action=str(body.get("action","")),
-            model_id=str(body.get("modelId","")), connector_id=str(body.get("connectorId","")),
-            target=str(body.get("target","local")), budget_usd=float(body.get("budgetUsd",0)),
-            risk_level=str(body.get("riskLevel","low")), expected_result=str(body.get("expectedResult","")),
-            correlation_id=str(body.get("correlationId","")), metadata=dict(body.get("metadata") or {}))
+        order = GOVERNED_RUNTIME.work_orders.get(str(body.get("workOrderId", "")).strip())
+        if not order.assigned_agent:
+            return {"error": "work order must be assigned before execution"}, 409
+        request = ExecutionRequest(
+            work_order_id=order.id,
+            agent_id=order.assigned_agent,
+            objective=order.objective,
+            action=str(body.get("action") or order.objective),
+            model_id=str(body.get("modelId", "")),
+            connector_id=str(body.get("connectorId", "")),
+            target=str(body.get("target", "local")),
+            budget_usd=order.budget_usd,
+            risk_level=str(body.get("riskLevel", "low")),
+            expected_result="; ".join(order.acceptance_criteria),
+            correlation_id=order.correlation_id or order.id,
+            metadata=dict(body.get("metadata") or {}),
+        )
         return OPERATING_SPINE.execution.submit(request).to_dict()
     except (TypeError, ValueError) as exc:
         return {"error": str(exc)}, 400
