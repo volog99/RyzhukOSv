@@ -11,6 +11,8 @@ from .agent_execution import AgentCycle
 from .model_escalation import RecoveryPlan
 from .recovery_metrics import RecoveryMetrics
 from .no_progress_guard import NoProgressGuard
+from .quality_gate import GateDecision, QualityEvidence, evaluate
+from .structured_output import validate
 
 
 @dataclass(frozen=True)
@@ -59,8 +61,11 @@ class RecoveryController:
             })
             if progress.should_stop:
                 return RecoveryOutcome("no_progress", current, attempt + 1, metrics, progress.reason)
-            if current.score is not None and current.score >= self.threshold:
-                return RecoveryOutcome("completed", current, attempt + 1, metrics, "quality threshold met")
+            gate = self._quality_gate(current)
+            if gate.decision == GateDecision.ACCEPT:
+                return RecoveryOutcome("completed", current, attempt + 1, metrics, gate.reason)
+            if gate.decision == GateDecision.REJECT:
+                return RecoveryOutcome("rejected", current, attempt + 1, metrics, gate.reason)
 
             # Reuse is the first recovery action. After one insufficient reuse
             # attempt, route escalation instead of regenerating the same result.
@@ -118,4 +123,24 @@ class RecoveryController:
         return RecoveryOutcome(
             "max_attempts", current, self.max_attempts, metrics,
             "recovery attempt limit reached",
+        )
+
+    def _quality_gate(self, cycle: AgentCycle):
+        result = cycle.result or {}
+        schema_valid = True
+        schema = result.get("outputSchema")
+        if isinstance(schema, dict) and "output" in result:
+            schema_valid = validate(result.get("output"), schema).valid
+        evidence = QualityEvidence(
+            verified=bool(result.get("verified", False)),
+            evidence_count=max(0, int(result.get("evidenceCount") or 0)),
+            contradictions=max(0, int(result.get("contradictions") or 0)),
+            authorized=bool(result.get("authorized", True)),
+            schema_valid=schema_valid,
+        )
+        return evaluate(
+            score=cycle.score,
+            risk_level=cycle.proposal.risk_level,
+            evidence=evidence,
+            quality_threshold=self.threshold,
         )
