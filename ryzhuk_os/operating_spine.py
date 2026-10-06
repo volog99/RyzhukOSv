@@ -17,6 +17,7 @@ from .release_plane import ReleasePlane
 
 @dataclass
 class RyzhukOperatingSpine:
+    production: bool = False
     observability:ObservabilityFabric
     memory:MemoryFabric
     connectors:ConnectorGovernance
@@ -40,7 +41,7 @@ class RyzhukOperatingSpine:
                    ImprovementLoop(approve=approve,audit=audit),
                    ReleasePlane(audit=audit))
     def health(self)->dict[str,Any]:
-        return {"status":"ok","production":False if self.release is None else True,
+        return {"status":"ok","production":self.production,
                 "observability":self.observability.summary(),
                 "memoryRecords":len(self.memory.snapshot()),
                 "connectors":len(self.connectors.list())}
