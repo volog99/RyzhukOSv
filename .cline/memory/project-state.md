@@ -27,9 +27,9 @@
 
 ## Backlog (lavori da finire)
 - **Connector Governance**: completato 2026-10-06 (`connector_governance.py`): discovery/quarantena, verifica sicurezza/licenza, approvazione, admission read-only in produzione, disable/update e snapshot/restore.
-- **Router locale → GPU cloud**: resource estimator VRAM/RAM → se il job non sta negli 8GB della RTX 5060, delega a `RemoteExecutor` (RunPod/SSH) entro `RemoteComputeLease`. Adapter reali SSH/RunPod mancanti (ora fixture in `ryzhuk_os/remote_executor.py`).
+- **Router locale → GPU cloud**: completato 2026-10-06. Routing deterministico VRAM/RAM + obbligo `RemoteComputeLease`; adapter SSH/RunPod reali già disponibili.
 - **Training locale reale**: sostituire i `FixtureAdapter` di `ryzhuk_os/training.py` con PEFT/TRL veri (fallback a fixture senza torch). Da fare dopo installazione librerie.
-- **Weight Lab reale**: GGUF + quantizzazione via `llama-cpp-python`.
+- **Weight Lab reale**: bridge GGUF/quantizzazione completato 2026-10-06 usando il convertitore llama.cpp pinned già presente.
 - **Ambiente**: RTX 5060 8GB (Blackwell) presente; driver 616.92, CUDA 13.4. Python 3.14 ha wheel `cp314` per torch 2.11.0+cu128 e stack HF. Installare: `torch` (indice cu128) + `transformers peft trl accelerate bitsandbytes safetensors datasets`.
 
 ## Documenti canonici
