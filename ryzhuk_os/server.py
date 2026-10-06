@@ -4674,6 +4674,42 @@ def _model_lab_state(_match, _body, _query):
     return MODEL_LAB.state()
 
 
+@route("POST", "/api/model-lab/compute-plan")
+def _model_lab_compute_plan(_match, body, _query):
+    """Pianifica local/remote senza avviare il workload."""
+    if not is_admin():
+        return {"error": "solo il proprietario pianifica il compute"}, 403
+    body = body if isinstance(body, dict) else {}
+    try:
+        return MODEL_LAB.plan_compute(
+            str(body.get("recipeId") or "").strip(),
+            local_vram_gb=float(body.get("localVramGb", 0)),
+            local_ram_gb=float(body.get("localRamGb", 0)),
+        )
+    except (ContractValidationError, ValueError) as exc:
+        return {"error": str(exc)}, 400
+
+
+@route("POST", "/api/model-lab/release-candidate")
+def _model_lab_release_candidate(_match, body, _query):
+    """Release finale: review + evidenze + approvazione proprietario."""
+    if not is_admin():
+        return {"error": "solo il proprietario rilascia un candidato"}, 403
+    body = body if isinstance(body, dict) else {}
+    artifact_id = str(body.get("artifactId") or "").strip()
+    if not artifact_id:
+        return {"error": "artifactId obbligatorio"}, 400
+    try:
+        return {"slots": MODEL_LAB.release_candidate(
+            artifact_id,
+            review_approved=bool(body.get("reviewApproved", False)),
+            evidence=tuple(str(x) for x in body.get("evidence", ()) if str(x).strip()),
+            owner_approved=bool(body.get("ownerApproved", False)),
+        )}
+    except ContractValidationError as exc:
+        return {"error": str(exc)}, 400
+
+
 @route("POST", "/api/model-lab/recipe")
 def _model_lab_recipe(_match, body, _query):
     """Salva una ricetta di addestramento; solo il proprietario."""
