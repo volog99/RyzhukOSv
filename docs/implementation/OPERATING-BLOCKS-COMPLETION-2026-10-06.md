@@ -1,0 +1,75 @@
+# RyzhukOS — completamento dei blocchi operativi
+
+Data: 2026-10-06  
+Branch canonico: `master`
+
+## Obiettivo
+
+Collegare i sottosistemi già presenti in RyzhukOS in un unico piano operativo governato, senza creare un secondo motore di policy. I nuovi componenti sono boundary/composition layer: riusano governance, lease, model registry, audit e release gate esistenti.
+
+## Blocchi completati
+
+| # | Blocco | Implementazione |
+|---|---|---|
+| 1 | Remote Training | `ryzhuk_os/remote_training.py` |
+| 2 | Execution Plane | `ryzhuk_os/execution_plane.py` |
+| 3 | Connector Runtime | `ryzhuk_os/connector_runtime.py` |
+| 4 | Agent Execution Loop | `ryzhuk_os/agent_execution.py` |
+| 5 | Memory 2.0 | `ryzhuk_os/memory_fabric.py` |
+| 6 | Evaluation / Self-Improvement | `ryzhuk_os/improvement_loop.py` |
+| 7 | Production / Release Plane | `ryzhuk_os/release_plane.py` |
+| 8 | Unified Observability | `ryzhuk_os/observability_fabric.py` |
+| 9 | Composition Root | `ryzhuk_os/operating_spine.py` |
+
+## Flusso risultante
+
+`Intent → Work Order → Context → Proposal → Risk → Authorization → Execution → Observation → Evaluation → Memory/Evidence → Improvement Proposal → Review/Approval → Artifact → Release Candidate → Staging → Production`
+
+Per il training:
+
+`Recipe → Preflight → Compute/Lease → Provider Adapter → Training Job → Artifact SHA-256 → Attestation → Candidate → Evaluation → Release Gate → Owner Approval → Stable`
+
+## Sicurezza
+
+- Remote training richiede `RemoteComputeLease` attiva e operazione `run`.
+- Un job remoto completato senza artifact ID e SHA-256 viene rifiutato.
+- L'attestazione remota richiede lease ID.
+- I connector devono essere APPROVED prima della registrazione del runtime adapter.
+- In production le operazioni connector write/delete/deploy/admin sono negate dal runtime salvo policy esplicita; il default resta fail-closed.
+- L'Execution Plane richiede autorizzazione esplicita.
+- Il ciclo di self-improvement non applica automaticamente una modifica critica: serve una funzione di approval.
+- Il Release Plane richiede evidenze, SBOM, rollback reference e deployment lease per production.
+
+## Test aggiunti
+
+`tests/test_governed_operating_planes.py` copre:
+- authorization fail-closed;
+- esecuzione attraverso adapter;
+- ranking/scoping della memory fabric;
+- correlazione observability;
+- approval del miglioramento;
+- blocco di release senza evidenze.
+
+Non viene dichiarata l'esecuzione della suite finché non è disponibile un runner verificabile.
+
+## Costi
+
+### Una tantum
+**€0 di infrastruttura obbligatoria** per questi blocchi: sono layer Python e contratti che funzionano local-first.
+
+### Ricorrente
+**€0 fisso/mese**.
+
+Costi variabili solo quando si attivano risorse esterne:
+- GPU remote: consumo provider;
+- API modelli: consumo provider;
+- storage/logging cloud: consumo effettivo;
+- connector SaaS: eventuale tariffa del servizio.
+
+## Stato reale
+
+Il repository ora dispone dei contratti e dei punti di integrazione per tutti gli otto blocchi. Il Remote Training è diventato realmente orchestrabile tramite adapter provider, ma la disponibilità effettiva di una GPU/credential/provider resta una configurazione operativa esterna al repository. Analogamente, connector e deployment reali richiedono adapter/configurazioni autorizzate.
+
+## Prossima fase tecnica
+
+La fase successiva non è aggiungere altri moduli isolati: è collegare questi boundary alle route/API e ai servizi già esistenti, aggiungere test di integrazione end-to-end e poi eseguire la quality gate completa sul repository.
