@@ -602,6 +602,14 @@ class WorkflowStore:
             self._db.execute("DELETE FROM workflow_queue WHERE id=?", (item_id,))
             self._db.commit()
 
+    def dead_letter_work_order(self, work_order_id: str, reason: str, payload: dict | None = None) -> None:
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO dead_letter (id, work_order_id, reason, payload, created_at) VALUES (?, ?, ?, ?, ?)",
+                (uuid.uuid4().hex, work_order_id, reason, canonical_json(payload or {}), utc_now()),
+            )
+            self._db.commit()
+
     def dead_letters(self) -> list[dict]:
         rows = self._db.execute(
             "SELECT id, work_order_id, reason, payload, created_at"
