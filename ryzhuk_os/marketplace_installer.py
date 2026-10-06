@@ -107,6 +107,36 @@ class GovernedMarketplaceInstaller:
         self.skills_root = skills_root
         self._fetch = fetch or self.fetcher.fetch
 
+    def preflight(self, package: ManagedPackage) -> dict:
+        """Verify an approved skill before installation without mutating runtime."""
+        if not package.approved or package.state.value != "approved":
+            raise MarketplaceInstallError("package must be explicitly approved")
+        if package.manifest.kind.lower() != "skill":
+            raise MarketplaceInstallError("automatic preflight supports only skill packages")
+        if not package.manifest.license_name.strip():
+            raise MarketplaceInstallError("package license is missing")
+        parsed = urllib.parse.urlparse(package.manifest.source_url)
+        if parsed.scheme != "https" or not parsed.hostname:
+            raise MarketplaceInstallError("package source must use HTTPS")
+        downloaded = self._fetch(package.manifest.source_url)
+        digest = checksum(downloaded.content)
+        if digest != package.manifest.checksum:
+            raise MarketplaceInstallError("download checksum does not match manifest")
+        try:
+            text = downloaded.content.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise MarketplaceInstallError("skill package must be UTF-8 text") from error
+        skill = parse_skill(text)
+        if skill is None:
+            raise MarketplaceInstallError("downloaded package is not a valid SKILL.md")
+        return {
+            "securityOk": True,
+            "licenseOk": True,
+            "sha256": digest,
+            "skill": skill["name"],
+            "finalUrl": downloaded.final_url,
+        }
+
     def install(self, package: ManagedPackage) -> dict:
         if not package.approved or package.state.value != "approved":
             raise MarketplaceInstallError("package must be explicitly approved")
