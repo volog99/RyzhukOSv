@@ -115,6 +115,7 @@ from .project_intelligence.contracts import ProjectIntelligenceError
 from .promotion import ApprovalToken
 from .remote_agency import RemoteAgencyService
 from .store import Store, secret_protection
+from .skill_plugin_manager import PackageError, PackageManifest, PackageState, SkillPluginManager
 
 ROOT = Path(__file__).resolve().parents[1]
 TOKEN_FILE = ROOT / "data" / "token.txt"
@@ -256,6 +257,12 @@ COMPUTE_CONTROL = ControlService(
 )
 MODEL_LAB = ModelLabService(model_service, control_service=COMPUTE_CONTROL)
 REMOTE_AGENCY = RemoteAgencyService()
+MARKETPLACE = SkillPluginManager(
+    audit=lambda event: STORE.note_action(
+        "skill_plugin_marketplace", event.get("action", "event"), None,
+        f"{event.get('package', '')}@{event.get('version', '')}", event.get("package"),
+    )
+)
 
 # -- utenti e sessioni -------------------------------------------------
 
@@ -6328,6 +6335,159 @@ def _offices_staff(_match, body, _query):
         else f"nessuna chiave per {provider}: il ruolo non puo' ancora parlare",
         "staffed": dashboard.ready_count(dashboard.staffing(STORE.agents(), STORE.credentials())),
     }
+
+
+@route("GET", "/api/integrations")
+def _integrations(_match, _body, query):
+    """Catalogo dei connettori/plugin: metadata-only, nessuna installazione automatica."""
+    raw = (query.get("level") or [""])[0].strip()
+    level = None
+    if raw:
+        try:
+            level = integration_catalog.IntegrationLevel(int(raw))
+        except (TypeError, ValueError):
+            return {"error": "livello non valido: usare 1..4"}, 400
+    return {
+        "integrations": [
+            {
+                "id": item.id, "name": item.name, "category": item.category,
+                "level": item.level.value, "transport": item.transport,
+                "auth": item.auth, "description": item.description,
+                "tags": list(item.tags),
+            }
+            for item in integration_catalog.integrations(level)
+        ],
+        "onlineSkillLibraries": [
+            {
+                "id": item.id, "name": item.name, "url": item.url,
+                "kind": item.kind, "trust": item.trust,
+                "licenseRule": item.license_rule,
+            }
+            for item in integration_catalog.online_skill_libraries()
+        ],
+    }
+
+
+@route("GET", "/api/marketplace/packages")
+def _marketplace_packages(_match, _body, _query):
+    """Pacchetti scoperti: stato, verifiche e storico; mai codice eseguibile."""
+    return {
+        "packages": [
+            {
+                "manifest": {
+                    "packageId": item.manifest.package_id,
+                    "name": item.manifest.name,
+                    "version": item.manifest.version,
+                    "sourceUrl": item.manifest.source_url,
+                    "kind": item.manifest.kind,
+                    "license": item.manifest.license_name,
+                    "checksum": item.manifest.checksum,
+                    "dependencies": list(item.manifest.dependencies),
+                    "capabilities": list(item.manifest.capabilities),
+                    "permissions": list(item.manifest.permissions),
+                    "author": item.manifest.author,
+                    "description": item.manifest.description,
+                },
+                "state": item.state.value,
+                "securityOk": item.security_ok,
+                "licenseOk": item.license_ok,
+                "approved": item.approved,
+                "installedVersion": item.installed_version,
+                "history": list(item.history),
+            }
+            for item in MARKETPLACE.list()
+        ]
+    }
+
+
+@route("POST", "/api/marketplace/discover")
+def _marketplace_discover(_match, body, _query):
+    """Introduce un manifest nel sistema: nasce sempre in quarantena."""
+    try:
+        manifest = PackageManifest(
+            package_id=str(body.get("packageId") or "").strip(),
+            name=str(body.get("name") or "").strip(),
+            version=str(body.get("version") or "").strip(),
+            source_url=str(body.get("sourceUrl") or "").strip(),
+            kind=str(body.get("kind") or "skill").strip(),
+            license_name=str(body.get("license") or body.get("licenseName") or "").strip(),
+            checksum=str(body.get("checksum") or "").strip(),
+            dependencies=tuple(str(x) for x in (body.get("dependencies") or [])),
+            capabilities=tuple(str(x) for x in (body.get("capabilities") or [])),
+            permissions=tuple(str(x) for x in (body.get("permissions") or [])),
+            author=str(body.get("author") or "").strip(),
+            description=str(body.get("description") or "").strip(),
+        )
+        item = MARKETPLACE.discover(manifest)
+    except (PackageError, TypeError) as error:
+        return {"error": str(error)}, 400
+    return {"packageId": item.manifest.package_id, "state": item.state.value}
+
+
+@route("POST", "/api/marketplace/verify")
+def _marketplace_verify(_match, body, _query):
+    """Registra l'esito di security scan e verifica licenza."""
+    package_id = str(body.get("packageId") or "").strip()
+    try:
+        MARKETPLACE.verify(
+            package_id,
+            security_ok=bool(body.get("securityOk")),
+            license_ok=bool(body.get("licenseOk")),
+        )
+        item = MARKETPLACE.get(package_id)
+    except PackageError as error:
+        return {"error": str(error)}, 400
+    return {"packageId": package_id, "state": item.state.value,
+            "securityOk": item.security_ok, "licenseOk": item.license_ok}
+
+
+@route("POST", "/api/marketplace/approve")
+def _marketplace_approve(_match, body, _query):
+    """Approvazione esplicita del proprietario dopo le verifiche."""
+    if not is_admin():
+        return {"error": "solo il proprietario puo' approvare un pacchetto"}, 403
+    try:
+        package_id = str(body.get("packageId") or "").strip()
+        MARKETPLACE.approve(package_id)
+        item = MARKETPLACE.get(package_id)
+    except PackageError as error:
+        return {"error": str(error)}, 400
+    return {"packageId": package_id, "state": item.state.value, "approved": item.approved}
+
+
+@route("POST", "/api/marketplace/disable")
+def _marketplace_disable(_match, body, _query):
+    """Disabilita un pacchetto installato senza rimuovere i suoi dati."""
+    if not is_admin():
+        return {"error": "solo il proprietario puo' disabilitare un pacchetto"}, 403
+    try:
+        package_id = str(body.get("packageId") or "").strip()
+        MARKETPLACE.disable(package_id)
+        item = MARKETPLACE.get(package_id)
+    except PackageError as error:
+        return {"error": str(error)}, 400
+    return {"packageId": package_id, "state": item.state.value}
+
+
+@route("POST", "/api/marketplace/install")
+def _marketplace_install(_match, body, _query):
+    """L'installazione online non puo' bypassare il runtime governato.
+
+    Il manager supporta installer controllati, ma il server non accetta callback
+    dal payload HTTP: finche' il bridge Secure Tool Runtime non viene collegato,
+    l'endpoint resta intenzionalmente fail-closed.
+    """
+    if not is_admin():
+        return {"error": "solo il proprietario puo' installare un pacchetto"}, 403
+    package_id = str(body.get("packageId") or "").strip()
+    try:
+        item = MARKETPLACE.get(package_id)
+    except PackageError as error:
+        return {"error": str(error)}, 400
+    if item.state is not PackageState.APPROVED:
+        return {"error": "il pacchetto deve essere approvato prima dell'installazione"}, 409
+    return {"error": "installer governato non ancora collegato", "packageId": package_id,
+            "state": item.state.value}, 409
 
 
 @route("GET", "/api/tools")
