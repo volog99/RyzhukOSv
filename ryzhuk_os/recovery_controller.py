@@ -1,0 +1,94 @@
+"""End-to-end reuse-first recovery controller.
+
+Policy only: execution remains in GovernedAgentRuntime and explicit adapters.
+"""
+from __future__ import annotations
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any, Callable
+
+from .agent_execution import AgentCycle
+from .model_escalation import RecoveryPlan
+from .recovery_metrics import RecoveryMetrics
+
+
+@dataclass(frozen=True)
+class RecoveryOutcome:
+    status: str
+    final_cycle: AgentCycle
+    attempts: int
+    metrics: RecoveryMetrics
+    reason: str = ""
+
+
+class RecoveryController:
+    """Close the recovery loop without bypassing runtime governance."""
+
+    def __init__(self, runtime: Any, *, threshold: float = 0.80, max_attempts: int = 2):
+        self.runtime = runtime
+        self.threshold = threshold
+        self.max_attempts = max(1, max_attempts)
+
+    def recover(
+        self,
+        work_order_id: str,
+        cycle: AgentCycle,
+        adapter_factory: Callable[[str, AgentCycle], Any],
+        *,
+        budget_remaining_usd: Decimal | None = None,
+        governor_decision: str = "deny",
+        failure_class: str = "quality",
+        escalation_count: int = 0,
+    ) -> RecoveryOutcome:
+        current = cycle
+        metrics = self.runtime.recovery_metric(work_order_id)
+        for attempt in range(self.max_attempts):
+            if current.score is not None and current.score >= self.threshold:
+                return RecoveryOutcome("completed", current, attempt + 1, metrics, "quality threshold met")
+
+            plan: RecoveryPlan = self.runtime.plan_recovery(
+                work_order_id, current,
+                escalation_count=escalation_count,
+                failure_class=failure_class,
+                governor_decision=governor_decision,
+                budget_remaining_usd=budget_remaining_usd,
+            )
+
+            if plan.action == "reuse":
+                self.runtime.record_reuse_attempt(work_order_id, plan)
+                child = self.runtime.create_continuation_work_order(
+                    work_order_id, current, plan,
+                    budget_remaining_usd=budget_remaining_usd,
+                )
+                current = self.runtime.execute(child.id, adapter_factory(child.id, current))
+                work_order_id = child.id
+                metrics = self.runtime.recovery_metric(work_order_id)
+                continue
+
+            if plan.action == "escalate":
+                order = self.runtime.work_orders.get(work_order_id)
+                provider = getattr(current.proposal, "context", {}).get("provider", "")
+                model = current.proposal.model_id
+                if not provider or not model:
+                    return RecoveryOutcome("blocked", current, attempt + 1, metrics,
+                                            "escalation requires current provider and model")
+                decision = self.runtime.route_escalation(
+                    order, current_provider=provider, current_model=model,
+                    mission_spent_usd=metrics.actual_cost_usd,
+                )
+                if not decision.allowed:
+                    return RecoveryOutcome("blocked", current, attempt + 1, metrics,
+                                            decision.governor_reason)
+                self.runtime.record_escalation_attempt(work_order_id, decision.estimated_cost_usd)
+                current = self.runtime.execute(
+                    work_order_id, adapter_factory(work_order_id, current)
+                )
+                escalation_count += 1
+                metrics = self.runtime.recovery_metric(work_order_id)
+                continue
+
+            return RecoveryOutcome(plan.action, current, attempt + 1, metrics, plan.reason)
+
+        return RecoveryOutcome("max_attempts", current, self.max_attempts,
+                               self.runtime.recovery_metric(work_order_id),
+                               "recovery attempt limit reached")
