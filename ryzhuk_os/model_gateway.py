@@ -624,6 +624,65 @@ class Gateway:
                 seen.add(entry.model_id)
         return tuple(ordered)
 
+    def sync_openrouter_catalog(
+        self,
+        payload: Mapping[str, object],
+        *,
+        allowlist: Sequence[str] = (),
+    ) -> "Gateway":
+        """Deriva un nuovo gateway dal payload /models di OpenRouter.
+
+        Nessuna rete viene aperta qui: il chiamante fornisce il payload già
+        ottenuto dal connettore/account layer. I modelli non presenti nella
+        allowlist vengono esclusi quando l'allowlist è valorizzata. Le
+        capability nuove partono conservativamente da economy-fast.
+        """
+        rows = payload.get("data", ())
+        if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
+            raise ContractValidationError("OpenRouter catalog payload.data must be a sequence")
+        allowed = set(allowlist)
+        known = {entry.model_id: entry for entry in self._roster}
+        synced: list[CatalogEntry] = [
+            entry for entry in self._roster if entry.provider != "OpenRouter"
+        ]
+        for row in rows:
+            if not isinstance(row, Mapping):
+                continue
+            model_id = str(row.get("id", "")).strip()
+            if not model_id or (allowed and model_id not in allowed):
+                continue
+            existing = known.get(model_id)
+            context = int(row.get("context_length") or (existing.context_window if existing else 0))
+            if context <= 0:
+                continue
+            pricing = row.get("pricing") or {}
+            free = False
+            if isinstance(pricing, Mapping):
+                try:
+                    free = float(pricing.get("prompt") or 0) == 0 and float(
+                        pricing.get("completion") or 0
+                    ) == 0
+                except (TypeError, ValueError):
+                    free = False
+            synced.append(CatalogEntry(
+                provider="OpenRouter",
+                commercial_name=str(row.get("name") or (existing.commercial_name if existing else model_id)),
+                model_id=model_id,
+                capabilities=existing.capabilities if existing else ("economy-fast",),
+                context_window=context,
+                cost_tier="free" if free else "standard",
+                modalities=existing.modalities if existing else ("text",),
+                snapshot=str(row.get("id") or model_id),
+                free=free,
+                zdr=existing.zdr if existing else False,
+            ))
+        return Gateway(
+            providers=tuple(self._providers.values()),
+            roster=tuple(synced),
+            environ=self._environ,
+            breakers=self._breakers,
+        )
+
     def fallback_chain(
         self, entry: CatalogEntry, preview_opt_in: bool = False
     ) -> tuple[CatalogEntry, ...]:
