@@ -22,6 +22,7 @@ from .work_order_execution_bridge import WorkOrderExecutionBridge
 from .work_orders import WorkOrder, WorkOrderEngine
 from .durable_execution import DurableExecutionCoordinator
 from .token_budget import TokenBudgeter
+from .adaptive_router import AdaptiveRouter
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,7 @@ class GovernedAgentRuntime:
     ) -> None:
         self.repository = repository
         self.token_budgeter = TokenBudgeter()
+        self.adaptive_router = AdaptiveRouter()
         self.bus = AgentMessageBus(repository)
         self.work_orders = WorkOrderEngine(repository, self.bus)
         self.context_broker = ContextBroker(repository, self.bus)
@@ -127,23 +129,41 @@ class GovernedAgentRuntime:
         })
         return cycle
 
-    def route_model(self, order: WorkOrder, *, alias: str, role: str) -> ModelRouteDecision:
+    def route_model(self, order: WorkOrder, *, alias: str = "", role: str = "worker") -> ModelRouteDecision:
         if self.model_router is None or self.cost_store is None:
             raise RuntimeError("model routing requires gateway and cost_store")
+        budget = self.token_budgeter.plan(
+            max_context_tokens=max(1, order.max_context_tokens or 1000),
+            priority=order.priority,
+            objective=order.objective,
+        )
+        plan = self.adaptive_router.plan(
+            objective=order.objective,
+            priority=order.priority,
+            context_tokens=budget.context_tokens,
+            role=role,
+            preferred_alias=alias,
+        )
         request = ModelRouteRequest(
             project_id=order.project_id,
             task_id=order.id,
             agent_id=order.assigned_agent,
-            alias=alias,
+            alias=plan.alias,
             role=role,
+            estimated_tokens_in=budget.context_tokens,
+            estimated_tokens_out=plan.estimated_output_tokens,
             budget_usd=Decimal(str(order.budget_usd)) if order.budget_usd else None,
-            max_context_tokens=order.max_context_tokens,
+            max_context_tokens=budget.context_tokens,
             priority=order.priority,
-            reason=order.objective,
+            reason=order.objective + "; adaptive: " + plan.reason,
         )
         decision = self.model_router.choose(request, store=self.cost_store)
         self._trace(order, "model.route", "ok" if decision.allowed else "blocked", {
             "modelId": decision.chosen.chosen_id,
+            "requestedAlias": plan.alias,
+            "adaptiveReason": plan.reason,
+            "estimatedInputTokens": budget.context_tokens,
+            "estimatedOutputTokens": plan.estimated_output_tokens,
             "estimatedCostUsd": str(decision.estimated_cost_usd),
             "governorDecision": decision.governor_decision,
             "reason": decision.governor_reason,
