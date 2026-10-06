@@ -2,6 +2,11 @@
 
 ## Unreleased — 6 ottobre 2026
 
+### Compute & Weight Lab
+
+- Router locale/remoto hardenizzato con decisione deterministica VRAM/RAM e `RemoteComputeLease` obbligatoria per il remoto.
+- Aggiunto bridge reale GGUF/quantizzazione basato sul convertitore llama.cpp pinned esistente, con checksum e pubblicazione solo Candidate.
+
 ### Connector Governance
 
 - Aggiunto admission layer separato dal transport MCP: discovery in quarantena, verifica sicurezza/licenza, approvazione esplicita, disable e update.
