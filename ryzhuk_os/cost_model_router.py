@@ -207,6 +207,10 @@ class CostModelRouter:
             fallbacks_considered=tuple(considered),
         )
 
+    def provider_for_model(self, model_id: str) -> str:
+        """Return the catalog provider for a model without exposing private entries."""
+        return self._entry(model_id).provider
+
     def _entry(self, model_id: str):
         for entry in self.gateway.entries():
             if entry.model_id == model_id:
