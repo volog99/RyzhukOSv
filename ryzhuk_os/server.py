@@ -375,6 +375,28 @@ def snapshot() -> dict:
         "arenaModels": STORE.ratings("model"),
         "schedules": STORE.schedules(),
         "catalog": providers.CATALOG,
+        "integrations": [
+            {
+                "id": item.id, "name": item.name, "category": item.category,
+                "level": item.level.value, "transport": item.transport,
+                "auth": item.auth, "description": item.description,
+                "tags": list(item.tags),
+            }
+            for item in integration_catalog.integrations()
+        ],
+        "onlineSkillLibraries": [
+            {"id": item.id, "name": item.name, "url": item.url, "kind": item.kind,
+             "trust": item.trust, "licenseRule": item.license_rule}
+            for item in integration_catalog.online_skill_libraries()
+        ],
+        "marketplace": [
+            {"packageId": item.manifest.package_id, "name": item.manifest.name,
+             "version": item.manifest.version, "kind": item.manifest.kind,
+             "state": item.state.value, "securityOk": item.security_ok,
+             "licenseOk": item.license_ok, "approved": item.approved,
+             "installedVersion": item.installed_version}
+            for item in MARKETPLACE.list()
+        ],
         "protection": secret_protection(),
         "serverTime": time.time(),
     }
