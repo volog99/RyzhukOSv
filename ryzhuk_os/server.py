@@ -454,6 +454,7 @@ GOVERNED_RUNTIME = GovernedAgentRuntime(
     authorize=lambda _request: is_admin(),
     observability=OPERATING_SPINE.observability,
     memory=OPERATING_SPINE.memory,
+    workflow_store=STORE.workflow_store,
 )
 
 ROUTES: list[tuple[str, re.Pattern, Callable[..., Any]]] = []
