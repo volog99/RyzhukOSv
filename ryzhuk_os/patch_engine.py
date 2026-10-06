@@ -43,54 +43,60 @@ class PatchEngine:
         if result.status != "validated":
             return result
         lines = patch.splitlines()
-        current: list[str] | None = None
-        path: str | None = None
-        output: list[str] = []
-        changed: list[str] = []
         i = 0
+        changed: list[str] = []
         while i < len(lines):
-            line = lines[i]
-            if line.startswith("--- "):
+            if not lines[i].startswith("--- "):
                 i += 1
                 continue
-            if line.startswith("+++ "):
-                raw = line[4:].strip().split("\t", 1)[0]
-                path = raw[2:] if raw.startswith("b/") else raw
-                current = (self.root / path).read_text(encoding="utf-8").splitlines(keepends=True)
-                output = []
-                changed.append(path)
-                i += 1
-                continue
-            if line.startswith("@@"):
-                m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
-                if not m or current is None:
+            old_raw = lines[i][4:].strip().split("\t", 1)[0]
+            i += 1
+            if i >= len(lines) or not lines[i].startswith("+++ "):
+                raise ValueError("missing new-file header")
+            new_raw = lines[i][4:].strip().split("\t", 1)[0]
+            i += 1
+            if new_raw == "/dev/null":
+                raise ValueError("file deletion is not supported by this MVP")
+            path = new_raw[2:] if new_raw.startswith("b/") else new_raw
+            target = (self.root / path).resolve()
+            if not target.exists():
+                raise FileNotFoundError(path)
+            original = target.read_text(encoding="utf-8").splitlines(keepends=True)
+            output: list[str] = []
+            cursor = 0
+            while i < len(lines) and lines[i].startswith("@@"):
+                m = re.match(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", lines[i])
+                if not m:
                     raise ValueError("invalid unified diff hunk")
-                old_pos = int(m.group(1)) - 1
-                output.extend(current[:old_pos])
+                old_start = int(m.group(1)) - 1
                 i += 1
-                while i < len(lines) and not lines[i].startswith("@@") and not lines[i].startswith("--- "):
+                if old_start < cursor or old_start > len(original):
+                    raise ValueError("hunk position is outside target")
+                output.extend(original[cursor:old_start])
+                while i < len(lines) and not lines[i].startswith(("@@", "--- ")):
                     h = lines[i]
                     if h.startswith(" "):
-                        output.append(h[1:] + "\n")
+                        expected = h[1:] + "\n"
+                        if old_start < 0:
+                            raise ValueError("invalid hunk")
+                        if cursor >= len(original) or original[cursor].rstrip("\n") != h[1:]:
+                            raise ValueError("patch context mismatch")
+                        output.append(original[cursor])
+                        cursor += 1
+                    elif h.startswith("-"):
+                        if cursor >= len(original) or original[cursor].rstrip("\n") != h[1:]:
+                            raise ValueError("patch deletion mismatch")
+                        cursor += 1
                     elif h.startswith("+"):
                         output.append(h[1:] + "\n")
-                    elif h.startswith("-"):
-                        pass
                     elif h == "\\ No newline at end of file":
                         pass
                     else:
-                        break
+                        raise ValueError("invalid hunk line")
                     i += 1
-                current = current[old_pos:]
-                # Remaining hunks are handled by restarting from current content.
-                current = output + current[len(output):] if False else output
-                continue
-            i += 1
-        if path is None:
-            return PatchResult("rejected", reason="invalid patch")
-        # Re-apply using a conservative single-hunk implementation above.
-        target = self.root / path
-        target.write_text("".join(current or ()), encoding="utf-8")
+            output.extend(original[cursor:])
+            target.write_text("".join(output), encoding="utf-8")
+            changed.append(path)
         return PatchResult("applied", tuple(dict.fromkeys(changed)), result.insertions, result.deletions)
 
     @staticmethod
