@@ -82,3 +82,26 @@ La fase successiva non è aggiungere altri moduli isolati: è collegare questi b
 È stato aggiunto `tests/test_work_order_execution_bridge.py` per verificare il percorso completo Work Order → Agent Loop → Execution Plane → stato finale.
 
 Questa integrazione mantiene il principio fail-closed: il bridge non crea automaticamente un agente o un'azione; utilizza esclusivamente il Work Order già assegnato.
+
+
+## Governed runtime end-to-end
+
+Aggiunto `ryzhuk_os/governed_runtime.py` come percorso canonico per collegare i componenti già esistenti senza creare un secondo motore di policy:
+
+`Work Order → Context Broker → Cost/Model Router → Execution Plane → Evaluation Score → Memory Fabric → Observability`.
+
+Il runtime usa il `WorkOrderEngine` e il `ContractRepository` esistenti come fonte di verità. L'esecuzione concreta richiede sempre un adapter esplicito; il runtime non scopre né esegue codice arbitrario autonomamente.
+
+Il server ora espone anche `POST /api/operating/work-orders/<id>/prepare` per preparare un Work Order assegnato e ottenere contesto, eventuale routing modello e motivazione del routing. L'endpoint richiede amministratore/proprietario.
+
+La precedente rotta `POST /api/operating/execute` è stata irrigidita: agent, objective, budget, acceptance criteria e correlation id vengono derivati dal Work Order canonico invece che accettati dal body della richiesta.
+
+Aggiunto `tests/test_governed_runtime.py` per coprire esecuzione consentita, valutazione, scrittura in memoria, osservabilità e blocco dell'esecuzione negata.
+
+### Costi della modifica
+
+Costo una tantum infrastrutturale obbligatorio: **€0**.
+
+Costo ricorrente fisso aggiuntivo: **€0/mese**.
+
+Restano variabili soltanto eventuali costi dei modelli API, GPU remote, storage o servizi esterni scelti durante l'esecuzione.
