@@ -73,3 +73,12 @@ Il repository ora dispone dei contratti e dei punti di integrazione per tutti gl
 ## Prossima fase tecnica
 
 La fase successiva non è aggiungere altri moduli isolati: è collegare questi boundary alle route/API e ai servizi già esistenti, aggiungere test di integrazione end-to-end e poi eseguire la quality gate completa sul repository.
+
+
+## Integrazione runtime — fase successiva
+
+È stato aggiunto `ryzhuk_os/work_order_execution_bridge.py` per collegare il Work Order Engine al Governed Agent Execution Loop. Il bridge verifica l'assegnazione, porta il Work Order in `in_progress`, costruisce una proposta esplicita, esegue attraverso l'Execution Plane e sincronizza il risultato in `completed/failed/blocked`.
+
+È stato aggiunto `tests/test_work_order_execution_bridge.py` per verificare il percorso completo Work Order → Agent Loop → Execution Plane → stato finale.
+
+Questa integrazione mantiene il principio fail-closed: il bridge non crea automaticamente un agente o un'azione; utilizza esclusivamente il Work Order già assegnato.
