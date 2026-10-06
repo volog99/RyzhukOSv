@@ -14,6 +14,7 @@ from .agent_message_bus import AgentMessage, AgentMessageBus
 from .contract_store import ContractRepository
 from .work_orders import WorkOrder
 from .repo_index import RepoIndex
+from .memory_index import MemoryIndex
 
 DETAIL_LEVELS = ("focused", "standard", "broad")
 
@@ -63,13 +64,15 @@ class ContextSource(Protocol):
 class ContextBroker:
     """Routes a small context slice instead of replaying a shared chat."""
 
-    def __init__(self, repository: ContractRepository, bus: AgentMessageBus, repo_index: RepoIndex | None = None):
+    def __init__(self, repository: ContractRepository, bus: AgentMessageBus, repo_index: RepoIndex | None = None, memory_index: MemoryIndex | None = None):
         self.repository = repository
         self.bus = bus
         self._sources: dict[str, ContextSource] = {}
         self.register_source(_WorkOrderSource(repository))
         if repo_index is not None:
             self.register_source(_RepoIndexSource(repo_index))
+        if memory_index is not None:
+            self.register_source(_MemoryIndexSource(memory_index))
 
     def register_source(self, source: ContextSource) -> None:
         if not source.name.strip():
@@ -204,4 +207,17 @@ class _RepoIndexSource:
                 relevance=match.score,
             )
             for match in self.index.search(request.need, limit=20)
+        ]
+
+
+class _MemoryIndexSource:
+    name = "memory"
+
+    def __init__(self, index: MemoryIndex):
+        self.index = index
+
+    def search(self, request: ContextRequest) -> list[ContextItem]:
+        return [
+            ContextItem(ref=match.ref, source=self.name, text=match.text, relevance=match.score)
+            for match in self.index.search(project_id=request.project_id, query=request.need, limit=20)
         ]
