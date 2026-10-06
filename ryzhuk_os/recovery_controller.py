@@ -80,8 +80,13 @@ class RecoveryController:
 
             order = self.runtime.work_orders.get(work_order_id)
             model = current.proposal.model_id
+            if not model:
+                return RecoveryOutcome(
+                    "blocked", current, attempt + 1, metrics,
+                    "escalation requires a resolvable current provider and model",
+                )
             provider = self.runtime.provider_for_model(model)
-            if not provider or not model:
+            if not provider:
                 return RecoveryOutcome(
                     "blocked", current, attempt + 1, metrics,
                     "escalation requires a resolvable current provider and model",
