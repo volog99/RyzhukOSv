@@ -37,6 +37,7 @@ class ModelRouteRequest:
     current_provider: str = ""
     current_model: str = ""
     reason: str = ""
+    escalation_only: bool = False
 
     def __post_init__(self) -> None:
         for name in ("project_id", "task_id", "agent_id", "alias", "role"):
@@ -96,6 +97,28 @@ class CostModelRouter:
         candidates = (initial.chosen_id,) + tuple(
             item for item in initial.alternatives if item != initial.chosen_id
         )
+        if request.escalation_only:
+            if not request.current_model or not request.current_provider:
+                return ModelRouteDecision(
+                    chosen=initial, estimated_cost_usd=Decimal("0"),
+                    governor_decision="deny",
+                    governor_reason="escalation requires current provider/model",
+                    fallbacks_considered=tuple(),
+                )
+            candidates = tuple(
+                model_id for model_id in candidates
+                if self._is_more_expensive_than_current(
+                    request.current_provider, request.current_model,
+                    self._entry(model_id).provider, self._entry(model_id).model_id,
+                )
+            )
+            if not candidates:
+                return ModelRouteDecision(
+                    chosen=initial, estimated_cost_usd=Decimal("0"),
+                    governor_decision="deny",
+                    governor_reason="no more expensive candidate available for escalation",
+                    fallbacks_considered=tuple(),
+                )
 
         considered: list[str] = []
         selected: RoutingDecision | None = None
