@@ -23,6 +23,7 @@ from .work_orders import WorkOrder, WorkOrderEngine
 from .durable_execution import DurableExecutionCoordinator
 from .token_budget import TokenBudgeter
 from .adaptive_router import AdaptiveRouter
+from .model_escalation import ModelEscalationController, RecoveryPlan
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,7 @@ class GovernedAgentRuntime:
         self.repository = repository
         self.token_budgeter = TokenBudgeter()
         self.adaptive_router = AdaptiveRouter()
+        self.recovery_controller = ModelEscalationController()
         self.bus = AgentMessageBus(repository)
         self.work_orders = WorkOrderEngine(repository, self.bus)
         self.context_broker = ContextBroker(repository, self.bus)
@@ -128,6 +130,27 @@ class GovernedAgentRuntime:
             "score": cycle.score,
         })
         return cycle
+
+    def plan_recovery(
+        self, work_order_id: str, cycle: AgentCycle, *,
+        escalation_count: int = 0, failure_class: str = "quality",
+        governor_decision: str = "deny", budget_remaining_usd: Decimal | None = None,
+    ) -> RecoveryPlan:
+        """Choose reuse-before-escalation without executing a model."""
+        order = self.work_orders.get(work_order_id)
+        plan = self.recovery_controller.decide(
+            objective=order.objective, result=cycle.result, score=cycle.score,
+            escalation_count=escalation_count, budget_remaining_usd=budget_remaining_usd,
+            governor_decision=governor_decision, failure_class=failure_class,
+        )
+        self._trace(order, "recovery.plan", plan.action, {
+            "cycleId": cycle.cycle_id,
+            "score": cycle.score,
+            "savedInputTokens": plan.estimated_saved_input_tokens,
+            "escalationAllowed": plan.escalation_allowed,
+            "reason": plan.reason,
+        })
+        return plan
 
     def route_model(self, order: WorkOrder, *, alias: str = "", role: str = "worker") -> ModelRouteDecision:
         if self.model_router is None or self.cost_store is None:
