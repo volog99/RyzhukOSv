@@ -1,12 +1,13 @@
 """Crash-safe orchestration adapter for governed Work Orders."""
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any, Callable
 import uuid
 
 from .contracts.workflow import WorkflowCheckpoint
 from .durable import WorkflowStore, TransientError, PermanentError, retry, RetryPolicy, WorkflowEngine
 from .work_order_execution_bridge import WorkOrderExecutionBridge
+from .agent_execution import AgentCycle, AgentProposal
 
 @dataclass(frozen=True)
 class RecoveryCheckpoint:
