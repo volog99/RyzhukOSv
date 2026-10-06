@@ -18,12 +18,13 @@ class ReleaseGate:
     """Gate finale derivato da stato artifact/review, senza nuovo store."""
     def __init__(self, *, ledger=None):
         self.ledger=ledger
-    def evaluate(self, artifact: Any, *, review_approved: bool, evidence: tuple[str,...]=()) -> ReleaseDecision:
+    def evaluate(self, artifact: Any, *, review_approved: bool, evidence: tuple[str,...]=(), approval_state: str | None = None) -> ReleaseDecision:
         reasons=[]
         if getattr(artifact,"approval_state",None) is None:
             reasons.append("approval state mancante")
         else:
-            state=getattr(getattr(artifact,"approval_state"),"value",str(getattr(artifact,"approval_state")))
+            raw_state = approval_state if approval_state is not None else getattr(artifact,"approval_state")
+            state=getattr(raw_state,"value",str(raw_state))
             if state.lower() not in {"approved","reviewed"}: reasons.append("artefatto non approvato")
         if not review_approved: reasons.append("review indipendente non approvata")
         if not evidence: reasons.append("evidenze mancanti")
