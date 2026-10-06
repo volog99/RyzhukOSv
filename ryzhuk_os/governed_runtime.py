@@ -24,6 +24,7 @@ from .durable_execution import DurableExecutionCoordinator
 from .token_budget import TokenBudgeter
 from .adaptive_router import AdaptiveRouter
 from .model_escalation import ModelEscalationController, RecoveryPlan
+from .recovery_metrics import RecoveryMetrics
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,7 @@ class GovernedAgentRuntime:
         self.token_budgeter = TokenBudgeter()
         self.adaptive_router = AdaptiveRouter()
         self.recovery_controller = ModelEscalationController()
+        self.recovery_metrics: dict[str, RecoveryMetrics] = {}
         self.bus = AgentMessageBus(repository)
         self.work_orders = WorkOrderEngine(repository, self.bus)
         self.context_broker = ContextBroker(repository, self.bus)
@@ -220,6 +222,35 @@ class GovernedAgentRuntime:
             "reason": decision.governor_reason,
         })
         return decision
+
+    def recovery_metric(self, work_order_id: str) -> RecoveryMetrics:
+        return self.recovery_metrics.get(work_order_id, RecoveryMetrics())
+
+    def record_reuse_attempt(self, work_order_id: str, plan: RecoveryPlan) -> RecoveryMetrics:
+        current = self.recovery_metric(work_order_id)
+        updated = current.after_reuse(plan.estimated_saved_input_tokens)
+        self.recovery_metrics[work_order_id] = updated
+        order = self.work_orders.get(work_order_id)
+        self._trace(order, "recovery.metrics", "reuse", {
+            "attempts": updated.attempts,
+            "reuseAttempts": updated.reuse_attempts,
+            "escalationAttempts": updated.escalation_attempts,
+            "savedInputTokens": updated.estimated_saved_input_tokens,
+        })
+        return updated
+
+    def record_escalation_attempt(self, work_order_id: str, estimated_cost_usd: Decimal) -> RecoveryMetrics:
+        current = self.recovery_metric(work_order_id)
+        updated = current.after_escalation(float(estimated_cost_usd))
+        self.recovery_metrics[work_order_id] = updated
+        order = self.work_orders.get(work_order_id)
+        self._trace(order, "recovery.metrics", "escalation", {
+            "attempts": updated.attempts,
+            "reuseAttempts": updated.reuse_attempts,
+            "escalationAttempts": updated.escalation_attempts,
+            "actualCostUsd": updated.actual_cost_usd,
+        })
+        return updated
 
     def route_escalation(
         self, order: WorkOrder, *, current_provider: str, current_model: str,
