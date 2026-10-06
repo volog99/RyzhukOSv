@@ -16,7 +16,7 @@ class WorkspaceIndex:
         self.workspace = workspace
 
     def search(self, *, agent_id: str, project_id: str, query: str, limit: int = 20) -> list[WorkspaceMatch]:
-        snapshot = self.workspace.snapshot(agent_id=agent_id, project_id=project_id)
+        snapshot = self.workspace.snapshot(project_id=project_id)
         terms = {part.lower() for part in query.split() if len(part) >= 2}
         candidates: list[WorkspaceMatch] = []
         for section, values in self._sections(snapshot).items():
