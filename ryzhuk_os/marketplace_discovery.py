@@ -184,6 +184,58 @@ class MCPRegistryDiscovery:
         return tuple(records)
 
 
+class GitHubRepositoryDiscovery:
+    """Read-only public GitHub repository discovery for MCP/skill candidates."""
+
+    source_id = "github"
+    base_url = "https://api.github.com"
+
+    def __init__(self, fetcher: SafeJsonFetcher | None = None):
+        self.fetcher = fetcher or SafeJsonFetcher()
+
+    def discover(self, *, search: str, limit: int = 20) -> tuple[DiscoveryRecord, ...]:
+        if not search.strip():
+            raise MarketplaceDiscoveryError("GitHub discovery requires a search term")
+        limit = max(1, min(int(limit), 50))
+        query = urllib.parse.quote(search.strip(), safe="")
+        payload = self.fetcher.get(
+            f"{self.base_url}/search/repositories?q={query}&per_page={limit}&sort=updated&order=desc"
+        )
+        records: list[DiscoveryRecord] = []
+        for repo in payload.get("items") or []:
+            if not isinstance(repo, dict):
+                continue
+            full_name = str(repo.get("full_name") or "").strip()
+            if not full_name:
+                continue
+            license_data = repo.get("license") or {}
+            if not isinstance(license_data, dict):
+                license_data = {}
+            records.append(
+                DiscoveryRecord(
+                    source_id=self.source_id,
+                    package_id=full_name,
+                    name=str(repo.get("name") or full_name),
+                    version="repository",
+                    kind="github-repository",
+                    description=str(repo.get("description") or ""),
+                    source_url=str(repo.get("html_url") or ""),
+                    license_name=str(license_data.get("spdx_id") or "").strip(),
+                    repository_url=str(repo.get("html_url") or ""),
+                    status="archived" if repo.get("archived") else "active",
+                    installable=False,
+                    metadata={
+                        "stars": repo.get("stargazers_count", 0),
+                        "forks": repo.get("forks_count", 0),
+                        "updatedAt": repo.get("updated_at"),
+                        "defaultBranch": repo.get("default_branch"),
+                        "topics": repo.get("topics") or [],
+                    },
+                )
+            )
+        return tuple(records)
+
+
 def records_as_dict(records: tuple[DiscoveryRecord, ...]) -> list[dict[str, Any]]:
     return [asdict(record) for record in records]
 
