@@ -227,6 +227,25 @@ class GovernedAgentRuntime:
         })
         return decision
 
+    def execute_with_recovery(
+        self, work_order_id: str, adapter_factory,
+        *, budget_remaining_usd: Decimal | None = None,
+        governor_decision: str = "deny", failure_class: str = "quality",
+        escalation_count: int = 0,
+    ):
+        """Execute once, then enter the durable reuse/escalation loop if quality is insufficient."""
+        cycle = self.execute(work_order_id, adapter_factory(work_order_id, None))
+        if cycle.score is not None and cycle.score >= self.recovery_loop.threshold:
+            return cycle
+        return self.recover(
+            work_order_id, cycle,
+            adapter_factory,
+            budget_remaining_usd=budget_remaining_usd,
+            governor_decision=governor_decision,
+            failure_class=failure_class,
+            escalation_count=escalation_count,
+        )
+
     def recover(
         self, work_order_id: str, cycle: AgentCycle, adapter_factory,
         *, budget_remaining_usd: Decimal | None = None,
