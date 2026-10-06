@@ -20,6 +20,7 @@ from .memory_fabric import MemoryFabric, MemoryRecord
 from .observability_fabric import ObservabilityFabric, TraceEvent
 from .work_order_execution_bridge import WorkOrderExecutionBridge
 from .work_orders import WorkOrder, WorkOrderEngine
+from .durable_execution import DurableExecutionCoordinator
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,7 @@ class GovernedAgentRuntime:
         cost_store=None,
         observability: ObservabilityFabric | None = None,
         memory: MemoryFabric | None = None,
+        workflow_store: Any | None = None,
     ) -> None:
         self.repository = repository
         self.bus = AgentMessageBus(repository)
@@ -70,6 +72,7 @@ class GovernedAgentRuntime:
             self.agent_loop,
             context_provider=self._context_for_order,
         )
+        self.durable = (DurableExecutionCoordinator(workflow_store, self.bridge, audit=self._audit) if workflow_store is not None else None)
 
     def prepare(self, work_order_id: str, *, model_alias: str = "", role: str = "") -> PreparedWork:
         order = self.work_orders.get(work_order_id)
@@ -102,8 +105,10 @@ class GovernedAgentRuntime:
     def execute(self, work_order_id: str, adapter: Any) -> AgentCycle:
         order = self.work_orders.get(work_order_id)
         self._trace(order, "execute.requested", "ok", {"agentId": order.assigned_agent})
+        if self.durable is not None:
+            self.durable.checkpoint(order.id, "execution_requested", {"agentId": order.assigned_agent})
         try:
-            cycle = self.bridge.execute(work_order_id, adapter)
+            cycle = self.durable.execute(work_order_id, adapter) if self.durable else self.bridge.execute(work_order_id, adapter)
         except Exception as exc:
             current = self.work_orders.get(work_order_id)
             if current.state in {"assigned", "in_progress", "blocked"}:
