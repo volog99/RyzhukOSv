@@ -152,6 +152,34 @@ class GovernedAgentRuntime:
         })
         return plan
 
+    def create_continuation_work_order(
+        self, work_order_id: str, cycle: AgentCycle, plan: RecoveryPlan,
+        *, budget_remaining_usd: Decimal | None = None,
+    ) -> WorkOrder:
+        """Create a durable child attempt that reuses the prior result."""
+        if plan.action != "reuse":
+            raise ValueError("continuation requires a reuse recovery plan")
+        order = self.work_orders.get(work_order_id)
+        budget = float(budget_remaining_usd) if budget_remaining_usd is not None else order.budget_usd
+        child = self.work_orders.create(
+            project_id=order.project_id,
+            title=f"Continuation: {order.title}",
+            objective=plan.objective,
+            parent_id=order.id,
+            acceptance_criteria=order.acceptance_criteria,
+            priority=order.priority,
+            max_context_tokens=order.max_context_tokens,
+            budget_usd=max(0.0, budget),
+            assigned_agent=order.assigned_agent,
+        )
+        self._trace(order, "recovery.continuation", "created", {
+            "childWorkOrderId": child.id, "parentWorkOrderId": order.id,
+            "cycleId": cycle.cycle_id,
+            "savedInputTokens": plan.estimated_saved_input_tokens,
+            "budgetRemainingUsd": str(budget),
+        })
+        return child
+
     def route_model(self, order: WorkOrder, *, alias: str = "", role: str = "worker") -> ModelRouteDecision:
         if self.model_router is None or self.cost_store is None:
             raise RuntimeError("model routing requires gateway and cost_store")
