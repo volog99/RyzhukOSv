@@ -15,6 +15,7 @@ from .contract_store import ContractRepository
 from .work_orders import WorkOrder
 from .repo_index import RepoIndex
 from .memory_index import MemoryIndex
+from .context_cache import SemanticContextCache, ContextCompressor
 
 DETAIL_LEVELS = ("focused", "standard", "broad")
 
@@ -64,9 +65,10 @@ class ContextSource(Protocol):
 class ContextBroker:
     """Routes a small context slice instead of replaying a shared chat."""
 
-    def __init__(self, repository: ContractRepository, bus: AgentMessageBus, repo_index: RepoIndex | None = None, memory_index: MemoryIndex | None = None):
+    def __init__(self, repository: ContractRepository, bus: AgentMessageBus, repo_index: RepoIndex | None = None, memory_index: MemoryIndex | None = None, cache: SemanticContextCache | None = None):
         self.repository = repository
         self.bus = bus
+        self.cache = cache or SemanticContextCache()
         self._sources: dict[str, ContextSource] = {}
         self.register_source(_WorkOrderSource(repository))
         if repo_index is not None:
@@ -88,6 +90,12 @@ class ContextBroker:
             max_answer_tokens=request.max_answer_tokens, detail_level=request.detail_level,
             request_id=request_id,
         )
+        cache_key = self.cache.key(project_id=request.project_id, task_id=request.task_id, need=request.need,
+                                   allowed_sources=tuple(request.allowed_sources), detail_level=request.detail_level)
+        cached = self.cache.get(cache_key)
+        if cached is not None:
+            return ContextAnswer(request_id, request.requester, cached.answer, cached.refs, 0.9, (), cached.estimated_tokens)
+
         allowed = set(request.allowed_sources) if request.allowed_sources else set(self._sources)
         items: list[ContextItem] = []
         for name in allowed:
@@ -115,10 +123,11 @@ class ContextBroker:
             if used >= request.max_answer_tokens:
                 break
 
-        answer = "\n".join(item.text for item in selected)
+        answer = ContextCompressor.compress("\n".join(item.text for item in selected), request.max_answer_tokens)
         refs = tuple(dict.fromkeys(item.ref for item in selected))
         confidence = min(1.0, 0.35 + 0.15 * len(selected)) if selected else 0.0
         missing = () if selected else ("No matching local context was found.",)
+        self.cache.put(cache_key, answer, refs, self._estimate_tokens(answer))
         result = ContextAnswer(
             request_id=request_id, requester=request.requester, answer=answer,
             refs=refs, confidence=confidence, missing_info=missing,
