@@ -30,6 +30,8 @@ class GovernedModelPipelineTests(unittest.TestCase):
             self.pipeline.promote("candidate-1", review_approved=True, evidence=("eval-1",), owner_approved=False)
         with self.assertRaises(Exception):
             self.pipeline.promote("candidate-1", review_approved=False, evidence=("eval-1",), owner_approved=True)
+        slots = self.pipeline.promote("candidate-1", review_approved=True, evidence=("eval-1",), owner_approved=True)
+        self.assertEqual(slots["stable"], "candidate-1")
 
 
 if __name__ == "__main__":
