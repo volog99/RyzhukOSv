@@ -40,3 +40,19 @@ def test_broker_respects_token_budget():
         requester="agent-a", task_id=order.id, need="objective",
         allowed_sources=("work_orders",), max_answer_tokens=10))
     assert result.estimated_tokens <= 10
+
+
+def test_repository_index_source(repository, bus, tmp_path):
+    from ryzhuk_os.repo_index import RepoIndex
+
+    (tmp_path / "agent.py").write_text("class ContextAgent:\n    pass\n", encoding="utf-8")
+    index = RepoIndex(tmp_path)
+    index.build()
+    broker = ContextBroker(repository, bus, repo_index=index)
+    answer = broker.request(ContextRequest(
+        requester="agent-a",
+        need="ContextAgent class",
+        project_id="project-1",
+        allowed_sources=("repository",),
+    ))
+    assert "agent.py:1" in answer.answer
