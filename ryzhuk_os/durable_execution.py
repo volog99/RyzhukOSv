@@ -5,7 +5,7 @@ from typing import Any, Callable
 import uuid
 
 from .contracts.workflow import WorkflowCheckpoint
-from .durable import WorkflowStore, TransientError, retry, RetryPolicy
+from .durable import WorkflowStore, TransientError, PermanentError, retry, RetryPolicy, WorkflowEngine
 from .work_order_execution_bridge import WorkOrderExecutionBridge
 
 @dataclass(frozen=True)
@@ -35,6 +35,7 @@ class DurableExecutionCoordinator:
         self.bridge = bridge
         self.retry_policy = retry_policy or RetryPolicy()
         self.audit = audit
+        self.engine = WorkflowEngine(workflow_store)
 
     def checkpoint(self, work_order_id: str, status: str, payload: dict[str, Any], revision: int = 0) -> RecoveryCheckpoint:
         position = self.workflow_store.next_position(work_order_id)
@@ -79,7 +80,17 @@ class DurableExecutionCoordinator:
                 raise
             return cycle
 
-        cycle = retry(run, self.retry_policy) if transient else run()
+        try:
+            cycle = retry(run, self.retry_policy) if transient else run()
+        except TransientError as exc:
+            self.workflow_store.dead_letter(work_order_id, str(exc), {"stage": "execution", "retryExhausted": True})
+            self.checkpoint(work_order_id, "dead_letter", {"reason": str(exc)})
+            self._audit("dead_letter", work_order_id, {"reason": str(exc)})
+            raise
+        except PermanentError as exc:
+            self.checkpoint(work_order_id, "execution_failed", {"error": str(exc), "permanent": True})
+            self._audit("failed", work_order_id, {"reason": str(exc)})
+            raise
         payload = {
             "cycle": {
                 "cycleId": cycle.cycle_id,
@@ -101,3 +112,17 @@ class DurableExecutionCoordinator:
     def _audit(self, event: str, work_order_id: str, payload: dict[str, Any]) -> None:
         if self.audit:
             self.audit({"event": "durable." + event, "workOrderId": work_order_id, **payload})
+
+    def register_compensation(self, work_order_id: str, operation_id: str, undo_action: str, undo: Callable[[], None]) -> None:
+        from .contracts.workflow import CompensationRecord
+        record = CompensationRecord(id="comp_" + uuid.uuid4().hex, work_order_id=work_order_id, operation_id=operation_id, undo_action=undo_action)
+        self.workflow_store.save_compensation(record)
+        self.engine.register_compensation(operation_id, undo)
+        self._audit("compensation_registered", work_order_id, {"operationId": operation_id})
+
+    def compensate(self, order: Any):
+        self.checkpoint(order.id, "compensating", {"workOrderId": order.id})
+        result = self.engine.compensate(order)
+        self.checkpoint(order.id, "rolled_back", {"workOrderId": order.id})
+        self._audit("compensated", order.id, {"status": result.status.value})
+        return result
