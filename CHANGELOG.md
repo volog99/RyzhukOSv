@@ -1,3 +1,9 @@
+## 2026-10-06 — Real Training Governance
+- training local_gpu reale collegato al Candidate pipeline;
+- SHA-256 dell'adapter usato come hash dell'artefatto reale;
+- golden evaluation genera evidenza per il Release Gate senza promozione automatica;
+- fixture e training reale condividono le stesse regole Candidate/Stable/Recovery.
+
 ## 2026-10-06 — Governed Model Pipeline
 - collegato Model Lab a Compute Router e RemoteComputeLease;
 - Candidate/Stable/Recovery ora passano dal ponte governato;
