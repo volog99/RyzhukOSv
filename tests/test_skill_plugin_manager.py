@@ -48,6 +48,23 @@ class SkillPluginManagerTests(unittest.TestCase):
         manager.update("example.skill", manifest("2.0.0"))
         self.assertEqual(manager.get("example.skill").state, PackageState.QUARANTINED)
 
+
+    def test_snapshot_and_restore_survive_restart(self):
+        manager = SkillPluginManager()
+        manager.discover(manifest())
+        manager.verify("example.skill", security_ok=True, license_ok=True)
+        manager.approve("example.skill")
+        manager.install("example.skill", lambda _: None)
+        snapshot = manager.snapshot()
+
+        restored = SkillPluginManager()
+        restored.restore(snapshot)
+        item = restored.get("example.skill")
+        self.assertEqual(item.state, PackageState.INSTALLED)
+        self.assertEqual(item.installed_version, "1.0.0")
+        self.assertEqual(item.manifest.checksum, "abc123")
+        self.assertGreaterEqual(len(item.history), 4)
+
     def test_disable_and_remove(self):
         manager = SkillPluginManager()
         manager.discover(manifest())
