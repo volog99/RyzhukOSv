@@ -173,3 +173,16 @@ Costo aggiuntivo: **€0 una tantum / €0 mese fissi**.
 Questo riduce soprattutto contesto superfluo e quindi il costo potenziale delle chiamate API; non altera le policy di autorizzazione.
 
 Costo aggiuntivo: **€0 una tantum / €0 mese fissi**.
+
+
+## Adaptive Model Routing
+
+Integrato il routing adattivo nel Governed Runtime.
+
+- `AdaptiveRouter` classifica deterministicamente l'obiettivo e seleziona una capability iniziale.
+- Il budget token reale pianificato viene passato al Cost/Model Router come `estimated_tokens_in/out`.
+- Il `CostModelRouter` e il Cost Governor restano l'autorità finale: il routing adattivo non può bypassare budget, policy o approvazione.
+- Il trace di osservabilità registra capability richiesta, motivo, token stimati, modello scelto e decisione del Governor.
+- Una capability esplicita continua ad avere precedenza sulla classificazione automatica.
+
+Costo aggiuntivo: **€0 una tantum / €0 mese fissi**.
