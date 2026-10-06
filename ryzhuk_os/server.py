@@ -444,6 +444,11 @@ def _announce_missions() -> None:
 
 # ------------------------------------------------------------- routing
 
+# Governed operating spine: one composition boundary for execution, memory, connectors, improvement, release and observability.
+from .operating_spine import RyzhukOperatingSpine
+from .execution_plane import ExecutionRequest
+OPERATING_SPINE = RyzhukOperatingSpine.build(production=os.environ.get("RYZHUK_OS_PRODUCTION","0")=="1")
+
 ROUTES: list[tuple[str, re.Pattern, Callable[..., Any]]] = []
 
 
