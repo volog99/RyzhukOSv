@@ -1,3 +1,11 @@
+## 2026-10-06 — Model Artifact Attestation
+
+- Added SHA-256 and provenance attestation before any model artifact can enter Candidate.
+- Remote artifacts require an explicit RemoteComputeLease identifier.
+- Candidate responses now expose the attestation record.
+- Existing Stable/Recovery/Release Gate protections remain unchanged.
+- No additional infrastructure cost; attestation is local validation.
+
 ## 2026-10-06 — Real Training Governance
 - training local_gpu reale collegato al Candidate pipeline;
 - SHA-256 dell'adapter usato come hash dell'artefatto reale;
