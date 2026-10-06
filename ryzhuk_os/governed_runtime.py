@@ -21,6 +21,7 @@ from .observability_fabric import ObservabilityFabric, TraceEvent
 from .work_order_execution_bridge import WorkOrderExecutionBridge
 from .work_orders import WorkOrder, WorkOrderEngine
 from .durable_execution import DurableExecutionCoordinator
+from .token_budget import TokenBudgeter
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,7 @@ class GovernedAgentRuntime:
         workflow_store: Any | None = None,
     ) -> None:
         self.repository = repository
+        self.token_budgeter = TokenBudgeter()
         self.bus = AgentMessageBus(repository)
         self.work_orders = WorkOrderEngine(repository, self.bus)
         self.context_broker = ContextBroker(repository, self.bus)
@@ -149,12 +151,17 @@ class GovernedAgentRuntime:
         return decision
 
     def _context_for_order(self, order: WorkOrder) -> dict[str, Any]:
+        budget = self.token_budgeter.plan(
+            max_context_tokens=max(1, order.max_context_tokens or 1000),
+            priority=order.priority,
+            objective=order.objective,
+        )
         answer = self.context_broker.request(ContextRequest(
             requester=order.assigned_agent,
             need=order.objective,
             project_id=order.project_id,
             task_id=order.id,
-            max_answer_tokens=max(1, order.max_context_tokens or 1000),
+            max_answer_tokens=budget.context_tokens,
         ))
         remembered = self.memory.search(
             order.objective,
@@ -166,6 +173,7 @@ class GovernedAgentRuntime:
             "refs": list(answer.refs),
             "confidence": answer.confidence,
             "memoryRefs": [item.memory_id for item in remembered],
+            "tokenBudget": budget.__dict__,
         })
         return {
             "answer": answer.answer,
