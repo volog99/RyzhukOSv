@@ -28,3 +28,26 @@ The next integration step is to connect the manager to the existing server/UI so
 ## Cost
 
 Software: €0. No new infrastructure is required by this manager.
+
+
+## Verifica automatica e aggiornamenti
+
+Prima di ogni installazione il server esegue un **preflight reale** sul pacchetto approvato:
+
+1. sorgente HTTPS;
+2. host pubblico e non locale;
+3. download entro il limite;
+4. SHA-256 identico al manifest;
+5. contenuto UTF-8 valido;
+6. struttura `SKILL.md` valida;
+7. licenza dichiarata.
+
+Il preflight non sostituisce l'approvazione del proprietario: la verifica tecnica deve passare **e** il package deve essere stato approvato esplicitamente.
+
+Una nuova versione passa tramite `POST /api/marketplace/update` e viene riportata automaticamente in **quarantena**, azzerando approvazione e verifiche della versione precedente.
+
+Endpoint aggiunti:
+
+- `POST /api/marketplace/preflight`
+- `POST /api/marketplace/update`
+
