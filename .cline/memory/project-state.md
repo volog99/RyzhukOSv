@@ -26,6 +26,7 @@
 - Ogni funzione utente richiede frontend o comando vocale.
 
 ## Backlog (lavori da finire)
+- **Connector Governance**: completato 2026-10-06 (`connector_governance.py`): discovery/quarantena, verifica sicurezza/licenza, approvazione, admission read-only in produzione, disable/update e snapshot/restore.
 - **Router locale → GPU cloud**: resource estimator VRAM/RAM → se il job non sta negli 8GB della RTX 5060, delega a `RemoteExecutor` (RunPod/SSH) entro `RemoteComputeLease`. Adapter reali SSH/RunPod mancanti (ora fixture in `ryzhuk_os/remote_executor.py`).
 - **Training locale reale**: sostituire i `FixtureAdapter` di `ryzhuk_os/training.py` con PEFT/TRL veri (fallback a fixture senza torch). Da fare dopo installazione librerie.
 - **Weight Lab reale**: GGUF + quantizzazione via `llama-cpp-python`.
