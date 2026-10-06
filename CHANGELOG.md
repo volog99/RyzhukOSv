@@ -2,6 +2,16 @@
 
 ## Unreleased — 6 ottobre 2026
 
+### Connector Governance
+
+- Aggiunto admission layer separato dal transport MCP: discovery in quarantena, verifica sicurezza/licenza, approvazione esplicita, disable e update.
+- Admission in produzione limitata a operazioni read-only.
+- Stato e audit history serializzabili con snapshot/restore senza nuovo database.
+- Nessun connettore viene avviato o eseguito dal layer di governance.
+
+
+## Unreleased — 6 ottobre 2026
+
 ### Marketplace discovery governata
 
 - Discovery online metadata-only collegata all'Official MCP Registry v0.1.
