@@ -157,3 +157,19 @@ Costo aggiuntivo: **€0 una tantum / €0 mese fissi**.
 Test aggiunto: `tests/test_durable_worker.py`.
 
 Costo aggiuntivo: **€0 una tantum / €0 mese fissi**.
+
+
+## Token & Context Budgeting
+
+È stato aggiunto il primo livello governato di ottimizzazione token.
+
+- Nuovo `TokenBudgeter`: calcola budget di contesto/output usando limite del Work Order, priorità e dimensione dell'obiettivo.
+- Sono presenti hard cap per evitare contesti e output senza limite.
+- `GovernedAgentRuntime` usa il budget calcolato quando interroga il Context Broker, invece di passare direttamente il massimo grezzo del Work Order.
+- Il budget viene riportato nel contesto osservabile del ciclo.
+- Il routing modelli esistente continua a ricevere le stime token ed è quindi compatibile con il Cost Governor.
+- Test dedicati aggiunti in `tests/test_token_budget.py`.
+
+Questo riduce soprattutto contesto superfluo e quindi il costo potenziale delle chiamate API; non altera le policy di autorizzazione.
+
+Costo aggiuntivo: **€0 una tantum / €0 mese fissi**.
