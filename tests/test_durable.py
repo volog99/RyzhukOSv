@@ -235,6 +235,17 @@ class TestWorkflowStore(unittest.TestCase):
         self.assertEqual(store.dequeue().work_order_id, "wo-3")
         self.assertEqual(store.dequeue().work_order_id, "wo-1")
 
+    def test_a_stale_dequeued_item_can_be_requeued(self):
+        store = self.store.workflow_store
+        item = store.enqueue("wo-1", 7, {"task": "resume"})
+        dequeued = store.dequeue()
+        self.assertEqual(dequeued.status, "dequeued")
+        restored = store.requeue(item.id)
+        self.assertIsNotNone(restored)
+        self.assertEqual(restored.status, "pending")
+        self.assertEqual(restored.priority, 7)
+        self.assertEqual(store.dequeue().work_order_id, "wo-1")
+
     def test_a_dead_letter_moves_an_item_out_of_the_queue(self):
         store = self.store.workflow_store
         item = store.enqueue("wo-1", 1, {"n": 1})
