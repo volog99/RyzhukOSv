@@ -128,6 +128,82 @@ class SkillPluginManager:
         values = tuple(self._packages.values())
         return tuple(item for item in values if state is None or item.state is state)
 
+    def snapshot(self) -> list[dict]:
+        """Serializable state used by the durable SQLite settings store.
+
+        Only package metadata and audit history are persisted; no downloaded
+        content, credentials or executable code is stored here.
+        """
+        return [
+            {
+                "manifest": {
+                    "packageId": item.manifest.package_id,
+                    "name": item.manifest.name,
+                    "version": item.manifest.version,
+                    "sourceUrl": item.manifest.source_url,
+                    "kind": item.manifest.kind,
+                    "license": item.manifest.license_name,
+                    "checksum": item.manifest.checksum,
+                    "dependencies": list(item.manifest.dependencies),
+                    "capabilities": list(item.manifest.capabilities),
+                    "permissions": list(item.manifest.permissions),
+                    "author": item.manifest.author,
+                    "description": item.manifest.description,
+                },
+                "state": item.state.value,
+                "securityOk": item.security_ok,
+                "licenseOk": item.license_ok,
+                "approved": item.approved,
+                "installedVersion": item.installed_version,
+                "history": list(item.history),
+            }
+            for item in self._packages.values()
+        ]
+
+    def restore(self, snapshot: list[dict]) -> None:
+        """Restore persisted state without emitting audit events."""
+        self._packages.clear()
+        for raw in snapshot if isinstance(snapshot, list) else []:
+            if not isinstance(raw, dict):
+                continue
+            manifest_raw = raw.get("manifest")
+            if not isinstance(manifest_raw, dict):
+                continue
+            try:
+                manifest = PackageManifest(
+                    package_id=str(manifest_raw.get("packageId") or ""),
+                    name=str(manifest_raw.get("name") or ""),
+                    version=str(manifest_raw.get("version") or ""),
+                    source_url=str(manifest_raw.get("sourceUrl") or ""),
+                    kind=str(manifest_raw.get("kind") or "skill"),
+                    license_name=str(manifest_raw.get("license") or ""),
+                    checksum=str(manifest_raw.get("checksum") or ""),
+                    dependencies=tuple(str(x) for x in (manifest_raw.get("dependencies") or [])),
+                    capabilities=tuple(str(x) for x in (manifest_raw.get("capabilities") or [])),
+                    permissions=tuple(str(x) for x in (manifest_raw.get("permissions") or [])),
+                    author=str(manifest_raw.get("author") or ""),
+                    description=str(manifest_raw.get("description") or ""),
+                )
+                if not manifest.package_id.strip() or not manifest.checksum.strip():
+                    continue
+                state = PackageState(str(raw.get("state") or PackageState.QUARANTINED.value))
+                history = raw.get("history") or []
+                if not isinstance(history, list):
+                    history = []
+                self._packages[manifest.package_id] = ManagedPackage(
+                    manifest=manifest,
+                    state=state,
+                    security_ok=bool(raw.get("securityOk")),
+                    license_ok=bool(raw.get("licenseOk")),
+                    approved=bool(raw.get("approved")),
+                    installed_version=(
+                        str(raw["installedVersion"]) if raw.get("installedVersion") else None
+                    ),
+                    history=[dict(event) for event in history if isinstance(event, dict)],
+                )
+            except (TypeError, ValueError):
+                continue
+
     def _record(self, package: ManagedPackage, action: str) -> None:
         event = {"package": package.manifest.package_id, "version": package.manifest.version, "action": action}
         package.history.append(event)
