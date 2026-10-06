@@ -111,6 +111,10 @@ class DurableExecutionCoordinator:
                 "executionId": cycle.execution_id,
                 "status": cycle.status,
                 "score": cycle.score,
+                "stages": list(cycle.stages),
+                "result": dict(cycle.result),
+                "error": cycle.error,
+                "proposal": asdict(cycle.proposal),
             },
         }
         self.checkpoint(work_order_id, "execution_succeeded" if cycle.status == "succeeded" else "execution_finished", payload)
