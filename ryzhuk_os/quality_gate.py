@@ -6,10 +6,10 @@ decision. It has no provider/model dependency.
 """
 from __future__ import annotations
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import Enum
 from typing import Iterable
 
-class GateDecision(StrEnum):
+class GateDecision(str, Enum):
     ACCEPT = "accept"
     VERIFY = "verify"
     ESCALATE = "escalate"
