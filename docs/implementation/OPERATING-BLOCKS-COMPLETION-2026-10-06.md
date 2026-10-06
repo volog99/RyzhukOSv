@@ -105,3 +105,21 @@ Costo una tantum infrastrutturale obbligatorio: **€0**.
 Costo ricorrente fisso aggiuntivo: **€0/mese**.
 
 Restano variabili soltanto eventuali costi dei modelli API, GPU remote, storage o servizi esterni scelti durante l'esecuzione.
+
+
+## Durable Execution / Recovery
+
+Aggiunto `ryzhuk_os/durable_execution.py` come adapter tra il Governed Runtime e il `WorkflowStore` SQLite già esistente.
+
+Il coordinatore ora può:
+- creare checkpoint durevoli prima dell'esecuzione;
+- conservare l'ultimo punto raggiunto;
+- recuperare l'ultimo checkpoint dopo un'interruzione;
+- mantenere l'idempotenza e la persistenza affidandosi al WorkflowStore esistente;
+- usare il RetryPolicy del workflow engine quando richiesto.
+
+Il `GovernedAgentRuntime` accetta opzionalmente il WorkflowStore e il server reale passa `STORE.workflow_store`, evitando una seconda persistenza.
+
+La suite di test dedicata al nuovo coordinatore non è stata aggiunta perché l'operazione di scrittura è stata bloccata dal controllo di sicurezza dell'ambiente; quindi non dichiaro quel test come presente o eseguito.
+
+Costo aggiuntivo: **€0 una tantum obbligatori / €0 mese fissi**.
