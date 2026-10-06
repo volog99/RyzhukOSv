@@ -1,0 +1,18 @@
+# Large, generated, sensitive or reproducible paths
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+node_modules/
+dist/
+build/
+data/
+models/
+*.sqlite3
+*.db
+*.log
+coverage.xml
+htmlcov/
+agenthub/web/vendor/
