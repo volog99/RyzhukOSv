@@ -117,7 +117,7 @@ from .remote_agency import RemoteAgencyService
 from .store import Store, secret_protection
 from .skill_plugin_manager import PackageError, PackageManifest, PackageState, SkillPluginManager
 from .marketplace_installer import GovernedMarketplaceInstaller, MarketplaceInstallError
-from .marketplace_discovery import MCPRegistryDiscovery, MarketplaceDiscoveryError, records_as_dict
+from .marketplace_discovery import GitHubRepositoryDiscovery, MCPRegistryDiscovery, MarketplaceDiscoveryError, records_as_dict
 from .secure_tool_runtime import SecureToolRuntime
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -266,6 +266,7 @@ MARKETPLACE_INSTALLER = GovernedMarketplaceInstaller(
     skills_root=skills.ROOT,
 )
 MARKETPLACE_DISCOVERY = MCPRegistryDiscovery()
+MARKETPLACE_GITHUB_DISCOVERY = GitHubRepositoryDiscovery()
 def _persist_marketplace(event: dict) -> None:
     """Persist marketplace metadata after every state transition."""
     STORE.set_setting("marketplace.packages.v1", MARKETPLACE.snapshot())
@@ -6410,13 +6411,21 @@ def _marketplace_discover_online(_match, _body, query):
     if not is_admin():
         return {"error": "solo il proprietario puo' eseguire la discovery online"}, 403
     search = str((query.get("search") or [""])[0]).strip()
+    source = str((query.get("source") or ["mcp-registry"])[0]).strip().lower()
     try:
         limit = int((query.get("limit") or ["30"])[0])
-        records = MARKETPLACE_DISCOVERY.discover(search=search, limit=limit, latest_only=True)
+        if source == "mcp-registry":
+            records = MARKETPLACE_DISCOVERY.discover(search=search, limit=limit, latest_only=True)
+            source_id = MARKETPLACE_DISCOVERY.source_id
+        elif source == "github":
+            records = MARKETPLACE_GITHUB_DISCOVERY.discover(search=search, limit=limit)
+            source_id = MARKETPLACE_GITHUB_DISCOVERY.source_id
+        else:
+            return {"error": "source non supportata"}, 400
     except (ValueError, MarketplaceDiscoveryError) as error:
         return {"error": str(error)}, 502
     return {
-        "source": MARKETPLACE_DISCOVERY.source_id,
+        "source": source_id,
         "count": len(records),
         "installable": sum(1 for item in records if item.installable),
         "records": records_as_dict(records),
