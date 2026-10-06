@@ -6569,6 +6569,9 @@ def _marketplace_install(_match, body, _query):
     if item.state is not PackageState.APPROVED:
         return {"error": "il pacchetto deve essere approvato prima dell'installazione"}, 409
     try:
+        # Preflight obbligatorio: verifica reale di HTTPS, checksum e formato
+        # subito prima dell'installazione. L'approvazione esplicita resta separata.
+        preflight = MARKETPLACE_INSTALLER.preflight(item)
         result = {}
         MARKETPLACE.install(package_id, lambda manifest: result.update(
             MARKETPLACE_INSTALLER.install(MARKETPLACE.get(package_id))
@@ -6580,6 +6583,7 @@ def _marketplace_install(_match, body, _query):
         "packageId": package_id,
         "state": item.state.value,
         "installedVersion": item.installed_version,
+        "preflight": preflight,
         "result": result,
     }
 
