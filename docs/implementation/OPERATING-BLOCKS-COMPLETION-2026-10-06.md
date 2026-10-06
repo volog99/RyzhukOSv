@@ -216,3 +216,26 @@ Flow:
 Recovery metrics track attempts, reuse attempts, escalation attempts, estimated input tokens saved, and escalation cost. Security, policy and authorization failures remain non-escalatable.
 
 No new mandatory infrastructure or fixed monthly cost is introduced. Variable model/API spend remains governed by the existing Cost Governor.
+
+
+## Recovery chain hardening — reuse → escalation
+
+Il Recovery Controller è stato irrigidito per evitare due problemi operativi:
+
+- le metriche vengono propagate dalla Work Order originale alle continuation Work Order, quindi token risparmiati, tentativi e costo stimato restano cumulativi sull'intera catena;
+- dopo una continuation insufficiente, il controller non rigenera indefinitamente lo stesso risultato: il successivo tentativo passa al routing di escalation governato;
+- il provider del modello corrente viene risolto dal catalogo del CostModelRouter, invece di dipendere da un campo opzionale nel contesto del ciclo;
+- l'escalation continua a richiedere un modello corrente risolvibile e passa sempre dal Cost Governor; un "ask"/"deny" blocca il passaggio senza spesa silenziosa;
+- se il modello corrente non è risolvibile, il recovery termina in "blocked" (fail-closed).
+
+Sono stati aggiunti test dedicati per:
+- reuse-first con completamento riuscito;
+- reuse insufficiente seguito da escalation;
+- metriche cumulative su reuse + escalation;
+- costo di escalation tracciato nel risultato del recovery.
+
+### Contabilità
+
+Il campo actual_cost_usd nelle RecoveryMetrics rappresenta il costo contabilizzato dal recovery. Nella fase attuale l'escalation registra il costo stimato restituito dal Cost Governor; non viene dichiarato come costo provider consuntivo finché l'adapter di esecuzione non fornisce usage/cost reali.
+
+Costo aggiuntivo: **€0 una tantum / €0 mese fissi**. I costi variabili restano esclusivamente quelli delle chiamate modello/API realmente autorizzate.
