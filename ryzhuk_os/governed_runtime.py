@@ -221,6 +221,44 @@ class GovernedAgentRuntime:
         })
         return decision
 
+    def route_escalation(
+        self, order: WorkOrder, *, current_provider: str, current_model: str,
+        role: str = "worker", mission_spent_usd: float = 0.0,
+    ) -> ModelRouteDecision:
+        """Request only models more costly than the current model, still governed."""
+        if self.model_router is None or self.cost_store is None:
+            raise RuntimeError("model routing requires gateway and cost_store")
+        budget = self.token_budgeter.plan(
+            max_context_tokens=max(1, order.max_context_tokens or 1000),
+            priority=order.priority, objective=order.objective,
+        )
+        plan = self.adaptive_router.plan(
+            objective=order.objective, priority=order.priority,
+            context_tokens=budget.context_tokens, role=role,
+        )
+        request = ModelRouteRequest(
+            project_id=order.project_id, task_id=order.id,
+            agent_id=order.assigned_agent, alias=plan.alias, role=role,
+            estimated_tokens_in=budget.context_tokens,
+            estimated_tokens_out=plan.estimated_output_tokens,
+            budget_usd=Decimal(str(order.budget_usd)) if order.budget_usd else None,
+            max_context_tokens=budget.context_tokens, priority=order.priority,
+            mission_spent_usd=mission_spent_usd,
+            current_provider=current_provider, current_model=current_model,
+            escalation_only=True,
+            reason="quality recovery escalation: " + order.objective,
+        )
+        decision = self.model_router.choose(request, store=self.cost_store)
+        self._trace(order, "model.escalation", "ok" if decision.allowed else "blocked", {
+            "currentModel": current_model,
+            "currentProvider": current_provider,
+            "selectedModel": decision.chosen.chosen_id,
+            "estimatedCostUsd": str(decision.estimated_cost_usd),
+            "governorDecision": decision.governor_decision,
+            "reason": decision.governor_reason,
+        })
+        return decision
+
     def _context_for_order(self, order: WorkOrder) -> dict[str, Any]:
         budget = self.token_budgeter.plan(
             max_context_tokens=max(1, order.max_context_tokens or 1000),
