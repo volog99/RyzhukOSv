@@ -83,7 +83,7 @@ class DurableExecutionCoordinator:
         try:
             cycle = retry(run, self.retry_policy) if transient else run()
         except TransientError as exc:
-            self.workflow_store.dead_letter(work_order_id, str(exc), {"stage": "execution", "retryExhausted": True})
+            self.workflow_store.dead_letter_work_order(work_order_id, str(exc), {"stage": "execution", "retryExhausted": True})
             self.checkpoint(work_order_id, "dead_letter", {"reason": str(exc)})
             self._audit("dead_letter", work_order_id, {"reason": str(exc)})
             raise
