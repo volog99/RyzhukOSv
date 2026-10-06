@@ -18,6 +18,7 @@ from .compute_router import ComputeRouter
 from .contracts.common import ContractValidationError
 from .contracts.model_management import ModelArtifact, RemoteComputeLease
 from .model_registry import ModelRegistry
+from .model_attestation import attest_artifact
 from .release_gate import ReleaseGate, ReleaseDecision
 
 
@@ -36,10 +37,11 @@ class GovernedModelPipeline:
                                 decision.required_ram_gb, decision.reason,
                                 remote.id if remote else "")
 
-    def candidate(self, artifact: ModelArtifact) -> dict:
+    def candidate(self, artifact: ModelArtifact, *, execution: str = "local", lease_id: str = "") -> dict:
+        attestation = attest_artifact(artifact, execution=execution, lease_id=lease_id)
         self.registry.register(artifact)
         self.registry.set_slot("candidate", artifact.id)
-        return artifact.to_dict()
+        return {**artifact.to_dict(), "attestation": attestation.to_dict()}
 
     def evaluate_release(self, artifact_id: str, *, review_approved: bool,
                          evidence: tuple[str, ...] = ()) -> ReleaseDecision:
