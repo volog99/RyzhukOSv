@@ -1,11 +1,11 @@
 """Conservative retry and no-progress policies for agent execution."""
 from __future__ import annotations
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import Enum
 import hashlib
 from typing import Any
 
-class FailureKind(StrEnum):
+class FailureKind(str, Enum):
     TRANSIENT = "transient"
     RATE_LIMIT = "rate_limit"
     PROVIDER = "provider"
