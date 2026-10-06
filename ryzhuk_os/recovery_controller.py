@@ -82,7 +82,6 @@ class RecoveryController:
                     )
                     current = self.runtime.execute(child.id, adapter_factory(child.id, current))
                     work_order_id = child.id
-                    metrics = self.runtime.recovery_metric(child.id)
                     reuse_attempted = True
                     continue
                 if plan.action != "escalate":
