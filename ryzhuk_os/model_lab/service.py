@@ -13,6 +13,7 @@ from ryzhuk_os.contracts.common import ContractValidationError
 from ryzhuk_os.contracts.compute import LeaseState
 from ryzhuk_os.contracts.model_management import ModelArtifact
 from ryzhuk_os.model_management import ModelManagementService
+from ryzhuk_os.model_pipeline_bridge import GovernedModelPipeline
 from ryzhuk_os.transition_awareness import build_brief, summarize
 from ryzhuk_os.weight_lab import WeightLab
 
@@ -45,6 +46,7 @@ class ModelLabService:
         self.runs_dir = Path(runs_dir)
         self.max_duration_seconds = max_duration_seconds
         self.evaluations: dict[str, dict] = {}
+        self.governed_pipeline = GovernedModelPipeline(self.control_plane.registry)
 
     def register_dataset(self, dataset_id: str, *, approved: bool, revoked: bool = False) -> dict:
         self.dataset_policy[dataset_id] = {"approved": approved, "revoked": revoked}
@@ -311,6 +313,23 @@ class ModelLabService:
             "losses": brief.losses,
             "uncertainty": brief.uncertainty,
         }
+
+    def plan_compute(self, recipe_id: str, *, local_vram_gb: float, local_ram_gb: float, lease=None) -> dict:
+        recipe = self.recipes.get(recipe_id)
+        if recipe is None:
+            raise ContractValidationError("unknown recipe: " + recipe_id)
+        params = recipe.parameters
+        plan = self.governed_pipeline.plan_compute(
+            required_vram_gb=float(params.get("vramGb", 0)),
+            required_ram_gb=float(params.get("ramGb", 0)),
+            local_vram_gb=local_vram_gb,
+            local_ram_gb=local_ram_gb,
+            lease=lease,
+        )
+        return plan.to_dict()
+
+    def release_candidate(self, artifact_id: str, *, review_approved: bool, evidence: tuple[str, ...] = (), owner_approved: bool = False) -> dict:
+        return self.governed_pipeline.promote(artifact_id, review_approved=review_approved, evidence=evidence, owner_approved=owner_approved)
 
     def state(self) -> dict:
         return {
