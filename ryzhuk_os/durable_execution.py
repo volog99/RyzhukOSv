@@ -69,6 +69,19 @@ class DurableExecutionCoordinator:
         if latest is None:
             self.checkpoint(work_order_id, "execution_started", {"workOrderId": work_order_id})
         elif latest.status == "execution_succeeded":
+            payload = latest.payload.get("cycle")
+            if isinstance(payload, dict) and isinstance(payload.get("proposal"), dict):
+                proposal = AgentProposal(**payload["proposal"])
+                return AgentCycle(
+                    cycle_id=str(payload.get("cycleId") or ""),
+                    proposal=proposal,
+                    stages=list(payload.get("stages") or []),
+                    execution_id=str(payload.get("executionId") or ""),
+                    result=dict(payload.get("result") or {}),
+                    score=payload.get("score"),
+                    status=str(payload.get("status") or "succeeded"),
+                    error=str(payload.get("error") or ""),
+                )
             return latest.payload.get("cycle")
         self.checkpoint(work_order_id, "execution_running", {"resumedFrom": latest.position if latest else 0})
 
