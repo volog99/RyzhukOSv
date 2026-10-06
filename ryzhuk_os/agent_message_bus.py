@@ -239,6 +239,18 @@ class AgentMessageBus:
                 ids.add(correlation_id)
         return ids
 
+    def _recipient_of(self, message_id: str) -> str | None:
+        for event in self.repository.events():
+            if getattr(event, "event_type", "") != MESSAGE_EVENT:
+                continue
+            try:
+                message = AgentMessage.from_dict(dict(getattr(event, "data", {})))
+            except (TypeError, ValueError, MessageBusError):
+                continue
+            if message.message_id == message_id:
+                return message.recipient
+        return None
+
     def _terminal(
         self,
         message_id: str,
@@ -250,6 +262,11 @@ class AgentMessageBus:
             raise MessageBusError("message_id and recipient are required")
         if self.status(message_id) != "pending":
             raise MessageBusError("message is already terminal")
+        expected = self._recipient_of(message_id)
+        if expected is None:
+            raise MessageBusError("message not found")
+        if expected != recipient and expected != "*":
+            raise MessageBusError("recipient is not authorized for this message")
 
         event = EventEnvelope.new(
             event_type,
