@@ -5,8 +5,7 @@ class Snapshot:
     decisions = ("Use SQLite",)
 
 class Workspace:
-    def snapshot(self, *, agent_id, project_id):
-        assert agent_id == "agent-a"
+    def snapshot(self, *, project_id):
         assert project_id == "project-1"
         return Snapshot()
 
