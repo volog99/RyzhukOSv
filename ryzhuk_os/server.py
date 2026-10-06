@@ -6503,6 +6503,54 @@ def _marketplace_disable(_match, body, _query):
     return {"packageId": package_id, "state": item.state.value}
 
 
+@route("POST", "/api/marketplace/preflight")
+def _marketplace_preflight(_match, body, _query):
+    """Verifica automaticamente il pacchetto approvato prima dell'installazione."""
+    if not is_admin():
+        return {"error": "solo il proprietario puo' verificare un pacchetto"}, 403
+    package_id = str(body.get("packageId") or "").strip()
+    try:
+        item = MARKETPLACE.get(package_id)
+        report = MARKETPLACE_INSTALLER.preflight(item)
+        MARKETPLACE.verify(package_id, security_ok=True, license_ok=True)
+        item = MARKETPLACE.get(package_id)
+        return {"packageId": package_id, "state": item.state.value, "preflight": report}
+    except (PackageError, MarketplaceInstallError) as error:
+        try:
+            MARKETPLACE.verify(package_id, security_ok=False, license_ok=False)
+        except PackageError:
+            pass
+        return {"error": str(error), "packageId": package_id}, 409
+
+
+@route("POST", "/api/marketplace/update")
+def _marketplace_update(_match, body, _query):
+    """Introduce una nuova versione e la riporta sempre in quarantena."""
+    if not is_admin():
+        return {"error": "solo il proprietario puo' aggiornare un pacchetto"}, 403
+    package_id = str(body.get("packageId") or "").strip()
+    try:
+        current = MARKETPLACE.get(package_id)
+        manifest = PackageManifest(
+            package_id=package_id,
+            name=str(body.get("name") or current.manifest.name).strip(),
+            version=str(body.get("version") or "").strip(),
+            source_url=str(body.get("sourceUrl") or "").strip(),
+            kind=str(body.get("kind") or current.manifest.kind).strip(),
+            license_name=str(body.get("license") or current.manifest.license_name).strip(),
+            checksum=str(body.get("checksum") or "").strip(),
+            dependencies=tuple(str(x) for x in (body.get("dependencies") or current.manifest.dependencies)),
+            capabilities=tuple(str(x) for x in (body.get("capabilities") or current.manifest.capabilities)),
+            permissions=tuple(str(x) for x in (body.get("permissions") or current.manifest.permissions)),
+            author=str(body.get("author") or current.manifest.author).strip(),
+            description=str(body.get("description") or current.manifest.description).strip(),
+        )
+        item = MARKETPLACE.update(package_id, manifest)
+    except (PackageError, TypeError) as error:
+        return {"error": str(error)}, 400
+    return {"packageId": package_id, "state": item.state.value, "version": item.manifest.version}
+
+
 @route("POST", "/api/marketplace/install")
 def _marketplace_install(_match, body, _query):
     """L'installazione online non puo' bypassare il runtime governato.
