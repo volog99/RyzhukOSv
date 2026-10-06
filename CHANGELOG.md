@@ -1,3 +1,10 @@
+## 2026-10-06 — Governed Model Pipeline
+- collegato Model Lab a Compute Router e RemoteComputeLease;
+- Candidate/Stable/Recovery ora passano dal ponte governato;
+- release protetta da review, evidenze e approvazione proprietario;
+- aggiunte API compute-plan e release-candidate;
+- nessun nuovo costo infrastrutturale.
+
 # Ryzhuk OS — registro delle modifiche
 
 ## Unreleased — 6 ottobre 2026
