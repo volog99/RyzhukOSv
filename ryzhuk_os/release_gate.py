@@ -20,7 +20,7 @@ class ReleaseGate:
         self.ledger=ledger
     def evaluate(self, artifact: Any, *, review_approved: bool, evidence: tuple[str,...]=(), approval_state: str | None = None) -> ReleaseDecision:
         reasons=[]
-        if getattr(artifact,"approval_state",None) is None:
+        if approval_state is None and getattr(artifact,"approval_state",None) is None:
             reasons.append("approval state mancante")
         else:
             raw_state = approval_state if approval_state is not None else getattr(artifact,"approval_state")
