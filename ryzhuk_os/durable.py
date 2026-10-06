@@ -566,6 +566,27 @@ class WorkflowStore:
             created_at=row["created_at"],
         )
 
+    def requeue(self, item_id: str) -> QueueItem | None:
+        """Rimette in coda un activity stale, preservando priorita e payload."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT id, work_order_id, priority, payload, status, heartbeat_at, created_at "
+                "FROM workflow_queue WHERE id=?", (item_id,)
+            ).fetchone()
+            if not row or row["status"] != "dequeued":
+                return None
+            now = utc_now()
+            self._db.execute(
+                "UPDATE workflow_queue SET status='pending', heartbeat_at=? WHERE id=?",
+                (now, item_id),
+            )
+            self._db.commit()
+        return QueueItem(
+            id=row["id"], work_order_id=row["work_order_id"], priority=int(row["priority"]),
+            payload=json.loads(row["payload"]), status="pending", heartbeat_at=now,
+            created_at=row["created_at"],
+        )
+
     def dead_letter(self, item_id: str, reason: str) -> None:
         with self._lock:
             row = self._db.execute(
