@@ -204,3 +204,15 @@ Il controller:
 Questa separazione mantiene il modello di esecuzione governato: il controller decide il percorso di recupero, mentre l'effettiva chiamata al modello resta nel Model/Cost Router e nei relativi adapter.
 
 Costo aggiuntivo: **€0 una tantum / €0 mese fissi**. L'effetto economico atteso è una riduzione del consumo variabile di token grazie al riuso dei risultati parziali.
+
+
+## End-to-End Recovery Controller
+
+The reuse-first recovery policy is now executable as a governed loop through `RecoveryController` and `GovernedAgentRuntime.recover()`.
+
+Flow:
+`evaluation → recovery plan → continuation Work Order → execution → evaluation`, followed by governed escalation only when reuse is unavailable and the Cost Governor allows it.
+
+Recovery metrics track attempts, reuse attempts, escalation attempts, estimated input tokens saved, and escalation cost. Security, policy and authorization failures remain non-escalatable.
+
+No new mandatory infrastructure or fixed monthly cost is introduced. Variable model/API spend remains governed by the existing Cost Governor.
