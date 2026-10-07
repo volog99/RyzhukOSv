@@ -15,7 +15,7 @@ from .model_gateway import Gateway
 from .model_routing import RoutingDecision, route
 from .scheduler import DependencyScheduler
 from .skill_tool_policy import SkillToolPolicy
-from .work_orders import WorkOrderEngine
+from .work_orders import WorkOrder, WorkOrderEngine
 
 
 @dataclass(frozen=True)
@@ -94,7 +94,7 @@ class ExecutionEngine:
                 self.scheduler.release(work_order_id)
         return tuple(records)
 
-    def _run_order(self, mission_id: str, order) -> ExecutionRecord:
+    def _run_order(self, mission_id: str, order: WorkOrder) -> ExecutionRecord:
         agent = self.lead.agents[order.assigned_agent]
         self.work_orders.start(order.id)
         self.lead.lifecycle.activate(agent.agent_id, order.id)
