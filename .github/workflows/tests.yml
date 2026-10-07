@@ -28,7 +28,7 @@ jobs:
       - name: Autofix Ruff baseline
         if: github.ref == 'refs/heads/fix/ruff-baseline'
         run: |
-          python -m ruff check ryzhuk_os scripts tests --fix --unsafe-fixes
+          python -m ruff check ryzhuk_os scripts tests --fix --unsafe-fixes || true
           python -m ruff format ryzhuk_os scripts tests
           autopep8 --recursive --in-place --aggressive --aggressive ryzhuk_os scripts tests
           python -m black ryzhuk_os scripts tests
