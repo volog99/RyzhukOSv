@@ -385,11 +385,7 @@ class ModelLabService:
             comparator=comparator,
         )
         passed = bool(report.get("passed", report.get("candidateWins", False)))
-        evidence = f"golden:{candidate_id}:{
-            sha256(
-                json.dumps(
-                    report,
-                    sort_keys=True).encode()).hexdigest()}"
+        evidence = f"golden:{candidate_id}:{ sha256( json.dumps( report, sort_keys=True).encode()).hexdigest()}"
         return {
             "candidateId": candidate_id,
             "passed": passed,
