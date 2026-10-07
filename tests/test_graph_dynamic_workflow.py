@@ -41,7 +41,7 @@ def test_dynamic_workflow_creates_bounded_branches():
     orders = make_orders()
     source = orders.create(project_id="p", title="source", objective="source")
     signal = WorkflowSignal(
-        source_work_order_id if False else source.id,
+        source.id,
         WorkflowAction.BRANCH,
         follow_up_objectives=("one", "two", "three", "four", "five"),
     )
