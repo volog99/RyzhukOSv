@@ -30,6 +30,7 @@ from .agent_message_bus import AgentMessage, AgentMessageBus
 from .context_broker import ContextBroker, ContextRequest
 from .reusable_result import ResultDisposition, ReusableResult, assess_reuse
 from .skill_catalog import resolve_skill_ids
+from .skill_runtime import resolve_runtime
 from .work_orders import WorkOrder, WorkOrderEngine
 
 
@@ -96,6 +97,8 @@ class PromptPackage:
     token_budget: int
     estimated_input_tokens: int
     cache_key: str
+    authorized_tools: tuple[str, ...] = ()
+    model_alias: str = ""
 
     @property
     def text(self) -> str:
@@ -151,6 +154,8 @@ class PromptArchitect:
         extra_constraints: tuple[str, ...] = (),
         token_budget: int | None = None,
         active_skills: tuple[str, ...] = (),
+        authorized_tools: tuple[str, ...] = (),
+        model_alias: str = "",
     ) -> PromptPackage:
         criteria = tuple(order.acceptance_criteria)
         constraints = tuple(
@@ -175,6 +180,7 @@ class PromptArchitect:
             f"OBJECTIVE: {order.objective}\n"
             f"WORK KIND: {self._infer_kind(order)}\n"
             f"ACTIVE SKILLS: {self._bullets(active_skills)}\n"
+            f"AUTHORIZED TOOLS: {self._bullets(authorized_tools)}\n"
             f"ACCEPTANCE: {self._bullets(criteria)}\n"
             f"CONSTRAINTS: {self._bullets(constraints)}"
             f"{context_block}\n"
@@ -204,6 +210,8 @@ class PromptArchitect:
             token_budget=min(max(estimated, 1), max(budget, 1)),
             estimated_input_tokens=estimated,
             cache_key=self.cache_key(agent, order, context_refs, extra_constraints),
+            authorized_tools=tuple(authorized_tools),
+            model_alias=model_alias,
         )
 
     def critique(self, package: PromptPackage) -> PromptQuality:
@@ -428,6 +436,11 @@ class LeadAgent:
             agent_skills=agent.skills,
             work_order_text=f"{order.title} {order.objective} {need}",
         )
+        runtime = resolve_runtime(
+            agent=agent,
+            skill_ids=active_skills,
+            default_model_alias="coding-strong",
+        )
         package = self.prompts.build(
             agent=agent,
             order=order,
@@ -436,6 +449,8 @@ class LeadAgent:
             extra_constraints=extra_constraints,
             token_budget=budget,
             active_skills=active_skills,
+            authorized_tools=runtime.tools,
+            model_alias=runtime.model_alias,
         )
         quality = self.prompts.critique(package)
         if quality.missing:
