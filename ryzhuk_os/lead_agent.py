@@ -126,3 +126,53 @@ class LeadAgent:
             agents,
             events=len(mission.events),
         )
+
+    def attach_work_order_engine(self, engine):
+        """Collega il motore degli ordini gia' esistente (`work_orders.py`).
+
+        Il Lead non crea un secondo motore: senza questo collegamento
+        `dispatch` fallisce invece di inventare un ordine.
+        """
+        if engine is None:
+            raise ValueError("work order engine is required")
+        self.work_orders = engine
+
+    def dispatch(
+        self,
+        mission_id,
+        agent_id,
+        title,
+        objective,
+        *,
+        acceptance_criteria=(),
+        max_context_tokens=0,
+        dependencies=(),
+        priority="normal",
+    ):
+        """Assegna un ordine della missione a un agente attivo.
+
+        Riusa `WorkOrderEngine.create` (stessa persistenza, stesse revisioni,
+        stesso Message Bus): qui si aggiungono solo il progetto della missione
+        e il controllo che l'agente sia stato attivato davvero.
+        """
+        try:
+            mission = self.missions[mission_id]
+        except KeyError as error:
+            raise ValueError("unknown mission: " + str(mission_id)) from error
+        if self.work_orders is None:
+            raise ValueError("no work order engine attached")
+        if (
+            self.lifecycle.orchestration_state(agent_id)
+            is not OrchestrationState.ACTIVE
+        ):
+            raise ValueError("agent is not active: " + str(agent_id))
+        return self.work_orders.create(
+            project_id=mission.project_id,
+            title=title,
+            objective=objective,
+            assigned_agent=agent_id,
+            acceptance_criteria=tuple(acceptance_criteria),
+            max_context_tokens=max_context_tokens,
+            dependencies=tuple(dependencies),
+            priority=priority,
+        )

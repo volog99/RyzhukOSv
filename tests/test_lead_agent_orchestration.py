@@ -47,6 +47,34 @@ class LeadOrchestrationTests(unittest.TestCase):
         self.assertEqual("a1", order["assigned_agent"])
         self.assertEqual(1200, order["max_context_tokens"])
 
+    def test_dispatch_without_an_engine_is_refused(self):
+        lead = LeadAgent()
+        lead.plan("m1", "p1", "implement backend API")
+        lead.activate_role("m1", "backend", "a1")
+        with self.assertRaisesRegex(ValueError, "work order engine"):
+            lead.dispatch("m1", "a1", "API endpoint", "Implement the endpoint")
+
+    def test_dispatch_to_an_inactive_agent_is_refused(self):
+        class FakeWorkOrders:
+            def create(self, **kwargs):
+                return kwargs
+
+        lead = LeadAgent()
+        lead.plan("m1", "p1", "implement backend API")
+        lead.attach_work_order_engine(FakeWorkOrders())
+        with self.assertRaisesRegex(ValueError, "not active"):
+            lead.dispatch("m1", "a1", "API endpoint", "Implement the endpoint")
+
+    def test_dispatch_for_an_unknown_mission_is_refused(self):
+        class FakeWorkOrders:
+            def create(self, **kwargs):
+                return kwargs
+
+        lead = LeadAgent()
+        lead.attach_work_order_engine(FakeWorkOrders())
+        with self.assertRaisesRegex(ValueError, "unknown mission"):
+            lead.dispatch("m9", "a1", "API endpoint", "Implement the endpoint")
+
     def test_context_never_accepts_transcript(self):
         with self.assertRaises(PermissionError):
             ContextPolicy().grant(

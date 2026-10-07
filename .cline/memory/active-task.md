@@ -1,7 +1,7 @@
 # Active Task
 
 - Obiettivo: Task 1 (P0, avviabilita') e Task 2 (completamento rinomina ADR-059).
-- Stato: **Task 1 e Task 2 completate e verificate** (2026-10-07).
+- Stato: **Task 1, 2 e 3 completate e verificate** (2026-10-07); 0 errori in suite.
 
 ## Task 1 - P0: l'app deve partire
 
@@ -50,13 +50,33 @@
   `test_ryzhuk_os.TestDesktop.test_the_protocol_appears_only_when_a_power_is_on`
   fallisce a volte solo sotto il carico della suite intera (3/3 verde da solo).
 
+## Task 3 - Contratti Work Order: cablaggio mancante
+
+- `LeadAgent.attach_work_order_engine` e `LeadAgent.dispatch` non esistevano,
+  mentre il test del livello di orchestrazione li usa e i documenti li
+  descrivono: implementati sopra `WorkOrderEngine.create` (stessa persistenza,
+  stesse revisioni, stesso Message Bus). `dispatch` fallisce con `ValueError`
+  esplicito se manca il motore, se la missione e' ignota o se l'agente non e'
+  stato attivato (`OrchestrationState.ACTIVE`), quindi e' fail-closed.
+- `tests/test_cost_model_router.py` costruiva `ContractRepository()` senza
+  `db`/`lock` (firma attuale): ora usa un SQLite in memoria con `RLock`, come
+  gli altri test.
+- Lo stesso file dipendeva dai prezzi scaricati sulla macchina: i modelli del
+  catalogo OpenAI non sono in `pricing.TABLE`, quindi il Cost Governor li
+  considerava gratuiti e `zero_budget` non rifiutava nulla. Il test ora scrive
+  un listino proprio in una cartella temporanea (`pricing.CALENDAR_PATH`),
+  ripristinato con `addCleanup`.
+- `tests/test_model_pipeline_bridge.py` creava un `ModelArtifact` con
+  `hash="abc"`: dopo l'attestazione SHA-256 (2026-10-06) il candidato viene
+  rifiutato. Il test ora usa un digest valido e una provenienza.
+- Aggiunti 3 test per i percorsi di errore di `dispatch`.
+
 ## Debito noto (task successivi)
 
 - 6 tipi contratto nuovi (`ryzhuk.peer.identity|capability|card|envelope|pairing`,
   `ryzhuk.development.*`) non hanno riga nel registro contratti: il formato del
   registro impone `rz.data.*`/`rz.event.*` (`scripts/verify_contract_registry.py:114`).
-- `LeadAgent.attach_work_order_engine` manca; 3 test chiamano
-  `ContractRepository()` senza `db`/`lock`; 17 rotte senza riga nel registro;
+- 17 rotte senza riga nel registro contratti;
   nessuna superficie UI per `/api/operating/*`; `development_workflow.py` non e'
   collegato a nessuna rotta/UI.
 
