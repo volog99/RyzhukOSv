@@ -7,13 +7,13 @@ testable/offline while allowing a real provider adapter to be plugged in.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal
 from typing import Protocol
 
 from .agent_orchestrator import AgentSpec, LeadAgent, PromptPackage
 from .long_running_runtime import CheckpointKind, LongRunningRuntime
-from .model_routing import RouteRequest, RoutingDecision, route
+from .model_routing import RoutingDecision, route
 from .scheduler import DependencyScheduler
+from .skill_tool_policy import SkillToolPolicy
 from .work_orders import WorkOrder, WorkOrderEngine
 
 @dataclass(frozen=True)
@@ -43,6 +43,8 @@ class ExecutionRecord:
     routing: RoutingDecision
     result: AgentExecutionResult
     state: str
+    active_skills: tuple[str, ...] = ()
+    authorized_tools: tuple[str, ...] = ()
 
 class ExecutionEngine:
     """Runs a scheduler frontier and preserves resumable execution state."""
@@ -53,6 +55,7 @@ class ExecutionEngine:
         self.runtime = runtime
         self.executor = executor
         self.policy = policy or ExecutionPolicy()
+        self.skill_policy = SkillToolPolicy(default_model_alias=self.policy.model_alias)
         self.scheduler = DependencyScheduler(work_orders, max_parallel=self.policy.max_parallel)
 
     def run_once(self, *, mission_id: str, project_id: str = "") -> tuple[ExecutionRecord, ...]:
@@ -75,8 +78,19 @@ class ExecutionEngine:
         self.lead.lifecycle.activate(agent.agent_id, order.id)
         self.runtime.save(mission_id=mission_id, work_order_id=order.id, sequence=0, kind=CheckpointKind.START, objective=order.objective, state="in_progress", next_actions=("prepare prompt",), summary="execution started")
         try:
+            plan = self.skill_policy.resolve(
+                agent=agent,
+                order=order,
+                need=order.objective,
+            )
             prompt = self.lead.prepare_prompt(order.id, agent.agent_id, need=order.objective)
-            routing = route(RouteRequest(alias=self.policy.model_alias, role=agent.role, budget_usd=Decimal(str(order.budget_usd)) if order.budget_usd else None, purpose="agent-execution"))
+            routing = route(
+                self.skill_policy.route_request(
+                    plan=plan,
+                    agent=agent,
+                    order=order,
+                )
+            )
             result = self.executor.execute(prompt=prompt, routing=routing)
             if result.blockers:
                 self.work_orders.block(order.id)
@@ -87,7 +101,15 @@ class ExecutionEngine:
                 state, kind = "completed", CheckpointKind.COMPLETE
                 blockers = ()
             self.runtime.save(mission_id=mission_id, work_order_id=order.id, sequence=1, kind=kind, objective=order.objective, state=state, completed=(order.id,) if not blockers else (), artifact_refs=result.artifact_refs, context_refs=result.context_refs, blockers=blockers, summary=result.summary, token_spent=result.token_spent)
-            return ExecutionRecord(order.id, agent.agent_id, routing, result, state)
+            return ExecutionRecord(
+                order.id,
+                agent.agent_id,
+                routing,
+                result,
+                state,
+                plan.active_skills,
+                plan.authorized_tools,
+            )
         except Exception:
             self.work_orders.fail(order.id)
             self.runtime.save(mission_id=mission_id, work_order_id=order.id, sequence=1, kind=CheckpointKind.BLOCKED, objective=order.objective, state="failed", blockers=("execution failure; inspect executor/provider logs",), summary="execution failed")
