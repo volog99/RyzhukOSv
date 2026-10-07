@@ -23,11 +23,12 @@ jobs:
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e '.[dev]'
       - name: Install baseline formatters
-        if: matrix.python-version == '3.11' && (github.ref == 'refs/heads/fix/ruff-baseline' || github.event.pull_request.head.ref == 'fix/ruff-baseline')
+        if: matrix.python-version == '3.11'
         run: python -m pip install black
       - name: Autofix Ruff baseline
         if: github.ref == 'refs/heads/fix/ruff-baseline' && matrix.python-version == '3.11'
         run: |
+          if [ "${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}" != "fix/ruff-baseline" ]; then exit 0; fi
           python - <<'PY'
           from pathlib import Path
           import re
