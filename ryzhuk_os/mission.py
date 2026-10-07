@@ -207,8 +207,7 @@ def compose_brief(store, objective: str, limits: Limits) -> str:
     lines.append("- tipi di agente consentiti: " + ", ".join(limits.kinds()))
     lines.append(
         "- giri di stanza per mossa: "
-        + ("senza tetto" if limits.max_room_rounds == 0 else f"al massimo {
-                limits.max_room_rounds}")
+        + ("senza tetto" if limits.max_room_rounds == 0 else f"al massimo { limits.max_room_rounds}")
     )
     if limits.action_timeout > 0:
         lines.append(
@@ -347,9 +346,7 @@ class Mission:
         if self._agent_named(name):
             return f"errore: esiste gia' un agente di nome {name}, riusalo"
         if self.limits.max_agents and len(self.created) >= self.limits.max_agents:
-            return f"errore: hai gia' creato {
-                len(
-                    self.created)} agenti, che e' il massimo concesso"
+            return f"errore: hai gia' creato { len( self.created)} agenti, che e' il massimo concesso"
         kind = (action.get("tipo") or "api").strip()
         if kind not in self.limits.kinds():
             return f"errore: non puoi creare agenti di tipo {kind} in questa missione"
@@ -543,8 +540,7 @@ class Mission:
             if path:
                 data = project_files.read(self._root(), path)
                 if data.get("binary"):
-                    return f"errore: {path} e' un file binario ({
-                            data.get('why') or data.get('size')})"
+                    return f"errore: {path} e' un file binario ({ data.get('why') or data.get('size')})"
                 return f"ok: contenuto di {path}:\n" + data["text"][:REPLY_EXCERPT]
             entries = [
                 e["path"] for e in project_files.tree(self._root()) if not e["dir"]
@@ -600,9 +596,7 @@ class Mission:
             depth=self.depth + 1,
         )
         result = sub_mission.run()
-        return f"ok: sotto-missione di {
-            sub['name']} conclusa — {
-            result.get('why') or 'interrotta'}"
+        return f"ok: sotto-missione di { sub['name']} conclusa — { result.get('why') or 'interrotta'}"
 
     def _route(self, action: dict) -> str:
         """Gira un compito singolo al modello giusto, scelto dal router."""
@@ -715,9 +709,7 @@ class Mission:
                 "Missione ripresa dopo un'interruzione: le mosse gia' fatte restano valide."
             )
         else:
-            self.note(f"Missione affidata a {
-                    self.boss['name']}: {
-                    self.objective}")
+            self.note(f"Missione affidata a { self.boss['name']}: { self.objective}")
             log = []
         ceiling = int(permissions.setting(self.store, "max_mosse_missione") or 0)
         caps = [c for c in (ceiling, self.limits.max_rounds) if c and c > 0]
@@ -732,8 +724,7 @@ class Mission:
                 )
                 break
             if budget > 0 and self.store.spent_on(self.thread) >= budget:
-                self.finished_because = f"tetto di spesa della missione raggiunto ({
-                    budget:.2f}$)"
+                self.finished_because = f"tetto di spesa della missione raggiunto ({ budget:.2f}$)"
                 self.note(self.finished_because)
                 break
             system = compose_identity(self.boss) + "\n\n" + brief
@@ -852,8 +843,7 @@ def resume(store, hub, publish, mission_id: str, limits: Limits | None = None) -
         (a for a in store.agents() if a["name"] == row["boss"] and a["enabled"]), None
     )
     if not boss:
-        return {"error": f"il capo «{
-                row['boss']}» non esiste piu' o e' spento"}
+        return {"error": f"il capo «{ row['boss']}» non esiste piu' o e' spento"}
     mission = Mission(
         store,
         hub,
