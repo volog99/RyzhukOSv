@@ -1,10 +1,6 @@
 from ryzhuk_os.local_simulation_runtime import DeterministicSimulationEngine, SimulationAgent, SimulationEventStore
 from ryzhuk_os.mirofish_native import SimulationDataset
-from ryzhuk_os.simulation_world import (
-    DeterministicActionSelector,
-    SimulationPolicy,
-    SimulationWorldEngine,
-)
+from ryzhuk_os.simulation_world import SimulationActionProposal, SimulationPolicy, SimulationWorldEngine
 
 
 def dataset():
@@ -18,7 +14,7 @@ def test_world_engine_applies_bounded_actions_and_evidence():
     world_engine = SimulationWorldEngine(events=events)
     world = world_engine.create_world(dataset())
     agents = (
-        __import__("ryzhuk_os.local_simulation_runtime", fromlist=["SimulationAgent"]).SimulationAgent(
+        SimulationAgent(
             "b", "observer", {"action_type": "observe"}
         ),
         __import__("ryzhuk_os.local_simulation_runtime", fromlist=["SimulationAgent"]).SimulationAgent(
@@ -37,7 +33,6 @@ def test_world_engine_applies_bounded_actions_and_evidence():
 def test_world_engine_rejects_unsupported_actions():
     class BadSelector:
         def propose(self, agent, observation, *, round_number):
-            from ryzhuk_os.simulation_world import SimulationActionProposal
             return (SimulationActionProposal(f"x-{round_number}", agent.agent_id, "delete_world"),)
     events = SimulationEventStore()
     runtime = DeterministicSimulationEngine(events)
