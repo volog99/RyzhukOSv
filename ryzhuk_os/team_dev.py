@@ -101,8 +101,7 @@ def _load_schema(path: Path) -> dict:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
-        raise TeamDevError(f"schema illeggibile in {
-                path.name}: {error}") from None
+        raise TeamDevError(f"schema illeggibile in { path.name}: {error}") from None
 
 
 def _errors(data: dict, schema: dict) -> list[str]:
@@ -426,8 +425,7 @@ def _proposal_path(proposal_id: str, data_dir: Path | str | None) -> Path:
         and proposal_id.startswith("tp-")
         and proposal_id[3:].isalnum()
     ):
-        raise TeamDevError(f"id proposta non valido: {
-                proposal_id!r}", "not_found")
+        raise TeamDevError(f"id proposta non valido: { proposal_id!r}", "not_found")
     return _dir(data_dir) / "proposals" / f"{proposal_id}.json"
 
 
@@ -783,8 +781,7 @@ def _profile_of(proposal: dict, dest_dir: Path | str | None) -> dict:
     )
     profile = local_model_profile.get_profile(proposal["profileId"], directory)
     if profile is None:
-        raise TeamDevError(f"profilo sconosciuto: {
-                proposal['profileId']}", "not_found")
+        raise TeamDevError(f"profilo sconosciuto: { proposal['profileId']}", "not_found")
     return profile
 
 
@@ -814,8 +811,7 @@ def begin_experiment(
             f"fuori dalla finestra GPU {window['start']}-{window['end']}", "conflict"
         )
     if proposal["status"] not in ("proposed", "failed", "running"):
-        raise TeamDevError(f"la proposta e' in stato '{
-                proposal['status']}': non si puo' sperimentare", "conflict")
+        raise TeamDevError(f"la proposta e' in stato '{ proposal['status']}': non si puo' sperimentare", "conflict")
     profile = _profile_of(proposal, dest_dir)
     if _base_changed(proposal, profile):
         raise TeamDevError(
@@ -896,8 +892,7 @@ def execute_experiment(
             ) -> str:
                 remaining = deadline - clock()
                 if remaining <= 0:
-                    raise ExperimentTimeout(f"superato il tempo massimo di {
-                            settings['max_experiment_minutes']:g} minuti")
+                    raise ExperimentTimeout(f"superato il tempo massimo di { settings['max_experiment_minutes']:g} minuti")
                 extra = {"param_overrides": param_overrides} if param_overrides else {}
                 if ask is not None:
                     return ask(model, question, base_url=base_url, **extra)
@@ -946,8 +941,7 @@ def execute_experiment(
 
         for label, report in (("baseline", base_report), ("candidato", cand_report)):
             if report["status"] != "completed" or report["average"] is None:
-                reason = f"valutazione del {label} non completata ({
-                    report['status']})"
+                reason = f"valutazione del {label} non completata ({ report['status']})"
                 if (
                     label == "candidato"
                 ):  # baseline is fine: the override itself is the culprit
@@ -990,15 +984,11 @@ def execute_experiment(
         _transition(
             proposal,
             "experimented",
-            f"delta {
-                delta:+.4f}, durata x{
-                ratio:.2f}, errori {errors}, migliorato: {
-                comparison['improved']}",
+            f"delta { delta:+.4f}, durata x{ ratio:.2f}, errori {errors}, migliorato: { comparison['improved']}",
             actor,
         )
         _save_proposal(proposal, data_dir)
-        _ledger(store, "team_dev.experiment_done", actor, f"{proposal_id}: delta {
-                delta:+.4f}")
+        _ledger(store, "team_dev.experiment_done", actor, f"{proposal_id}: delta { delta:+.4f}")
         return proposal
     finally:
         _EXPERIMENT_LOCK.release()
@@ -1045,8 +1035,7 @@ def apply_proposal(
     proposal = get_proposal(proposal_id, data_dir)
     if proposal["status"] != "experimented":
         raise TeamDevError(
-            f"la proposta e' in stato '{
-                proposal['status']}': si applica solo dopo l'esperimento",
+            f"la proposta e' in stato '{ proposal['status']}': si applica solo dopo l'esperimento",
             "conflict",
         )
     comparison = proposal.get("comparison") or {}
@@ -1080,17 +1069,12 @@ def apply_proposal(
             dest_dir=directory,
             store=store,
             actor="team_dev",
-            why=(f"proposta {proposal_id} ({
-                    proposal['role']}): " f"{
-                    json.dumps(
-                        proposal['candidate']['overrides'], sort_keys=True)}, " f"delta {
-                        comparison['delta']:+.4f}, approvata dal proprietario"),
+            why=(f"proposta {proposal_id} ({ proposal['role']}): " f"{ json.dumps( proposal['candidate']['overrides'], sort_keys=True)}, " f"delta { comparison['delta']:+.4f}, approvata dal proprietario"),
         )
     except local_model_profile.ProfileError as error:
         raise TeamDevError(f"profilo non valido dopo la modifica: {error}") from None
     proposal["appliedRevision"] = int(saved["revision"])
-    _transition(proposal, "applied", f"applicata come revisione {
-            saved['revision']}", approved_by or "owner")
+    _transition(proposal, "applied", f"applicata come revisione { saved['revision']}", approved_by or "owner")
     return _save_proposal(proposal, data_dir)
 
 
@@ -1107,8 +1091,7 @@ def undo_proposal(
     """
     proposal = get_proposal(proposal_id, data_dir)
     if proposal["status"] != "applied":
-        raise TeamDevError(f"la proposta e' in stato '{
-                proposal['status']}': niente da annullare", "conflict")
+        raise TeamDevError(f"la proposta e' in stato '{ proposal['status']}': niente da annullare", "conflict")
     profile = _profile_of(proposal, dest_dir)
     if int(profile["revision"]) != int(proposal["appliedRevision"]):
         raise TeamDevError(
@@ -1149,8 +1132,7 @@ def reject_proposal(
 ) -> dict:
     proposal = get_proposal(proposal_id, data_dir)
     if proposal["status"] not in ("proposed", "experimented", "failed"):
-        raise TeamDevError(f"la proposta e' in stato '{
-                proposal['status']}': non si rifiuta", "conflict")
+        raise TeamDevError(f"la proposta e' in stato '{ proposal['status']}': non si rifiuta", "conflict")
     _transition(proposal, "rejected", "rifiutata", actor)
     _save_proposal(proposal, data_dir)
     _ledger(store, "team_dev.proposal_rejected", actor, proposal_id)
