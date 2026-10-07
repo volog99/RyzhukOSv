@@ -251,5 +251,30 @@ def skills_for_capabilities(
         skill for skill in ranked if required & set(skill.capabilities)
     )[:limit]
 
+def resolve_skill_ids(
+    *,
+    agent_skills: tuple[str, ...],
+    work_order_text: str,
+    limit: int = 8,
+) -> tuple[str, ...]:
+    """Resolve role skills plus trigger-matched conditional skills.
 
-__all__ = ["SKILL_CATALOG", "SkillDefinition", "SkillKind", "get_skill", "skills_for_capabilities"]
+    Matching is intentionally deterministic and bounded. Unknown skill IDs are
+    rejected so a Work Order cannot silently request an unregistered skill.
+    """
+    text = work_order_text.casefold()
+    selected: list[str] = []
+    for skill_id in agent_skills:
+        get_skill(skill_id)
+        selected.append(skill_id)
+    for skill in SKILL_CATALOG:
+        if skill.skill_id in selected:
+            continue
+        if any(trigger.casefold() in text for trigger in skill.activation_triggers):
+            selected.append(skill.skill_id)
+        if len(selected) >= limit:
+            break
+    return tuple(selected[:limit])
+
+
+__all__ = ["SKILL_CATALOG", "SkillDefinition", "SkillKind", "get_skill", "skills_for_capabilities", "resolve_skill_ids"]
