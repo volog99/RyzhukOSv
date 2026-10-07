@@ -5,7 +5,7 @@ on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   quality:
@@ -22,5 +22,17 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e '.[dev]'
+      - name: Autofix Ruff baseline
+        if: github.ref == 'refs/heads/fix/ruff-baseline'
+        run: |
+          python -m ruff check ryzhuk_os scripts tests --fix
+          python -m ruff format ryzhuk_os scripts tests
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add ryzhuk_os scripts tests
+            git commit -m "style: autofix Ruff baseline"
+            git push
+          fi
       - run: python -m scripts.quality_gate
       - run: python -m scripts.benchmark_baseline --iterations 10
