@@ -22,11 +22,15 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e '.[dev]'
+      - name: Install baseline formatters
+        if: github.ref == 'refs/heads/fix/ruff-baseline'
+        run: python -m pip install autopep8
       - name: Autofix Ruff baseline
         if: github.ref == 'refs/heads/fix/ruff-baseline'
         run: |
           python -m ruff check ryzhuk_os scripts tests --fix --unsafe-fixes
           python -m ruff format ryzhuk_os scripts tests
+          autopep8 --recursive --in-place --aggressive --aggressive ryzhuk_os scripts tests
           if ! git diff --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
