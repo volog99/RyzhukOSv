@@ -1,4 +1,5 @@
 name: quality
+# Temporary cleanup runner: removed after the baseline is clean.
 
 on:
   push:
