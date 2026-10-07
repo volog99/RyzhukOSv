@@ -76,7 +76,7 @@ class ExecutionEngine:
         self.runtime.save(mission_id=mission_id, work_order_id=order.id, sequence=0, kind=CheckpointKind.START, objective=order.objective, state="in_progress", next_actions=("prepare prompt",), summary="execution started")
         try:
             prompt = self.lead.prepare_prompt(order.id, agent.agent_id, need=order.objective)
-            routing = route(RouteRequest(alias=self.policy.model_alias, role=agent.role, budget_usd=Decimal(str(order.budget_usd)) if order.budget_usd else None, purpose="agent-execution"))
+            routing = route(RouteRequest(alias=prompt.model_alias or self.policy.model_alias, role=agent.role, budget_usd=Decimal(str(order.budget_usd)) if order.budget_usd else None, purpose="agent-execution"))
             result = self.executor.execute(prompt=prompt, routing=routing)
             if result.blockers:
                 self.work_orders.block(order.id)
