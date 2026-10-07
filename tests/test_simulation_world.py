@@ -17,7 +17,7 @@ def test_world_engine_applies_bounded_actions_and_evidence():
         SimulationAgent(
             "b", "observer", {"action_type": "observe"}
         ),
-        __import__("ryzhuk_os.local_simulation_runtime", fromlist=["SimulationAgent"]).SimulationAgent(
+        SimulationAgent(
             "a", "writer", {"action_type": "set_state", "state_key": "last_actor", "state_value": "a"}
         ),
     )
@@ -27,6 +27,7 @@ def test_world_engine_applies_bounded_actions_and_evidence():
     assert evidence.event_count == 4
     assert evidence.confidence == 1.0
     assert final_world.round_number == 2
+    assert final_world.state["last_actor"] == "a"
     assert any(e.event_type == "action_applied" for e in events.list(sim.simulation_id))
 
 
