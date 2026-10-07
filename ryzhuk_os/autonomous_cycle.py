@@ -79,10 +79,42 @@ class AutonomousWorkCycle:
         corrections = 0
 
         for _ in range(max_cycles):
-            records = self.engine.run_once(
-                mission_id=mission_id,
-                project_id=project_id,
-            )
+            try:
+                records = self.engine.run_once(
+                    mission_id=mission_id,
+                    project_id=project_id,
+                )
+            except Exception as exc:
+                failed = self.work_orders.list(project_id, state="failed")
+                if not failed:
+                    raise
+                order = failed[-1]
+                decision = decide_retry(
+                    exc,
+                    attempt=1,
+                    max_retries=self.policy.max_execution_attempts - 1,
+                    state_changed=True,
+                )
+                if decision.retry:
+                    self.work_orders.retry(order.id)
+                    events.append(
+                        CycleEvent(
+                            order.id,
+                            "execution_retry",
+                            2,
+                            decision.reason,
+                        )
+                    )
+                    continue
+                events.append(
+                    CycleEvent(
+                        order.id,
+                        "execution_failed",
+                        1,
+                        decision.reason,
+                    )
+                )
+                continue
             if not records:
                 break
 
