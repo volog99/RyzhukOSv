@@ -29,6 +29,7 @@ from typing import Iterable
 from .agent_message_bus import AgentMessage, AgentMessageBus
 from .context_broker import ContextBroker, ContextRequest
 from .reusable_result import ResultDisposition, ReusableResult, assess_reuse
+from .skill_catalog import resolve_skill_ids
 from .work_orders import WorkOrder, WorkOrderEngine
 
 
@@ -149,6 +150,7 @@ class PromptArchitect:
         context_refs: tuple[str, ...] = (),
         extra_constraints: tuple[str, ...] = (),
         token_budget: int | None = None,
+        active_skills: tuple[str, ...] = (),
     ) -> PromptPackage:
         criteria = tuple(order.acceptance_criteria)
         constraints = tuple(
@@ -172,6 +174,7 @@ class PromptArchitect:
             f"ROLE: {agent.role}\n"
             f"OBJECTIVE: {order.objective}\n"
             f"WORK KIND: {self._infer_kind(order)}\n"
+            f"ACTIVE SKILLS: {self._bullets(active_skills)}\n"
             f"ACCEPTANCE: {self._bullets(criteria)}\n"
             f"CONSTRAINTS: {self._bullets(constraints)}"
             f"{context_block}\n"
@@ -421,6 +424,10 @@ class LeadAgent:
                 )
             )
             context, refs = answer.answer, answer.refs
+        active_skills = resolve_skill_ids(
+            agent_skills=agent.skills,
+            work_order_text=f"{order.title} {order.objective} {need}",
+        )
         package = self.prompts.build(
             agent=agent,
             order=order,
@@ -428,6 +435,7 @@ class LeadAgent:
             context_refs=refs,
             extra_constraints=extra_constraints,
             token_budget=budget,
+            active_skills=active_skills,
         )
         quality = self.prompts.critique(package)
         if quality.missing:
