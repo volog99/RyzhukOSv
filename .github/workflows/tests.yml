@@ -37,7 +37,7 @@ jobs:
                   previous = None
                   while previous != text:
                       previous = text
-                      text = re.sub(r"\\{[ \\t]*\\n[ \\t]+([^{}\\n]+)\\}", r"{\\1}", text)
+                      text = re.sub(r"\{[ \t]*\n[ \t]+([^{}\n]+)\}", r"{\1}", text)
                   path.write_text(text, encoding="utf-8")
           PY
           python -m ruff check ryzhuk_os scripts tests --fix --unsafe-fixes || true
