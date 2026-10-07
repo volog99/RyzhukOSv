@@ -90,3 +90,39 @@ def test_google_is_explicitly_not_silently_degraded():
         assert "native API adapter" in str(error)
     else:
         raise AssertionError("Google adapter must not silently fall back")
+
+
+def test_authorized_terminal_loop_is_bounded_and_feeds_results():
+    executor = ProviderExecutor(
+        environ={"OPENAI_API_KEY": "secret"}, max_tool_rounds=2
+    )
+    calls = []
+
+    def fake_post(url, payload, headers):
+        calls.append(payload["messages"][-1]["content"])
+        if len(calls) == 1:
+            text = ("I need to inspect the project.\\n\\n" + "```"
+                    + "terminal\\npytest -q\\n" + "```")
+        else:
+            text = "Tests inspected successfully; final result is ready."
+        return {
+            "model": "test-model",
+            "choices": [{"message": {"content": text}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+        }
+
+    executor._post = fake_post
+    executor._run_terminal = lambda commands: "$ pytest -q\\n2 passed"
+    from dataclasses import replace
+    p = replace(
+        package(),
+        task_prompt=(
+            "do the task\\nAUTHORIZED TOOLS:\\n- terminal\\n"
+            "ACCEPTANCE:\\n- tests pass\\nCONSTRAINTS:\\n- bounded"
+        ),
+    )
+    result = executor.execute(prompt=p, routing=routing())
+    assert "final result" in result.summary
+    assert result.token_spent == 30
+    assert len(calls) == 2
+    assert "TOOL RESULTS" in calls[1]

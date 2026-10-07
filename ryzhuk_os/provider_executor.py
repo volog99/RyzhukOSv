@@ -13,12 +13,13 @@ import json
 import os
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Mapping
 
 from .agent_orchestrator import PromptPackage
 from .model_routing import RoutingDecision
 from .execution_engine import AgentExecutionResult
+from .terminal import Terminal, parse as parse_terminal_commands
 
 
 class ProviderExecutionError(RuntimeError):
@@ -73,9 +74,15 @@ class ProviderExecutor:
         environ: Mapping[str, str] | None = None,
         timeout_seconds: float = 120.0,
         endpoints: Mapping[str, str] | None = None,
+        max_tool_rounds: int = 3,
+        tool_timeout_seconds: float = 30.0,
     ) -> None:
         self.environ = dict(environ if environ is not None else os.environ)
+        if max_tool_rounds < 0:
+            raise ValueError("max_tool_rounds cannot be negative")
         self.timeout_seconds = timeout_seconds
+        self.max_tool_rounds = max_tool_rounds
+        self.tool_timeout_seconds = tool_timeout_seconds
         self.endpoints = dict(_ENDPOINTS)
         if endpoints:
             self.endpoints.update(endpoints)
@@ -85,12 +92,56 @@ class ProviderExecutor:
     ) -> AgentExecutionResult:
         response = self._request(prompt, routing)
         total = response.input_tokens + response.output_tokens
+        tool_rounds = 0
+        if self._terminal_authorized(prompt):
+            while tool_rounds < self.max_tool_rounds:
+                commands = parse_terminal_commands(response.text)
+                if not commands:
+                    break
+                feedback = self._run_terminal(commands)
+                tool_rounds += 1
+                follow_up = replace(
+                    prompt,
+                    task_prompt=(
+                        prompt.task_prompt
+                        + "\n\nTOOL RESULTS (round "
+                        + str(tool_rounds)
+                        + "):\n"
+                        + feedback
+                        + "\nContinue the assigned work. Use another terminal round only "
+                        "if it is necessary; otherwise return the final result."
+                    ),
+                )
+                response = self._request(follow_up, routing)
+                total += response.input_tokens + response.output_tokens
         return AgentExecutionResult(
             summary=response.text.strip() or "Provider returned an empty response.",
             token_spent=total,
             provider=routing.provider,
             model_id=response.actual_model_id or routing.chosen_id,
         )
+
+    @staticmethod
+    def _terminal_authorized(prompt: PromptPackage) -> bool:
+        import re
+
+        match = re.search(
+            r"AUTHORIZED TOOLS:\n(.*?)(?:\nACCEPTANCE:|\nCONSTRAINTS:)",
+            prompt.task_prompt,
+            re.S,
+        )
+        return bool(match and "- terminal" in match.group(1))
+
+    def _run_terminal(self, commands: list[str]) -> str:
+        terminal = Terminal(cwd=self.environ.get("RYZHUK_AGENT_WORKDIR") or None)
+        try:
+            outputs = []
+            for command in commands:
+                result = terminal.run(command, timeout=self.tool_timeout_seconds)
+                outputs.append("$ " + command + "\n" + result["output"][-8000:])
+            return "\n\n".join(outputs)
+        finally:
+            terminal.close()
 
     def _request(
         self, prompt: PromptPackage, routing: RoutingDecision
