@@ -1,4 +1,4 @@
-""""Execution engine connecting scheduling, prompts, routing and checkpoints.
+"""Execution engine connecting scheduling, prompts, routing and checkpoints.
 
 Provider calls are injected through AgentExecutor. This keeps Ryzhuk OS
 testable/offline while allowing a real provider adapter to be plugged in.
