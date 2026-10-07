@@ -28,6 +28,18 @@ jobs:
       - name: Autofix Ruff baseline
         if: github.ref == 'refs/heads/fix/ruff-baseline' && matrix.python-version == '3.11'
         run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          for root in ("ryzhuk_os", "scripts", "tests"):
+              for path in Path(root).rglob("*.py"):
+                  text = path.read_text(encoding="utf-8")
+                  previous = None
+                  while previous != text:
+                      previous = text
+                      text = re.sub(r"\\{[ \\t]*\\n[ \\t]+([^{}\\n]+)\\}", r"{\\1}", text)
+                  path.write_text(text, encoding="utf-8")
+          PY
           python -m ruff check ryzhuk_os scripts tests --fix --unsafe-fixes || true
           python -m ruff format --target-version py310 ryzhuk_os scripts tests
           python -m black --target-version py310 ryzhuk_os scripts tests
