@@ -77,6 +77,7 @@ class AutonomousWorkCycle:
             raise ValueError("max_cycles must be positive")
         events: list[CycleEvent] = []
         corrections = 0
+        attempts: dict[str, int] = {}
 
         for _ in range(max_cycles):
             try:
@@ -89,9 +90,11 @@ class AutonomousWorkCycle:
                 if not failed:
                     raise
                 order = failed[-1]
+                attempt = attempts.get(order.id, 0) + 1
+                attempts[order.id] = attempt
                 decision = decide_retry(
                     exc,
-                    attempt=1,
+                    attempt=attempt,
                     max_retries=self.policy.max_execution_attempts - 1,
                     state_changed=True,
                 )
