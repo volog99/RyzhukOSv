@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from .dynamic_workflow import DynamicPlan, DynamicWorkflow, WorkflowAction, WorkflowSignal
-from .local_simulation_runtime import LocalSimulation, SimulationAgent
+from .local_simulation_runtime import DeterministicSimulationEngine, SimulationAgent
 from .mirofish_native import RyzhukSimulationDatasetBuilder
 from .simulation_world import SimulationEvidence, SimulationWorldEngine
 
@@ -58,13 +58,9 @@ class LocalSimulationWorkflowBridge:
         if rounds < 1 or rounds > self.policy.max_rounds:
             raise ValueError("requested rounds exceed workflow policy")
         dataset = self.dataset_builder.build(project_id=project_id, graph_id=graph_id)
-        simulation = self.engine.events
-        del simulation
-        local = __import__("ryzhuk_os.local_simulation_runtime", fromlist=["DeterministicSimulationEngine"]).DeterministicSimulationEngine(self.engine.events).create(
-            dataset, max_rounds=rounds
-        )
+        local = DeterministicSimulationEngine(self.engine.events).create(dataset, max_rounds=rounds)
         world = self.engine.create_world(dataset, initial_state=initial_state)
-        completed, _, evidence = self.engine.run(local, world, agents=agents)
+        _, _, evidence = self.engine.run(local, world, agents=agents)
         return self.apply_evidence(
             evidence,
             work_order_id=work_order_id,
