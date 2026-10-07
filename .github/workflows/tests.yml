@@ -31,7 +31,7 @@ jobs:
           python -m ruff check ryzhuk_os scripts tests --fix --unsafe-fixes || true
           python -m ruff format ryzhuk_os scripts tests
           autopep8 --recursive --in-place --aggressive --aggressive ryzhuk_os scripts tests
-          python -m black ryzhuk_os scripts tests
+          python -m black --target-version py310 ryzhuk_os scripts tests
           if ! git diff --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
