@@ -178,10 +178,7 @@ def seed_predefined_profiles(
     for entry in raw:
         errors = owner_profile.validate_profile(entry)
         if errors:
-            raise ProfileRegistryError(f"profilo {
-                    entry.get(
-                        'profile_id',
-                        '?')} non valido: " + "; ".join(errors))
+            raise ProfileRegistryError(f"profilo { entry.get( 'profile_id', '?')} non valido: " + "; ".join(errors))
         path = _profile_path(entry["profile_id"], directory)
         if not path.exists():
             path.write_text(
