@@ -67,9 +67,7 @@ class RoleEvalError(RuntimeError):
 
 def _check_role(role: str) -> None:
     if role not in ROLES:
-        raise RoleEvalError(f"ruolo non valutabile: {
-                role!r} (validi: {
-                ', '.join(ROLES)})")
+        raise RoleEvalError(f"ruolo non valutabile: { role!r} (validi: { ', '.join(ROLES)})")
 
 
 def set_path(role: str, sets_dir: Path | str | None = None) -> Path:
@@ -264,9 +262,7 @@ def evaluate_vision(
     for row in rows:
         image = Path(repo_root) / row["image"]
         if not image.is_file():
-            raise RoleEvalError(f"vision {
-                    row['id']}: immagine mancante {
-                    row['image']}")
+            raise RoleEvalError(f"vision { row['id']}: immagine mancante { row['image']}")
         answer = ask(model, row["question"], base_url=base_url, images=[str(image)])
         score = eval_golden.score_answer(answer, row["must_include_any_of_each"])
         per_kind.setdefault(row["kind"], []).append(score)
@@ -335,10 +331,7 @@ def eval_fields(
     top_level = {k: v for k, v in fields.items() if k != "options"}
     for name, value in (param_overrides or {}).items():
         if name not in OVERRIDABLE_FIELDS:
-            raise RoleEvalError(f"parametro non sovrascrivibile: {
-                    name!r} (validi: {
-                    ', '.join(
-                        sorted(OVERRIDABLE_FIELDS))})")
+            raise RoleEvalError(f"parametro non sovrascrivibile: { name!r} (validi: { ', '.join( sorted(OVERRIDABLE_FIELDS))})")
         if name in local_model_profile.OLLAMA_OPTIONS_FIELDS:
             options[name] = value
         else:
@@ -624,8 +617,7 @@ def _parse_utc(value: str) -> datetime:
     try:
         parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     except ValueError:
-        raise PromotionError(f"generatedAt non e' una data valida: {
-                value!r}") from None
+        raise PromotionError(f"generatedAt non e' una data valida: { value!r}") from None
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
@@ -682,11 +674,9 @@ def promote_to_stable(
     if errors:
         raise PromotionError("report non valido: " + "; ".join(errors))
     if report["status"] != "completed" or report["average"] is None:
-        raise PromotionError(f"valutazione non completata ({
-                report['status']}): niente promozione")
+        raise PromotionError(f"valutazione non completata ({ report['status']}): niente promozione")
     if report["role"] != role:
-        raise PromotionError(f"il report e' del ruolo '{
-                report['role']}', non '{role}'")
+        raise PromotionError(f"il report e' del ruolo '{ report['role']}', non '{role}'")
     if report["profileId"] != profile["id"] or report["model"] != profile["ollama_tag"]:
         raise PromotionError("il report non e' di questo profilo/modello")
     if report["profileRevision"] != int(profile["revision"]):
@@ -701,16 +691,12 @@ def promote_to_stable(
     current = now or datetime.now(timezone.utc)
     age_hours = (current - _parse_utc(report["generatedAt"])).total_seconds() / 3600
     if age_hours > max_age_hours:
-        raise PromotionError(f"report troppo vecchio ({
-                age_hours:.1f} h, massimo {
-                max_age_hours:g} h): rivaluta")
+        raise PromotionError(f"report troppo vecchio ({ age_hours:.1f} h, massimo { max_age_hours:g} h): rivaluta")
     if age_hours < -1:
         raise PromotionError("il report e' datato nel futuro")
     score = float(report["average"])
     if score < min_score:
-        raise PromotionError(f"punteggio {
-                score:.4f} sotto la soglia min_score {
-                min_score:.4f}")
+        raise PromotionError(f"punteggio { score:.4f} sotto la soglia min_score { min_score:.4f}")
 
     return local_model_profile.save_profile(
         _with_quality(
@@ -722,9 +708,7 @@ def promote_to_stable(
         dest_dir=directory,
         store=store,
         actor=actor,
-        why=why or (f"promosso a stable per il ruolo '{role}': punteggio {
-                score:.4f} >= {
-                    min_score:.4f}, " "approvato dal proprietario"),
+        why=why or (f"promosso a stable per il ruolo '{role}': punteggio { score:.4f} >= { min_score:.4f}, " "approvato dal proprietario"),
     )
 
 
@@ -771,9 +755,5 @@ def register_evaluation(
         dest_dir=directory,
         store=store,
         actor=actor,
-        why=(f"regola inversa: punteggio {
-                float(
-                    report['average']):.4f} sotto min_score " f"{
-                        min_score:.4f} per il ruolo '{
-                            report['role']}': stable -> recovery"),
+        why=(f"regola inversa: punteggio { float( report['average']):.4f} sotto min_score " f"{ min_score:.4f} per il ruolo '{ report['role']}': stable -> recovery"),
     )
