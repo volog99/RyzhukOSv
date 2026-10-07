@@ -1,0 +1,37 @@
+name: ruff-cleanup
+on:
+  push:
+    branches: [fix/ruff-baseline]
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install ruff
+      - name: Normalize legacy multiline f-strings
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          for root in ("ryzhuk_os", "scripts", "tests"):
+              for path in Path(root).rglob("*.py"):
+                  text = path.read_text(encoding="utf-8")
+                  text = re.sub(r"\{[^{}\n]*\n[^{}\n]*\}", lambda m: "{" + " ".join(m.group(0)[1:-1].split()) + "}", text)
+                  path.write_text(text, encoding="utf-8")
+          PY
+      - run: python -m ruff check ryzhuk_os scripts tests --fix --unsafe-fixes || true
+      - run: python -m ruff format --target-version py310 ryzhuk_os scripts tests
+      - name: Commit fixes
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add ryzhuk_os scripts tests
+            git commit -m "style: finish Ruff cleanup"
+            git push
+          fi
