@@ -242,10 +242,7 @@ def test_ensure_vault_key_sotto_concorrenza_di_thread_nessun_vault_illeggibile(
         for t in threads:
             t.join()
 
-    assert not errors, f"{
-        len(errors)} prove hanno sollevato un errore: {
-        errors[
-            :3]}"
+    assert not errors, f"{ len(errors)} prove hanno sollevato un errore: { errors[ :3]}"
     # ogni giro produce UNA chiave condivisa fra i 2 thread
     assert len(set(keys)) <= 200
 
