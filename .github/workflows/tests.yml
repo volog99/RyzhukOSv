@@ -26,10 +26,10 @@ jobs:
         if: github.ref == 'refs/heads/fix/ruff-baseline' && matrix.python-version == '3.11'
         run: python -m pip install autopep8 black
       - name: Autofix Ruff baseline
-        if: github.ref == 'refs/heads/fix/ruff-baseline'
+        if: github.ref == 'refs/heads/fix/ruff-baseline' && matrix.python-version == '3.11'
         run: |
           python -m ruff check ryzhuk_os scripts tests --fix --unsafe-fixes || true
-          python -m ruff format ryzhuk_os scripts tests
+          python -m ruff format --target-version py310 ryzhuk_os scripts tests
           autopep8 --recursive --in-place --aggressive --aggressive ryzhuk_os scripts tests
           python -m black --target-version py310 ryzhuk_os scripts tests
           if ! git diff --quiet; then
