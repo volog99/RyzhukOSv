@@ -9,14 +9,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any, Mapping, Protocol
 
-from .local_simulation_runtime import (
-    LocalSimulation,
-    SimulationAgent,
-    SimulationEvent,
-    SimulationEventStore,
-    _now,
-)
-from .mirofish_native import SimulationDataset
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .local_simulation_runtime import LocalSimulation, SimulationAgent, SimulationEventStore
+    from .mirofish_native import SimulationDataset
+
 
 
 @dataclass(frozen=True)
@@ -134,7 +132,7 @@ class SimulationWorldEngine:
     def __init__(
         self,
         *,
-        events: SimulationEventStore | None = None,
+        events: 'SimulationEventStore | None' = None,
         policy: SimulationPolicy | None = None,
         selector: SimulationActionSelector | None = None,
     ) -> None:
@@ -143,7 +141,7 @@ class SimulationWorldEngine:
         self.selector = selector or DeterministicActionSelector()
 
     def create_world(
-        self, dataset: SimulationDataset, *, initial_state: Mapping[str, Any] | None = None
+        self, dataset: 'SimulationDataset', *, initial_state: Mapping[str, Any] | None = None
     ) -> SimulationWorld:
         return SimulationWorld(
             world_id=f"{dataset.project_id}:{dataset.graph_id}:world",
@@ -155,11 +153,12 @@ class SimulationWorldEngine:
 
     def run(
         self,
-        simulation: LocalSimulation,
+        simulation: 'LocalSimulation',
         world: SimulationWorld,
         *,
-        agents: tuple[SimulationAgent, ...],
-    ) -> tuple[LocalSimulation, SimulationWorld, SimulationEvidence]:
+        agents: tuple['SimulationAgent', ...],
+    ) -> tuple['LocalSimulation', SimulationWorld, SimulationEvidence]:
+        from .local_simulation_runtime import SimulationEvent, _now
         if len(agents) > self.policy.max_agents:
             raise ValueError("agent count exceeds simulation policy")
         if not agents:
