@@ -178,6 +178,17 @@ class WorkOrderEngine:
         self.repository.save(updated, expected_revision=order.revision)
         return self.get(order.id)
 
+    def retry(self, work_order_id: str) -> WorkOrder:
+        """Return a failed/blocked order to the runnable state for bounded retry."""
+        order = self.get(work_order_id)
+        if order.state not in {"failed", "blocked"}:
+            raise WorkOrderError("only failed/blocked work orders can retry")
+        updated = replace(order, state="ready")
+        self.repository.save(updated, expected_revision=order.revision)
+        if order.assigned_agent:
+            return self.assign(order.id, order.assigned_agent)
+        return self.get(order.id)
+
     def fail(self, work_order_id: str) -> WorkOrder:
         return self._transition(
             work_order_id, "failed", {"assigned", "in_progress", "blocked"}
