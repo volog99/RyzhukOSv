@@ -57,6 +57,12 @@ class WorkOrderStatus(str, Enum):
     CANCELLED = "cancelled"
     FAILED = "failed"
     QUARANTINED = "quarantined"
+    # Aggiunti in coda, non nel punto logico del flusso: `durable.NORMATIVE_ORDER`
+    # prende i primi 16 valori dell'enum per posizione, e il flusso di sviluppo dei
+    # peer (`development_workflow.py`) ha bisogno di questi due stati senza
+    # cambiare il percorso normativo gia' persistito.
+    VERIFYING = "verifying"
+    AWAITING_APPROVAL = "awaiting_approval"
 
 
 @dataclass(frozen=True)

@@ -1,9 +1,8 @@
 import unittest
 
-from agenthub.contracts.common import ContractValidationError
-
-from agenthub.contracts import decode_contract, encode_contract
-from agenthub.contracts.development import (
+from ryzhuk_os.contracts import decode_contract, encode_contract
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.development import (
     DevelopmentResult,
     EvidenceRef,
     StructuredFailure,

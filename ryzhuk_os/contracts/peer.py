@@ -9,7 +9,6 @@ from .codec import register_contract
 from .common import ContractValidationError, require_text
 from .work_order import RiskLevel
 
-
 SUPPORTED_PROTOCOL_VERSION = "1.0"
 _FINGERPRINT = re.compile(r"^(?:sha256:)?[0-9a-fA-F]{64}$")
 

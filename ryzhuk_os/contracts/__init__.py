@@ -17,6 +17,7 @@ from .common import (
     require_text,
     utc_now,
 )
+from .development import DevelopmentResult, EvidenceRef, StructuredFailure
 from .division_bundle import DivisionBundleRecord
 from .dogfood import DogfoodChangeRecord
 from .events import EventEnvelope
@@ -24,10 +25,12 @@ from .graph import KnowledgeEdge, KnowledgeNode
 from .handoff import Handoff, HandoffStatus
 from .improvement import AutonomyClass, ExperimentRecord, ImprovementProposal
 from .models import ModelDescriptor, ModelLifecycle
+from .peer import PeerCapability, PeerCard, PeerIdentity
 from .research import QuarantineState, ResearchCandidate, TrustLevel
 from .routing import RoutingDecisionRecord
 from .security import CapabilityLease, KillSwitchState, PolicyDecision, PolicyOutcome
 from .tools import BreakerStateRecord, ToolManifestRecord
+from .transport import PairingRecord, PeerEnvelope
 from .work_order import (
     Budget,
     DataClassification,
@@ -60,10 +63,12 @@ __all__ = [
     "ContractError",
     "ContractValidationError",
     "DataClassification",
+    "DevelopmentResult",
     "DivisionBundleRecord",
     "DogfoodChangeRecord",
     "EventEnvelope",
     "Evidence",
+    "EvidenceRef",
     "EvidenceKind",
     "ExperimentRecord",
     "Handoff",
@@ -74,6 +79,11 @@ __all__ = [
     "KnowledgeNode",
     "ModelDescriptor",
     "ModelLifecycle",
+    "PairingRecord",
+    "PeerCapability",
+    "PeerCard",
+    "PeerEnvelope",
+    "PeerIdentity",
     "Office",
     "PolicyDecision",
     "PolicyOutcome",
@@ -82,6 +92,7 @@ __all__ = [
     "ResolvedProfile",
     "RiskLevel",
     "RoutingDecisionRecord",
+    "StructuredFailure",
     "TrustLevel",
     "ToolManifestRecord",
     "UnknownContractType",

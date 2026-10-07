@@ -10,7 +10,6 @@ from .codec import register_contract
 from .common import ContractValidationError, canonical_json, require_text, utc_now
 from .peer import _timestamp
 
-
 MESSAGE_TYPES = frozenset(
     {"peer.card", "work-order.submit", "work-order.event", "approval.request", "approval.decision"}
 )
