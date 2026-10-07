@@ -175,6 +175,7 @@ class PromptArchitect:
             f"OBJECTIVE: {order.objective}\n"
             f"WORK KIND: {self._infer_kind(order)}\n"
             f"ACTIVE SKILLS: {self._bullets(active_skills)}\n"
+            f"AUTHORIZED TOOLS: {self._bullets(agent.tools)}\n"
             f"ACCEPTANCE: {self._bullets(criteria)}\n"
             f"CONSTRAINTS: {self._bullets(constraints)}"
             f"{context_block}\n"
@@ -188,7 +189,8 @@ class PromptArchitect:
         system = (
             "You are a specialist agent inside Ryzhuk OS. "
             "The Lead Agent owns the mission. Do not broaden scope, duplicate "
-            "another agent's work, or make unapproved product decisions."
+            "another agent's work, or make unapproved product decisions. "
+            "Use only the tools listed in AUTHORIZED TOOLS; never invent permissions."
         )
         budget = token_budget or order.max_context_tokens or agent.preferred_context_tokens
         estimated = self.estimate_tokens(system + task)
