@@ -251,10 +251,16 @@ class ExecutionEngine:
                     blockers=(f"{retry.kind.value}: {retry.reason}",),
                     summary=str(exc),
                 )
-                if last_routing is None or last_result is None or last_plan is None:
+                if last_routing is None or last_plan is None:
                     raise
+                failure_result = AgentExecutionResult(
+                    summary=str(exc),
+                    blockers=(f"{retry.kind.value}: {retry.reason}",),
+                    provider=last_routing.provider,
+                    model_id=last_routing.chosen_id,
+                )
                 return ExecutionRecord(
-                    order.id, agent.agent_id, last_routing, last_result, "failed",
+                    order.id, agent.agent_id, last_routing, failure_result, "failed",
                     last_plan.active_skills, last_plan.authorized_tools, attempt,
                 )
             finally:
