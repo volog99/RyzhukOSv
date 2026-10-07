@@ -231,19 +231,19 @@ class SimulationWorldEngine:
 
     def _apply(
         self, world: SimulationWorld, proposal: SimulationActionProposal
-    ) -> SimulationActionResult:
+    ) -> tuple[SimulationActionResult, SimulationWorld]:
         if proposal.action_type not in self.policy.allowed_actions:
-            return SimulationActionResult(proposal.action_id, False, "action type not allowed")
+            return SimulationActionResult(proposal.action_id, False, "action type not allowed"), world
         if proposal.action_type == "observe":
-            return SimulationActionResult(proposal.action_id, True, "observation recorded")
+            return SimulationActionResult(proposal.action_id, True, "observation recorded"), world
         if proposal.action_type == "set_state":
             key = proposal.parameters.get("key")
             if not isinstance(key, str) or not key.strip():
-                return SimulationActionResult(proposal.action_id, False, "state key is required")
+                return SimulationActionResult(proposal.action_id, False, "state key is required"), world
             if len(key) > 128:
-                return SimulationActionResult(proposal.action_id, False, "state key exceeds bound")
-            return SimulationActionResult(proposal.action_id, True, "state proposal accepted")
-        return SimulationActionResult(proposal.action_id, False, "unsupported action")
+                return SimulationActionResult(proposal.action_id, False, "state key exceeds bound"), world
+            return SimulationActionResult(proposal.action_id, True, "state proposal accepted"), world
+        return SimulationActionResult(proposal.action_id, False, "unsupported action"), world
 
     @staticmethod
     def build_evidence(
