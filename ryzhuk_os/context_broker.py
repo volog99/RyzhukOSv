@@ -242,14 +242,7 @@ class _WorkOrderSource:
                     ContextItem(
                         ref="work-order://" + order.id,
                         source=self.name,
-                        text=(f"Task {
-                                order.id}: {
-                                order.title}. Objective: {
-                                order.objective}. " f"State: {
-                                order.state}. Agent: {
-                                order.assigned_agent or 'unassigned'}. " f"Acceptance: {
-                                    ', '.join(
-                                        order.acceptance_criteria) or 'none'}."),
+                        text=(f"Task { order.id}: { order.title}. Objective: { order.objective}. " f"State: { order.state}. Agent: { order.assigned_agent or 'unassigned'}. " f"Acceptance: { ', '.join( order.acceptance_criteria) or 'none'}."),
                     )
                 )
         for ref in request.context_refs:
@@ -262,10 +255,7 @@ class _WorkOrderSource:
                         ContextItem(
                             ref=ref,
                             source=self.name,
-                            text=f"{
-                                order.title}: {
-                                order.objective} (state={
-                                order.state}).",
+                            text=f"{ order.title}: { order.objective} (state={ order.state}).",
                         )
                     )
         return items
