@@ -242,7 +242,9 @@ class SimulationWorldEngine:
                 return SimulationActionResult(proposal.action_id, False, "state key is required"), world
             if len(key) > 128:
                 return SimulationActionResult(proposal.action_id, False, "state key exceeds bound"), world
-            return SimulationActionResult(proposal.action_id, True, "state proposal accepted"), world
+            updated = dict(world.state)
+            updated[key] = proposal.parameters.get("value")
+            return SimulationActionResult(proposal.action_id, True, "state updated"), replace(world, state=updated)
         return SimulationActionResult(proposal.action_id, False, "unsupported action"), world
 
     @staticmethod
