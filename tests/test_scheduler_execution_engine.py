@@ -29,6 +29,7 @@ def test_scheduler_waits_for_dependencies():
     second = orders.create(project_id="p", title="second", objective="implement second", dependencies=(first.id,))
     scheduler = DependencyScheduler(orders, max_parallel=2)
     assert scheduler.snapshot("p").runnable == (first.id,)
+    orders.assign(first.id, "code-specialist")
     orders.complete(first.id)
     assert scheduler.snapshot("p").runnable == (second.id,)
 
