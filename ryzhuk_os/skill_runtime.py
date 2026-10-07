@@ -8,8 +8,10 @@ and the central permissions policy remain authoritative.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from .agent_orchestrator import AgentSpec
+if TYPE_CHECKING:
+    from .agent_orchestrator import AgentSpec
 from .skill_catalog import get_skill
 
 
