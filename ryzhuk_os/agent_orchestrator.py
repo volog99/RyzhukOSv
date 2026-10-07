@@ -57,6 +57,8 @@ class AgentSpec:
     agent_id: str
     role: str
     capabilities: tuple[str, ...]
+    skills: tuple[str, ...] = ()
+    tools: tuple[str, ...] = ()
     system_rules: tuple[str, ...] = ()
     preferred_context_tokens: int = 4000
     max_context_tokens: int = 12000
@@ -68,6 +70,10 @@ class AgentSpec:
     def __post_init__(self) -> None:
         if not self.agent_id.strip() or not self.role.strip():
             raise ValueError("agent_id and role are required")
+        if any(not skill.strip() for skill in self.skills):
+            raise ValueError("skills must contain non-empty identifiers")
+        if any(not tool.strip() for tool in self.tools):
+            raise ValueError("tools must contain non-empty identifiers")
         if self.preferred_context_tokens < 1:
             raise ValueError("preferred_context_tokens must be positive")
         if self.max_context_tokens < self.preferred_context_tokens:
@@ -471,6 +477,8 @@ DEFAULT_AGENT_SPECS = (
         "prompt-architect",
         "Prompt Architect",
         ("prompt-engineering", "context-optimization"),
+        skills=("prompt-engineering", "context-engineering", "task-decomposition"),
+        tools=("context-broker", "agent-message-bus"),
         system_rules=("Minimize instructions that do not affect acceptance.",),
         can_spawn=False,
     ),
@@ -478,23 +486,31 @@ DEFAULT_AGENT_SPECS = (
         "code-specialist",
         "Code Specialist",
         ("coding", "implementation", "testing"),
+        skills=("task-execution", "code-standards", "test-writing", "debugging", "git-workflow", "playwright-e2e"),
+        tools=("repository", "terminal", "test-runner", "playwright"),
         can_write=True,
     ),
     AgentSpec(
         "review-specialist",
         "Independent Reviewer",
         ("review", "quality", "security"),
+        skills=("code-review", "security-review", "quality-gates", "dependency-audit", "accessibility-review"),
+        tools=("repository", "static-analysis", "security-scanner"),
         can_review=True,
     ),
     AgentSpec(
         "research-specialist",
         "Research Specialist",
         ("research", "analysis"),
+        skills=("deep-research", "repository-research", "source-validation"),
+        tools=("web-search", "repository-search"),
     ),
     AgentSpec(
         "architecture-specialist",
         "Architecture Specialist",
         ("architecture", "design", "coding"),
+        skills=("application-architecture", "api-design", "graph-engineering", "dynamic-workflow"),
+        tools=("repository", "architecture-graph"),
     ),
 )
 
