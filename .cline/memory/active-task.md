@@ -1,7 +1,9 @@
 # Active Task
 
 - Obiettivo: Task 1 (P0, avviabilita') e Task 2 (completamento rinomina ADR-059).
-- Stato: **Task 1, 2 e 3 completate e verificate** (2026-10-07); 0 errori in suite.
+- Stato: **Task 1-4 completate** (2026-10-07): la suite `unittest` e' verde
+  (`OK (skipped=147)`, 2768 test). Resta rosso il controllo `pytest` del gate
+  (Task 5).
 
 ## Task 1 - P0: l'app deve partire
 
@@ -71,14 +73,48 @@
   rifiutato. Il test ora usa un digest valido e una provenienza.
 - Aggiunti 3 test per i percorsi di errore di `dispatch`.
 
+## Task 4 - Triage dei 5 fallimenti residui
+
+- `test_role_eval_code_set`: 5 righe del set `code` erano disallineate dal
+  sorgente. Causa: il commit "style: autofix Ruff baseline" ha riformattato
+  `ryzhuk_os/role_eval.py` e `ryzhuk_os/local_team.py` (fra l'altro unendo le
+  f-string multi-riga PEP 701, lasciando `{ x}` con lo spazio). Frammenti e
+  domande sono stati riscritti dal sorgente attuale; per code-14 la mutazione e'
+  ora sulla riga `return ... - float(` (il `+`), per code-21 il completamento
+  usa la forma avvolta della stessa espressione.
+- `test_agent_message_bus`: il test non passava `project_id`, quindi il terzo
+  messaggio (stesso destinatario e stesso task, altro progetto) risultava
+  pendente. Ora il filtro e' esplicito, come dice il nome del test.
+- `test_real_weight_lab`: `registry.slot()` restituisce un `ModelSlot` (il
+  prodotto usa `.artifact_id` in `model_management.py` e
+  `model_pipeline_bridge.py`); il test confrontava con una stringa.
+- `test_quality_gate`: il nipote ucciso dal timeout resta **zombie** (`stato: Z`
+  verificato in `/proc`), e `os.kill(pid, 0)` non solleva per uno zombie: il test
+  lo dichiarava vivo. Ora legge lo stato reale da `/proc/<pid>/stat`.
+- `test_compute_router.test_training_route`: la stima reale per 500M parametri e'
+  3.7 GB su 8 GB, quindi "local" e' coerente; il test usava un numero che non
+  corrispondeva alla formula. Ora verifica la regola con due soglie esplicite
+  (100M -> local, 20B -> remote).
+- `tests/test_ryzhuk_os.py` (`TestMemoryInWork`): race reale, aspettava i due
+  messaggi e poi pretendeva l'appunto gia' salvato. Ora aspetta la condizione
+  vera (l'appunto in memoria).
+
 ## Debito noto (task successivi)
 
-- 6 tipi contratto nuovi (`ryzhuk.peer.identity|capability|card|envelope|pairing`,
-  `ryzhuk.development.*`) non hanno riga nel registro contratti: il formato del
-  registro impone `rz.data.*`/`rz.event.*` (`scripts/verify_contract_registry.py:114`).
-- 17 rotte senza riga nel registro contratti;
-  nessuna superficie UI per `/api/operating/*`; `development_workflow.py` non e'
-  collegato a nessuna rotta/UI.
+- **Controllo `pytest` del gate rosso (nuova evidenza)**: 23 falliti + 1 errore,
+  otto cause distinte, tutte preesistenti (questi test a livello di modulo non
+  li esegue `unittest discover`): 10 `TypeError: tuple indices ...` per
+  `row_factory` non impostato nei test che creano il `ContractRepository`,
+  4 `KeyError: unknown skill`, 2 `SimpleNamespace` senza `status`, 2 dipendenze
+  di work order non completate, e 5 casi singoli (punteggio di valutazione,
+  `'dict' object has no attribute 'valid'`, costo "secret", loop terminale
+  autorizzato, workspace index vuoto).
+- 6 tipi contratto nuovi (`ryzhuk.peer.*`, `ryzhuk.development.*`) senza riga nel
+  registro (il formato impone `rz.data.*`/`rz.event.*`); 17 rotte senza riga;
+  nessuna superficie UI per `/api/operating/*`; `development_workflow.py` non
+  collegato a rotta/UI.
+- `ruff format` repo-wide (config 100 colonne, codice a 88) e 23 errori `mypy`
+  preesistenti in 14 file.
 
 ## Chiusura
 

@@ -51,8 +51,14 @@ class AgentMessageBusTests(unittest.TestCase):
         self.bus.publish(message(recipient="security", task_id="SEC-1"))
         self.bus.publish(message(task_id="AUTH-2"))
         self.bus.publish(message(project_id="other"))
-        self.assertEqual(len(self.bus.pending("backend", task_id="AUTH-1")), 0)
-        self.assertEqual(len(self.bus.pending("backend", task_id="AUTH-2")), 1)
+        self.assertEqual(
+            len(self.bus.pending("backend", project_id="ryzhuk-os", task_id="AUTH-1")),
+            0,
+        )
+        self.assertEqual(
+            len(self.bus.pending("backend", project_id="ryzhuk-os", task_id="AUTH-2")),
+            1,
+        )
 
     def test_ack_removes_message_from_pending(self):
         msg = message()

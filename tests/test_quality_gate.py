@@ -1,9 +1,11 @@
 import contextlib
 import io
+import os
 import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -17,6 +19,26 @@ from scripts.quality_gate import (
     run_tree,
 )
 from scripts.run_browser_suite import run_suite
+
+
+def _process_is_running(pid: int) -> bool:
+    """True se il processo e' ancora in esecuzione, False se e' terminato.
+
+    `os.kill(pid, 0)` non solleva per uno zombie: il processo e' finito ma il
+    PID resta finche' nessuno lo raccoglie, e in un container PID 1 puo' non
+    farlo (osservato: dopo il kill del gruppo il nipote resta in stato `Z`,
+    quindi il solo `kill(0)` lo dichiarava vivo). Dove c'e' `/proc` si guarda
+    lo stato reale; altrove resta `kill(0)`.
+    """
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except OSError:
+        return True
+    return stat.rsplit(")", 1)[1].split()[0] != "Z"
 
 
 class TestQualityGate(unittest.TestCase):
@@ -100,17 +122,12 @@ class TestQualityGate(unittest.TestCase):
                 run_tree((sys.executable, "-c", code), timeout=3)
             pid = int(pid_file.read_text())
             if sys.platform != "win32":
-                import os
-                import time
-
                 deadline = time.monotonic() + 5
                 alive = True
                 while alive and time.monotonic() < deadline:
-                    try:
-                        os.kill(pid, 0)
+                    alive = _process_is_running(pid)
+                    if alive:
                         time.sleep(0.1)
-                    except OSError:
-                        alive = False
                 self.assertFalse(alive, "grandchild survived the timeout")
 
 

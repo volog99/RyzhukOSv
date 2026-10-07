@@ -1438,10 +1438,17 @@ class TestMemoryInWork(HubCase):
         )
         fake = self.install(FakeProvider(reply=lambda agent, m: next(replies)))
         agent = self.store.add_agent(name="Dora")
-        thread = "agent:" + agent["id"]
 
         self.hub.say_to_agent(agent["id"], "ricordatelo")
-        self.assertTrue(_wait_for(lambda: len(self.store.messages(thread)) == 2))
+        # L'appunto si salva dopo che la risposta e' stata scritta: aspettare i
+        # due messaggi non basta (sotto carico la scrittura della memoria arriva
+        # dopo), quindi si aspetta la condizione che si sta verificando.
+        self.assertTrue(
+            _wait_for(
+                lambda: [m["text"] for m in self.store.memory.core(agent["id"])]
+                == ["il committente vuole cifre"]
+            )
+        )
         self.assertEqual(
             [m["text"] for m in self.store.memory.core(agent["id"])],
             ["il committente vuole cifre"],
