@@ -103,16 +103,11 @@ def estimate(store, request: GovernorRequest) -> CostEstimate:
     tetto_giorno = float(permissions.setting(store, "tetto_giorno") or 0)
     spent_today = float(store.spent_today())
     if tetto_giorno > 0 and spent_today >= tetto_giorno:
-        return _deny(f"tetto di spesa del giorno raggiunto: {
-                spent_today:.2f}$ su {
-                tetto_giorno:.2f}$")
+        return _deny(f"tetto di spesa del giorno raggiunto: { spent_today:.2f}$ su { tetto_giorno:.2f}$")
 
     tetto_missione = float(permissions.setting(store, "tetto_missione") or 0)
     if tetto_missione > 0 and (request.mission_spent_usd + now_cost) > tetto_missione:
-        return _deny(f"tetto di spesa della missione superato: " f"{
-                request.mission_spent_usd +
-                now_cost:.2f}$ su {
-                tetto_missione:.2f}$")
+        return _deny(f"tetto di spesa della missione superato: " f"{ request.mission_spent_usd + now_cost:.2f}$ su { tetto_missione:.2f}$")
 
     if mode == "budget_protetto" and is_paid:
         soglia_conferma = float(
