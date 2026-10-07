@@ -196,7 +196,7 @@ class SimulationWorldEngine:
                 for proposal in proposals:
                     if round_events >= self.policy.max_events_per_round:
                         raise ValueError("round event budget exceeded")
-                    result = self._apply(current, proposal)
+                    result, current = self._apply(current, proposal)
                     event_type = "action_applied" if result.accepted else "action_rejected"
                     event_id = f"{simulation.simulation_id}:{round_number}:{proposal.action_id}:{event_type}"
                     self.events.append(
