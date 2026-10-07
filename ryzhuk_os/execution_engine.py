@@ -1,8 +1,4 @@
-"""Execution engine connecting scheduling, prompts, routing and checkpoints.
-
-Provider calls are injected through AgentExecutor. This keeps Ryzhuk OS
-testable/offline while allowing a real provider adapter to be plugged in.
-"""
+"""Autonomous execution cycle for scheduled agent work."""
 
 from __future__ import annotations
 
@@ -10,9 +6,11 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from .agent_orchestrator import LeadAgent, PromptPackage
+from .dynamic_workflow import DynamicWorkflow, WorkflowAction, WorkflowSignal
 from .long_running_runtime import CheckpointKind, LongRunningRuntime
 from .model_gateway import Gateway
 from .model_routing import RoutingDecision, route
+from .retry_policy import decide_retry, state_hash
 from .scheduler import DependencyScheduler
 from .skill_tool_policy import SkillToolPolicy
 from .work_orders import WorkOrder, WorkOrderEngine
@@ -41,6 +39,9 @@ class ExecutionPolicy:
     model_alias: str = "coding-strong"
     max_parallel: int = 4
     checkpoint_every_steps: int = 5
+    max_retries: int = 2
+    min_quality: float = 0.0
+    auto_review: bool = True
 
 
 @dataclass(frozen=True)
@@ -52,10 +53,12 @@ class ExecutionRecord:
     state: str
     active_skills: tuple[str, ...] = ()
     authorized_tools: tuple[str, ...] = ()
+    attempts: int = 1
+    review_work_order_ids: tuple[str, ...] = ()
 
 
 class ExecutionEngine:
-    """Runs a scheduler frontier and preserves resumable execution state."""
+    """Runs bounded agent execution with retry, review and durable checkpoints."""
 
     def __init__(
         self,
@@ -65,6 +68,7 @@ class ExecutionEngine:
         runtime: LongRunningRuntime,
         executor: AgentExecutor,
         gateway: Gateway | None = None,
+        workflow: DynamicWorkflow | None = None,
         policy: ExecutionPolicy | None = None,
     ):
         self.lead = lead
@@ -72,7 +76,12 @@ class ExecutionEngine:
         self.runtime = runtime
         self.executor = executor
         self.gateway = gateway or Gateway()
+        self.workflow = workflow
         self.policy = policy or ExecutionPolicy()
+        if self.policy.max_retries < 0:
+            raise ValueError("max_retries cannot be negative")
+        if not 0.0 <= self.policy.min_quality <= 1.0:
+            raise ValueError("min_quality must be between 0 and 1")
         self.skill_policy = SkillToolPolicy(default_model_alias=self.policy.model_alias)
         self.scheduler = DependencyScheduler(
             work_orders, max_parallel=self.policy.max_parallel
@@ -94,84 +103,164 @@ class ExecutionEngine:
                 self.scheduler.release(work_order_id)
         return tuple(records)
 
+    def run_until_idle(
+        self, *, mission_id: str, project_id: str = "", max_cycles: int = 100
+    ) -> tuple[ExecutionRecord, ...]:
+        """Drain the runnable frontier through dynamic follow-ups, bounded by cycles."""
+        if max_cycles < 1:
+            raise ValueError("max_cycles must be positive")
+        records: list[ExecutionRecord] = []
+        for _ in range(max_cycles):
+            batch = self.run_once(mission_id=mission_id, project_id=project_id)
+            if not batch:
+                return tuple(records)
+            records.extend(batch)
+        raise RuntimeError("execution cycle budget exhausted")
+
     def _run_order(self, mission_id: str, order: WorkOrder) -> ExecutionRecord:
         agent = self.lead.agents[order.assigned_agent]
-        self.work_orders.start(order.id)
-        self.lead.lifecycle.activate(agent.agent_id, order.id)
-        self.runtime.save(
-            mission_id=mission_id,
-            work_order_id=order.id,
-            sequence=0,
-            kind=CheckpointKind.START,
-            objective=order.objective,
-            state="in_progress",
-            next_actions=("prepare prompt",),
-            summary="execution started",
-        )
-        try:
-            plan = self.skill_policy.resolve(
-                agent=agent,
-                order=order,
-                need=order.objective,
+        last_routing: RoutingDecision | None = None
+        last_result: AgentExecutionResult | None = None
+        last_plan = None
+        repeated_failures: set[str] = set()
+
+        for attempt in range(1, self.policy.max_retries + 2):
+            current = self.work_orders.get(order.id)
+            if current.state != "in_progress":
+                self.work_orders.start(order.id)
+            self.lead.lifecycle.activate(agent.agent_id, order.id)
+            sequence = attempt * 2 - 2
+            self.runtime.save(
+                mission_id=mission_id,
+                work_order_id=order.id,
+                sequence=sequence,
+                kind=CheckpointKind.START if attempt == 1 else CheckpointKind.PROGRESS,
+                objective=order.objective,
+                state="in_progress",
+                next_actions=("prepare prompt",),
+                summary="execution started" if attempt == 1 else f"retry attempt {attempt}",
             )
-            prompt = self.lead.prepare_prompt(
-                order.id, agent.agent_id, need=order.objective
-            )
-            routing = route(
-                self.skill_policy.route_request(
-                    plan=plan,
-                    agent=agent,
-                    order=order,
-                ),
-                gateway=self.gateway,
-            )
-            result = self.executor.execute(prompt=prompt, routing=routing)
-            if result.blockers:
-                self.work_orders.block(order.id)
-                state, kind = "blocked", CheckpointKind.BLOCKED
-                blockers = result.blockers
-            else:
+            try:
+                plan = self.skill_policy.resolve(
+                    agent=agent, order=order, need=order.objective
+                )
+                prompt = self.lead.prepare_prompt(
+                    order.id, agent.agent_id, need=order.objective
+                )
+                routing = route(
+                    self.skill_policy.route_request(
+                        plan=plan, agent=agent, order=order
+                    ),
+                    gateway=self.gateway,
+                )
+                last_plan = plan
+                last_routing = routing
+                result = self.executor.execute(prompt=prompt, routing=routing)
+                last_result = result
+
+                if result.blockers:
+                    self.work_orders.block(order.id)
+                    state, kind = "blocked", CheckpointKind.BLOCKED
+                    self.runtime.save(
+                        mission_id=mission_id,
+                        work_order_id=order.id,
+                        sequence=sequence + 1,
+                        kind=kind,
+                        objective=order.objective,
+                        state=state,
+                        blockers=result.blockers,
+                        summary=result.summary,
+                        token_spent=result.token_spent,
+                    )
+                    return ExecutionRecord(
+                        order.id, agent.agent_id, routing, result, state,
+                        plan.active_skills, plan.authorized_tools, attempt,
+                    )
+
                 self.work_orders.complete(order.id, result.artifact_refs)
-                state, kind = "completed", CheckpointKind.COMPLETE
-                blockers = ()
-            self.runtime.save(
-                mission_id=mission_id,
-                work_order_id=order.id,
-                sequence=1,
-                kind=kind,
-                objective=order.objective,
-                state=state,
-                completed=(order.id,) if not blockers else (),
-                artifact_refs=result.artifact_refs,
-                context_refs=result.context_refs,
-                blockers=blockers,
-                summary=result.summary,
-                token_spent=result.token_spent,
-            )
-            return ExecutionRecord(
-                order.id,
-                agent.agent_id,
-                routing,
-                result,
-                state,
-                plan.active_skills,
-                plan.authorized_tools,
-            )
-        except Exception:
-            self.work_orders.fail(order.id)
-            self.runtime.save(
-                mission_id=mission_id,
-                work_order_id=order.id,
-                sequence=1,
-                kind=CheckpointKind.BLOCKED,
-                objective=order.objective,
-                state="failed",
-                blockers=("execution failure; inspect executor/provider logs",),
-                summary="execution failed",
-            )
-            raise
-        finally:
-            self.lead.lifecycle.deactivate(agent.agent_id, order.id)
+                review_ids: tuple[str, ...] = ()
+                if (
+                    self.workflow is not None
+                    and self.policy.auto_review
+                    and result.quality < self.policy.min_quality
+                ):
+                    review = self.workflow.apply(
+                        WorkflowSignal(
+                            work_order_id=order.id,
+                            action=WorkflowAction.REVIEW,
+                            reason=f"quality {result.quality:.3f} below threshold",
+                            confidence=result.quality,
+                            requested_capabilities=("code-review",),
+                            follow_up_objectives=(
+                                "independently review the completed result and identify corrections",
+                            ),
+                        ),
+                        project_id=order.project_id,
+                        agent_selector=lambda _: "review-specialist",
+                    )
+                    review_ids = review.created_work_order_ids
+
+                self.runtime.save(
+                    mission_id=mission_id,
+                    work_order_id=order.id,
+                    sequence=sequence + 1,
+                    kind=CheckpointKind.COMPLETE,
+                    objective=order.objective,
+                    state="completed",
+                    completed=(order.id,),
+                    artifact_refs=result.artifact_refs,
+                    context_refs=result.context_refs,
+                    summary=result.summary,
+                    token_spent=result.token_spent,
+                )
+                return ExecutionRecord(
+                    order.id, agent.agent_id, routing, result, "completed",
+                    plan.active_skills, plan.authorized_tools, attempt, review_ids,
+                )
+            except Exception as exc:
+                fingerprint = state_hash((type(exc).__name__, str(exc)))
+                retry = decide_retry(
+                    exc,
+                    attempt=attempt - 1,
+                    max_retries=self.policy.max_retries,
+                    state_changed=fingerprint not in repeated_failures,
+                )
+                repeated_failures.add(fingerprint)
+                if retry.retry:
+                    self.work_orders.fail(order.id)
+                    self.work_orders.retry(order.id)
+                    self.runtime.save(
+                        mission_id=mission_id,
+                        work_order_id=order.id,
+                        sequence=sequence + 1,
+                        kind=CheckpointKind.HANDOFF,
+                        objective=order.objective,
+                        state="retrying",
+                        next_actions=(f"retry because {retry.reason}",),
+                        summary=str(exc),
+                    )
+                    continue
+                self.work_orders.fail(order.id)
+                self.runtime.save(
+                    mission_id=mission_id,
+                    work_order_id=order.id,
+                    sequence=sequence + 1,
+                    kind=CheckpointKind.BLOCKED,
+                    objective=order.objective,
+                    state="failed",
+                    blockers=(f"{retry.kind.value}: {retry.reason}",),
+                    summary=str(exc),
+                )
+                if last_routing is None or last_result is None or last_plan is None:
+                    raise
+                return ExecutionRecord(
+                    order.id, agent.agent_id, last_routing, last_result, "failed",
+                    last_plan.active_skills, last_plan.authorized_tools, attempt,
+                )
+            finally:
+                self.lead.lifecycle.deactivate(agent.agent_id, order.id)
+
+        raise RuntimeError("execution retry loop exited unexpectedly")
 
 
 __all__ = [
@@ -181,4 +270,3 @@ __all__ = [
     "ExecutionPolicy",
     "ExecutionRecord",
 ]
-"
