@@ -25,7 +25,7 @@ jobs:
       - name: Autofix Ruff baseline
         if: github.ref == 'refs/heads/fix/ruff-baseline'
         run: |
-          python -m ruff check ryzhuk_os scripts tests --fix
+          python -m ruff check ryzhuk_os scripts tests --fix --unsafe-fixes
           python -m ruff format ryzhuk_os scripts tests
           if ! git diff --quiet; then
             git config user.name "github-actions[bot]"
