@@ -50,7 +50,9 @@ class CodeSetCase(unittest.TestCase):
                 self.assertIn("Rispondi solo con", question, row["id"])
             self.assertIn("senza spiegazioni", question, row["id"])
             for field in ("groundTruth", "derivedBy", "wrongExample", "kind"):
-                self.assertTrue(str(row.get(field) or "").strip(), f"{row['id']}: {field}")
+                self.assertTrue(
+                    str(row.get(field) or "").strip(), f"{row['id']}: {field}"
+                )
 
     def test_bug_questions_ask_for_the_wrong_line(self):
         bugs = [r for r in self.rows if r["kind"] == "bug"]
@@ -73,9 +75,15 @@ class CodeSetCase(unittest.TestCase):
             if row["kind"] == "bug":
                 mutation = row["mutation"]
                 lines = fragment.split("\n")
-                self.assertEqual(lines[mutation["line"] - 1], mutation["mutated"], row["id"])
-                self.assertNotEqual(mutation["original"], mutation["mutated"], row["id"])
-                self.assertEqual(row["groundTruth"], mutation["mutated"].strip(), row["id"])
+                self.assertEqual(
+                    lines[mutation["line"] - 1], mutation["mutated"], row["id"]
+                )
+                self.assertNotEqual(
+                    mutation["original"], mutation["mutated"], row["id"]
+                )
+                self.assertEqual(
+                    row["groundTruth"], mutation["mutated"].strip(), row["id"]
+                )
                 lines[mutation["line"] - 1] = mutation["original"]
                 fragment = "\n".join(lines)  # ripristina l'unica riga mutata
             elif row["kind"] == "completa":
@@ -89,7 +97,9 @@ class CodeSetCase(unittest.TestCase):
         for row in self.rows:
             for group in row["must_include_any_of_each"]:
                 for alt in group.split("|"):
-                    self.assertGreaterEqual(len(alt.strip()), 3, f"{row['id']}: {alt!r}")
+                    self.assertGreaterEqual(
+                        len(alt.strip()), 3, f"{row['id']}: {alt!r}"
+                    )
 
     def test_bug_key_points_only_at_mutated_line(self):
         for row in self.rows:
@@ -111,7 +121,9 @@ class CodeSetCase(unittest.TestCase):
             argv = shlex.split(row["derivedBy"])
             self.assertEqual(argv[:2], ["python", "-c"], row["id"])
             argv[0] = sys.executable
-            done = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=60)
+            done = subprocess.run(
+                argv, cwd=ROOT, capture_output=True, text=True, timeout=60
+            )
             self.assertEqual(done.returncode, 0, f"{row['id']}: {done.stderr}")
             self.assertEqual(done.stdout.strip(), row["groundTruth"], row["id"])
             # il codice eseguito e' quello mostrato nel prompt
@@ -120,7 +132,8 @@ class CodeSetCase(unittest.TestCase):
 
     def test_eval_set_id_follows_content(self):
         self.assertRegex(role_eval.eval_set_id("code"), r"^roles/code@[0-9a-f]{12}$")
-        # impronta del vecchio set (e96839b, 15 voci): il set nuovo deve avere un'altra
+        # impronta del vecchio set (e96839b, 15 voci): il set nuovo deve avere
+        # un'altra
         self.assertNotEqual(role_eval.eval_set_id("code"), "roles/code@227603ac7a6c")
 
 

@@ -22,7 +22,10 @@ _REDACTIONS = (
     (re.compile(r"\bBearer\s+[A-Za-z0-9._\-]{12,}\b"), "Bearer RIMOSSO"),
     (re.compile(r"\b[0-9a-f]{32,64}\b"), "TOKEN-RIMOSSO"),
     (re.compile(r"X-Hub-Token:\s*\S+"), "X-Hub-Token: RIMOSSO"),
-    (re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"), "indirizzo@rimosso"),
+    (
+        re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"),
+        "indirizzo@rimosso",
+    ),
     (re.compile(r"\b\d{4}[- ]?\d{4}[- ]?\d{4}[- ]?\d{4}\b"), "CARTA-RIMOSSA"),
     (re.compile(r"\b(?:IT|it)\d{2}[A-Za-z]\d{20,30}\b"), "IBAN-RIMOSSO"),
     (re.compile(r"(?<!\d)\+?\d[\d\s\-()]{7,}\d(?!\d)"), "NUMERO-RIMOSSO"),

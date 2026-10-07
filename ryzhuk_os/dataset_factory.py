@@ -33,7 +33,9 @@ def deduplicate(records, key=None) -> tuple:
     return tuple(out)
 
 
-def split(records, train: float = 0.8, validation: float = 0.1) -> tuple[tuple, tuple, tuple]:
+def split(
+    records, train: float = 0.8, validation: float = 0.1
+) -> tuple[tuple, tuple, tuple]:
     """Uno split deterministico e senza sovrapposizioni, ordinato per id."""
     ordered = sorted(records, key=lambda r: r.id)
     total = len(ordered)

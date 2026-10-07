@@ -5,9 +5,11 @@ agent cannot win merely by being cheap. Missing quality grades never become a
 zero silently: the quality component is marked unavailable and the composite
 is calculated from measured components only.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
+
 
 @dataclass(frozen=True)
 class ScoreWeights:
@@ -23,6 +25,7 @@ class ScoreWeights:
         if sum(values) <= 0:
             raise ValueError("at least one score weight is required")
 
+
 @dataclass(frozen=True)
 class EvaluationScore:
     composite: float
@@ -32,16 +35,24 @@ class EvaluationScore:
     cost_efficiency: float
     graded: int
 
+
 def _clamp(value: float) -> float:
     return max(0.0, min(1.0, float(value)))
 
-def calculate(rows: list[dict], *, weights: ScoreWeights = ScoreWeights()) -> EvaluationScore:
+
+def calculate(
+    rows: list[dict], *, weights: ScoreWeights = ScoreWeights()
+) -> EvaluationScore:
     if not rows:
         return EvaluationScore(0.0, None, 0.0, 0.0, 0.0, 0)
 
     answered = [row for row in rows if row.get("answered")]
     graded = [row for row in answered if isinstance(row.get("score"), (int, float))]
-    quality = (sum(float(row["score"]) for row in graded) / (10.0 * len(graded))) if graded else None
+    quality = (
+        (sum(float(row["score"]) for row in graded) / (10.0 * len(graded)))
+        if graded
+        else None
+    )
     reliability = len(answered) / len(rows)
 
     times = [max(0, int(row.get("ms") or 0)) for row in answered]
@@ -63,7 +74,15 @@ def calculate(rows: list[dict], *, weights: ScoreWeights = ScoreWeights()) -> Ev
         (weights.cost, cost_efficiency),
     ]
     available_weight = sum(weight for weight, value in components if value is not None)
-    composite = sum(weight * value for weight, value in components if value is not None) / available_weight
-    return EvaluationScore(round(composite, 4), None if quality is None else round(quality, 4),
-                           round(reliability, 4), round(latency, 4),
-                           round(cost_efficiency, 4), len(graded))
+    composite = (
+        sum(weight * value for weight, value in components if value is not None)
+        / available_weight
+    )
+    return EvaluationScore(
+        round(composite, 4),
+        None if quality is None else round(quality, 4),
+        round(reliability, 4),
+        round(latency, 4),
+        round(cost_efficiency, 4),
+        len(graded),
+    )

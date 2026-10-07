@@ -142,7 +142,8 @@ def sections() -> list[dict]:
             "id": section_id,
             "name": name,
             "surfaces": [
-                {"id": f"{section_id}/{page_id}", "title": title} for page_id, title in pages
+                {"id": f"{section_id}/{page_id}", "title": title}
+                for page_id, title in pages
             ],
         }
         for section_id, name, pages in _SECTIONS

@@ -237,13 +237,16 @@ def text_of(content) -> str:
         if block.get("text"):
             parts.append(block["text"])
         elif block.get("image"):
-            parts.append(f"[immagine allegata: {block['image'].get('name') or 'senza nome'}]")
+            parts.append(f"[immagine allegata: {
+                    block['image'].get('name') or 'senza nome'}]")
     return "".join(parts)
 
 
 def has_images(messages: list[dict]) -> bool:
     return any(
-        block.get("image") for message in messages for block in blocks_of(message.get("content"))
+        block.get("image")
+        for message in messages
+        for block in blocks_of(message.get("content"))
     )
 
 
@@ -306,7 +309,9 @@ def _open(url: str, payload: dict, headers: dict):
         )
     except httpx.HTTPError as error:
         client.close()
-        raise ProviderError(f"{url} non raggiungibile: {error}", retryable=True) from None
+        raise ProviderError(
+            f"{url} non raggiungibile: {error}", retryable=True
+        ) from None
     if response.status_code >= 400:
         detail = "".join(response.iter_text())[:400]
         response.close()
@@ -333,7 +338,9 @@ def _anthropic(
 ) -> dict:
     if not secret:
         raise ProviderError("nessuna chiave collegata a questo agente")
-    cache = _worth_caching(system, messages) and (agent.get("params") or {}).get("cache", True)
+    cache = _worth_caching(system, messages) and (agent.get("params") or {}).get(
+        "cache", True
+    )
     payload = {
         "model": agent.get("model") or "claude-sonnet-5",
         "max_tokens": int((agent.get("params") or {}).get("maxTokens", 4096)),
@@ -343,7 +350,8 @@ def _anthropic(
     if system:
         # Il prompt di sistema e' la parte piu' stabile di ogni chiamata (ruolo,
         # regole, strumenti): quando e' abbastanza lungo riceve un proprio punto
-        # di cache, prima di quello sulla conversazione (Anthropic ne ammette 4).
+        # di cache, prima di quello sulla conversazione (Anthropic ne ammette
+        # 4).
         if cache and len(system) >= CACHE_MIN_CHARS:
             payload["system"] = [
                 {"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}
@@ -442,7 +450,9 @@ def _openai_content(message: dict):
             parts.append(
                 {
                     "type": "image_url",
-                    "image_url": {"url": f"data:{mime};base64,{block['image'].get('data') or ''}"},
+                    "image_url": {
+                        "url": f"data:{mime};base64,{block['image'].get('data') or ''}"
+                    },
                 }
             )
         elif block.get("text"):
@@ -450,7 +460,9 @@ def _openai_content(message: dict):
     return parts
 
 
-def _accumulate_openai_tool_call_deltas(acc: dict[int, dict], deltas: list[dict]) -> None:
+def _accumulate_openai_tool_call_deltas(
+    acc: dict[int, dict], deltas: list[dict]
+) -> None:
     """Un `tool_calls` di uno choice-delta OpenAI: ogni pezzo arriva a frammenti
     (`index` li lega fra loro), `arguments` si accumula carattere per
     carattere, `id`/`name`/`type` arrivano di solito una sola volta ma si
@@ -458,7 +470,8 @@ def _accumulate_openai_tool_call_deltas(acc: dict[int, dict], deltas: list[dict]
     for delta in deltas:
         index = delta.get("index") or 0
         entry = acc.setdefault(
-            index, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}}
+            index,
+            {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
         )
         if delta.get("id"):
             entry["id"] = delta["id"]
@@ -497,7 +510,10 @@ def _openai_tool_calls(message: dict) -> list[dict]:
             {
                 "id": str(call.get("id") or ""),
                 "type": "function",
-                "function": {"name": function.get("name") or "", "arguments": arguments},
+                "function": {
+                    "name": function.get("name") or "",
+                    "arguments": arguments,
+                },
             }
         )
     return calls
@@ -506,7 +522,9 @@ def _openai_tool_calls(message: dict) -> list[dict]:
 _SAFE_TOOL_NAME = re.compile(r"[^A-Za-z0-9_-]")
 
 
-def _safe_tool_name_maps(tools: list[dict] | None) -> tuple[dict[str, str], dict[str, str]]:
+def _safe_tool_name_maps(
+    tools: list[dict] | None,
+) -> tuple[dict[str, str], dict[str, str]]:
     """{originale: sicuro} e il suo inverso, solo per i nomi che ne hanno
     bisogno; un nome sicuro che collide con un altro riceve un suffisso."""
     to_safe: dict[str, str] = {}
@@ -528,7 +546,9 @@ def _safe_tool_name_maps(tools: list[dict] | None) -> tuple[dict[str, str], dict
     return to_safe, {v: k for k, v in to_safe.items()}
 
 
-def _rename_tools(tools: list[dict] | None, to_safe: dict[str, str]) -> list[dict] | None:
+def _rename_tools(
+    tools: list[dict] | None, to_safe: dict[str, str]
+) -> list[dict] | None:
     if not tools:
         return tools
     renamed = []
@@ -555,7 +575,9 @@ def _rename_message_tool_calls(message: dict, to_safe: dict[str, str]) -> dict:
     return out
 
 
-def _restore_tool_call_names(calls: list[dict], to_original: dict[str, str]) -> list[dict]:
+def _restore_tool_call_names(
+    calls: list[dict], to_original: dict[str, str]
+) -> list[dict]:
     if not to_original:
         return calls
     restored = []
@@ -650,7 +672,8 @@ def _openai_compat(
         # Punto unico d'invio degli strumenti per i provider compatibili
         # OpenAI (T-019a, RFC-008 §3): la forma e' gia' quella di
         # `tools`/Chat Completions; solo i nomi fuori da ^[A-Za-z0-9_-]+$ sono
-        # resi sicuri sopra (`_safe_tool_name_maps`) e ripristinati nella risposta.
+        # resi sicuri sopra (`_safe_tool_name_maps`) e ripristinati nella
+        # risposta.
         payload["tools"] = tools
     temperature = (agent.get("params") or {}).get("temperature")
     if temperature is not None:
@@ -682,7 +705,9 @@ def _openai_compat(
                 if reasoning:
                     on_chunk(reasoning, "trace")
                 if delta.get("tool_calls"):
-                    _accumulate_openai_tool_call_deltas(tool_calls_acc, delta["tool_calls"])
+                    _accumulate_openai_tool_call_deltas(
+                        tool_calls_acc, delta["tool_calls"]
+                    )
     details = usage.get("prompt_tokens_details") or {}
     result = {
         "tokensIn": usage.get("prompt_tokens", 0),
@@ -690,7 +715,9 @@ def _openai_compat(
         # DeepSeek mette in cache da solo e dichiara quanto ha riusato;
         # OpenRouter usa il nome della convenzione OpenAI. Nessuno dei due
         # chiede di essere istruito: basta leggere il consuntivo.
-        "cacheRead": (usage.get("prompt_cache_hit_tokens") or details.get("cached_tokens") or 0),
+        "cacheRead": (
+            usage.get("prompt_cache_hit_tokens") or details.get("cached_tokens") or 0
+        ),
     }
     if isinstance(usage.get("cost"), (int, float)):  # OpenRouter dichiara il costo
         result["costUsd"] = float(usage["cost"])
@@ -720,9 +747,13 @@ def _normalize_ollama_tool_calls(raw: list[dict]) -> list[dict]:
             arguments_text = json.dumps(arguments, ensure_ascii=False)
         calls.append(
             {
-                "id": str(call.get("id") or "").strip() or "call_" + uuid.uuid4().hex[:24],
+                "id": str(call.get("id") or "").strip()
+                or "call_" + uuid.uuid4().hex[:24],
                 "type": "function",
-                "function": {"name": function.get("name") or "", "arguments": arguments_text},
+                "function": {
+                    "name": function.get("name") or "",
+                    "arguments": arguments_text,
+                },
             }
         )
     return calls
@@ -747,7 +778,9 @@ def _ollama(
 ) -> dict:
     base = agent.get("baseUrl") or DEFAULT_BASE["ollama"]
     url = base.rstrip("/") + "/api/chat"
-    full = ([{"role": "system", "content": system}] if system else []) + _ollama_messages(messages)
+    full = (
+        [{"role": "system", "content": system}] if system else []
+    ) + _ollama_messages(messages)
     model = agent.get("model") or ""
     if BEFORE_OLLAMA_CALL is not None:
         BEFORE_OLLAMA_CALL(model)
@@ -834,7 +867,8 @@ def _litellm(
     model = agent.get("model") or ""
     name = model if "/" in model else f"{provider}/{model}"
     full = ([{"role": "system", "content": system}] if system else []) + [
-        {"role": m.get("role") or "user", "content": text_of(m.get("content"))} for m in messages
+        {"role": m.get("role") or "user", "content": text_of(m.get("content"))}
+        for m in messages
     ]
     kwargs = {"model": name, "messages": full, "stream": True}
     if secret:
@@ -902,7 +936,13 @@ def _kill_tree(process) -> None:
 
 
 def _terminal(
-    agent: dict, secret: str, system: str, messages: list[dict], on_chunk, cancelled, register
+    agent: dict,
+    secret: str,
+    system: str,
+    messages: list[dict],
+    on_chunk,
+    cancelled,
+    register,
 ) -> dict:
     """Any CLI. The prompt goes in on stdin, the reply comes out on stdout.
 
@@ -913,7 +953,9 @@ def _terminal(
     params = agent.get("params") or {}
     command = params.get("command") or ""
     if not command:
-        raise ProviderError("questo agente non ha un comando: impostalo in `params.command`")
+        raise ProviderError(
+            "questo agente non ha un comando: impostalo in `params.command`"
+        )
     prompt = _flatten(system, messages)
     if isinstance(command, str):
         # Windows keeps its own quoting rules (and the command later goes
@@ -993,7 +1035,8 @@ def _terminal(
             watchdog.cancel()
 
     if expired.is_set():
-        raise ProviderError(f"il comando non ha finito entro {int(limit)}s: fermato")
+        raise ProviderError(f"il comando non ha finito entro {
+                int(limit)}s: fermato")
     if code not in (0, None) and not cancelled():
         raise ProviderError(stderr_text[:400] or f"il comando e' uscito con {code}")
     return usage
@@ -1017,7 +1060,10 @@ def _absorb_stream_json(row: dict, on_chunk) -> dict:
                     or args.get("pattern")
                     or ""
                 )
-                on_chunk("[" + str(block.get("name")) + "] " + str(hint)[:120] + "\n", "trace")
+                on_chunk(
+                    "[" + str(block.get("name")) + "] " + str(hint)[:120] + "\n",
+                    "trace",
+                )
         return {}
     if kind == "result":
         usage = row.get("usage") or {}
@@ -1115,7 +1161,14 @@ def _flatten(system: str, messages: list[dict]) -> str:
 # fuori apposta: un endpoint arbitrario non dichiarato non e' verificato, e
 # ammetterlo qui sarebbe il ripiego silenzioso che il requisito vieta. Ogni
 # altro provider rifiuta `tools` in modo esplicito.
-TOOLS_CAPABLE_PROVIDERS = {"ollama", "deepseek", "openrouter", "openai", "deepinfra", "fireworks"}
+TOOLS_CAPABLE_PROVIDERS = {
+    "ollama",
+    "deepseek",
+    "openrouter",
+    "openai",
+    "deepinfra",
+    "fireworks",
+}
 
 
 def run(
@@ -1131,7 +1184,9 @@ def run(
     """Sends one exchange to one agent. Raises ProviderError with a readable why."""
     kind = agent.get("kind") or "api"
     if tools and kind != "api":
-        raise ProviderError(f"strumenti non supportati: l'agente '{kind}' non e' un provider API")
+        raise ProviderError(
+            f"strumenti non supportati: l'agente '{kind}' non e' un provider API"
+        )
     if kind == "terminal":
         return _terminal(agent, secret, system, messages, on_chunk, cancelled, register)
     if kind == "browser":
@@ -1145,15 +1200,21 @@ def run(
     if provider == "anthropic":
         return _anthropic(agent, secret, system, messages, on_chunk, cancelled)
     if provider == "ollama":
-        return _ollama(agent, secret, system, messages, on_chunk, cancelled, tools=tools)
+        return _ollama(
+            agent, secret, system, messages, on_chunk, cancelled, tools=tools
+        )
     if provider in LITELLM_PROVIDERS:
         return _litellm(agent, secret, system, messages, on_chunk, cancelled)
-    return _openai_compat(agent, secret, system, messages, on_chunk, cancelled, tools=tools)
+    return _openai_compat(
+        agent, secret, system, messages, on_chunk, cancelled, tools=tools
+    )
 
 
 def installed_models(base: str = "") -> list[str]:
     """The models Ollama actually has on this machine. Empty when it is off."""
-    return [str(m.get("name")) for m in installed_models_detailed(base) if m.get("name")]
+    return [
+        str(m.get("name")) for m in installed_models_detailed(base) if m.get("name")
+    ]
 
 
 def installed_models_detailed(base: str = "") -> list[dict]:
@@ -1255,11 +1316,15 @@ def models_menu(store) -> list[str]:
                 parts.append(note)
             rated = elo.get((provider, model))
             if rated:
-                parts.append(f"elo {rated['rating']:.0f} su {rated['matches']} incontri")
+                parts.append(f"elo {
+                        rated['rating']:.0f} su {
+                        rated['matches']} incontri")
             models.append("[" + " | ".join(parts) + "]")
         lines.append(
             f"- {provider}: chiavi "
-            + ", ".join(f"id {k['id']} ({k['label']}, termina in {k['hint']})" for k in keys)
+            + ", ".join(
+                f"id {k['id']} ({k['label']}, termina in {k['hint']})" for k in keys
+            )
             + (
                 " · modelli: " + ", ".join(models)
                 if models
@@ -1268,7 +1333,10 @@ def models_menu(store) -> list[str]:
         )
     local = installed_models()
     if local:
-        lines.append("- ollama (in locale, nessuna chiave): modelli installati " + ", ".join(local))
+        lines.append(
+            "- ollama (in locale, nessuna chiave): modelli installati "
+            + ", ".join(local)
+        )
     return lines
 
 
@@ -1299,9 +1367,14 @@ def probe(agent: dict, secret: str) -> tuple[bool, str]:
             return False, "Playwright non installato (pip install playwright)"
         params = agent.get("params") or {}
         missing = [
-            k for k in ("url", "inputSelector", "replySelector", "profileDir") if not params.get(k)
+            k
+            for k in ("url", "inputSelector", "replySelector", "profileDir")
+            if not params.get(k)
         ]
-        return (not missing, "parametri mancanti: " + ", ".join(missing) if missing else "")
+        return (
+            not missing,
+            "parametri mancanti: " + ", ".join(missing) if missing else "",
+        )
     provider = agent.get("provider") or ""
     if provider == "ollama":
         return True, ""

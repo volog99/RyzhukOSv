@@ -2,16 +2,18 @@
 
 Policy only: execution remains in GovernedAgentRuntime and explicit adapters.
 """
+
 from __future__ import annotations
+
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Callable
 
 from .agent_execution import AgentCycle
 from .model_escalation import RecoveryPlan
-from .recovery_metrics import RecoveryMetrics
 from .no_progress_guard import NoProgressGuard
 from .quality_gate import GateDecision, QualityEvidence, evaluate
+from .recovery_metrics import RecoveryMetrics
 from .structured_output import validate
 
 
@@ -53,25 +55,35 @@ class RecoveryController:
         progress_guard = NoProgressGuard(max_unchanged=2)
 
         for attempt in range(self.max_attempts):
-            progress = progress_guard.observe({
-                "status": current.status,
-                "score": current.score,
-                "result": current.result,
-                "stages": current.stages,
-            })
+            progress = progress_guard.observe(
+                {
+                    "status": current.status,
+                    "score": current.score,
+                    "result": current.result,
+                    "stages": current.stages,
+                }
+            )
             if progress.should_stop:
-                return RecoveryOutcome("no_progress", current, attempt + 1, metrics, progress.reason)
+                return RecoveryOutcome(
+                    "no_progress", current, attempt + 1, metrics, progress.reason
+                )
             gate = self._quality_gate(current)
             if gate.decision == GateDecision.ACCEPT:
-                return RecoveryOutcome("completed", current, attempt + 1, metrics, gate.reason)
+                return RecoveryOutcome(
+                    "completed", current, attempt + 1, metrics, gate.reason
+                )
             if gate.decision == GateDecision.REJECT:
-                return RecoveryOutcome("rejected", current, attempt + 1, metrics, gate.reason)
+                return RecoveryOutcome(
+                    "rejected", current, attempt + 1, metrics, gate.reason
+                )
 
             # Reuse is the first recovery action. After one insufficient reuse
-            # attempt, route escalation instead of regenerating the same result.
+            # attempt, route escalation instead of regenerating the same
+            # result.
             if not reuse_attempted:
                 plan: RecoveryPlan = self.runtime.plan_recovery(
-                    work_order_id, current,
+                    work_order_id,
+                    current,
                     escalation_count=escalation_count,
                     failure_class=failure_class,
                     governor_decision=governor_decision,
@@ -82,36 +94,51 @@ class RecoveryController:
                         work_order_id, plan, base_metrics=metrics
                     )
                     child = self.runtime.create_continuation_work_order(
-                        work_order_id, current, plan,
+                        work_order_id,
+                        current,
+                        plan,
                         budget_remaining_usd=budget_remaining_usd,
                     )
-                    current = self.runtime.execute(child.id, adapter_factory(child.id, current))
+                    current = self.runtime.execute(
+                        child.id, adapter_factory(child.id, current)
+                    )
                     work_order_id = child.id
                     reuse_attempted = True
                     continue
                 if plan.action != "escalate":
-                    return RecoveryOutcome(plan.action, current, attempt + 1, metrics, plan.reason)
+                    return RecoveryOutcome(
+                        plan.action, current, attempt + 1, metrics, plan.reason
+                    )
 
             order = self.runtime.work_orders.get(work_order_id)
             model = current.proposal.model_id
             if not model:
                 return RecoveryOutcome(
-                    "blocked", current, attempt + 1, metrics,
+                    "blocked",
+                    current,
+                    attempt + 1,
+                    metrics,
                     "escalation requires a resolvable current provider and model",
                 )
             provider = self.runtime.provider_for_model(model)
             if not provider:
                 return RecoveryOutcome(
-                    "blocked", current, attempt + 1, metrics,
+                    "blocked",
+                    current,
+                    attempt + 1,
+                    metrics,
                     "escalation requires a resolvable current provider and model",
                 )
             decision = self.runtime.route_escalation(
-                order, current_provider=provider, current_model=model,
+                order,
+                current_provider=provider,
+                current_model=model,
                 mission_spent_usd=metrics.actual_cost_usd,
             )
             if not decision.allowed:
-                return RecoveryOutcome("blocked", current, attempt + 1, metrics,
-                                       decision.governor_reason)
+                return RecoveryOutcome(
+                    "blocked", current, attempt + 1, metrics, decision.governor_reason
+                )
             metrics = self.runtime.record_escalation_attempt(
                 work_order_id, decision.estimated_cost_usd, base_metrics=metrics
             )
@@ -121,7 +148,10 @@ class RecoveryController:
             escalation_count += 1
 
         return RecoveryOutcome(
-            "max_attempts", current, self.max_attempts, metrics,
+            "max_attempts",
+            current,
+            self.max_attempts,
+            metrics,
             "recovery attempt limit reached",
         )
 

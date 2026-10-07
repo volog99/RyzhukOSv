@@ -194,7 +194,10 @@ def _png(width: int, height: int, rgb: bytes) -> bytes:
         raw += rgb[y * stride : (y + 1) * stride]
     idat = zlib.compress(bytes(raw), 6)
     return (
-        b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", idat)
+        + _chunk(b"IEND", b"")
     )
 
 
@@ -299,7 +302,9 @@ def _send(*inputs: INPUT) -> None:
     array = (INPUT * len(inputs))(*inputs)
     sent = ctypes.windll.user32.SendInput(len(inputs), array, ctypes.sizeof(INPUT))
     if sent != len(inputs):
-        raise DesktopError("SendInput ha consegnato %d eventi su %d" % (sent, len(inputs)))
+        raise DesktopError(
+            "SendInput ha consegnato %d eventi su %d" % (sent, len(inputs))
+        )
 
 
 def _mouse_input(dx: int, dy: int, flags: int, wheel: int = 0) -> INPUT:
@@ -545,7 +550,9 @@ def _capture_win(region: tuple[int, int, int, int] | None, max_edge: int) -> dic
     try:
         gdi32.SelectObject(memdc, bmp)
         gdi32.SetStretchBltMode(memdc, 4)  # HALFTONE: scalatura migliore
-        if not gdi32.StretchBlt(memdc, 0, 0, tw, th, srcdc, src_x, src_y, src_w, src_h, SRCCOPY):
+        if not gdi32.StretchBlt(
+            memdc, 0, 0, tw, th, srcdc, src_x, src_y, src_w, src_h, SRCCOPY
+        ):
             raise DesktopError("StretchBlt non e' riuscito")
         buf = ctypes.create_string_buffer(tw * th * 4)
         bmi = BITMAPINFOHEADER()
@@ -555,7 +562,9 @@ def _capture_win(region: tuple[int, int, int, int] | None, max_edge: int) -> dic
         bmi.biPlanes = 1
         bmi.biBitCount = 32
         bmi.biCompression = 0
-        if not gdi32.GetDIBits(memdc, bmp, 0, th, buf, ctypes.byref(bmi), DIB_RGB_COLORS):
+        if not gdi32.GetDIBits(
+            memdc, bmp, 0, th, buf, ctypes.byref(bmi), DIB_RGB_COLORS
+        ):
             raise DesktopError("GetDIBits non e' riuscito")
         rgb = _bgra_to_rgb(buf.raw, tw, th)
     finally:
@@ -563,7 +572,13 @@ def _capture_win(region: tuple[int, int, int, int] | None, max_edge: int) -> dic
         gdi32.DeleteDC(memdc)
         user32.ReleaseDC(None, srcdc)
     png = _png(tw, th, rgb)
-    return {"png": png, "width": tw, "height": th, "scale": tw / src_w, "screen": (src_w, src_h)}
+    return {
+        "png": png,
+        "width": tw,
+        "height": th,
+        "scale": tw / src_w,
+        "screen": (src_w, src_h),
+    }
 
 
 def _capture_powershell(max_edge: int) -> dict | None:
@@ -609,7 +624,13 @@ def _capture_powershell(max_edge: int) -> dict | None:
             sw, sh = tw, th
         if sw <= 0 or sh <= 0:
             return None
-        return {"png": png, "width": tw, "height": th, "scale": tw / sw, "screen": (sw, sh)}
+        return {
+            "png": png,
+            "width": tw,
+            "height": th,
+            "scale": tw / sw,
+            "screen": (sw, sh),
+        }
     except (OSError, subprocess.TimeoutExpired, ValueError):
         return None
     finally:
@@ -619,7 +640,9 @@ def _capture_powershell(max_edge: int) -> dict | None:
             pass
 
 
-def screenshot(region: tuple[int, int, int, int] | None = None, max_edge: int = MAX_EDGE) -> dict:
+def screenshot(
+    region: tuple[int, int, int, int] | None = None, max_edge: int = MAX_EDGE
+) -> dict:
     """Cattura lo schermo (o un rettangolo) e lo restituisce come PNG.
 
     `region` e' ``(x, y, larghezza, altezza)`` in pixel dello schermo vero.
@@ -644,7 +667,9 @@ def screenshot(region: tuple[int, int, int, int] | None = None, max_edge: int = 
             raise DesktopError("cattura non riuscita: %s" % error) from None
         fallback = _capture_powershell(max_edge)
         if fallback is None:
-            raise DesktopError("cattura dello schermo non riuscita: %s" % error) from None
+            raise DesktopError(
+                "cattura dello schermo non riuscita: %s" % error
+            ) from None
         return fallback
 
 
@@ -671,7 +696,14 @@ def _check_region(value, sw: int, sh: int) -> tuple[bool, str]:
     if w <= 0 or h <= 0:
         return False, "region: larghezza e altezza devono essere positive"
     if sw > 0 and sh > 0 and (x < 0 or y < 0 or x + w > sw or y + h > sh):
-        return False, "region (%d,%d,%d,%d) fuori dallo schermo %dx%d" % (x, y, w, h, sw, sh)
+        return False, "region (%d,%d,%d,%d) fuori dallo schermo %dx%d" % (
+            x,
+            y,
+            w,
+            h,
+            sw,
+            sh,
+        )
     return True, ""
 
 
@@ -681,7 +713,13 @@ def permitted(action: str, params: dict, screen: tuple[int, int]) -> tuple[bool,
         return False, "azione sconosciuta: «%s»" % action
     params = params or {}
     sw, sh = screen if screen else (0, 0)
-    if action in ("mouse_move", "left_click", "right_click", "middle_click", "double_click"):
+    if action in (
+        "mouse_move",
+        "left_click",
+        "right_click",
+        "middle_click",
+        "double_click",
+    ):
         ok, why = _check_point(params.get("coordinate"), sw, sh, "coordinate")
         if not ok:
             return False, why
@@ -696,7 +734,12 @@ def permitted(action: str, params: dict, screen: tuple[int, int]) -> tuple[bool,
         ok, why = _check_point(params.get("coordinate"), sw, sh, "coordinate")
         if not ok:
             return False, why
-        if (params.get("direction") or "").lower() not in ("up", "down", "left", "right"):
+        if (params.get("direction") or "").lower() not in (
+            "up",
+            "down",
+            "left",
+            "right",
+        ):
             return False, "scroll: direzione sconosciuta «%s»" % params.get("direction")
         amount_value = params.get("amount")
         if amount_value is None:
@@ -764,7 +807,15 @@ def supports_images(agent: dict) -> bool:
     if provider == "openai":
         return any(
             marker in model
-            for marker in ("gpt-4o", "gpt-4.1", "gpt-4-turbo", "o1", "o3", "o4", "vision")
+            for marker in (
+                "gpt-4o",
+                "gpt-4.1",
+                "gpt-4-turbo",
+                "o1",
+                "o3",
+                "o4",
+                "vision",
+            )
         )
     if provider == "openrouter":
         return any(
@@ -791,7 +842,10 @@ def image_block(png: bytes, agent: dict) -> dict:
             "type": "image",
             "source": {"type": "base64", "media_type": "image/png", "data": encoded},
         }
-    return {"type": "image_url", "image_url": {"url": "data:image/png;base64," + encoded}}
+    return {
+        "type": "image_url",
+        "image_url": {"url": "data:image/png;base64," + encoded},
+    }
 
 
 # -------------------------------------------------------- protocollo
@@ -913,7 +967,8 @@ def execute(agent: dict, gate, actions: list[dict], images: list | None = None) 
         if name == "screenshot":
             try:
                 shot = screenshot(
-                    region=params.get("region"), max_edge=params.get("max_edge") or MAX_EDGE
+                    region=params.get("region"),
+                    max_edge=params.get("max_edge") or MAX_EDGE,
                 )
                 if supports_images(agent):
                     if images is not None:
@@ -923,7 +978,9 @@ def execute(agent: dict, gate, actions: list[dict], images: list | None = None) 
                         " (scala %.3f)" % (shot["width"], shot["height"], shot["scale"])
                     )
                 else:
-                    lines.append("→ schermo/screenshot\n[schermata non inviabile a questo modello]")
+                    lines.append(
+                        "→ schermo/screenshot\n[schermata non inviabile a questo modello]"
+                    )
             except DesktopError as error:
                 lines.append("→ schermo/screenshot\n[errore] %s" % error)
             continue

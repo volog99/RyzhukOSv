@@ -4,12 +4,18 @@ No new persistence is introduced: checkpoint payloads remain authoritative in
 WorkflowStore. This adapter only interprets a checkpoint through the reusable
 result policy before another AI attempt is started.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
 
-from .reusable_result import ReusableResult, ReuseDecision, ResultDisposition, assess_reuse
+from .reusable_result import (
+    ResultDisposition,
+    ReusableResult,
+    ReuseDecision,
+    assess_reuse,
+)
 
 
 @dataclass(frozen=True)

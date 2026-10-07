@@ -48,7 +48,9 @@ class TestDaemonLifecycle(unittest.TestCase):
 
     def test_execute_redacts_logs(self):
         daemon = AgentDaemon(secret=b"k")
-        result = daemon.execute({"command": "segreto sk-token"}, log_redact=lambda s: "[REDACTED]")
+        result = daemon.execute(
+            {"command": "segreto sk-token"}, log_redact=lambda s: "[REDACTED]"
+        )
         self.assertEqual(result["status"], "accepted")
         self.assertNotIn("sk-token", daemon._tasks[0]["log"])
 

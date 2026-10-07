@@ -114,7 +114,9 @@ def fail_closed_authorize(
     decision_id = decision_id or (
         "dec-"
         + sha256(
-            (subject + "|" + action + "|" + resource + "|" + correlation_id).encode("utf-8")
+            (subject + "|" + action + "|" + resource + "|" + correlation_id).encode(
+                "utf-8"
+            )
         ).hexdigest()[:24]
     )
     return PolicyDecision(

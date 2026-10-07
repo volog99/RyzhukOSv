@@ -72,13 +72,18 @@ class TestDlp(unittest.TestCase):
         self.assertTrue(dlp(payload, {"MY_KEY": "sk-live-1234567890abcdef"}))
 
     def test_a_clean_payload_passes(self):
-        self.assertEqual(dlp({"prompt": "scrivi una pagina"}, {"MY_KEY": "sk-abcdefghijkl"}), ())
+        self.assertEqual(
+            dlp({"prompt": "scrivi una pagina"}, {"MY_KEY": "sk-abcdefghijkl"}), ()
+        )
 
 
 class TestAuthorization(unittest.TestCase):
     def test_deny_by_default(self):
         decision = fail_closed_authorize(
-            subject="agent:1", action="write", resource="file.txt", correlation_id="corr-1"
+            subject="agent:1",
+            action="write",
+            resource="file.txt",
+            correlation_id="corr-1",
         )
         self.assertEqual(decision.outcome, PolicyOutcome.DENY)
         self.assertIn("fail-closed", decision.reason)

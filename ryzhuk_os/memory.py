@@ -147,7 +147,9 @@ class Memories:
         with self._lock:
             return [dict(r) for r in self._db.execute(sql, args).fetchall()]
 
-    def add(self, agent_id: str, text: str, kind: str = "appunto", new_id: str = "") -> dict:
+    def add(
+        self, agent_id: str, text: str, kind: str = "appunto", new_id: str = ""
+    ) -> dict:
         text = (text or "").strip()[:LINE_LIMIT]
         if not text:
             return {}
@@ -192,10 +194,13 @@ class Memories:
             for row in rows:
                 self._db.execute("DELETE FROM memories WHERE id = ?", (row["id"],))
                 if self.searchable:
-                    self._db.execute("DELETE FROM memories_fts WHERE rowid = ?", (row["rowid"],))
+                    self._db.execute(
+                        "DELETE FROM memories_fts WHERE rowid = ?", (row["rowid"],)
+                    )
                 if self.embed is not None:
                     self._db.execute(
-                        "DELETE FROM memory_embeddings WHERE memory_id = ?", (row["id"],)
+                        "DELETE FROM memory_embeddings WHERE memory_id = ?",
+                        (row["id"],),
                     )
             self._db.commit()
         return len(rows)
@@ -215,7 +220,9 @@ class Memories:
             (agent_id, limit),
         )
 
-    def search(self, agent_id: str, words: list[str], limit: int = RECALL_LIMIT) -> list[dict]:
+    def search(
+        self, agent_id: str, words: list[str], limit: int = RECALL_LIMIT
+    ) -> list[dict]:
         """The archived lines that match, best first. Empty when nothing does."""
         words = [w for w in words if w]
         if not words:
@@ -240,7 +247,9 @@ class Memories:
             (agent_id, *[f"%{w}%" for w in words], limit),
         )
 
-    def recall(self, agent_id: str, question: str, limit: int = RECALL_LIMIT) -> list[dict]:
+    def recall(
+        self, agent_id: str, question: str, limit: int = RECALL_LIMIT
+    ) -> list[dict]:
         """Archive lines that bear on the question: by keyword first, by meaning
         when embeddings are on. Best first, deduplicated, capped."""
         found = self.search(agent_id, keywords(question), limit)

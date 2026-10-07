@@ -28,7 +28,9 @@ class TestLayoutProfile(unittest.TestCase):
         self.assertEqual(fixed.density, "comfortable")
 
     def test_a_missing_monitor_falls_back_to_the_first_available(self):
-        fixed = normalize_layout({"monitors": ["mancante"]}, available_monitors=("reale",))
+        fixed = normalize_layout(
+            {"monitors": ["mancante"]}, available_monitors=("reale",)
+        )
         self.assertEqual(fixed.monitors, ("reale",))
 
     def test_no_monitors_is_tolerated(self):

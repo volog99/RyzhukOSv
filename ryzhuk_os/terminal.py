@@ -87,7 +87,8 @@ class _WinPty:
 
     def write(self, data: bytes) -> None:
         # pywinpty 3.x accetta solo str; 2.x accettava bytes: prima str, ripiego su bytes.
-        # In ConPTY Invio e' CR: \r\n e \n isolato diventano \r, altrimenti la riga non parte.
+        # In ConPTY Invio e' CR: \r\n e \n isolato diventano \r, altrimenti la
+        # riga non parte.
         data = data.replace(b"\r\n", b"\r").replace(b"\n", b"\r")
         try:
             self.proc.write(data.decode("utf-8", "replace"))
@@ -128,7 +129,8 @@ class _PosixPty:
     def __init__(self, argv, cwd, cols, rows):
         import pty
 
-        self.master, self.slave = pty.openpty()  # type: ignore[attr-defined, unused-ignore]
+        # type: ignore[attr-defined, unused-ignore]
+        self.master, self.slave = pty.openpty()
         self._set_winsize(cols, rows)
         self.proc = subprocess.Popen(
             argv,
@@ -160,7 +162,8 @@ class _PosixPty:
         try:
             fcntl.ioctl(  # type: ignore[attr-defined, unused-ignore]
                 self.master,
-                termios.TIOCSWINSZ,  # type: ignore[attr-defined, unused-ignore]
+                termios.TIOCSWINSZ,
+                # type: ignore[attr-defined, unused-ignore]
                 struct.pack("HHHH", rows, cols, 0, 0),
             )
         except Exception:

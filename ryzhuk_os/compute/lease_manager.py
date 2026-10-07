@@ -76,4 +76,5 @@ class LeaseManager:
 
     def assert_within_budget(self, lease: ComputeLease, spent_usd: Decimal) -> None:
         if spent_usd > lease.budget_usd:
-            raise ContractValidationError(f"budget superato: {spent_usd} su {lease.budget_usd}")
+            raise ContractValidationError(f"budget superato: {spent_usd} su {
+                    lease.budget_usd}")

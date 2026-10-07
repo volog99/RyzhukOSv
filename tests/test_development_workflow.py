@@ -2,6 +2,7 @@ import unittest
 from decimal import Decimal
 
 from agenthub.contracts.common import ContractValidationError
+
 from agenthub.contracts.development import EvidenceRef, StructuredFailure
 from agenthub.contracts.work_order import (
     Budget,

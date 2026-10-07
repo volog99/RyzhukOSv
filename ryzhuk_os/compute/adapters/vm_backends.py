@@ -45,7 +45,9 @@ class VmBackend:
         """Provisiona una VM; unavailable = errore esplicito, non successo."""
         status = self.availability()
         if status != ComponentStatus.AVAILABLE:
-            raise BackendUnavailable(f"{self.kind.value} non disponibile: {status.value}")
+            raise BackendUnavailable(
+                f"{self.kind.value} non disponibile: {status.value}"
+            )
         if template not in self.templates:
             raise BackendUnavailable(f"template sconosciuto: {template}")
         vm_id = f"vm-{len(self._state) + 1}"
@@ -78,7 +80,11 @@ def hyperv_probe(exists: Callable[[str], bool]) -> Callable[[], ComponentStatus]
     """Windows senza Hyper-V (es. Home) → UNAVAILABLE, mai finto successo."""
 
     def probe() -> ComponentStatus:
-        return ComponentStatus.AVAILABLE if exists("hyper-v") else ComponentStatus.UNAVAILABLE
+        return (
+            ComponentStatus.AVAILABLE
+            if exists("hyper-v")
+            else ComponentStatus.UNAVAILABLE
+        )
 
     return probe
 

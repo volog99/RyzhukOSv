@@ -102,11 +102,16 @@ def assert_distinct_roles(author: str, verifier: str) -> None:
     left = (author or "").strip().lower()
     right = (verifier or "").strip().lower()
     if not left or not right or left == right:
-        raise ContractValidationError("author and verifier must be different identities")
+        raise ContractValidationError(
+            "author and verifier must be different identities"
+        )
 
 
 def within_budget(
-    budget: Budget, spent_usd: Decimal = Decimal("0"), tokens_used: int = 0, tool_calls: int = 0
+    budget: Budget,
+    spent_usd: Decimal = Decimal("0"),
+    tokens_used: int = 0,
+    tool_calls: int = 0,
 ) -> bool:
     """Il budget concesso basta? Zero vuol dire nessun tetto."""
     if budget.max_usd > 0 and Decimal(str(spent_usd or 0)) > budget.max_usd:
@@ -153,7 +158,9 @@ class Governor:
             reason = "within approved autonomy: " + proposal.autonomy_class.value
             approvals: tuple[str, ...] = ()
         else:
-            reason = "autonomy class " + proposal.autonomy_class.value + " requires approval"
+            reason = (
+                "autonomy class " + proposal.autonomy_class.value + " requires approval"
+            )
             approvals = ("human-approval",)
         return GovernorDecision(
             proposal_id=proposal.id,
@@ -163,13 +170,18 @@ class Governor:
             required_approvals=approvals,
         )
 
-    def _existing_proposal(self, proposal: ImprovementProposal) -> ImprovementProposal | None:
+    def _existing_proposal(
+        self, proposal: ImprovementProposal
+    ) -> ImprovementProposal | None:
         """I tentativi gia' fatti vengono ricordati: stessa objective = stessa proposta."""
         lister = getattr(self.repository, "list", None)
         if lister is None:
             return None
         for item in lister("improvement-proposal"):
-            if getattr(item, "objective", "") == proposal.objective and item.id != proposal.id:
+            if (
+                getattr(item, "objective", "") == proposal.objective
+                and item.id != proposal.id
+            ):
                 return item
         return None
 
@@ -193,7 +205,9 @@ class Governor:
             )
         )
 
-    def plan(self, proposal: ImprovementProposal, owning_office: Office = Office.WEB) -> WorkOrder:
+    def plan(
+        self, proposal: ImprovementProposal, owning_office: Office = Office.WEB
+    ) -> WorkOrder:
         intake = intake_from_request(
             {
                 "id": "wo-" + proposal.id,
@@ -221,7 +235,9 @@ class Governor:
         self._record_work_order(proposal, planned)
         return planned
 
-    def _record_work_order(self, proposal: ImprovementProposal, order: WorkOrder) -> None:
+    def _record_work_order(
+        self, proposal: ImprovementProposal, order: WorkOrder
+    ) -> None:
         """La proposta genera un Work Order: il grafo collega causa ed effetto."""
         if self.knowledge_graph is None:
             return
@@ -233,7 +249,10 @@ class Governor:
                 provenance="governor",
                 trust_level=TrustLevel.PRIMARY_SOURCE,
                 valid_from=order.created_at,
-                payload={"office": order.owning_office.value, "risk": order.risk_level.value},
+                payload={
+                    "office": order.owning_office.value,
+                    "risk": order.risk_level.value,
+                },
             )
         )
         self.knowledge_graph.link(

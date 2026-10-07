@@ -38,7 +38,9 @@ class DocumentTransactionEngine:
     ) -> DocumentRevision:
         current = self.current(document_id)
         if current.revision != expected_revision:
-            raise ProjectIntelligenceError("PI_STALE_REVISION", "document revision is stale")
+            raise ProjectIntelligenceError(
+                "PI_STALE_REVISION", "document revision is stale"
+            )
         if not updates or any(
             not key or not isinstance(value, str) for key, value in updates.items()
         ):
@@ -54,7 +56,9 @@ class DocumentTransactionEngine:
         for item in self._history.get(document_id, []):
             if item.revision == revision:
                 restored = DocumentRevision(
-                    document_id, self.current(document_id).revision + 1, dict(item.sections)
+                    document_id,
+                    self.current(document_id).revision + 1,
+                    dict(item.sections),
                 )
                 self._history[document_id].append(restored)
                 return restored

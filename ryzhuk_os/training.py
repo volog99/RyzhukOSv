@@ -66,7 +66,9 @@ class TrainingOrchestrator:
         if job.id in self._jobs:
             raise ContractValidationError("duplicate job id: " + job.id)
         if not self.registry.artifact(job.base_artifact_id):
-            raise ContractValidationError("unknown base artifact: " + job.base_artifact_id)
+            raise ContractValidationError(
+                "unknown base artifact: " + job.base_artifact_id
+            )
         self._jobs[job.id] = job
         return job
 
@@ -80,20 +82,29 @@ class TrainingOrchestrator:
         job = self._require(job_id)
         if not job.checkpoint:
             raise ContractValidationError("no checkpoint to resume from")
-        return self._execute(job_id, adapter or FixtureAdapter(), checkpoint=job.checkpoint)
+        return self._execute(
+            job_id, adapter or FixtureAdapter(), checkpoint=job.checkpoint
+        )
 
-    def _execute(self, job_id: str, adapter: FixtureAdapter, checkpoint: str) -> TrainingJob:
+    def _execute(
+        self, job_id: str, adapter: FixtureAdapter, checkpoint: str
+    ) -> TrainingJob:
         job = self._require(job_id)
         running = replace(job, status="running")
         self._jobs[job_id] = running
         try:
-            metrics = adapter.train(running, checkpoint=checkpoint or running.checkpoint)
+            metrics = adapter.train(
+                running, checkpoint=checkpoint or running.checkpoint
+            )
         except Exception as exc:  # noqa: BLE001
             failed = replace(running, status="failed", failure=str(exc))
             self._jobs[job_id] = failed
             return failed
         completed = replace(
-            running, status="completed", metrics=metrics, checkpoint=metrics["checkpoint"]
+            running,
+            status="completed",
+            metrics=metrics,
+            checkpoint=metrics["checkpoint"],
         )
         self._jobs[job_id] = completed
         return completed

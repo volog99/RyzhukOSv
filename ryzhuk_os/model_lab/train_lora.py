@@ -76,7 +76,9 @@ def main(argv: list[str]) -> int:
     parameters = recipe.get("parameters", {})
     base_model = parameters.get("baseModel", DEFAULT_BASE_MODEL)
     steps = int(parameters.get("steps", DEFAULT_STEPS))
-    checkpoint_every = max(1, int(parameters.get("checkpointEvery", DEFAULT_CHECKPOINT_EVERY)))
+    checkpoint_every = max(
+        1, int(parameters.get("checkpointEvery", DEFAULT_CHECKPOINT_EVERY))
+    )
     dataset_path = Path(parameters["datasetPath"])
 
     import torch
@@ -97,7 +99,12 @@ def main(argv: list[str]) -> int:
         # `ModelLabService.preflight` (kind='qlora'), questa e' la seconda
         # linea di difesa per chi esegue questo script direttamente.
         quantized = False
-        log({"stage": "info", "message": "ADR-096: qwen3_5, forzato LoRA bf16 (mai QLoRA)"})
+        log(
+            {
+                "stage": "info",
+                "message": "ADR-096: qwen3_5, forzato LoRA bf16 (mai QLoRA)",
+            }
+        )
 
     checkpoint_dir = output_dir / "checkpoint"
     resume_step = read_checkpoint_state(checkpoint_dir)
@@ -113,21 +120,30 @@ def main(argv: list[str]) -> int:
     )
     if resume_step is not None:
         base = _load_base(base_model, device, quantized, torch)
-        model = PeftModel.from_pretrained(base, str(checkpoint_dir / "adapter"), is_trainable=True)
+        model = PeftModel.from_pretrained(
+            base, str(checkpoint_dir / "adapter"), is_trainable=True
+        )
         start_step = resume_step
         log({"stage": "resumed", "fromStep": start_step})
     else:
-        model = get_peft_model(_load_base(base_model, device, quantized, torch), lora_config)
+        model = get_peft_model(
+            _load_base(base_model, device, quantized, torch), lora_config
+        )
         start_step = 0
 
     data = load_dataset(dataset_path)
-    optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=2e-4)
+    optimizer = torch.optim.AdamW(
+        [p for p in model.parameters() if p.requires_grad], lr=2e-4
+    )
     model.train()
 
     for step in range(start_step, steps):
         question, answer = data[step % len(data)]
         text = tokenizer.apply_chat_template(
-            [{"role": "user", "content": question}, {"role": "assistant", "content": answer}],
+            [
+                {"role": "user", "content": question},
+                {"role": "assistant", "content": answer},
+            ],
             tokenize=False,
         )
         encoded = tokenizer(text, return_tensors="pt").to(device)
@@ -135,8 +151,16 @@ def main(argv: list[str]) -> int:
         outputs.loss.backward()
         optimizer.step()
         optimizer.zero_grad()
-        vram_gb = round(torch.cuda.max_memory_allocated() / 1e9, 3) if device == "cuda" else 0.0
-        progress = {"step": step, "loss": round(outputs.loss.item(), 4), "vramPeakGb": vram_gb}
+        vram_gb = (
+            round(torch.cuda.max_memory_allocated() / 1e9, 3)
+            if device == "cuda"
+            else 0.0
+        )
+        progress = {
+            "step": step,
+            "loss": round(outputs.loss.item(), 4),
+            "vramPeakGb": vram_gb,
+        }
         log(progress)
         _append_progress_file(output_dir, progress)
         if (step + 1) % checkpoint_every == 0 or step == steps - 1:
@@ -147,7 +171,13 @@ def main(argv: list[str]) -> int:
     model.save_pretrained(str(adapter_path))
     tokenizer.save_pretrained(str(adapter_path))
     final_loss = progress["loss"] if steps > start_step else None
-    log({"stage": "completed", "finalLoss": final_loss, "adapterPath": str(adapter_path)})
+    log(
+        {
+            "stage": "completed",
+            "finalLoss": final_loss,
+            "adapterPath": str(adapter_path),
+        }
+    )
     return 0
 
 
@@ -183,5 +213,9 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main(sys.argv[1:]))
     except Exception as error:  # noqa: BLE001 - un errore esplicito, mai un crash muto
-        print(json.dumps({"stage": "error", "message": str(error)}), file=sys.stderr, flush=True)
+        print(
+            json.dumps({"stage": "error", "message": str(error)}),
+            file=sys.stderr,
+            flush=True,
+        )
         raise SystemExit(1) from error

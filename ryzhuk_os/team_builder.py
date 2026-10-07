@@ -1,4 +1,5 @@
 """Dynamic team construction from objective and risk."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

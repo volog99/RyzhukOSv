@@ -1,12 +1,16 @@
-from ryzhuk_os.agent_memory import AgentMemory, MEMORY_EVENT
+from ryzhuk_os.agent_memory import MEMORY_EVENT, AgentMemory
+
 
 class Repo:
     def __init__(self):
         self.items = []
+
     def append_event(self, event):
         self.items.append(event)
+
     def events(self):
         return list(self.items)
+
 
 def test_memory_is_project_and_agent_scoped():
     repo = Repo()

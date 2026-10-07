@@ -84,12 +84,16 @@ class ControlCenter:
 
     def failures(self, project_id: str = "") -> tuple[WorkOrder, ...]:
         return tuple(
-            order for order in self.work_orders(project_id) if order.status in FAILURE_STATUSES
+            order
+            for order in self.work_orders(project_id)
+            if order.status in FAILURE_STATUSES
         )
 
     def blocked(self, project_id: str = "") -> tuple[WorkOrder, ...]:
         return tuple(
-            order for order in self.work_orders(project_id) if order.status in BLOCKED_STATUSES
+            order
+            for order in self.work_orders(project_id)
+            if order.status in BLOCKED_STATUSES
         )
 
     def models_used(self, project_id: str = "") -> tuple[str, ...]:
@@ -118,7 +122,11 @@ class ControlCenter:
 
     def audit_trail(self) -> tuple[dict, ...]:
         return tuple(
-            {"type": event.event_type, "correlationId": event.correlation_id, "time": event.time}
+            {
+                "type": event.event_type,
+                "correlationId": event.correlation_id,
+                "time": event.time,
+            }
             for event in self.events()
         )
 

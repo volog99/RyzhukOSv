@@ -11,7 +11,9 @@ class TestPromptStudio(unittest.TestCase):
         self.assertIn("CODICE", found["revisione"]["variables"])
 
     def test_build_fills_the_variables(self):
-        text = build("supporto", {"AGENT_NAME": "Dora", "DOMANDA": "dov'è il mio ordine?"})
+        text = build(
+            "supporto", {"AGENT_NAME": "Dora", "DOMANDA": "dov'è il mio ordine?"}
+        )
         self.assertIn("Dora", text)
         self.assertIn("dov'è il mio ordine?", text)
         self.assertNotIn("{{", text)

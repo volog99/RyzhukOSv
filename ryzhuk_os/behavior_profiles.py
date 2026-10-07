@@ -39,7 +39,13 @@ PREDEFINED_PROFILE_IDS: tuple[str, ...] = (
 )
 
 LEVELS: tuple[str, ...] = ("global", "assistant", "project", "task", "emergency")
-_MOST_SPECIFIC_FIRST: tuple[str, ...] = ("emergency", "task", "project", "assistant", "global")
+_MOST_SPECIFIC_FIRST: tuple[str, ...] = (
+    "emergency",
+    "task",
+    "project",
+    "assistant",
+    "global",
+)
 
 # Campi comportamentali risolti dall'ereditarieta' (esclude identita': profile_id,
 # name, scope, version — quelli restano dell'oggetto scelto, non si mescolano).
@@ -91,12 +97,19 @@ _ENUM_DIRECTION: dict[str, str] = {
     "search_sources": "min",
 }
 
-_NUM_MIN_FIELDS: frozenset[str] = frozenset({"max_sources_per_task", "max_estimated_cost"})
+_NUM_MIN_FIELDS: frozenset[str] = frozenset(
+    {"max_sources_per_task", "max_estimated_cost"}
+)
 
 # Booleani dove "prudente" e' sempre True: se un livello qualunque lo impone,
 # nessun livello piu' specifico puo' spegnerlo.
 _BOOL_RESTRICTIVE_TRUE: frozenset[str] = frozenset(
-    {"local_first", "sandbox_required", "reuse_requires_owner_confirmation", "stop_when_uncertain"}
+    {
+        "local_first",
+        "sandbox_required",
+        "reuse_requires_owner_confirmation",
+        "stop_when_uncertain",
+    }
 )
 
 
@@ -119,11 +132,15 @@ def list_profiles(dest_dir: Path | str = DEFAULT_PROFILES_DIR) -> list[dict]:
         try:
             profiles.append(json.loads(path.read_text(encoding="utf-8")))
         except (json.JSONDecodeError, OSError) as error:
-            raise ProfileRegistryError(f"profilo illeggibile in {path}: {error}") from None
+            raise ProfileRegistryError(
+                f"profilo illeggibile in {path}: {error}"
+            ) from None
     return profiles
 
 
-def get_profile(profile_id: str, dest_dir: Path | str = DEFAULT_PROFILES_DIR) -> dict | None:
+def get_profile(
+    profile_id: str, dest_dir: Path | str = DEFAULT_PROFILES_DIR
+) -> dict | None:
     path = _profile_path(profile_id, Path(dest_dir))
     if not path.exists():
         return None
@@ -145,7 +162,9 @@ def seed_predefined_profiles(
     """
     source = Path(source_path)
     if not source.exists():
-        raise ProfileRegistryError(f"fonte dei profili predefiniti non trovata: {source}")
+        raise ProfileRegistryError(
+            f"fonte dei profili predefiniti non trovata: {source}"
+        )
     try:
         raw = json.loads(source.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError) as error:
@@ -159,23 +178,29 @@ def seed_predefined_profiles(
     for entry in raw:
         errors = owner_profile.validate_profile(entry)
         if errors:
-            raise ProfileRegistryError(
-                f"profilo {entry.get('profile_id', '?')} non valido: " + "; ".join(errors)
-            )
+            raise ProfileRegistryError(f"profilo {
+                    entry.get(
+                        'profile_id',
+                        '?')} non valido: " + "; ".join(errors))
         path = _profile_path(entry["profile_id"], directory)
         if not path.exists():
-            path.write_text(json.dumps(entry, ensure_ascii=False, indent=2), encoding="utf-8")
+            path.write_text(
+                json.dumps(entry, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
         written.append(json.loads(path.read_text(encoding="utf-8")))
     return written
 
 
 DEFAULT_SOURCE_PATH = (
-    Path(__file__).resolve().parent.parent / "schemas" / "behavior-profiles.default.json"
+    Path(__file__).resolve().parent.parent
+    / "schemas"
+    / "behavior-profiles.default.json"
 )
 
 
 def seed_if_empty(
-    source_path: Path | str = DEFAULT_SOURCE_PATH, dest_dir: Path | str = DEFAULT_PROFILES_DIR
+    source_path: Path | str = DEFAULT_SOURCE_PATH,
+    dest_dir: Path | str = DEFAULT_PROFILES_DIR,
 ) -> list[dict]:
     """Semina i 7 profili predefiniti all'avvio, se il registro e' ancora vuoto.
 
@@ -194,7 +219,9 @@ def seed_if_empty(
 
 def _semver_tuple(version: str) -> tuple[int, int, int]:
     parts = (version or "0.0.0").split(".")
-    values = [int(part) if part.isdigit() else 0 for part in (parts + ["0", "0", "0"])[:3]]
+    values = [
+        int(part) if part.isdigit() else 0 for part in (parts + ["0", "0", "0"])[:3]
+    ]
     return values[0], values[1], values[2]
 
 
@@ -302,7 +329,9 @@ def resolve_profile(context: Mapping[str, Mapping[str, object] | None]) -> Resol
         origins[field_name] = origin
         if origin not in levels_used:
             levels_used.append(origin)
-    return Resolved(parameters=parameters, origins=origins, levels_used=tuple(levels_used))
+    return Resolved(
+        parameters=parameters, origins=origins, levels_used=tuple(levels_used)
+    )
 
 
 def active_profile_label(context: Mapping[str, Mapping[str, object] | None]) -> str:
@@ -322,22 +351,30 @@ def prompt_instructions(resolved: Resolved) -> str:
     lines: list[str] = []
     testing = resolved.get("testing_level")
     if testing == "exhaustive":
-        lines.append("Test esaustivi: copri anche i casi limite e le regressioni indirette.")
+        lines.append(
+            "Test esaustivi: copri anche i casi limite e le regressioni indirette."
+        )
     elif testing == "strict":
         lines.append(
             "Test severi: ogni criterio di accettazione ha almeno un test che lo dimostra."
         )
     elif testing == "smoke":
-        lines.append("Bastano test di fumo: verifica solo che il percorso principale non si rompa.")
+        lines.append(
+            "Bastano test di fumo: verifica solo che il percorso principale non si rompa."
+        )
     documentation = resolved.get("documentation_level")
     if documentation == "contract_first":
-        lines.append("Documenta prima il contratto (schema/interfaccia), poi implementa.")
+        lines.append(
+            "Documenta prima il contratto (schema/interfaccia), poi implementa."
+        )
     elif documentation == "detailed":
         lines.append("Documentazione dettagliata: spiega anche le scelte scartate.")
     elif documentation == "minimal":
         lines.append("Documentazione minima: solo cio' che serve per capire cosa fa.")
     if resolved.get("sandbox_required"):
-        lines.append("Ogni esperimento resta in sandbox finche' il proprietario non conferma.")
+        lines.append(
+            "Ogni esperimento resta in sandbox finche' il proprietario non conferma."
+        )
     if not lines:
         return ""
     return "Regole del profilo comportamento attivo:\n- " + "\n- ".join(lines)
@@ -356,7 +393,8 @@ def cost_mode_for(resolved: Resolved) -> str:
 def tool_search_limits(resolved: Resolved) -> dict:
     """I limiti per gli strumenti di ricerca (requisito 3)."""
     return {
-        "maxSources": int(resolved.get("max_sources_per_task")),  # type: ignore[call-overload]
+        # type: ignore[call-overload]
+        "maxSources": int(resolved.get("max_sources_per_task")),
         "sources": resolved.get("search_sources"),
         "depth": resolved.get("research_depth"),
     }
@@ -382,7 +420,8 @@ def check_governor_override(
     if policy == "forbidden":
         return "deny", "profilo comportamento: paid_api_policy=forbidden"
     if policy == "budget_limited":
-        cap = float(resolved.get("max_estimated_cost"))  # type: ignore[arg-type]
+        # type: ignore[arg-type]
+        cap = float(resolved.get("max_estimated_cost"))
         if estimated_cost > cap:
             return "deny", (
                 f"profilo comportamento: stima {estimated_cost:.4f}$ oltre "

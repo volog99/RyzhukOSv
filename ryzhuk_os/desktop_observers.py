@@ -29,7 +29,9 @@ class WindowSource(Protocol):
 
     def list_windows(self) -> list[WindowNode]: ...
 
-    def capture(self, rect: tuple[int, int, int, int] | None) -> tuple[bytes, int, int]: ...
+    def capture(
+        self, rect: tuple[int, int, int, int] | None
+    ) -> tuple[bytes, int, int]: ...
 
 
 @dataclass
@@ -47,7 +49,9 @@ class ObservationScope:
             return False, "finestra protetta (secure desktop o simile)"
         if self.deny_hidden and window.hidden:
             return False, "finestra nascosta"
-        if self.allowed_titles and not any(t in window.title for t in self.allowed_titles):
+        if self.allowed_titles and not any(
+            t in window.title for t in self.allowed_titles
+        ):
             return False, "titolo fuori scope"
         return True, ""
 
@@ -88,7 +92,9 @@ class DesktopObserver:
             denied=tuple(denied),
         )
 
-    def _capture_frame(self, source: WindowSource, scope: ObservationScope) -> ScopedFrame | None:
+    def _capture_frame(
+        self, source: WindowSource, scope: ObservationScope
+    ) -> ScopedFrame | None:
         try:
             png, width, height = source.capture(None)
         except ObservationError:

@@ -47,7 +47,9 @@ def proposal(
 ) -> dict:
     """Una proposta completa: problema, tecnica, dati, costo, rischio, benchmark, rollback."""
     if requires_justification(rung) and not justified:
-        raise ValueError("a justification is required for weight-modifying intervention")
+        raise ValueError(
+            "a justification is required for weight-modifying intervention"
+        )
     return {
         "problem": problem,
         "technique": rung,

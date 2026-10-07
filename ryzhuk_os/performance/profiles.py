@@ -69,7 +69,10 @@ PROFILES: dict[ProfileKind, PerformanceProfile] = {
     ProfileKind.TRAINING: PerformanceProfile(
         ProfileKind.TRAINING,
         "Training",
-        changes=(ProfileChange("gpu_power", "max"), ProfileChange("thermal_limit", "extended")),
+        changes=(
+            ProfileChange("gpu_power", "max"),
+            ProfileChange("thermal_limit", "extended"),
+        ),
         impact="uso prolungato della GPU",
     ),
     ProfileKind.MAXIMUM: PerformanceProfile(

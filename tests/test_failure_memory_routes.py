@@ -83,7 +83,10 @@ class TestFailuresCrudCycle(FailureMemoryRouteCase):
         status, entry = self.call(
             "POST",
             "/api/failures",
-            {"symptoms": "timeout nel worker QLoRA", "rootCause": "lease non rilasciata"},
+            {
+                "symptoms": "timeout nel worker QLoRA",
+                "rootCause": "lease non rilasciata",
+            },
         )
         self.assertEqual(status, 200)
         self.assertEqual(entry["id"], "ERR-002")
@@ -96,19 +99,28 @@ class TestFailuresCrudCycle(FailureMemoryRouteCase):
         status, patched = self.call(
             "PATCH",
             f"/api/failures/{entry['id']}",
-            {"status": "solved", "solution": "rilascio esplicito della lease nel finally"},
+            {
+                "status": "solved",
+                "solution": "rilascio esplicito della lease nel finally",
+            },
         )
         self.assertEqual(status, 200)
         self.assertEqual(patched["status"], "solved")
-        self.assertEqual(patched["solution"], "rilascio esplicito della lease nel finally")
+        self.assertEqual(
+            patched["solution"], "rilascio esplicito della lease nel finally"
+        )
 
-        status, occurred = self.call("POST", f"/api/failures/{entry['id']}/occurrence", {})
+        status, occurred = self.call(
+            "POST", f"/api/failures/{entry['id']}/occurrence", {}
+        )
         self.assertEqual(status, 200)
         self.assertEqual(occurred["status"], "recurring")  # era solved, si ripresenta
         self.assertEqual(occurred["occurrences"], 2)
 
     def test_patch_on_unknown_field_is_rejected(self):
-        status, body = self.call("PATCH", "/api/failures/ERR-001", {"symptoms": "cambiato"})
+        status, body = self.call(
+            "PATCH", "/api/failures/ERR-001", {"symptoms": "cambiato"}
+        )
         self.assertEqual(status, 400)
 
     def test_search_by_status_and_query(self):
@@ -127,10 +139,15 @@ class TestFailuresWritePermission(FailureMemoryRouteCase):
 
     def test_a_staff_member_without_an_agent_id_is_denied(self):
         self.call(
-            "POST", "/api/users", {"username": "staff_t018c2", "password": "pw", "role": "operator"}
+            "POST",
+            "/api/users",
+            {"username": "staff_t018c2", "password": "pw", "role": "operator"},
         )
         _, login = self.call(
-            "POST", "/api/login", {"username": "staff_t018c2", "password": "pw"}, token=False
+            "POST",
+            "/api/login",
+            {"username": "staff_t018c2", "password": "pw"},
+            token=False,
         )
         session = login["token"]
         status, body = self.call(
@@ -146,10 +163,15 @@ class TestFailuresWritePermission(FailureMemoryRouteCase):
             {"username": "staff_t018c2b", "password": "pw", "role": "operator"},
         )
         _, login = self.call(
-            "POST", "/api/login", {"username": "staff_t018c2b", "password": "pw"}, token=False
+            "POST",
+            "/api/login",
+            {"username": "staff_t018c2b", "password": "pw"},
+            token=False,
         )
         session = login["token"]
-        agent = self.server_module.STORE.add_agent(name="Osservatore", provider="anthropic")
+        agent = self.server_module.STORE.add_agent(
+            name="Osservatore", provider="anthropic"
+        )
         status, body = self.call(
             "POST",
             "/api/failures",
@@ -160,7 +182,9 @@ class TestFailuresWritePermission(FailureMemoryRouteCase):
         self.assertEqual(body["symptoms"], "prova consentita")
 
     def test_the_owner_never_needs_an_agent_id(self):
-        status, body = self.call("POST", "/api/failures", {"symptoms": "prova proprietario"})
+        status, body = self.call(
+            "POST", "/api/failures", {"symptoms": "prova proprietario"}
+        )
         self.assertEqual(status, 200)
 
 
@@ -172,7 +196,10 @@ class TestFailureMemoryFeedsCodeMemorySearch(FailureMemoryRouteCase):
         status, entry = self.call(
             "POST",
             "/api/failures",
-            {"symptoms": "ERR-SEGNALE-UNICO nel router locale", "solution": "riavviare il router"},
+            {
+                "symptoms": "ERR-SEGNALE-UNICO nel router locale",
+                "solution": "riavviare il router",
+            },
         )
         self.assertEqual(status, 200)
         status, body = self.call(
@@ -202,7 +229,9 @@ class TestLookupBeforeFix(FailureMemoryRouteCase):
         nasce ogni proposta di correzione in Ryzhuk OS."""
         project_root = Path(tempfile.mkdtemp())
         (project_root / "modulo.py").write_text("valore = 1\n", encoding="utf-8")
-        editor = self.server_module.selfedit.Editor(self.server_module.STORE, root=project_root)
+        editor = self.server_module.selfedit.Editor(
+            self.server_module.STORE, root=project_root
+        )
         proposal = editor.propose(
             {"id": "agente-test", "name": "Agente"},
             "modulo.py",
@@ -213,14 +242,19 @@ class TestLookupBeforeFix(FailureMemoryRouteCase):
         self.assertIn("failureMemory", proposal)
         self.assertTrue(proposal["failureMemory"]["searchedBeforeFix"])
         self.assertTrue(
-            any(m["id"] == "ERR-001" for m in proposal["failureMemory"]["catalogMatches"])
+            any(
+                m["id"] == "ERR-001"
+                for m in proposal["failureMemory"]["catalogMatches"]
+            )
         )
 
     def test_selfedit_propose_survives_a_broken_failure_lookup(self):
         """Un errore nella ricerca del catalogo non blocca mai la proposta."""
         project_root = Path(tempfile.mkdtemp())
         (project_root / "modulo.py").write_text("valore = 1\n", encoding="utf-8")
-        editor = self.server_module.selfedit.Editor(self.server_module.STORE, root=project_root)
+        editor = self.server_module.selfedit.Editor(
+            self.server_module.STORE, root=project_root
+        )
         with mock.patch.object(
             self.server_module.selfedit.failure_memory,
             "lookup_before_fix",

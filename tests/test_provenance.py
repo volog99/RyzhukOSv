@@ -97,7 +97,9 @@ class TestPipeline(unittest.TestCase):
 
     def test_the_release_signature_is_the_content_checksum(self):
         artifact = self.pipeline.approve(self.pipeline.review(self.record("contenuto")))
-        self.assertEqual(self.pipeline.release_signature(artifact), checksum("contenuto"))
+        self.assertEqual(
+            self.pipeline.release_signature(artifact), checksum("contenuto")
+        )
 
     def test_tamper_free_detects_a_change(self):
         artifact = self.record("contenuto", artifact_id="art-1")

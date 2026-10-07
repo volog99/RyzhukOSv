@@ -37,15 +37,23 @@ class WebQualityReport:
 
 def _check_secrets(source_text: str, secrets: Mapping[str, str]) -> QualityCheck:
     reasons = dlp({"source": source_text}, secrets)
-    return QualityCheck("secrets", not reasons, " | ".join(reasons) or "nessun segreto rilevato")
+    return QualityCheck(
+        "secrets", not reasons, " | ".join(reasons) or "nessun segreto rilevato"
+    )
 
 
-def _check_dependencies(dependencies: Sequence[str], allowed: Sequence[str]) -> QualityCheck:
+def _check_dependencies(
+    dependencies: Sequence[str], allowed: Sequence[str]
+) -> QualityCheck:
     unknown = [item for item in dependencies if item not in set(allowed)]
     return QualityCheck(
         "dependencies",
         not unknown,
-        "dipendenze non allowlistate: " + ", ".join(unknown) if unknown else "dipendenze note",
+        (
+            "dipendenze non allowlistate: " + ", ".join(unknown)
+            if unknown
+            else "dipendenze note"
+        ),
     )
 
 
@@ -60,7 +68,9 @@ def _check_accessibility(critical_violations: int) -> QualityCheck:
 def _check_performance(metrics: Mapping[str, float]) -> QualityCheck:
     missing = [key for key in CWV_BUDGET if key not in metrics]
     if missing:
-        return QualityCheck("performance", False, "dati mancanti: " + ", ".join(missing))
+        return QualityCheck(
+            "performance", False, "dati mancanti: " + ", ".join(missing)
+        )
     over = [
         f"{key}={metrics[key]}>{CWV_BUDGET[key]}"
         for key, limit in CWV_BUDGET.items()
@@ -69,7 +79,11 @@ def _check_performance(metrics: Mapping[str, float]) -> QualityCheck:
     return QualityCheck(
         "performance",
         not over,
-        "fuori budget: " + ", ".join(over) if over else "entro il budget Core Web Vitals",
+        (
+            "fuori budget: " + ", ".join(over)
+            if over
+            else "entro il budget Core Web Vitals"
+        ),
     )
 
 
@@ -77,15 +91,19 @@ def _check_security(critical_findings: Sequence[str]) -> QualityCheck:
     return QualityCheck(
         "security",
         not critical_findings,
-        "reperti critici: " + ", ".join(critical_findings)
-        if critical_findings
-        else "nessun reperto critico",
+        (
+            "reperti critici: " + ", ".join(critical_findings)
+            if critical_findings
+            else "nessun reperto critico"
+        ),
     )
 
 
 def _check_staging(staging_ok: bool) -> QualityCheck:
     return QualityCheck(
-        "staging", staging_ok, "staging verificato" if staging_ok else "staging non verificato"
+        "staging",
+        staging_ok,
+        "staging verificato" if staging_ok else "staging non verificato",
     )
 
 
@@ -93,7 +111,9 @@ def _check_rollback(rehearsed: bool, risk: RiskLevel) -> QualityCheck:
     required = risk in ROLLBACK_REQUIRED_RISKS
     if required and not rehearsed:
         return QualityCheck(
-            "rollback", False, "la release ad alto rischio richiede una prova di rollback"
+            "rollback",
+            False,
+            "la release ad alto rischio richiede una prova di rollback",
         )
     if rehearsed:
         return QualityCheck("rollback", True, "prova di rollback eseguita")

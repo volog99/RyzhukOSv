@@ -22,7 +22,8 @@ class TestVoiceTurnFlow(unittest.TestCase):
         self.assertFalse(self.session.should_act("u1"))
 
     def test_an_interrupted_utterance_does_not_repeat_a_tool_call(self):
-        # L'utente dice "crea file", poi interrompe: lo stesso enunciato non riparte.
+        # L'utente dice "crea file", poi interrompe: lo stesso enunciato non
+        # riparte.
         self.session.barge_in("u1")
         self.assertFalse(self.session.should_act("u1"))
 

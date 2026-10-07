@@ -94,7 +94,9 @@ def ready_steps(plan: MissionPlan) -> tuple[PlanStep, ...]:
     """I passi pronti: dipendenze tutte `done` e stato ancora pending."""
     done = {step.id for step in plan.steps if step.status == "done"}
     return tuple(
-        step for step in plan.steps if step.status == "pending" and set(step.dependencies) <= done
+        step
+        for step in plan.steps
+        if step.status == "pending" and set(step.dependencies) <= done
     )
 
 

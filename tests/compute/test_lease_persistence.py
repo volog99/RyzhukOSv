@@ -60,11 +60,18 @@ class _MemoryStore:
         return list(self.saved.values())
 
     def save_lease_watch(self, lease_id, *, hourly_usd, elapsed_hours):
-        self.watches[lease_id] = {"hourly_usd": hourly_usd, "elapsed_hours": elapsed_hours}
+        self.watches[lease_id] = {
+            "hourly_usd": hourly_usd,
+            "elapsed_hours": elapsed_hours,
+        }
 
     def lease_watches(self):
         return [
-            {"id": key, "hourly_usd": value["hourly_usd"], "elapsed_hours": value["elapsed_hours"]}
+            {
+                "id": key,
+                "hourly_usd": value["hourly_usd"],
+                "elapsed_hours": value["elapsed_hours"],
+            }
             for key, value in self.watches.items()
         ]
 
@@ -106,7 +113,9 @@ class TestLeasePersistence(unittest.TestCase):
 
         manager.transition("lease-persist", LeaseState.BOOTSTRAPPING)
 
-        self.assertEqual(LeaseManager(store).get("lease-persist").state, LeaseState.BOOTSTRAPPING)
+        self.assertEqual(
+            LeaseManager(store).get("lease-persist").state, LeaseState.BOOTSTRAPPING
+        )
 
     def test_broken_store_does_not_break_the_manager(self):
         class Broken:
@@ -166,7 +175,9 @@ class TestLeasePersistence(unittest.TestCase):
 
                 self.assertEqual(len(watches), 1)
                 self.assertEqual(watches[0]["id"], "lease-persist")
-                self.assertAlmostEqual(float(watches[0]["elapsed_hours"]), 3.0, places=3)
+                self.assertAlmostEqual(
+                    float(watches[0]["elapsed_hours"]), 3.0, places=3
+                )
             finally:
                 store.close()
 
@@ -175,7 +186,9 @@ class TestWatchdogScheduler(unittest.TestCase):
     def test_scheduler_ticks_without_any_client(self):
         calls: list[float] = []
 
-        scheduler = WatchdogScheduler(lambda hours: calls.append(hours) or {}, interval=1.0)
+        scheduler = WatchdogScheduler(
+            lambda hours: calls.append(hours) or {}, interval=1.0
+        )
         scheduler.start()
         try:
             deadline = time.time() + 3.0
@@ -254,12 +267,16 @@ class TestServiceResumesWatches(unittest.TestCase):
         lease = broker.provision(req, broker.quote(req)[0])
 
         first = ControlService(gate=_AllowGate(), leases=broker.leases, store=store)
-        first.register_lease(lease.id, hourly_usd=Decimal("5.00"), budget_usd=Decimal("10.00"))
+        first.register_lease(
+            lease.id, hourly_usd=Decimal("5.00"), budget_usd=Decimal("10.00")
+        )
         first.sweep(elapsed_hours=2.0)
 
         # Riavvio: manager nuovo dallo stesso store, servizio nuovo.
         resumed_broker = ComputeBroker(registry, store=store)
-        resumed = ControlService(gate=_AllowGate(), leases=resumed_broker.leases, store=store)
+        resumed = ControlService(
+            gate=_AllowGate(), leases=resumed_broker.leases, store=store
+        )
         row = resumed.control_state()["leases"][0]
 
         self.assertEqual(row["id"], lease.id)
@@ -268,7 +285,9 @@ class TestServiceResumesWatches(unittest.TestCase):
 
     def test_sweep_persists_elapsed_cost(self):
         store = _MemoryStore()
-        service = ControlService(gate=_AllowGate(), leases=LeaseManager(store), store=store)
+        service = ControlService(
+            gate=_AllowGate(), leases=LeaseManager(store), store=store
+        )
         service.register_lease(
             "lease-persist", hourly_usd=Decimal("3.00"), budget_usd=Decimal("100.00")
         )
@@ -303,7 +322,9 @@ class TestEnsureLease(unittest.TestCase):
         first = service.ensure_lease(
             "manuale-2", hourly_usd=Decimal("1.00"), budget_usd=Decimal("2.00")
         )
-        service.ensure_lease("manuale-2", hourly_usd=Decimal("9.00"), budget_usd=Decimal("99.00"))
+        service.ensure_lease(
+            "manuale-2", hourly_usd=Decimal("9.00"), budget_usd=Decimal("99.00")
+        )
 
         # La seconda chiamata non riscrive budget né provider.
         self.assertEqual(service.lease_state("manuale-2"), LeaseState.READY)
@@ -311,13 +332,19 @@ class TestEnsureLease(unittest.TestCase):
 
     def test_manual_lease_is_terminated_on_budget_by_a_tick(self):
         service = ControlService(gate=_AllowGate(), leases=LeaseManager())
-        service.ensure_lease("manuale-3", hourly_usd=Decimal("1.00"), budget_usd=Decimal("2.00"))
-        service.register_lease("manuale-3", hourly_usd=Decimal("1.00"), budget_usd=Decimal("2.00"))
+        service.ensure_lease(
+            "manuale-3", hourly_usd=Decimal("1.00"), budget_usd=Decimal("2.00")
+        )
+        service.register_lease(
+            "manuale-3", hourly_usd=Decimal("1.00"), budget_usd=Decimal("2.00")
+        )
 
         outcome = service.sweep(elapsed_hours=5.0)
 
         self.assertIn("manuale-3", outcome["terminated"])
-        self.assertEqual(service.lease_state("manuale-3"), LeaseState.TERMINATION_UNCONFIRMED)
+        self.assertEqual(
+            service.lease_state("manuale-3"), LeaseState.TERMINATION_UNCONFIRMED
+        )
 
     def test_ensure_lease_without_manager_refuses_explicitly(self):
         service = ControlService(gate=_AllowGate())
@@ -365,11 +392,15 @@ class TestKillSwitchPersistence(unittest.TestCase):
     def test_restored_kill_switch_stops_the_real_executor(self):
         store = _MemoryStore()
         ControlService(
-            gate=_AllowGate(), store=store, executor=DesktopActionExecutor(gate=_AllowGate())
+            gate=_AllowGate(),
+            store=store,
+            executor=DesktopActionExecutor(gate=_AllowGate()),
         ).kill_switch(reason="operatore")
 
         restored = ControlService(
-            gate=_AllowGate(), store=store, executor=DesktopActionExecutor(gate=_AllowGate())
+            gate=_AllowGate(),
+            store=store,
+            executor=DesktopActionExecutor(gate=_AllowGate()),
         )
         result = restored.execute_action(desktop_action())
 
@@ -405,7 +436,9 @@ class TestRealExecutorWiring(unittest.TestCase):
             def check(self, agent, key, detail="", subkey=""):
                 raise RuntimeError("permesso spento")
 
-        service = ControlService(gate=_AllowGate(), executor=DesktopActionExecutor(gate=Deny()))
+        service = ControlService(
+            gate=_AllowGate(), executor=DesktopActionExecutor(gate=Deny())
+        )
 
         result = service.execute_action(desktop_action())
 
@@ -457,7 +490,9 @@ class TestSchedulerThreadSafety(unittest.TestCase):
 
     def test_concurrent_sweeps_do_not_corrupt_state(self):
         service = ControlService(gate=_AllowGate(), leases=LeaseManager())
-        service.register_lease("l1", hourly_usd=Decimal("1.00"), budget_usd=Decimal("100.00"))
+        service.register_lease(
+            "l1", hourly_usd=Decimal("1.00"), budget_usd=Decimal("100.00")
+        )
         # Una lease viva ma non ancora `running`: il tick la porta a running.
         service._leases.put(a_lease("l1", state=LeaseState.READY))
         errors: list[BaseException] = []

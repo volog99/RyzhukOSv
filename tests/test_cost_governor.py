@@ -8,7 +8,8 @@ from pathlib import Path
 from ryzhuk_os import cost_governor, pricing
 from ryzhuk_os.store import Store
 
-PEAK = dt.datetime(2026, 9, 28, 2, 0, tzinfo=dt.timezone.utc)  # lunedi, in picco DeepSeek
+# lunedi, in picco DeepSeek
+PEAK = dt.datetime(2026, 9, 28, 2, 0, tzinfo=dt.timezone.utc)
 OFF_PEAK = dt.datetime(2026, 9, 28, 12, 0, tzinfo=dt.timezone.utc)
 
 _ORIGINAL_CALENDAR_PATH = pricing.CALENDAR_PATH
@@ -35,7 +36,9 @@ class TestZeroBudget(unittest.TestCase):
         store.set_setting("modalita_costi", "zero_budget")
         result = cost_governor.estimate(
             store,
-            cost_governor.GovernorRequest(provider="deepseek", model="deepseek-v4-pro", when=PEAK),
+            cost_governor.GovernorRequest(
+                provider="deepseek", model="deepseek-v4-pro", when=PEAK
+            ),
         )
         self.assertEqual(result.decision, "deny")
         self.assertIn("zero_budget", result.reason)
@@ -45,7 +48,9 @@ class TestZeroBudget(unittest.TestCase):
         store.set_setting("modalita_costi", "zero_budget")
         result = cost_governor.estimate(
             store,
-            cost_governor.GovernorRequest(provider="ollama", model="qwen3.5:9b", when=PEAK),
+            cost_governor.GovernorRequest(
+                provider="ollama", model="qwen3.5:9b", when=PEAK
+            ),
         )
         self.assertEqual(result.decision, "allow")
 
@@ -123,7 +128,10 @@ class TestEscalationNeedsAReason(unittest.TestCase):
         result = cost_governor.estimate(
             store,
             cost_governor.GovernorRequest(
-                provider="anthropic", model="claude-opus-5", when=OFF_PEAK, escalated=True
+                provider="anthropic",
+                model="claude-opus-5",
+                when=OFF_PEAK,
+                escalated=True,
             ),
         )
         self.assertEqual(result.decision, "deny")
@@ -160,7 +168,9 @@ class TestMissedSavingInTheEstimate(unittest.TestCase):
                 estimated_tokens_out=0,
             ),
         )
-        self.assertAlmostEqual(float(result.saving), float(result.now_cost) * 0.5, places=4)
+        self.assertAlmostEqual(
+            float(result.saving), float(result.now_cost) * 0.5, places=4
+        )
 
     def test_off_peak_estimate_has_no_saving(self):
         store = _store()

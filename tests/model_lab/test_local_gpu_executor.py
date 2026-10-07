@@ -20,8 +20,7 @@ from ryzhuk_os.model_lab.service import ModelLabService
 # Avanza N passi con loss decrescente, checkpoint ogni 2 passi, si ferma
 # su SIGTERM (Windows: gestisce anche la terminazione abrupta lasciando
 # l'ultimo checkpoint valido) e riprende da uno stato salvato.
-FAKE_CHILD = textwrap.dedent(
-    """
+FAKE_CHILD = textwrap.dedent("""
     import json, os, sys, time
     from pathlib import Path
 
@@ -47,8 +46,7 @@ FAKE_CHILD = textwrap.dedent(
             tmp.write_text(json.dumps({"step": step + 1, "valid": True}))
             os.replace(tmp, state_path)
     print(json.dumps({"stage": "completed", "finalLoss": loss, "adapterPath": str(output_dir / "adapter")}), flush=True)
-    """
-)
+    """)
 
 
 class FakeControl:
@@ -77,7 +75,13 @@ def make_recipe(recipe_id: str = "r", **overrides) -> TrainingRecipe:
     parameters = {"datasetPath": "unused.jsonl", "steps": 6, "checkpointEvery": 2}
     parameters.update(overrides.pop("parameters", {}))
     return TrainingRecipe(
-        recipe_id, "lora", "base", "ds", executor="local_gpu", parameters=parameters, **overrides
+        recipe_id,
+        "lora",
+        "base",
+        "ds",
+        executor="local_gpu",
+        parameters=parameters,
+        **overrides,
     )
 
 
@@ -101,7 +105,12 @@ class TestLocalGpuExecutorOrchestration(unittest.TestCase):
 
     def _command_factory(self):
         def factory(recipe_path, output_dir):
-            return [sys.executable, str(self.script_path), str(recipe_path), str(output_dir)]
+            return [
+                sys.executable,
+                str(self.script_path),
+                str(recipe_path),
+                str(output_dir),
+            ]
 
         return factory
 
@@ -140,7 +149,9 @@ class TestLocalGpuExecutorOrchestration(unittest.TestCase):
         import time
 
         control = FakeControl()
-        env_patch = mock.patch.dict(os.environ, {"FAKE_STEPS": "40", "FAKE_STEP_DELAY": "0.3"})
+        env_patch = mock.patch.dict(
+            os.environ, {"FAKE_STEPS": "40", "FAKE_STEP_DELAY": "0.3"}
+        )
         env_patch.start()
         self.addCleanup(env_patch.stop)
         executor = LocalGpuExecutor(
@@ -174,7 +185,9 @@ class TestLocalGpuExecutorOrchestration(unittest.TestCase):
         import threading
         import time
 
-        env_patch = mock.patch.dict(os.environ, {"FAKE_STEPS": "6", "FAKE_STEP_DELAY": "0.3"})
+        env_patch = mock.patch.dict(
+            os.environ, {"FAKE_STEPS": "6", "FAKE_STEP_DELAY": "0.3"}
+        )
         env_patch.start()
         self.addCleanup(env_patch.stop)
 
@@ -190,7 +203,9 @@ class TestLocalGpuExecutorOrchestration(unittest.TestCase):
         lab.save_recipe(make_recipe(parameters={"resumeFrom": "e4"}))
         second = lab.run("r", "e5", "key5")
         self.assertEqual(second["status"], "completed")
-        resumed_entries = [p for p in second["metrics"]["progress"] if p.get("stage") == "resumed"]
+        resumed_entries = [
+            p for p in second["metrics"]["progress"] if p.get("stage") == "resumed"
+        ]
         self.assertEqual(len(resumed_entries), 1)
         self.assertGreater(resumed_entries[0]["fromStep"], 0)
 

@@ -70,7 +70,9 @@ class RemoteExecutor:
             raise LeaseError("terminate requires an explicit lease capability")
         return {"status": "terminated"}
 
-    def download(self, lease: RemoteComputeLease, expected_checksum: str, payload: bytes) -> bytes:
+    def download(
+        self, lease: RemoteComputeLease, expected_checksum: str, payload: bytes
+    ) -> bytes:
         self._require_active(lease)
         if checksum_bytes(payload) != expected_checksum:
             raise LeaseError("checksum mismatch")

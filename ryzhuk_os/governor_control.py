@@ -79,7 +79,9 @@ def _satisfies(value: float, operator: str, target: float) -> bool:
     return comparator(value, target)
 
 
-def assess_outcome(measured: dict[str, float], thresholds: dict[str, tuple[str, float]]) -> Outcome:
+def assess_outcome(
+    measured: dict[str, float], thresholds: dict[str, tuple[str, float]]
+) -> Outcome:
     """Conferma, sospende o annulla in base ai valori misurati e alle soglie.
 
     - ogni soglia mancante rende l'esito sospeso (telemetria incompleta);
@@ -133,12 +135,16 @@ def detect_degradation(
             continue
         if not _satisfies(observed, operator, target):
             diagnoses.append(
-                Diagnosis(metric=metric, observed=observed, operator=operator, target=target)
+                Diagnosis(
+                    metric=metric, observed=observed, operator=operator, target=target
+                )
             )
     return tuple(diagnoses)
 
 
-def compare_baseline(baseline: dict[str, float], variant: dict[str, float]) -> dict[str, float]:
+def compare_baseline(
+    baseline: dict[str, float], variant: dict[str, float]
+) -> dict[str, float]:
     """Il delta (variante - baseline) per ogni metrica condivisa.
 
     Un delta negativo su una metrica "minore e' meglio" (es. latenza, errori)

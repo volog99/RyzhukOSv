@@ -23,7 +23,9 @@ def make_order(office=Office.WEB, risk="medium", responsible="Frontend/UI Engine
         {"id": "wo-1", "objective": "Publish the checkout page", "riskLevel": risk},
         project_id="project-1",
     )
-    return replace(intake.work_order, owning_office=office, responsible_role=responsible)
+    return replace(
+        intake.work_order, owning_office=office, responsible_role=responsible
+    )
 
 
 def make_profile(**overrides):
@@ -95,7 +97,13 @@ class TestOfficeCatalog(unittest.TestCase):
     def test_the_catalog_lists_the_four_offices_and_the_direction(self):
         self.assertEqual(
             set(OFFICE_PROFILES),
-            {Office.DIRECTION, Office.WEB, Office.DESIGN, Office.STRATEGY, Office.CONTENT},
+            {
+                Office.DIRECTION,
+                Office.WEB,
+                Office.DESIGN,
+                Office.STRATEGY,
+                Office.CONTENT,
+            },
         )
 
     def test_every_profile_declares_its_own_prompt_tools_and_criteria(self):
@@ -132,7 +140,9 @@ class TestOfficeCatalog(unittest.TestCase):
                 self.assertNotIn("token=", profile.prompt.lower())
 
     def test_the_governor_roles_are_not_an_office(self):
-        office_roles = {role for profile in OFFICE_PROFILES.values() for role in profile.roles}
+        office_roles = {
+            role for profile in OFFICE_PROFILES.values() for role in profile.roles
+        }
         for role in GOVERNOR_ROLES:
             with self.subTest(role=role):
                 self.assertNotIn(role, office_roles)
@@ -143,7 +153,9 @@ class TestOfficeCatalog(unittest.TestCase):
 
 class TestSpecialists(unittest.TestCase):
     def test_the_lead_always_answers_for_the_delivery(self):
-        roles = specialists_for(make_order(risk="low", responsible="Backend & Systems Engineer"))
+        roles = specialists_for(
+            make_order(risk="low", responsible="Backend & Systems Engineer")
+        )
         self.assertEqual(roles[0], "Web Office Lead")
         self.assertIn("Backend & Systems Engineer", roles)
 
@@ -162,20 +174,29 @@ class TestSpecialists(unittest.TestCase):
         )
 
     def test_medium_risk_pulls_the_independent_reviewer(self):
-        roles = specialists_for(make_order(risk="medium", responsible="Frontend/UI Engineer"))
+        roles = specialists_for(
+            make_order(risk="medium", responsible="Frontend/UI Engineer")
+        )
         self.assertEqual(
-            roles, ("Web Office Lead", "Frontend/UI Engineer", "Independent Code Reviewer")
+            roles,
+            ("Web Office Lead", "Frontend/UI Engineer", "Independent Code Reviewer"),
         )
 
     def test_low_risk_stays_without_an_independent_reviewer(self):
-        roles = specialists_for(make_order(risk="low", responsible="Frontend/UI Engineer"))
+        roles = specialists_for(
+            make_order(risk="low", responsible="Frontend/UI Engineer")
+        )
         self.assertNotIn("Independent Code Reviewer", roles)
 
     def test_high_and_critical_risk_always_include_the_reviewer(self):
         for risk in ("high", "critical"):
             with self.subTest(risk=risk):
-                roles = specialists_for(make_order(risk=risk, responsible="Web Office Lead"))
-                self.assertEqual(roles, ("Web Office Lead", "Independent Code Reviewer"))
+                roles = specialists_for(
+                    make_order(risk=risk, responsible="Web Office Lead")
+                )
+                self.assertEqual(
+                    roles, ("Web Office Lead", "Independent Code Reviewer")
+                )
 
     def test_an_unknown_role_is_rejected(self):
         with self.assertRaises(ContractValidationError):
@@ -183,7 +204,9 @@ class TestSpecialists(unittest.TestCase):
 
     def test_the_reviewer_cannot_be_the_author(self):
         with self.assertRaises(ContractValidationError):
-            specialists_for(make_order(risk="medium", responsible="Independent Code Reviewer"))
+            specialists_for(
+                make_order(risk="medium", responsible="Independent Code Reviewer")
+            )
 
     def test_each_office_pulls_its_own_reviewer(self):
         for office, profile in OFFICE_PROFILES.items():

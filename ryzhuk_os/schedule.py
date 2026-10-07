@@ -46,7 +46,8 @@ MIN_MINUTI = 1  # sotto il minuto non e' un orario, e' un ciclo
 # entrare in un ramo economico.
 
 RICALCOLO_ANTICIPO = 300.0  # secondi prima della partenza: si rilegge il prezzo
-DEFAULT_USAGE = {"tokensIn": 800, "tokensOut": 400}  # stima usata finche' non si sa altro
+# stima usata finche' non si sa altro
+DEFAULT_USAGE = {"tokensIn": 800, "tokensOut": 400}
 
 
 def _usage() -> dict:
@@ -108,7 +109,9 @@ def economy_decision(row: dict, now: float | None = None) -> dict:
     model = row.get("model") or ""
     usage = _usage()
     now_cost, _ = pricing.cost(usage, provider, model, when)
-    economy_iso, economy_cost = pricing.next_economy_window(provider, model, when, usage)
+    economy_iso, economy_cost = pricing.next_economy_window(
+        provider, model, when, usage
+    )
     try:
         economy_at = dt.datetime.fromisoformat(economy_iso)
     except ValueError:
@@ -122,9 +125,12 @@ def economy_decision(row: dict, now: float | None = None) -> dict:
     if priority == "urgent":
         return _immediate(now, now_cost, "urgenza critica: esecuzione immediata")
     if deadline is not None and economy_at > deadline:
-        return _immediate(now, now_cost, "nessuna finestra economica prima della scadenza")
+        return _immediate(
+            now, now_cost, "nessuna finestra economica prima della scadenza"
+        )
     if advice == "esegui_ora":
-        return _immediate(now, now_cost, f"risparmio {saving_pct:.0f}% sotto la soglia minima")
+        return _immediate(now, now_cost, f"risparmio {
+                saving_pct:.0f}% sotto la soglia minima")
 
     return {
         "immediate": False,
@@ -307,7 +313,8 @@ class Scheduler:
         decision = economy_decision(row, now)
         self._apply_decision(row, decision)
         self.store.update_schedule(
-            row["id"], status="rescheduled" if not decision["immediate"] else "ready_to_run"
+            row["id"],
+            status="rescheduled" if not decision["immediate"] else "ready_to_run",
         )
         self.publish({"kind": "schedules", "schedules": self.store.schedules()})
         self._alert(
@@ -351,7 +358,8 @@ class Scheduler:
             and decision["nextRun"] > row["nextRun"]
             and (
                 deadline is None
-                or dt.datetime.fromtimestamp(decision["nextRun"], tz=dt.timezone.utc) <= deadline
+                or dt.datetime.fromtimestamp(decision["nextRun"], tz=dt.timezone.utc)
+                <= deadline
             )
         )
         previous_next_run = row["nextRun"]
@@ -426,11 +434,15 @@ class Scheduler:
         else:
             if economy:
                 self.store.update_schedule(row["id"], status="running")
-                self._alert(f"{agent['name']}: in partenza", "info", scheduleId=row["id"])
+                self._alert(
+                    f"{agent['name']}: in partenza", "info", scheduleId=row["id"]
+                )
             outcome = self.hub.say_to_agent(agent["id"], row["prompt"])
             why = outcome.get("error") or "partito"
             if not outcome.get("error"):
-                self.store.note_action("orario", "fatto", agent, row["prompt"][:120], describe(row))
+                self.store.note_action(
+                    "orario", "fatto", agent, row["prompt"][:120], describe(row)
+                )
                 if economy:
                     self._note_economy_completion(row, agent)
             else:
@@ -445,7 +457,8 @@ class Scheduler:
                     alerts.notify(
                         self.publish,
                         "orario",
-                        f"{agent['name']} non e' partito: {why}",
+                        f"{
+                            agent['name']} non e' partito: {why}",
                         "attenzione",
                         str(permissions.setting(self.store, "avvisi_webhook") or ""),
                         str(permissions.setting(self.store, "avvisi_ntfy") or ""),

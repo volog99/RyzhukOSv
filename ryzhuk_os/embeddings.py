@@ -26,7 +26,8 @@ _embedder = None  # callable(text) -> list[float] | None, se vuoi un modello
 
 # Stato del ripiego (T-042, requisito 4): mai silenzioso. `ok=False` significa
 # che l'ultima chiamata al modello vero e' fallita ed e' stato usato il
-# vettore deterministico al suo posto. Visibile via `GET /api/embeddings/status`.
+# vettore deterministico al suo posto. Visibile via `GET
+# /api/embeddings/status`.
 _status: dict[str, Any] = {"provider": "deterministic", "ok": True, "reason": ""}
 
 
@@ -75,7 +76,9 @@ def embed(text: str, dim: int = DIM) -> list[float] | None:
                 _status["ok"] = True
                 _status["reason"] = ""
                 return vector
-        except Exception as error:  # noqa: BLE001 - si ripiega sul locale, mai in silenzio
+        except (
+            Exception
+        ) as error:  # noqa: BLE001 - si ripiega sul locale, mai in silenzio
             _status["ok"] = False
             _status["reason"] = (
                 f"{_status['provider']} non risponde ({error}): ripiego sul vettore deterministico"
@@ -101,7 +104,9 @@ def cosine(a: list[float], b: list[float]) -> float:
 
 
 def openai_embedder(
-    api_key: str, model: str = "text-embedding-3-small", base_url: str = "https://api.openai.com/v1"
+    api_key: str,
+    model: str = "text-embedding-3-small",
+    base_url: str = "https://api.openai.com/v1",
 ):
     """Un modello di embedding OpenAI-compatibile, chiamato via HTTP.
 
@@ -126,7 +131,9 @@ def openai_embedder(
     return embed
 
 
-def ollama_embedder(base_url: str = "http://127.0.0.1:11434", model: str = "nomic-embed-text"):
+def ollama_embedder(
+    base_url: str = "http://127.0.0.1:11434", model: str = "nomic-embed-text"
+):
     """Un modello di embedding locale, via Ollama (`/api/embed`)."""
     url = base_url.rstrip("/") + "/api/embed"
 
@@ -155,13 +162,17 @@ def configure(store) -> None:
     if provider == "openai" and key:
         set_embedder(
             openai_embedder(
-                key, model or "text-embedding-3-small", base or "https://api.openai.com/v1"
+                key,
+                model or "text-embedding-3-small",
+                base or "https://api.openai.com/v1",
             ),
             provider="openai",
         )
     elif provider == "ollama":
         set_embedder(
-            ollama_embedder(base or "http://127.0.0.1:11434", model or "nomic-embed-text"),
+            ollama_embedder(
+                base or "http://127.0.0.1:11434", model or "nomic-embed-text"
+            ),
             provider="ollama",
         )
     else:

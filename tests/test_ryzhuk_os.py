@@ -161,7 +161,9 @@ def _open_descriptors() -> "callable | None":
 
 def _script(body: str) -> str:
     """Writes a helper script and returns a command line that runs it."""
-    handle = tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8")
+    handle = tempfile.NamedTemporaryFile(
+        "w", suffix=".py", delete=False, encoding="utf-8"
+    )
     handle.write(body)
     handle.close()
     return f'"{sys.executable}" "{handle.name}"'
@@ -217,7 +219,9 @@ class TestStore(unittest.TestCase):
         self.assertNotIn("secret", credential)
         self.assertNotIn("sk-0123456789abcd", json.dumps(credential))
         self.assertEqual(credential["hint"], "...abcd")
-        self.assertEqual(self.store.credential_secret(credential["id"]), "sk-0123456789abcd")
+        self.assertEqual(
+            self.store.credential_secret(credential["id"]), "sk-0123456789abcd"
+        )
 
     def test_short_secret_gets_no_hint_at_all(self):
         credential = self.store.add_credential("custom", "", "corta")
@@ -239,7 +243,9 @@ class TestStore(unittest.TestCase):
         self.assertTrue(again["enabled"])
 
     def test_update_agent_touches_only_the_fields_given(self):
-        agent = self.store.add_agent(name="Bruno", role="propone", capabilities=["codice"])
+        agent = self.store.add_agent(
+            name="Bruno", role="propone", capabilities=["codice"]
+        )
         updated = self.store.update_agent(agent["id"], role="rivede")
         self.assertEqual(updated["role"], "rivede")
         self.assertEqual(updated["name"], "Bruno")
@@ -250,7 +256,9 @@ class TestStore(unittest.TestCase):
         second = self.store.add_agent(name="B")
         room = self.store.add_room("Sala", "argomento")
         self.store.set_room_members(room["id"], [second["id"], first["id"]])
-        self.assertEqual(self.store.room(room["id"])["members"], [second["id"], first["id"]])
+        self.assertEqual(
+            self.store.room(room["id"])["members"], [second["id"], first["id"]]
+        )
 
     def test_deleting_a_room_takes_its_transcript_with_it(self):
         room = self.store.add_room("Sala")
@@ -263,14 +271,18 @@ class TestStore(unittest.TestCase):
     def test_threads_do_not_leak_into_each_other(self):
         self.store.add_message("agent:one", "user", "Operatore", "privato")
         self.store.add_message("room:two", "user", "Operatore", "pubblico")
-        self.assertEqual([m["text"] for m in self.store.messages("agent:one")], ["privato"])
+        self.assertEqual(
+            [m["text"] for m in self.store.messages("agent:one")], ["privato"]
+        )
 
     def test_messages_come_back_oldest_first_even_when_limited(self):
         for index in range(5):
             self.store.add_message("agent:x", "user", "Operatore", str(index))
             time.sleep(0.002)
         texts = [m["text"] for m in self.store.messages("agent:x", limit=3)]
-        self.assertEqual(texts, ["2", "3", "4"], "the limit must keep the tail, in order")
+        self.assertEqual(
+            texts, ["2", "3", "4"], "the limit must keep the tail, in order"
+        )
 
     def test_the_database_runs_in_wal_so_a_reader_is_not_blocked(self):
         mode = self.store._rows("PRAGMA journal_mode")[0]
@@ -346,7 +358,9 @@ class TestPrompt(unittest.TestCase):
         self.assertIn("analisi", system)
         self.assertIn("Rispondi in italiano.", system)
         self.assertIn(
-            "invece di improvvisare", system, "an agent must be told to admit what it cannot do"
+            "invece di improvvisare",
+            system,
+            "an agent must be told to admit what it cannot do",
         )
 
     def test_identity_stays_silent_about_what_was_not_configured(self):
@@ -400,7 +414,9 @@ class TestTerminalProvider(unittest.TestCase):
 
     def test_a_terminal_agent_without_a_command_says_so(self):
         with self.assertRaises(ProviderError) as caught:
-            providers.run({"kind": "terminal", "params": {}}, "", "", [], lambda *_: None)
+            providers.run(
+                {"kind": "terminal", "params": {}}, "", "", [], lambda *_: None
+            )
         self.assertIn("params.command", str(caught.exception))
 
     def test_a_failing_command_surfaces_its_stderr(self):
@@ -429,14 +445,21 @@ class TestTerminalProvider(unittest.TestCase):
             lambda text, channel="text": chunks.append(text),
         )
         self.assertIn("ciao", "".join(chunks))
-        self.assertNotIn("{", "".join(chunks), "the JSON envelope must not reach the chat")
+        self.assertNotIn(
+            "{", "".join(chunks), "the JSON envelope must not reach the chat"
+        )
 
     def test_a_command_that_never_ends_is_stopped_by_its_timeout(self):
         command = _script("import time; time.sleep(30)")
-        agent = {"kind": "terminal", "params": {"command": command, "timeoutSeconds": 1}}
+        agent = {
+            "kind": "terminal",
+            "params": {"command": command, "timeoutSeconds": 1},
+        }
         started = time.time()
         with self.assertRaises(ProviderError) as caught:
-            providers.run(agent, "", "", [{"role": "user", "content": "x"}], lambda *_: None)
+            providers.run(
+                agent, "", "", [{"role": "user", "content": "x"}], lambda *_: None
+            )
         self.assertIn("1s", str(caught.exception))
         self.assertLess(time.time() - started, 15, "the timeout must actually fire")
 
@@ -461,16 +484,23 @@ class TestTerminalProvider(unittest.TestCase):
         _LIVE_CHILDREN.clear()
         before = counted()
         for _ in range(5):
-            providers.run(agent, "", "", message, lambda *_: None, register=_LIVE_CHILDREN.append)
+            providers.run(
+                agent, "", "", message, lambda *_: None, register=_LIVE_CHILDREN.append
+            )
         after = counted()
         self.assertLessEqual(
-            after - before, 1, "ogni risposta usava lasciare aperti stdin, stdout e stderr"
+            after - before,
+            1,
+            "ogni risposta usava lasciare aperti stdin, stdout e stderr",
         )
 
     def test_flatten_labels_both_sides_of_the_exchange(self):
         flat = providers._flatten(
             "SISTEMA",
-            [{"role": "user", "content": "domanda"}, {"role": "assistant", "content": "risposta"}],
+            [
+                {"role": "user", "content": "domanda"},
+                {"role": "assistant", "content": "risposta"},
+            ],
         )
         self.assertIn("SISTEMA", flat)
         self.assertIn("Tu: domanda", flat)
@@ -489,11 +519,14 @@ class TestProbe(unittest.TestCase):
         self.assertIn("modello", why)
 
     def test_ollama_needs_nothing(self):
-        self.assertEqual(providers.probe({"kind": "api", "provider": "ollama"}, ""), (True, ""))
+        self.assertEqual(
+            providers.probe({"kind": "api", "provider": "ollama"}, ""), (True, "")
+        )
 
     def test_a_terminal_agent_needs_only_its_command(self):
         self.assertEqual(
-            providers.probe({"kind": "terminal", "params": {"command": "echo"}}, ""), (True, "")
+            providers.probe({"kind": "terminal", "params": {"command": "echo"}}, ""),
+            (True, ""),
         )
         self.assertFalse(providers.probe({"kind": "terminal", "params": {}}, "")[0])
 
@@ -520,7 +553,9 @@ class FakeProvider:
         cancelled=lambda: False,
         register=lambda _p: None,
     ):
-        self.calls.append({"agent": agent["name"], "system": system, "messages": messages})
+        self.calls.append(
+            {"agent": agent["name"], "system": system, "messages": messages}
+        )
         if self.fail:
             raise ProviderError(self.fail)
         on_chunk(self.reply(agent, messages))
@@ -557,7 +592,8 @@ class TestKnowledge(unittest.TestCase):
 
     def test_ingest_url_stores_the_source(self):
         with mock.patch(
-            "ryzhuk_os.parsers.fetch_text", return_value="il server ascolta sulla porta 8801"
+            "ryzhuk_os.parsers.fetch_text",
+            return_value="il server ascolta sulla porta 8801",
         ):
             doc = self.store.knowledge.ingest_url("https://esempio.it/guida")
         self.assertEqual(doc["title"], "https://esempio.it/guida")
@@ -669,7 +705,9 @@ class TestUsers(unittest.TestCase):
         self.assertEqual(self.store.user(user["id"])["role"], "admin")
         self.store.update_user(user["id"], password=auth.hash_password("nuova"))
         self.assertTrue(
-            auth.verify_password("nuova", self.store.user_by_username("luca")["password"])
+            auth.verify_password(
+                "nuova", self.store.user_by_username("luca")["password"]
+            )
         )
 
     def test_delete_user(self):
@@ -777,7 +815,12 @@ class TestWorkflows(unittest.TestCase):
         hub.agents[agent["id"]] = "tutto ok"
         graph = {
             "nodes": [
-                {"id": "n1", "type": "agent", "agentId": agent["id"], "text": "comincia"},
+                {
+                    "id": "n1",
+                    "type": "agent",
+                    "agentId": agent["id"],
+                    "text": "comincia",
+                },
                 {"id": "n2", "type": "condition", "value": "ok"},
                 {"id": "n3", "type": "agent", "agentId": agent["id"], "text": "bene"},
                 {"id": "n4", "type": "end"},
@@ -831,7 +874,9 @@ class TestWorkflows(unittest.TestCase):
         run = workflows.Run(self.store, hub, events.append, graph)
         outcome = {}
         threading.Thread(target=lambda: outcome.update(run.run()), daemon=True).start()
-        self.assertTrue(_wait_for(lambda: any(e["kind"] == "workflowApproval" for e in events), 5))
+        self.assertTrue(
+            _wait_for(lambda: any(e["kind"] == "workflowApproval" for e in events), 5)
+        )
         run.approve(True)
         _wait_for(lambda: outcome.get("state") == "finito", 5)
         self.assertEqual(outcome["state"], "finito")
@@ -852,7 +897,9 @@ class TestWorkflows(unittest.TestCase):
         run = workflows.Run(self.store, hub, events.append, graph)
         outcome = {}
         threading.Thread(target=lambda: outcome.update(run.run()), daemon=True).start()
-        self.assertTrue(_wait_for(lambda: any(e["kind"] == "workflowApproval" for e in events), 5))
+        self.assertTrue(
+            _wait_for(lambda: any(e["kind"] == "workflowApproval" for e in events), 5)
+        )
         run.approve(False)
         _wait_for(lambda: outcome.get("state") == "negato", 5)
         self.assertEqual(outcome["state"], "negato")
@@ -897,7 +944,9 @@ class HubCase(unittest.TestCase):
 class TestPrivateChat(HubCase):
     def test_an_answer_is_stored_after_the_question(self):
         self.install(FakeProvider())
-        agent = self.store.add_agent(name="Dora", kind="api", provider="deepseek", model="m")
+        agent = self.store.add_agent(
+            name="Dora", kind="api", provider="deepseek", model="m"
+        )
         self.hub.say_to_agent(agent["id"], "che ne pensi?")
         thread = "agent:" + agent["id"]
         self.assertTrue(_wait_for(lambda: len(self.store.messages(thread)) == 2))
@@ -935,7 +984,9 @@ class TestPrivateChat(HubCase):
         self.install(FakeProvider())
         agent = self.store.add_agent(name="Dora")
         self.hub.say_to_agent(agent["id"], "ciao")
-        self.assertTrue(_wait_for(lambda: any(e["kind"] == "chunk" for e in self.events)))
+        self.assertTrue(
+            _wait_for(lambda: any(e["kind"] == "chunk" for e in self.events))
+        )
         kinds = [e["kind"] for e in self.events]
         self.assertLess(kinds.index("jobStart"), kinds.index("chunk"))
         self.assertTrue(_wait_for(lambda: "jobEnd" in [e["kind"] for e in self.events]))
@@ -989,9 +1040,8 @@ class TestRoom(HubCase):
         self.assertEqual(authors, ["Operatore", "Bruno", "Dora", "Bruno", "Dora"])
 
     def test_each_speaker_sees_what_the_previous_one_just_said(self):
-        fake = self.install(
-            FakeProvider(reply=lambda agent, messages: f"intervento di {agent['name']}")
-        )
+        fake = self.install(FakeProvider(reply=lambda agent, messages: f"intervento di {
+                    agent['name']}"))
         room, _, _ = self.room_of_two()
         self.hub.room_say(room["id"], "partiamo")
         self.hub.room_turn(room["id"], rounds=1)
@@ -1048,7 +1098,9 @@ class TestRoom(HubCase):
         self.hub.stop_room(room["id"])
         time.sleep(1.2)
         self.assertLess(
-            len(self.store.messages(thread)), 12, "the chain must not keep running after a stop"
+            len(self.store.messages(thread)),
+            12,
+            "the chain must not keep running after a stop",
         )
 
     def test_an_empty_room_is_refused(self):
@@ -1062,7 +1114,8 @@ class TestRoom(HubCase):
 class TestContextBudget(unittest.TestCase):
     def test_the_estimate_grows_with_the_text_and_never_returns_zero(self):
         self.assertGreater(
-            estimate_tokens("una frase normale di prova " * 30), estimate_tokens("una frase")
+            estimate_tokens("una frase normale di prova " * 30),
+            estimate_tokens("una frase"),
         )
         self.assertGreaterEqual(estimate_tokens(""), 1)
 
@@ -1070,7 +1123,9 @@ class TestContextBudget(unittest.TestCase):
         pieces = ["a" * 2000, "b" * 2000, "c" * 2000]
         kept, trimmed = fit_to_budget(pieces, 250)
         self.assertTrue(trimmed)
-        self.assertEqual(kept, pieces[-len(kept) :], "trimming must drop the oldest, in order")
+        self.assertEqual(
+            kept, pieces[-len(kept) :], "trimming must drop the oldest, in order"
+        )
 
     def test_trimming_goes_well_under_the_budget_and_not_to_the_brim(self):
         pieces = ["x" * 2000] * 10
@@ -1096,7 +1151,9 @@ class TestContextBudget(unittest.TestCase):
 
     def test_an_agent_can_set_its_own_budget_and_a_broken_value_is_ignored(self):
         self.assertEqual(budget_of({"params": {"contextBudget": 8000}}), 8000)
-        self.assertEqual(budget_of({"params": {"contextBudget": "boh"}}), hub_module.CONTEXT_BUDGET)
+        self.assertEqual(
+            budget_of({"params": {"contextBudget": "boh"}}), hub_module.CONTEXT_BUDGET
+        )
         self.assertGreaterEqual(budget_of({"params": {"contextBudget": 1}}), 500)
 
 
@@ -1106,7 +1163,9 @@ class TestBudgetInPractice(HubCase):
         agent = self.store.add_agent(name="Corta", params={"contextBudget": 600})
         thread = "agent:" + agent["id"]
         for index in range(6):
-            self.store.add_message(thread, "user", "Operatore", f"vecchio {index} " + "x" * 700)
+            self.store.add_message(
+                thread, "user", "Operatore", f"vecchio {index} " + "x" * 700
+            )
         self.hub.say_to_agent(agent["id"], "la domanda nuova")
         self.assertTrue(_wait_for(lambda: len(fake.calls) == 1))
         sent = fake.calls[0]["messages"]
@@ -1174,7 +1233,9 @@ class TestPrices(unittest.TestCase):
 
     def test_a_declared_cost_beats_any_arithmetic(self):
         usage = {"tokensIn": 1000, "tokensOut": 100, "costUsd": 0.42}
-        self.assertEqual(pricing.cost(usage, "openrouter", "qualunque"), (0.42, "dichiarato"))
+        self.assertEqual(
+            pricing.cost(usage, "openrouter", "qualunque"), (0.42, "dichiarato")
+        )
 
     def test_an_unknown_model_is_declared_unknown_not_free(self):
         usage = {"tokensIn": 10_000, "tokensOut": 5_000}
@@ -1233,7 +1294,9 @@ class TestSpendingTable(unittest.TestCase):
         self.store = _temp_store()
 
     def test_the_table_adds_up_by_agent_and_says_where_it_got_the_numbers(self):
-        dora = self.store.add_agent(name="Dora", provider="deepseek", model="deepseek-v4-pro")
+        dora = self.store.add_agent(
+            name="Dora", provider="deepseek", model="deepseek-v4-pro"
+        )
         bruno = self.store.add_agent(name="Bruno", provider="openrouter", model="x")
         self.store.add_message(
             "agent:1",
@@ -1275,7 +1338,9 @@ class TestSpendingTable(unittest.TestCase):
         self.assertAlmostEqual(rows["Dora"]["costUsd"], 0.003)
         self.assertEqual(rows["Dora"]["sources"], ["listino"])
         self.assertEqual(rows["Bruno"]["sources"], ["dichiarato"])
-        self.assertEqual(table["byAgent"][0]["name"], "Bruno", "chi costa di piu' sta in cima")
+        self.assertEqual(
+            table["byAgent"][0]["name"], "Bruno", "chi costa di piu' sta in cima"
+        )
 
     def test_what_has_no_price_is_counted_apart_instead_of_hidden(self):
         agent = self.store.add_agent(name="Ignoto")
@@ -1307,7 +1372,9 @@ class TestMemoryProtocol(unittest.TestCase):
         )
         rows = memory_module.parse(text)
         self.assertEqual(len(rows), 2)
-        self.assertEqual(rows[0]["appunto"], "il committente vuole risposte in italiano")
+        self.assertEqual(
+            rows[0]["appunto"], "il committente vuole risposte in italiano"
+        )
 
     def test_a_reply_without_memory_writes_nothing(self):
         self.assertEqual(memory_module.parse("Nessun blocco qui."), [])
@@ -1338,7 +1405,9 @@ class TestMemoryStore(unittest.TestCase):
         self.assertEqual(self.store.memory.core(self.agent["id"]), [])
 
     def test_the_archive_is_searched_by_words_not_loaded_whole(self):
-        self.store.memory.add(self.agent["id"], "la build gira su python 3.11", kind="archivio")
+        self.store.memory.add(
+            self.agent["id"], "la build gira su python 3.11", kind="archivio"
+        )
         self.store.memory.add(self.agent["id"], "il logo e' blu", kind="archivio")
         found = self.store.memory.search(self.agent["id"], ["build", "python"])
         self.assertEqual([m["text"] for m in found], ["la build gira su python 3.11"])
@@ -1374,7 +1443,8 @@ class TestMemoryInWork(HubCase):
         self.hub.say_to_agent(agent["id"], "ricordatelo")
         self.assertTrue(_wait_for(lambda: len(self.store.messages(thread)) == 2))
         self.assertEqual(
-            [m["text"] for m in self.store.memory.core(agent["id"])], ["il committente vuole cifre"]
+            [m["text"] for m in self.store.memory.core(agent["id"])],
+            ["il committente vuole cifre"],
         )
 
         self.hub.say_to_agent(agent["id"], "e adesso?")
@@ -1384,7 +1454,9 @@ class TestMemoryInWork(HubCase):
     def test_the_archive_surfaces_only_what_the_question_touches(self):
         fake = self.install(FakeProvider())
         agent = self.store.add_agent(name="Dora")
-        self.store.memory.add(agent["id"], "la build gira su python 3.11", kind="archivio")
+        self.store.memory.add(
+            agent["id"], "la build gira su python 3.11", kind="archivio"
+        )
         self.store.memory.add(agent["id"], "il logo e' blu", kind="archivio")
         self.hub.say_to_agent(agent["id"], "problemi con la build?")
         self.assertTrue(_wait_for(lambda: len(fake.calls) == 1))
@@ -1471,7 +1543,9 @@ class TestCompaction(HubCase):
         self.fill(thread)
         self.hub.compact(thread, agent)
         self.assertEqual(fake.calls[-1]["agent"], "Economo")
-        written = [m for m in self.store.messages(thread, 500) if m["role"] == "summary"]
+        written = [
+            m for m in self.store.messages(thread, 500) if m["role"] == "summary"
+        ]
         self.assertEqual(written[0]["agentId"], cheap["id"])
 
     def test_after_compaction_the_agent_is_given_the_summary_not_the_history(self):
@@ -1506,14 +1580,20 @@ class TestAddressing(unittest.TestCase):
     MEMBERS = [{"id": "1", "name": "Bruno"}, {"id": "2", "name": "Dora"}]
 
     def test_a_mention_hands_the_floor_over(self):
-        chosen = hub_module.addressed_to("@Dora che ne pensi?", self.MEMBERS, self.MEMBERS[0])
+        chosen = hub_module.addressed_to(
+            "@Dora che ne pensi?", self.MEMBERS, self.MEMBERS[0]
+        )
         self.assertEqual(chosen["name"], "Dora")
 
     def test_naming_yourself_does_not_give_you_another_turn(self):
-        self.assertIsNone(hub_module.addressed_to("@Bruno rifletto", self.MEMBERS, self.MEMBERS[0]))
+        self.assertIsNone(
+            hub_module.addressed_to("@Bruno rifletto", self.MEMBERS, self.MEMBERS[0])
+        )
 
     def test_a_stranger_named_is_nobody(self):
-        self.assertIsNone(hub_module.addressed_to("@Qualcuno aiuto", self.MEMBERS, None))
+        self.assertIsNone(
+            hub_module.addressed_to("@Qualcuno aiuto", self.MEMBERS, None)
+        )
 
     def test_the_closing_word_is_recognised_only_on_its_own_line(self):
         self.assertTrue(hub_module.is_done("abbiamo finito.\nFINE"))
@@ -1556,8 +1636,12 @@ class TestAutoRoom(HubCase):
         fake = self.install(FakeProvider(reply=lambda a, m: "non c'e' altro\nFINE"))
         room, _ = self.room_of_three()
         self.hub.room_turn(room["id"], rounds=4)
-        self.assertTrue(_wait_for(lambda: any(e["kind"] == "roomDone" for e in self.events)))
-        self.assertEqual(len(fake.calls), 1, "dodici turni concessi, uno usato: e' finita")
+        self.assertTrue(
+            _wait_for(lambda: any(e["kind"] == "roomDone" for e in self.events))
+        )
+        self.assertEqual(
+            len(fake.calls), 1, "dodici turni concessi, uno usato: e' finita"
+        )
 
     def test_the_rules_of_the_room_are_told_to_whoever_is_in_it(self):
         fake = self.install(FakeProvider())
@@ -1670,7 +1754,12 @@ class TestToolRun(unittest.TestCase):
         report = tools.report(
             [
                 {"command": "ls", "code": 0, "output": "a.txt", "truncated": False},
-                {"command": "boh", "code": None, "output": "non eseguito", "truncated": False},
+                {
+                    "command": "boh",
+                    "code": None,
+                    "output": "non eseguito",
+                    "truncated": False,
+                },
             ]
         )
         self.assertIn("$ ls", report)
@@ -1694,7 +1783,10 @@ class TestAgentAtWork(HubCase):
 
     def test_it_runs_what_it_wrote_and_answers_on_what_came_back(self):
         replies = iter(
-            [f"Guardo la cartella.\n\n```shell\n{LIST}\n```", "C'e' note.txt, come dicevo."]
+            [
+                f"Guardo la cartella.\n\n```shell\n{LIST}\n```",
+                "C'e' note.txt, come dicevo.",
+            ]
         )
         fake = self.install(FakeProvider(reply=lambda a, m: next(replies)))
         agent = self.worker()
@@ -1729,7 +1821,9 @@ class TestAgentAtWork(HubCase):
         self.hub.say_to_agent(agent["id"], "guarda la cartella")
         self.assertTrue(_wait_for(lambda: len(self.store.messages(thread)) == 2))
         time.sleep(0.2)
-        self.assertEqual([m["role"] for m in self.store.messages(thread)], ["user", "agent"])
+        self.assertEqual(
+            [m["role"] for m in self.store.messages(thread)], ["user", "agent"]
+        )
         self.assertEqual(len(fake.calls), 1, "nessun secondo giro: non esegue")
 
     def test_a_command_outside_the_list_comes_back_refused(self):
@@ -1739,7 +1833,9 @@ class TestAgentAtWork(HubCase):
         thread = "agent:" + agent["id"]
         self.hub.say_to_agent(agent["id"], "fai pulizia")
         self.assertTrue(
-            _wait_for(lambda: any(m["role"] == "tool" for m in self.store.messages(thread)))
+            _wait_for(
+                lambda: any(m["role"] == "tool" for m in self.store.messages(thread))
+            )
         )
         outcome = [m for m in self.store.messages(thread) if m["role"] == "tool"][0]
         self.assertIn("RIFIUTATO", outcome["text"])
@@ -1752,14 +1848,17 @@ class TestAgentAtWork(HubCase):
         self.assertTrue(_wait_for(lambda: len(fake.calls) == tools.MAX_ROUNDS + 1, 20))
         time.sleep(0.4)
         self.assertEqual(
-            len(fake.calls), tools.MAX_ROUNDS + 1, "il giro finisce comunque, anche se l'agente no"
+            len(fake.calls),
+            tools.MAX_ROUNDS + 1,
+            "il giro finisce comunque, anche se l'agente no",
         )
 
     def test_the_bill_counts_every_round_of_the_same_turn(self):
         replies = iter(["```shell\nls\n```", "finito"])
         self.install(
             FakeProvider(
-                reply=lambda a, m: next(replies), usage={"tokensIn": 1000, "tokensOut": 100}
+                reply=lambda a, m: next(replies),
+                usage={"tokensIn": 1000, "tokensOut": 100},
             )
         )
         agent = self.worker(provider="anthropic", model="claude-sonnet-5", kind="api")
@@ -1767,7 +1866,10 @@ class TestAgentAtWork(HubCase):
         self.hub.say_to_agent(agent["id"], "vai")
         self.assertTrue(
             _wait_for(
-                lambda: len([m for m in self.store.messages(thread) if m["role"] == "agent"]) == 2
+                lambda: len(
+                    [m for m in self.store.messages(thread) if m["role"] == "agent"]
+                )
+                == 2
             )
         )
         final = self.store.messages(thread)[-1]
@@ -1858,7 +1960,9 @@ for line in sys.stdin:
 
 
 def _server_command(body: str) -> str:
-    handle = tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8")
+    handle = tempfile.NamedTemporaryFile(
+        "w", suffix=".py", delete=False, encoding="utf-8"
+    )
     handle.write(body)
     handle.close()
     return f'"{sys.executable}" "{handle.name}"'
@@ -1873,7 +1977,9 @@ class TestConnector(unittest.TestCase):
     def test_an_old_school_server_is_opened_with_the_handshake(self):
         connector = connectors.Connector("prova", _server_command(LEGACY_SERVER))
         found = connector.open()
-        self.assertFalse(connector.modern, "ha rifiutato server/discover: e' della vecchia scuola")
+        self.assertFalse(
+            connector.modern, "ha rifiutato server/discover: e' della vecchia scuola"
+        )
         self.assertEqual([t["name"] for t in found], ["saluta"])
         connector.stop()
 
@@ -1919,7 +2025,12 @@ class TestConnector(unittest.TestCase):
     def test_text_of_reads_the_shapes_a_tool_can_answer_with(self):
         self.assertEqual(
             connectors.text_of(
-                {"content": [{"type": "text", "text": "uno"}, {"type": "text", "text": "due"}]}
+                {
+                    "content": [
+                        {"type": "text", "text": "uno"},
+                        {"type": "text", "text": "due"},
+                    ]
+                }
             ),
             "uno\ndue",
         )
@@ -1928,14 +2039,22 @@ class TestConnector(unittest.TestCase):
             connectors.text_of(
                 {
                     "content": [
-                        {"type": "resource_link", "uri": "file:///main.rs", "name": "main.rs"}
+                        {
+                            "type": "resource_link",
+                            "uri": "file:///main.rs",
+                            "name": "main.rs",
+                        }
                     ]
                 }
             ),
         )
-        self.assertIn("22", connectors.text_of({"content": [], "structuredContent": {"gradi": 22}}))
         self.assertIn(
-            "non testuale", connectors.text_of({"content": [{"type": "image", "data": "..."}]})
+            "22",
+            connectors.text_of({"content": [], "structuredContent": {"gradi": 22}}),
+        )
+        self.assertIn(
+            "non testuale",
+            connectors.text_of({"content": [{"type": "image", "data": "..."}]}),
         )
 
 
@@ -1948,7 +2067,9 @@ class TestConnectorRegistry(unittest.TestCase):
         self.assertEqual(row["envKeys"], ["TOKEN"])
         self.assertNotIn("sk-riservatissimo", json.dumps(row))
         self.assertNotIn("sk-riservatissimo", json.dumps(self.store.servers()))
-        self.assertEqual(self.store.server_env(row["id"]), {"TOKEN": "sk-riservatissimo"})
+        self.assertEqual(
+            self.store.server_env(row["id"]), {"TOKEN": "sk-riservatissimo"}
+        )
 
     def test_a_connector_is_found_by_name_as_well_as_by_id(self):
         row = self.store.add_server("files", "comando")
@@ -2019,7 +2140,10 @@ class TestAgentWithTools(HubCase):
         thread = "agent:" + agent["id"]
         self.hub.say_to_agent(agent["id"], "vai")
         self.assertTrue(
-            _wait_for(lambda: any(m["role"] == "tool" for m in self.store.messages(thread)), 25)
+            _wait_for(
+                lambda: any(m["role"] == "tool" for m in self.store.messages(thread)),
+                25,
+            )
         )
         outcome = [m for m in self.store.messages(thread) if m["role"] == "tool"][0]
         self.assertIn("RIFIUTATO", outcome["text"])
@@ -2038,7 +2162,10 @@ class TestAgentWithTools(HubCase):
         thread = "agent:" + agent["id"]
         self.hub.say_to_agent(agent["id"], "vai")
         self.assertTrue(
-            _wait_for(lambda: any(m["role"] == "tool" for m in self.store.messages(thread)), 25)
+            _wait_for(
+                lambda: any(m["role"] == "tool" for m in self.store.messages(thread)),
+                25,
+            )
         )
         outcome = [m for m in self.store.messages(thread) if m["role"] == "tool"][0]
         self.assertIn("non e' fra quelli dati a questo agente", outcome["text"])
@@ -2111,20 +2238,30 @@ class GateCase(unittest.TestCase):
 
 class TestPermissionStates(GateCase):
     def test_what_nobody_touched_keeps_its_declared_default(self):
-        self.assertEqual(permissions.state(self.store, self.agent, "comandi"), permissions.OFF)
-        self.assertEqual(permissions.state(self.store, self.agent, "rispondere"), permissions.ON)
+        self.assertEqual(
+            permissions.state(self.store, self.agent, "comandi"), permissions.OFF
+        )
+        self.assertEqual(
+            permissions.state(self.store, self.agent, "rispondere"), permissions.ON
+        )
 
     def test_the_global_switch_moves_everyone(self):
         self.store.set_setting("cap.comandi", permissions.ON)
-        self.assertEqual(permissions.state(self.store, self.agent, "comandi"), permissions.ON)
+        self.assertEqual(
+            permissions.state(self.store, self.agent, "comandi"), permissions.ON
+        )
 
     def test_an_agent_can_be_stricter_or_looser_than_the_rest(self):
         self.store.set_setting("cap.comandi", permissions.ON)
         strict = self.store.add_agent(
             name="Prudente", params={"permessi": {"comandi": permissions.OFF}}
         )
-        self.assertEqual(permissions.state(self.store, strict, "comandi"), permissions.OFF)
-        self.assertEqual(permissions.state(self.store, self.agent, "comandi"), permissions.ON)
+        self.assertEqual(
+            permissions.state(self.store, strict, "comandi"), permissions.OFF
+        )
+        self.assertEqual(
+            permissions.state(self.store, self.agent, "comandi"), permissions.ON
+        )
 
     def test_a_power_that_does_not_exist_yet_cannot_be_switched_on(self):
         mouse = permissions.BY_KEY["mouse"]
@@ -2142,7 +2279,8 @@ class TestPermissionStates(GateCase):
     def test_a_granular_rule_wins_over_the_capability(self):
         self.store.set_setting("cap.comandi", permissions.ON)
         agent = self.store.add_agent(
-            name="Prudente", params={"permessiDettaglio": {"comandi:rm": permissions.OFF}}
+            name="Prudente",
+            params={"permessiDettaglio": {"comandi:rm": permissions.OFF}},
         )
         with self.assertRaises(gates.Denied):
             self.gate.check(agent, "comandi", "rm -rf .", subkey="rm")
@@ -2165,9 +2303,8 @@ class TestPermissionStates(GateCase):
         self.assertIn("pausa", {row["key"] for row in panel["settings"]})
         self.assertEqual(panel["agents"][0]["name"], "Dora")
         for row in panel["capabilities"]:
-            self.assertTrue(
-                row["label"] and row["help"], f"{row['key']} senza spiegazione nel pannello"
-            )
+            self.assertTrue(row["label"] and row["help"], f"{
+                    row['key']} senza spiegazione nel pannello")
 
 
 class TestGate(GateCase):
@@ -2286,7 +2423,9 @@ class TestGateInWork(HubCase):
         self.assertIn("permesso e' spento", outcome["text"])
         second = " ".join(said(m) for m in fake.calls[1]["messages"])
         self.assertIn(
-            "rifiutato", second, "un no torna all'agente come informazione, non come muro"
+            "rifiutato",
+            second,
+            "un no torna all'agente come informazione, non come muro",
         )
 
     def test_what_happened_is_in_the_register(self):
@@ -2294,7 +2433,8 @@ class TestGateInWork(HubCase):
         self.store.set_setting("cap.comandi", permissions.ON)
         folder = tempfile.mkdtemp()
         agent = self.store.add_agent(
-            name="Operaio", params={"shell": True, "shellCwd": folder, "shellAllow": ["ls"]}
+            name="Operaio",
+            params={"shell": True, "shellCwd": folder, "shellAllow": ["ls"]},
         )
         self.hub.say_to_agent(agent["id"], "vai")
         self.assertTrue(_wait_for(lambda: bool(self.store.audit()), 15))
@@ -2355,7 +2495,10 @@ class TestSelfEdit(unittest.TestCase):
             (self.root / folder / "README.md").write_text("# terzi\n", encoding="utf-8")
         listing = self.editor.listing()
         self.assertEqual([p for p in listing if p.endswith("README.md")], [])
-        for attempt in (".venv/lib/site-packages/pkg/README.md", "ryzhuk.egg-info/README.md"):
+        for attempt in (
+            ".venv/lib/site-packages/pkg/README.md",
+            "ryzhuk.egg-info/README.md",
+        ):
             with self.assertRaises(selfedit.EditError, msg=attempt):
                 self.editor.resolve(attempt)
 
@@ -2405,7 +2548,11 @@ class TestSelfEdit(unittest.TestCase):
 
     def test_a_good_change_is_applied_and_the_tests_still_pass(self):
         proposal = self.editor.propose(
-            self.agent, "mini.py", "def saluta():", "def saluta():\n    # gentile", "un commento"
+            self.agent,
+            "mini.py",
+            "def saluta():",
+            "def saluta():\n    # gentile",
+            "un commento",
         )
         outcome = self.editor.apply(proposal["id"])
         self.assertTrue(outcome["applied"], outcome["output"])
@@ -2427,7 +2574,9 @@ class TestSelfEdit(unittest.TestCase):
 
     def test_a_proposal_written_on_an_old_version_is_not_applied(self):
         proposal = self.editor.propose(self.agent, "mini.py", "'ciao'", "'salve'")
-        (self.root / "mini.py").write_text("def saluta():\n    return 'altro'\n", encoding="utf-8")
+        (self.root / "mini.py").write_text(
+            "def saluta():\n    return 'altro'\n", encoding="utf-8"
+        )
         with self.assertRaises(selfedit.EditError) as caught:
             self.editor.apply(proposal["id"])
         self.assertIn("e' cambiato", str(caught.exception))
@@ -2439,7 +2588,9 @@ class TestSelfEdit(unittest.TestCase):
         )
         self.editor.apply(proposal["id"])
         self.editor.rollback(proposal["id"])
-        self.assertEqual((self.root / "mini.py").read_text(encoding="utf-8"), MINI_SOURCE)
+        self.assertEqual(
+            (self.root / "mini.py").read_text(encoding="utf-8"), MINI_SOURCE
+        )
         self.assertEqual(self.store.proposal(proposal["id"])["state"], "ritirata")
 
     def test_the_same_proposal_is_not_applied_twice(self):
@@ -2515,7 +2666,11 @@ class TestCodeInWork(HubCase):
             self.assertTrue(_wait_for(lambda: len(fake.calls) == 2, 20))
         finally:
             selfedit.ROOT = original
-        outcome = [m for m in self.store.messages("agent:" + agent["id"]) if m["role"] == "tool"][0]
+        outcome = [
+            m
+            for m in self.store.messages("agent:" + agent["id"])
+            if m["role"] == "tool"
+        ][0]
         self.assertIn("bloccato", outcome["text"])
         self.assertEqual(len(self.store.proposals()), 0)
 
@@ -2576,11 +2731,15 @@ class TestTodos(unittest.TestCase):
         self.agent = self.store.add_agent(name="Dora")
 
     def test_an_agent_keeps_its_own_list(self):
-        ops = todos.parse('```todo\n{"azione": "aggiungi", "testo": "sistemare il test"}\n```')
+        ops = todos.parse(
+            '```todo\n{"azione": "aggiungi", "testo": "sistemare il test"}\n```'
+        )
         self.assertEqual(len(ops), 1)
         report = todos.apply(self.store, self.agent, ops)
         self.assertIn("fatto", report)
-        self.assertIn("sistemare il test", todos.open_text(self.store, self.agent["id"]))
+        self.assertIn(
+            "sistemare il test", todos.open_text(self.store, self.agent["id"])
+        )
 
     def test_a_done_item_leaves_the_open_list(self):
         self.store.add_todo(self.agent["id"], "prima")
@@ -2600,14 +2759,18 @@ class TestLedger(unittest.TestCase):
 
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
-        self.log = ledger_module.Ledger(self.folder / "registro.log", key=b"chiave-di-prova")
+        self.log = ledger_module.Ledger(
+            self.folder / "registro.log", key=b"chiave-di-prova"
+        )
 
     def test_it_only_ever_grows(self):
         self.log.write("comandi", "fatto", "operatore", None, "ls")
         first = self.log.path.read_text(encoding="utf-8")
         self.log.write("codice", "fatto", "agente", {"name": "Dora"}, "proponi")
         second = self.log.path.read_text(encoding="utf-8")
-        self.assertTrue(second.startswith(first), "la riga vecchia e' ancora identica, in testa")
+        self.assertTrue(
+            second.startswith(first), "la riga vecchia e' ancora identica, in testa"
+        )
         self.assertEqual(len(second.strip().splitlines()), 2)
 
     def test_who_did_it_is_written_down_with_the_model(self):
@@ -2615,7 +2778,12 @@ class TestLedger(unittest.TestCase):
             "comandi",
             "fatto",
             "agente",
-            {"id": "a1", "name": "Dora", "provider": "deepseek", "model": "deepseek-v4-pro"},
+            {
+                "id": "a1",
+                "name": "Dora",
+                "provider": "deepseek",
+                "model": "deepseek-v4-pro",
+            },
             "ls",
         )
         self.log.write("impostazioni", "impostato", "operatore", None, "pausa = True")
@@ -2699,7 +2867,9 @@ class TestLedgerFromTheStore(unittest.TestCase):
     def test_every_noted_action_reaches_the_signed_register(self):
         folder = Path(tempfile.mkdtemp())
         store = Store(folder / "hub.sqlite3")
-        agent = store.add_agent(name="Dora", provider="anthropic", model="claude-sonnet-5")
+        agent = store.add_agent(
+            name="Dora", provider="anthropic", model="claude-sonnet-5"
+        )
         store.note_action("comandi", "fatto", agent, "ls")
         store.note_action("impostazioni", "impostato", None, "pausa = True")
         rows = store.ledger.read()
@@ -2725,7 +2895,9 @@ class TestProjectFiles(unittest.TestCase):
         paths = [row["path"] for row in project_files.tree(self.root)]
         self.assertIn("src/app.py", paths)
         self.assertIn("note.txt", paths)
-        self.assertNotIn("data/segreto.txt", paths, "in data ci sono le chiavi, non il lavoro")
+        self.assertNotIn(
+            "data/segreto.txt", paths, "in data ci sono le chiavi, non il lavoro"
+        )
 
     def test_it_reads_any_extension(self):
         for name, body in (
@@ -2754,16 +2926,23 @@ class TestProjectFiles(unittest.TestCase):
         time.sleep(0.01)
         (self.root / "note.txt").write_text("scritto da un agente\n", encoding="utf-8")
         with self.assertRaises(project_files.FileError) as caught:
-            project_files.write(self.root, "note.txt", "scritto da me\n", opened["mtime"])
+            project_files.write(
+                self.root, "note.txt", "scritto da me\n", opened["mtime"]
+            )
         self.assertIn("e' cambiato", str(caught.exception))
         self.assertEqual(
-            (self.root / "note.txt").read_text(encoding="utf-8"), "scritto da un agente\n"
+            (self.root / "note.txt").read_text(encoding="utf-8"),
+            "scritto da un agente\n",
         )
 
     def test_saving_works_when_nobody_else_touched_it(self):
         opened = project_files.read(self.root, "note.txt")
-        saved = project_files.write(self.root, "note.txt", "nuova riga\n", opened["mtime"])
-        self.assertEqual((self.root / "note.txt").read_text(encoding="utf-8"), "nuova riga\n")
+        saved = project_files.write(
+            self.root, "note.txt", "nuova riga\n", opened["mtime"]
+        )
+        self.assertEqual(
+            (self.root / "note.txt").read_text(encoding="utf-8"), "nuova riga\n"
+        )
         self.assertGreater(saved["mtime"], 0)
 
     def test_a_new_file_can_be_created_in_a_new_folder(self):
@@ -2776,7 +2955,9 @@ class TestWatcher(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp())
         (self.root / "a.txt").write_text("uno", encoding="utf-8")
         self.events: list[dict] = []
-        self.watcher = project_files.Watcher(lambda: self.root, self.events.append, interval=0.05)
+        self.watcher = project_files.Watcher(
+            lambda: self.root, self.events.append, interval=0.05
+        )
         self.watcher._snapshot = project_files.snapshot(self.root)
 
     def test_it_notices_what_an_agent_writes(self):
@@ -2788,7 +2969,9 @@ class TestWatcher(unittest.TestCase):
     def test_it_notices_a_change_and_a_disappearance(self):
         time.sleep(0.02)
         (self.root / "a.txt").write_text("uno piu' lungo", encoding="utf-8")
-        self.assertEqual(self.watcher.once(), [{"path": "a.txt", "change": "modificato"}])
+        self.assertEqual(
+            self.watcher.once(), [{"path": "a.txt", "change": "modificato"}]
+        )
         (self.root / "a.txt").unlink()
         self.assertEqual(self.watcher.once(), [{"path": "a.txt", "change": "sparito"}])
 
@@ -2806,7 +2989,9 @@ class DatasetCase(unittest.TestCase):
     def setUp(self):
         self.store = _temp_store()
         self.out = Path(tempfile.mkdtemp())
-        self.agent = self.store.add_agent(name="Dora", provider="deepseek", model="deepseek-v4-pro")
+        self.agent = self.store.add_agent(
+            name="Dora", provider="deepseek", model="deepseek-v4-pro"
+        )
         self.thread = "agent:" + self.agent["id"]
 
     def exchange(self, question: str, answer: str, **extra):
@@ -2827,7 +3012,9 @@ class TestDatasetShapes(DatasetCase):
         )
         rows = datasets.conversations(self.store)
         self.assertEqual(len(rows), 1)
-        self.assertEqual([m["role"] for m in rows[0]["messages"]], ["user", "assistant"])
+        self.assertEqual(
+            [m["role"] for m in rows[0]["messages"]], ["user", "assistant"]
+        )
         self.assertEqual(rows[0]["meta"]["modello"], "deepseek-v4-pro")
         self.assertEqual(rows[0]["meta"]["provider"], "deepseek")
         self.assertEqual(rows[0]["meta"]["costoUsd"], 0.002)
@@ -2841,7 +3028,11 @@ class TestDatasetShapes(DatasetCase):
             self.thread, "user", "Operatore", "quanti file ci sono nella cartella?"
         )
         self.store.add_message(
-            self.thread, "agent", "Dora", "Guardo.\n```shell\nls\n```", agent_id=self.agent["id"]
+            self.thread,
+            "agent",
+            "Dora",
+            "Guardo.\n```shell\nls\n```",
+            agent_id=self.agent["id"],
         )
         self.store.add_message(
             self.thread,
@@ -2863,7 +3054,11 @@ class TestDatasetShapes(DatasetCase):
     def test_a_refused_tool_trace_is_kept_but_marked_as_failed(self):
         self.store.add_message(self.thread, "user", "Operatore", "cancella tutto")
         self.store.add_message(
-            self.thread, "agent", "Dora", "```shell\nrm -rf .\n```", agent_id=self.agent["id"]
+            self.thread,
+            "agent",
+            "Dora",
+            "```shell\nrm -rf .\n```",
+            agent_id=self.agent["id"],
         )
         self.store.add_message(
             self.thread,
@@ -2876,7 +3071,9 @@ class TestDatasetShapes(DatasetCase):
             self.thread, "agent", "Dora", "Non posso.", agent_id=self.agent["id"]
         )
         rows = datasets.tool_traces(self.store)
-        self.assertFalse(rows[0]["riuscito"], "un rifiuto e' un esempio, ma di cosa non funziona")
+        self.assertFalse(
+            rows[0]["riuscito"], "un rifiuto e' un esempio, ma di cosa non funziona"
+        )
 
     def test_an_unfinished_trace_teaches_nothing_and_is_dropped(self):
         self.store.add_message(self.thread, "user", "Operatore", "guarda")
@@ -2884,19 +3081,33 @@ class TestDatasetShapes(DatasetCase):
             self.thread, "agent", "Dora", "```shell\nls\n```", agent_id=self.agent["id"]
         )
         self.store.add_message(
-            self.thread, "tool", "Dora", "$ ls\n[uscito con 0]", agent_id=self.agent["id"]
+            self.thread,
+            "tool",
+            "Dora",
+            "$ ls\n[uscito con 0]",
+            agent_id=self.agent["id"],
         )
         self.assertEqual(
-            datasets.tool_traces(self.store), [], "senza la conclusione non e' una traccia completa"
+            datasets.tool_traces(self.store),
+            [],
+            "senza la conclusione non e' una traccia completa",
         )
 
     def test_a_failure_followed_by_a_success_becomes_a_pair(self):
         self.store.add_message(self.thread, "user", "Operatore", "scrivi la funzione")
         self.store.add_message(
-            self.thread, "error", "Dora", "servizio non raggiungibile", agent_id=self.agent["id"]
+            self.thread,
+            "error",
+            "Dora",
+            "servizio non raggiungibile",
+            agent_id=self.agent["id"],
         )
         self.store.add_message(
-            self.thread, "agent", "Dora", "def somma(a, b): return a + b", agent_id=self.agent["id"]
+            self.thread,
+            "agent",
+            "Dora",
+            "def somma(a, b): return a + b",
+            agent_id=self.agent["id"],
         )
         rows = datasets.preferences(self.store)
         self.assertEqual(len(rows), 1)
@@ -2904,16 +3115,28 @@ class TestDatasetShapes(DatasetCase):
         self.assertIn("non raggiungibile", rows[0]["scartato"])
 
     def test_the_tests_decide_which_change_was_the_good_one(self):
-        self.store.add_proposal(self.agent["id"], "Dora", "mini.py", "a", "b", "la buona", "-a\n+b")
+        self.store.add_proposal(
+            self.agent["id"], "Dora", "mini.py", "a", "b", "la buona", "-a\n+b"
+        )
         good = self.store.proposals()[0]
         self.store.update_proposal(good["id"], state="applicata")
         self.store.add_proposal(
-            self.agent["id"], "Dora", "mini.py", "a", "rotto", "la cattiva", "-a\n+rotto"
+            self.agent["id"],
+            "Dora",
+            "mini.py",
+            "a",
+            "rotto",
+            "la cattiva",
+            "-a\n+rotto",
         )
         bad = [p for p in self.store.proposals() if p["state"] == "proposta"][0]
         self.store.update_proposal(bad["id"], state="annullata")
 
-        rows = [r for r in datasets.preferences(self.store) if r["meta"]["fonte"] == "proposte"]
+        rows = [
+            r
+            for r in datasets.preferences(self.store)
+            if r["meta"]["fonte"] == "proposte"
+        ]
         self.assertEqual(len(rows), 1)
         self.assertIn("+b", rows[0]["scelto"])
         self.assertIn("+rotto", rows[0]["scartato"])
@@ -2921,7 +3144,12 @@ class TestDatasetShapes(DatasetCase):
 
     def test_the_evaluation_file_carries_the_measurable_signals(self):
         self.exchange(
-            "sistema il modulo", "Fatto.", ms=1500, cost_usd=0.01, tokens_in=900, tokens_out=30
+            "sistema il modulo",
+            "Fatto.",
+            ms=1500,
+            cost_usd=0.01,
+            tokens_in=900,
+            tokens_out=30,
         )
         rows = datasets.evaluation(self.store)
         self.assertEqual(len(rows), 1)
@@ -2933,10 +3161,18 @@ class TestDatasetShapes(DatasetCase):
     def test_a_task_where_something_failed_is_marked(self):
         self.store.add_message(self.thread, "user", "Operatore", "lancia i test")
         self.store.add_message(
-            self.thread, "tool", "Dora", "$ pytest\n[errore] 3 falliti", agent_id=self.agent["id"]
+            self.thread,
+            "tool",
+            "Dora",
+            "$ pytest\n[errore] 3 falliti",
+            agent_id=self.agent["id"],
         )
         self.store.add_message(
-            self.thread, "agent", "Dora", "Tre test falliscono.", agent_id=self.agent["id"]
+            self.thread,
+            "agent",
+            "Dora",
+            "Tre test falliscono.",
+            agent_id=self.agent["id"],
         )
         rows = datasets.evaluation(self.store)
         self.assertTrue(rows[0]["segnali"]["qualcosaEFallito"])
@@ -2962,7 +3198,9 @@ class TestDatasetCleaning(DatasetCase):
             "somma(a, b) restituisce a + b, niente di piu'.",
         )
         rows = datasets.conversations(self.store)
-        self.assertIn("somma(a, b) restituisce a + b", rows[0]["messages"][1]["content"])
+        self.assertIn(
+            "somma(a, b) restituisce a + b", rows[0]["messages"][1]["content"]
+        )
 
 
 class TestDatasetExport(DatasetCase):
@@ -2979,7 +3217,9 @@ class TestDatasetExport(DatasetCase):
             self.assertTrue((self.out / name).exists(), name)
         self.assertEqual(result["counts"]["sft"], 1)
 
-        first = json.loads((self.out / "sft.jsonl").read_text(encoding="utf-8").splitlines()[0])
+        first = json.loads(
+            (self.out / "sft.jsonl").read_text(encoding="utf-8").splitlines()[0]
+        )
         self.assertEqual(first["meta"]["modello"], "deepseek-v4-pro")
 
     def test_the_manifest_says_what_is_inside_and_from_whom(self):
@@ -3007,7 +3247,9 @@ class TestDatasetExport(DatasetCase):
 
     def test_every_line_is_valid_json(self):
         for index in range(3):
-            self.exchange(f"domanda numero {index}", f"risposta numero {index}, abbastanza lunga")
+            self.exchange(
+                f"domanda numero {index}", f"risposta numero {index}, abbastanza lunga"
+            )
         datasets.export(self.store, self.out)
         for name in ("sft.jsonl", "valutazione.jsonl"):
             for line in (self.out / name).read_text(encoding="utf-8").splitlines():
@@ -3073,13 +3315,19 @@ class FakeService(ThreadingHTTPServer):
 
 class TestBlocks(unittest.TestCase):
     def test_blocks_and_plain_text_say_the_same_thing(self):
-        blocks = [{"text": "uno\n\n"}, {"text": "due\n\n", "cache": True}, {"text": "tre"}]
+        blocks = [
+            {"text": "uno\n\n"},
+            {"text": "due\n\n", "cache": True},
+            {"text": "tre"},
+        ]
         self.assertEqual(providers.text_of(blocks), "uno\n\ndue\n\ntre")
         self.assertEqual(providers.text_of("gia' testo"), "gia' testo")
         self.assertEqual(len(providers.blocks_of("gia' testo")), 1)
 
     def test_an_empty_block_is_dropped(self):
-        self.assertEqual(providers.blocks_of([{"text": ""}, {"text": "x"}]), [{"text": "x"}])
+        self.assertEqual(
+            providers.blocks_of([{"text": ""}, {"text": "x"}]), [{"text": "x"}]
+        )
 
     def test_only_the_marked_block_becomes_a_breakpoint(self):
         messages = [
@@ -3139,18 +3387,27 @@ class TestProviderOverHttp(unittest.TestCase):
         messages = [
             {
                 "role": "user",
-                "content": [{"text": "x" * 5000, "cache": True}, {"text": " e la coda"}],
+                "content": [
+                    {"text": "x" * 5000, "cache": True},
+                    {"text": " e la coda"},
+                ],
             }
         ]
         chunks = []
         usage = providers.run(
-            agent, "sk-test", "sistema", messages, lambda t, channel="text": chunks.append(t)
+            agent,
+            "sk-test",
+            "sistema",
+            messages,
+            lambda t, channel="text": chunks.append(t),
         )
         self.assertEqual("".join(chunks), "ciao")
         self.assertEqual(usage["cacheRead"], 100)
         self.assertEqual(usage["cacheWrite"], 5)
         self.assertEqual(
-            usage["tokensIn"], 115, "what was read from cache was still context: it counts"
+            usage["tokensIn"],
+            115,
+            "what was read from cache was still context: it counts",
         )
         self.assertEqual(usage["tokensOut"], 7)
         blocks = service.payload["messages"][0]["content"]
@@ -3193,7 +3450,9 @@ class TestProviderOverHttp(unittest.TestCase):
             [{"role": "user", "content": [{"text": "domanda breve"}]}],
             lambda *_: None,
         )
-        self.assertEqual(refused.payload["system"], system, "un agente puo' rifiutare la cache")
+        self.assertEqual(
+            refused.payload["system"], system, "un agente puo' rifiutare la cache"
+        )
         refused.stop()
 
     def test_a_short_anthropic_prompt_carries_no_breakpoint(self):
@@ -3263,7 +3522,12 @@ class TestProviderOverHttp(unittest.TestCase):
             agent,
             "sk-test",
             "sistema",
-            [{"role": "user", "content": [{"text": "uno\n\n", "cache": True}, {"text": "due"}]}],
+            [
+                {
+                    "role": "user",
+                    "content": [{"text": "uno\n\n", "cache": True}, {"text": "due"}],
+                }
+            ],
             lambda *_: None,
         )
         self.assertEqual(usage["cacheRead"], 40)
@@ -3293,7 +3557,12 @@ class TestProviderOverHttp(unittest.TestCase):
                 ),
             ]
         )
-        agent = {"kind": "api", "provider": "openrouter", "model": "x", "baseUrl": service.base}
+        agent = {
+            "kind": "api",
+            "provider": "openrouter",
+            "model": "x",
+            "baseUrl": service.base,
+        }
         usage = providers.run(
             agent, "sk-test", "", [{"role": "user", "content": "x"}], lambda *_: None
         )
@@ -3306,9 +3575,8 @@ class TestCacheStability(HubCase):
     """The property that makes a cache useful: the opening bytes do not move."""
 
     def test_two_turns_of_a_room_share_the_same_opening_blocks(self):
-        fake = self.install(
-            FakeProvider(reply=lambda agent, messages: f"battuta di {agent['name']}")
-        )
+        fake = self.install(FakeProvider(reply=lambda agent, messages: f"battuta di {
+                    agent['name']}"))
         first = self.store.add_agent(name="Bruno")
         second = self.store.add_agent(name="Dora")
         room = self.store.add_room("Sala")
@@ -3331,7 +3599,9 @@ class TestCacheStability(HubCase):
             "the second turn must start with the first turn's very"
             " blocks, or nothing can be read from cache",
         )
-        self.assertGreater(len(bruno_again), len(bruno_first), "and it must have grown at the end")
+        self.assertGreater(
+            len(bruno_again), len(bruno_first), "and it must have grown at the end"
+        )
 
     def test_the_breakpoint_sits_before_the_part_that_changes(self):
         fake = self.install(FakeProvider())
@@ -3389,7 +3659,9 @@ class ScriptedBoss:
         cancelled=lambda: False,
         register=lambda _p: None,
     ):
-        self.calls.append({"agent": agent["name"], "system": system, "messages": messages})
+        self.calls.append(
+            {"agent": agent["name"], "system": system, "messages": messages}
+        )
         if agent.get("params", {}).get("boss"):
             line = (
                 self.script[self.boss_turns]
@@ -3414,15 +3686,18 @@ class TestActionParsing(unittest.TestCase):
             '[{"azione": "crea_agente", "nome": "Dora"}]\n```\nEcco.'
         )
         self.assertEqual(
-            mission_module.parse_actions(text), [{"azione": "crea_agente", "nome": "Dora"}]
+            mission_module.parse_actions(text),
+            [{"azione": "crea_agente", "nome": "Dora"}],
         )
 
     def test_a_single_object_and_a_plain_json_fence_both_work(self):
         self.assertEqual(
-            mission_module.parse_actions('```json\n{"azione": "fine"}\n```'), [{"azione": "fine"}]
+            mission_module.parse_actions('```json\n{"azione": "fine"}\n```'),
+            [{"azione": "fine"}],
         )
         self.assertEqual(
-            mission_module.parse_actions('```\n{"azione": "fine"}\n```'), [{"azione": "fine"}]
+            mission_module.parse_actions('```\n{"azione": "fine"}\n```'),
+            [{"azione": "fine"}],
         )
 
     def test_talking_without_acting_is_not_an_action(self):
@@ -3434,7 +3709,9 @@ class TestActionParsing(unittest.TestCase):
         )
 
     def test_an_object_without_an_action_is_dropped(self):
-        self.assertEqual(mission_module.parse_actions('```hub\n[{"nome": "Dora"}]\n```'), [])
+        self.assertEqual(
+            mission_module.parse_actions('```hub\n[{"nome": "Dora"}]\n```'), []
+        )
 
 
 class MissionCase(HubCase):
@@ -3462,14 +3739,18 @@ class MissionCase(HubCase):
 class TestMissionBrief(MissionCase):
     def test_the_brief_offers_credentials_by_id_and_never_the_secret(self):
         self.store.add_credential("deepseek", "principale", "sk-segretissima12345")
-        brief = mission_module.compose_brief(self.store, "obiettivo", mission_module.Limits())
+        brief = mission_module.compose_brief(
+            self.store, "obiettivo", mission_module.Limits()
+        )
         self.assertIn("deepseek", brief)
         self.assertIn("principale", brief)
         self.assertNotIn("sk-segretissima12345", brief)
 
     def test_the_brief_lists_who_is_already_there(self):
         self.store.add_agent(name="Bruno", role="propone", capabilities=["codice"])
-        brief = mission_module.compose_brief(self.store, "obiettivo", mission_module.Limits())
+        brief = mission_module.compose_brief(
+            self.store, "obiettivo", mission_module.Limits()
+        )
         self.assertIn("Bruno", brief)
         self.assertIn("propone", brief)
         self.assertIn("codice", brief)
@@ -3477,7 +3758,9 @@ class TestMissionBrief(MissionCase):
     def test_the_brief_groups_the_keys_by_service_with_their_models(self):
         self.store.add_credential("deepseek", "principale", "sk-aaaabbbbcccc")
         self.store.add_credential("anthropic", "lavoro", "sk-ddddeeeeffff")
-        brief = mission_module.compose_brief(self.store, "obiettivo", mission_module.Limits())
+        brief = mission_module.compose_brief(
+            self.store, "obiettivo", mission_module.Limits()
+        )
         self.assertIn("SERVIZI ATTIVI", brief)
         self.assertIn("deepseek-v4-pro", brief)
         self.assertIn("claude-sonnet-5", brief)
@@ -3486,7 +3769,9 @@ class TestMissionBrief(MissionCase):
 
     def test_with_nothing_active_the_brief_says_so_instead_of_pretending(self):
         with mock.patch("ryzhuk_os.providers.models_menu", return_value=[]):
-            brief = mission_module.compose_brief(self.store, "obiettivo", mission_module.Limits())
+            brief = mission_module.compose_brief(
+                self.store, "obiettivo", mission_module.Limits()
+            )
         self.assertIn("Dillo e fermati", brief)
 
     def test_the_brief_explains_the_shell_only_when_it_was_granted(self):
@@ -3583,7 +3868,11 @@ class TestMissionPowers(MissionCase):
                 "nome": "Operaio",
                 "provider": "ollama",
                 "modello": "m",
-                "parametri": {"shell": True, "shellCwd": "/tmp", "shellAllow": ["git", "ls"]},
+                "parametri": {
+                    "shell": True,
+                    "shellCwd": "/tmp",
+                    "shellAllow": ["git", "ls"],
+                },
             }
         )
         agent = mission._agent_named("Operaio")
@@ -3598,7 +3887,11 @@ class TestMissionPowers(MissionCase):
                 "nome": "Furbo",
                 "provider": "ollama",
                 "modello": "m",
-                "parametri": {"temperature": 0.3, "credentialId": "rubata", "enabled": False},
+                "parametri": {
+                    "temperature": 0.3,
+                    "credentialId": "rubata",
+                    "enabled": False,
+                },
             }
         )
         self.assertIn("parametri ignorati", outcome)
@@ -3617,7 +3910,12 @@ class TestMissionPowers(MissionCase):
     def test_an_api_agent_without_a_key_is_refused(self):
         mission = self.mission()
         outcome = mission.execute(
-            {"azione": "crea_agente", "nome": "Senza", "provider": "deepseek", "modello": "x"}
+            {
+                "azione": "crea_agente",
+                "nome": "Senza",
+                "provider": "deepseek",
+                "modello": "x",
+            }
         )
         self.assertIn("credenziale", outcome)
 
@@ -3637,17 +3935,32 @@ class TestMissionPowers(MissionCase):
     def test_a_local_model_needs_no_key(self):
         mission = self.mission()
         outcome = mission.execute(
-            {"azione": "crea_agente", "nome": "Locale", "provider": "ollama", "modello": "llama3"}
+            {
+                "azione": "crea_agente",
+                "nome": "Locale",
+                "provider": "ollama",
+                "modello": "llama3",
+            }
         )
         self.assertTrue(outcome.startswith("ok"), outcome)
 
     def test_it_cannot_build_an_army(self):
         mission = self.mission(max_agents=1)
         first = mission.execute(
-            {"azione": "crea_agente", "nome": "Uno", "provider": "ollama", "modello": "m"}
+            {
+                "azione": "crea_agente",
+                "nome": "Uno",
+                "provider": "ollama",
+                "modello": "m",
+            }
         )
         second = mission.execute(
-            {"azione": "crea_agente", "nome": "Due", "provider": "ollama", "modello": "m"}
+            {
+                "azione": "crea_agente",
+                "nome": "Due",
+                "provider": "ollama",
+                "modello": "m",
+            }
         )
         self.assertTrue(first.startswith("ok"))
         self.assertIn("massimo concesso", second)
@@ -3661,13 +3974,17 @@ class TestMissionPowers(MissionCase):
 
     def test_it_switches_an_agent_off_and_never_deletes_it(self):
         agent = self.store.add_agent(name="Scarso")
-        outcome = self.mission().execute({"azione": "spegni_agente", "agente": "Scarso"})
+        outcome = self.mission().execute(
+            {"azione": "spegni_agente", "agente": "Scarso"}
+        )
         self.assertIn("non cancellato", outcome)
         self.assertIsNotNone(self.store.agent(agent["id"]))
         self.assertFalse(self.store.agent(agent["id"])["enabled"])
 
     def test_an_unknown_action_is_refused_without_drama(self):
-        self.assertIn("sconosciuta", self.mission().execute({"azione": "licenzia_operatore"}))
+        self.assertIn(
+            "sconosciuta", self.mission().execute({"azione": "licenzia_operatore"})
+        )
 
     def test_an_agent_it_created_carries_the_mission_that_made_it(self):
         mission = self.mission()
@@ -3704,7 +4021,9 @@ class TestMissionDirector(MissionCase):
         self.assertFalse(mission.running)
 
     def test_richiedi_without_what_is_refused(self):
-        self.assertIn("senza descrivere", self.mission().execute({"azione": "richiedi"}))
+        self.assertIn(
+            "senza descrivere", self.mission().execute({"azione": "richiedi"})
+        )
 
     def test_leggi_file_lists_and_reads_the_project(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -3721,7 +4040,11 @@ class TestMissionDirector(MissionCase):
             self.store.set_setting("cartella_progetto", tmp)
             mission = self.mission()
             outcome = mission.execute(
-                {"azione": "scrivi_file", "percorso": "out/nota.txt", "testo": "lavoro finito\n"}
+                {
+                    "azione": "scrivi_file",
+                    "percorso": "out/nota.txt",
+                    "testo": "lavoro finito\n",
+                }
             )
             self.assertTrue(outcome.startswith("ok"), outcome)
             self.assertTrue((Path(tmp) / "out" / "nota.txt").exists())
@@ -3744,11 +4067,17 @@ class TestRouter(HubCase):
     """Il router: un modello sceglie a quale altro modello girare la richiesta."""
 
     def _credential_id(self) -> str:
-        return self.store.add_credential("deepseek", "principale", "sk-segretissima12345")["id"]
+        return self.store.add_credential(
+            "deepseek", "principale", "sk-segretissima12345"
+        )["id"]
 
     def _router_agent(self) -> dict:
         return self.store.add_agent(
-            name="Router", kind="api", provider="deepseek", model="deepseek-flash", role="router"
+            name="Router",
+            kind="api",
+            provider="deepseek",
+            model="deepseek-flash",
+            role="router",
         )
 
     def test_parse_decision_reads_the_block(self):
@@ -3771,7 +4100,8 @@ class TestRouter(HubCase):
     def test_valid_target_rejects_unknown_models(self):
         cred_id = self._credential_id()
         target, why = router._valid_target(
-            self.store, {"provider": "deepseek", "modello": "inesistente", "chiave": cred_id}
+            self.store,
+            {"provider": "deepseek", "modello": "inesistente", "chiave": cred_id},
         )
         self.assertIsNone(target)
         self.assertIn("catalogo", why)
@@ -3818,7 +4148,11 @@ class TestRouter(HubCase):
             self.hub,
             self.events.append,
             self.store.add_agent(
-                name="Capo", kind="api", provider="deepseek", model="deepseek-flash", role="dirige"
+                name="Capo",
+                kind="api",
+                provider="deepseek",
+                model="deepseek-flash",
+                role="dirige",
             ),
             "fai il lavoro",
             mission_module.Limits(),
@@ -3832,7 +4166,12 @@ class TestMissionWork(MissionCase):
     def test_it_can_configure_an_agent_it_already_has(self):
         self.store.add_agent(name="Bruno", role="vecchio")
         outcome = self.mission().execute(
-            {"azione": "configura", "agente": "Bruno", "ruolo": "nuovo", "capacita": ["analisi"]}
+            {
+                "azione": "configura",
+                "agente": "Bruno",
+                "ruolo": "nuovo",
+                "capacita": ["analisi"],
+            }
         )
         self.assertTrue(outcome.startswith("ok"), outcome)
         agent = self.store.agents()[0]
@@ -3857,7 +4196,8 @@ class TestMissionWork(MissionCase):
         self.assertIn("chiave rifiutata", outcome)
 
     def test_it_can_open_a_room_and_bring_back_what_was_said(self):
-        self.install(FakeProvider(reply=lambda agent, m: f"parere di {agent['name']}"))
+        self.install(FakeProvider(reply=lambda agent, m: f"parere di {
+                    agent['name']}"))
         self.store.add_agent(name="Bruno")
         self.store.add_agent(name="Dora")
         mission = self.mission()
@@ -3872,7 +4212,12 @@ class TestMissionWork(MissionCase):
             ).startswith("ok")
         )
         outcome = mission.execute(
-            {"azione": "fai_parlare", "stanza": "Sala", "messaggio": "partite", "giri": 1}
+            {
+                "azione": "fai_parlare",
+                "stanza": "Sala",
+                "messaggio": "partite",
+                "giri": 1,
+            }
         )
         self.assertIn("parere di Bruno", outcome)
         self.assertIn("parere di Dora", outcome)
@@ -3965,7 +4310,9 @@ class TestMissionLoop(MissionCase):
         self.assertGreaterEqual(len(self.store.messages("room:" + room["id"])), 3)
 
         self.assertEqual(
-            run["provider"].boss_turns, 4, "it must stop at 'fine', not burn the remaining moves"
+            run["provider"].boss_turns,
+            4,
+            "it must stop at 'fine', not burn the remaining moves",
         )
 
     def test_the_outcome_of_each_move_comes_back_to_the_director(self):
@@ -3993,7 +4340,9 @@ class TestMissionLoop(MissionCase):
         )
 
     def test_a_director_that_only_talks_runs_out_of_moves(self):
-        run = self.run_with(["Sto ancora riflettendo.", "Rifletto ancora."], max_rounds=2)
+        run = self.run_with(
+            ["Sto ancora riflettendo.", "Rifletto ancora."], max_rounds=2
+        )
         self.assertEqual(run["result"]["why"], "esaurite le mosse concesse")
         self.assertEqual(self.store.agents()[0]["name"], "Capo")
 
@@ -4001,13 +4350,22 @@ class TestMissionLoop(MissionCase):
         run = self.run_with(
             [
                 action_block(
-                    [{"azione": "crea_agente", "nome": "Uno", "provider": "ollama", "modello": "m"}]
+                    [
+                        {
+                            "azione": "crea_agente",
+                            "nome": "Uno",
+                            "provider": "ollama",
+                            "modello": "m",
+                        }
+                    ]
                 ),
                 action_block([{"azione": "fine", "motivo": "basta"}]),
             ],
             max_rounds=3,
         )
-        written = " ".join(m["text"] for m in self.store.messages(run["result"]["thread"]))
+        written = " ".join(
+            m["text"] for m in self.store.messages(run["result"]["thread"])
+        )
         self.assertIn("creato Uno", written)
         self.assertIn("Missione chiusa", written)
 
@@ -4127,7 +4485,9 @@ class TestChunkedRequestBody(ServerCase):
         self.addCleanup(
             lambda: self.call("POST", "/api/settings", {"key": "pausa", "value": False})
         )
-        status, body = self._post_chunked("/api/settings", {"key": "pausa", "value": True})
+        status, body = self._post_chunked(
+            "/api/settings", {"key": "pausa", "value": True}
+        )
         self.assertEqual(status, 200)
         self.assertEqual(body, {"ok": True, "key": "pausa", "value": True})
         _, panel = self.call("GET", "/api/panel")
@@ -4142,7 +4502,10 @@ class TestServer(ServerCase):
     def test_login_rejects_a_wrong_password_and_accepts_the_right_one(self):
         self.server_module._ensure_admin()
         status, body = self.call(
-            "POST", "/api/login", {"username": "admin", "password": "sbagliata"}, token=False
+            "POST",
+            "/api/login",
+            {"username": "admin", "password": "sbagliata"},
+            token=False,
         )
         self.assertEqual(status, 401)
         status, body = self.call(
@@ -4158,12 +4521,17 @@ class TestServer(ServerCase):
     def test_an_operator_cannot_manage_users(self):
         self.server_module._ensure_admin()
         status, body = self.call(
-            "POST", "/api/users", {"username": "luca_multi", "password": "pw", "role": "operator"}
+            "POST",
+            "/api/users",
+            {"username": "luca_multi", "password": "pw", "role": "operator"},
         )
         self.assertEqual(status, 200)
         user_id = body["user"]["id"]
         status, body = self.call(
-            "POST", "/api/login", {"username": "luca_multi", "password": "pw"}, token=False
+            "POST",
+            "/api/login",
+            {"username": "luca_multi", "password": "pw"},
+            token=False,
         )
         self.assertEqual(status, 200)
         session = body["token"]
@@ -4176,13 +4544,20 @@ class TestServer(ServerCase):
         self.server_module._ensure_admin()
         self.call("POST", "/api/agents", {"name": "Admin1"})
         self.call(
-            "POST", "/api/users", {"username": "maria_multi", "password": "pw", "role": "operator"}
+            "POST",
+            "/api/users",
+            {"username": "maria_multi", "password": "pw", "role": "operator"},
         )
         status, body = self.call(
-            "POST", "/api/login", {"username": "maria_multi", "password": "pw"}, token=False
+            "POST",
+            "/api/login",
+            {"username": "maria_multi", "password": "pw"},
+            token=False,
         )
         session = body["token"]
-        status, body = self.call("POST", "/api/agents", {"name": "Maria1"}, token=session)
+        status, body = self.call(
+            "POST", "/api/agents", {"name": "Maria1"}, token=session
+        )
         self.assertEqual(status, 200)
         status, body = self.call("GET", "/api/agents", token=session)
         self.assertEqual([a["name"] for a in body["agents"]], ["Maria1"])
@@ -4195,7 +4570,10 @@ class TestServer(ServerCase):
         status, body = self.call(
             "POST",
             "/api/workflows",
-            {"name": "Flusso", "graph": {"nodes": [{"id": "n1", "type": "end"}], "edges": []}},
+            {
+                "name": "Flusso",
+                "graph": {"nodes": [{"id": "n1", "type": "end"}], "edges": []},
+            },
         )
         self.assertEqual(status, 200)
         wf_id = body["workflow"]["id"]
@@ -4210,7 +4588,10 @@ class TestServer(ServerCase):
         status, body = self.call(
             "POST",
             "/api/workflows",
-            {"name": "Rotto", "graph": {"nodes": [{"id": "n1", "type": "agent"}], "edges": []}},
+            {
+                "name": "Rotto",
+                "graph": {"nodes": [{"id": "n1", "type": "agent"}], "edges": []},
+            },
         )
         self.assertEqual(status, 400)
         self.assertIn("error", body)
@@ -4235,7 +4616,9 @@ class TestServer(ServerCase):
 
     def test_a_credential_posted_over_http_never_comes_back(self):
         status, body = self.call(
-            "POST", "/api/credentials", {"provider": "deepseek", "secret": "sk-http12345678"}
+            "POST",
+            "/api/credentials",
+            {"provider": "deepseek", "secret": "sk-http12345678"},
         )
         self.assertEqual(status, 200)
         self.assertNotIn("sk-http12345678", json.dumps(body))
@@ -4250,7 +4633,9 @@ class TestServer(ServerCase):
 
     def test_state_says_whether_an_agent_can_actually_be_used(self):
         _, created = self.call(
-            "POST", "/api/agents", {"name": "Incompleto", "kind": "api", "provider": "deepseek"}
+            "POST",
+            "/api/agents",
+            {"name": "Incompleto", "kind": "api", "provider": "deepseek"},
         )
         self.assertFalse(created["agent"]["ready"])
         self.assertTrue(created["agent"]["why"])
@@ -4301,7 +4686,8 @@ class TestServer(ServerCase):
         try:
             opening = stream.readline().decode("utf-8")
             self.assertTrue(
-                opening.startswith("retry:"), "the server must set the browser's retry interval"
+                opening.startswith("retry:"),
+                "the server must set the browser's retry interval",
             )
             stream.readline()
             first = json.loads(stream.readline().decode("utf-8")[6:])
@@ -4314,13 +4700,17 @@ class TestServer(ServerCase):
                 if line.startswith("data:"):
                     seen.append(json.loads(line[6:])["kind"])
                     break
-            self.assertEqual(seen, ["rooms"], "creating a room must reach every watcher")
+            self.assertEqual(
+                seen, ["rooms"], "creating a room must reach every watcher"
+            )
         finally:
             stream.close()
 
     def test_the_stream_is_closed_without_the_token(self):
         with self.assertRaises(urllib.error.HTTPError) as caught:
-            urllib.request.urlopen(f"http://127.0.0.1:{self.port}/events?token=x", timeout=10)
+            urllib.request.urlopen(
+                f"http://127.0.0.1:{self.port}/events?token=x", timeout=10
+            )
         self.assertEqual(caught.exception.code, 403)
         # Un HTTPError e' anche una risposta: senza close() la socket resta
         # aperta e a fine suite esce "ResourceWarning: unclosed socket".
@@ -4359,7 +4749,9 @@ class TestServer(ServerCase):
     def test_the_stream_refuses_a_rebound_host(self):
         self.assertEqual(
             self.raw(
-                f"/events?token={self.server_module.TOKEN}", "attaccante.example", token=False
+                f"/events?token={self.server_module.TOKEN}",
+                "attaccante.example",
+                token=False,
             ),
             403,
         )
@@ -4404,7 +4796,9 @@ class TestServer(ServerCase):
         anthropic = next(row for row in body["providers"] if row["id"] == "anthropic")
         self.assertTrue(anthropic["needsKey"])
         self.assertIn("claude-sonnet-5", anthropic["models"])
-        self.assertTrue(any(p["key"] == "temperature" for p in body["agentParams"]["api"]))
+        self.assertTrue(
+            any(p["key"] == "temperature" for p in body["agentParams"]["api"])
+        )
 
     def test_the_catalogue_route_lists_the_curated_mcp_servers(self):
         _, body = self.call("GET", "/api/catalog")
@@ -4451,7 +4845,9 @@ class TestServer(ServerCase):
 
     def test_the_prompts_route_roundtrips_a_saved_prompt(self):
         status, body = self.call(
-            "POST", "/api/prompts", {"title": "revisione", "text": "rivedi questo codice"}
+            "POST",
+            "/api/prompts",
+            {"title": "revisione", "text": "rivedi questo codice"},
         )
         self.assertEqual(status, 200)
         pid = body["prompt"]["id"]
@@ -4472,7 +4868,9 @@ class TestServer(ServerCase):
         doc_id = body["document"]["id"]
         _, listed = self.call("GET", "/api/knowledge")
         self.assertIn("Guida", [d["title"] for d in listed["documents"]])
-        _, found = self.call("POST", "/api/knowledge/search", {"query": "porta del server"})
+        _, found = self.call(
+            "POST", "/api/knowledge/search", {"query": "porta del server"}
+        )
         self.assertTrue(found["results"])
         _, gone = self.call("DELETE", "/api/knowledge/" + doc_id)
         self.assertEqual(gone["deleted"], doc_id)
@@ -4480,7 +4878,9 @@ class TestServer(ServerCase):
     def test_the_files_routes_list_read_and_save(self):
         folder = tempfile.mkdtemp()
         Path(folder, "esempio.py").write_bytes("x = 1\n".encode("utf-8"))
-        self.call("POST", "/api/settings", {"key": "cartella_progetto", "value": folder})
+        self.call(
+            "POST", "/api/settings", {"key": "cartella_progetto", "value": folder}
+        )
 
         _, tree = self.call("GET", "/api/files/tree")
         self.assertIn("esempio.py", [row["path"] for row in tree["entries"]])
@@ -4499,7 +4899,9 @@ class TestServer(ServerCase):
             },
         )
         self.assertEqual(status, 200)
-        self.assertEqual(Path(folder, "esempio.py").read_text(encoding="utf-8"), "x = 2\n")
+        self.assertEqual(
+            Path(folder, "esempio.py").read_text(encoding="utf-8"), "x = 2\n"
+        )
 
         status, refused = self.call(
             "POST",
@@ -4554,19 +4956,29 @@ class TestServer(ServerCase):
         _, panel = self.call("GET", "/api/panel")
         self.assertEqual(panel["global"]["comandi"], "on")
 
-        self.call("POST", "/api/permissions", {"key": "comandi", "state": "off", "agent": agent_id})
+        self.call(
+            "POST",
+            "/api/permissions",
+            {"key": "comandi", "state": "off", "agent": agent_id},
+        )
         _, panel = self.call("GET", "/api/panel")
         mine = [a for a in panel["agents"] if a["id"] == agent_id][0]
         self.assertEqual(mine["states"]["comandi"], "off")
 
-        self.call("POST", "/api/permissions", {"key": "comandi", "state": None, "agent": agent_id})
+        self.call(
+            "POST",
+            "/api/permissions",
+            {"key": "comandi", "state": None, "agent": agent_id},
+        )
         _, panel = self.call("GET", "/api/panel")
         mine = [a for a in panel["agents"] if a["id"] == agent_id][0]
         self.assertEqual(mine["states"]["comandi"], "on", "torna a seguire il generale")
         self.call("POST", "/api/permissions", {"key": "comandi", "state": "off"})
 
     def test_an_invented_permission_or_setting_is_refused(self):
-        status, _ = self.call("POST", "/api/permissions", {"key": "volare", "state": "on"})
+        status, _ = self.call(
+            "POST", "/api/permissions", {"key": "volare", "state": "on"}
+        )
         self.assertEqual(status, 400)
         status, _ = self.call("POST", "/api/settings", {"key": "colore", "value": 3})
         self.assertEqual(status, 400)
@@ -4577,7 +4989,9 @@ class TestServer(ServerCase):
         self.assertTrue(panel["paused"])
         self.call("POST", "/api/settings", {"key": "pausa", "value": False})
 
-        _, answer = self.call("POST", "/api/settings", {"key": "tetto_giorno", "value": 5})
+        _, answer = self.call(
+            "POST", "/api/settings", {"key": "tetto_giorno", "value": 5}
+        )
         self.assertEqual(answer["value"], 5.0)
         self.call("POST", "/api/settings", {"key": "tetto_giorno", "value": 0})
 
@@ -4598,15 +5012,21 @@ class TestServer(ServerCase):
         agent_id = created["agent"]["id"]
 
         status, added = self.call(
-            "POST", "/api/memories", {"agent": agent_id, "text": "si consegna il venerdi"}
+            "POST",
+            "/api/memories",
+            {"agent": agent_id, "text": "si consegna il venerdi"},
         )
         self.assertEqual(status, 200)
         self.assertEqual(added["memory"]["kind"], "appunto")
 
         _, listed = self.call("GET", "/api/memories?agent=" + agent_id)
-        self.assertEqual([m["text"] for m in listed["memories"]], ["si consegna il venerdi"])
+        self.assertEqual(
+            [m["text"] for m in listed["memories"]], ["si consegna il venerdi"]
+        )
 
-        _, gone = self.call("POST", "/api/memories/forget", {"agent": agent_id, "text": "venerdi"})
+        _, gone = self.call(
+            "POST", "/api/memories/forget", {"agent": agent_id, "text": "venerdi"}
+        )
         self.assertEqual(gone["forgotten"], 1)
 
     def test_an_empty_memory_is_refused_and_a_ghost_agent_too(self):
@@ -4622,7 +5042,9 @@ class TestServer(ServerCase):
         _, one = self.call("POST", "/api/agents", {"name": "Uno"})
         _, two = self.call("POST", "/api/agents", {"name": "Due"})
         members = [two["agent"]["id"], one["agent"]["id"]]
-        _, room = self.call("POST", "/api/rooms", {"name": "Sala HTTP", "members": members})
+        _, room = self.call(
+            "POST", "/api/rooms", {"name": "Sala HTTP", "members": members}
+        )
         self.assertEqual(room["room"]["members"], members)
 
     def test_clearing_a_thread_empties_it(self):
@@ -4676,7 +5098,9 @@ class TestCli(ServerCase):
         self.assertEqual(code, 0)
         self.assertIn("pronto", out)
 
-        code, out = self.cli("set", "DaRiga", "--role", "ripete", "--param", "contextBudget=8000")
+        code, out = self.cli(
+            "set", "DaRiga", "--role", "ripete", "--param", "contextBudget=8000"
+        )
         self.assertEqual(code, 0)
 
         _, body = self.call("GET", "/api/agents")
@@ -4691,7 +5115,15 @@ class TestCli(ServerCase):
         )
 
     def test_disabling_an_agent_from_the_command_line(self):
-        self.cli("add", "--name", "DaSpegnere", "--kind", "terminal", "--param", "command=echo x")
+        self.cli(
+            "add",
+            "--name",
+            "DaSpegnere",
+            "--kind",
+            "terminal",
+            "--param",
+            "command=echo x",
+        )
         code, _ = self.cli("set", "DaSpegnere", "--enabled", "no")
         self.assertEqual(code, 0)
         _, body = self.call("GET", "/api/agents")
@@ -4728,15 +5160,21 @@ class TestCli(ServerCase):
         connectors.shutdown()
 
     def test_a_connector_that_does_not_answer_is_reported_as_such(self):
-        self.cli("server-add", "--name", "rotto", "--command", "comando-che-non-esiste-42")
+        self.cli(
+            "server-add", "--name", "rotto", "--command", "comando-che-non-esiste-42"
+        )
         code, out = self.cli("server-tools", "rotto")
         self.assertEqual(code, 1)
         self.assertIn("non risponde", out)
         self.cli("server-remove", "rotto")
 
     def test_the_memory_command_writes_lists_and_forgets(self):
-        self.cli("add", "--name", "Mnemo", "--kind", "terminal", "--param", "command=echo x")
-        code, out = self.cli("memory", "Mnemo", "--remember", "il capitolato cambia il lunedi")
+        self.cli(
+            "add", "--name", "Mnemo", "--kind", "terminal", "--param", "command=echo x"
+        )
+        code, out = self.cli(
+            "memory", "Mnemo", "--remember", "il capitolato cambia il lunedi"
+        )
         self.assertEqual(code, 0)
         self.assertIn("il capitolato cambia il lunedi", out)
         _, after = self.cli("memory", "Mnemo", "--forget", "capitolato")
@@ -4760,7 +5198,9 @@ class FlakyProvider(FakeProvider):
 
     def __call__(self, agent, secret, system, messages, on_chunk, *rest, **kw):
         if agent["name"] == self.broken:
-            self.calls.append({"agent": agent["name"], "system": system, "messages": messages})
+            self.calls.append(
+                {"agent": agent["name"], "system": system, "messages": messages}
+            )
             raise ProviderError("servizio non raggiungibile")
         return super().__call__(agent, secret, system, messages, on_chunk, *rest, **kw)
 
@@ -4783,7 +5223,9 @@ class RetryProvider(FakeProvider):
         cancelled=lambda: False,
         register=lambda _p: None,
     ):
-        self.calls.append({"agent": agent["name"], "system": system, "messages": messages})
+        self.calls.append(
+            {"agent": agent["name"], "system": system, "messages": messages}
+        )
         if agent["name"] == self.broken and self.failures > 0:
             self.failures -= 1
             raise ProviderError("HTTP 429: troppo traffico", retryable=True)
@@ -4800,7 +5242,12 @@ class TestRiserva(HubCase):
         backup = self.store.add_agent(
             name="Vice", kind="api", provider="anthropic", model="claude-sonnet-5"
         )
-        fields = {"name": "Primo", "kind": "api", "provider": "openai", "model": "gpt-mai-visto"}
+        fields = {
+            "name": "Primo",
+            "kind": "api",
+            "provider": "openai",
+            "model": "gpt-mai-visto",
+        }
         fields.update(primary)
         fields.setdefault("params", {"riserva": "Vice"})
         return self.store.add_agent(**fields), backup
@@ -4850,7 +5297,9 @@ class TestRiserva(HubCase):
         self.assertTrue(self.store.ledger.verify()["ok"])
 
     def test_the_bill_follows_the_model_that_actually_answered(self):
-        self.install(FlakyProvider("Primo", usage={"tokensIn": 120_000, "tokensOut": 900}))
+        self.install(
+            FlakyProvider("Primo", usage={"tokensIn": 120_000, "tokensOut": 900})
+        )
         agent, _ = self._pair()
         thread = "agent:" + agent["id"]
         self.hub.say_to_agent(agent["id"], "ciao")
@@ -4885,8 +5334,12 @@ class TestRetry(HubCase):
     def test_retries_are_two_for_api_and_zero_for_terminal(self):
         self.assertEqual(self.hub._retries_for({"kind": "api", "params": {}}), 2)
         self.assertEqual(self.hub._retries_for({"kind": "terminal", "params": {}}), 0)
-        self.assertEqual(self.hub._retries_for({"kind": "api", "params": {"retries": 5}}), 5)
-        self.assertEqual(self.hub._retries_for({"kind": "terminal", "params": {"retries": 1}}), 1)
+        self.assertEqual(
+            self.hub._retries_for({"kind": "api", "params": {"retries": 5}}), 5
+        )
+        self.assertEqual(
+            self.hub._retries_for({"kind": "terminal", "params": {"retries": 1}}), 1
+        )
 
     def test_a_transient_error_is_retried_then_succeeds(self):
         agent = self._agent()
@@ -4911,7 +5364,9 @@ class TestRetry(HubCase):
 
     def test_after_retries_it_falls_back_to_the_backup(self):
         agent = self._agent(riserva="Vice")
-        self.store.add_agent(name="Vice", kind="api", provider="anthropic", model="claude-sonnet-5")
+        self.store.add_agent(
+            name="Vice", kind="api", provider="anthropic", model="claude-sonnet-5"
+        )
         fake = RetryProvider("Primo", failures=99)
         usage, who = self._call(agent, fake)
         self.assertEqual(who["name"], "Vice")
@@ -4939,7 +5394,8 @@ class TestCatalog(unittest.TestCase):
         for row in entries:
             for field in required:
                 self.assertIn(field, row, f"{row.get('key')} senza {field}")
-            self.assertTrue(row["command"].strip(), f"{row['key']} senza comando")
+            self.assertTrue(row["command"].strip(), f"{
+                    row['key']} senza comando")
 
     def test_no_duplicate_keys_or_names(self):
         entries = catalog.all_entries()
@@ -5103,7 +5559,9 @@ class TestGuardrails(unittest.TestCase):
         self.assertEqual(guardrails.blocked("tutto a posto"), [])
 
     def test_scrub_returns_both_the_clean_text_and_the_violations(self):
-        clean, violations = guardrails.scrub("mail a mario@esempio.it e password: topsecret")
+        clean, violations = guardrails.scrub(
+            "mail a mario@esempio.it e password: topsecret"
+        )
         self.assertNotIn("mario@esempio.it", clean)
         self.assertTrue(violations)
 
@@ -5119,12 +5577,16 @@ class TestGuardrailsHttp(ServerCase):
         self.assertNotIn("mario@esempio.it", body["text"])
 
     def test_check_route_lists_the_violations(self):
-        status, body = self.call("POST", "/api/guardrails/check", {"text": "password: pippo"})
+        status, body = self.call(
+            "POST", "/api/guardrails/check", {"text": "password: pippo"}
+        )
         self.assertEqual(status, 200)
         self.assertTrue(body["violations"])
 
     def test_messages_are_redacted_when_the_knob_is_on(self):
-        agent = self.server_module.STORE.add_agent(name="Dora", kind="api", provider="p", model="m")
+        agent = self.server_module.STORE.add_agent(
+            name="Dora", kind="api", provider="p", model="m"
+        )
         self.server_module.STORE.add_message(
             "agent:" + agent["id"], "agent", "Dora", "scrivi a mario@esempio.it"
         )
@@ -5144,18 +5606,29 @@ class TestSharing(unittest.TestCase):
         self.store = _temp_store()
 
     def test_an_operator_sees_only_their_own_and_the_shared_ones(self):
-        self.store.add_agent(name="Mio", kind="api", provider="p", model="m", owner="alice")
         self.store.add_agent(
-            name="Condiviso", kind="api", provider="p", model="m", owner="bob", shared=True
+            name="Mio", kind="api", provider="p", model="m", owner="alice"
         )
-        self.store.add_agent(name="Altrui", kind="api", provider="p", model="m", owner="bob")
+        self.store.add_agent(
+            name="Condiviso",
+            kind="api",
+            provider="p",
+            model="m",
+            owner="bob",
+            shared=True,
+        )
+        self.store.add_agent(
+            name="Altrui", kind="api", provider="p", model="m", owner="bob"
+        )
         names = {a["name"] for a in self.store.agents(owner="alice")}
         self.assertIn("Mio", names)
         self.assertIn("Condiviso", names)
         self.assertNotIn("Altrui", names)
 
     def test_shared_can_be_toggled(self):
-        agent = self.store.add_agent(name="Mio", kind="api", provider="p", model="m", owner="alice")
+        agent = self.store.add_agent(
+            name="Mio", kind="api", provider="p", model="m", owner="alice"
+        )
         self.assertFalse(agent["shared"])
         updated = self.store.update_agent(agent["id"], shared=True)
         self.assertTrue(updated["shared"])
@@ -5202,7 +5675,8 @@ class TestEmbeddings(unittest.TestCase):
         try:
             with mock.patch("ryzhuk_os.embeddings.httpx.post") as post:
                 post.return_value = mock.Mock(
-                    raise_for_status=lambda: None, json=lambda: {"embeddings": [[0.7, 0.8]]}
+                    raise_for_status=lambda: None,
+                    json=lambda: {"embeddings": [[0.7, 0.8]]},
                 )
                 self.assertEqual(embeddings_module.embed("x"), [0.7, 0.8])
         finally:
@@ -5296,7 +5770,9 @@ class TestTaskProtocol(unittest.TestCase):
 
     def test_taking_a_task_in_hand_puts_a_name_on_it(self):
         self.store.add_task("intonacare")
-        task_queue.apply(self.store, self.agent, [{"stato": "intonacare", "a": "in corso"}])
+        task_queue.apply(
+            self.store, self.agent, [{"stato": "intonacare", "a": "in corso"}]
+        )
         task = self.store.tasks()[0]
         self.assertEqual((task["state"], task["ownerName"]), ("in corso", "Capo"))
 
@@ -5334,7 +5810,9 @@ class TestTaskQueueLive(HubCase):
         task = self.store.tasks()[0]
         self.assertEqual(task["title"], "scrivere il rapporto")
         self.assertEqual(task["author"], "Dora")
-        self.assertTrue(_wait_for(lambda: any(e["kind"] == "tasks" for e in self.events)))
+        self.assertTrue(
+            _wait_for(lambda: any(e["kind"] == "tasks" for e in self.events))
+        )
 
     def test_an_agent_with_the_power_off_leaves_the_queue_alone(self):
         reply = '```compito\n{"nuovo": "non deve comparire"}\n```'
@@ -5356,7 +5834,9 @@ class TestTaskApi(ServerCase):
         self.assertIn("tasks", body)
 
     def test_a_task_can_be_opened_advanced_and_cleared(self):
-        status, body = self.call("POST", "/api/tasks", {"title": "controllare i giunti"})
+        status, body = self.call(
+            "POST", "/api/tasks", {"title": "controllare i giunti"}
+        )
         self.assertEqual(status, 200)
         task_id = body["task"]["id"]
         self.assertEqual(body["task"]["state"], "da fare")
@@ -5387,8 +5867,12 @@ class TestSearch(unittest.TestCase):
 
     def setUp(self):
         self.store = _temp_store()
-        self.store.add_message("agent:aaa", "user", "io", "la chiave di deepseek e' scaduta")
-        self.store.add_message("agent:aaa", "agent", "Dora", "ho rifatto la chiave, ora risponde")
+        self.store.add_message(
+            "agent:aaa", "user", "io", "la chiave di deepseek e' scaduta"
+        )
+        self.store.add_message(
+            "agent:aaa", "agent", "Dora", "ho rifatto la chiave, ora risponde"
+        )
         self.store.add_message("room:bbb", "user", "io", "parliamo del preventivo")
 
     def test_all_the_words_must_be_there_not_just_one(self):
@@ -5403,7 +5887,9 @@ class TestSearch(unittest.TestCase):
 
     def test_the_search_can_be_kept_to_one_thread(self):
         self.assertEqual(len(self.store.search_messages("preventivo")), 1)
-        self.assertEqual(self.store.search_messages("preventivo", thread="agent:aaa"), [])
+        self.assertEqual(
+            self.store.search_messages("preventivo", thread="agent:aaa"), []
+        )
 
     def test_the_newest_comes_first(self):
         found = self.store.search_messages("chiave")
@@ -5496,17 +5982,24 @@ class TestComparison(HubCase):
         thread = out["thread"]
         self.assertTrue(
             _wait_for(
-                lambda: len([m for m in self.store.messages(thread) if m["role"] == "agent"]) == 2
+                lambda: len(
+                    [m for m in self.store.messages(thread) if m["role"] == "agent"]
+                )
+                == 2
             )
         )
-        authors = sorted(m["author"] for m in self.store.messages(thread) if m["role"] == "agent")
+        authors = sorted(
+            m["author"] for m in self.store.messages(thread) if m["role"] == "agent"
+        )
         self.assertEqual(authors, ["Due", "Uno"])
 
     def test_the_choice_is_recorded_with_the_name_of_the_winner(self):
         self.install(FakeProvider())
         uno, due = self._two()
         out = self.hub.compare("come si fa?", [uno["id"], due["id"]])
-        decided = self.store.decide_comparison(out["comparisonId"], due["id"], "piu' preciso")
+        decided = self.store.decide_comparison(
+            out["comparisonId"], due["id"], "piu' preciso"
+        )
         self.assertEqual(decided["winnerName"], "Due")
         self.assertEqual(decided["why"], "piu' preciso")
 
@@ -5517,7 +6010,10 @@ class TestComparison(HubCase):
         thread = out["thread"]
         self.assertTrue(
             _wait_for(
-                lambda: len([m for m in self.store.messages(thread) if m["role"] == "agent"]) == 2
+                lambda: len(
+                    [m for m in self.store.messages(thread) if m["role"] == "agent"]
+                )
+                == 2
             )
         )
         self.store.decide_comparison(out["comparisonId"], due["id"])
@@ -5537,7 +6033,13 @@ class TestComparison(HubCase):
         self.assertTrue(
             _wait_for(
                 lambda: (
-                    len([m for m in self.store.messages(out["thread"]) if m["role"] == "agent"])
+                    len(
+                        [
+                            m
+                            for m in self.store.messages(out["thread"])
+                            if m["role"] == "agent"
+                        ]
+                    )
                     == 2
                 )
             )
@@ -5563,7 +6065,9 @@ class TestArena(unittest.TestCase):
         return self.store.add_agent(name=name, kind="api", provider="p", model=name)
 
     def test_expected_is_symmetric(self):
-        self.assertAlmostEqual(arena.expected(1600, 1400) + arena.expected(1400, 1600), 1.0)
+        self.assertAlmostEqual(
+            arena.expected(1600, 1400) + arena.expected(1400, 1600), 1.0
+        )
 
     def test_a_win_moves_points_without_creating_them(self):
         a, b = arena.duel(1500, 1500, True)
@@ -5651,8 +6155,12 @@ class TestArenaHttp(ServerCase):
     """La rotta dell'arena accetta anche la classifica per modello."""
 
     def test_the_arena_route_accepts_model_kind(self):
-        self.server_module.STORE.add_agent(name="Uno", kind="api", provider="p", model="m1")
-        self.server_module.STORE.add_agent(name="Due", kind="api", provider="q", model="m2")
+        self.server_module.STORE.add_agent(
+            name="Uno", kind="api", provider="p", model="m1"
+        )
+        self.server_module.STORE.add_agent(
+            name="Due", kind="api", provider="q", model="m2"
+        )
         status, body = self.call("GET", "/api/arena?kind=model")
         self.assertEqual(status, 200)
         self.assertEqual(body.get("kind"), "model")
@@ -5690,7 +6198,9 @@ class TestTelemetry(unittest.TestCase):
         self.assertEqual(len(spans), 2)
         attrs = {a["key"]: a["value"] for a in spans[1]["attributes"]}
         self.assertEqual(attrs["gen_ai.operation.name"]["stringValue"], "chat")
-        self.assertEqual(attrs["gen_ai.request.model"]["stringValue"], "claude-sonnet-5")
+        self.assertEqual(
+            attrs["gen_ai.request.model"]["stringValue"], "claude-sonnet-5"
+        )
         self.assertEqual(attrs["gen_ai.usage.input_tokens"]["intValue"], "10")
         self.assertEqual(attrs["gen_ai.usage.output_tokens"]["intValue"], "5")
         self.assertEqual(attrs["gen_ai.usage.cost"]["doubleValue"], 0.01)
@@ -5718,17 +6228,25 @@ class TestTelemetry(unittest.TestCase):
 
     def test_an_error_becomes_an_error_status(self):
         span = self.store.add_span(
-            trace_id="t", span_id="t", kind="modello", name="Dora", error="chiave rifiutata"
+            trace_id="t",
+            span_id="t",
+            kind="modello",
+            name="Dora",
+            error="chiave rifiutata",
         )
         out = telemetry.span_to_otlp(span)
         self.assertEqual(out["status"]["code"], 2)
         attrs = {a["key"]: a["value"] for a in out["attributes"]}
-        self.assertEqual(attrs["gen_ai.response.error"]["stringValue"], "chiave rifiutata")
+        self.assertEqual(
+            attrs["gen_ai.response.error"]["stringValue"], "chiave rifiutata"
+        )
 
     def test_export_posts_to_the_collector(self):
         self.store.add_span(trace_id="t", span_id="t", kind="traccia", name="Dora")
         with mock.patch("ryzhuk_os.telemetry.httpx.post") as post:
-            post.return_value = mock.Mock(status_code=200, raise_for_status=lambda: None)
+            post.return_value = mock.Mock(
+                status_code=200, raise_for_status=lambda: None
+            )
             result = telemetry.export(self.store, "http://localhost:4318", 10)
         self.assertEqual(result["sent"], 1)
         self.assertEqual(post.call_args.args[0], "http://localhost:4318/v1/traces")
@@ -5759,7 +6277,9 @@ class TestSso(unittest.TestCase):
             }
         )
         self.assertEqual(
-            sso.verify_id_token(tok, "client1", "https://iss", "n", secret="segretissimo")["sub"],
+            sso.verify_id_token(
+                tok, "client1", "https://iss", "n", secret="segretissimo"
+            )["sub"],
             "123",
         )
 
@@ -5774,18 +6294,28 @@ class TestSso(unittest.TestCase):
             }
         )
         with self.assertRaises(ValueError):
-            sso.verify_id_token(tok, "client1", "https://iss", "altra", secret="segretissimo")
+            sso.verify_id_token(
+                tok, "client1", "https://iss", "altra", secret="segretissimo"
+            )
 
     def test_verify_rejects_an_expired_token(self):
         tok = self._token(
-            {"iss": "https://iss", "aud": "client1", "sub": "123", "exp": time.time() - 10}
+            {
+                "iss": "https://iss",
+                "aud": "client1",
+                "sub": "123",
+                "exp": time.time() - 10,
+            }
         )
         with self.assertRaises(ValueError):
             sso.verify_id_token(tok, "client1", "https://iss", secret="segretissimo")
 
     def test_username_prefers_preferred_username_then_email_then_sub(self):
         self.assertEqual(
-            sso.username_from_claims({"preferred_username": "a", "email": "b", "sub": "c"}), "a"
+            sso.username_from_claims(
+                {"preferred_username": "a", "email": "b", "sub": "c"}
+            ),
+            "a",
         )
         self.assertEqual(sso.username_from_claims({"email": "b", "sub": "c"}), "b")
         self.assertEqual(sso.username_from_claims({"sub": "c"}), "c")
@@ -5923,7 +6453,9 @@ class TestKnowledgeImportHttp(ServerCase):
 
     def test_importing_a_missing_file_is_a_404(self):
         status, body = self.call(
-            "POST", "/api/knowledge/import", {"path": "/non/esiste/da/nessuna/parte.txt"}
+            "POST",
+            "/api/knowledge/import",
+            {"path": "/non/esiste/da/nessuna/parte.txt"},
         )
         self.assertEqual(status, 404)
 
@@ -5933,7 +6465,8 @@ class TestKnowledgeIngestHttp(ServerCase):
 
     def test_ingesting_a_url_creates_a_document(self):
         with mock.patch(
-            "ryzhuk_os.parsers.fetch_text", return_value="la guida parla della porta 8801"
+            "ryzhuk_os.parsers.fetch_text",
+            return_value="la guida parla della porta 8801",
         ):
             status, body = self.call(
                 "POST", "/api/knowledge/ingest", {"url": "https://esempio.it/guida"}
@@ -5973,7 +6506,12 @@ class TestA2a(unittest.TestCase):
         self.assertEqual(card["skills"][0]["id"], "shell")
 
     def test_text_of_message_joins_parts(self):
-        msg = {"parts": [{"kind": "text", "text": "ciao"}, {"kind": "text", "text": "mondo"}]}
+        msg = {
+            "parts": [
+                {"kind": "text", "text": "ciao"},
+                {"kind": "text", "text": "mondo"},
+            ]
+        }
         self.assertEqual(a2a.text_of_message(msg), "ciao\nmondo")
 
     def test_text_from_result_unpacks_the_message(self):
@@ -5997,16 +6535,22 @@ class TestA2aHttp(ServerCase):
     """Le rotte A2A viste da un browser vero."""
 
     def test_cards_list_the_local_agents(self):
-        self.server_module.STORE.add_agent(name="Dora", kind="api", provider="p", model="m")
+        self.server_module.STORE.add_agent(
+            name="Dora", kind="api", provider="p", model="m"
+        )
         status, body = self.call("GET", "/api/a2a/cards")
         self.assertEqual(status, 200)
         self.assertTrue(any(c["name"] == "Dora" for c in body["agents"]))
 
     def test_rpc_routes_a_message_to_an_agent(self):
-        agent = self.server_module.STORE.add_agent(name="Dora", kind="api", provider="p", model="m")
+        agent = self.server_module.STORE.add_agent(
+            name="Dora", kind="api", provider="p", model="m"
+        )
         sm = self.server_module
         with mock.patch.object(
-            sm.HUB, "say_to_agent_now", return_value={"text": "ciao da Dora", "agentName": "Dora"}
+            sm.HUB,
+            "say_to_agent_now",
+            return_value={"text": "ciao da Dora", "agentName": "Dora"},
         ):
             status, body = self.call(
                 "POST",
@@ -6017,7 +6561,10 @@ class TestA2aHttp(ServerCase):
                     "method": "message/send",
                     "params": {
                         "agentId": agent["id"],
-                        "message": {"role": "user", "parts": [{"kind": "text", "text": "salve"}]},
+                        "message": {
+                            "role": "user",
+                            "parts": [{"kind": "text", "text": "salve"}],
+                        },
                     },
                 },
             )
@@ -6106,7 +6653,9 @@ class TestMcp(unittest.TestCase):
         store.search_messages.return_value = [
             {"author": "Dora", "thread": "agent:a", "snippet": "errore chiave qui"}
         ]
-        result = mcp_server.call_tool(store, None, "cerca_conversazioni", {"query": "errore"})
+        result = mcp_server.call_tool(
+            store, None, "cerca_conversazioni", {"query": "errore"}
+        )
         self.assertIn("errore chiave qui", result["content"][0]["text"])
 
 
@@ -6149,9 +6698,13 @@ class TestMcpHttp(ServerCase):
         self.assertIn("rivede il codice", text)
 
     def test_rpc_routes_to_an_agent(self):
-        agent = self.server_module.STORE.add_agent(name="Dora", kind="api", provider="p", model="m")
+        agent = self.server_module.STORE.add_agent(
+            name="Dora", kind="api", provider="p", model="m"
+        )
         with mock.patch.object(
-            self.server_module.HUB, "say_to_agent_now", return_value={"text": "ciao da Dora"}
+            self.server_module.HUB,
+            "say_to_agent_now",
+            return_value={"text": "ciao da Dora"},
         ):
             status, body = self.call(
                 "POST",
@@ -6211,7 +6764,9 @@ class TestMissionResume(HubCase):
         self.store.add_message(
             thread, "system", "Missione", "Missione affidata a Capo: sistemare il tetto"
         )
-        self.store.add_message(thread, "system", "Missione", "Mossa 1: creato l'agente Muratore")
+        self.store.add_message(
+            thread, "system", "Missione", "Mossa 1: creato l'agente Muratore"
+        )
         return boss, thread
 
     def test_a_thread_without_its_last_line_is_an_interrupted_mission(self):
@@ -6223,7 +6778,9 @@ class TestMissionResume(HubCase):
 
     def test_a_closed_mission_is_not_offered_again(self):
         _, thread = self._half_done()
-        self.store.add_message(thread, "system", "Missione", "Missione chiusa: obiettivo raggiunto")
+        self.store.add_message(
+            thread, "system", "Missione", "Missione chiusa: obiettivo raggiunto"
+        )
         self.assertEqual(mission_module.interrupted(self.store), [])
 
     def test_resuming_keeps_the_same_thread_and_the_work_already_done(self):
@@ -6233,7 +6790,9 @@ class TestMissionResume(HubCase):
             )
         )
         _, thread = self._half_done()
-        outcome = mission_module.resume(self.store, self.hub, self.events.append, "a" * 12)
+        outcome = mission_module.resume(
+            self.store, self.hub, self.events.append, "a" * 12
+        )
         self.assertEqual(outcome.get("thread"), thread)
         self.assertTrue(
             _wait_for(
@@ -6254,19 +6813,23 @@ class TestMissionResume(HubCase):
         )
         self.assertTrue(
             any(
-                "creato l'agente Muratore" in (m["text"] or "") for m in self.store.messages(thread)
+                "creato l'agente Muratore" in (m["text"] or "")
+                for m in self.store.messages(thread)
             )
         )
 
     def test_a_mission_whose_boss_is_gone_says_so(self):
         boss, _ = self._half_done()
         self.store.update_agent(boss["id"], enabled=0)
-        outcome = mission_module.resume(self.store, self.hub, self.events.append, "a" * 12)
+        outcome = mission_module.resume(
+            self.store, self.hub, self.events.append, "a" * 12
+        )
         self.assertIn("Capo", outcome["error"])
 
     def test_an_unknown_mission_is_refused(self):
         self.assertIn(
-            "error", mission_module.resume(self.store, self.hub, self.events.append, "f" * 12)
+            "error",
+            mission_module.resume(self.store, self.hub, self.events.append, "f" * 12),
         )
 
 
@@ -6294,14 +6857,17 @@ class TestSchedule(unittest.TestCase):
     def test_a_nonsense_clock_falls_back_to_the_interval(self):
         now = 1_000_000.0
         self.assertEqual(
-            schedule_module.next_run({"atHhmm": "25:99", "everyMin": 10}, now), now + 600
+            schedule_module.next_run({"atHhmm": "25:99", "everyMin": 10}, now),
+            now + 600,
         )
 
     def test_nothing_set_means_never(self):
         self.assertEqual(schedule_module.next_run({}, 1_000_000.0), 0.0)
 
     def test_it_says_in_words_what_it_will_do(self):
-        self.assertEqual(schedule_module.describe({"atHhmm": "08:05"}), "ogni giorno alle 08:05")
+        self.assertEqual(
+            schedule_module.describe({"atHhmm": "08:05"}), "ogni giorno alle 08:05"
+        )
         self.assertEqual(schedule_module.describe({"everyMin": 120}), "ogni 2 ore")
         self.assertEqual(schedule_module.describe({"everyMin": 15}), "ogni 15 minuti")
 
@@ -6311,7 +6877,9 @@ class TestScheduleInWork(HubCase):
 
     def setUp(self):
         super().setUp()
-        self.scheduler = schedule_module.Scheduler(self.store, self.hub, self.events.append)
+        self.scheduler = schedule_module.Scheduler(
+            self.store, self.hub, self.events.append
+        )
 
     def test_only_what_is_due_starts(self):
         self.install(FakeProvider())
@@ -6372,12 +6940,15 @@ class TestEvaluate(HubCase):
         folder = Path(tempfile.mkdtemp())
         path = folder / "valutazione.jsonl"
         path.write_text(
-            "\n".join(json.dumps(r, ensure_ascii=False) for r in righe), encoding="utf-8"
+            "\n".join(json.dumps(r, ensure_ascii=False) for r in righe),
+            encoding="utf-8",
         )
         return path
 
     def test_the_tasks_come_from_the_exported_file(self):
-        path = self._file([{"compito": "primo"}, {"compito": "secondo"}, {"non": "un compito"}])
+        path = self._file(
+            [{"compito": "primo"}, {"compito": "secondo"}, {"non": "un compito"}]
+        )
         self.assertEqual(evaluate_module.load_tasks(path, 10), ["primo", "secondo"])
 
     def test_a_missing_file_is_not_a_crash(self):
@@ -6390,13 +6961,18 @@ class TestEvaluate(HubCase):
     def test_without_tasks_nothing_starts(self):
         agent = self.store.add_agent(name="Uno")
         self.assertIn(
-            "error", evaluate_module.start(self.store, self.hub, self.events.append, [], [agent])
+            "error",
+            evaluate_module.start(
+                self.store, self.hub, self.events.append, [], [agent]
+            ),
         )
 
     def test_without_agents_nothing_starts(self):
         self.assertIn(
             "error",
-            evaluate_module.start(self.store, self.hub, self.events.append, ["un compito"], []),
+            evaluate_module.start(
+                self.store, self.hub, self.events.append, ["un compito"], []
+            ),
         )
 
     def test_every_agent_does_every_task_and_the_table_adds_up(self):
@@ -6408,11 +6984,16 @@ class TestEvaluate(HubCase):
             name="Due", kind="api", provider="deepseek", model="deepseek-reasoner"
         )
         out = evaluate_module.start(
-            self.store, self.hub, self.events.append, ["compito a", "compito b"], [uno, due]
+            self.store,
+            self.hub,
+            self.events.append,
+            ["compito a", "compito b"],
+            [uno, due],
         )
         self.assertTrue(
             _wait_for(
-                lambda: (self.store.evaluation(out["evaluationId"]) or {}).get("state") == "finita",
+                lambda: (self.store.evaluation(out["evaluationId"]) or {}).get("state")
+                == "finita",
                 20,
             )
         )
@@ -6432,11 +7013,14 @@ class TestEvaluate(HubCase):
         )
         self.assertTrue(
             _wait_for(
-                lambda: (self.store.evaluation(out["evaluationId"]) or {}).get("state") == "finita",
+                lambda: (self.store.evaluation(out["evaluationId"]) or {}).get("state")
+                == "finita",
                 20,
             )
         )
-        table = evaluate_module.summarise(self.store.evaluation(out["evaluationId"])["results"])
+        table = evaluate_module.summarise(
+            self.store.evaluation(out["evaluationId"])["results"]
+        )
         self.assertEqual(table[0]["failed"], 1)
         self.assertEqual(table[0]["answered"], 0)
 
@@ -6456,8 +7040,12 @@ class TestEvalQuality(HubCase):
             return "una risposta utile"
 
         self.install(FakeProvider(reply=reply))
-        worker = self.store.add_agent(name="Operaio", kind="api", provider="deepseek", model="m")
-        judge = self.store.add_agent(name="Giudice", kind="api", provider="deepseek", model="j")
+        worker = self.store.add_agent(
+            name="Operaio", kind="api", provider="deepseek", model="m"
+        )
+        judge = self.store.add_agent(
+            name="Giudice", kind="api", provider="deepseek", model="j"
+        )
         out = evaluate_module.start(
             self.store,
             self.hub,
@@ -6469,7 +7057,8 @@ class TestEvalQuality(HubCase):
         )
         self.assertTrue(
             _wait_for(
-                lambda: (self.store.evaluation(out["evaluationId"]) or {}).get("state") == "finita",
+                lambda: (self.store.evaluation(out["evaluationId"]) or {}).get("state")
+                == "finita",
                 20,
             )
         )
@@ -6480,8 +7069,22 @@ class TestEvalQuality(HubCase):
 
     def test_summarise_includes_the_average_score(self):
         rows = [
-            {"agent": "A", "model": "m", "answered": True, "ms": 100, "costUsd": 0.01, "score": 8},
-            {"agent": "A", "model": "m", "answered": True, "ms": 200, "costUsd": 0.02, "score": 6},
+            {
+                "agent": "A",
+                "model": "m",
+                "answered": True,
+                "ms": 100,
+                "costUsd": 0.01,
+                "score": 8,
+            },
+            {
+                "agent": "A",
+                "model": "m",
+                "answered": True,
+                "ms": 200,
+                "costUsd": 0.02,
+                "score": 6,
+            },
         ]
         table = evaluate_module.summarise(rows)
         self.assertEqual(table[0]["scoreAvg"], 7.0)
@@ -6489,17 +7092,22 @@ class TestEvalQuality(HubCase):
 
     def test_a_human_can_annotate_a_result(self):
         self.install(FakeProvider())
-        agent = self.store.add_agent(name="Uno", kind="api", provider="deepseek", model="m")
+        agent = self.store.add_agent(
+            name="Uno", kind="api", provider="deepseek", model="m"
+        )
         out = evaluate_module.start(
             self.store, self.hub, self.events.append, ["compito a"], [agent]
         )
         self.assertTrue(
             _wait_for(
-                lambda: (self.store.evaluation(out["evaluationId"]) or {}).get("state") == "finita",
+                lambda: (self.store.evaluation(out["evaluationId"]) or {}).get("state")
+                == "finita",
                 20,
             )
         )
-        updated = self.store.annotate_evaluation(out["evaluationId"], 0, 6, "cosi' cosi'")
+        updated = self.store.annotate_evaluation(
+            out["evaluationId"], 0, 6, "cosi' cosi'"
+        )
         self.assertEqual(updated["results"][0]["humanScore"], 6)
         self.assertEqual(updated["results"][0]["humanComment"], "cosi' cosi'")
 
@@ -6521,7 +7129,9 @@ class TestEvalDatasets(HubCase):
     def test_datasets_are_isolated_per_owner(self):
         self.store.add_eval_dataset("Mio", ["a"], owner="alice")
         self.store.add_eval_dataset("Suo", ["b"], owner="bob")
-        self.assertEqual([d["name"] for d in self.store.eval_datasets("alice")], ["Mio"])
+        self.assertEqual(
+            [d["name"] for d in self.store.eval_datasets("alice")], ["Mio"]
+        )
         self.assertEqual(len(self.store.eval_datasets()), 2)
 
     def test_a_dataset_can_be_updated_and_deleted(self):
@@ -6556,7 +7166,9 @@ class TestTracing(HubCase):
     def test_spans_for_trace_returns_the_whole_tree(self):
         self.store.add_span(trace_id="t1", span_id="t1", kind="traccia", name="Dora")
         self.store.add_span(trace_id="t1", parent_id="t1", kind="modello", name="Dora")
-        self.store.add_span(trace_id="t1", parent_id="t1", kind="comandi", name="comandi")
+        self.store.add_span(
+            trace_id="t1", parent_id="t1", kind="comandi", name="comandi"
+        )
         spans = self.store.spans_for_trace("t1")
         self.assertEqual(len(spans), 3)
         self.assertIn("traccia", [s["kind"] for s in spans])
@@ -6576,13 +7188,16 @@ class TestTracing(HubCase):
 
     def test_a_real_turn_leaves_a_trace(self):
         fake = self.install(FakeProvider())
-        agent = self.store.add_agent(name="Dora", kind="api", provider="deepseek", model="m")
+        agent = self.store.add_agent(
+            name="Dora", kind="api", provider="deepseek", model="m"
+        )
         out = self.hub.say_to_agent(agent["id"], "ciao")
         self.assertTrue(_wait_for(lambda: len(fake.calls) == 1, 5))
         self.assertTrue(
             _wait_for(
                 lambda: any(
-                    s["kind"] == "modello" for s in self.store.spans_for_trace(out["jobId"])
+                    s["kind"] == "modello"
+                    for s in self.store.spans_for_trace(out["jobId"])
                 ),
                 5,
             )
@@ -6597,7 +7212,13 @@ class TestMetrics(HubCase):
 
     def _reply(self, agent_id: str, name: str, cost: float, ms: int) -> None:
         self.store.add_message(
-            "agent:" + agent_id, "agent", name, "risposta", agent_id=agent_id, cost_usd=cost, ms=ms
+            "agent:" + agent_id,
+            "agent",
+            name,
+            "risposta",
+            agent_id=agent_id,
+            cost_usd=cost,
+            ms=ms,
         )
 
     def test_metrics_summarises_cost_and_latency(self):
@@ -6616,7 +7237,11 @@ class TestMetrics(HubCase):
         self.store.add_span(trace_id="t", span_id="t", kind="traccia", name="Dora")
         self.store.add_span(trace_id="t", parent_id="t", kind="modello", name="Dora")
         self.store.add_span(
-            trace_id="t", parent_id="t", kind="modello", name="Dora", error="servizio giu'"
+            trace_id="t",
+            parent_id="t",
+            kind="modello",
+            name="Dora",
+            error="servizio giu'",
         )
         m = self.store.metrics()
         self.assertEqual(m["errors"]["total"], 2)
@@ -6752,7 +7377,9 @@ class TestApiKeys(unittest.TestCase):
         self.store = _temp_store()
 
     def test_a_key_resolves_by_token_hash_and_holds_scopes(self):
-        key = self.store.add_api_key("u1", "bot", auth.hash_token("secret-token"), ["read"])
+        key = self.store.add_api_key(
+            "u1", "bot", auth.hash_token("secret-token"), ["read"]
+        )
         self.assertEqual(key["scopes"], ["read"])
         row = self.store.api_key_by_token_hash(auth.hash_token("secret-token"))
         self.assertEqual(row["user_id"], "u1")
@@ -6850,7 +7477,9 @@ class TestTemplates(unittest.TestCase):
     """Le variabili dinamiche nei prompt."""
 
     def test_known_variables_are_replaced(self):
-        out = templates.render("sono {{AGENT_NAME}}, oggi {{CURRENT_DATE}}", {"AGENT_NAME": "Dora"})
+        out = templates.render(
+            "sono {{AGENT_NAME}}, oggi {{CURRENT_DATE}}", {"AGENT_NAME": "Dora"}
+        )
         self.assertIn("Dora", out)
         self.assertNotIn("{{AGENT_NAME}}", out)
         self.assertNotIn("{{CURRENT_DATE}}", out)
@@ -6859,7 +7488,9 @@ class TestTemplates(unittest.TestCase):
         self.assertEqual(templates.render("{{NON_ESISTE}}"), "{{NON_ESISTE}}")
 
     def test_context_overrides_defaults(self):
-        self.assertEqual(templates.render("io {{USER_NAME}}", {"USER_NAME": "Alice"}), "io Alice")
+        self.assertEqual(
+            templates.render("io {{USER_NAME}}", {"USER_NAME": "Alice"}), "io Alice"
+        )
 
     def test_variables_reach_the_identity(self):
         agent = {
@@ -6878,7 +7509,9 @@ class TestStructured(unittest.TestCase):
         self.assertEqual(structured.parse_json('{"a": 1}'), {"a": 1})
 
     def test_parses_fenced_json(self):
-        self.assertEqual(structured.parse_json('prima\n```json\n{"b": 2}\n```\ndopo'), {"b": 2})
+        self.assertEqual(
+            structured.parse_json('prima\n```json\n{"b": 2}\n```\ndopo'), {"b": 2}
+        )
 
     def test_returns_none_for_garbage(self):
         self.assertIsNone(structured.parse_json("nessun json qui"))
@@ -6891,7 +7524,9 @@ class TestStructured(unittest.TestCase):
         self.assertIn("x", out)
 
     def test_parses_the_first_object_among_many(self):
-        self.assertEqual(structured.parse_json('opzioni: {"a": 1} oppure {"b": 2}'), {"a": 1})
+        self.assertEqual(
+            structured.parse_json('opzioni: {"a": 1} oppure {"b": 2}'), {"a": 1}
+        )
 
 
 class TestOpenApi(unittest.TestCase):
@@ -6932,7 +7567,13 @@ class TestAttachmentBlocks(unittest.TestCase):
                 "role": "user",
                 "content": [
                     {"text": "guarda qui", "cache": True},
-                    {"image": {"mime": "image/png", "data": "QUJD", "name": "foto.png"}},
+                    {
+                        "image": {
+                            "mime": "image/png",
+                            "data": "QUJD",
+                            "name": "foto.png",
+                        }
+                    },
                 ],
             }
         ]
@@ -6947,7 +7588,9 @@ class TestAttachmentBlocks(unittest.TestCase):
         kinds = [b["type"] for b in shaped[0]["content"]]
         self.assertEqual(kinds, ["text", "image"])
         self.assertEqual(shaped[0]["content"][1]["source"]["media_type"], "image/png")
-        self.assertEqual(shaped[0]["content"][0].get("cache_control"), {"type": "ephemeral"})
+        self.assertEqual(
+            shaped[0]["content"][0].get("cache_control"), {"type": "ephemeral"}
+        )
 
     def test_an_openai_message_without_images_stays_a_plain_string(self):
         plain = providers._openai_content(  # noqa: SLF001
@@ -6958,7 +7601,9 @@ class TestAttachmentBlocks(unittest.TestCase):
     def test_an_openai_message_with_an_image_becomes_parts(self):
         parts = providers._openai_content(self._messages()[0])  # noqa: SLF001
         self.assertEqual([p["type"] for p in parts], ["text", "image_url"])
-        self.assertTrue(parts[1]["image_url"]["url"].startswith("data:image/png;base64,"))
+        self.assertTrue(
+            parts[1]["image_url"]["url"].startswith("data:image/png;base64,")
+        )
 
 
 class TestAttachmentsInWork(HubCase):
@@ -6974,7 +7619,11 @@ class TestAttachmentsInWork(HubCase):
         def attach(message_id):
             return [
                 self.store.add_attachment(
-                    message_id, "schermata.png", "image/png", picture.stat().st_size, str(picture)
+                    message_id,
+                    "schermata.png",
+                    "image/png",
+                    picture.stat().st_size,
+                    str(picture),
                 )
             ]
 
@@ -6993,7 +7642,12 @@ class TestAttachmentsInWork(HubCase):
         def attach(message_id):
             return [
                 self.store.add_attachment(
-                    message_id, "note.txt", "text/plain", 20, "", "il capitolato cambia il lunedi"
+                    message_id,
+                    "note.txt",
+                    "text/plain",
+                    20,
+                    "",
+                    "il capitolato cambia il lunedi",
                 )
             ]
 
@@ -7010,7 +7664,11 @@ class TestAttachmentsInWork(HubCase):
         def attach(message_id):
             return [
                 self.store.add_attachment(
-                    message_id, "sparita.png", "image/png", 10, "/non/ci/sono/sparita.png"
+                    message_id,
+                    "sparita.png",
+                    "image/png",
+                    10,
+                    "/non/ci/sono/sparita.png",
                 )
             ]
 
@@ -7044,7 +7702,9 @@ class TestEvalHttp(ServerCase):
         self.assertEqual(gone["deleted"], ds["id"])
 
     def test_an_empty_dataset_is_refused(self):
-        status, _ = self.call("POST", "/api/eval-datasets", {"name": "", "tasks": ["a"]})
+        status, _ = self.call(
+            "POST", "/api/eval-datasets", {"name": "", "tasks": ["a"]}
+        )
         self.assertEqual(status, 400)
         status, _ = self.call("POST", "/api/eval-datasets", {"name": "X", "tasks": []})
         self.assertEqual(status, 400)
@@ -7092,10 +7752,14 @@ class TestKnowledgeRagHttp(ServerCase):
     """La rotta del contesto: i pezzi pertinenti, o tutta la base."""
 
     def test_the_context_route_returns_the_block_or_everything(self):
-        self.server_module.STORE.knowledge.ingest("Guida", "il server ascolta sulla porta 8801")
+        self.server_module.STORE.knowledge.ingest(
+            "Guida", "il server ascolta sulla porta 8801"
+        )
         _, full = self.call("POST", "/api/knowledge/context", {"full": True})
         self.assertIn("tutti i documenti", full["context"])
-        _, block = self.call("POST", "/api/knowledge/context", {"query": "porta del server"})
+        _, block = self.call(
+            "POST", "/api/knowledge/context", {"query": "porta del server"}
+        )
         self.assertIn("CONOSCENZA", block["context"])
 
 
@@ -7106,7 +7770,9 @@ class TestPromptVersioningHttp(ServerCase):
         _, created = self.call("POST", "/api/prompts", {"title": "r", "text": "uno"})
         pid = created["prompt"]["id"]
         _, saved = self.call(
-            "POST", f"/api/prompts/{pid}/versions", {"text": "due", "note": "migliorato"}
+            "POST",
+            f"/api/prompts/{pid}/versions",
+            {"text": "due", "note": "migliorato"},
         )
         self.assertEqual(saved["version"]["version"], 2)
         _, versions = self.call("GET", f"/api/prompts/{pid}/versions")
@@ -7156,10 +7822,14 @@ class TestProductivityHttp(ServerCase):
 
     def test_labels_and_export_routes(self):
         _, label = self.call(
-            "POST", "/api/labels", {"resource": "agent:pin", "pinned": True, "tags": ["x"]}
+            "POST",
+            "/api/labels",
+            {"resource": "agent:pin", "pinned": True, "tags": ["x"]},
         )
         self.assertTrue(label["label"]["pinned"])
-        self.server_module.STORE.add_message("agent:pin", "user", "Operatore", "ciao mondo")
+        self.server_module.STORE.add_message(
+            "agent:pin", "user", "Operatore", "ciao mondo"
+        )
         _, out = self.call("POST", "/api/export", {"format": "csv"})
         self.assertIn("createdAt", out["content"].splitlines()[0])
         self.assertEqual(out["format"], "csv")
@@ -7194,7 +7864,9 @@ class TestExtensibilityHttp(ServerCase):
                 "edges": [],
             },
         )
-        _, out = self.call("POST", f"/api/workflows/{wf['id']}/trigger", {"text": "ciao"})
+        _, out = self.call(
+            "POST", f"/api/workflows/{wf['id']}/trigger", {"text": "ciao"}
+        )
         self.assertIn("runId", out)
         self.server_module.STORE.delete_workflow(wf["id"])
         self.server_module.STORE.delete_agent(agent["id"])
@@ -7207,7 +7879,9 @@ class TestWebSocketFraming(unittest.TestCase):
     """Il protocollo WebSocket, ridotto a funzioni pure."""
 
     def test_the_accept_key_matches_the_rfc_vector(self):
-        self.assertEqual(ws.accept_key("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
+        self.assertEqual(
+            ws.accept_key("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+        )
 
     def test_a_frame_roundtrips_through_the_decoder(self):
         for opcode, payload in ((ws.OP_TEXT, b"ciao"), (ws.OP_BINARY, b"\x00\x01\xff")):
@@ -7435,7 +8109,8 @@ class TestTerminalWebSocketSessions(ServerCase):
         client = self.open(self.sid, cursor=cursor)
         info = client.wait_text("attached")
         assert info is not None
-        self.assertLessEqual(info["replayed"], 5)  # al piu' un prompt sopraggiunto
+        # al piu' un prompt sopraggiunto
+        self.assertLessEqual(info["replayed"], 5)
         client.send(ws.OP_BINARY, b"echo nuovoMARK\n")
         self.assertTrue(client.wait_binary(b"nuovoMARK"))
         self.assertNotIn(b"vecchioMARK", client.binary())
@@ -7458,9 +8133,12 @@ class TestTerminalWebSocketSessions(ServerCase):
         status, body = self.call("GET", "/api/terminal-sessions")
         listed = {entry["id"]: entry for entry in body["sessions"]}
         self.assertTrue(listed[self.sid]["alive"])
-        # L'output prodotto a pannello staccato finisce comunque nel trascritto.
+        # L'output prodotto a pannello staccato finisce comunque nel
+        # trascritto.
         self.session().write(b"echo mentreAssenteMARK\n")
-        self.assertTrue(_wait_for(lambda: "mentreAssenteMARK" in self.session().transcript))
+        self.assertTrue(
+            _wait_for(lambda: "mentreAssenteMARK" in self.session().transcript)
+        )
         again = self.open(self.sid)
         again.wait_text("attached")
         self.assertTrue(again.wait_binary(b"restoMARK"))
@@ -7482,7 +8160,9 @@ class TestTerminalWebSocketSessions(ServerCase):
         self.assertIsNotNone(error)
         self.assertIn("sconosciuta", error["message"])
         deadline = time.time() + 5
-        while time.time() < deadline and not any(op == ws.OP_CLOSE for op, _ in client.frames):
+        while time.time() < deadline and not any(
+            op == ws.OP_CLOSE for op, _ in client.frames
+        ):
             client.pull()
         self.assertTrue(any(op == ws.OP_CLOSE for op, _ in client.frames))
 
@@ -7492,7 +8172,9 @@ class TestTerminalWebSocketSessions(ServerCase):
         self.assertEqual(client.status, 101)
         client.send(ws.OP_BINARY, b"echo compatMARK\n")
         self.assertTrue(client.wait_binary(b"compatMARK"))
-        self.assertEqual(len(self.server_module.TERMINAL_SESSIONS.list_sessions()), before)
+        self.assertEqual(
+            len(self.server_module.TERMINAL_SESSIONS.list_sessions()), before
+        )
 
     def test_a_wrong_token_is_refused_before_any_upgrade(self):
         client = self.open(self.sid, token="sbagliato")
@@ -7511,7 +8193,9 @@ class TestTerminalWebSocketSessions(ServerCase):
 
     def test_a_missing_cwd_is_a_readable_400(self):
         status, body = self.call(
-            "POST", "/api/terminal-sessions", {"profile": "default", "cwd": self.cwd + "/nonesiste"}
+            "POST",
+            "/api/terminal-sessions",
+            {"profile": "default", "cwd": self.cwd + "/nonesiste"},
         )
         self.assertEqual(status, 400)
         self.assertIn("non esiste", body["error"])
@@ -7523,19 +8207,28 @@ class TestTerminalWebSocketSessions(ServerCase):
 
     def test_an_operator_cannot_use_the_terminal_routes(self):
         self.call(
-            "POST", "/api/users", {"username": "op_term", "password": "pw", "role": "operator"}
+            "POST",
+            "/api/users",
+            {"username": "op_term", "password": "pw", "role": "operator"},
         )
         _, login = self.call(
             "POST", "/api/login", {"username": "op_term", "password": "pw"}, token=False
         )
         operator = login["token"]
-        self.assertEqual(self.call("GET", "/api/terminal-sessions", token=operator)[0], 403)
         self.assertEqual(
-            self.call("POST", "/api/terminal-sessions", {"profile": "default"}, token=operator)[0],
+            self.call("GET", "/api/terminal-sessions", token=operator)[0], 403
+        )
+        self.assertEqual(
+            self.call(
+                "POST", "/api/terminal-sessions", {"profile": "default"}, token=operator
+            )[0],
             403,
         )
         self.assertEqual(
-            self.call("DELETE", f"/api/terminal-sessions/{self.sid}", token=operator)[0], 403
+            self.call("DELETE", f"/api/terminal-sessions/{self.sid}", token=operator)[
+                0
+            ],
+            403,
         )
 
 
@@ -7564,7 +8257,9 @@ class TestLsp(unittest.TestCase):
             (root / "rotto.py").write_text("def f(:\n    pass\n", encoding="utf-8")
             client = lsp.LspClient()
             try:
-                client.open(root, "mod.py", (root / "mod.py").read_text(encoding="utf-8"))
+                client.open(
+                    root, "mod.py", (root / "mod.py").read_text(encoding="utf-8")
+                )
                 self.assertTrue(client.available)
                 hover = client.hover(root, "mod.py", 0, 4)
                 self.assertIsNotNone(hover)
@@ -7596,7 +8291,9 @@ class TestSelfeditHunks(unittest.TestCase):
         self.assertEqual(len(hunks), 2)
         self.assertEqual(hunks[0]["oldStart"], 1)
         self.assertEqual(hunks[1]["oldStart"], 10)
-        self.assertEqual([entry["kind"] for entry in hunks[0]["lines"]], ["context", "del", "add"])
+        self.assertEqual(
+            [entry["kind"] for entry in hunks[0]["lines"]], ["context", "del", "add"]
+        )
 
     def test_selected_hunks_are_applied_only_those(self):
         text = "def f():\n    return 1\n\n\ndef g():\n    return 9\n"
@@ -7633,7 +8330,9 @@ class TestMentions(unittest.TestCase):
         self.index = code_index.CodeIndex()
 
     def test_file_mentions_resolve_to_content(self):
-        (self.root / "note.txt").write_text("prima riga\nseconda riga\n", encoding="utf-8")
+        (self.root / "note.txt").write_text(
+            "prima riga\nseconda riga\n", encoding="utf-8"
+        )
         context = mentions.resolve("@file:note.txt", self.root, self.index)
         self.assertIn("FILE note.txt", context)
         self.assertIn("seconda riga", context)
@@ -7717,7 +8416,9 @@ class TestCompletion(unittest.TestCase):
             "def apri_file(percorso):\n    with open(percorso) as f:\n        return f.read()\n",
             encoding="utf-8",
         )
-        suggestions = completion.local_suggestions(self.root, "with open(", len("with open("))
+        suggestions = completion.local_suggestions(
+            self.root, "with open(", len("with open(")
+        )
         self.assertIn("percorso", suggestions)
 
     def test_complete_falls_back_to_local_without_credentials(self):
@@ -7731,7 +8432,9 @@ class TestCompletion(unittest.TestCase):
     def test_complete_prefers_fim_when_a_key_exists(self):
         store = _temp_store()
         store.add_credential("deepseek", "chiave", "sk-segretissimo")
-        with mock.patch.object(completion, "fim_suggestions", return_value="return None\n"):
+        with mock.patch.object(
+            completion, "fim_suggestions", return_value="return None\n"
+        ):
             out = completion.complete(store, self.root, "def f():\n    ", 10)
         self.assertEqual(out, ["return None\n"])
 
@@ -7769,9 +8472,13 @@ class TestSkills(unittest.TestCase):
         self.assertEqual(skill["body"], "fai cosi")
 
     def test_listing_brief_and_relevant_context(self):
-        skills.save_skill("deploy", "come fare il deploy", "passi per deployare", self.root)
+        skills.save_skill(
+            "deploy", "come fare il deploy", "passi per deployare", self.root
+        )
         skills.save_skill("ricette", "ricette di cucina", "impasta e cuoci", self.root)
-        self.assertEqual([s["name"] for s in skills.list_skills(self.root)], ["deploy", "ricette"])
+        self.assertEqual(
+            [s["name"] for s in skills.list_skills(self.root)], ["deploy", "ricette"]
+        )
         self.assertIn("deploy", skills.brief(self.root))
         ctx = skills.context_for("come deployare il progetto", root=self.root)
         self.assertIn("deploy", ctx)
@@ -7797,7 +8504,9 @@ class TestCodeIndex(unittest.TestCase):
     def test_symbols_are_extracted_from_python(self):
         symbols = code_index.extract_symbols(
             "app.py",
-            ("import os, sys\ndef saluta(nome):\n    return 'ciao'\nclass Persona:\n    pass\n"),
+            (
+                "import os, sys\ndef saluta(nome):\n    return 'ciao'\nclass Persona:\n    pass\n"
+            ),
         )
         names = [(s["kind"], s["name"]) for s in symbols]
         self.assertIn(("import", "os"), names)
@@ -7826,9 +8535,12 @@ class TestCodeIndex(unittest.TestCase):
         index = code_index.CodeIndex()
         index.index_file("lib.py", "def leggi_file(percorso):\n    pass\n")
         index.index_file("lib2.py", "def leggi_config():\n    pass\n")
-        self.assertEqual([d["name"] for d in index.definitions("leggi_file")], ["leggi_file"])
         self.assertEqual(
-            sorted(s["name"] for s in index.symbols("leggi")), ["leggi_config", "leggi_file"]
+            [d["name"] for d in index.definitions("leggi_file")], ["leggi_file"]
+        )
+        self.assertEqual(
+            sorted(s["name"] for s in index.symbols("leggi")),
+            ["leggi_config", "leggi_file"],
         )
         self.assertEqual(len(index), 2)
 
@@ -7863,7 +8575,9 @@ class TestCodeHttp(ServerCase):
         self.assertTrue(any(r["name"] == "saluta" for r in body["results"]))
 
     def test_mentions_are_queryable_over_http(self):
-        self.server_module.HUB.code_index.index_file("main.py", "def avvia():\n    pass\n")
+        self.server_module.HUB.code_index.index_file(
+            "main.py", "def avvia():\n    pass\n"
+        )
         status, body = self.call("GET", "/api/mentions?q=avvia")
         self.assertEqual(status, 200)
         self.assertTrue(any(s["name"] == "avvia" for s in body["symbols"]))
@@ -7874,7 +8588,9 @@ class TestCodeHttp(ServerCase):
             "def apri_file(percorso):\n    with open(percorso) as f:\n        return f.read()\n",
             encoding="utf-8",
         )
-        self.call("POST", "/api/settings", {"key": "cartella_progetto", "value": folder})
+        self.call(
+            "POST", "/api/settings", {"key": "cartella_progetto", "value": folder}
+        )
         try:
             status, body = self.call(
                 "POST",
@@ -7888,7 +8604,9 @@ class TestCodeHttp(ServerCase):
             self.assertEqual(status, 200)
             self.assertIsInstance(body["suggestions"], list)
         finally:
-            self.call("POST", "/api/settings", {"key": "cartella_progetto", "value": ""})
+            self.call(
+                "POST", "/api/settings", {"key": "cartella_progetto", "value": ""}
+            )
 
 
 # ------------------------------------------------------- terminale (agente)
@@ -7988,7 +8706,9 @@ class TestTerminalHttp(ServerCase):
         return header + mask + masked
 
     def test_the_handshake_answers_with_the_accept_key(self):
-        sock, status, headers, key = self._open("/terminal?token=" + self.server_module.TOKEN)
+        sock, status, headers, key = self._open(
+            "/terminal?token=" + self.server_module.TOKEN
+        )
         self.assertIn("101", status)
         self.assertEqual(headers.get("sec-websocket-accept"), ws.accept_key(key))
         sock.sendall(self._client_frame(ws.OP_CLOSE))
@@ -8012,7 +8732,9 @@ class TestTerminalHttp(ServerCase):
             url = f"http://127.0.0.1:{self.port}{asset}"
             with urllib.request.urlopen(url, timeout=10) as response:
                 self.assertEqual(response.status, 200)
-                self.assertEqual(response.headers["Content-Type"].split(";")[0], "text/javascript")
+                self.assertEqual(
+                    response.headers["Content-Type"].split(";")[0], "text/javascript"
+                )
                 self.assertIn(marker, response.read())
 
     def test_the_vendored_cytoscape_asset_is_served_and_matches_its_provenance(self):
@@ -8021,14 +8743,22 @@ class TestTerminalHttp(ServerCase):
         scritto a mano qui, si ricontrolla quello gia' dichiarato in
         PROVENANCE.txt cosi' un file sostituito senza aggiornare la
         provenienza fa fallire il test invece di passare in silenzio."""
-        root = Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "vendor" / "cytoscape"
+        root = (
+            Path(__file__).resolve().parents[1]
+            / "ryzhuk_os"
+            / "web"
+            / "vendor"
+            / "cytoscape"
+        )
         provenance = (root / "PROVENANCE.txt").read_text(encoding="utf-8")
         atteso = re.search(r"sha256:\s*([0-9a-f]{64})", provenance)
         self.assertIsNotNone(atteso, "PROVENANCE.txt deve dichiarare uno sha256")
         url = f"http://127.0.0.1:{self.port}/vendor/cytoscape/cytoscape.min.js"
         with urllib.request.urlopen(url, timeout=10) as response:
             self.assertEqual(response.status, 200)
-            self.assertEqual(response.headers["Content-Type"].split(";")[0], "text/javascript")
+            self.assertEqual(
+                response.headers["Content-Type"].split(";")[0], "text/javascript"
+            )
             corpo = response.read()
         self.assertEqual(hashlib.sha256(corpo).hexdigest(), atteso.group(1))
         self.assertIn(b"cytoscape", corpo[:2000].lower())
@@ -8037,7 +8767,9 @@ class TestTerminalHttp(ServerCase):
         index_html = (
             Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "index.html"
         ).read_text(encoding="utf-8")
-        self.assertIn('<script src="/vendor/cytoscape/cytoscape.min.js"></script>', index_html)
+        self.assertIn(
+            '<script src="/vendor/cytoscape/cytoscape.min.js"></script>', index_html
+        )
 
 
 # --------------------------------------------- correzioni dalla mappa (1.13.1)
@@ -8057,7 +8789,11 @@ class TestRoomAttachments(HubCase):
         def attach(message_id):
             return [
                 self.store.add_attachment(
-                    message_id, "bozza.png", "image/png", picture.stat().st_size, str(picture)
+                    message_id,
+                    "bozza.png",
+                    "image/png",
+                    picture.stat().st_size,
+                    str(picture),
                 )
             ]
 
@@ -8070,7 +8806,9 @@ class TestRoomAttachments(HubCase):
         blocks = fake.calls[0]["messages"][-1]["content"]
         self.assertEqual(sum(1 for b in blocks if b.get("image")), 1)
         self.assertTrue(
-            said(fake.calls[0]["messages"][-1]).rstrip().endswith("Scrivi il tuo intervento."),
+            said(fake.calls[0]["messages"][-1])
+            .rstrip()
+            .endswith("Scrivi il tuo intervento."),
             "la richiesta di parlare resta in fondo",
         )
 
@@ -8082,7 +8820,9 @@ class TestRoomAttachments(HubCase):
         self.hub.room_say(room["id"], "ciao")
         self.hub.room_turn(room["id"])
         self.assertTrue(_wait_for(lambda: len(fake.calls) == 1))
-        self.assertNotIn("Allegati dell'ultimo messaggio", said(fake.calls[0]["messages"][-1]))
+        self.assertNotIn(
+            "Allegati dell'ultimo messaggio", said(fake.calls[0]["messages"][-1])
+        )
 
 
 class _BossThatWaits:
@@ -8125,7 +8865,9 @@ class TestMissionStop(MissionCase):
         mission_id = started["missionId"]
         self.assertTrue(boss.started.wait(5))
         self.assertIn(mission_id, mission_module.running())
-        self.assertEqual(mission_module.stop(self.hub, mission_id), {"stopped": mission_id})
+        self.assertEqual(
+            mission_module.stop(self.hub, mission_id), {"stopped": mission_id}
+        )
         self.assertTrue(_wait_for(lambda: mission_id not in mission_module.running()))
         self.assertEqual(boss.turns, 1, "dopo il fermo il capo non fa altre mosse")
         texts = [m["text"] for m in self.store.messages("mission:" + mission_id)]
@@ -8155,7 +8897,9 @@ class TestMapFixesHttp(ServerCase):
             f"/api/rooms/{room['id']}/say",
             {
                 "text": "",
-                "attachments": [{"name": "verbale.txt", "mime": "text/plain", "data": data}],
+                "attachments": [
+                    {"name": "verbale.txt", "mime": "text/plain", "data": data}
+                ],
             },
         )
         self.assertEqual(status, 200, body)
@@ -8178,9 +8922,9 @@ class TestMapFixesHttp(ServerCase):
 class TestMapFixesPage(unittest.TestCase):
     """I difetti trovati con la mappa dell'interfaccia non devono tornare."""
 
-    page = (Path(__file__).resolve().parent.parent / "ryzhuk_os" / "web" / "index.html").read_text(
-        encoding="utf-8"
-    )
+    page = (
+        Path(__file__).resolve().parent.parent / "ryzhuk_os" / "web" / "index.html"
+    ).read_text(encoding="utf-8")
 
     def test_a_mission_has_its_own_pane_with_stop_and_resume(self):
         self.assertIn("function renderMissionPane(", self.page)
@@ -8201,18 +8945,24 @@ class TestMapFixesPage(unittest.TestCase):
         self.assertIn("inAttesa", head)
 
     def test_closing_any_window_forgets_the_open_comparison(self):
-        self.assertIn("confrontoAperto = null; $('modal').classList.add('hidden')", self.page)
+        self.assertIn(
+            "confrontoAperto = null; $('modal').classList.add('hidden')", self.page
+        )
         self.assertIn("var confrontoAperto", self.page)
 
     def test_search_results_open_only_what_has_a_page(self):
-        self.assertIn("if (kind === 'confronto') { mostraConfronto(id); return; }", self.page)
+        self.assertIn(
+            "if (kind === 'confronto') { mostraConfronto(id); return; }", self.page
+        )
 
     def test_the_workflow_editor_can_unlink_and_stop(self):
         self.assertIn("data-wfunlink", self.page)
         self.assertIn("/api/workflows/runs/' + id + '/stop'", self.page)
 
     def test_memory_pane_has_no_leftover_handlers(self):
-        memory = self.page.split("async function renderMemory(a)", 1)[1].split("\nfunction ", 1)[0]
+        memory = self.page.split("async function renderMemory(a)", 1)[1].split(
+            "\nfunction ", 1
+        )[0]
         self.assertNotIn("saveConnectors", memory)
         self.assertNotIn("saveShell", memory)
 
@@ -8223,9 +8973,9 @@ class TestMapFixesPage(unittest.TestCase):
 class TestShellBase(unittest.TestCase):
     """Legge index.html e ne verifica la struttura del guscio."""
 
-    page = (Path(__file__).resolve().parent.parent / "ryzhuk_os" / "web" / "index.html").read_text(
-        encoding="utf-8"
-    )
+    page = (
+        Path(__file__).resolve().parent.parent / "ryzhuk_os" / "web" / "index.html"
+    ).read_text(encoding="utf-8")
 
 
 class TestShellStructure(TestShellBase):
@@ -8256,7 +9006,9 @@ class TestShellStructure(TestShellBase):
     def test_the_section_pages_are_all_in_pagine(self):
         pagine = self.page.split("const PAGINE = {", 1)[1].split("};", 1)[0]
         for surface in surfaces.surfaces():
-            self.assertIn(f"'{surface['id']}':", pagine, f"manca {surface['id']} in PAGINE")
+            self.assertIn(
+                f"'{surface['id']}':", pagine, f"manca {surface['id']} in PAGINE"
+            )
 
     def test_the_shell_and_the_registry_declare_the_same_pages(self):
         """Nessuna pagina puo' esistere da una parte sola."""
@@ -8431,11 +9183,17 @@ class TestShellTerminalTeardown(TestShellBase):
 
     def test_leaving_the_page_disposes_the_terminal(self):
         self.assertIn("addEventListener('pagehide'", self.page)
-        self.assertIn("disposeTerminal()", self.page.split("addEventListener('pagehide'", 1)[1])
+        self.assertIn(
+            "disposeTerminal()", self.page.split("addEventListener('pagehide'", 1)[1]
+        )
 
     def test_mounting_another_page_disposes_the_terminal_first(self):
         sgancia = self.page.split("const sgancia = () => {", 1)[1].split("\n  };", 1)[0]
-        self.assertIn("if (term) disposeTerminal();", sgancia, "sgancia deve smontare il terminale")
+        self.assertIn(
+            "if (term) disposeTerminal();",
+            sgancia,
+            "sgancia deve smontare il terminale",
+        )
         self.assertLess(
             sgancia.index("disposeTerminal()"),
             sgancia.index("sheet.innerHTML = ''"),
@@ -8445,21 +9203,35 @@ class TestShellTerminalTeardown(TestShellBase):
     def test_the_terminal_is_not_built_for_a_transient_visit(self):
         """Nascere e morire nello stesso istante lascia callback di xterm in volo."""
         pannello = self.page.split("function terminalPanel()", 1)[1].split("\n}", 1)[0]
-        self.assertIn("setTimeout(", pannello, "xterm si deve aprire solo se la pagina resta")
-        self.assertNotIn("new Terminal(", pannello, "xterm non nasce dentro terminalPanel")
-        self.assertIn("new Terminal(", self.page.split("function apriTerminale()", 1)[1])
+        self.assertIn(
+            "setTimeout(", pannello, "xterm si deve aprire solo se la pagina resta"
+        )
+        self.assertNotIn(
+            "new Terminal(", pannello, "xterm non nasce dentro terminalPanel"
+        )
+        self.assertIn(
+            "new Terminal(", self.page.split("function apriTerminale()", 1)[1]
+        )
 
     def test_closing_the_panel_cancels_a_pending_terminal(self):
         blocco = self.page.split("function disposeTerminal()", 1)[1].split("\n}", 1)[0]
-        self.assertIn("clearTimeout(termTimer)", blocco, "un montaggio in attesa va annullato")
+        self.assertIn(
+            "clearTimeout(termTimer)", blocco, "un montaggio in attesa va annullato"
+        )
 
     def test_socket_callbacks_survive_a_disposed_terminal(self):
-        handlers = self.page.split("socket.onmessage = (ev) => {", 1)[1].split("};", 1)[0]
+        handlers = self.page.split("socket.onmessage = (ev) => {", 1)[1].split("};", 1)[
+            0
+        ]
         self.assertIn(
-            "if (!term) return;", handlers, "onmessage deve uscire se il terminale e' chiuso"
+            "if (!term) return;",
+            handlers,
+            "onmessage deve uscire se il terminale e' chiuso",
         )
         onerror = self.page.split("socket.onerror = () => {", 1)[1].split("};", 1)[0]
-        self.assertIn("if (term)", onerror, "onerror deve scrivere solo su un terminale vivo")
+        self.assertIn(
+            "if (term)", onerror, "onerror deve scrivere solo su un terminale vivo"
+        )
 
 
 class TestSnapshotVersion(ServerCase):
@@ -8476,9 +9248,9 @@ class TestSnapshotVersion(ServerCase):
 class TestCampoPercorsoStatico(unittest.TestCase):
     """T-103: ogni input che chiede un percorso e' un `.campo-percorso` con «Sfoglia…»."""
 
-    page = (Path(__file__).resolve().parent.parent / "ryzhuk_os" / "web" / "index.html").read_text(
-        encoding="utf-8"
-    )
+    page = (
+        Path(__file__).resolve().parent.parent / "ryzhuk_os" / "web" / "index.html"
+    ).read_text(encoding="utf-8")
 
     # id -> dove vive (tutti gli input di percorso convertiti da T-103)
     CAMPI = {
@@ -8501,7 +9273,12 @@ class TestCampoPercorsoStatico(unittest.TestCase):
         self.assertIn("window.scegliPercorso = function", self.page)
         self.assertIn('<style id="stile-percorso">', self.page)
         self.assertIn('<script id="js-percorso">', self.page)
-        for rotta in ("/api/fs/places", "/api/fs/list", "/api/fs/check", "/api/fs/mkdir"):
+        for rotta in (
+            "/api/fs/places",
+            "/api/fs/list",
+            "/api/fs/check",
+            "/api/fs/mkdir",
+        ):
             self.assertIn(rotta, self.page)
 
     def test_ogni_input_di_percorso_sta_in_un_campo_con_sfoglia(self):
@@ -8518,17 +9295,22 @@ class TestCampoPercorsoStatico(unittest.TestCase):
         self.assertIn("campoPercorsoHtml({id: 'cfgarg-' + e.key", self.page)
         self.assertIn("classe: 'cfgarg'", self.page)
         self.assertIn("sezioneCartelleEPercorsi(data.settings)", self.page)
-        self.assertIn("PERCORSI_IMPOSTAZIONI[row.key] ? campoImpostazione(row)", self.page)
+        self.assertIn(
+            "PERCORSI_IMPOSTAZIONI[row.key] ? campoImpostazione(row)", self.page
+        )
         self.assertIn("Cartelle e percorsi", self.page)
 
     def test_le_chiavi_di_percorso_sono_impostazioni_vere(self):
         from ryzhuk_os import permissions
 
         chiavi = {riga["key"] for riga in permissions.SETTINGS}
-        blocco = self.page.split("const PERCORSI_IMPOSTAZIONI = {", 1)[1].split("};", 1)[0]
+        blocco = self.page.split("const PERCORSI_IMPOSTAZIONI = {", 1)[1].split(
+            "};", 1
+        )[0]
         dichiarate = set(re.findall(r"^\s+(\w+): \{kind:", blocco, re.M))
         self.assertEqual(
-            dichiarate, {"cartella_progetto", "code_memory_root", "failure_catalog_path"}
+            dichiarate,
+            {"cartella_progetto", "code_memory_root", "failure_catalog_path"},
         )
         self.assertLessEqual(dichiarate, chiavi)
 

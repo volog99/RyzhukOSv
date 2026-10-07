@@ -5,6 +5,7 @@ SHA-256 before registration in SecureToolRuntime. Only approved, non-executable 
 packages are written into the local skill store; arbitrary plugin execution is never
 performed by this module.
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -17,8 +18,8 @@ from typing import Callable
 
 from .provenance import checksum
 from .secure_tool_runtime import SecureToolRuntime, ToolManifest, ToolRuntimeError
+from .skill_plugin_manager import ManagedPackage
 from .skills import parse_skill, save_skill
-from .skill_plugin_manager import ManagedPackage, PackageError
 
 
 class MarketplaceInstallError(RuntimeError):
@@ -67,7 +68,9 @@ class HttpPackageFetcher:
                         break
                     total += len(chunk)
                     if total > self.max_bytes:
-                        raise MarketplaceInstallError("package exceeds download size limit")
+                        raise MarketplaceInstallError(
+                            "package exceeds download size limit"
+                        )
                     chunks.append(chunk)
                 return DownloadedPackage(
                     b"".join(chunks),
@@ -77,7 +80,9 @@ class HttpPackageFetcher:
         except MarketplaceInstallError:
             raise
         except Exception as error:
-            raise MarketplaceInstallError("package download failed: " + str(error)) from error
+            raise MarketplaceInstallError(
+                "package download failed: " + str(error)
+            ) from error
 
     @staticmethod
     def _reject_private_host(hostname: str) -> None:
@@ -88,7 +93,9 @@ class HttpPackageFetcher:
         for address in {item[4][0] for item in addresses}:
             ip = ipaddress.ip_address(address)
             if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
-                raise MarketplaceInstallError("private/local package hosts are not allowed")
+                raise MarketplaceInstallError(
+                    "private/local package hosts are not allowed"
+                )
 
 
 class GovernedMarketplaceInstaller:
@@ -112,7 +119,9 @@ class GovernedMarketplaceInstaller:
         if not package.approved or package.state.value != "approved":
             raise MarketplaceInstallError("package must be explicitly approved")
         if package.manifest.kind.lower() != "skill":
-            raise MarketplaceInstallError("automatic preflight supports only skill packages")
+            raise MarketplaceInstallError(
+                "automatic preflight supports only skill packages"
+            )
         if not package.manifest.license_name.strip():
             raise MarketplaceInstallError("package license is missing")
         parsed = urllib.parse.urlparse(package.manifest.source_url)

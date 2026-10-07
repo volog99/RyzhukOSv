@@ -44,7 +44,10 @@ class TestConvertToGguf(unittest.TestCase):
                 return FakeCompletedProcess(0)
 
             result = ollama_export.convert_to_gguf(
-                Path(tmp) / "merged", gguf_path, llama_cpp_dir=llama_cpp_dir, run=fake_run
+                Path(tmp) / "merged",
+                gguf_path,
+                llama_cpp_dir=llama_cpp_dir,
+                run=fake_run,
             )
             self.assertEqual(result, gguf_path)
             self.assertTrue(gguf_path.exists())
@@ -53,7 +56,9 @@ class TestConvertToGguf(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             llama_cpp_dir = Path(tmp) / "llama.cpp"
             llama_cpp_dir.mkdir()
-            (llama_cpp_dir / "convert_hf_to_gguf.py").write_text("# fake", encoding="utf-8")
+            (llama_cpp_dir / "convert_hf_to_gguf.py").write_text(
+                "# fake", encoding="utf-8"
+            )
 
             def fake_run(cmd, **kwargs):
                 return FakeCompletedProcess(1, stderr="unsupported architecture")
@@ -88,19 +93,25 @@ class TestOllamaCreate(unittest.TestCase):
             def fake_run(cmd, **kwargs):
                 return FakeCompletedProcess(0, stdout="success")
 
-            result = ollama_export.ollama_create("ryzhuk-smoke:0.1", modelfile, run=fake_run)
+            result = ollama_export.ollama_create(
+                "ryzhuk-smoke:0.1", modelfile, run=fake_run
+            )
             self.assertEqual(result["name"], "ryzhuk-smoke:0.1")
 
 
 class TestExportModelEndToEnd(unittest.TestCase):
-    def test_export_model_merges_converts_and_creates_with_simulated_stack(self) -> None:
+    def test_export_model_merges_converts_and_creates_with_simulated_stack(
+        self,
+    ) -> None:
         with TemporaryDirectory() as tmp:
             output_dir = Path(tmp) / "export"
             fake_merged_marker = Path(tmp) / "merged-called"
 
             def fake_prepare(base_model_id, out_dir, *, adapter_dir=None):
                 Path(out_dir).mkdir(parents=True, exist_ok=True)
-                fake_merged_marker.write_text(f"{base_model_id}:{adapter_dir}", encoding="utf-8")
+                fake_merged_marker.write_text(
+                    f"{base_model_id}:{adapter_dir}", encoding="utf-8"
+                )
                 return Path(out_dir)
 
             def fake_convert(merged_dir, gguf_path, **kwargs):
@@ -112,9 +123,15 @@ class TestExportModelEndToEnd(unittest.TestCase):
                 return {"name": name, "stdout": "ok"}
 
             with (
-                mock.patch.object(ollama_export, "prepare_safetensors", side_effect=fake_prepare),
-                mock.patch.object(ollama_export, "convert_to_gguf", side_effect=fake_convert),
-                mock.patch.object(ollama_export, "ollama_create", side_effect=fake_create),
+                mock.patch.object(
+                    ollama_export, "prepare_safetensors", side_effect=fake_prepare
+                ),
+                mock.patch.object(
+                    ollama_export, "convert_to_gguf", side_effect=fake_convert
+                ),
+                mock.patch.object(
+                    ollama_export, "ollama_create", side_effect=fake_create
+                ),
             ):
                 result = ollama_export.export_model(
                     "Qwen/Qwen2.5-0.5B-Instruct",

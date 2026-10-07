@@ -10,6 +10,7 @@ che il turno ha gia' scritto — mai nel registro azioni.
 """
 
 from __future__ import annotations
+import unittest
 
 import json
 import sys
@@ -19,7 +20,6 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import unittest
 
 from test_ryzhuk_os import FakeProvider, HubCase, _wait_for  # noqa: E402
 
@@ -57,19 +57,25 @@ _GLOBAL_OWNER_PROFILE = {
 class TestBehaviorAuditIsSerializedNotLogged(HubCase):
     def test_a_priced_turn_writes_a_serialized_audit_in_the_cost_ledger(self):
         self.install(FakeProvider())
-        agent = self.store.add_agent(name="Dora", provider="anthropic", model="claude-sonnet-5")
+        agent = self.store.add_agent(
+            name="Dora", provider="anthropic", model="claude-sonnet-5"
+        )
         with mock.patch(
             "ryzhuk_os.behavior_profile.load_owner_profile",
             return_value=_GLOBAL_OWNER_PROFILE,
         ):
             self.hub.say_to_agent(agent["id"], "ciao")
             self.assertTrue(
-                _wait_for(lambda: bool(self.store._rows("SELECT * FROM cost_ledger")), 5)
+                _wait_for(
+                    lambda: bool(self.store._rows("SELECT * FROM cost_ledger")), 5
+                )
             )
         rows = self.store._rows("SELECT * FROM cost_ledger")
         self.assertEqual(len(rows), 1)
         row = rows[0]
-        self.assertTrue(row["behavior_profile"], "il profilo del proprietario deve risolversi")
+        self.assertTrue(
+            row["behavior_profile"], "il profilo del proprietario deve risolversi"
+        )
         self.assertTrue(row["behavior_audit"])
         entry = decode_contract(json.loads(row["behavior_audit"]))
         self.assertEqual(entry.profile_used, row["behavior_profile"])
@@ -80,9 +86,13 @@ class TestBehaviorAuditIsSerializedNotLogged(HubCase):
 
     def test_the_action_register_is_not_polluted_by_the_behavior_audit(self):
         self.install(FakeProvider())
-        agent = self.store.add_agent(name="Dora", provider="anthropic", model="claude-sonnet-5")
+        agent = self.store.add_agent(
+            name="Dora", provider="anthropic", model="claude-sonnet-5"
+        )
         self.hub.say_to_agent(agent["id"], "ciao")
-        self.assertTrue(_wait_for(lambda: bool(self.store._rows("SELECT * FROM cost_ledger")), 5))
+        self.assertTrue(
+            _wait_for(lambda: bool(self.store._rows("SELECT * FROM cost_ledger")), 5)
+        )
         self.assertEqual(self.store.audit(kind="behavior"), [])
 
 

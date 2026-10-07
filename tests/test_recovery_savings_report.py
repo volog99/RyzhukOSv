@@ -1,4 +1,5 @@
 """Tests for the recovery savings report."""
+
 from ryzhuk_os.recovery_metrics import RecoveryMetrics
 from ryzhuk_os.recovery_savings_report import build_report
 

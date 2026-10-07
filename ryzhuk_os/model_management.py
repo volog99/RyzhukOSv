@@ -17,7 +17,8 @@ from ryzhuk_os.training import FixtureAdapter, TrainingJob, TrainingOrchestrator
 
 class ModelManagementService:
     def __init__(self, repository=None) -> None:
-        self.repository = repository  # ContractRepository opzionale (persistenza)
+        # ContractRepository opzionale (persistenza)
+        self.repository = repository
         if repository is not None:
             self.registry = ModelRegistry.load_from(repository)
             self.experience = ExperienceStore.load_from(repository)
@@ -46,7 +47,9 @@ class ModelManagementService:
         return {
             "slots": self.registry.slots(),
             "artifacts": list(self.registry.artifact_ids()),
-            "jobs": {jid: self.training.job(jid).status for jid in self.training.job_ids()},
+            "jobs": {
+                jid: self.training.job(jid).status for jid in self.training.job_ids()
+            },
             "datasets": list(self.dataset_manifests.values()),
         }
 
@@ -79,8 +82,12 @@ class ModelManagementService:
 
     # -- training e dataset ---------------------------------------------
 
-    def submit_training(self, job_id: str, kind: str, base_artifact_id: str, seed: int = 0) -> dict:
-        job = TrainingJob(id=job_id, kind=kind, base_artifact_id=base_artifact_id, seed=seed)
+    def submit_training(
+        self, job_id: str, kind: str, base_artifact_id: str, seed: int = 0
+    ) -> dict:
+        job = TrainingJob(
+            id=job_id, kind=kind, base_artifact_id=base_artifact_id, seed=seed
+        )
         self.training.submit(job)
         self.training.run(job_id, FixtureAdapter())
         return self.training.job(job_id).metrics

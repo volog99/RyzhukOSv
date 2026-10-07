@@ -81,7 +81,9 @@ ENTRIES: list[dict] = [
         "description": "Repository, issue, pull request e file: l'API di GitHub.",
         "category": "Codice",
         "command": "npx -y @modelcontextprotocol/server-github",
-        "env": {"GITHUB_PERSONAL_ACCESS_TOKEN": "token GitHub (repo e read:user bastano)"},
+        "env": {
+            "GITHUB_PERSONAL_ACCESS_TOKEN": "token GitHub (repo e read:user bastano)"
+        },
         "argLabel": "",
         "danger": 1,
         "note": "richiede Node.js e un token",
@@ -356,7 +358,9 @@ ENTRIES: list[dict] = [
         "description": "Cerca e legge i file di Google Drive.",
         "category": "Documenti",
         "command": "npx -y @modelcontextprotocol/server-gdrive",
-        "env": {"GOOGLE_DRIVE_CREDENTIALS": "percorso del file JSON del service account"},
+        "env": {
+            "GOOGLE_DRIVE_CREDENTIALS": "percorso del file JSON del service account"
+        },
         "argLabel": "",
         "danger": 1,
         "note": "richiede Node.js e un service account Google",

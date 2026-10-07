@@ -1,6 +1,11 @@
 import unittest
 
-from ryzhuk_os.integration_catalog import IntegrationLevel, find_integration, integrations, online_skill_libraries
+from ryzhuk_os.integration_catalog import (
+    IntegrationLevel,
+    find_integration,
+    integrations,
+    online_skill_libraries,
+)
 
 
 class IntegrationCatalogTests(unittest.TestCase):
@@ -9,7 +14,15 @@ class IntegrationCatalogTests(unittest.TestCase):
         self.assertEqual(levels, set(IntegrationLevel))
 
     def test_common_services_are_discoverable(self):
-        for item in ("github", "slack", "gmail", "calendar", "cloudflare", "hetzner", "docker"):
+        for item in (
+            "github",
+            "slack",
+            "gmail",
+            "calendar",
+            "cloudflare",
+            "hetzner",
+            "docker",
+        ):
             self.assertIsNotNone(find_integration(item))
 
     def test_online_skill_sources_are_present(self):
@@ -19,7 +32,9 @@ class IntegrationCatalogTests(unittest.TestCase):
 
     def test_privileged_integrations_are_not_implicitly_enabled(self):
         privileged = integrations(IntegrationLevel.PRIVILEGED)
-        self.assertTrue(any(item.level is IntegrationLevel.PRIVILEGED for item in privileged))
+        self.assertTrue(
+            any(item.level is IntegrationLevel.PRIVILEGED for item in privileged)
+        )
 
 
 if __name__ == "__main__":

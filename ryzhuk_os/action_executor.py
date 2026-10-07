@@ -53,10 +53,15 @@ class DesktopActionExecutor:
     def execute(self, action: DesktopAction) -> dict:
         """Esegue una singola azione sotto supervisione; ritorna un esito."""
         if self._emergency_stop:
-            return self._outcome(action, False, "arrestandosi", DesktopActionStatus.CANCELLED)
+            return self._outcome(
+                action, False, "arrestandosi", DesktopActionStatus.CANCELLED
+            )
         if self._arbiter.should_preempt():
             return self._outcome(
-                action, False, "input umano o secure desktop", DesktopActionStatus.PAUSED
+                action,
+                False,
+                "input umano o secure desktop",
+                DesktopActionStatus.PAUSED,
             )
 
         ok, why = self._authorize(action)
@@ -102,7 +107,9 @@ class DesktopActionExecutor:
             return False, "nessun gate di policy disponibile"
         key = desktop.permission_key(self._desktop_action_name(action.kind))
         try:
-            self._gate.check({"id": action.owner_id, "name": action.owner_id}, key, action.intent)
+            self._gate.check(
+                {"id": action.owner_id, "name": action.owner_id}, key, action.intent
+            )
         except Exception as denied:  # noqa: BLE001 - Denied torna come info
             return False, str(denied)
         return True, ""
@@ -133,7 +140,9 @@ class DesktopActionExecutor:
         }.get(kind, kind.value)
 
     def _evidence(self, action: DesktopAction, phase: str) -> dict:
-        existing = action.evidence_before if phase == "before" else action.evidence_after
+        existing = (
+            action.evidence_before if phase == "before" else action.evidence_after
+        )
         return {**existing, "at": time.time()}
 
     def _compensate(self, action: DesktopAction) -> list[str]:

@@ -35,11 +35,17 @@ class TestKnowledgeNode(unittest.TestCase):
 class TestKnowledgeEdge(unittest.TestCase):
     def test_requires_source_target_and_relation(self):
         with self.assertRaises(ContractValidationError):
-            KnowledgeEdge(id="e1", source="n1", target="", relation="uses", provenance="p")
+            KnowledgeEdge(
+                id="e1", source="n1", target="", relation="uses", provenance="p"
+            )
 
     def test_round_trip(self):
         edge = KnowledgeEdge(
-            id="e1", source="n1", target="n2", relation="depends_on", provenance="graph@1"
+            id="e1",
+            source="n1",
+            target="n2",
+            relation="depends_on",
+            provenance="graph@1",
         )
         self.assertEqual(KnowledgeEdge.from_dict(edge.to_dict()), edge)
 

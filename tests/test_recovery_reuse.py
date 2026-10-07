@@ -1,4 +1,5 @@
 """Tests for checkpoint-based partial-result recovery."""
+
 from ryzhuk_os.recovery_reuse import checkpoint_to_result, seed_from_checkpoint
 from ryzhuk_os.reusable_result import ResultDisposition
 
@@ -43,16 +44,22 @@ def test_checkpoint_result_is_not_implicitly_accepted():
 
 
 def test_invalid_checkpoint_payload_is_ignored():
-    assert checkpoint_to_result(
-        work_order_id="wo1",
-        checkpoint_position=1,
-        payload={"reusableResult": {"content": {}}},
-    ) is None
+    assert (
+        checkpoint_to_result(
+            work_order_id="wo1",
+            checkpoint_position=1,
+            payload={"reusableResult": {"content": {}}},
+        )
+        is None
+    )
 
 
 def test_contradictory_checkpoint_does_not_seed_recovery():
-    assert seed_from_checkpoint(
-        work_order_id="wo1",
-        checkpoint_position=2,
-        payload=payload(contradictions=["conflict"]),
-    ) is None
+    assert (
+        seed_from_checkpoint(
+            work_order_id="wo1",
+            checkpoint_position=2,
+            payload=payload(contradictions=["conflict"]),
+        )
+        is None
+    )

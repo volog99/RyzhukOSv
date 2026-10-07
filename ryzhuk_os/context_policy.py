@@ -2,6 +2,7 @@
 
 Agents receive explicit references and budgets, never the full conversation.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -39,10 +40,12 @@ class ContextPolicy:
         if not agent_id.strip() or not project_id.strip() or not task_id.strip():
             raise ValueError("agent_id, project_id and task_id are required")
         if allow_transcript:
-            raise PermissionError("full conversation transcripts are forbidden by policy")
-        refs = tuple(
-            dict.fromkeys(str(x) for x in context_refs if str(x).strip())
-        )[: self.max_refs]
+            raise PermissionError(
+                "full conversation transcripts are forbidden by policy"
+            )
+        refs = tuple(dict.fromkeys(str(x) for x in context_refs if str(x).strip()))[
+            : self.max_refs
+        ]
         artifacts = tuple(
             dict.fromkeys(str(x) for x in artifact_refs if str(x).strip())
         )[: self.max_refs]

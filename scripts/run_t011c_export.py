@@ -26,7 +26,9 @@ BASE_OLLAMA_NAME = "ryzhuk-base-qwen05:0.1"
 
 def main() -> int:
     lab = ModelLabService(runs_dir=REPO_ROOT / "data" / "model_lab" / "runs")
-    lab.control_plane.create_candidate("qwen2.5-0.5b-instruct", "base-hash-qwen05b", "base")
+    lab.control_plane.create_candidate(
+        "qwen2.5-0.5b-instruct", "base-hash-qwen05b", "base"
+    )
     lab.register_dataset("ryzhuk-smoke", approved=True)
     recipe_data = json.loads((RUN_DIR / "recipe.json").read_text(encoding="utf-8"))
     recipe = TrainingRecipe.from_dict(recipe_data)
@@ -53,17 +55,21 @@ def main() -> int:
     report = lab.evaluate_candidate(candidate_id, BASE_OLLAMA_NAME, CANDIDATE_NAME)
     print(
         json.dumps(
-            {k: v for k, v in report.items() if k != "reportPath"}, indent=2, ensure_ascii=False
+            {k: v for k, v in report.items() if k != "reportPath"},
+            indent=2,
+            ensure_ascii=False,
         )
     )
     print("report:", report["reportPath"])
 
     print("=== 4) promozione senza token: deve essere rifiutata ===")
-    bad_token = ApprovalToken(id="owner", artifact_hash="wrong", expires_at="9999-01-01T00:00:00Z")
+    bad_token = ApprovalToken(
+        id="owner", artifact_hash="wrong", expires_at="9999-01-01T00:00:00Z"
+    )
     try:
-        PromotionManager(lab.control_plane.registry, now="2000-01-01T00:00:00Z").promote(
-            bad_token, candidate_id
-        )
+        PromotionManager(
+            lab.control_plane.registry, now="2000-01-01T00:00:00Z"
+        ).promote(bad_token, candidate_id)
         print("ERRORE: la promozione senza token valido non è stata rifiutata")
         return 1
     except ContractValidationError as exc:

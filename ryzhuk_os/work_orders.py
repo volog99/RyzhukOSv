@@ -3,20 +3,26 @@
 Work orders are the durable unit of work above the legacy/UI task queue.
 They are stored through ContractRepository and communicate through AgentMessageBus.
 """
+
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
 import uuid
+from dataclasses import dataclass, replace
 
 from .agent_message_bus import AgentMessage, AgentMessageBus
 from .codec import register_contract
 from .contract_store import ContractRepository
 from .contracts.common import ContractValidationError
 
-
 WORK_ORDER_STATES = (
-    "draft", "ready", "assigned", "in_progress", "blocked",
-    "completed", "failed", "cancelled",
+    "draft",
+    "ready",
+    "assigned",
+    "in_progress",
+    "blocked",
+    "completed",
+    "failed",
+    "cancelled",
 )
 TERMINAL_STATES = {"completed", "failed", "cancelled"}
 
@@ -44,7 +50,9 @@ class WorkOrder:
 
     def __post_init__(self) -> None:
         if not self.id.strip() or not self.title.strip() or not self.objective.strip():
-            raise ContractValidationError("work order id, title and objective are required")
+            raise ContractValidationError(
+                "work order id, title and objective are required"
+            )
         if not self.project_id.strip():
             raise ContractValidationError("project_id is required")
         if self.state not in WORK_ORDER_STATES:
@@ -52,7 +60,9 @@ class WorkOrder:
         if self.priority not in ("low", "normal", "high", "urgent"):
             raise ContractValidationError("unknown priority: " + self.priority)
         if self.max_context_tokens < 0 or self.budget_usd < 0:
-            raise ContractValidationError("context budget and cost budget cannot be negative")
+            raise ContractValidationError(
+                "context budget and cost budget cannot be negative"
+            )
 
     @property
     def schema_version(self) -> str:
@@ -79,10 +89,17 @@ class WorkOrderEngine:
         self.bus = bus
 
     def create(
-        self, *, project_id: str, title: str, objective: str,
-        parent_id: str = "", dependencies: tuple[str, ...] = (),
-        acceptance_criteria: tuple[str, ...] = (), priority: str = "normal",
-        max_context_tokens: int = 0, budget_usd: float = 0.0,
+        self,
+        *,
+        project_id: str,
+        title: str,
+        objective: str,
+        parent_id: str = "",
+        dependencies: tuple[str, ...] = (),
+        acceptance_criteria: tuple[str, ...] = (),
+        priority: str = "normal",
+        max_context_tokens: int = 0,
+        budget_usd: float = 0.0,
         assigned_agent: str = "",
     ) -> WorkOrder:
         order = WorkOrder(
@@ -92,7 +109,9 @@ class WorkOrderEngine:
             project_id=project_id.strip(),
             parent_id=parent_id,
             dependencies=tuple(dict.fromkeys(dependencies)),
-            acceptance_criteria=tuple(x.strip() for x in acceptance_criteria if x.strip()),
+            acceptance_criteria=tuple(
+                x.strip() for x in acceptance_criteria if x.strip()
+            ),
             priority=priority,
             max_context_tokens=max_context_tokens,
             budget_usd=budget_usd,
@@ -124,19 +143,21 @@ class WorkOrderEngine:
         self._assert_dependencies_complete(order)
         updated = replace(order, assigned_agent=agent_id.strip(), state="assigned")
         self.repository.save(updated, expected_revision=order.revision)
-        self.bus.publish(AgentMessage(
-            type="task_assignment",
-            sender="ryzhuk-os",
-            recipient=agent_id.strip(),
-            summary=order.title,
-            project_id=order.project_id,
-            task_id=order.id,
-            artifact_refs=order.artifact_refs,
-            requested_action=order.objective,
-            max_context_tokens=order.max_context_tokens,
-            priority=order.priority,
-            correlation_id=order.correlation_id or order.id,
-        ))
+        self.bus.publish(
+            AgentMessage(
+                type="task_assignment",
+                sender="ryzhuk-os",
+                recipient=agent_id.strip(),
+                summary=order.title,
+                project_id=order.project_id,
+                task_id=order.id,
+                artifact_refs=order.artifact_refs,
+                requested_action=order.objective,
+                max_context_tokens=order.max_context_tokens,
+                priority=order.priority,
+                correlation_id=order.correlation_id or order.id,
+            )
+        )
         return self.get(order.id)
 
     def start(self, work_order_id: str) -> WorkOrder:
@@ -145,16 +166,22 @@ class WorkOrderEngine:
     def block(self, work_order_id: str) -> WorkOrder:
         return self._transition(work_order_id, "blocked", {"assigned", "in_progress"})
 
-    def complete(self, work_order_id: str, artifact_refs: tuple[str, ...] = ()) -> WorkOrder:
+    def complete(
+        self, work_order_id: str, artifact_refs: tuple[str, ...] = ()
+    ) -> WorkOrder:
         order = self.get(work_order_id)
         if order.state not in {"assigned", "in_progress"}:
             raise WorkOrderError("only assigned/in_progress work orders can complete")
-        updated = replace(order, state="completed", artifact_refs=tuple(dict.fromkeys(artifact_refs)))
+        updated = replace(
+            order, state="completed", artifact_refs=tuple(dict.fromkeys(artifact_refs))
+        )
         self.repository.save(updated, expected_revision=order.revision)
         return self.get(order.id)
 
     def fail(self, work_order_id: str) -> WorkOrder:
-        return self._transition(work_order_id, "failed", {"assigned", "in_progress", "blocked"})
+        return self._transition(
+            work_order_id, "failed", {"assigned", "in_progress", "blocked"}
+        )
 
     def cancel(self, work_order_id: str) -> WorkOrder:
         order = self.get(work_order_id)
@@ -162,11 +189,16 @@ class WorkOrderEngine:
             raise WorkOrderError("work order is already terminal")
         return self._transition(work_order_id, "cancelled", {order.state})
 
-    def _transition(self, work_order_id: str, target: str, allowed: set[str]) -> WorkOrder:
+    def _transition(
+        self, work_order_id: str, target: str, allowed: set[str]
+    ) -> WorkOrder:
         order = self.get(work_order_id)
         if order.state not in allowed:
-            raise WorkOrderError(f"cannot transition {order.state} -> {target}")
-        self.repository.save(replace(order, state=target), expected_revision=order.revision)
+            raise WorkOrderError(f"cannot transition {
+                    order.state} -> {target}")
+        self.repository.save(
+            replace(order, state=target), expected_revision=order.revision
+        )
         return self.get(order.id)
 
     def _assert_dependencies_complete(self, order: WorkOrder) -> None:

@@ -46,7 +46,9 @@ class TestProbeOllama(unittest.TestCase):
             calls.append((url, timeout))
             return _FakeResponse(b'{"models": [{"name": "a"}, {"name": "b"}]}')
 
-        first = grafica_api.probe_ollama("http://x:1", now=lambda: clock[0], opener=opener)
+        first = grafica_api.probe_ollama(
+            "http://x:1", now=lambda: clock[0], opener=opener
+        )
         self.assertEqual(first[0], True)
         self.assertIn("2 modelli", first[1])
         clock[0] += 14.0
@@ -82,7 +84,12 @@ class TestErrorsReport(unittest.TestCase):
     def test_only_serious_alerts_and_unhealthy_components_and_failed_steps(self):
         health = {
             "items": [
-                {"component": "governor", "label": "Governor", "status": "healthy", "detail": "ok"},
+                {
+                    "component": "governor",
+                    "label": "Governor",
+                    "status": "healthy",
+                    "detail": "ok",
+                },
                 {
                     "component": "ollama",
                     "label": "Ollama",
@@ -104,13 +111,19 @@ class TestErrorsReport(unittest.TestCase):
                 "livello": "grave",
                 "at": 1000.0,
             },
-            {"tipo": "budget", "testo": "solo attenzione", "livello": "attenzione", "at": 2000.0},
+            {
+                "tipo": "budget",
+                "testo": "solo attenzione",
+                "livello": "attenzione",
+                "at": 2000.0,
+            },
         ]
         report = grafica_api.errors_report(health, alert_rows, [self.Run()])
         by_id = {e["id"]: e for e in report["errors"]}
         self.assertEqual(report["count"], 4)
         self.assertEqual(
-            [e["severity"] for e in report["errors"]], ["grave", "grave", "degradato", "flusso"]
+            [e["severity"] for e in report["errors"]],
+            ["grave", "grave", "degradato", "flusso"],
         )
         alert = by_id["avviso-1000000-budget"]
         self.assertEqual(alert["title"], "Soglia superata")
@@ -128,7 +141,17 @@ class TestErrorsReport(unittest.TestCase):
         for entry in report["errors"]:
             self.assertEqual(
                 set(entry),
-                {"id", "severity", "source", "title", "cause", "impact", "suggestion", "log", "at"},
+                {
+                    "id",
+                    "severity",
+                    "source",
+                    "title",
+                    "cause",
+                    "impact",
+                    "suggestion",
+                    "log",
+                    "at",
+                },
             )
 
 
@@ -146,7 +169,9 @@ class TestGraficaRoutes(ServerCase):
 
     def test_health_with_a_degraded_component(self):
         with mock.patch.object(
-            grafica_api, "probe_ollama", return_value=(False, "Ollama non risponde su x.")
+            grafica_api,
+            "probe_ollama",
+            return_value=(False, "Ollama non risponde su x."),
         ):
             status, body = self.call("GET", "/api/health")
         self.assertEqual(status, 200)
@@ -154,13 +179,18 @@ class TestGraficaRoutes(ServerCase):
         self.assertIn(body["status"], ("degraded", "unavailable"))
         self.assertEqual(body["details"]["ollama"], "Ollama non risponde su x.")
         self.assertTrue(
-            {"registro_firmato", "governor", "tool", "emergenza"} <= set(body["details"])
+            {"registro_firmato", "governor", "tool", "emergenza"}
+            <= set(body["details"])
         )
         self.assertTrue(
-            all(row["detail"] for row in body["items"]), "ogni componente ha la sua frase"
+            all(row["detail"] for row in body["items"]),
+            "ogni componente ha la sua frase",
         )
         self.assertTrue(
-            all(row["status"] in ("healthy", "degraded", "unavailable") for row in body["items"])
+            all(
+                row["status"] in ("healthy", "degraded", "unavailable")
+                for row in body["items"]
+            )
         )
 
     def test_health_with_ollama_up(self):
@@ -173,7 +203,9 @@ class TestGraficaRoutes(ServerCase):
     def test_errors_lists_serious_alerts_and_unhealthy_components(self):
         alerts.notify(lambda _a: None, "budget", "Spesa oltre la soglia", level="grave")
         alerts.notify(lambda _a: None, "budget", "Solo un avviso", level="attenzione")
-        with mock.patch.object(grafica_api, "probe_ollama", return_value=(False, "spento")):
+        with mock.patch.object(
+            grafica_api, "probe_ollama", return_value=(False, "spento")
+        ):
             status, body = self.call("GET", "/api/errors")
         self.assertEqual(status, 200)
         titles = [e["title"] for e in body["errors"]]
@@ -212,7 +244,13 @@ class TestGraficaRoutes(ServerCase):
         self.assertEqual(status, 200)
         self.assertEqual(
             body,
-            {"model": None, "provider": None, "role": None, "cost_hint": None, "source": "nessuno"},
+            {
+                "model": None,
+                "provider": None,
+                "role": None,
+                "cost_hint": None,
+                "source": "nessuno",
+            },
         )
         now = time.time()
         self._ledger("deepseek", "vecchio", "", now - 100)
@@ -229,7 +267,9 @@ class TestGraficaRoutes(ServerCase):
             _, body = self.call("GET", "/api/models/active")
         self.assertEqual(body["model"], "deepseek-chat")
         self.assertIsNone(body["role"])
-        self.assertEqual(body["cost_hint"], "$ 0,27 / 1,10 per 1M token (ingresso / uscita)")
+        self.assertEqual(
+            body["cost_hint"], "$ 0,27 / 1,10 per 1M token (ingresso / uscita)"
+        )
         with mock.patch.object(grafica_api.pricing, "rates", return_value=None):
             _, body = self.call("GET", "/api/models/active")
         self.assertIsNone(body["cost_hint"], "senza prezzo noto non si inventa nulla")

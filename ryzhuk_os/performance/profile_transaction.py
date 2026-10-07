@@ -62,7 +62,8 @@ class ProfileTransaction:
                 rolled_back=False,
                 before_benchmark=None,
                 after_benchmark=None,
-                reason="profilo non applicabile in automatico: " + profile.applicability_reason,
+                reason="profilo non applicabile in automatico: "
+                + profile.applicability_reason,
             )
         snapshot = dict(self._snapshot_get())
         before_ms = self._measure()

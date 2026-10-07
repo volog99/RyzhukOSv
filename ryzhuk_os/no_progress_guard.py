@@ -4,11 +4,12 @@ The detector is intentionally model-agnostic. It compares canonical state
 snapshots supplied by the caller and stops only after repeated unchanged
 states. A caller can also report explicit progress, which resets the streak.
 """
+
 from __future__ import annotations
 
-from dataclasses import dataclass
 import hashlib
 import json
+from dataclasses import dataclass
 from typing import Any
 
 
@@ -22,7 +23,13 @@ class ProgressDecision:
 
 def state_digest(value: Any) -> str:
     try:
-        payload = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+        payload = json.dumps(
+            value,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            default=str,
+        )
     except (TypeError, ValueError):
         payload = repr(value)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()

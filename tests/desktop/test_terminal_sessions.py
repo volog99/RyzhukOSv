@@ -38,8 +38,11 @@ class TestProfiles(unittest.TestCase):
         self.assertEqual(profile_argv("ssh")[0], "ssh")
 
     def test_unknown_profile_falls_back_to_default(self):
-        # Il fallback equivale alla shell di sistema (qualsiasi sia la sua forma).
-        self.assertEqual(profile_argv("definitely-not-a-shell"), terminal_default_shell())
+        # Il fallback equivale alla shell di sistema (qualsiasi sia la sua
+        # forma).
+        self.assertEqual(
+            profile_argv("definitely-not-a-shell"), terminal_default_shell()
+        )
 
 
 class TestRedaction(unittest.TestCase):
@@ -56,7 +59,8 @@ class TestTerminalSessionManager(unittest.TestCase):
         return TerminalSessionManager(max_transcript=2048)
 
     @unittest.skipUnless(
-        _HAS_POWERSHELL_EXE, "powershell.exe non presente su questa macchina (profilo Windows)"
+        _HAS_POWERSHELL_EXE,
+        "powershell.exe non presente su questa macchina (profilo Windows)",
     )
     def test_create_and_get_session(self):
         mgr = self._manager()
@@ -65,13 +69,16 @@ class TestTerminalSessionManager(unittest.TestCase):
         self.assertIsNotNone(session)
         self.assertEqual(session.profile, "powershell")
 
-    @unittest.skipUnless(_HAS_CMD_EXE, "cmd.exe non presente su questa macchina (profilo Windows)")
+    @unittest.skipUnless(
+        _HAS_CMD_EXE, "cmd.exe non presente su questa macchina (profilo Windows)"
+    )
     def test_session_persists_across_reconnect(self):
         mgr = self._manager()
         sid = mgr.create("cmd")
         first = mgr.get(sid)
         second = mgr.get(sid)
-        # Stesso oggetto sottostante: lo stato sopravvive a una "riconnessione".
+        # Stesso oggetto sottostante: lo stato sopravvive a una
+        # "riconnessione".
         self.assertIs(first, second)
 
     @unittest.skipUnless(
@@ -139,7 +146,8 @@ class TestTerminalSessionAttach(unittest.TestCase):
         self.assertEqual(session.reconnect_cursor, 16)
         replay, _ = session.attach(14)
         self.assertEqual(replay, "op")
-        stale, _ = session.attach(0)  # il cursore e' ormai fuori dal trascritto
+        # il cursore e' ormai fuori dal trascritto
+        stale, _ = session.attach(0)
         self.assertEqual(stale, session.transcript)
 
     def test_a_multibyte_char_split_across_chunks_is_kept(self):

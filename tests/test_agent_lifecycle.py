@@ -1,6 +1,8 @@
 import unittest
+
 from ryzhuk_os.agent_lifecycle import AgentLifecycle, AgentState
 from ryzhuk_os.contracts.common import ContractValidationError
+
 
 class TestAgentLifecycle(unittest.TestCase):
     def setUp(self):
@@ -24,7 +26,9 @@ class TestAgentLifecycle(unittest.TestCase):
         self.assertEqual(self.registry.get("agent-1").state, AgentState.READY)
 
     def test_degraded_agent_cannot_claim(self):
-        self.registry.heartbeat("agent-1", now=105, health="degraded", detail="provider slow")
+        self.registry.heartbeat(
+            "agent-1", now=105, health="degraded", detail="provider slow"
+        )
         with self.assertRaisesRegex(ContractValidationError, "degraded"):
             self.registry.claim("agent-1", "wo-1", now=106)
 
@@ -40,6 +44,7 @@ class TestAgentLifecycle(unittest.TestCase):
     def test_health_projection(self):
         self.registry.register("agent-2", "Independent Verifier", now=100)
         self.assertEqual(self.registry.health(now=100)["total"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

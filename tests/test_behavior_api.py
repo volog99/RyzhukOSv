@@ -89,10 +89,15 @@ class TestBehaviorProfilesPutIsOwnerOnly(ServerCase):
     def test_put_by_staff_is_refused(self):
         self.server_module._ensure_admin()
         self.call(
-            "POST", "/api/users", {"username": "staff_t008b", "password": "pw", "role": "operator"}
+            "POST",
+            "/api/users",
+            {"username": "staff_t008b", "password": "pw", "role": "operator"},
         )
         _, login = self.call(
-            "POST", "/api/login", {"username": "staff_t008b", "password": "pw"}, token=False
+            "POST",
+            "/api/login",
+            {"username": "staff_t008b", "password": "pw"},
+            token=False,
         )
         session = login["token"]
         status, body = self.call(
@@ -103,7 +108,9 @@ class TestBehaviorProfilesPutIsOwnerOnly(ServerCase):
         self.assertFalse(_PROFILE_PATH.exists())
 
     def test_put_by_the_owner_is_accepted_and_signed(self):
-        status, body = self.call("PUT", f"/api/behavior/profiles/{_TASK_ID}", _TASK_PROFILE)
+        status, body = self.call(
+            "PUT", f"/api/behavior/profiles/{_TASK_ID}", _TASK_PROFILE
+        )
         self.assertEqual(status, 200)
         self.assertEqual(body["profile"]["profile_id"], _TASK_ID)
         rows = self.server_module.STORE.audit(kind="behavior_profile")
@@ -115,7 +122,9 @@ class TestBehaviorProfilesPutIsOwnerOnly(ServerCase):
 class TestBehaviorProfilesReadRoutes(ServerCase):
     def setUp(self) -> None:
         self.addCleanup(lambda: _PROFILE_PATH.unlink(missing_ok=True))
-        status, _ = self.call("PUT", f"/api/behavior/profiles/{_TASK_ID}", _TASK_PROFILE)
+        status, _ = self.call(
+            "PUT", f"/api/behavior/profiles/{_TASK_ID}", _TASK_PROFILE
+        )
         assert status == 200
 
     def test_the_list_includes_the_saved_profile(self):
@@ -138,7 +147,9 @@ class TestBehaviorProfilesReadRoutes(ServerCase):
             "ryzhuk_os.behavior_profile.load_owner_profile",
             return_value=_GLOBAL_OWNER_PROFILE,
         ):
-            status, body = self.call("POST", "/api/behavior/resolve", {"taskProfileId": _TASK_ID})
+            status, body = self.call(
+                "POST", "/api/behavior/resolve", {"taskProfileId": _TASK_ID}
+            )
         self.assertEqual(status, 200)
         origins = body["origins"]
         # Il task voleva paid_api_policy="allowed", piu' permissivo del

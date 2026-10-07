@@ -12,7 +12,15 @@ from ryzhuk_os.contracts.common import (
     utc_now,
 )
 
-LABELS = ("public", "project", "private", "sensitive", "credential", "local_only", "never_export")
+LABELS = (
+    "public",
+    "project",
+    "private",
+    "sensitive",
+    "credential",
+    "local_only",
+    "never_export",
+)
 
 
 @dataclass(frozen=True)

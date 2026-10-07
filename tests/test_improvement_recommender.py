@@ -1,16 +1,24 @@
 import unittest
 
-from ryzhuk_os.improvement_recommender import proposal, recommend, requires_justification
+from ryzhuk_os.improvement_recommender import (
+    proposal,
+    recommend,
+    requires_justification,
+)
 
 
 class TestImprovementRecommender(unittest.TestCase):
     def test_recommends_the_minimum_effective_intervention(self):
-        # possibile sia prompt che adapter: il prompt vince (più in alto nella scala)
-        self.assertEqual(recommend("risposte sbagliate", ("prompt", "adapter")), "prompt")
+        # possibile sia prompt che adapter: il prompt vince (più in alto nella
+        # scala)
+        self.assertEqual(
+            recommend("risposte sbagliate", ("prompt", "adapter")), "prompt"
+        )
 
     def test_a_tool_fix_beats_everything(self):
         self.assertEqual(
-            recommend("bug", ("tool_data_workflow", "full_finetune")), "tool_data_workflow"
+            recommend("bug", ("tool_data_workflow", "full_finetune")),
+            "tool_data_workflow",
         )
 
     def test_returns_none_when_no_fix_fits(self):

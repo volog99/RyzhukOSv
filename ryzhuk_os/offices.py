@@ -55,14 +55,18 @@ class OfficeProfile:
             ("acceptance_criteria", self.acceptance_criteria),
             ("evidence", self.evidence),
         ):
-            if not values or not all(isinstance(item, str) and item.strip() for item in values):
+            if not values or not all(
+                isinstance(item, str) and item.strip() for item in values
+            ):
                 raise ContractValidationError("office profile needs " + label)
         if len(set(self.roles)) != len(self.roles):
             raise ContractValidationError("office roles must be unique")
         if self.lead not in self.roles:
             raise ContractValidationError("the lead must be one of the office roles")
         if self.reviewer not in self.roles:
-            raise ContractValidationError("the reviewer must be one of the office roles")
+            raise ContractValidationError(
+                "the reviewer must be one of the office roles"
+            )
         if self.lead == self.reviewer:
             raise ContractValidationError("the lead and the reviewer must differ")
 
@@ -105,8 +109,18 @@ DIRECTION = OfficeProfile(
         "La Release Authority autorizza solo dopo aver verificato le evidenze."
     ),
     tools=("work-order", "policy-decision", "capability-lease", "control-center"),
-    inputs=("richiesta utente", "stato delle missioni", "evidenze prodotte", "costi e telemetria"),
-    outputs=("missioni", "Work Order", "decisioni di policy", "autorizzazioni di rilascio"),
+    inputs=(
+        "richiesta utente",
+        "stato delle missioni",
+        "evidenze prodotte",
+        "costi e telemetria",
+    ),
+    outputs=(
+        "missioni",
+        "Work Order",
+        "decisioni di policy",
+        "autorizzazioni di rilascio",
+    ),
     acceptance_criteria=(
         "ogni missione ha un proprietario e un budget",
         "nessuna promozione senza evidenze verificate",
@@ -167,7 +181,13 @@ WEB = OfficeProfile(
         "contenuti approvati",
         "contratti API",
     ),
-    outputs=("codice sorgente", "build", "migrazioni", "test automatici", "report di qualita"),
+    outputs=(
+        "codice sorgente",
+        "build",
+        "migrazioni",
+        "test automatici",
+        "report di qualita",
+    ),
     acceptance_criteria=(
         "build riproducibile senza errori",
         "test superati con esito registrato",
@@ -217,9 +237,27 @@ DESIGN = OfficeProfile(
         "verificato. Ogni consegna include specifiche attuabili, stati di errore "
         "e vuoto, e una revisione visiva indipendente."
     ),
-    tools=("filesystem", "editor", "design-tokens", "image-tools", "contrast-checker", "browser"),
-    inputs=("Work Order", "requisiti", "ricerca utente", "vincoli di brand", "contenuti approvati"),
-    outputs=("flussi e wireframe", "specifiche di interfaccia", "design token", "asset grafici"),
+    tools=(
+        "filesystem",
+        "editor",
+        "design-tokens",
+        "image-tools",
+        "contrast-checker",
+        "browser",
+    ),
+    inputs=(
+        "Work Order",
+        "requisiti",
+        "ricerca utente",
+        "vincoli di brand",
+        "contenuti approvati",
+    ),
+    outputs=(
+        "flussi e wireframe",
+        "specifiche di interfaccia",
+        "design token",
+        "asset grafici",
+    ),
     acceptance_criteria=(
         "ogni scelta di design ha una motivazione dichiarata",
         "contrasto e dimensioni rispettano le soglie di accessibilita",
@@ -338,7 +376,13 @@ CONTENT = OfficeProfile(
         "affermazione verificabile ha una fonte; ogni testo consegnato passa da "
         "editing e da una revisione editoriale indipendente."
     ),
-    tools=("filesystem", "editor", "style-guide", "source-checker", "translation-memory"),
+    tools=(
+        "filesystem",
+        "editor",
+        "style-guide",
+        "source-checker",
+        "translation-memory",
+    ),
     inputs=(
         "Work Order",
         "brief di contenuto",
@@ -382,7 +426,9 @@ def profile_for(office: Office) -> OfficeProfile:
     try:
         return OFFICE_PROFILES[office]
     except KeyError as error:
-        raise ContractValidationError("no profile for office: " + str(office)) from error
+        raise ContractValidationError(
+            "no profile for office: " + str(office)
+        ) from error
 
 
 def specialists_for(order: WorkOrder, requested: Sequence[str] = ()) -> tuple[str, ...]:
@@ -395,7 +441,8 @@ def specialists_for(order: WorkOrder, requested: Sequence[str] = ()) -> tuple[st
     profile = profile_for(order.owning_office)
     if order.responsible_role == profile.reviewer:
         raise ContractValidationError(
-            "the responsible role must not be the independent reviewer: " + profile.reviewer
+            "the responsible role must not be the independent reviewer: "
+            + profile.reviewer
         )
     adding: list[str] = []
     if order.responsible_role:

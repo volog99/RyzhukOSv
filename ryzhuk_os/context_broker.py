@@ -4,20 +4,22 @@ The broker resolves only targeted references and registered local sources. It
 never sends an entire project/repository by default. Answers are capped,
 traceable and emitted through AgentMessageBus.
 """
+
 from __future__ import annotations
 
-from dataclasses import dataclass
 import uuid
+from dataclasses import dataclass
 from typing import Protocol
 
 from .agent_message_bus import AgentMessage, AgentMessageBus
+from .context_cache import ContextCompressor, SemanticContextCache
 from .contract_store import ContractRepository
-from .work_orders import WorkOrder
-from .repo_index import RepoIndex
 from .memory_index import MemoryIndex
-from .context_cache import SemanticContextCache, ContextCompressor
+from .repo_index import RepoIndex
+from .work_orders import WorkOrder
 
 DETAIL_LEVELS = ("focused", "standard", "broad")
+
 
 @dataclass(frozen=True)
 class ContextRequest:
@@ -41,12 +43,14 @@ class ContextRequest:
         if self.detail_level not in DETAIL_LEVELS:
             raise ValueError("unknown detail level: " + self.detail_level)
 
+
 @dataclass(frozen=True)
 class ContextItem:
     ref: str
     text: str
     source: str
     relevance: float = 1.0
+
 
 @dataclass(frozen=True)
 class ContextAnswer:
@@ -58,14 +62,24 @@ class ContextAnswer:
     missing_info: tuple[str, ...]
     estimated_tokens: int
 
+
 class ContextSource(Protocol):
     name: str
+
     def search(self, request: ContextRequest) -> list[ContextItem]: ...
+
 
 class ContextBroker:
     """Routes a small context slice instead of replaying a shared chat."""
 
-    def __init__(self, repository: ContractRepository, bus: AgentMessageBus, repo_index: RepoIndex | None = None, memory_index: MemoryIndex | None = None, cache: SemanticContextCache | None = None):
+    def __init__(
+        self,
+        repository: ContractRepository,
+        bus: AgentMessageBus,
+        repo_index: RepoIndex | None = None,
+        memory_index: MemoryIndex | None = None,
+        cache: SemanticContextCache | None = None,
+    ):
         self.repository = repository
         self.bus = bus
         self.cache = cache or SemanticContextCache()
@@ -84,19 +98,40 @@ class ContextBroker:
     def request(self, request: ContextRequest) -> ContextAnswer:
         request_id = request.request_id or "ctx_" + uuid.uuid4().hex
         request = ContextRequest(
-            requester=request.requester, need=request.need,
-            project_id=request.project_id, task_id=request.task_id,
-            allowed_sources=request.allowed_sources, context_refs=request.context_refs,
-            max_answer_tokens=request.max_answer_tokens, detail_level=request.detail_level,
+            requester=request.requester,
+            need=request.need,
+            project_id=request.project_id,
+            task_id=request.task_id,
+            allowed_sources=request.allowed_sources,
+            context_refs=request.context_refs,
+            max_answer_tokens=request.max_answer_tokens,
+            detail_level=request.detail_level,
             request_id=request_id,
         )
-        cache_key = self.cache.key(project_id=request.project_id, task_id=request.task_id, need=request.need,
-                                   allowed_sources=tuple(request.allowed_sources), detail_level=request.detail_level)
+        cache_key = self.cache.key(
+            project_id=request.project_id,
+            task_id=request.task_id,
+            need=request.need,
+            allowed_sources=tuple(request.allowed_sources),
+            detail_level=request.detail_level,
+        )
         cached = self.cache.get(cache_key)
         if cached is not None:
-            return ContextAnswer(request_id, request.requester, cached.answer, cached.refs, 0.9, (), cached.estimated_tokens)
+            return ContextAnswer(
+                request_id,
+                request.requester,
+                cached.answer,
+                cached.refs,
+                0.9,
+                (),
+                cached.estimated_tokens,
+            )
 
-        allowed = set(request.allowed_sources) if request.allowed_sources else set(self._sources)
+        allowed = (
+            set(request.allowed_sources)
+            if request.allowed_sources
+            else set(self._sources)
+        )
         items: list[ContextItem] = []
         for name in allowed:
             source = self._sources.get(name)
@@ -115,7 +150,7 @@ class ContextBroker:
             if selected and used + cost > request.max_answer_tokens:
                 continue
             if not selected and cost > request.max_answer_tokens:
-                text = item.text[:request.max_answer_tokens * 4]
+                text = item.text[: request.max_answer_tokens * 4]
                 item = ContextItem(item.ref, text, item.source, item.relevance)
                 cost = self._estimate_tokens(text)
             selected.append(item)
@@ -123,33 +158,53 @@ class ContextBroker:
             if used >= request.max_answer_tokens:
                 break
 
-        answer = ContextCompressor.compress("\n".join(item.text for item in selected), request.max_answer_tokens)
+        answer = ContextCompressor.compress(
+            "\n".join(item.text for item in selected), request.max_answer_tokens
+        )
         refs = tuple(dict.fromkeys(item.ref for item in selected))
         confidence = min(1.0, 0.35 + 0.15 * len(selected)) if selected else 0.0
         missing = () if selected else ("No matching local context was found.",)
         self.cache.put(cache_key, answer, refs, self._estimate_tokens(answer))
         result = ContextAnswer(
-            request_id=request_id, requester=request.requester, answer=answer,
-            refs=refs, confidence=confidence, missing_info=missing,
+            request_id=request_id,
+            requester=request.requester,
+            answer=answer,
+            refs=refs,
+            confidence=confidence,
+            missing_info=missing,
             estimated_tokens=self._estimate_tokens(answer),
         )
-        self.bus.publish(AgentMessage(
-            type="context_answer", sender="context-broker", recipient=request.requester,
-            summary=answer[:240] or "No context found", project_id=request.project_id,
-            task_id=request.task_id, context_refs=refs,
-            max_context_tokens=request.max_answer_tokens,
-            correlation_id=request_id,
-        ))
+        self.bus.publish(
+            AgentMessage(
+                type="context_answer",
+                sender="context-broker",
+                recipient=request.requester,
+                summary=answer[:240] or "No context found",
+                project_id=request.project_id,
+                task_id=request.task_id,
+                context_refs=refs,
+                max_context_tokens=request.max_answer_tokens,
+                correlation_id=request_id,
+            )
+        )
         return result
 
     def publish_request(self, request: ContextRequest) -> str:
         request_id = request.request_id or "ctx_" + uuid.uuid4().hex
-        return self.bus.publish(AgentMessage(
-            type="context_request", sender=request.requester, recipient="context-broker",
-            summary=request.need[:240], project_id=request.project_id, task_id=request.task_id,
-            context_refs=request.context_refs, requested_action=request.need,
-            max_context_tokens=request.max_answer_tokens, correlation_id=request_id,
-        ))
+        return self.bus.publish(
+            AgentMessage(
+                type="context_request",
+                sender=request.requester,
+                recipient="context-broker",
+                summary=request.need[:240],
+                project_id=request.project_id,
+                task_id=request.task_id,
+                context_refs=request.context_refs,
+                requested_action=request.need,
+                max_context_tokens=request.max_answer_tokens,
+                correlation_id=request_id,
+            )
+        )
 
     @staticmethod
     def _estimate_tokens(text: str) -> int:
@@ -171,6 +226,7 @@ class ContextBroker:
             result.append(item)
         return result
 
+
 class _WorkOrderSource:
     name = "work_orders"
 
@@ -182,22 +238,36 @@ class _WorkOrderSource:
         if request.task_id:
             order = self.repository.get(WorkOrder.CONTRACT_TYPE, request.task_id)
             if order is not None:
-                items.append(ContextItem(
-                    ref="work-order://" + order.id, source=self.name,
-                    text=(f"Task {order.id}: {order.title}. Objective: {order.objective}. "
-                          f"State: {order.state}. Agent: {order.assigned_agent or 'unassigned'}. "
-                          f"Acceptance: {', '.join(order.acceptance_criteria) or 'none'}."),
-                ))
+                items.append(
+                    ContextItem(
+                        ref="work-order://" + order.id,
+                        source=self.name,
+                        text=(f"Task {
+                                order.id}: {
+                                order.title}. Objective: {
+                                order.objective}. " f"State: {
+                                order.state}. Agent: {
+                                order.assigned_agent or 'unassigned'}. " f"Acceptance: {
+                                    ', '.join(
+                                        order.acceptance_criteria) or 'none'}."),
+                    )
+                )
         for ref in request.context_refs:
             if ref.startswith("work-order://"):
                 order = self.repository.get(
                     WorkOrder.CONTRACT_TYPE, ref.removeprefix("work-order://")
                 )
                 if order is not None:
-                    items.append(ContextItem(
-                        ref=ref, source=self.name,
-                        text=f"{order.title}: {order.objective} (state={order.state}).",
-                    ))
+                    items.append(
+                        ContextItem(
+                            ref=ref,
+                            source=self.name,
+                            text=f"{
+                                order.title}: {
+                                order.objective} (state={
+                                order.state}).",
+                        )
+                    )
         return items
 
 
@@ -227,6 +297,10 @@ class _MemoryIndexSource:
 
     def search(self, request: ContextRequest) -> list[ContextItem]:
         return [
-            ContextItem(ref=match.ref, source=self.name, text=match.text, relevance=match.score)
-            for match in self.index.search(project_id=request.project_id, query=request.need, limit=20)
+            ContextItem(
+                ref=match.ref, source=self.name, text=match.text, relevance=match.score
+            )
+            for match in self.index.search(
+                project_id=request.project_id, query=request.need, limit=20
+            )
         ]

@@ -4,11 +4,13 @@ Coordina i recinti esistenti senza introdurre un secondo policy engine o store.
 Un tool non fidato resta quarantined; l'esecuzione richiede manifest valido,
 capability lease attivo e, per tool non trusted, sandbox Docker strict.
 """
+
 from __future__ import annotations
+
 import hashlib
 import time
-from dataclasses import dataclass, field
-from typing import Any, Mapping
+from dataclasses import dataclass
+from typing import Any
 
 from . import sandbox
 from .provenance import checksum
@@ -36,7 +38,11 @@ class ToolManifest:
             raise ToolRuntimeError("unsupported filesystem scope")
         if self.network and "network" not in self.capabilities:
             raise ToolRuntimeError("network capability must be declared")
-        if self.filesystem == "worktree" and "read" not in self.capabilities and "write" not in self.capabilities:
+        if (
+            self.filesystem == "worktree"
+            and "read" not in self.capabilities
+            and "write" not in self.capabilities
+        ):
             raise ToolRuntimeError("worktree access requires read or write capability")
 
 
@@ -73,7 +79,9 @@ class SecureToolRuntime:
         self._tools: dict[str, ToolRecord] = {}
         self._leases: dict[str, ToolLease] = {}
 
-    def register(self, manifest: ToolManifest, *, content: str | bytes | None = None) -> ToolRecord:
+    def register(
+        self, manifest: ToolManifest, *, content: str | bytes | None = None
+    ) -> ToolRecord:
         manifest.validate()
         if content is not None:
             digest = checksum(content)
@@ -104,7 +112,13 @@ class SecureToolRuntime:
         self._tools[tool_id] = updated
         return updated
 
-    def issue_lease(self, tool_id: str, agent_id: str, capabilities: tuple[str, ...], ttl: float = 300.0) -> ToolLease:
+    def issue_lease(
+        self,
+        tool_id: str,
+        agent_id: str,
+        capabilities: tuple[str, ...],
+        ttl: float = 300.0,
+    ) -> ToolLease:
         record = self._require(tool_id)
         if record.status != "approved":
             raise ToolRuntimeError("tool is not approved")
@@ -114,12 +128,17 @@ class SecureToolRuntime:
         declared = set(record.manifest.capabilities)
         if not requested.issubset(declared):
             raise ToolRuntimeError("lease requests undeclared capabilities")
-        lease_id = hashlib.sha256(f"{tool_id}:{agent_id}:{self._clock()}".encode()).hexdigest()[:24]
-        lease = ToolLease(lease_id, tool_id, agent_id, tuple(sorted(requested)), self._clock() + ttl)
+        lease_id = hashlib.sha256(f"{tool_id}:{agent_id}:{
+                self._clock()}".encode()).hexdigest()[:24]
+        lease = ToolLease(
+            lease_id, tool_id, agent_id, tuple(sorted(requested)), self._clock() + ttl
+        )
         self._leases[lease_id] = lease
         return lease
 
-    def prepare_execution(self, lease_id: str, *, agent_id: str, worktree: Any) -> ToolExecution:
+    def prepare_execution(
+        self, lease_id: str, *, agent_id: str, worktree: Any
+    ) -> ToolExecution:
         lease = self._leases.get(lease_id)
         if lease is None or not lease.active(self._clock()):
             raise ToolRuntimeError("lease missing or expired")
@@ -138,7 +157,13 @@ class SecureToolRuntime:
         available = sandbox.available()
         if required and not available:
             raise sandbox.SandboxUnavailable("untrusted tool requires strict sandbox")
-        return ToolExecution(record.manifest.tool_id, lease_id, required, available, record.manifest.provenance)
+        return ToolExecution(
+            record.manifest.tool_id,
+            lease_id,
+            required,
+            available,
+            record.manifest.provenance,
+        )
 
     def get(self, tool_id: str) -> ToolRecord:
         return self._require(tool_id)

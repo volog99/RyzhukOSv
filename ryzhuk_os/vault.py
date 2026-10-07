@@ -28,7 +28,9 @@ def _hash(payload: dict) -> str:
 
 
 class EventVault:
-    def __init__(self, path: str | Path | None = None, key: bytes | None = None) -> None:
+    def __init__(
+        self, path: str | Path | None = None, key: bytes | None = None
+    ) -> None:
         self._events: list[dict] = []
         self._seen: set[str] = set()
         self._chain: list[str] = []
@@ -61,7 +63,9 @@ class EventVault:
 
     def _flush(self) -> None:
         assert self._path is not None
-        payload = json.dumps({"events": self._events, "chain": self._chain}, default=str)
+        payload = json.dumps(
+            {"events": self._events, "chain": self._chain}, default=str
+        )
         if self._fernet is not None:
             payload = self._fernet.encrypt(payload.encode("utf-8")).decode("utf-8")
         tmp = self._path.with_suffix(self._path.suffix + ".tmp")
@@ -86,7 +90,9 @@ class EventVault:
                 raise ValueError("cifratura corrotta o chiave errata") from exc
         data = json.loads(raw)
         vault._events = data["events"]
-        vault._seen = {str(e.get("event_id") or e.get("id") or "") for e in vault._events}
+        vault._seen = {
+            str(e.get("event_id") or e.get("id") or "") for e in vault._events
+        }
         vault._chain = data["chain"]
         return vault
 

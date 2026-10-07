@@ -60,7 +60,9 @@ def main() -> int:
     parser.add_argument("--iterations", type=int, default=25)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    report = measure(max(5, args.iterations), Path(tempfile.mkdtemp(prefix="ryzhukos-benchmark-")))
+    report = measure(
+        max(5, args.iterations), Path(tempfile.mkdtemp(prefix="ryzhukos-benchmark-"))
+    )
     assert_thresholds(report)
     rendered = json.dumps(report, indent=2, sort_keys=True)
     if args.output:

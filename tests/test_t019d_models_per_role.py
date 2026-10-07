@@ -28,9 +28,18 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from test_t019a_models_chat import FakeOllama, FakeOpenAICompat, ModelsChatCase  # noqa: E402
+from test_t019a_models_chat import (
+    FakeOllama,
+    FakeOpenAICompat,
+    ModelsChatCase,
+)  # noqa: E402
 
-from ryzhuk_os import assistant_adapter, local_model_profile, local_team, providers  # noqa: E402
+from ryzhuk_os import (
+    assistant_adapter,
+    local_model_profile,
+    local_team,
+    providers,
+)  # noqa: E402
 from ryzhuk_os.store import Store  # noqa: E402
 
 
@@ -94,7 +103,9 @@ class TestCatalogModelResolution(ModelsChatCase):
 
     def test_ollama_catalog_model_needs_no_key(self):
         store = self.server_module.STORE
-        agent, resolved_by = assistant_adapter.find_agent_for_chat(store, "ollama/qwen3.5:9b", "")
+        agent, resolved_by = assistant_adapter.find_agent_for_chat(
+            store, "ollama/qwen3.5:9b", ""
+        )
         self.assertEqual(resolved_by, "catalog")
         self.assertEqual(agent["provider"], "ollama")
         self.assertEqual(agent["model"], "qwen3.5:9b")
@@ -113,8 +124,12 @@ class TestCatalogModelResolution(ModelsChatCase):
         # Un id di agente reale (uuid4().hex) non contiene mai '/': nessuna
         # ambiguita' col ramo "catalog".
         store = self.server_module.STORE
-        agent = store.add_agent(name="Locale", kind="api", provider="ollama", model="llama3")
-        found, resolved_by = assistant_adapter.find_agent_for_chat(store, agent["id"], "")
+        agent = store.add_agent(
+            name="Locale", kind="api", provider="ollama", model="llama3"
+        )
+        found, resolved_by = assistant_adapter.find_agent_for_chat(
+            store, agent["id"], ""
+        )
         self.assertEqual(resolved_by, "agent")
         self.assertEqual(found["id"], agent["id"])
 
@@ -173,10 +188,13 @@ class TestMissionRoleToTeamRole(ModelsChatCase):
 
     def test_default_map_translates_executor_to_code(self):
         store = self.server_module.STORE
-        choice = local_team.choose_for_mission_role("executor", store=store, dest_dir=self.dest)
+        choice = local_team.choose_for_mission_role(
+            "executor", store=store, dest_dir=self.dest
+        )
         self.assertIsNotNone(choice)
         self.assertEqual(choice.source, "local_profile")
-        self.assertEqual(choice.ollama_tag, "qwen3.5:9b")  # priorita' piu' alta sul ruolo "code"
+        # priorita' piu' alta sul ruolo "code"
+        self.assertEqual(choice.ollama_tag, "qwen3.5:9b")
 
     def test_default_map_translates_reviewer_and_planner_to_general(self):
         store = self.server_module.STORE
@@ -184,7 +202,8 @@ class TestMissionRoleToTeamRole(ModelsChatCase):
             choice = local_team.choose_for_mission_role(
                 mission_role, store=store, dest_dir=self.dest
             )
-            self.assertEqual(choice.ollama_tag, "qwen3.5:9b")  # priorita' piu' alta su "general"
+            # priorita' piu' alta su "general"
+            self.assertEqual(choice.ollama_tag, "qwen3.5:9b")
 
     def test_unmapped_mission_role_returns_none(self):
         store = self.server_module.STORE
@@ -195,7 +214,9 @@ class TestMissionRoleToTeamRole(ModelsChatCase):
         )
 
     def test_map_is_data_default_without_store(self):
-        self.assertEqual(local_team.mission_role_map(None), local_team.DEFAULT_MISSION_ROLE_MAP)
+        self.assertEqual(
+            local_team.mission_role_map(None), local_team.DEFAULT_MISSION_ROLE_MAP
+        )
 
 
 class TestMissionRoleMapIsData(ModelsChatCase):
@@ -207,9 +228,12 @@ class TestMissionRoleMapIsData(ModelsChatCase):
 
     def test_custom_map_changes_the_chosen_team_role_immediately(self):
         store = self.server_module.STORE
-        # Router: priorita' piu' alta e' qwen3.5:2b, diverso da "code"/"general".
+        # Router: priorita' piu' alta e' qwen3.5:2b, diverso da
+        # "code"/"general".
         store.set_setting("mappa_ruoli_missione", {"executor": "router"})
-        choice = local_team.choose_for_mission_role("executor", store=store, dest_dir=self.dest)
+        choice = local_team.choose_for_mission_role(
+            "executor", store=store, dest_dir=self.dest
+        )
         self.assertEqual(choice.ollama_tag, "qwen3.5:2b")
         # Tolta la manopola, si torna subito al default.
         store.delete_setting("mappa_ruoli_missione")
@@ -221,9 +245,13 @@ class TestMissionRoleMapIsData(ModelsChatCase):
     def test_malformed_map_falls_back_to_default(self):
         store = self.server_module.STORE
         store.set_setting("mappa_ruoli_missione", "non-e-un-dizionario")
-        self.assertEqual(local_team.mission_role_map(store), local_team.DEFAULT_MISSION_ROLE_MAP)
+        self.assertEqual(
+            local_team.mission_role_map(store), local_team.DEFAULT_MISSION_ROLE_MAP
+        )
         store.set_setting("mappa_ruoli_missione", {})
-        self.assertEqual(local_team.mission_role_map(store), local_team.DEFAULT_MISSION_ROLE_MAP)
+        self.assertEqual(
+            local_team.mission_role_map(store), local_team.DEFAULT_MISSION_ROLE_MAP
+        )
 
 
 class TestFindAgentForChatPriority(ModelsChatCase):
@@ -239,11 +267,17 @@ class TestFindAgentForChatPriority(ModelsChatCase):
         store = self.server_module.STORE
         _clear_agents_with_role(store, "executor")
         configured = store.add_agent(
-            name="Executor a mano", kind="api", provider="ollama", model="llama3", role="executor"
+            name="Executor a mano",
+            kind="api",
+            provider="ollama",
+            model="llama3",
+            role="executor",
         )
         self.addCleanup(store.delete_agent, configured["id"])
         with mock.patch.object(local_model_profile, "DEFAULT_ARCHIVE_DIR", self.dest):
-            agent, resolved_by = assistant_adapter.find_agent_for_chat(store, "", "executor")
+            agent, resolved_by = assistant_adapter.find_agent_for_chat(
+                store, "", "executor"
+            )
         self.assertEqual(resolved_by, "agent")
         self.assertEqual(agent["id"], configured["id"])
 
@@ -251,7 +285,9 @@ class TestFindAgentForChatPriority(ModelsChatCase):
         store = self.server_module.STORE
         _clear_agents_with_role(store, "executor")
         with mock.patch.object(local_model_profile, "DEFAULT_ARCHIVE_DIR", self.dest):
-            agent, resolved_by = assistant_adapter.find_agent_for_chat(store, "", "executor")
+            agent, resolved_by = assistant_adapter.find_agent_for_chat(
+                store, "", "executor"
+            )
         self.assertEqual(resolved_by, "team_role")
         self.assertEqual(agent["provider"], "ollama")
         self.assertEqual(agent["model"], "qwen3.5:9b")
@@ -320,7 +356,10 @@ class TestRoleAgentUsableOnlyWithKey(ModelsChatCase):
 
     def test_paid_agent_without_key_is_skipped_for_the_local_team(self):
         self.store.add_agent(
-            name="Esecutore DeepSeek", provider="deepseek", model="deepseek-v4-pro", role="executor"
+            name="Esecutore DeepSeek",
+            provider="deepseek",
+            model="deepseek-v4-pro",
+            role="executor",
         )
         agent, resolved_by = self._resolve()
         self.assertEqual(resolved_by, "team_role")
@@ -328,7 +367,10 @@ class TestRoleAgentUsableOnlyWithKey(ModelsChatCase):
 
     def test_paid_agent_uses_the_provider_key_as_soon_as_it_exists(self):
         configured = self.store.add_agent(
-            name="Esecutore DeepSeek", provider="deepseek", model="deepseek-v4-pro", role="executor"
+            name="Esecutore DeepSeek",
+            provider="deepseek",
+            model="deepseek-v4-pro",
+            role="executor",
         )
         cred = self.store.add_credential(
             "deepseek", "chiave di prova", "sk-prova-mai-usata-000000000000"
@@ -353,7 +395,9 @@ class TestRoleAgentUsableOnlyWithKey(ModelsChatCase):
             role="executor",
             params={"priority": 10},
         )
-        self.store.add_credential("deepseek", "chiave di prova", "sk-prova-mai-usata-000000000000")
+        self.store.add_credential(
+            "deepseek", "chiave di prova", "sk-prova-mai-usata-000000000000"
+        )
         agent, _ = self._resolve()
         self.assertEqual(agent["id"], paid["id"])
 

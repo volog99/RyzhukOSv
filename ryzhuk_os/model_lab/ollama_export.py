@@ -25,7 +25,8 @@ DEFAULT_LLAMA_CPP_DIR = Path("data") / "tools" / "llama.cpp"
 # Commit fissato del clone di llama.cpp usato per convert_hf_to_gguf.py
 # (registrato qui perché il repository non porta un sottomodulo git).
 PINNED_LLAMA_CPP_COMMIT = (
-    "9adc7f420c37641921b32e326b3d4a538256b878"  # data/tools/llama.cpp, clonato 2026-09-27
+    # data/tools/llama.cpp, clonato 2026-09-27
+    "9adc7f420c37641921b32e326b3d4a538256b878"
 )
 
 
@@ -74,7 +75,9 @@ def convert_to_gguf(
     script = llama_cpp_dir / "convert_hf_to_gguf.py"
     if not script.exists():
         raise ContractValidationError(
-            "llama.cpp non clonato in " + str(llama_cpp_dir) + " (convert_hf_to_gguf.py assente)"
+            "llama.cpp non clonato in "
+            + str(llama_cpp_dir)
+            + " (convert_hf_to_gguf.py assente)"
         )
     gguf_path = Path(gguf_path)
     gguf_path.parent.mkdir(parents=True, exist_ok=True)
@@ -98,7 +101,9 @@ def convert_to_gguf(
     return gguf_path
 
 
-def write_modelfile(gguf_path: Path, modelfile_path: Path, *, template: str = "") -> Path:
+def write_modelfile(
+    gguf_path: Path, modelfile_path: Path, *, template: str = ""
+) -> Path:
     modelfile_path = Path(modelfile_path)
     modelfile_path.parent.mkdir(parents=True, exist_ok=True)
     lines = [f"FROM {gguf_path}"]

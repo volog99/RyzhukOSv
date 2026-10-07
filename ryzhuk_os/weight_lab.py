@@ -29,7 +29,9 @@ class WeightLab:
     def __init__(self, registry: ModelRegistry) -> None:
         self.registry = registry
 
-    def _produce(self, base_id: str, artifact_id: str, kind: str, data: str) -> ModelArtifact:
+    def _produce(
+        self, base_id: str, artifact_id: str, kind: str, data: str
+    ) -> ModelArtifact:
         if self.registry.artifact(base_id) is None:
             raise ContractValidationError("unknown base artifact: " + base_id)
         artifact = ModelArtifact(
@@ -48,7 +50,11 @@ class WeightLab:
             raise ContractValidationError("tensor integrity check failed: NaN found")
 
     def merge_adapter(
-        self, base_id: str, adapter_id: str, artifact_id: str, data: str = "merged-weights"
+        self,
+        base_id: str,
+        adapter_id: str,
+        artifact_id: str,
+        data: str = "merged-weights",
     ) -> ModelArtifact:
         if self.registry.artifact(adapter_id) is None:
             raise ContractValidationError("unknown adapter artifact: " + adapter_id)

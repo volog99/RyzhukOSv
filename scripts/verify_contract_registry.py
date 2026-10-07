@@ -44,7 +44,8 @@ CONTRACT_MODULES = (
     "work_order",
     "workflow",
 )
-# La tabella rende l'alternazione senza pipe (che spezzerebbero le celle Markdown).
+# La tabella rende l'alternazione senza pipe (che spezzerebbero le celle
+# Markdown).
 _PATH_ALIASES = {"{approve,deny,postpone}": "(approve|deny|postpone)"}
 
 
@@ -108,7 +109,10 @@ def main() -> int:
         problems.append(f"contratti inventati: {extra}")
     if paths != server_paths:
         problems.append(f"rotte senza riga: {sorted(server_paths - paths)}")
-        problems.append(f"righe per rotte inesistenti: {sorted(paths - server_paths)}")
+        problems.append(f"righe per rotte inesistenti: {
+                sorted(
+                    paths -
+                    server_paths)}")
     for contract_id in contract_ids:
         if not re.fullmatch(r"rz\.(data|event)\.[a-z0-9_]+", contract_id):
             problems.append(f"ID contratto fuori formato: {contract_id}")

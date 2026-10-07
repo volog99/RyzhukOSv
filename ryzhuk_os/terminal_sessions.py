@@ -77,7 +77,11 @@ class TerminalSession:
     """
 
     def __init__(
-        self, profile: str, *, cwd: str = "", max_transcript: int = MAX_TRANSCRIPT_DEFAULT
+        self,
+        profile: str,
+        *,
+        cwd: str = "",
+        max_transcript: int = MAX_TRANSCRIPT_DEFAULT,
     ):
         self.profile = profile
         self.cwd = cwd
@@ -231,7 +235,9 @@ class TerminalSessionManager:
         self._sessions: dict[str, TerminalSession] = {}
         self._lock = threading.Lock()
 
-    def create(self, profile: str, *, cwd: str = "", cols: int = 80, rows: int = 24) -> str:
+    def create(
+        self, profile: str, *, cwd: str = "", cols: int = 80, rows: int = 24
+    ) -> str:
         session = TerminalSession(profile, cwd=cwd, max_transcript=self.max_transcript)
         session.start(cols=cols, rows=rows)
         session_id = uuid.uuid4().hex

@@ -158,7 +158,12 @@ def parse_catalog(text: str) -> tuple[str, list[FailureEntry]]:
     da' le stesse voci (requisito 1, "senza perdere testo")."""
     lines = text.splitlines()
     header_idx = next(
-        (i for i, line in enumerate(lines) if line.strip().lower().startswith("| id |")), None
+        (
+            i
+            for i, line in enumerate(lines)
+            if line.strip().lower().startswith("| id |")
+        ),
+        None,
     )
     if header_idx is None:
         return text.rstrip("\n"), []
@@ -294,7 +299,11 @@ class FailureCatalog:
 
     @staticmethod
     def _next_id(entries: list[FailureEntry]) -> str:
-        nums = [int(e.id.split("-", 1)[1]) for e in entries if e.id.split("-", 1)[1].isdigit()]
+        nums = [
+            int(e.id.split("-", 1)[1])
+            for e in entries
+            if e.id.split("-", 1)[1].isdigit()
+        ]
         return f"ERR-{(max(nums) + 1) if nums else 1:03d}"
 
     def add(
@@ -354,7 +363,8 @@ class FailureCatalog:
         allowed = {"status", "solution", "prevention", "tests"}
         unknown = set(patch) - allowed
         if unknown:
-            raise ContractValidationError(f"campi non modificabili da PATCH: {sorted(unknown)}")
+            raise ContractValidationError(f"campi non modificabili da PATCH: {
+                    sorted(unknown)}")
         entries = self.load()
         for i, e in enumerate(entries):
             if e.id != entry_id:
@@ -406,8 +416,12 @@ def lookup_before_fix(
     code_memory_matches: list[dict] = []
     if code_memory is not None:
         try:
-            code_memory_matches = code_memory.find_error_fix(error_signature=symptom_text)
-        except Exception:  # noqa: BLE001 - una ricerca in piu' non deve bloccare la proposta
+            code_memory_matches = code_memory.find_error_fix(
+                error_signature=symptom_text
+            )
+        except (
+            Exception
+        ):  # noqa: BLE001 - una ricerca in piu' non deve bloccare la proposta
             code_memory_matches = []
     return {
         "catalogMatches": catalog_matches,

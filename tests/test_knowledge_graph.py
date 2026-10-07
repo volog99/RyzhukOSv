@@ -38,7 +38,11 @@ class TestKnowledgeGraph(unittest.TestCase):
         self.graph.upsert_node(node("art", "artifact", "art-1"))
         self.graph.link(
             KnowledgeEdge(
-                id="e1", source="wo", target="art", relation="produced", provenance="test"
+                id="e1",
+                source="wo",
+                target="art",
+                relation="produced",
+                provenance="test",
             )
         )
         neighbors = self.graph.neighbors("wo")

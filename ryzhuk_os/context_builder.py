@@ -57,7 +57,8 @@ def _estimate_tokens(text: str) -> int:
     text = text or ""
     if not text:
         return 0
-    return -(-len(text) // CHARS_PER_TOKEN)  # ceil division senza importare math
+    # ceil division senza importare math
+    return -(-len(text) // CHARS_PER_TOKEN)
 
 
 def _fit(text: str, budget_left: int) -> tuple[str, int, bool]:
@@ -169,7 +170,10 @@ def build_context(
             label = f"memoria {level}/{scope_id}:{row.get('id', '?')}"
             if used + item_cost > token_budget_max:
                 excluded.append(
-                    {"item": label, "reason": "budget token esaurito (priorita' relevant_memories)"}
+                    {
+                        "item": label,
+                        "reason": "budget token esaurito (priorita' relevant_memories)",
+                    }
                 )
                 continue
             relevant_memories.append(row)
@@ -183,7 +187,10 @@ def build_context(
             label = f"file {hit.get('path', '?')}:{hit.get('line', '?')}"
             if used + item_cost > token_budget_max:
                 excluded.append(
-                    {"item": label, "reason": "budget token esaurito (priorita' relevant_files)"}
+                    {
+                        "item": label,
+                        "reason": "budget token esaurito (priorita' relevant_files)",
+                    }
                 )
                 continue
             relevant_files.append(hit)
@@ -195,7 +202,10 @@ def build_context(
         item_cost = _estimate_tokens(name)
         if used + item_cost > token_budget_max:
             excluded.append(
-                {"item": f"tool: {name}", "reason": "budget token esaurito (priorita' tool_set)"}
+                {
+                    "item": f"tool: {name}",
+                    "reason": "budget token esaurito (priorita' tool_set)",
+                }
             )
             continue
         tool_set.append(name)

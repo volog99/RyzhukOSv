@@ -4,6 +4,7 @@ These adapters are opt-in and require runtime credentials/configuration. They do
 not weaken RemoteComputeLease: every operation still passes through the lease
 before a provider call is made.
 """
+
 from __future__ import annotations
 
 import json
@@ -42,7 +43,11 @@ class SSHRemoteAdapter:
     """Paramiko adapter with mandatory known_hosts verification."""
 
     def __init__(self, config: SSHConfig) -> None:
-        if not config.host.strip() or not config.user.strip() or not config.known_hosts.strip():
+        if (
+            not config.host.strip()
+            or not config.user.strip()
+            or not config.known_hosts.strip()
+        ):
             raise RemoteAdapterError("SSH host, user and known_hosts are required")
         try:
             import paramiko
@@ -60,7 +65,12 @@ class SSHRemoteAdapter:
         client.load_host_keys(self.config.known_hosts)
         client.set_missing_host_key_policy(self._paramiko.RejectPolicy())
         try:
-            client.connect(self.config.host, port=self.config.port, username=self.config.user, timeout=10)
+            client.connect(
+                self.config.host,
+                port=self.config.port,
+                username=self.config.user,
+                timeout=10,
+            )
             stdin, stdout, stderr = client.exec_command(command, timeout=120)
             return {
                 "status": "completed",
@@ -79,7 +89,10 @@ class RunPodConfig:
 
     @classmethod
     def from_env(cls) -> "RunPodConfig":
-        return cls(os.getenv("RYZHUKOS_RUNPOD_ENDPOINT", ""), os.getenv("RYZHUKOS_RUNPOD_TOKEN_ENV", "RUNPOD_API_KEY"))
+        return cls(
+            os.getenv("RYZHUKOS_RUNPOD_ENDPOINT", ""),
+            os.getenv("RYZHUKOS_RUNPOD_TOKEN_ENV", "RUNPOD_API_KEY"),
+        )
 
 
 class RunPodAdapter:
@@ -93,7 +106,12 @@ class RunPodAdapter:
             raise RemoteAdapterError("RunPod API token is required")
         self.endpoint, self.token = config.endpoint, token
 
-    def graphql(self, lease: RemoteComputeLease, query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
+    def graphql(
+        self,
+        lease: RemoteComputeLease,
+        query: str,
+        variables: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         require_lease(lease)
         if "run" not in lease.operations:
             raise LeaseError("run not permitted by this lease")
@@ -101,11 +119,16 @@ class RunPodAdapter:
             raise RemoteAdapterError("GraphQL query is required")
         body = json.dumps({"query": query, "variables": variables or {}}).encode()
         request = urllib.request.Request(
-            self.endpoint, data=body, method="POST",
-            headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"},
+            self.endpoint,
+            data=body,
+            method="POST",
+            headers={"Authorization": f"Bearer {
+                    self.token}", "Content-Type": "application/json"},
         )
         try:
-            with urllib.request.urlopen(request, timeout=30, context=ssl.create_default_context()) as response:
+            with urllib.request.urlopen(
+                request, timeout=30, context=ssl.create_default_context()
+            ) as response:
                 result = json.loads(response.read().decode())
         except Exception as exc:
             raise RemoteAdapterError("RunPod request failed") from exc

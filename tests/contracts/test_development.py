@@ -1,9 +1,13 @@
 import unittest
 
-from agenthub.contracts import decode_contract, encode_contract
 from agenthub.contracts.common import ContractValidationError
-from agenthub.contracts.development import DevelopmentResult, EvidenceRef, StructuredFailure
 
+from agenthub.contracts import decode_contract, encode_contract
+from agenthub.contracts.development import (
+    DevelopmentResult,
+    EvidenceRef,
+    StructuredFailure,
+)
 
 HASH = "a" * 64
 
@@ -54,7 +58,12 @@ class TestDevelopmentContracts(unittest.TestCase):
 
     def test_failed_requires_structured_failure(self):
         with self.assertRaisesRegex(ContractValidationError, "failure"):
-            result(status="failed", evidence=(), failure=None, finished_at="2026-09-24T12:01:00Z")
+            result(
+                status="failed",
+                evidence=(),
+                failure=None,
+                finished_at="2026-09-24T12:01:00Z",
+            )
 
     def test_absolute_and_parent_paths_are_rejected(self):
         with self.assertRaisesRegex(ContractValidationError, "changed_files"):
@@ -84,7 +93,9 @@ class TestDevelopmentContracts(unittest.TestCase):
             requires_owner=False,
             details={"endpoint": "127.0.0.1"},
         )
-        restored = decode_contract(encode_contract(result(status="failed", evidence=(), failure=failure)))
+        restored = decode_contract(
+            encode_contract(result(status="failed", evidence=(), failure=failure))
+        )
         self.assertEqual(restored.failure, failure)
 
 

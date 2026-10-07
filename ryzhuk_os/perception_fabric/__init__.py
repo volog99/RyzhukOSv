@@ -30,9 +30,13 @@ class PerceptionGraph:
 
     def invalidate(self, node_id: str) -> None:
         node = self._nodes[node_id]
-        self._nodes[node_id] = replace(node, revision=node.revision + 1, actionable=False)
+        self._nodes[node_id] = replace(
+            node, revision=node.revision + 1, actionable=False
+        )
 
-    def require_actionable(self, node_id: str, observed_revision: int) -> PerceptionNode:
+    def require_actionable(
+        self, node_id: str, observed_revision: int
+    ) -> PerceptionNode:
         node = self._nodes.get(node_id)
         if (
             node is None

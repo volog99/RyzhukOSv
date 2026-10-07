@@ -5,7 +5,9 @@ from ryzhuk_os.repo_index import RepoIndex
 
 def test_build_and_search(tmp_path: Path):
     (tmp_path / "src").mkdir()
-    (tmp_path / "src" / "agent.py").write_text("class Agent:\n    pass\n", encoding="utf-8")
+    (tmp_path / "src" / "agent.py").write_text(
+        "class Agent:\n    pass\n", encoding="utf-8"
+    )
     (tmp_path / "README.md").write_text("# demo\n", encoding="utf-8")
 
     index = RepoIndex(tmp_path)

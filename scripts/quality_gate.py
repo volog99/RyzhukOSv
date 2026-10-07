@@ -19,11 +19,13 @@ EXIT_TIMEOUT = 124
 class Check:
     name: str
     argv: tuple[str, ...]
-    # Variabili d'ambiente in piu' per questo solo controllo (None = ambiente invariato).
+    # Variabili d'ambiente in piu' per questo solo controllo (None = ambiente
+    # invariato).
     env: tuple[tuple[str, str], ...] | None = None
     # Wall-clock limit in seconds (None = no limit).
     timeout: float | None = None
-    # File where the check itself may leave diagnostics if it hangs (shown on timeout).
+    # File where the check itself may leave diagnostics if it hangs (shown on
+    # timeout).
     stack_file: str | None = None
 
 
@@ -56,7 +58,8 @@ def kill_process_tree(process: subprocess.Popen) -> None:
         )
     else:
         try:
-            os.killpg(process.pid, signal.SIGKILL)  # child leads its own session/group
+            # child leads its own session/group
+            os.killpg(process.pid, signal.SIGKILL)
         except OSError:
             pass
     try:
@@ -99,11 +102,23 @@ def pytest_function_files(root: str | Path = "tests") -> tuple[str, ...]:
 
 
 def build_checks(python: str = sys.executable) -> tuple[Check, ...]:
-    stack_file = (HANG_DUMP_DIR / time.strftime("browser-hang-%Y%m%d-%H%M%S.txt")).as_posix()
+    stack_file = (
+        HANG_DUMP_DIR / time.strftime("browser-hang-%Y%m%d-%H%M%S.txt")
+    ).as_posix()
     return (
         Check("ruff", (python, "-m", "ruff", "check", "ryzhuk_os", "scripts", "tests")),
         Check(
-            "format", (python, "-m", "ruff", "format", "--check", "ryzhuk_os", "scripts", "tests")
+            "format",
+            (
+                python,
+                "-m",
+                "ruff",
+                "format",
+                "--check",
+                "ryzhuk_os",
+                "scripts",
+                "tests",
+            ),
         ),
         Check("mypy", (python, "-m", "mypy", "ryzhuk_os", "scripts")),
         Check(
@@ -146,7 +161,15 @@ def build_checks(python: str = sys.executable) -> tuple[Check, ...]:
         Check(
             "pytest",
             # -p no:unittest: le classi TestCase le esegue gia' unittest discover.
-            (python, "-m", "pytest", "-q", "-p", "no:unittest", *pytest_function_files()),
+            (
+                python,
+                "-m",
+                "pytest",
+                "-q",
+                "-p",
+                "no:unittest",
+                *pytest_function_files(),
+            ),
         ),
     )
 

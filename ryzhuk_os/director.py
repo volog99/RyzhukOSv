@@ -4,6 +4,7 @@ The Director owns orchestration, not agent reasoning. It turns an approved
 work plan into Work Orders, validates dependencies, and lets the Work Order
 Engine + Message Bus perform delivery. No common chat is required.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -79,9 +80,9 @@ class Director:
         for proposal in proposals:
             unknown = set(proposal.depends_on) - proposal_keys
             if unknown:
-                raise DirectorError(
-                    f"proposal {proposal.key} has unknown dependencies: {sorted(unknown)}"
-                )
+                raise DirectorError(f"proposal {
+                        proposal.key} has unknown dependencies: {
+                        sorted(unknown)}")
 
         self._assert_acyclic(proposals)
         ids: dict[str, str] = {}
@@ -124,13 +125,15 @@ class Director:
         task_id: str = "",
         max_tokens: int = 1000,
     ):
-        return self.context_broker.request(ContextRequest(
-            requester=agent_id,
-            need=need,
-            project_id=project_id,
-            task_id=task_id,
-            max_answer_tokens=max_tokens,
-        ))
+        return self.context_broker.request(
+            ContextRequest(
+                requester=agent_id,
+                need=need,
+                project_id=project_id,
+                task_id=task_id,
+                max_answer_tokens=max_tokens,
+            )
+        )
 
     @staticmethod
     def _assert_acyclic(proposals: tuple[WorkProposal, ...]) -> None:

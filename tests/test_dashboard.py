@@ -46,7 +46,15 @@ class TestDashboardOptions(unittest.TestCase):
         roster = model_roster()
         self.assertTrue(roster)
         first = roster[0]
-        for key in ("modelId", "provider", "capabilities", "free", "zdr", "costTier", "lifecycle"):
+        for key in (
+            "modelId",
+            "provider",
+            "capabilities",
+            "free",
+            "zdr",
+            "costTier",
+            "lifecycle",
+        ):
             self.assertIn(key, first)
 
     def test_model_roster_includes_installed_ollama_models(self):
@@ -114,7 +122,9 @@ class TestStaffing(unittest.TestCase):
             "model": "gpt-6-astra",
             "credentialId": "k1",
         }
-        rows = staffing([agent], [{"id": "k1", "provider": "OpenAI", "label": "mia chiave"}])
+        rows = staffing(
+            [agent], [{"id": "k1", "provider": "OpenAI", "label": "mia chiave"}]
+        )
         slot = next(r for r in rows[0]["roles"] if r["role"] == role)
         self.assertEqual(slot["agentId"], "a1")
         self.assertEqual(slot["provider"], "OpenAI")
@@ -200,7 +210,8 @@ class TestCredentialChoice(unittest.TestCase):
 
     def test_the_match_ignores_the_case(self):
         self.assertEqual(
-            credential_for_provider([{"id": "k1", "provider": "OpenAI"}], "openai"), "k1"
+            credential_for_provider([{"id": "k1", "provider": "OpenAI"}], "openai"),
+            "k1",
         )
 
     def test_no_key_for_that_provider_is_an_empty_id(self):
@@ -244,12 +255,16 @@ class TestValidateOfficeDraft(unittest.TestCase):
     def test_the_reviewer_must_be_among_the_roles(self):
         draft = _valid_draft()
         draft["reviewer"] = "Sconosciuto"
-        self.assertIn("il reviewer deve essere fra i ruoli", validate_office_draft(draft))
+        self.assertIn(
+            "il reviewer deve essere fra i ruoli", validate_office_draft(draft)
+        )
 
     def test_lead_and_reviewer_must_differ(self):
         draft = _valid_draft()
         draft["reviewer"] = "Legal Lead"
-        self.assertIn("lead e reviewer devono essere ruoli diversi", validate_office_draft(draft))
+        self.assertIn(
+            "lead e reviewer devono essere ruoli diversi", validate_office_draft(draft)
+        )
 
     def test_duplicate_roles_are_reported(self):
         draft = _valid_draft()

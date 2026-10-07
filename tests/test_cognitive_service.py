@@ -31,7 +31,9 @@ class TestCognitiveHttp(ServerCase):
         self.assertIn("health", body)
 
     def test_the_command_route(self):
-        status, body = self.call("POST", "/api/cognitive/command", {"text": "vai squadra"})
+        status, body = self.call(
+            "POST", "/api/cognitive/command", {"text": "vai squadra"}
+        )
         self.assertEqual(status, 200)
         self.assertEqual(body["status"], "ok")
         self.assertEqual(body["action"], "navigate")

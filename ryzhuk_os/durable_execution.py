@@ -1,13 +1,23 @@
 """Crash-safe orchestration adapter for governed Work Orders."""
+
 from __future__ import annotations
+
+import uuid
 from dataclasses import asdict, dataclass
 from typing import Any, Callable
-import uuid
 
-from .contracts.workflow import WorkflowCheckpoint
-from .durable import WorkflowStore, TransientError, PermanentError, retry, RetryPolicy, WorkflowEngine
-from .work_order_execution_bridge import WorkOrderExecutionBridge
 from .agent_execution import AgentCycle, AgentProposal
+from .contracts.workflow import WorkflowCheckpoint
+from .durable import (
+    PermanentError,
+    RetryPolicy,
+    TransientError,
+    WorkflowEngine,
+    WorkflowStore,
+    retry,
+)
+from .work_order_execution_bridge import WorkOrderExecutionBridge
+
 
 @dataclass(frozen=True)
 class RecoveryCheckpoint:
@@ -15,6 +25,7 @@ class RecoveryCheckpoint:
     status: str
     position: int
     payload: dict[str, Any]
+
 
 class DurableExecutionCoordinator:
     """Persists execution boundaries and resumes from the latest checkpoint.
@@ -38,7 +49,13 @@ class DurableExecutionCoordinator:
         self.audit = audit
         self.engine = WorkflowEngine(workflow_store)
 
-    def checkpoint(self, work_order_id: str, status: str, payload: dict[str, Any], revision: int = 0) -> RecoveryCheckpoint:
+    def checkpoint(
+        self,
+        work_order_id: str,
+        status: str,
+        payload: dict[str, Any],
+        revision: int = 0,
+    ) -> RecoveryCheckpoint:
         position = self.workflow_store.next_position(work_order_id)
         cp = WorkflowCheckpoint(
             id="cp_" + uuid.uuid4().hex,
@@ -49,14 +66,18 @@ class DurableExecutionCoordinator:
             revision=revision,
         )
         self.workflow_store.checkpoint(cp)
-        self._audit("checkpoint", work_order_id, {"position": position, "status": status})
+        self._audit(
+            "checkpoint", work_order_id, {"position": position, "status": status}
+        )
         return RecoveryCheckpoint(work_order_id, status, position, dict(payload))
 
     def latest(self, work_order_id: str) -> RecoveryCheckpoint | None:
         cp = self.workflow_store.latest_checkpoint(work_order_id)
         if cp is None:
             return None
-        return RecoveryCheckpoint(cp.work_order_id, cp.status, cp.position, dict(cp.payload))
+        return RecoveryCheckpoint(
+            cp.work_order_id, cp.status, cp.position, dict(cp.payload)
+        )
 
     def execute(
         self,
@@ -67,7 +88,9 @@ class DurableExecutionCoordinator:
     ):
         latest = self.latest(work_order_id)
         if latest is None:
-            self.checkpoint(work_order_id, "execution_started", {"workOrderId": work_order_id})
+            self.checkpoint(
+                work_order_id, "execution_started", {"workOrderId": work_order_id}
+            )
         elif latest.status == "execution_succeeded":
             payload = latest.payload.get("cycle")
             if isinstance(payload, dict) and isinstance(payload.get("proposal"), dict):
@@ -83,7 +106,11 @@ class DurableExecutionCoordinator:
                     error=str(payload.get("error") or ""),
                 )
             return latest.payload.get("cycle")
-        self.checkpoint(work_order_id, "execution_running", {"resumedFrom": latest.position if latest else 0})
+        self.checkpoint(
+            work_order_id,
+            "execution_running",
+            {"resumedFrom": latest.position if latest else 0},
+        )
 
         def run():
             try:
@@ -97,12 +124,18 @@ class DurableExecutionCoordinator:
         try:
             cycle = retry(run, self.retry_policy) if transient else run()
         except TransientError as exc:
-            self.workflow_store.dead_letter_work_order(work_order_id, str(exc), {"stage": "execution", "retryExhausted": True})
+            self.workflow_store.dead_letter_work_order(
+                work_order_id, str(exc), {"stage": "execution", "retryExhausted": True}
+            )
             self.checkpoint(work_order_id, "dead_letter", {"reason": str(exc)})
             self._audit("dead_letter", work_order_id, {"reason": str(exc)})
             raise
         except PermanentError as exc:
-            self.checkpoint(work_order_id, "execution_failed", {"error": str(exc), "permanent": True})
+            self.checkpoint(
+                work_order_id,
+                "execution_failed",
+                {"error": str(exc), "permanent": True},
+            )
             self._audit("failed", work_order_id, {"reason": str(exc)})
             raise
         payload = {
@@ -117,26 +150,54 @@ class DurableExecutionCoordinator:
                 "proposal": asdict(cycle.proposal),
             },
         }
-        self.checkpoint(work_order_id, "execution_succeeded" if cycle.status == "succeeded" else "execution_finished", payload)
+        self.checkpoint(
+            work_order_id,
+            (
+                "execution_succeeded"
+                if cycle.status == "succeeded"
+                else "execution_finished"
+            ),
+            payload,
+        )
         return cycle
 
     def recover(self, work_order_id: str) -> RecoveryCheckpoint | None:
         latest = self.latest(work_order_id)
         if latest is None:
             return None
-        self._audit("recover", work_order_id, {"status": latest.status, "position": latest.position})
+        self._audit(
+            "recover",
+            work_order_id,
+            {"status": latest.status, "position": latest.position},
+        )
         return latest
 
     def _audit(self, event: str, work_order_id: str, payload: dict[str, Any]) -> None:
         if self.audit:
-            self.audit({"event": "durable." + event, "workOrderId": work_order_id, **payload})
+            self.audit(
+                {"event": "durable." + event, "workOrderId": work_order_id, **payload}
+            )
 
-    def register_compensation(self, work_order_id: str, operation_id: str, undo_action: str, undo: Callable[[], None]) -> None:
+    def register_compensation(
+        self,
+        work_order_id: str,
+        operation_id: str,
+        undo_action: str,
+        undo: Callable[[], None],
+    ) -> None:
         from .contracts.workflow import CompensationRecord
-        record = CompensationRecord(id="comp_" + uuid.uuid4().hex, work_order_id=work_order_id, operation_id=operation_id, undo_action=undo_action)
+
+        record = CompensationRecord(
+            id="comp_" + uuid.uuid4().hex,
+            work_order_id=work_order_id,
+            operation_id=operation_id,
+            undo_action=undo_action,
+        )
         self.workflow_store.save_compensation(record)
         self.engine.register_compensation(operation_id, undo)
-        self._audit("compensation_registered", work_order_id, {"operationId": operation_id})
+        self._audit(
+            "compensation_registered", work_order_id, {"operationId": operation_id}
+        )
 
     def compensate(self, order: Any):
         self.checkpoint(order.id, "compensating", {"workOrderId": order.id})

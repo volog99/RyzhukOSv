@@ -78,7 +78,10 @@ TOOLS: list[dict] = [
             "type": "object",
             "properties": {
                 "query": {"type": "string", "description": "le parole da cercare"},
-                "limite": {"type": "integer", "description": "quanti risultati (default 10)"},
+                "limite": {
+                    "type": "integer",
+                    "description": "quanti risultati (default 10)",
+                },
             },
             "required": ["query"],
         },

@@ -67,7 +67,9 @@ class TestMissionAdapter(unittest.TestCase):
     def test_start_bridges_mission_to_work_order(self):
         boss = {"id": "boss-1", "name": "Capo", "role": "dirige"}
         with mock.patch.object(threading.Thread, "start"):
-            started = start(self.store, None, lambda _event: None, boss, "Obiettivo", Limits())
+            started = start(
+                self.store, None, lambda _event: None, boss, "Obiettivo", Limits()
+            )
         self.assertIn("missionId", started)
         self.assertIn("thread", started)
         self.assertIn("limits", started)

@@ -24,7 +24,10 @@ class TestExperienceEvent(unittest.TestCase):
     def test_missing_required_fields_are_rejected(self):
         with self.assertRaises(ContractValidationError):
             ExperienceEvent(
-                event_id="", timestamp="2026-09-23T10:00:00Z", trace_id="t", event_type="x"
+                event_id="",
+                timestamp="2026-09-23T10:00:00Z",
+                trace_id="t",
+                event_type="x",
             )
         with self.assertRaises(ContractValidationError):
             ExperienceEvent(event_id="e", timestamp="", trace_id="t", event_type="x")

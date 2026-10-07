@@ -49,12 +49,17 @@ class TestDogfoodStore(unittest.TestCase):
     def test_the_whole_cycle_leads_to_approved(self):
         self._change()
         self.assertEqual(self.dogfood.step("df1", "branch").stage, "branched")
-        self.assertEqual(self.dogfood.step("df1", "reviewer", reviewer="bruno").stage, "branched")
         self.assertEqual(
-            self.dogfood.step("df1", "review", reviewer="bruno", approved=True).stage, "reviewed"
+            self.dogfood.step("df1", "reviewer", reviewer="bruno").stage, "branched"
+        )
+        self.assertEqual(
+            self.dogfood.step("df1", "review", reviewer="bruno", approved=True).stage,
+            "reviewed",
         )
         self.assertEqual(self.dogfood.step("df1", "stage").stage, "staged")
-        measured = self.dogfood.step("df1", "metrics", baseline={"p95": 2.0}, variant={"p95": 1.5})
+        measured = self.dogfood.step(
+            "df1", "metrics", baseline={"p95": 2.0}, variant={"p95": 1.5}
+        )
         self.assertEqual(measured.stage, "measured")
         self.assertEqual(measured.baseline_metrics, {"p95": 2.0})
         final = self.dogfood.step("df1", "approve", approver="carla")

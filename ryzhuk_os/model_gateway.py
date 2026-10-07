@@ -38,7 +38,9 @@ class ProviderSpec:
         require_text("name", self.name)
         require_text("endpoint", self.endpoint)
         if self.requires_key and not self.key_env.strip():
-            raise ContractValidationError("a provider with a key needs an environment variable")
+            raise ContractValidationError(
+                "a provider with a key needs an environment variable"
+            )
 
 
 PROVIDERS = (
@@ -168,7 +170,9 @@ class CatalogEntry:
             raise ContractValidationError("context_window must be positive")
         unknown = [item for item in self.capabilities if item not in CAPABILITY_ALIASES]
         if unknown:
-            raise ContractValidationError("unknown capability alias: " + ", ".join(unknown))
+            raise ContractValidationError(
+                "unknown capability alias: " + ", ".join(unknown)
+            )
         if self.free and self.cost_tier != "free":
             raise ContractValidationError("a free model must have the free cost tier")
 
@@ -242,7 +246,11 @@ ROSTER = (
         provider="Anthropic",
         commercial_name="Claude Opus 5",
         model_id="claude-opus-5",
-        capabilities=("reasoning-premium", "independent-review", "security-adversarial"),
+        capabilities=(
+            "reasoning-premium",
+            "independent-review",
+            "security-adversarial",
+        ),
         context_window=300_000,
         cost_tier="premium",
     ),
@@ -594,7 +602,9 @@ class Gateway:
             allowed.add(ModelLifecycle.PREVIEW)
         return tuple(entry for entry in self._roster if entry.lifecycle in allowed)
 
-    def candidates(self, alias: str, preview_opt_in: bool = False) -> tuple[CatalogEntry, ...]:
+    def candidates(
+        self, alias: str, preview_opt_in: bool = False
+    ) -> tuple[CatalogEntry, ...]:
         """I modelli che espongono l alias, nell ordine di preferenza dichiarato.
 
         L'ordine esplicito di ALIAS_PREFERENCES viene prima; dietro finiscono,
@@ -613,7 +623,11 @@ class Gateway:
         seen: set[str] = set()
         for model_id in ALIAS_PREFERENCES.get(alias, ()):
             entry = available.get(model_id)
-            if entry is not None and alias in entry.capabilities and model_id not in seen:
+            if (
+                entry is not None
+                and alias in entry.capabilities
+                and model_id not in seen
+            ):
                 ordered.append(entry)
                 seen.add(model_id)
         for entry in self._roster:
@@ -639,7 +653,9 @@ class Gateway:
         """
         rows = payload.get("data", ())
         if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
-            raise ContractValidationError("OpenRouter catalog payload.data must be a sequence")
+            raise ContractValidationError(
+                "OpenRouter catalog payload.data must be a sequence"
+            )
         allowed = set(allowlist)
         known = {entry.model_id: entry for entry in self._roster}
         synced: list[CatalogEntry] = [
@@ -652,30 +668,41 @@ class Gateway:
             if not model_id or (allowed and model_id not in allowed):
                 continue
             existing = known.get(model_id)
-            context = int(row.get("context_length") or (existing.context_window if existing else 0))
+            context = int(
+                row.get("context_length")
+                or (existing.context_window if existing else 0)
+            )
             if context <= 0:
                 continue
             pricing = row.get("pricing") or {}
             free = False
             if isinstance(pricing, Mapping):
                 try:
-                    free = float(pricing.get("prompt") or 0) == 0 and float(
-                        pricing.get("completion") or 0
-                    ) == 0
+                    free = (
+                        float(pricing.get("prompt") or 0) == 0
+                        and float(pricing.get("completion") or 0) == 0
+                    )
                 except (TypeError, ValueError):
                     free = False
-            synced.append(CatalogEntry(
-                provider="OpenRouter",
-                commercial_name=str(row.get("name") or (existing.commercial_name if existing else model_id)),
-                model_id=model_id,
-                capabilities=existing.capabilities if existing else ("economy-fast",),
-                context_window=context,
-                cost_tier="free" if free else "standard",
-                modalities=existing.modalities if existing else ("text",),
-                snapshot=str(row.get("id") or model_id),
-                free=free,
-                zdr=existing.zdr if existing else False,
-            ))
+            synced.append(
+                CatalogEntry(
+                    provider="OpenRouter",
+                    commercial_name=str(
+                        row.get("name")
+                        or (existing.commercial_name if existing else model_id)
+                    ),
+                    model_id=model_id,
+                    capabilities=(
+                        existing.capabilities if existing else ("economy-fast",)
+                    ),
+                    context_window=context,
+                    cost_tier="free" if free else "standard",
+                    modalities=existing.modalities if existing else ("text",),
+                    snapshot=str(row.get("id") or model_id),
+                    free=free,
+                    zdr=existing.zdr if existing else False,
+                )
+            )
         return Gateway(
             providers=tuple(self._providers.values()),
             roster=tuple(synced),

@@ -31,7 +31,13 @@ class TestAssistantSchemas(unittest.TestCase):
 
     def test_action_plan_schema_requires_the_work_order_core(self):
         required = set(_load("action_plan.schema.json")["required"])
-        for field in ("id", "objective", "owningOffice", "responsibleRole", "riskLevel"):
+        for field in (
+            "id",
+            "objective",
+            "owningOffice",
+            "responsibleRole",
+            "riskLevel",
+        ):
             self.assertIn(field, required)
 
     def test_tool_call_schema_requires_the_tool_core(self):
@@ -80,7 +86,12 @@ class TestAssistantContractValidation(unittest.TestCase):
     def test_a_tool_without_inputs_is_rejected(self):
         with self.assertRaises(ContractValidationError):
             ToolManifestRecord(
-                name="x", version="1", author="a", signature="s", inputs=(), outputs=("o",)
+                name="x",
+                version="1",
+                author="a",
+                signature="s",
+                inputs=(),
+                outputs=("o",),
             )
 
     def test_an_unauthorized_tool_class_is_rejected(self):

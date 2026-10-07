@@ -37,7 +37,10 @@ SEGRETI = [
     (re.compile(r"\b[Bb]earer\s+[A-Za-z0-9._\-]{12,}"), "Bearer RIMOSSA"),
     (re.compile(r"\b[0-9a-f]{32,64}\b"), "TOKEN-RIMOSSO"),
     (re.compile(r"X-Hub-Token:\s*\S+"), "X-Hub-Token: RIMOSSO"),
-    (re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"), "indirizzo@rimosso"),
+    (
+        re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"),
+        "indirizzo@rimosso",
+    ),
 ]
 
 MIN_TESTO = 12  # sotto questa lunghezza non e' un esempio, e' un grugnito
@@ -118,11 +121,17 @@ def tool_traces(store) -> list[dict]:
         for index, message in enumerate(history):
             if message["role"] != "tool":
                 continue
-            asked = next((row for row in reversed(history[:index]) if row["role"] == "user"), None)
-            called = next(
-                (row for row in reversed(history[:index]) if row["role"] == "agent"), None
+            asked = next(
+                (row for row in reversed(history[:index]) if row["role"] == "user"),
+                None,
             )
-            concluded = next((row for row in history[index + 1 :] if row["role"] == "agent"), None)
+            called = next(
+                (row for row in reversed(history[:index]) if row["role"] == "agent"),
+                None,
+            )
+            concluded = next(
+                (row for row in history[index + 1 :] if row["role"] == "agent"), None
+            )
             if not (asked and called and concluded):
                 continue
             agent = agents.get(message.get("agentId") or "")
@@ -152,7 +161,11 @@ def preferences(store) -> list[dict]:
     agents = {row["id"]: row for row in store.agents()}
 
     applied = [p for p in store.proposals(500) if p["state"] == "applicata"]
-    undone = [p for p in store.proposals(500) if p["state"] in ("annullata", "scaduta", "ritirata")]
+    undone = [
+        p
+        for p in store.proposals(500)
+        if p["state"] in ("annullata", "scaduta", "ritirata")
+    ]
     for good in applied:
         bad = next((p for p in undone if p["path"] == good["path"]), None)
         if not bad:
@@ -175,7 +188,9 @@ def preferences(store) -> list[dict]:
             for row in store.messages(comparison["thread"], 100)
             if row["role"] == "agent" and row["text"]
         ]
-        winner = next((r for r in answers if r.get("agentId") == comparison["winnerId"]), None)
+        winner = next(
+            (r for r in answers if r.get("agentId") == comparison["winnerId"]), None
+        )
         losers = [r for r in answers if r.get("agentId") != comparison["winnerId"]]
         if not winner or not losers:
             continue
@@ -200,9 +215,16 @@ def preferences(store) -> list[dict]:
         for index, message in enumerate(history):
             if message["role"] != "error":
                 continue
-            asked = next((row for row in reversed(history[:index]) if row["role"] == "user"), None)
+            asked = next(
+                (row for row in reversed(history[:index]) if row["role"] == "user"),
+                None,
+            )
             fixed = next(
-                (row for row in history[index + 1 :] if row["role"] == "agent" and row["text"]),
+                (
+                    row
+                    for row in history[index + 1 :]
+                    if row["role"] == "agent" and row["text"]
+                ),
                 None,
             )
             if not (asked and fixed):
@@ -382,6 +404,8 @@ def conversation_export(store, thread: str = "", fmt: str = "json") -> str:
         writer = csv.DictWriter(out, fieldnames=EXPORT_FIELDS)
         writer.writeheader()
         for r in cleaned:
-            writer.writerow({k: r.get(k) if r.get(k) is not None else "" for k in EXPORT_FIELDS})
+            writer.writerow(
+                {k: r.get(k) if r.get(k) is not None else "" for k in EXPORT_FIELDS}
+            )
         return out.getvalue()
     return json.dumps(cleaned, ensure_ascii=False, indent=2)

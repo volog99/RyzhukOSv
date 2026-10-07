@@ -31,10 +31,12 @@ class TestSchermataAvvio(unittest.TestCase):
         pagina = (WEB / "index.html").read_text(encoding="utf-8")
         self.assertEqual(pagina.count('id="avvio"'), 1)
         self.assertIn("hub.avvio.visto", pagina)  # una volta per scheda
-        self.assertIn("BroadcastChannel", pagina)  # non se e' gia' aperto altrove
+        # non se e' gia' aperto altrove
+        self.assertIn("BroadcastChannel", pagina)
         self.assertIn("__ryzhukosAvvio", pagina)  # una volta per pagina
         self.assertIn("el.remove()", pagina)  # finita, sparisce davvero
-        # la schermata non deve dipendere dal flusso di eventi: nessuna chiamata dentro connect()
+        # la schermata non deve dipendere dal flusso di eventi: nessuna
+        # chiamata dentro connect()
         inizio = pagina.index("function connect()")
         self.assertNotIn("avvio", pagina[inizio : inizio + 6000])
 

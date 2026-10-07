@@ -5,6 +5,7 @@ Cost Governor. It owns no model catalog and never calculates provider prices
 itself. Its job is to turn a work request into an auditable model choice and,
 when necessary, try cheaper/allowed fallbacks before execution.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -86,7 +87,11 @@ class CostModelRouter:
         route_request = RouteRequest(
             alias=request.alias,
             role=request.role,
-            risk=request.risk if request.risk is not None else self._risk_for_priority(request.priority),
+            risk=(
+                request.risk
+                if request.risk is not None
+                else self._risk_for_priority(request.priority)
+            ),
             free_policy=request.free_policy,
             max_price_per_1k=request.max_price_per_1k,
             budget_usd=request.budget_usd,
@@ -100,21 +105,26 @@ class CostModelRouter:
         if request.escalation_only:
             if not request.current_model or not request.current_provider:
                 return ModelRouteDecision(
-                    chosen=initial, estimated_cost_usd=Decimal("0"),
+                    chosen=initial,
+                    estimated_cost_usd=Decimal("0"),
                     governor_decision="deny",
                     governor_reason="escalation requires current provider/model",
                     fallbacks_considered=tuple(),
                 )
             candidates = tuple(
-                model_id for model_id in candidates
+                model_id
+                for model_id in candidates
                 if self._is_more_expensive_than_current(
-                    request.current_provider, request.current_model,
-                    self._entry(model_id).provider, self._entry(model_id).model_id,
+                    request.current_provider,
+                    request.current_model,
+                    self._entry(model_id).provider,
+                    self._entry(model_id).model_id,
                 )
             )
             if not candidates:
                 return ModelRouteDecision(
-                    chosen=initial, estimated_cost_usd=Decimal("0"),
+                    chosen=initial,
+                    estimated_cost_usd=Decimal("0"),
                     governor_decision="deny",
                     governor_reason="no more expensive candidate available for escalation",
                     fallbacks_considered=tuple(),
@@ -137,8 +147,10 @@ class CostModelRouter:
                 escalated=(
                     bool(request.current_model)
                     and self._is_more_expensive_than_current(
-                        request.current_provider, request.current_model,
-                        entry.provider, entry.model_id,
+                        request.current_provider,
+                        request.current_model,
+                        entry.provider,
+                        entry.model_id,
                     )
                 ),
                 reason=request.reason,
@@ -223,11 +235,13 @@ class CostModelRouter:
         if not old_provider or not old_model:
             return False
         from .cost_governor import is_more_costly
+
         return is_more_costly(old_provider, old_model, new_provider, new_model)
 
     @staticmethod
     def _risk_for_priority(priority: str):
         from .contracts.work_order import RiskLevel
+
         return {
             "low": RiskLevel.LOW,
             "normal": RiskLevel.LOW,
@@ -237,7 +251,9 @@ class CostModelRouter:
 
     _last_warning_id = ""
 
-    def _warn(self, request: ModelRouteRequest, entry, cost: Decimal, reason: str) -> None:
+    def _warn(
+        self, request: ModelRouteRequest, entry, cost: Decimal, reason: str
+    ) -> None:
         self._last_warning_id = ""
         if self.bus is None:
             return

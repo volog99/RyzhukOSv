@@ -130,9 +130,12 @@ class TestWatchdogWithoutClient(unittest.TestCase):
         req = request()
         offer = broker.quote(req)[0]
         lease = broker.provision(req, offer)
-        # Il servizio sorveglia la lease reale del broker: nessuna copia di stato.
+        # Il servizio sorveglia la lease reale del broker: nessuna copia di
+        # stato.
         service = ControlService(gate=_AllowGate(), leases=broker.leases)
-        service.register_lease(lease.id, hourly_usd=Decimal("5.00"), budget_usd=Decimal("10.00"))
+        service.register_lease(
+            lease.id, hourly_usd=Decimal("5.00"), budget_usd=Decimal("10.00")
+        )
         return broker, lease, service
 
     def test_registered_lease_is_terminated_on_budget_without_any_client(self):
@@ -144,7 +147,9 @@ class TestWatchdogWithoutClient(unittest.TestCase):
         outcome = service.sweep(elapsed_hours=10.0)
 
         self.assertIn(lease.id, outcome["terminated"])
-        self.assertEqual(service.lease_state(lease.id), LeaseState.TERMINATION_UNCONFIRMED)
+        self.assertEqual(
+            service.lease_state(lease.id), LeaseState.TERMINATION_UNCONFIRMED
+        )
 
     def test_lease_under_budget_keeps_running(self):
         service = ControlService(gate=_AllowGate())
@@ -162,7 +167,9 @@ class TestWatchdogWithoutClient(unittest.TestCase):
         service.sweep(elapsed_hours=10.0)
 
         # Terminazione incerta != billing finalizzato: due stati distinti.
-        self.assertEqual(service.lease_state(lease.id), LeaseState.TERMINATION_UNCONFIRMED)
+        self.assertEqual(
+            service.lease_state(lease.id), LeaseState.TERMINATION_UNCONFIRMED
+        )
         self.assertEqual(service.billing_state(lease.id), BillingState.ESTIMATED)
 
     def test_sweep_reports_cost_and_budget_per_lease(self):
@@ -182,7 +189,9 @@ class TestWatchdogWithoutClient(unittest.TestCase):
 
         service.sweep(elapsed_hours=10.0)
         clean = service.verify_residue(lease.id, provider_check=lambda _lease: False)
-        leaky = service.verify_residue("lease-fantasma", provider_check=lambda _lease: True)
+        leaky = service.verify_residue(
+            "lease-fantasma", provider_check=lambda _lease: True
+        )
 
         self.assertTrue(clean)
         self.assertFalse(leaky)
@@ -196,7 +205,9 @@ class TestKillSwitch(unittest.TestCase):
         req = request("req-kill")
         lease = broker.provision(req, broker.quote(req)[0])
         service = ControlService(gate=_AllowGate(), leases=broker.leases)
-        service.register_lease(lease.id, hourly_usd=Decimal("1.00"), budget_usd=Decimal("100.00"))
+        service.register_lease(
+            lease.id, hourly_usd=Decimal("1.00"), budget_usd=Decimal("100.00")
+        )
         return service, lease
 
     def test_kill_switch_terminates_leases_and_blocks_new_actions(self):
@@ -324,12 +335,15 @@ class TestAuditAndSecrets(unittest.TestCase):
         req = request("req-secret")
         lease = broker.provision(req, broker.quote(req)[0])
         service = ControlService(gate=_AllowGate(), leases=broker.leases)
-        service.register_lease(lease.id, hourly_usd=Decimal("1.00"), budget_usd=Decimal("10.00"))
+        service.register_lease(
+            lease.id, hourly_usd=Decimal("1.00"), budget_usd=Decimal("10.00")
+        )
         service.sweep(elapsed_hours=1.0)
 
         state = service.control_state()
 
-        # Le chiavi e i valori sensibili non devono mai comparire nella proiezione.
+        # Le chiavi e i valori sensibili non devono mai comparire nella
+        # proiezione.
         self.assertEqual(_secret_keys(state), [])
         blob = json.dumps(state)
         for leaked in ("sk-live-", "Bearer ", "session-key", "BEGIN PRIVATE KEY"):
@@ -340,7 +354,9 @@ class TestAuditAndSecrets(unittest.TestCase):
 
         keys = {key for row in service.control_state()["leases"] for key in row}
 
-        self.assertEqual(keys & {"token", "secret", "credential", "password", "key"}, set())
+        self.assertEqual(
+            keys & {"token", "secret", "credential", "password", "key"}, set()
+        )
 
     def test_export_manifest_omits_secrets(self):
         service = ControlService(gate=_AllowGate())

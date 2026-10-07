@@ -36,7 +36,12 @@ class FakeSource:
 
 
 def window(title="Editor", *, hidden=False, protected=False, **overrides):
-    base = {"title": title, "window_id": title.lower(), "hidden": hidden, "protected": protected}
+    base = {
+        "title": title,
+        "window_id": title.lower(),
+        "hidden": hidden,
+        "protected": protected,
+    }
     base.update(overrides)
     return WindowNode(**base)
 

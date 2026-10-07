@@ -34,7 +34,11 @@ def encode_contract(contract: Any) -> dict:
         )
     if (contract_type, version) not in _REGISTRY:
         raise UnknownContractType(contract_type or type(contract).__name__)
-    return {"contractType": contract_type, "schemaVersion": version, "data": contract.to_dict()}
+    return {
+        "contractType": contract_type,
+        "schemaVersion": version,
+        "data": contract.to_dict(),
+    }
 
 
 def decode_contract(payload: dict):

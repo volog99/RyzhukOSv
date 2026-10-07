@@ -11,8 +11,12 @@ from ryzhuk_os import cognitive_service, pricing
 from ryzhuk_os import schedule as schedules
 from ryzhuk_os.store import Store
 
-WEEKDAY_PEAK = dt.datetime(2026, 9, 28, 2, 0, tzinfo=dt.timezone.utc)  # lunedi, in picco
-WEEKDAY_OFF_PEAK = dt.datetime(2026, 9, 28, 12, 0, tzinfo=dt.timezone.utc)  # lunedi, fuori picco
+WEEKDAY_PEAK = dt.datetime(
+    2026, 9, 28, 2, 0, tzinfo=dt.timezone.utc
+)  # lunedi, in picco
+WEEKDAY_OFF_PEAK = dt.datetime(
+    2026, 9, 28, 12, 0, tzinfo=dt.timezone.utc
+)  # lunedi, fuori picco
 SATURDAY = dt.datetime(2026, 10, 3, 2, 0, tzinfo=dt.timezone.utc)
 SUNDAY = dt.datetime(2026, 10, 4, 2, 0, tzinfo=dt.timezone.utc)
 
@@ -129,7 +133,9 @@ class TestRecompute(unittest.TestCase):
     """Requisito 4: ricalcolo 5 minuti prima, mai una partenza oltre soglia."""
 
     def _scheduled_row(self, store, max_cost: float) -> dict:
-        agent = store.add_agent(name="Dora", provider="deepseek", model="deepseek-v4-pro")
+        agent = store.add_agent(
+            name="Dora", provider="deepseek", model="deepseek-v4-pro"
+        )
         row = store.add_schedule(
             agent["id"],
             "fai qualcosa",
@@ -159,7 +165,8 @@ class TestRecompute(unittest.TestCase):
 
     def test_price_worse_than_ceiling_never_starts_automatically(self):
         store = _store()
-        row = self._scheduled_row(store, max_cost=0.0000001)  # qualunque prezzo la supera
+        # qualunque prezzo la supera
+        row = self._scheduled_row(store, max_cost=0.0000001)
         cognitive_service.SERVICE.inbox._items.clear()
         sched = schedules.Scheduler(store, _FakeHub(), lambda x: None)
         sched._recompute_one(row, WEEKDAY_OFF_PEAK.timestamp())
@@ -167,9 +174,14 @@ class TestRecompute(unittest.TestCase):
         self.assertIn(updated["status"], ("waiting_confirmation", "rescheduled"))
         if updated["status"] == "waiting_confirmation":
             self.assertTrue(updated["requiresConfirmation"])
-            pending = [i for i in cognitive_service.SERVICE.inbox.pending() if i.kind == "cost"]
-            self.assertTrue(any(f"schedule:{row['id']}" == i.resource_ref for i in pending))
-        # In nessun caso la partenza resta quella originale col prezzo peggiorato.
+            pending = [
+                i for i in cognitive_service.SERVICE.inbox.pending() if i.kind == "cost"
+            ]
+            self.assertTrue(
+                any(f"schedule:{row['id']}" == i.resource_ref for i in pending)
+            )
+        # In nessun caso la partenza resta quella originale col prezzo
+        # peggiorato.
         self.assertNotEqual(updated["nextRun"], row["nextRun"])
 
 
@@ -178,7 +190,9 @@ class TestRestartRecovery(unittest.TestCase):
 
     def test_open_window_and_deadline_ok_runs_immediately(self):
         store = _store()
-        agent = store.add_agent(name="Dora", provider="deepseek", model="deepseek-v4-pro")
+        agent = store.add_agent(
+            name="Dora", provider="deepseek", model="deepseek-v4-pro"
+        )
         row = store.add_schedule(
             agent["id"],
             "fai qualcosa",
@@ -195,11 +209,15 @@ class TestRestartRecovery(unittest.TestCase):
         sched._recover_economy(row, WEEKDAY_OFF_PEAK.timestamp())
         updated = store.schedule(row["id"])
         self.assertEqual(updated["status"], "ready_to_run")
-        self.assertAlmostEqual(updated["nextRun"], WEEKDAY_OFF_PEAK.timestamp(), delta=1)
+        self.assertAlmostEqual(
+            updated["nextRun"], WEEKDAY_OFF_PEAK.timestamp(), delta=1
+        )
 
     def test_closed_window_gets_rescheduled_with_an_alert(self):
         store = _store()
-        agent = store.add_agent(name="Dora", provider="deepseek", model="deepseek-v4-pro")
+        agent = store.add_agent(
+            name="Dora", provider="deepseek", model="deepseek-v4-pro"
+        )
         row = store.add_schedule(
             agent["id"],
             "fai qualcosa",
@@ -225,7 +243,9 @@ class TestNonEconomyRegression(unittest.TestCase):
 
     def test_simple_every_minutes_schedule_is_unaffected(self):
         store = _store()
-        agent = store.add_agent(name="Dora", provider="deepseek", model="deepseek-v4-pro")
+        agent = store.add_agent(
+            name="Dora", provider="deepseek", model="deepseek-v4-pro"
+        )
         row = store.add_schedule(agent["id"], "controlla", every_min=5)
         sched = schedules.Scheduler(store, _FakeHub(), lambda x: None)
         sched.plan_all()
@@ -236,7 +256,9 @@ class TestNonEconomyRegression(unittest.TestCase):
 
     def test_simple_schedule_still_fires_and_reschedules(self):
         store = _store()
-        agent = store.add_agent(name="Dora", provider="deepseek", model="deepseek-v4-pro")
+        agent = store.add_agent(
+            name="Dora", provider="deepseek", model="deepseek-v4-pro"
+        )
         row = store.add_schedule(agent["id"], "controlla", every_min=5, next_run=1.0)
         hub = _FakeHub()
         sched = schedules.Scheduler(store, hub, lambda x: None)

@@ -15,7 +15,12 @@ from enum import Enum
 
 from ryzhuk_os.contracts.common import ContractValidationError
 from ryzhuk_os.contracts.work_order import DataClassification, RiskLevel
-from ryzhuk_os.model_gateway import CAPABILITY_ALIASES, CatalogEntry, Gateway, ProviderKind
+from ryzhuk_os.model_gateway import (
+    CAPABILITY_ALIASES,
+    CatalogEntry,
+    Gateway,
+    ProviderKind,
+)
 
 
 class FreePolicy(str, Enum):
@@ -121,7 +126,8 @@ def route(
             return False
         if request.purpose == "final_setting" and not is_local(entry):
             # Il proprietario decide il comportamento finale: nessun modello a
-            # pagamento puo' deciderlo al suo posto (paid_api_can_decide_final_behavior=false).
+            # pagamento puo' deciderlo al suo posto
+            # (paid_api_can_decide_final_behavior=false).
             return False
         if request.cost_mode is CostMode.ZERO_BUDGET and not entry.free:
             return False
@@ -134,9 +140,15 @@ def route(
             if not entry.free or entry.model_id not in request.specific_free:
                 return False
         if entry.model_id == "openrouter/free":
-            if policy is FreePolicy.FREE_ROUTER_LOW_RISK and request.risk is not RiskLevel.LOW:
+            if (
+                policy is FreePolicy.FREE_ROUTER_LOW_RISK
+                and request.risk is not RiskLevel.LOW
+            ):
                 return False
-        if request.max_price_per_1k is not None and price_per_1k(entry) > request.max_price_per_1k:
+        if (
+            request.max_price_per_1k is not None
+            and price_per_1k(entry) > request.max_price_per_1k
+        ):
             return False
         if request.budget_usd is not None and price_per_1k(entry) > request.budget_usd:
             return False
@@ -155,7 +167,8 @@ def route(
         raise ContractValidationError("no candidate for alias " + request.alias)
     allowed_entries = [entry for entry in ranked if allowed(entry)]
     ordered = sorted(
-        allowed_entries, key=lambda entry: (TIER_RANK[entry.cost_tier], local_rank(entry))
+        allowed_entries,
+        key=lambda entry: (TIER_RANK[entry.cost_tier], local_rank(entry)),
     )
     if not ordered:
         if request.zdr_required:

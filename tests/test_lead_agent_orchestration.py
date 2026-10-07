@@ -16,9 +16,7 @@ from ryzhuk_os.quality_cost_optimizer import (
 class LeadOrchestrationTests(unittest.TestCase):
     def test_dynamic_team_and_activation(self):
         lead = LeadAgent()
-        plan = lead.plan(
-            "m1", "p1", "implement backend API and tests", risk="high"
-        )
+        plan = lead.plan("m1", "p1", "implement backend API and tests", risk="high")
         self.assertEqual(
             ["backend", "qa", "security"], [item.role for item in plan.requirements]
         )
@@ -38,8 +36,12 @@ class LeadOrchestrationTests(unittest.TestCase):
         lead.activate_role("m1", "backend", "a1")
         lead.attach_work_order_engine(FakeWorkOrders())
         order = lead.dispatch(
-            "m1", "a1", "API endpoint", "Implement the endpoint",
-            acceptance_criteria=("tests pass",), max_context_tokens=1200
+            "m1",
+            "a1",
+            "API endpoint",
+            "Implement the endpoint",
+            acceptance_criteria=("tests pass",),
+            max_context_tokens=1200,
         )
         self.assertEqual("p1", order["project_id"])
         self.assertEqual("a1", order["assigned_agent"])

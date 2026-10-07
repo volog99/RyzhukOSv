@@ -214,7 +214,9 @@ def _manifest_of(record: ToolManifestRecord) -> ToolManifest:
 class ToolCatalog:
     """Manifest persistiti, classi, quarantena e stato dei breaker."""
 
-    def __init__(self, contracts: Any, registry: CapabilityRegistry | None = None) -> None:
+    def __init__(
+        self, contracts: Any, registry: CapabilityRegistry | None = None
+    ) -> None:
         self._contracts = contracts
         self.registry = registry or CapabilityRegistry()
         self._seeded = False
@@ -259,7 +261,9 @@ class ToolCatalog:
             if saved.id in self._restored:
                 continue
             self._restored.add(saved.id)
-            self.registry.restore_breaker(saved.id, saved.state, saved.failures, saved.seconds_left)
+            self.registry.restore_breaker(
+                saved.id, saved.state, saved.failures, saved.seconds_left
+            )
 
     def _save_breaker(self, name: str) -> dict:
         """Scrive lo stato del breaker: cosi' un riavvio non lo azzera."""
@@ -334,7 +338,9 @@ class ToolCatalog:
                     "tests": list(record.tests),
                     "breakerState": self.registry.breaker_state(record.name),
                     "breakerOpen": self.registry.breaker_open(record.name),
-                    "breakerFailures": self.registry.snapshot_breaker(record.name)["failures"],
+                    "breakerFailures": self.registry.snapshot_breaker(record.name)[
+                        "failures"
+                    ],
                     "breakerSecondsLeft": self.registry.snapshot_breaker(record.name)[
                         "secondsLeft"
                     ],
@@ -377,11 +383,15 @@ class ToolCatalog:
             created_at=current.created_at if current else utc_now(),
         )
         _manifest_of(record)  # valida capacita', timeout e campi obbligatori
-        self._contracts.save(record, expected_revision=current.revision if current else 0)
+        self._contracts.save(
+            record, expected_revision=current.revision if current else 0
+        )
         self.registry.register(_manifest_of(record))
         return self._saved(name)
 
-    def set_class(self, name: str, tool_class: str, reason: str = "") -> ToolManifestRecord:
+    def set_class(
+        self, name: str, tool_class: str, reason: str = ""
+    ) -> ToolManifestRecord:
         """Promuove o mette in quarantena, e lo scrive nello stato autorevole."""
         self._sync()
         record = self._contracts.get(MANIFEST_TYPE, name)
@@ -390,9 +400,13 @@ class ToolCatalog:
         try:
             wanted = ToolClass(str(tool_class))
         except ValueError as error:
-            raise ContractValidationError("classe sconosciuta: " + str(tool_class)) from error
+            raise ContractValidationError(
+                "classe sconosciuta: " + str(tool_class)
+            ) from error
         if wanted is ToolClass.QUARANTINE:
-            self.registry.quarantine(name, reason or "messo in quarantena dalla plancia")
+            self.registry.quarantine(
+                name, reason or "messo in quarantena dalla plancia"
+            )
         else:
             self.registry.promote(name, wanted)
         self._contracts.save(
@@ -418,8 +432,12 @@ class ToolCatalog:
         rows = self.status()
         return {
             "total": len(rows),
-            "available": sum(1 for row in rows if row["toolClass"] != ToolClass.QUARANTINE.value),
-            "quarantined": sum(1 for row in rows if row["toolClass"] == ToolClass.QUARANTINE.value),
+            "available": sum(
+                1 for row in rows if row["toolClass"] != ToolClass.QUARANTINE.value
+            ),
+            "quarantined": sum(
+                1 for row in rows if row["toolClass"] == ToolClass.QUARANTINE.value
+            ),
             "breakerOpen": sum(1 for row in rows if row["breakerOpen"]),
             "needsConsent": sum(1 for row in rows if row["needsConsent"]),
         }

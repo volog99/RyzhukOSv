@@ -92,7 +92,10 @@ class TestNearDuplicate(unittest.TestCase):
         db, memory, sources, queue = _setup()
         try:
             memory.remember(
-                "project", "p1", "il rilascio del modulo memoria è previsto venerdì prossimo", OWNER
+                "project",
+                "p1",
+                "il rilascio del modulo memoria è previsto venerdì prossimo",
+                OWNER,
             )
             result = curate_candidates(
                 [
@@ -123,7 +126,10 @@ class TestNearDuplicate(unittest.TestCase):
         db, memory, sources, queue = _setup()
         try:
             memory.remember(
-                "project", "p1", "la funzionalità è già disponibile in produzione", OWNER
+                "project",
+                "p1",
+                "la funzionalità è già disponibile in produzione",
+                OWNER,
             )
             result = curate_candidates(
                 [
@@ -150,7 +156,9 @@ class TestContradiction(unittest.TestCase):
     def test_a_contradiction_is_queued_with_reason(self):
         db, memory, sources, queue = _setup()
         try:
-            memory.remember("project", "p1", "il budget del progetto è di 5000 euro", OWNER)
+            memory.remember(
+                "project", "p1", "il budget del progetto è di 5000 euro", OWNER
+            )
             result = curate_candidates(
                 [
                     {
@@ -176,7 +184,9 @@ class TestContradiction(unittest.TestCase):
     def test_a_negation_difference_is_also_a_contradiction(self):
         db, memory, sources, queue = _setup()
         try:
-            memory.remember("project", "p1", "il cliente vuole la fattura elettronica", OWNER)
+            memory.remember(
+                "project", "p1", "il cliente vuole la fattura elettronica", OWNER
+            )
             result = curate_candidates(
                 [
                     {
@@ -202,7 +212,9 @@ class TestContradiction(unittest.TestCase):
         verrebbe piu' rilevata come contraddizione."""
         db, memory, sources, queue = _setup()
         try:
-            memory.remember("project", "p1", "già più ciò può giù non è confermato", OWNER)
+            memory.remember(
+                "project", "p1", "già più ciò può giù non è confermato", OWNER
+            )
             result = curate_candidates(
                 [
                     {
@@ -283,7 +295,12 @@ class TestLocked(unittest.TestCase):
                 "project", "p1", "regola fissa: niente deploy il venerdì", OWNER
             )
             memory.patch(
-                "project", "p1", saved["id"], OWNER, saved["revision"], {"status": "locked"}
+                "project",
+                "p1",
+                saved["id"],
+                OWNER,
+                saved["revision"],
+                {"status": "locked"},
             )
             result = curate_candidates(
                 [
@@ -370,7 +387,13 @@ class TestForceReview(unittest.TestCase):
         try:
             memory.remember("project", "p1", "il progetto usa Postgres", OWNER)
             result = curate_candidates(
-                [{"level": "project", "scope_id": "p1", "text": "il progetto usa Postgres"}],
+                [
+                    {
+                        "level": "project",
+                        "scope_id": "p1",
+                        "text": "il progetto usa Postgres",
+                    }
+                ],
                 sources,
                 OWNER,
                 queue,
@@ -463,7 +486,9 @@ class TestDecide(unittest.TestCase):
     def test_archive_archives_the_referenced_memory(self):
         db, memory, sources, queue = _setup()
         try:
-            memory.remember("project", "p1", "il budget del progetto è di 5000 euro", OWNER)
+            memory.remember(
+                "project", "p1", "il budget del progetto è di 5000 euro", OWNER
+            )
             result = curate_candidates(
                 [
                     {
@@ -480,7 +505,9 @@ class TestDecide(unittest.TestCase):
             entry_id = result["queued"][0]["id"]
             decided = queue.decide(entry_id, "archive", OWNER, sources, is_owner=True)
             self.assertEqual(decided["status"], "archived")
-            statuses = {r["status"] for r in memory.recall(OWNER, "project", "p1", limit=100)}
+            statuses = {
+                r["status"] for r in memory.recall(OWNER, "project", "p1", limit=100)
+            }
             self.assertIn("archived", statuses)
         finally:
             db.close()
@@ -521,7 +548,9 @@ class TestDecide(unittest.TestCase):
             saved = memory.remember(
                 "project", "p1", "regola fissa: niente deploy il venerdì", OWNER
             )
-            memory.remember("project", "p1", "regola fissa: niente deploy il venerdì 8 euro", OWNER)
+            memory.remember(
+                "project", "p1", "regola fissa: niente deploy il venerdì 8 euro", OWNER
+            )
             result = curate_candidates(
                 [
                     {
@@ -538,7 +567,12 @@ class TestDecide(unittest.TestCase):
             )
             entry_id = result["queued"][0]["id"]
             locked = memory.patch(
-                "project", "p1", saved["id"], OWNER, saved["revision"], {"status": "locked"}
+                "project",
+                "p1",
+                saved["id"],
+                OWNER,
+                saved["revision"],
+                {"status": "locked"},
             )
             # riallinea la revisione in coda: anche con la revisione giusta,
             # un ricordo `locked` rifiuta comunque la modifica (`Locked`).
@@ -555,7 +589,9 @@ class TestDecide(unittest.TestCase):
                 for r in memory.recall(OWNER, "project", "p1", limit=100)
                 if r["id"] == saved["id"]
             ][0]
-            self.assertEqual(unchanged["text"], "regola fissa: niente deploy il venerdì")
+            self.assertEqual(
+                unchanged["text"], "regola fissa: niente deploy il venerdì"
+            )
         finally:
             db.close()
 

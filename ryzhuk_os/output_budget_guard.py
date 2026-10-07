@@ -4,9 +4,11 @@ The guard only reduces an already-approved output budget. It never raises hard
 caps and never reduces below the configured safety floor. Completion and
 remaining-work signals are explicit so callers do not guess from model output.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
+
 from .token_budget import TokenBudget
 
 

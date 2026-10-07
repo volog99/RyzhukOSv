@@ -73,7 +73,9 @@ class TestCriterio1CampiApplicatiNellaRichiesta(unittest.TestCase):
         dest = _dest()
         lmp.save_profile(_minimal_profile(), dest_dir=dest)
         with (
-            mock.patch("ryzhuk_os.providers.local_model_profile.DEFAULT_ARCHIVE_DIR", dest),
+            mock.patch(
+                "ryzhuk_os.providers.local_model_profile.DEFAULT_ARCHIVE_DIR", dest
+            ),
             mock.patch.object(providers, "_open") as fake_open,
         ):
             fake_open.return_value = _FakeStream(prompt_eval_count=100)
@@ -95,7 +97,8 @@ class TestCriterio1CampiApplicatiNellaRichiesta(unittest.TestCase):
         self.assertEqual(options["stop"], ["FINE"])
         self.assertEqual(payload["think"], False)
         self.assertEqual(payload["keep_alive"], "10m")
-        self.assertNotIn("format", payload)  # "text" = nessun vincolo, non si manda
+        # "text" = nessun vincolo, non si manda
+        self.assertNotIn("format", payload)
 
 
 class TestCriterio2ContestoLungoNonTroncato(unittest.TestCase):
@@ -105,13 +108,18 @@ class TestCriterio2ContestoLungoNonTroncato(unittest.TestCase):
 
     def test_num_ctx_is_explicit_and_bigger_than_the_server_default(self):
         dest = _dest()
-        server_default_ctx = 2048  # il "contesto predefinito del server" (piccolo)
+        # il "contesto predefinito del server" (piccolo)
+        server_default_ctx = 2048
         lmp.save_profile(
-            _minimal_profile(generation={**_minimal_profile()["generation"], "num_ctx": 65536}),
+            _minimal_profile(
+                generation={**_minimal_profile()["generation"], "num_ctx": 65536}
+            ),
             dest_dir=dest,
         )
         with (
-            mock.patch("ryzhuk_os.providers.local_model_profile.DEFAULT_ARCHIVE_DIR", dest),
+            mock.patch(
+                "ryzhuk_os.providers.local_model_profile.DEFAULT_ARCHIVE_DIR", dest
+            ),
             mock.patch.object(providers, "_open") as fake_open,
         ):
             fake_open.return_value = _FakeStream(prompt_eval_count=40000)
@@ -123,21 +131,29 @@ class TestCriterio2ContestoLungoNonTroncato(unittest.TestCase):
                 lambda *_: None,
             )
         _, payload, _headers = fake_open.call_args[0]
-        self.assertIn("num_ctx", payload["options"])  # mai assente (requisito 7)
+        # mai assente (requisito 7)
+        self.assertIn("num_ctx", payload["options"])
         self.assertGreater(payload["options"]["num_ctx"], server_default_ctx)
         self.assertEqual(payload["options"]["num_ctx"], 65536)
-        # prompt_eval_count riflette l'intero prompt, non troncato al default del server
+        # prompt_eval_count riflette l'intero prompt, non troncato al default
+        # del server
         self.assertEqual(result["tokensIn"], 40000)
 
     def test_missing_profile_still_sends_num_ctx_from_contract_default(self):
         dest = _dest()  # archivio vuoto: nessun profilo per questo modello
         with (
-            mock.patch("ryzhuk_os.providers.local_model_profile.DEFAULT_ARCHIVE_DIR", dest),
+            mock.patch(
+                "ryzhuk_os.providers.local_model_profile.DEFAULT_ARCHIVE_DIR", dest
+            ),
             mock.patch.object(providers, "_open") as fake_open,
         ):
             fake_open.return_value = _FakeStream(prompt_eval_count=10)
             providers.run(
-                {"kind": "api", "provider": "ollama", "model": "un-modello-senza-profilo"},
+                {
+                    "kind": "api",
+                    "provider": "ollama",
+                    "model": "un-modello-senza-profilo",
+                },
                 "",
                 "",
                 [{"role": "user", "content": "ciao"}],
@@ -146,7 +162,8 @@ class TestCriterio2ContestoLungoNonTroncato(unittest.TestCase):
         _, payload, _headers = fake_open.call_args[0]
         self.assertIn("num_ctx", payload["options"])
         self.assertEqual(
-            payload["options"]["num_ctx"], lmp.contract_defaults()["generation"]["num_ctx"]
+            payload["options"]["num_ctx"],
+            lmp.contract_defaults()["generation"]["num_ctx"],
         )
 
 
@@ -161,12 +178,14 @@ class TestCriterio3Precedenza(unittest.TestCase):
 
     def test_level_role_can_tighten_but_role_cannot_loosen_profiles_ceiling(self):
         looser_role = lmp.resolve_request_params(
-            {"limits": {"max_output_tokens": 4096}}, role_rules={"max_output_tokens": 8192}
+            {"limits": {"max_output_tokens": 4096}},
+            role_rules={"max_output_tokens": 8192},
         )
         self.assertEqual(looser_role["parameters"]["max_output_tokens"], 4096)
         self.assertEqual(looser_role["origins"]["max_output_tokens"], "profile")
         tighter_role = lmp.resolve_request_params(
-            {"limits": {"max_output_tokens": 4096}}, role_rules={"max_output_tokens": 2048}
+            {"limits": {"max_output_tokens": 4096}},
+            role_rules={"max_output_tokens": 2048},
         )
         self.assertEqual(tighter_role["parameters"]["max_output_tokens"], 2048)
         self.assertEqual(tighter_role["origins"]["max_output_tokens"], "role")
@@ -222,7 +241,8 @@ class TestCriterio4MigrazioneIdempotente(unittest.TestCase):
         self.assertEqual(len(created), 1)
         self.assertEqual(created[0]["ollama_tag"], "qwen3.5:9b")
         self.assertIn("general", created[0]["roles"]["assigned"])
-        self.assertIn("code", created[0]["roles"]["assigned"])  # coding-light -> ruolo code
+        # coding-light -> ruolo code
+        self.assertIn("code", created[0]["roles"]["assigned"])
         self.assertFalse(lmp.validate_profile(created[0]))
         profiles = [p for p in lmp.list_profiles(dest)]
         self.assertEqual(len(profiles), 1)
@@ -230,7 +250,9 @@ class TestCriterio4MigrazioneIdempotente(unittest.TestCase):
     def test_running_migration_twice_does_not_duplicate_or_bump_revision(self):
         tmp = Path(tempfile.mkdtemp())
         source = tmp / "local_models.json"
-        source.write_text(json.dumps({"qwen3.5:9b": ["balanced-general"]}), encoding="utf-8")
+        source.write_text(
+            json.dumps({"qwen3.5:9b": ["balanced-general"]}), encoding="utf-8"
+        )
         dest = tmp / "local_models"
         first = lmp.migrate_local_models_json(source_path=source, dest_dir=dest)
         second = lmp.migrate_local_models_json(source_path=source, dest_dir=dest)
@@ -246,11 +268,21 @@ class TestCriterio5RitornoIndietroBitPerBit(unittest.TestCase):
     def test_rollback_restores_the_exact_previous_content(self):
         dest = _dest()
         store = _store()
-        before = lmp.save_profile(_minimal_profile(), dest_dir=dest, store=store, why="creazione")
+        before = lmp.save_profile(
+            _minimal_profile(), dest_dir=dest, store=store, why="creazione"
+        )
         changed = dict(_minimal_profile())
-        changed["generation"] = {**changed["generation"], "temperature": 0.9, "num_ctx": 4096}
-        lmp.save_profile(changed, dest_dir=dest, store=store, why="prova con temperatura alta")
-        restored = lmp.rollback_profile("qwen3-5-9b", dest_dir=dest, store=store, why="non serviva")
+        changed["generation"] = {
+            **changed["generation"],
+            "temperature": 0.9,
+            "num_ctx": 4096,
+        }
+        lmp.save_profile(
+            changed, dest_dir=dest, store=store, why="prova con temperatura alta"
+        )
+        restored = lmp.rollback_profile(
+            "qwen3-5-9b", dest_dir=dest, store=store, why="non serviva"
+        )
         self.assertEqual(restored, before)  # bit per bit, non solo "simile"
         self.assertEqual(lmp.get_profile("qwen3-5-9b", dest), before)
 
@@ -263,7 +295,9 @@ class TestCriterio6RegistroFirmato(unittest.TestCase):
     def test_save_writes_a_verifiable_ledger_row_and_a_domain_event(self):
         dest = _dest()
         store = _store()
-        lmp.save_profile(_minimal_profile(), dest_dir=dest, store=store, actor="proprietario")
+        lmp.save_profile(
+            _minimal_profile(), dest_dir=dest, store=store, actor="proprietario"
+        )
         rows = store.ledger.read(limit=5)
         self.assertTrue(rows)
         self.assertEqual(rows[0]["action"], "local_model_profile.saved")
@@ -284,7 +318,9 @@ class TestCriterio6RegistroFirmato(unittest.TestCase):
         changed = dict(_minimal_profile())
         changed["generation"] = {**changed["generation"], "temperature": 0.9}
         lmp.save_profile(changed, dest_dir=dest, store=store)
-        lmp.rollback_profile("qwen3-5-9b", dest_dir=dest, store=store, actor="proprietario")
+        lmp.rollback_profile(
+            "qwen3-5-9b", dest_dir=dest, store=store, actor="proprietario"
+        )
         rows = store.ledger.read(limit=5)
         self.assertEqual(rows[0]["action"], "local_model_profile.rollback")
         self.assertTrue(store.ledger.verify()["ok"])
@@ -307,7 +343,9 @@ class TestSchemaValidazione(unittest.TestCase):
 
     def test_valid_example_passes(self):
         example = json.loads(
-            (_SITE_EXAMPLES_DIR / "local-model-profile.example.json").read_text(encoding="utf-8")
+            (_SITE_EXAMPLES_DIR / "local-model-profile.example.json").read_text(
+                encoding="utf-8"
+            )
         )
         self.assertEqual(lmp.validate_profile(example), [])
 
@@ -316,12 +354,16 @@ class TestSchemaValidazione(unittest.TestCase):
             "local-model-profile.example.invalid-missing-required.json",
             "local-model-profile.example.invalid-bad-values.json",
         ):
-            example = json.loads((_SITE_EXAMPLES_DIR / name).read_text(encoding="utf-8"))
+            example = json.loads(
+                (_SITE_EXAMPLES_DIR / name).read_text(encoding="utf-8")
+            )
             self.assertTrue(lmp.validate_profile(example), name)
 
     def test_server_settings_example_is_valid(self):
         example = json.loads(
-            (_SITE_EXAMPLES_DIR / "ollama-server-settings.example.json").read_text(encoding="utf-8")
+            (_SITE_EXAMPLES_DIR / "ollama-server-settings.example.json").read_text(
+                encoding="utf-8"
+            )
         )
         self.assertEqual(lmp.validate_server_settings(example), [])
 
@@ -332,7 +374,8 @@ class TestImpostazioniServer(unittest.TestCase):
     def test_save_and_read_roundtrip_with_adr096_defaults(self):
         path = Path(tempfile.mkdtemp()) / "settings.json"
         saved = lmp.save_server_settings({"vram_total_gb": 8}, path=path)
-        self.assertEqual(saved["vram_margin_gb"], 0.5)  # ADR-096: margine predefinito 0,5 GB
+        # ADR-096: margine predefinito 0,5 GB
+        self.assertEqual(saved["vram_margin_gb"], 0.5)
         self.assertEqual(saved["max_loaded_models"], 2)
         reread = lmp.get_server_settings(path)
         self.assertEqual(reread, saved)
@@ -344,7 +387,8 @@ if __name__ == "__main__":
 
 def test_archive_paths_do_not_depend_on_the_working_directory():
     # Ryzhuk OS puo' partire da una cartella diversa dalla radice del progetto:
-    # l'archivio dei profili e il vecchio local_models.json vanno trovati lo stesso.
+    # l'archivio dei profili e il vecchio local_models.json vanno trovati lo
+    # stesso.
     from ryzhuk_os import local_model_profile as lmp
 
     assert lmp.DEFAULT_ARCHIVE_DIR.is_absolute()

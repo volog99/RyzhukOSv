@@ -42,7 +42,10 @@ class TestModelManagementContracts(unittest.TestCase):
 
     def test_a_transition_event_round_trips(self):
         event = ModelTransitionEvent(
-            id="t1", from_artifact_id="a", to_artifact_id="b", continuity_brief="tutto ok"
+            id="t1",
+            from_artifact_id="a",
+            to_artifact_id="b",
+            continuity_brief="tutto ok",
         )
         self.assertEqual(decode_contract(encode_contract(event)), event)
 

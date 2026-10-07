@@ -34,21 +34,41 @@ class TestWorkflowPresets(unittest.TestCase):
 class TestTypedNodeValidation(unittest.TestCase):
     def test_a_node_with_retry_and_timeout_is_valid(self):
         graph = _graph(
-            nodes=[{"id": "a", "type": "agent", "agentId": "x", "retry": 1, "timeout": 30.0}]
+            nodes=[
+                {
+                    "id": "a",
+                    "type": "agent",
+                    "agentId": "x",
+                    "retry": 1,
+                    "timeout": 30.0,
+                }
+            ]
         )
         validate(graph)
 
     def test_a_negative_retry_is_refused(self):
         with self.assertRaises(InvalidGraph):
-            validate(_graph(nodes=[{"id": "a", "type": "agent", "agentId": "x", "retry": -1}]))
+            validate(
+                _graph(
+                    nodes=[{"id": "a", "type": "agent", "agentId": "x", "retry": -1}]
+                )
+            )
 
     def test_a_non_integer_retry_is_refused(self):
         with self.assertRaises(InvalidGraph):
-            validate(_graph(nodes=[{"id": "a", "type": "agent", "agentId": "x", "retry": "due"}]))
+            validate(
+                _graph(
+                    nodes=[{"id": "a", "type": "agent", "agentId": "x", "retry": "due"}]
+                )
+            )
 
     def test_a_negative_timeout_is_refused(self):
         with self.assertRaises(InvalidGraph):
-            validate(_graph(nodes=[{"id": "a", "type": "agent", "agentId": "x", "timeout": -5}]))
+            validate(
+                _graph(
+                    nodes=[{"id": "a", "type": "agent", "agentId": "x", "timeout": -5}]
+                )
+            )
 
     def test_a_negative_budget_is_refused(self):
         with self.assertRaises(InvalidGraph):
@@ -82,12 +102,18 @@ class _ScriptedHub:
         if step.get("hold"):
             cancel = threading.Event()
             self._busy[thread] = cancel
-            cancel.wait(step["hold"]) if not step.get("deaf") else time.sleep(step["hold"])
+            (
+                cancel.wait(step["hold"])
+                if not step.get("deaf")
+                else time.sleep(step["hold"])
+            )
             self._busy.pop(thread, None)
         if step.get("raise"):
             raise RuntimeError(step["raise"])
         if step.get("error"):
-            self.store.add_message(thread, "error", "Dora", step["error"], agent_id=agent_id)
+            self.store.add_message(
+                thread, "error", "Dora", step["error"], agent_id=agent_id
+            )
             return {"agentId": agent_id, "text": "vecchia risposta"}
         self.store.add_message(
             thread,
@@ -114,7 +140,13 @@ class _ScriptedHub:
 
 def _chain(agent_id, count=1, **node_fields):
     nodes = [
-        {"id": f"n{i}", "type": "agent", "agentId": agent_id, "text": f"passo {i}", **node_fields}
+        {
+            "id": f"n{i}",
+            "type": "agent",
+            "agentId": agent_id,
+            "text": f"passo {i}",
+            **node_fields,
+        }
         for i in range(count)
     ]
     edges = [{"from": f"n{i}", "to": f"n{i + 1}"} for i in range(count - 1)]
@@ -135,32 +167,46 @@ class TestWorkflowExecutionControls(unittest.TestCase):
         return workflows.Run(self.store, self.hub, self.events.append, graph).run()
 
     def test_a_retry_that_succeeds_on_the_second_attempt(self):
-        self.hub.plan[self.agent] = [{"error": "provider giu'"}, {"text": "fatto", "cost": 0.01}]
+        self.hub.plan[self.agent] = [
+            {"error": "provider giu'"},
+            {"text": "fatto", "cost": 0.01},
+        ]
         result = self.run_graph(_chain(self.agent, retry=2))
         self.assertEqual(result["state"], "finito")
         self.assertEqual(len(self.hub.calls), 2)
         failed, done = result["log"]
         self.assertEqual((failed["failed"], failed["attempt"]), ("provider giu'", 1))
-        self.assertNotIn("error", failed)  # un tentativo caduto non e' un errore del flusso
+        # un tentativo caduto non e' un errore del flusso
+        self.assertNotIn("error", failed)
         self.assertEqual((done["text"], done["attempt"]), ("fatto", 2))
         self.assertEqual(done["costUsd"], 0.01)
         self.assertIn("ms", done)
         retried = [
-            e for e in self.events if e.get("status") == "in corso" and e.get("attempt") == 2
+            e
+            for e in self.events
+            if e.get("status") == "in corso" and e.get("attempt") == 2
         ]
         self.assertEqual(len(retried), 1)
         self.assertIn("tentativo 2 di 3", retried[0]["text"])
         self.assertEqual(self.events[-1]["state"], "finito")
 
     def test_exhausted_retries_fail_the_node_and_the_run(self):
-        self.hub.plan[self.agent] = [{"error": "no"}, {"raise": "boom"}, {"error": "ancora no"}]
+        self.hub.plan[self.agent] = [
+            {"error": "no"},
+            {"raise": "boom"},
+            {"error": "ancora no"},
+        ]
         result = self.run_graph(_chain(self.agent, count=2, retry=2))
         self.assertEqual(len(self.hub.calls), 3)  # il secondo nodo non parte
         self.assertEqual(result["state"], "errore")
         self.assertEqual(result["reason"], "ancora no")
         last = result["log"][-1]
-        self.assertEqual((last["node"], last["error"], last["attempt"]), ("n0", "ancora no", 3))
-        self.assertEqual([r["failed"] for r in result["log"][:-1]], ["no", "RuntimeError: boom"])
+        self.assertEqual(
+            (last["node"], last["error"], last["attempt"]), ("n0", "ancora no", 3)
+        )
+        self.assertEqual(
+            [r["failed"] for r in result["log"][:-1]], ["no", "RuntimeError: boom"]
+        )
 
     def test_a_timeout_stops_the_node_as_failed_and_cancels_the_work(self):
         self.hub.plan[self.agent] = [{"hold": 5}]
@@ -185,7 +231,8 @@ class TestWorkflowExecutionControls(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 1.4)  # non aspetta il lavoro orfano
         self.assertEqual(result["state"], "errore")
         self.assertIn("secondo piano", result["reason"])
-        self.assertEqual(len(self.hub.calls), 1)  # niente secondo lavoro sullo stesso filo
+        # niente secondo lavoro sullo stesso filo
+        self.assertEqual(len(self.hub.calls), 1)
 
     def test_the_budget_stops_the_run_before_the_next_node(self):
         self.hub.plan[self.agent] = [{"cost": 0.6}, {"cost": 0.6}, {"cost": 0.6}]
@@ -200,7 +247,8 @@ class TestWorkflowExecutionControls(unittest.TestCase):
 
     def test_the_budget_also_stops_further_retries(self):
         self.hub.plan[self.agent] = [{"error": "no", "cost": 0.0}, {"text": "x"}]
-        # il primo tentativo cade senza costo: il budget non e' toccato e si riprova
+        # il primo tentativo cade senza costo: il budget non e' toccato e si
+        # riprova
         result = self.run_graph({**_chain(self.agent, retry=1), "budget": 1.0})
         self.assertEqual(result["state"], "finito")
         self.hub.calls.clear()
@@ -216,7 +264,8 @@ class TestWorkflowExecutionControls(unittest.TestCase):
         self.hub.plan[self.agent] = [{"text": "uno", "cost": 5.0}, {"error": "giu'"}]
         graph = _chain(self.agent, count=3)
         result = self.run_graph(graph)
-        # senza retry ne' timeout un errore del provider non ferma il flusso (com'era)...
+        # senza retry ne' timeout un errore del provider non ferma il flusso
+        # (com'era)...
         self.assertEqual(result["state"], "finito")
         self.assertEqual(len(self.hub.calls), 3)
         self.assertNotIn("reason", result)
@@ -237,7 +286,10 @@ class TestWorkflowExecutionControls(unittest.TestCase):
             return 0 if len(calls) == 1 else rounds
 
         self.hub.room_turn_now = flaky
-        graph = {"nodes": [{"id": "r", "type": "room", "roomId": "st", "retry": 1}], "edges": []}
+        graph = {
+            "nodes": [{"id": "r", "type": "room", "roomId": "st", "retry": 1}],
+            "edges": [],
+        }
         result = self.run_graph(graph)
         self.assertEqual(result["state"], "finito")
         self.assertEqual(len(calls), 2)
@@ -256,7 +308,11 @@ class TestWorkflowPresetsRoute(ServerCase):
             {
                 **first["graph"],
                 "nodes": [
-                    {**n, "agentId": n.get("agentId") or "x", "roomId": n.get("roomId") or "x"}
+                    {
+                        **n,
+                        "agentId": n.get("agentId") or "x",
+                        "roomId": n.get("roomId") or "x",
+                    }
                     for n in first["graph"]["nodes"]
                 ],
             }
@@ -265,7 +321,8 @@ class TestWorkflowPresetsRoute(ServerCase):
     def test_the_presets_are_refused_without_a_token(self):
         status, _ = self.call("GET", "/api/workflows/presets", token=False)
         existing, _ = self.call("GET", "/api/workflows", token=False)
-        self.assertEqual(status, existing)  # la stessa porta delle altre rotte dei flussi
+        # la stessa porta delle altre rotte dei flussi
+        self.assertEqual(status, existing)
         self.assertIn(status, (401, 403))
 
 

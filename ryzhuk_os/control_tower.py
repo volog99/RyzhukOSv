@@ -1,4 +1,5 @@
 """Read-only mission/team snapshot for the Control Tower UI."""
+
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass

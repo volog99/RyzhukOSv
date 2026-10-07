@@ -73,7 +73,9 @@ def is_transient(error: BaseException) -> bool:
 
 # ------------------------------------------------------- macchina a stati
 
-NORMATIVE_ORDER: tuple[str, ...] = tuple(status.value for status in WorkOrderStatus)[:16]
+NORMATIVE_ORDER: tuple[str, ...] = tuple(status.value for status in WorkOrderStatus)[
+    :16
+]
 
 TERMINAL_STATUSES: frozenset[str] = frozenset(
     {
@@ -89,9 +91,15 @@ TERMINAL_STATUSES: frozenset[str] = frozenset(
 # uno stato alla volta; gli stati alternativi entrano e rientrano solo dai punti
 # previsti. Gli stati terminali non hanno uscite.
 TRANSITIONS: dict[str, frozenset[str]] = {
-    "draft": frozenset({"clarified", "waiting_input", "rejected", "cancelled", "quarantined"}),
-    "clarified": frozenset({"scoped", "waiting_input", "rejected", "cancelled", "quarantined"}),
-    "scoped": frozenset({"risk_assessed", "waiting_input", "rejected", "cancelled", "quarantined"}),
+    "draft": frozenset(
+        {"clarified", "waiting_input", "rejected", "cancelled", "quarantined"}
+    ),
+    "clarified": frozenset(
+        {"scoped", "waiting_input", "rejected", "cancelled", "quarantined"}
+    ),
+    "scoped": frozenset(
+        {"risk_assessed", "waiting_input", "rejected", "cancelled", "quarantined"}
+    ),
     "risk_assessed": frozenset({"planned", "rejected", "cancelled", "quarantined"}),
     "planned": frozenset(
         {"approved", "waiting_dependency", "rejected", "cancelled", "quarantined"}
@@ -99,11 +107,24 @@ TRANSITIONS: dict[str, frozenset[str]] = {
     "approved": frozenset({"queued", "cancelled", "quarantined"}),
     "queued": frozenset({"running", "cancelled", "quarantined"}),
     "running": frozenset(
-        {"self_checked", "retry_scheduled", "compensating", "failed", "cancelled", "quarantined"}
+        {
+            "self_checked",
+            "retry_scheduled",
+            "compensating",
+            "failed",
+            "cancelled",
+            "quarantined",
+        }
     ),
-    "self_checked": frozenset({"independent_review", "failed", "cancelled", "quarantined"}),
-    "independent_review": frozenset({"integration_review", "failed", "cancelled", "quarantined"}),
-    "integration_review": frozenset({"release_candidate", "failed", "cancelled", "quarantined"}),
+    "self_checked": frozenset(
+        {"independent_review", "failed", "cancelled", "quarantined"}
+    ),
+    "independent_review": frozenset(
+        {"integration_review", "failed", "cancelled", "quarantined"}
+    ),
+    "integration_review": frozenset(
+        {"release_candidate", "failed", "cancelled", "quarantined"}
+    ),
     "release_candidate": frozenset(
         {"human_approval", "rolled_back", "rejected", "cancelled", "quarantined"}
     ),
@@ -141,7 +162,9 @@ def allowed_targets(current: WorkOrderStatus | str) -> frozenset[str]:
     return TRANSITIONS[normalize_status(current)]
 
 
-def can_transition(current: WorkOrderStatus | str, target: WorkOrderStatus | str) -> bool:
+def can_transition(
+    current: WorkOrderStatus | str, target: WorkOrderStatus | str
+) -> bool:
     return normalize_status(target) in allowed_targets(current)
 
 
@@ -443,7 +466,9 @@ class WorkflowStore:
             return None
         return WorkflowTransition.from_dict(json.loads(row["payload"]))
 
-    def transition_by_idempotency(self, idempotency_key: str) -> WorkflowTransition | None:
+    def transition_by_idempotency(
+        self, idempotency_key: str
+    ) -> WorkflowTransition | None:
         row = self._db.execute(
             "SELECT payload FROM workflow_transitions WHERE idempotency_key=?",
             (idempotency_key,),
@@ -509,7 +534,12 @@ class WorkflowStore:
             updated = replace(record, state=state, updated_at=utc_now())
             self._db.execute(
                 "UPDATE compensation_records SET state=?, updated_at=?, payload=? WHERE id=?",
-                (state.value, updated.updated_at, canonical_json(updated.to_dict()), record_id),
+                (
+                    state.value,
+                    updated.updated_at,
+                    canonical_json(updated.to_dict()),
+                    record_id,
+                ),
             )
             self._db.commit()
 
@@ -575,11 +605,19 @@ class WorkflowStore:
             if not row or row["status"] != "dequeued":
                 return None
             now = utc_now()
-            self._db.execute("UPDATE workflow_queue SET heartbeat_at=? WHERE id=?", (now, item_id))
+            self._db.execute(
+                "UPDATE workflow_queue SET heartbeat_at=? WHERE id=?", (now, item_id)
+            )
             self._db.commit()
-        return QueueItem(id=row["id"], work_order_id=row["work_order_id"], priority=int(row["priority"]),
-                         payload=json.loads(row["payload"]), status="dequeued", heartbeat_at=now,
-                         created_at=row["created_at"])
+        return QueueItem(
+            id=row["id"],
+            work_order_id=row["work_order_id"],
+            priority=int(row["priority"]),
+            payload=json.loads(row["payload"]),
+            status="dequeued",
+            heartbeat_at=now,
+            created_at=row["created_at"],
+        )
 
     def complete(self, item_id: str) -> QueueItem | None:
         with self._lock:
@@ -591,16 +629,23 @@ class WorkflowStore:
                 return None
             self._db.execute("DELETE FROM workflow_queue WHERE id=?", (item_id,))
             self._db.commit()
-        return QueueItem(id=row["id"], work_order_id=row["work_order_id"], priority=int(row["priority"]),
-                         payload=json.loads(row["payload"]), status="completed", heartbeat_at=row["heartbeat_at"],
-                         created_at=row["created_at"])
+        return QueueItem(
+            id=row["id"],
+            work_order_id=row["work_order_id"],
+            priority=int(row["priority"]),
+            payload=json.loads(row["payload"]),
+            status="completed",
+            heartbeat_at=row["heartbeat_at"],
+            created_at=row["created_at"],
+        )
 
     def requeue(self, item_id: str) -> QueueItem | None:
         """Rimette in coda un activity stale, preservando priorita e payload."""
         with self._lock:
             row = self._db.execute(
                 "SELECT id, work_order_id, priority, payload, status, heartbeat_at, created_at "
-                "FROM workflow_queue WHERE id=?", (item_id,)
+                "FROM workflow_queue WHERE id=?",
+                (item_id,),
             ).fetchone()
             if not row or row["status"] != "dequeued":
                 return None
@@ -611,15 +656,20 @@ class WorkflowStore:
             )
             self._db.commit()
         return QueueItem(
-            id=row["id"], work_order_id=row["work_order_id"], priority=int(row["priority"]),
-            payload=json.loads(row["payload"]), status="pending", heartbeat_at=now,
+            id=row["id"],
+            work_order_id=row["work_order_id"],
+            priority=int(row["priority"]),
+            payload=json.loads(row["payload"]),
+            status="pending",
+            heartbeat_at=now,
             created_at=row["created_at"],
         )
 
     def dead_letter(self, item_id: str, reason: str) -> None:
         with self._lock:
             row = self._db.execute(
-                "SELECT work_order_id, payload FROM workflow_queue WHERE id=?", (item_id,)
+                "SELECT work_order_id, payload FROM workflow_queue WHERE id=?",
+                (item_id,),
             ).fetchone()
             if not row:
                 return
@@ -631,11 +681,19 @@ class WorkflowStore:
             self._db.execute("DELETE FROM workflow_queue WHERE id=?", (item_id,))
             self._db.commit()
 
-    def dead_letter_work_order(self, work_order_id: str, reason: str, payload: dict | None = None) -> None:
+    def dead_letter_work_order(
+        self, work_order_id: str, reason: str, payload: dict | None = None
+    ) -> None:
         with self._lock:
             self._db.execute(
                 "INSERT INTO dead_letter (id, work_order_id, reason, payload, created_at) VALUES (?, ?, ?, ?, ?)",
-                (uuid.uuid4().hex, work_order_id, reason, canonical_json(payload or {}), utc_now()),
+                (
+                    uuid.uuid4().hex,
+                    work_order_id,
+                    reason,
+                    canonical_json(payload or {}),
+                    utc_now(),
+                ),
             )
             self._db.commit()
 
@@ -734,7 +792,9 @@ class WorkflowEngine:
         self.repository = repository  # ContractRepository opzionale per il WorkOrder
         self._undo_handlers: dict[str, Callable[[], None]] = {}
 
-    def register_compensation(self, operation_id: str, undo: Callable[[], None]) -> None:
+    def register_compensation(
+        self, operation_id: str, undo: Callable[[], None]
+    ) -> None:
         """Associa a un'operazione la sua azione di annullamento."""
         self._undo_handlers[operation_id] = undo
 
@@ -786,11 +846,17 @@ class WorkflowEngine:
         )
         return new_order
 
-    def _check_policy(self, order: WorkOrder, transition: WorkflowTransition, target: str) -> None:
+    def _check_policy(
+        self, order: WorkOrder, transition: WorkflowTransition, target: str
+    ) -> None:
         if target == WorkOrderStatus.RELEASED.value:
             if not order.reviews:
                 raise PolicyError("release requires an independent review")
-            missing = [item for item in order.required_evidence if item not in transition.evidence]
+            missing = [
+                item
+                for item in order.required_evidence
+                if item not in transition.evidence
+            ]
             if missing:
                 raise PolicyError("release is missing evidence: " + ", ".join(missing))
         if target in REASON_REQUIRED and not transition.reason.strip():
@@ -803,7 +869,9 @@ class WorkflowEngine:
         for record in self.store.pending_compensations(order.id):
             undo = self._undo_handlers.get(record.operation_id)
             if undo is None:
-                raise PolicyError("no undo handler for operation " + record.operation_id)
+                raise PolicyError(
+                    "no undo handler for operation " + record.operation_id
+                )
             undo()
             self.store.mark_compensation(record.id, CompensationState.COMPLETED)
         transition = WorkflowTransition(

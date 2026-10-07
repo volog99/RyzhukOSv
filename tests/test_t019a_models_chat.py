@@ -131,7 +131,10 @@ class ModelsChatCase(AdapterRouteCase):
 
     def chat(self, payload: dict):
         return self.adapter_call(
-            "POST", "/api/assistant-adapter/v1/models/chat", payload, origin=VALID_ORIGIN
+            "POST",
+            "/api/assistant-adapter/v1/models/chat",
+            payload,
+            origin=VALID_ORIGIN,
         )
 
 
@@ -147,7 +150,12 @@ class TestOllamaToolCallRoundTrip(ModelsChatCase):
                         "role": "assistant",
                         "content": "",
                         "tool_calls": [
-                            {"function": {"name": "get_weather", "arguments": {"city": "Roma"}}}
+                            {
+                                "function": {
+                                    "name": "get_weather",
+                                    "arguments": {"city": "Roma"},
+                                }
+                            }
                         ],
                     },
                     "done": False,
@@ -158,7 +166,11 @@ class TestOllamaToolCallRoundTrip(ModelsChatCase):
         self.addCleanup(fake.stop)
         store = self.server_module.STORE
         agent = store.add_agent(
-            name="Locale", kind="api", provider="ollama", model="llama3-t019a", baseUrl=fake.base
+            name="Locale",
+            kind="api",
+            provider="ollama",
+            model="llama3-t019a",
+            baseUrl=fake.base,
         )
 
         status, body = self.chat(
@@ -180,7 +192,9 @@ class TestOllamaToolCallRoundTrip(ModelsChatCase):
         self.assertTrue(calls[0]["id"])
         # Le arguments sono sempre una stringa JSON (forma OpenAI), anche se
         # Ollama le manda come oggetto.
-        self.assertEqual(json.loads(calls[0]["function"]["arguments"]), {"city": "Roma"})
+        self.assertEqual(
+            json.loads(calls[0]["function"]["arguments"]), {"city": "Roma"}
+        )
         self.assertEqual(body["usage"]["promptTokens"], 12)
         self.assertEqual(body["usage"]["completionTokens"], 5)
 
@@ -216,7 +230,10 @@ class TestOpenAICompatToolCallRoundTrip(ModelsChatCase):
                                         "index": 0,
                                         "id": "call_abc123",
                                         "type": "function",
-                                        "function": {"name": "get_weather", "arguments": ""},
+                                        "function": {
+                                            "name": "get_weather",
+                                            "arguments": "",
+                                        },
                                     }
                                 ]
                             }
@@ -227,7 +244,9 @@ class TestOpenAICompatToolCallRoundTrip(ModelsChatCase):
                     "choices": [
                         {
                             "delta": {
-                                "tool_calls": [{"index": 0, "function": {"arguments": '{"city":'}}]
+                                "tool_calls": [
+                                    {"index": 0, "function": {"arguments": '{"city":'}}
+                                ]
                             }
                         }
                     ]
@@ -236,7 +255,9 @@ class TestOpenAICompatToolCallRoundTrip(ModelsChatCase):
                     "choices": [
                         {
                             "delta": {
-                                "tool_calls": [{"index": 0, "function": {"arguments": ' "Roma"}'}}]
+                                "tool_calls": [
+                                    {"index": 0, "function": {"arguments": ' "Roma"}'}}
+                                ]
                             },
                             "finish_reason": "tool_calls",
                         }
@@ -272,7 +293,9 @@ class TestOpenAICompatToolCallRoundTrip(ModelsChatCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0]["id"], "call_abc123")
         self.assertEqual(calls[0]["function"]["name"], "get_weather")
-        self.assertEqual(json.loads(calls[0]["function"]["arguments"]), {"city": "Roma"})
+        self.assertEqual(
+            json.loads(calls[0]["function"]["arguments"]), {"city": "Roma"}
+        )
         self.assertEqual(fake.payload["tools"], [WEATHER_TOOL])
 
         # Requisito 1: nessuna chiave nella risposta.
@@ -285,7 +308,8 @@ class TestOpenAICompatToolCallRoundTrip(ModelsChatCase):
         self.assertEqual(fake.headers_seen.get("Authorization"), "Bearer " + secret)
 
         rows = store._rows(
-            "SELECT task_id, actual_cost FROM cost_ledger WHERE task_id = ?", ("missione-ds-1",)
+            "SELECT task_id, actual_cost FROM cost_ledger WHERE task_id = ?",
+            ("missione-ds-1",),
         )
         self.assertEqual(len(rows), 1)
 
@@ -319,7 +343,10 @@ class TestSecondTurnKeepsToolCycle(ModelsChatCase):
     def test_ollama_second_turn(self):
         fake = FakeOllama(
             [
-                {"message": {"role": "assistant", "content": "A Roma e' sereno."}, "done": False},
+                {
+                    "message": {"role": "assistant", "content": "A Roma e' sereno."},
+                    "done": False,
+                },
                 {"done": True, "prompt_eval_count": 30, "eval_count": 6},
             ]
         )
@@ -343,7 +370,9 @@ class TestSecondTurnKeepsToolCycle(ModelsChatCase):
         self.assertEqual(status, 200, body)
         self.assertEqual(body["message"]["content"], "A Roma e' sereno.")
         sent = fake.payload["messages"]
-        self.assertEqual([m["role"] for m in sent], ["system", "user", "assistant", "tool"])
+        self.assertEqual(
+            [m["role"] for m in sent], ["system", "user", "assistant", "tool"]
+        )
         self.assertEqual(sent[2]["content"], "")
         # Ollama vuole arguments come oggetto e la risposta con tool_name.
         self.assertEqual(
@@ -358,7 +387,10 @@ class TestSecondTurnKeepsToolCycle(ModelsChatCase):
             [
                 {
                     "choices": [
-                        {"delta": {"content": "A Roma e' sereno."}, "finish_reason": "stop"}
+                        {
+                            "delta": {"content": "A Roma e' sereno."},
+                            "finish_reason": "stop",
+                        }
                     ],
                     "usage": {"prompt_tokens": 30, "completion_tokens": 6},
                 }
@@ -386,14 +418,19 @@ class TestSecondTurnKeepsToolCycle(ModelsChatCase):
         )
         self.assertEqual(status, 200, body)
         sent = fake.payload["messages"]
-        self.assertEqual([m["role"] for m in sent], ["system", "user", "assistant", "tool"])
+        self.assertEqual(
+            [m["role"] for m in sent], ["system", "user", "assistant", "tool"]
+        )
         self.assertEqual(
             sent[2]["tool_calls"],
             [
                 {
                     "id": "call_1",
                     "type": "function",
-                    "function": {"name": "get_weather", "arguments": '{"city": "Roma"}'},
+                    "function": {
+                        "name": "get_weather",
+                        "arguments": '{"city": "Roma"}',
+                    },
                 }
             ],
         )
@@ -444,7 +481,10 @@ class TestToolNamesSafeForStrictProviders(ModelsChatCase):
             credentialId=cred["id"],
         )
         tools = [
-            {"type": "function", "function": {"name": "fs.read", "parameters": {"type": "object"}}},
+            {
+                "type": "function",
+                "function": {"name": "fs.read", "parameters": {"type": "object"}},
+            },
             {
                 "type": "function",
                 "function": {"name": "fs.write", "parameters": {"type": "object"}},
@@ -463,7 +503,12 @@ class TestToolNamesSafeForStrictProviders(ModelsChatCase):
                     }
                 ],
             },
-            {"role": "tool", "tool_call_id": "call_1", "name": "fs.write", "content": "ok"},
+            {
+                "role": "tool",
+                "tool_call_id": "call_1",
+                "name": "fs.write",
+                "content": "ok",
+            },
         ]
         status, body = self.chat(
             {
@@ -475,12 +520,15 @@ class TestToolNamesSafeForStrictProviders(ModelsChatCase):
         )
         self.assertEqual(status, 200, body)
         self.assertEqual(
-            [t["function"]["name"] for t in fake.payload["tools"]], ["fs_read", "fs_write"]
+            [t["function"]["name"] for t in fake.payload["tools"]],
+            ["fs_read", "fs_write"],
         )
         sent = fake.payload["messages"]
         self.assertEqual(sent[1]["tool_calls"][0]["function"]["name"], "fs_write")
         self.assertEqual(sent[2]["name"], "fs_write")
-        self.assertEqual(body["message"]["tool_calls"][0]["function"]["name"], "fs.read")
+        self.assertEqual(
+            body["message"]["tool_calls"][0]["function"]["name"], "fs.read"
+        )
 
 
 class TestMissionBudgetCap(ModelsChatCase):
@@ -492,7 +540,11 @@ class TestMissionBudgetCap(ModelsChatCase):
             [
                 {
                     "choices": [{"delta": {"content": "ciao"}}],
-                    "usage": {"prompt_tokens": 10, "completion_tokens": 2, "cost": 0.05},
+                    "usage": {
+                        "prompt_tokens": 10,
+                        "completion_tokens": 2,
+                        "cost": 0.05,
+                    },
                 }
             ]
         )
@@ -550,13 +602,19 @@ class TestModelsChatValidationAndAuth(ModelsChatCase):
             self.server_module.STORE, {"missioni": "off"}
         )
         status, body = self.chat(
-            {"messages": [{"role": "user", "content": "ciao"}], "model": "x", "mission_id": "m"}
+            {
+                "messages": [{"role": "user", "content": "ciao"}],
+                "model": "x",
+                "mission_id": "m",
+            }
         )
         self.assertEqual(status, 403)
         self.assertEqual(body["capability"], "missioni")
 
     def test_missing_mission_id_is_400(self):
-        status, body = self.chat({"messages": [{"role": "user", "content": "ciao"}], "model": "x"})
+        status, body = self.chat(
+            {"messages": [{"role": "user", "content": "ciao"}], "model": "x"}
+        )
         self.assertEqual(status, 400)
 
     def test_missing_messages_is_400(self):
