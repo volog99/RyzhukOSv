@@ -61,6 +61,7 @@ from . import (
     guardrails,
     hierarchical_memory,
     intake,
+    integration_catalog,
     local_model_profile,
     local_team,
     lsp,
