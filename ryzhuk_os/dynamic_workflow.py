@@ -85,6 +85,7 @@ class DynamicWorkflow:
                 prefix="Retry",
                 objective_prefix="Retry after previous execution: ",
                 agent_selector=agent_selector,
+                dependency_required=False,
             )
         if signal.action in {WorkflowAction.BRANCH, WorkflowAction.REVIEW}:
             return self._create_followups(
@@ -106,6 +107,7 @@ class DynamicWorkflow:
         prefix: str,
         objective_prefix: str,
         agent_selector: Callable[[str], str] | None,
+        dependency_required: bool = True,
     ) -> DynamicPlan:
         objectives = signal.follow_up_objectives[: self.max_branches_per_signal]
         if not objectives:
@@ -123,7 +125,7 @@ class DynamicWorkflow:
                     title=title,
                     objective=objective_prefix + objective,
                     parent_id=source.id,
-                    dependencies=(source.id,),
+                    dependencies=(source.id,) if dependency_required else (),
                     acceptance_criteria=signal.acceptance_criteria,
                     assigned_agent=assigned,
                     priority=source.priority,
