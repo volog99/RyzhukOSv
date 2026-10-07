@@ -1686,8 +1686,7 @@ def _file_write(_match, body, _query):
         )
     except project_files.FileError as error:
         return {"error": str(error)}, 409
-    STORE.note_action("file", "fatto", None, f"salvato {
-            body.get('path')}", actor="operatore")
+    STORE.note_action("file", "fatto", None, f"salvato { body.get('path')}", actor="operatore")
     publish(
         {
             "kind": "fileChanged",
@@ -2232,9 +2231,7 @@ def _adapter_sync_permissions(_match, body, _query):
             "unknown": unknown,
         }, 400
     result = assistant_adapter.sync_assistant_permissions(STORE, matrix)
-    diff_text = ", ".join(f"{k} {
-                v['before']}→{
-                v['after']}" for k, v in result.diff.items()) or "nessuna modifica"
+    diff_text = ", ".join(f"{k} { v['before']}→{ v['after']}" for k, v in result.diff.items()) or "nessuna modifica"
     detail = "sync permessi Ryzhuk Assistant: " + diff_text
     if result.blocked:
         detail += " · bloccati (mai concessi): " + ", ".join(result.blocked)
@@ -2469,8 +2466,7 @@ def _memory_remember(match, body, _query):
         return {"error": str(error)}, 404
     except ValueError as error:
         return {"error": str(error)}, 400
-    _memory_note(ref, f"remember livello={level} ambito={scope_id} id={
-            entry['id']}")
+    _memory_note(ref, f"remember livello={level} ambito={scope_id} id={ entry['id']}")
     return {"memory": entry}
 
 
@@ -2575,9 +2571,7 @@ def _memory_patch(match, body, _query):
         return {"error": str(error)}, 400
     _memory_note(
         ref,
-        f"patch livello={level} ambito={scope_id} id={memory_id} campi={
-            ','.join(
-                sorted(changes))}",
+        f"patch livello={level} ambito={scope_id} id={memory_id} campi={ ','.join( sorted(changes))}",
     )
     return {"memory": entry}
 
@@ -3049,9 +3043,7 @@ def _set_permission(_match, body, _query):
             own.pop(key, None)  # torna a seguire il generale
         params = {**(agent.get("params") or {}), "permessi": own}
         STORE.update_agent(agent_id, params=params)
-        STORE.note_action(key, "impostato", agent, f"{
-                agent['name']} → {
-                state or 'come il generale'}")
+        STORE.note_action(key, "impostato", agent, f"{ agent['name']} → { state or 'come il generale'}")
         _announce_agents()
     publish({"kind": "panel"})
     return {"ok": True}
@@ -3063,8 +3055,7 @@ def _set_setting(_match, body, _query):
     if key not in permissions.SETTINGS_BY_KEY:
         return {"error": f"impostazione sconosciuta: {key}"}, 400
     STORE.set_setting(key, body.get("value"))
-    STORE.note_action("impostazioni", "impostato", None, f"{key} = {
-            body.get('value')}")
+    STORE.note_action("impostazioni", "impostato", None, f"{key} = { body.get('value')}")
     if key.startswith("embedding_"):
         # il modello di embedding si aggancia subito
         embeddings.configure(STORE)
@@ -3097,8 +3088,7 @@ def _add_task(_match, body, _query):
         )
     except ValueError as error:
         return {"error": str(error)}, 400
-    STORE.note_action("compito", "fatto", None, f"aperto: {
-            task['title']}", task["id"])
+    STORE.note_action("compito", "fatto", None, f"aperto: { task['title']}", task["id"])
     _announce_tasks("aperto: " + task["title"])
     return {"task": task}
 
@@ -3108,9 +3098,7 @@ def _patch_task(match, body, _query):
     task = STORE.update_task(match.group(1), **body)
     if not task:
         return {"error": "compito sconosciuto"}, 404
-    STORE.note_action("compito", "fatto", None, f"{
-            task['title']} → {
-            task['state']}")
+    STORE.note_action("compito", "fatto", None, f"{ task['title']} → { task['state']}")
     _announce_tasks(f"{task['title']} → {task['state']}")
     return {"task": task}
 
@@ -3218,10 +3206,7 @@ def _start_evaluation(_match, body, _query):
         "valutazione",
         "fatto",
         None,
-        f"{
-            outcome['tasks']} compiti su {
-            ', '.join(
-                outcome['agents'])} ({eval_type})",
+        f"{ outcome['tasks']} compiti su { ', '.join( outcome['agents'])} ({eval_type})",
     )
     return outcome
 
@@ -3446,8 +3431,7 @@ def _choose(match, body, _query):
     )
     if not decided:
         return {"error": "confronto sconosciuto"}, 404
-    STORE.note_action("confronto", "fatto", None, f"scelto {
-            decided['winnerName'] or '(nessuno)'}", decided["why"])
+    STORE.note_action("confronto", "fatto", None, f"scelto { decided['winnerName'] or '(nessuno)'}", decided["why"])
     publish({"kind": "comparisons", "comparisons": STORE.comparisons()})
     publish(
         {"kind": "arena", "ratings": STORE.ratings(), "models": STORE.ratings("model")}
@@ -3982,10 +3966,7 @@ def _local_model_profile_role_eval_run(match, body, _query):
     profile_id = match.group(1)
     role = str(body.get("role") or "")
     if role not in role_eval.ROLES:
-        return {"error": f"ruolo non valutabile: {
-                role!r} (validi: {
-                ', '.join(
-                    role_eval.ROLES)})"}, 400
+        return {"error": f"ruolo non valutabile: { role!r} (validi: { ', '.join( role_eval.ROLES)})"}, 400
     dest_dir = _lmp_dest_dir()
     if local_model_profile.get_profile(profile_id, dest_dir) is None:
         return {"error": f"profilo sconosciuto: {profile_id}"}, 404
@@ -4548,9 +4529,7 @@ def _add_knowledge(_match, body, _query):
     if not text:
         return {"error": "manca il testo del documento"}, 400
     doc = STORE.knowledge.ingest(body.get("title") or "", text)
-    STORE.note_action("conoscenza", "fatto", None, f"caricato «{
-            doc['title']}» ({
-            doc['chunks']} pezzi)", doc["id"])
+    STORE.note_action("conoscenza", "fatto", None, f"caricato «{ doc['title']}» ({ doc['chunks']} pezzi)", doc["id"])
     return {"document": doc}
 
 
@@ -4574,10 +4553,7 @@ def _import_knowledge(_match, body, _query):
         "conoscenza",
         "fatto",
         None,
-        f"importato «{
-            doc['title']}» da {
-            Path(path).name} ({
-                doc['chunks']} pezzi)",
+        f"importato «{ doc['title']}» da { Path(path).name} ({ doc['chunks']} pezzi)",
         doc["id"],
     )
     return {"document": doc}
@@ -7114,8 +7090,7 @@ def _tools_register(_match, body, _query):
         record = STORE.tools.register(body or {})
     except ContractValidationError as error:
         return {"error": str(error)}, 400
-    STORE.note_action("strumenti", "registrato", None, f"manifest «{
-            record.name}» in quarantena", record.name)
+    STORE.note_action("strumenti", "registrato", None, f"manifest «{ record.name}» in quarantena", record.name)
     return {"tool": record.to_dict(), "summary": STORE.tools.summary()}
 
 
@@ -7128,9 +7103,7 @@ def _tools_class(_match, body, _query):
         record = STORE.tools.set_class(name, wanted, (body.get("reason") or "").strip())
     except ContractValidationError as error:
         return {"error": str(error)}, 400
-    STORE.note_action("strumenti", wanted, None, f"«{
-            record.name}» ora e' {
-            record.tool_class}", name)
+    STORE.note_action("strumenti", wanted, None, f"«{ record.name}» ora e' { record.tool_class}", name)
     return {"tool": record.to_dict(), "summary": STORE.tools.summary()}
 
 
@@ -7233,8 +7206,7 @@ def _dogfood_create(_match, body, _query):
         )
     except ContractValidationError as error:
         return {"error": str(error)}, 400
-    STORE.note_action("dogfooding", "proposto", None, f"«{
-            record.description}»", record.id)
+    STORE.note_action("dogfooding", "proposto", None, f"«{ record.description}»", record.id)
     return {"change": record.to_dict(), "status": STORE.dogfood.status(record.id)}
 
 
@@ -7256,8 +7228,7 @@ def _dogfood_step(_match, body, _query):
         )
     except ContractValidationError as error:
         return {"error": str(error)}, 400
-    STORE.note_action("dogfooding", record.stage, None, f"«{
-            record.description}»", record.id)
+    STORE.note_action("dogfooding", record.stage, None, f"«{ record.description}»", record.id)
     return {"change": record.to_dict(), "status": STORE.dogfood.status(record.id)}
 
 
