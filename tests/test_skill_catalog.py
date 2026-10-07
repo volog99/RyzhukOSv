@@ -39,3 +39,16 @@ def test_skill_lookup_and_capability_routing_are_deterministic() -> None:
 
 def test_skill_catalog_does_not_require_vendoring() -> None:
     assert all(skill.source or skill.kind.value == "internal" for skill in SKILL_CATALOG)
+
+
+def test_conditional_skill_resolution_is_bounded() -> None:
+    from ryzhuk_os.skill_catalog import resolve_skill_ids
+
+    skills = resolve_skill_ids(
+        agent_skills=("task-execution",),
+        work_order_text="Build a browser E2E UI flow with Playwright and accessibility checks.",
+        limit=4,
+    )
+    assert "task-execution" in skills
+    assert "playwright-e2e" in skills
+    assert len(skills) <= 4
