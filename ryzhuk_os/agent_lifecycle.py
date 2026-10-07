@@ -6,8 +6,10 @@ ricevere nuovo lavoro. Non introduce un secondo database o una seconda coda.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from dataclasses import dataclass, replace
 from enum import Enum
+
 from .contracts.common import ContractValidationError
 
 class AgentState(str, Enum):
@@ -122,3 +124,98 @@ class AgentLifecycle:
             self._agents[agent_id] = replace(agent, state=AgentState.OFFLINE, current_work_order_id=None)
             raise ContractValidationError("agent heartbeat expired: " + agent_id)
         return agent
+class OrchestrationState(str, Enum):
+    INACTIVE = "inactive"
+    ACTIVE = "active"
+    PAUSED = "paused"
+    BLOCKED = "blocked"
+    DISABLED = "disabled"
+
+
+@dataclass(frozen=True)
+class OrchestrationEvent:
+    agent_id: str
+    old_state: OrchestrationState
+    new_state: OrchestrationState
+    reason: str
+    at: str
+
+
+class OrchestratedAgentLifecycle(AgentLifecycle):
+    """Mission-level activation state layered on the existing heartbeat lease."""
+
+    def __init__(self, *, default_ttl: float = 30.0) -> None:
+        super().__init__(default_ttl=default_ttl)
+        self._orchestration_states: dict[str, OrchestrationState] = {}
+        self._orchestration_history: list[OrchestrationEvent] = []
+
+    def register_orchestration(self, agent_id: str) -> None:
+        self._orchestration_states.setdefault(
+            agent_id, OrchestrationState.INACTIVE
+        )
+
+    def orchestration_state(self, agent_id: str) -> OrchestrationState:
+        return self._orchestration_states.get(
+            agent_id, OrchestrationState.INACTIVE
+        )
+
+    def transition_orchestration(
+        self,
+        agent_id: str,
+        target: OrchestrationState,
+        reason: str,
+    ) -> OrchestrationEvent:
+        if not reason.strip():
+            raise ValueError("reason is required")
+        old = self.orchestration_state(agent_id)
+        if old is OrchestrationState.DISABLED and target is not OrchestrationState.DISABLED:
+            raise ValueError(
+                "disabled agent cannot be reactivated; create a replacement"
+            )
+        event = OrchestrationEvent(
+            agent_id,
+            old,
+            target,
+            reason,
+            datetime.now(timezone.utc).isoformat(),
+        )
+        self._orchestration_states[agent_id] = target
+        self._orchestration_history.append(event)
+        return event
+
+    def activate(
+        self,
+        agent_id: str,
+        reason: str = "required by mission",
+    ) -> OrchestrationEvent:
+        self.register_orchestration(agent_id)
+        return self.transition_orchestration(
+            agent_id, OrchestrationState.ACTIVE, reason
+        )
+
+    def pause(self, agent_id: str, reason: str) -> OrchestrationEvent:
+        return self.transition_orchestration(
+            agent_id, OrchestrationState.PAUSED, reason
+        )
+
+    def resume(
+        self,
+        agent_id: str,
+        reason: str = "mission resumed",
+    ) -> OrchestrationEvent:
+        return self.transition_orchestration(
+            agent_id, OrchestrationState.ACTIVE, reason
+        )
+
+    def block(self, agent_id: str, reason: str) -> OrchestrationEvent:
+        return self.transition_orchestration(
+            agent_id, OrchestrationState.BLOCKED, reason
+        )
+
+    def disable(self, agent_id: str, reason: str) -> OrchestrationEvent:
+        return self.transition_orchestration(
+            agent_id, OrchestrationState.DISABLED, reason
+        )
+
+    def orchestration_history(self) -> tuple[OrchestrationEvent, ...]:
+        return tuple(self._orchestration_history)
