@@ -141,7 +141,14 @@ class TestCloudEventRoundTrip(unittest.TestCase):
             correlation_id="corr-1",
         )
         payload = event.to_dict()
-        for key in ("actorType", "actorId", "visibility", "risk", "project", "division"):
+        for key in (
+            "actorType",
+            "actorId",
+            "visibility",
+            "risk",
+            "project",
+            "division",
+        ):
             self.assertNotIn(key, payload)
         self.assertEqual(EventEnvelope.from_dict(payload), event)
 
@@ -189,7 +196,8 @@ class TestCloudEventRoundTrip(unittest.TestCase):
         self.assertEqual(decode_contract(encode_contract(event)), event)
 
     def test_event_parity_includes_the_cloudevent_trip(self):
-        # Un evento trasferibile è in parità e il giro CloudEvents è verificato.
+        # Un evento trasferibile è in parità e il giro CloudEvents è
+        # verificato.
         self.assertTrue(event_parity(_event()))
         # Un evento senza `dataschema` resta valido dentro Ryzhuk OS (come nella
         # 1.0): non è trasferibile, ma la parità interna è rispettata.

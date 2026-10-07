@@ -54,12 +54,16 @@ class TestOwnerInbox(unittest.TestCase):
 
 class TestInspector(unittest.TestCase):
     def test_inspector_gives_a_uniform_view(self):
-        view = inspect_resource({"kind": "agent", "id": "a1", "name": "Dora", "state": "pronto"})
+        view = inspect_resource(
+            {"kind": "agent", "id": "a1", "name": "Dora", "state": "pronto"}
+        )
         self.assertEqual(view["kind"], "agent")
         self.assertEqual(view["id"], "a1")
 
     def test_inspector_never_exposes_secrets(self):
-        view = inspect_resource({"kind": "agent", "id": "a1", "api_key": "sk-123", "token": "t"})
+        view = inspect_resource(
+            {"kind": "agent", "id": "a1", "api_key": "sk-123", "token": "t"}
+        )
         self.assertNotIn("api_key", view)
         self.assertNotIn("token", view)
 

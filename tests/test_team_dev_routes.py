@@ -28,7 +28,9 @@ def _fake(model, question, *, param_overrides=None, **_kw):
     frac = 0.9 if param_overrides else 0.5
     if index < int(len(ROWS) * frac):
         row = ROWS[index]
-        return " ".join(g.split("|")[0].strip() for g in row["must_include_any_of_each"])
+        return " ".join(
+            g.split("|")[0].strip() for g in row["must_include_any_of_each"]
+        )
     return "zzz"
 
 
@@ -64,14 +66,18 @@ class TeamDevRoutesCase(ServerCase):
         )
 
     def _restore(self):
-        lmp.DEFAULT_ARCHIVE_DIR, role_eval.DEFAULT_REPORTS_DIR, team_dev.DEFAULT_DATA_DIR = (
-            self._orig
-        )
+        (
+            lmp.DEFAULT_ARCHIVE_DIR,
+            role_eval.DEFAULT_REPORTS_DIR,
+            team_dev.DEFAULT_DATA_DIR,
+        ) = self._orig
 
     def _operator_token(self) -> str:
         self.server_module._ensure_admin()
         self.call(
-            "POST", "/api/users", {"username": "oper44", "password": "pw", "role": "operator"}
+            "POST",
+            "/api/users",
+            {"username": "oper44", "password": "pw", "role": "operator"},
         )
         _s, body = self.call(
             "POST", "/api/login", {"username": "oper44", "password": "pw"}, token=False
@@ -111,7 +117,9 @@ class TeamDevRoutesCase(ServerCase):
         ]
         for method, path, body in calls:
             for token in (False, operator):
-                self.assertEqual(self.call(method, path, body, token=token)[0], 403, (method, path))
+                self.assertEqual(
+                    self.call(method, path, body, token=token)[0], 403, (method, path)
+                )
         self.assertFalse((team_dev.DEFAULT_DATA_DIR / "settings.json").exists())
 
     def test_observation_settings_and_propose(self):
@@ -120,8 +128,12 @@ class TeamDevRoutesCase(ServerCase):
         self.assertEqual(body["observation"]["attention"][0]["flags"], ["weak"])
         status, body = self.call("GET", "/api/team-dev/settings")
         self.assertEqual((status, body["settings"]["enabled"]), (200, False))
-        self.assertEqual(self.call("PUT", "/api/team-dev/settings", {"min_gain": 5})[0], 400)
-        status, body = self.call("PUT", "/api/team-dev/settings", {"enabled": True, "why": "prova"})
+        self.assertEqual(
+            self.call("PUT", "/api/team-dev/settings", {"min_gain": 5})[0], 400
+        )
+        status, body = self.call(
+            "PUT", "/api/team-dev/settings", {"enabled": True, "why": "prova"}
+        )
         self.assertEqual((status, body["settings"]["enabled"]), (200, True))
         _s, first = self.call("POST", "/api/team-dev/propose", {})
         _s, second = self.call("POST", "/api/team-dev/propose", {})
@@ -145,16 +157,22 @@ class TeamDevRoutesCase(ServerCase):
         self.assertEqual(self._profile_bytes(), before)
 
         for payload in ({}, {"approvedByOwner": False}, {"approvedByOwner": "true"}):
-            status, _b = self.call("POST", f"/api/team-dev/proposals/{proposal_id}/apply", payload)
+            status, _b = self.call(
+                "POST", f"/api/team-dev/proposals/{proposal_id}/apply", payload
+            )
             self.assertEqual(status, 400)
         self.assertEqual(self._profile_bytes(), before)
         status, body = self.call(
-            "POST", f"/api/team-dev/proposals/{proposal_id}/apply", {"approvedByOwner": True}
+            "POST",
+            f"/api/team-dev/proposals/{proposal_id}/apply",
+            {"approvedByOwner": True},
         )
         self.assertEqual(status, 200, body)
         self.assertEqual(body["proposal"]["status"], "applied")
         self.assertEqual(lmp.get_profile(PID, lmp.DEFAULT_ARCHIVE_DIR)["revision"], 2)
-        status, body = self.call("POST", f"/api/team-dev/proposals/{proposal_id}/undo", {})
+        status, body = self.call(
+            "POST", f"/api/team-dev/proposals/{proposal_id}/undo", {}
+        )
         self.assertEqual((status, body["proposal"]["status"]), (200, "rolled_back"))
         self.assertEqual(self._profile_bytes(), before)
 
@@ -163,22 +181,31 @@ class TeamDevRoutesCase(ServerCase):
         missing = "/api/team-dev/proposals/tp-000000000000"
         self.assertEqual(self.call("GET", missing)[0], 404)
         self.assertEqual(self.call("POST", missing + "/experiment", {})[0], 404)
-        self.assertEqual(self.call("POST", missing + "/apply", {"approvedByOwner": True})[0], 404)
+        self.assertEqual(
+            self.call("POST", missing + "/apply", {"approvedByOwner": True})[0], 404
+        )
         # auto-sviluppo spento: 409, nessun avvio
-        status, _b = self.call("POST", f"/api/team-dev/proposals/{proposal_id}/experiment", {})
+        status, _b = self.call(
+            "POST", f"/api/team-dev/proposals/{proposal_id}/experiment", {}
+        )
         self.assertEqual(status, 409)
         # apply su proposta non sperimentata: 409
         status, _b = self.call(
-            "POST", f"/api/team-dev/proposals/{proposal_id}/apply", {"approvedByOwner": True}
+            "POST",
+            f"/api/team-dev/proposals/{proposal_id}/apply",
+            {"approvedByOwner": True},
         )
         self.assertEqual(status, 409)
         self.assertEqual(
             self.call("POST", f"/api/team-dev/proposals/{proposal_id}/undo", {})[0], 409
         )
-        status, body = self.call("POST", f"/api/team-dev/proposals/{proposal_id}/reject", {})
+        status, body = self.call(
+            "POST", f"/api/team-dev/proposals/{proposal_id}/reject", {}
+        )
         self.assertEqual((status, body["proposal"]["status"]), (200, "rejected"))
         self.assertEqual(
-            self.call("POST", f"/api/team-dev/proposals/{proposal_id}/reject", {})[0], 409
+            self.call("POST", f"/api/team-dev/proposals/{proposal_id}/reject", {})[0],
+            409,
         )
 
 

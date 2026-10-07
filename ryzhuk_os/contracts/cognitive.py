@@ -14,9 +14,24 @@ from typing import ClassVar
 from .codec import register_contract
 from .common import ContractValidationError, require_text, utc_now
 
-TRUTH_LABELS = ("observed", "declared", "inferred", "verified", "contradicted", "unavailable")
+TRUTH_LABELS = (
+    "observed",
+    "declared",
+    "inferred",
+    "verified",
+    "contradicted",
+    "unavailable",
+)
 
-VERIFIERS = ("executor", "critic", "policy", "evidence", "action", "outcome", "governor")
+VERIFIERS = (
+    "executor",
+    "critic",
+    "policy",
+    "evidence",
+    "action",
+    "outcome",
+    "governor",
+)
 
 
 def reasoning_label(reasoning_exposed: bool) -> str:

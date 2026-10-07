@@ -1,8 +1,9 @@
 import hashlib
 import unittest
 
-from agenthub.contracts import decode_contract, encode_contract
 from agenthub.contracts.common import ContractValidationError, canonical_json
+
+from agenthub.contracts import decode_contract, encode_contract
 from agenthub.contracts.transport import PairingRecord, PeerEnvelope
 
 

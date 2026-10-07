@@ -1,6 +1,11 @@
 import unittest
 
-from ryzhuk_os.skill_plugin_manager import PackageError, PackageManifest, PackageState, SkillPluginManager
+from ryzhuk_os.skill_plugin_manager import (
+    PackageError,
+    PackageManifest,
+    PackageState,
+    SkillPluginManager,
+)
 
 
 def manifest(version="1.0.0"):
@@ -47,7 +52,6 @@ class SkillPluginManagerTests(unittest.TestCase):
         manager.install("example.skill", lambda _: None)
         manager.update("example.skill", manifest("2.0.0"))
         self.assertEqual(manager.get("example.skill").state, PackageState.QUARANTINED)
-
 
     def test_snapshot_and_restore_survive_restart(self):
         manager = SkillPluginManager()

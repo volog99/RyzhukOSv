@@ -8,7 +8,9 @@ from ryzhuk_os.worktree import PathEscapeError, Worktree
 class TestWorktree(unittest.TestCase):
     def setUp(self) -> None:
         self.base = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: __import__("shutil").rmtree(self.base, ignore_errors=True))
+        self.addCleanup(
+            lambda: __import__("shutil").rmtree(self.base, ignore_errors=True)
+        )
 
     def test_write_and_read_round_trip(self):
         worktree = Worktree.create(self.base, task_id="t-1")
@@ -28,7 +30,9 @@ class TestWorktree(unittest.TestCase):
             worktree.resolve(str(outside))
 
     def test_a_disallowed_capability_is_refused(self):
-        worktree = Worktree.create(self.base, task_id="t-4", allowed_capabilities=("read",))
+        worktree = Worktree.create(
+            self.base, task_id="t-4", allowed_capabilities=("read",)
+        )
         with self.assertRaises(PermissionError):
             worktree.write_text("x.txt", "no")
 

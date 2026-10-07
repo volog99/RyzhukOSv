@@ -43,7 +43,9 @@ class DataCenter:
     def add_feedback(
         self, feedback_id: str, label: str, target_ref: str, preferred: str = ""
     ) -> dict:
-        item = Feedback(id=feedback_id, label=label, target_ref=target_ref, preferred=preferred)
+        item = Feedback(
+            id=feedback_id, label=label, target_ref=target_ref, preferred=preferred
+        )
         self.feedback.add(item)
         return {"id": item.id, "label": item.label}
 

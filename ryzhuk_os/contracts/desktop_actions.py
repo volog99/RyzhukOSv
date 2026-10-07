@@ -105,7 +105,8 @@ class DesktopTarget:
                 "target.coordinates are required when strategy='coordinates'"
             )
         if self.strategy not in ("api", "uia", "accessibility", "ocr", "coordinates"):
-            raise ContractValidationError(f"unknown target strategy: {self.strategy}")
+            raise ContractValidationError(f"unknown target strategy: {
+                    self.strategy}")
 
     def to_dict(self) -> dict:
         return {
@@ -206,7 +207,9 @@ class DesktopAction:
             evidence_before=dict(data.get("evidenceBefore", {})),
             evidence_after=dict(data.get("evidenceAfter", {})),
             compensation=tuple(data.get("compensation", ())),
-            status=DesktopActionStatus(str(data.get("status", DesktopActionStatus.DRAFT.value))),
+            status=DesktopActionStatus(
+                str(data.get("status", DesktopActionStatus.DRAFT.value))
+            ),
             created_at=str(data.get("createdAt", utc_now())),
             schema_version=str(data.get("schemaVersion", "1.0")),
         )

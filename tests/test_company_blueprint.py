@@ -10,8 +10,10 @@ from ryzhuk_os.company_blueprint import (
 
 class TestCompanyBlueprint(unittest.TestCase):
     def test_has_direction_and_exactly_four_offices(self):
-        self.assertEqual([office.key for office in BLUEPRINT],
-                         ["direction", "web", "design", "strategy", "content"])
+        self.assertEqual(
+            [office.key for office in BLUEPRINT],
+            ["direction", "web", "design", "strategy", "content"],
+        )
 
     def test_all_roles_are_unique_and_valid(self):
         self.assertEqual(validate_blueprint(), ())
@@ -20,7 +22,9 @@ class TestCompanyBlueprint(unittest.TestCase):
     def test_blueprint_does_not_enable_capabilities(self):
         snapshot = blueprint_snapshot()
         frontend = next(
-            role for office in snapshot["offices"] for role in office["roles"]
+            role
+            for office in snapshot["offices"]
+            for role in office["roles"]
             if role["key"] == "frontend_ui_engineer"
         )
         self.assertIn("codice", frontend["capabilities"])

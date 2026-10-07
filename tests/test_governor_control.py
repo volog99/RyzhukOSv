@@ -17,19 +17,27 @@ HEALTHY = GovernanceState(telemetry_ok=True, ledger_ok=True, verifier_ok=True)
 
 class TestGovernorMode(unittest.TestCase):
     def test_mode_follows_autonomy_class(self):
-        self.assertEqual(mode_for(AutonomyClass.OBSERVATION, HEALTHY), GovernorMode.OBSERVER)
+        self.assertEqual(
+            mode_for(AutonomyClass.OBSERVATION, HEALTHY), GovernorMode.OBSERVER
+        )
         self.assertEqual(
             mode_for(AutonomyClass.SAFE_OPTIMIZATION, HEALTHY), GovernorMode.AUTONOMOUS
         )
         self.assertEqual(
             mode_for(AutonomyClass.REVERSIBLE_EXPERIMENT, HEALTHY), GovernorMode.SANDBOX
         )
-        self.assertEqual(mode_for(AutonomyClass.CONTROLLED_CHANGE, HEALTHY), GovernorMode.SANDBOX)
-        self.assertEqual(mode_for(AutonomyClass.CRITICAL_ACTION, HEALTHY), GovernorMode.OBSERVER)
+        self.assertEqual(
+            mode_for(AutonomyClass.CONTROLLED_CHANGE, HEALTHY), GovernorMode.SANDBOX
+        )
+        self.assertEqual(
+            mode_for(AutonomyClass.CRITICAL_ACTION, HEALTHY), GovernorMode.OBSERVER
+        )
 
     def test_lost_telemetry_forces_observer_mode(self):
         degraded = GovernanceState(telemetry_ok=False, ledger_ok=True, verifier_ok=True)
-        self.assertEqual(mode_for(AutonomyClass.SAFE_OPTIMIZATION, degraded), GovernorMode.OBSERVER)
+        self.assertEqual(
+            mode_for(AutonomyClass.SAFE_OPTIMIZATION, degraded), GovernorMode.OBSERVER
+        )
 
     def test_lost_verifier_or_ledger_blocks_promotion(self):
         for state in (
@@ -37,7 +45,8 @@ class TestGovernorMode(unittest.TestCase):
             GovernanceState(True, True, False),
         ):
             self.assertEqual(
-                mode_for(AutonomyClass.REVERSIBLE_EXPERIMENT, state), GovernorMode.OBSERVER
+                mode_for(AutonomyClass.REVERSIBLE_EXPERIMENT, state),
+                GovernorMode.OBSERVER,
             )
 
     def test_only_sandbox_and_autonomous_can_promote(self):

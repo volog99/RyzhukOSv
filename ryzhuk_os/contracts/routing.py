@@ -32,7 +32,9 @@ class RoutingDecisionRecord:
         require_text("chosen", self.chosen)
         require_text("reason", self.reason)
         if self.cost_mode not in ("zero_budget", "budget_protetto", "premium"):
-            raise ContractValidationError("modalita' costi sconosciuta: " + self.cost_mode)
+            raise ContractValidationError(
+                "modalita' costi sconosciuta: " + self.cost_mode
+            )
 
     def to_dict(self) -> dict:
         return {

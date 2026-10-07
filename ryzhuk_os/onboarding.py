@@ -72,7 +72,11 @@ def steps_for(gateway: Gateway | None = None) -> tuple[OnboardingStep, ...]:
             id="providers-ready",
             title="Almeno un provider pronto",
             done=bool(ready),
-            detail="provider pronti: " + ", ".join(ready) if ready else "nessun provider pronto",
+            detail=(
+                "provider pronti: " + ", ".join(ready)
+                if ready
+                else "nessun provider pronto"
+            ),
         )
     )
     steps.append(

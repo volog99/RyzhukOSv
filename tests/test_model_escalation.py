@@ -61,7 +61,10 @@ class TestModelChangeEscalation(unittest.TestCase):
     def test_switching_to_a_pricier_model_with_a_reason_is_allowed(self):
         agent = {"id": "a1", "provider": "anthropic", "model": "claude-sonnet-5"}
         denial = _hub().check_model_escalation(
-            agent, "anthropic", "claude-opus-5", reason="richiesta esplicita del proprietario"
+            agent,
+            "anthropic",
+            "claude-opus-5",
+            reason="richiesta esplicita del proprietario",
         )
         self.assertEqual(denial, "")
 

@@ -18,7 +18,9 @@ from ryzhuk_os.compute.adapters.mounts import (
 
 class TestMountValidation(unittest.TestCase):
     def test_path_inside_root_is_allowed(self):
-        path = authorize_mount("/srv/data/progetto", ("/srv/data",), resolve=lambda p: p)
+        path = authorize_mount(
+            "/srv/data/progetto", ("/srv/data",), resolve=lambda p: p
+        )
         self.assertEqual(path, "/srv/data/progetto")
 
     def test_parent_traversal_is_rejected(self):
@@ -32,7 +34,8 @@ class TestMountValidation(unittest.TestCase):
             authorize_mount("/srv/data/../segreto", ("/srv/data",), resolve=resolver)
 
     def test_mount_rejects_symlink_escape(self):
-        # Un symlink dentro la radice che punta fuori deve essere risolto e negato.
+        # Un symlink dentro la radice che punta fuori deve essere risolto e
+        # negato.
         def resolver(value: str) -> str:
             if value == "/srv/data/link":
                 return "/etc/passwd"  # il link punta fuori dalla radice
@@ -52,10 +55,14 @@ class TestBackendDetection(unittest.TestCase):
         self.assertEqual(detect_backend("host", exists=lambda c: False), "available")
 
     def test_docker_unavailable_when_binary_missing(self):
-        self.assertEqual(detect_backend("docker", exists=lambda c: False), "unavailable")
+        self.assertEqual(
+            detect_backend("docker", exists=lambda c: False), "unavailable"
+        )
 
     def test_docker_available_when_binary_present(self):
-        self.assertEqual(detect_backend("docker", exists=lambda c: c == "docker"), "available")
+        self.assertEqual(
+            detect_backend("docker", exists=lambda c: c == "docker"), "available"
+        )
 
     def test_unknown_backend_is_unknown(self):
         self.assertEqual(detect_backend("fantasma", exists=lambda c: False), "unknown")

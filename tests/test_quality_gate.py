@@ -27,7 +27,8 @@ class TestQualityGate(unittest.TestCase):
             ["ruff", "format", "mypy", "registry", "unittest", "browser", "pytest"],
         )
         self.assertIn(
-            "error::ResourceWarning", next(c for c in checks if c.name == "unittest").argv
+            "error::ResourceWarning",
+            next(c for c in checks if c.name == "unittest").argv,
         )
 
     def test_browser_suite_runs_in_its_own_process_and_is_skipped_in_discover(self):
@@ -89,14 +90,12 @@ class TestQualityGate(unittest.TestCase):
     def test_run_tree_timeout_kills_descendants(self):
         with tempfile.TemporaryDirectory() as tmp:
             pid_file = Path(tmp) / "grandchild.pid"
-            code = textwrap.dedent(
-                f"""
+            code = textwrap.dedent(f"""
                 import subprocess, sys, time
                 p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
                 open({str(pid_file)!r}, "w").write(str(p.pid))
                 time.sleep(60)
-                """
-            )
+                """)
             with self.assertRaises(subprocess.TimeoutExpired):
                 run_tree((sys.executable, "-c", code), timeout=3)
             pid = int(pid_file.read_text())

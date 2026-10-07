@@ -1,7 +1,13 @@
 import os
 import unittest
 
-from ryzhuk_os.remote_adapters import RemoteAdapterError, RunPodAdapter, RunPodConfig, SSHConfig, SSHRemoteAdapter
+from ryzhuk_os.remote_adapters import (
+    RemoteAdapterError,
+    RunPodAdapter,
+    RunPodConfig,
+    SSHConfig,
+    SSHRemoteAdapter,
+)
 
 
 class RemoteAdapterTests(unittest.TestCase):
@@ -18,6 +24,7 @@ class RemoteAdapterTests(unittest.TestCase):
         finally:
             if old is not None:
                 os.environ["RUNPOD_API_KEY"] = old
+
 
 if __name__ == "__main__":
     unittest.main()

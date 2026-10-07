@@ -1,5 +1,6 @@
 from ryzhuk_os.recovery_metrics import RecoveryMetrics
 
+
 def test_recovery_metrics_accumulate_reuse_and_escalation():
     m = RecoveryMetrics().after_reuse(120).after_escalation(0.03)
     assert m.attempts == 2

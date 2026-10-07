@@ -39,7 +39,9 @@ class MarketplaceInstallerTests(unittest.TestCase):
             installer = GovernedMarketplaceInstaller(
                 runtime,
                 skills_root=Path(directory),
-                fetch=lambda _url: DownloadedPackage(content, "text/markdown", manifest.source_url),
+                fetch=lambda _url: DownloadedPackage(
+                    content, "text/markdown", manifest.source_url
+                ),
             )
             result = installer.install(manager.get(manifest.package_id))
             self.assertEqual(result["state"], "installed")
@@ -55,7 +57,9 @@ class MarketplaceInstallerTests(unittest.TestCase):
         manager.approve(manifest.package_id)
         installer = GovernedMarketplaceInstaller(
             SecureToolRuntime(),
-            fetch=lambda _url: DownloadedPackage(content, "text/markdown", manifest.source_url),
+            fetch=lambda _url: DownloadedPackage(
+                content, "text/markdown", manifest.source_url
+            ),
         )
         report = installer.preflight(manager.get(manifest.package_id))
         self.assertTrue(report["securityOk"])
@@ -72,7 +76,9 @@ class MarketplaceInstallerTests(unittest.TestCase):
 
         installer = GovernedMarketplaceInstaller(
             SecureToolRuntime(),
-            fetch=lambda _url: DownloadedPackage(b"tampered", "text/plain", manifest.source_url),
+            fetch=lambda _url: DownloadedPackage(
+                b"tampered", "text/plain", manifest.source_url
+            ),
         )
         with self.assertRaises(MarketplaceInstallError):
             installer.install(manager.get(manifest.package_id))
@@ -95,7 +101,9 @@ class MarketplaceInstallerTests(unittest.TestCase):
         with self.assertRaises(MarketplaceInstallError):
             GovernedMarketplaceInstaller(
                 SecureToolRuntime(),
-                fetch=lambda _url: DownloadedPackage(content, "application/zip", manifest.source_url),
+                fetch=lambda _url: DownloadedPackage(
+                    content, "application/zip", manifest.source_url
+                ),
             ).install(manager.get(manifest.package_id))
 
 

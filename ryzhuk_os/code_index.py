@@ -36,13 +36,22 @@ _RULES: dict[str, list[tuple[str, re.Pattern]]] = {
         ("import", re.compile(r"^\s*(?:from\s+[\w.]+\s+)?import\s+([\w\s,]+)", re.M)),
     ],
     ".js": [
-        ("funzione", re.compile(r"^\s*(?:export\s+)?(?:async\s+)?function\s+(\w+)", re.M)),
+        (
+            "funzione",
+            re.compile(r"^\s*(?:export\s+)?(?:async\s+)?function\s+(\w+)", re.M),
+        ),
         ("classe", re.compile(r"^\s*(?:export\s+)?class\s+(\w+)", re.M)),
         ("variabile", re.compile(r"^\s*(?:export\s+)?(?:const|let|var)\s+(\w+)", re.M)),
     ],
     ".ts": [
-        ("funzione", re.compile(r"^\s*(?:export\s+)?(?:async\s+)?function\s+(\w+)", re.M)),
-        ("classe", re.compile(r"^\s*(?:export\s+)?(?:abstract\s+)?class\s+(\w+)", re.M)),
+        (
+            "funzione",
+            re.compile(r"^\s*(?:export\s+)?(?:async\s+)?function\s+(\w+)", re.M),
+        ),
+        (
+            "classe",
+            re.compile(r"^\s*(?:export\s+)?(?:abstract\s+)?class\s+(\w+)", re.M),
+        ),
         ("variabile", re.compile(r"^\s*(?:export\s+)?(?:const|let|var)\s+(\w+)", re.M)),
         ("interfaccia", re.compile(r"^\s*(?:export\s+)?interface\s+(\w+)", re.M)),
         ("tipo", re.compile(r"^\s*(?:export\s+)?type\s+(\w+)", re.M)),
@@ -70,7 +79,12 @@ _RULES: dict[str, list[tuple[str, re.Pattern]]] = {
                 re.M,
             ),
         ),
-        ("classe", re.compile(r"^\s*(?:public|private|protected|final|\s)*class\s+(\w+)", re.M)),
+        (
+            "classe",
+            re.compile(
+                r"^\s*(?:public|private|protected|final|\s)*class\s+(\w+)", re.M
+            ),
+        ),
     ],
 }
 
@@ -97,7 +111,12 @@ def extract_symbols(path: str, text: str) -> list[dict]:
             snippet = lines[line_no - 1].strip() if 0 < line_no <= len(lines) else ""
             for name in _names(match.group(1)):
                 found.append(
-                    {"name": name, "kind": kind, "line": line_no, "snippet": snippet[:MAX_SNIPPET]}
+                    {
+                        "name": name,
+                        "kind": kind,
+                        "line": line_no,
+                        "snippet": snippet[:MAX_SNIPPET],
+                    }
                 )
     return found
 
@@ -112,7 +131,8 @@ class CodeIndex:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._symbols: dict[str, dict] = {}  # chiave -> record (con vettore)
-        self._by_name: dict[str, list[dict]] = {}  # nome minuscolo -> definizioni
+        # nome minuscolo -> definizioni
+        self._by_name: dict[str, list[dict]] = {}
         self._count = 0
 
     # -- costruzione -------------------------------------------------------
@@ -201,10 +221,14 @@ class CodeIndex:
             return []
         by_word = self._keyword(query, 20)
         if mode == "parole":
-            return [self._public(record, round(score, 4)) for record, score in by_word[:k]]
+            return [
+                self._public(record, round(score, 4)) for record, score in by_word[:k]
+            ]
         by_vector = self._semantic(query, 20)
         if mode == "vettore":
-            return [self._public(record, round(score, 4)) for record, score in by_vector[:k]]
+            return [
+                self._public(record, round(score, 4)) for record, score in by_vector[:k]
+            ]
         word_max = max((h[1] for h in by_word), default=0)
         vector_max = max((h[1] for h in by_vector), default=0)
         merged: dict[str, tuple[dict, float]] = {}
@@ -213,7 +237,9 @@ class CodeIndex:
         for record, score in by_vector:
             norm = (score / vector_max) if vector_max else 0
             entry = merged.get(record["path"])
-            merged[record["path"]] = (entry[0], entry[1] + norm) if entry else (record, norm)
+            merged[record["path"]] = (
+                (entry[0], entry[1] + norm) if entry else (record, norm)
+            )
         ranked = sorted(merged.values(), key=lambda pair: -pair[1])
         return [self._public(record, round(score, 4)) for record, score in ranked[:k]]
 

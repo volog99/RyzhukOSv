@@ -1,9 +1,13 @@
 """Durable bridge from Work Orders to the governed Agent Execution Loop."""
+
 from __future__ import annotations
+
 from dataclasses import dataclass
 from typing import Any, Callable
+
+from .agent_execution import AgentCycle, AgentExecutionLoop, AgentProposal
 from .work_orders import WorkOrderEngine
-from .agent_execution import AgentExecutionLoop, AgentProposal, AgentCycle
+
 
 @dataclass
 class WorkOrderExecutionBridge:

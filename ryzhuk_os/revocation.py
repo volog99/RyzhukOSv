@@ -33,7 +33,9 @@ class RevocationTracker:
         """models: model_id -> dataset di cui dipende. Non dichiara cancellazione dai pesi."""
         affected_datasets = [m.id for m in manifests if self.dataset_affected(m)]
         affected_models = [
-            mid for mid, deps in models.items() if any(d in affected_datasets for d in deps)
+            mid
+            for mid, deps in models.items()
+            if any(d in affected_datasets for d in deps)
         ]
         return {
             "affected_datasets": affected_datasets,

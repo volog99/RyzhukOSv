@@ -143,7 +143,9 @@ class ContractRepository:
                 return None
             return decode_contract(json.loads(row["payload"]))
 
-    def list(self, contract_type: str, project_id: str = "", status: str = "") -> List[Any]:
+    def list(
+        self, contract_type: str, project_id: str = "", status: str = ""
+    ) -> List[Any]:
         with self._lock:
             sql = "SELECT payload FROM contract_records WHERE contract_type=?"
             args: List[Any] = [contract_type]

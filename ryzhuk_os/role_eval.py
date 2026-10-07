@@ -37,7 +37,9 @@ from .contracts.common import utc_now
 from .model_lab import eval_golden
 
 EVAL_SETS_DIR = Path(__file__).resolve().parent / "eval_sets" / "roles"
-DEFAULT_REPORTS_DIR = Path(__file__).resolve().parents[1] / "data" / "eval" / "role_reports"
+DEFAULT_REPORTS_DIR = (
+    Path(__file__).resolve().parents[1] / "data" / "eval" / "role_reports"
+)
 REPORT_SCHEMA_PATH = local_model_profile.SCHEMAS_DIR / "role-eval-report.schema.json"
 VISION_SCHEMA_PATH = EVAL_SETS_DIR / "vision.schema.json"
 
@@ -45,9 +47,13 @@ ROLES: tuple[str, ...] = ("code", "router", "embedding", "vision")
 DEFAULT_K = 3
 BLOCKED = "blocked_need_context"
 INCOMPLETE = "incomplete"
-EVAL_SEED = 42  # seed fisso della valutazione (riproducibilita'), non tocca il profilo
-DEFAULT_QUESTION_TIMEOUT = 300.0  # secondi, se il profilo non dichiara `limits.timeout_s`
-MAX_ERROR_RATE = 0.30  # oltre questa quota di domande in errore il report e' `incomplete`
+# seed fisso della valutazione (riproducibilita'), non tocca il profilo
+EVAL_SEED = 42
+# secondi, se il profilo non dichiara `limits.timeout_s`
+DEFAULT_QUESTION_TIMEOUT = 300.0
+MAX_ERROR_RATE = (
+    0.30  # oltre questa quota di domande in errore il report e' `incomplete`
+)
 
 EmbedFunc = Callable[[str], "list[float] | None"]
 
@@ -61,7 +67,7 @@ class RoleEvalError(RuntimeError):
 
 def _check_role(role: str) -> None:
     if role not in ROLES:
-        raise RoleEvalError(f"ruolo non valutabile: {role!r} (validi: {', '.join(ROLES)})")
+        raise RoleEvalError(f"ruolo non valutabile: { role!r} (validi: { ', '.join(ROLES)})")
 
 
 def set_path(role: str, sets_dir: Path | str | None = None) -> Path:
@@ -82,7 +88,9 @@ def load_set(role: str, sets_dir: Path | str | None = None) -> list[dict]:
         try:
             rows.append(json.loads(line))
         except json.JSONDecodeError as error:
-            raise RoleEvalError(f"{path.name} riga {number}: JSON non valido ({error})") from None
+            raise RoleEvalError(
+                f"{path.name} riga {number}: JSON non valido ({error})"
+            ) from None
     return rows
 
 
@@ -101,8 +109,12 @@ def _groups_errors(row: dict) -> list[str]:
     groups = row.get("must_include_any_of_each")
     if not isinstance(groups, list) or not groups:
         return ["must_include_any_of_each: serve una lista non vuota"]
-    if not all(isinstance(g, str) and any(a.strip() for a in g.split("|")) for g in groups):
-        return ["must_include_any_of_each: ogni gruppo e' una stringa con almeno un'alternativa"]
+    if not all(
+        isinstance(g, str) and any(a.strip() for a in g.split("|")) for g in groups
+    ):
+        return [
+            "must_include_any_of_each: ogni gruppo e' una stringa con almeno un'alternativa"
+        ]
     return []
 
 
@@ -123,14 +135,18 @@ def validate_rows(role: str, rows: list[dict]) -> list[str]:
         seen.add(rid)
         if role == "embedding":
             if row.get("type") == "doc":
-                if not str(row.get("text") or "").strip() or not str(row.get("source") or ""):
+                if not str(row.get("text") or "").strip() or not str(
+                    row.get("source") or ""
+                ):
                     errors.append(f"{where}: doc senza 'text' o 'source'")
             elif row.get("type") == "query":
                 relevant = row.get("relevant")
                 if not str(row.get("query") or "").strip():
                     errors.append(f"{where}: query vuota")
                 if not isinstance(relevant, list) or not relevant:
-                    errors.append(f"{where}: 'relevant' deve essere una lista non vuota")
+                    errors.append(
+                        f"{where}: 'relevant' deve essere una lista non vuota"
+                    )
                 elif not set(relevant) <= doc_ids:
                     errors.append(f"{where}: 'relevant' cita doc inesistenti")
                 if "k" in row and (not isinstance(row["k"], int) or row["k"] < 1):
@@ -246,7 +262,7 @@ def evaluate_vision(
     for row in rows:
         image = Path(repo_root) / row["image"]
         if not image.is_file():
-            raise RoleEvalError(f"vision {row['id']}: immagine mancante {row['image']}")
+            raise RoleEvalError(f"vision { row['id']}: immagine mancante { row['image']}")
         answer = ask(model, row["question"], base_url=base_url, images=[str(image)])
         score = eval_golden.score_answer(answer, row["must_include_any_of_each"])
         per_kind.setdefault(row["kind"], []).append(score)
@@ -291,7 +307,9 @@ def question_timeout(profile: dict, override: float | None = None) -> float:
 
 # Campi sovrascrivibili per la sola valutazione (T-044a): mai `temperature`/`seed`, che la
 # valutazione fissa per la riproducibilita'.
-OVERRIDABLE_FIELDS: frozenset[str] = frozenset({"num_ctx", "num_predict", "think", "keep_alive"})
+OVERRIDABLE_FIELDS: frozenset[str] = frozenset(
+    {"num_ctx", "num_predict", "think", "keep_alive"}
+)
 
 
 def eval_fields(
@@ -306,14 +324,14 @@ def eval_fields(
     `param_overrides` (T-044a) sovrascrive campi di invio solo per questa valutazione:
     quelli di `OVERRIDABLE_FIELDS`, nel posto giusto (`options` o livello superiore).
     """
-    fields = local_model_profile.ollama_payload_fields(model, dest_dir=_archive_dir(dest_dir))
+    fields = local_model_profile.ollama_payload_fields(
+        model, dest_dir=_archive_dir(dest_dir)
+    )
     options = {**fields["options"]}
     top_level = {k: v for k, v in fields.items() if k != "options"}
     for name, value in (param_overrides or {}).items():
         if name not in OVERRIDABLE_FIELDS:
-            raise RoleEvalError(
-                f"parametro non sovrascrivibile: {name!r} (validi: {', '.join(sorted(OVERRIDABLE_FIELDS))})"
-            )
+            raise RoleEvalError(f"parametro non sovrascrivibile: { name!r} (validi: { ', '.join( sorted(OVERRIDABLE_FIELDS))})")
         if name in local_model_profile.OLLAMA_OPTIONS_FIELDS:
             options[name] = value
         else:
@@ -344,7 +362,9 @@ def default_ask(
         "stream": False,
         **eval_fields(model, dest_dir, param_overrides),
     }
-    response = httpx.post(base_url.rstrip("/") + "/api/generate", json=payload, timeout=timeout)
+    response = httpx.post(
+        base_url.rstrip("/") + "/api/generate", json=payload, timeout=timeout
+    )
     response.raise_for_status()
     data = response.json()
     if trace is not None:
@@ -402,7 +422,11 @@ def _evaluate_tracked(
 
     result = eval_golden.evaluate_model(model, rows, base_url=base_url, ask=tracked)
     errors = sum(1 for t in traces if "error" in t)
-    if errors and all(t.get("connect") for t in traces if "error" in t) and errors == len(traces):
+    if (
+        errors
+        and all(t.get("connect") for t in traces if "error" in t)
+        and errors == len(traces)
+    ):
         raise first_error[0]  # Ollama spento: nessun report, come prima
     for detail, trace in zip(result["details"], traces, strict=False):
         if "error" in trace:
@@ -414,7 +438,8 @@ def _evaluate_tracked(
 
 def _profile_or_raise(profile_id: str, dest_dir: Path | str | None) -> dict:
     profile = local_model_profile.get_profile(
-        profile_id, dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
+        profile_id,
+        dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR,
     )
     if profile is None:
         raise RoleEvalError(f"profilo sconosciuto: {profile_id}")
@@ -488,9 +513,15 @@ def run_role_eval(
             rows,
             ask,  # type: ignore[arg-type]  # ask is not None (ramo precedente)
             base_url=base_url,
-            repo_root=Path(repo_root) if repo_root else Path(__file__).resolve().parents[1],
+            repo_root=(
+                Path(repo_root) if repo_root else Path(__file__).resolve().parents[1]
+            ),
         )
-        average, details, extra["byKind"] = result["average"], result["details"], result["byKind"]
+        average, details, extra["byKind"] = (
+            result["average"],
+            result["details"],
+            result["byKind"],
+        )
     elif role == "embedding":
         embed = embedder if embedder is not None else default_embedder(model, base_url)
         result = evaluate_embedding(model, rows, embed)
@@ -507,7 +538,9 @@ def run_role_eval(
             }
             if param_overrides:
                 extra["appliedParameters"]["paramOverrides"] = dict(param_overrides)
-        result = _evaluate_tracked(model, rows, ask, base_url, dest_dir, timeout, param_overrides)
+        result = _evaluate_tracked(
+            model, rows, ask, base_url, dest_dir, timeout, param_overrides
+        )
         average, details = result["average"], result["details"]
         extra["errors"] = result["errors"]
         if result["errors"] > MAX_ERROR_RATE * len(rows):
@@ -542,9 +575,9 @@ def run_role_eval(
 
 
 def _write_report(report: dict, reports_dir: Path | str | None) -> Path:
-    directory = Path(reports_dir or DEFAULT_REPORTS_DIR) / local_model_profile.profile_id_for_tag(
-        report["profileId"]
-    )
+    directory = Path(
+        reports_dir or DEFAULT_REPORTS_DIR
+    ) / local_model_profile.profile_id_for_tag(report["profileId"])
     directory.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
     path = directory / f"{report['role']}-{stamp}.json"
@@ -556,9 +589,9 @@ def latest_report_path(
     profile_id: str, role: str, reports_dir: Path | str | None = None
 ) -> Path | None:
     _check_role(role)
-    directory = Path(reports_dir or DEFAULT_REPORTS_DIR) / local_model_profile.profile_id_for_tag(
-        profile_id
-    )
+    directory = Path(
+        reports_dir or DEFAULT_REPORTS_DIR
+    ) / local_model_profile.profile_id_for_tag(profile_id)
     files = sorted(directory.glob(f"{role}-*.json")) if directory.exists() else []
     return files[-1] if files else None
 
@@ -572,7 +605,8 @@ def read_report(path: Path | str) -> dict:
 
 # ------------------------------------------------------------------- promozione
 
-DEFAULT_MAX_AGE_HOURS = 24.0 * 7  # un report piu' vecchio di una settimana non promuove
+# un report piu' vecchio di una settimana non promuove
+DEFAULT_MAX_AGE_HOURS = 24.0 * 7
 
 
 class PromotionError(RoleEvalError):
@@ -583,7 +617,7 @@ def _parse_utc(value: str) -> datetime:
     try:
         parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     except ValueError:
-        raise PromotionError(f"generatedAt non e' una data valida: {value!r}") from None
+        raise PromotionError(f"generatedAt non e' una data valida: { value!r}") from None
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
@@ -619,12 +653,16 @@ def promote_to_stable(
     if approved_by_owner is not True:
         raise PromotionError("serve l'approvazione esplicita del proprietario")
     _check_role(role)
-    directory = dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
+    directory = (
+        dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
+    )
     profile = local_model_profile.get_profile(profile_id, directory)
     if profile is None:
         raise PromotionError(f"profilo sconosciuto: {profile_id}")
     if role not in (profile.get("roles") or {}).get("assigned", []):
-        raise PromotionError(f"il profilo {profile_id} non ha il ruolo '{role}' assegnato")
+        raise PromotionError(
+            f"il profilo {profile_id} non ha il ruolo '{role}' assegnato"
+        )
     min_score = float((profile.get("quality") or {}).get("min_score") or 0)
     if min_score <= 0:
         raise PromotionError(
@@ -636,9 +674,9 @@ def promote_to_stable(
     if errors:
         raise PromotionError("report non valido: " + "; ".join(errors))
     if report["status"] != "completed" or report["average"] is None:
-        raise PromotionError(f"valutazione non completata ({report['status']}): niente promozione")
+        raise PromotionError(f"valutazione non completata ({ report['status']}): niente promozione")
     if report["role"] != role:
-        raise PromotionError(f"il report e' del ruolo '{report['role']}', non '{role}'")
+        raise PromotionError(f"il report e' del ruolo '{ report['role']}', non '{role}'")
     if report["profileId"] != profile["id"] or report["model"] != profile["ollama_tag"]:
         raise PromotionError("il report non e' di questo profilo/modello")
     if report["profileRevision"] != int(profile["revision"]):
@@ -647,18 +685,18 @@ def promote_to_stable(
             f"-> {profile['revision']}): rivaluta"
         )
     if report["evalSetId"] != eval_set_id(role, sets_dir):
-        raise PromotionError("il set di prova e' cambiato dopo la valutazione: rivaluta")
+        raise PromotionError(
+            "il set di prova e' cambiato dopo la valutazione: rivaluta"
+        )
     current = now or datetime.now(timezone.utc)
     age_hours = (current - _parse_utc(report["generatedAt"])).total_seconds() / 3600
     if age_hours > max_age_hours:
-        raise PromotionError(
-            f"report troppo vecchio ({age_hours:.1f} h, massimo {max_age_hours:g} h): rivaluta"
-        )
+        raise PromotionError(f"report troppo vecchio ({ age_hours:.1f} h, massimo { max_age_hours:g} h): rivaluta")
     if age_hours < -1:
         raise PromotionError("il report e' datato nel futuro")
     score = float(report["average"])
     if score < min_score:
-        raise PromotionError(f"punteggio {score:.4f} sotto la soglia min_score {min_score:.4f}")
+        raise PromotionError(f"punteggio { score:.4f} sotto la soglia min_score { min_score:.4f}")
 
     return local_model_profile.save_profile(
         _with_quality(
@@ -670,11 +708,7 @@ def promote_to_stable(
         dest_dir=directory,
         store=store,
         actor=actor,
-        why=why
-        or (
-            f"promosso a stable per il ruolo '{role}': punteggio {score:.4f} >= {min_score:.4f}, "
-            "approvato dal proprietario"
-        ),
+        why=why or (f"promosso a stable per il ruolo '{role}': punteggio { score:.4f} >= { min_score:.4f}, " "approvato dal proprietario"),
     )
 
 
@@ -698,7 +732,9 @@ def register_evaluation(
         raise RoleEvalError("report non valido: " + "; ".join(errors))
     if report["status"] != "completed" or report["average"] is None:
         return None
-    directory = dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
+    directory = (
+        dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
+    )
     profile = local_model_profile.get_profile(report["profileId"], directory)
     if profile is None:
         return None
@@ -706,15 +742,18 @@ def register_evaluation(
     min_score = float(quality.get("min_score") or 0)
     promoted_for = str(quality.get("eval_set_id") or "")
     same_role = not promoted_for or promoted_for.startswith(f"roles/{report['role']}@")
-    if quality.get("status") != "stable" or not same_role or float(report["average"]) >= min_score:
+    if (
+        quality.get("status") != "stable"
+        or not same_role
+        or float(report["average"]) >= min_score
+    ):
         return None
     return local_model_profile.save_profile(
-        _with_quality(profile, status="recovery", last_evaluation=report["generatedAt"]),
+        _with_quality(
+            profile, status="recovery", last_evaluation=report["generatedAt"]
+        ),
         dest_dir=directory,
         store=store,
         actor=actor,
-        why=(
-            f"regola inversa: punteggio {float(report['average']):.4f} sotto min_score "
-            f"{min_score:.4f} per il ruolo '{report['role']}': stable -> recovery"
-        ),
+        why=(f"regola inversa: punteggio { float( report['average']):.4f} sotto min_score " f"{ min_score:.4f} per il ruolo '{ report['role']}': stable -> recovery"),
     )

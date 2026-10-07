@@ -6,13 +6,15 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-PAGE = (Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "index.html").read_text(
-    encoding="utf-8"
-)
+PAGE = (
+    Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "index.html"
+).read_text(encoding="utf-8")
 
 
 def _failure_memory_panel() -> str:
-    return PAGE.split("async function failureMemoryPanel()", 1)[1].split("\nasync function ", 1)[0]
+    return PAGE.split("async function failureMemoryPanel()", 1)[1].split(
+        "\nasync function ", 1
+    )[0]
 
 
 def _fm_scheda() -> str:
@@ -50,7 +52,12 @@ class TestFailureMemoryPanelSearch(unittest.TestCase):
 class TestFailureMemoryCard(unittest.TestCase):
     def test_card_shows_the_structured_fields_escaped(self):
         scheda = _fm_scheda()
-        for field in ("entry.symptoms", "entry.rootCause", "entry.solution", "entry.prevention"):
+        for field in (
+            "entry.symptoms",
+            "entry.rootCause",
+            "entry.solution",
+            "entry.prevention",
+        ):
             self.assertIn(f"esc({field})", scheda)
 
     def test_card_can_record_an_occurrence_and_mark_solved(self):

@@ -50,7 +50,9 @@ class TestSecurityState(unittest.TestCase):
         riaperto = Store(self.path)
         try:
             self.assertTrue(riaperto.security.is_killed("tool", "shell-run"))
-            self.assertEqual(riaperto.security.active(), [{"scope": "tool", "target": "shell-run"}])
+            self.assertEqual(
+                riaperto.security.active(), [{"scope": "tool", "target": "shell-run"}]
+            )
         finally:
             riaperto.close()
 

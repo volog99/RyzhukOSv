@@ -27,7 +27,9 @@ class _FakeRepository:
         return 1
 
 
-def _proposal(autonomy: AutonomyClass = AutonomyClass.SAFE_OPTIMIZATION) -> ImprovementProposal:
+def _proposal(
+    autonomy: AutonomyClass = AutonomyClass.SAFE_OPTIMIZATION,
+) -> ImprovementProposal:
     return ImprovementProposal(
         id="prop-1",
         project_id="project-1",
@@ -111,7 +113,9 @@ class TestGovernorKnowledgeGraph(unittest.TestCase):
         self.addCleanup(self.store.close)
 
     def test_propose_and_plan_populate_the_knowledge_graph(self):
-        governor = Governor(_FakeRepository(), knowledge_graph=self.store.knowledge_graph)
+        governor = Governor(
+            _FakeRepository(), knowledge_graph=self.store.knowledge_graph
+        )
         governor.propose(_proposal())
         node = self.store.knowledge_graph.get_node("proposal/prop-1")
         self.assertIsNotNone(node)

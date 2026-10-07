@@ -38,7 +38,8 @@ CALENDAR_PATH = _REPO_ROOT / "data" / "pricing" / "calendar.json"
 _WEEKDAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 STALE_AFTER_DAYS = 30
 
-# provider -> modello -> {in, out, cacheRead, cacheWrite} in dollari per milione
+# provider -> modello -> {in, out, cacheRead, cacheWrite} in dollari per
+# milione
 TABLE: dict[str, dict[str, dict]] = {
     "anthropic": {
         "claude-opus-5": {"in": 5.0, "out": 25.0},
@@ -48,7 +49,12 @@ TABLE: dict[str, dict[str, dict]] = {
     },
     "deepseek": {
         # picco: lun-ven 01:00-04:00 e 06:00-10:00 UTC. Fuori: meta' prezzo.
-        "deepseek-v4-pro": {"in": 1.32, "out": 3.96, "cacheRead": 0.044, "offPeak": 0.5},
+        "deepseek-v4-pro": {
+            "in": 1.32,
+            "out": 3.96,
+            "cacheRead": 0.044,
+            "offPeak": 0.5,
+        },
         "deepseek-flash": {"in": 0.30, "out": 1.20, "cacheRead": 0.006, "offPeak": 0.5},
     },
 }
@@ -77,7 +83,9 @@ def _ensure_calendar_file() -> None:
         return
     try:
         CALENDAR_PATH.parent.mkdir(parents=True, exist_ok=True)
-        CALENDAR_PATH.write_text(CALENDAR_EXAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
+        CALENDAR_PATH.write_text(
+            CALENDAR_EXAMPLE.read_text(encoding="utf-8"), encoding="utf-8"
+        )
     except OSError:
         pass  # senza calendario si torna alla riserva - mai un errore bloccante
 
@@ -112,7 +120,9 @@ def _in_window(when: dt.datetime, window: dict) -> bool:
     return _minutes(start) <= now_min < _minutes(end)
 
 
-def _calendar_row(calendar: dict, provider: str, model: str, when: dt.datetime) -> dict | None:
+def _calendar_row(
+    calendar: dict, provider: str, model: str, when: dt.datetime
+) -> dict | None:
     for row in calendar.get("rows") or []:
         if row.get("provider") != provider or row.get("model") != model:
             continue
@@ -131,7 +141,11 @@ def calendar_window_for(provider: str, model: str, when: dt.datetime) -> str:
     """ "peak" or "off_peak" for this model at this instant, "" if unknown."""
     calendar = load_calendar()
     if not calendar:
-        return "peak" if _deepseek_peak(when) else "off_peak" if provider == "deepseek" else ""
+        return (
+            "peak"
+            if _deepseek_peak(when)
+            else "off_peak" if provider == "deepseek" else ""
+        )
     row = _calendar_row(calendar, provider, model, when)
     if not row:
         return ""
@@ -159,7 +173,8 @@ def rates(provider: str, model: str, when: dt.datetime | None = None) -> dict | 
             "in": row["in"] * factor,
             "out": row["out"] * factor,
             "cacheRead": row.get("cacheRead", row["in"] * CACHE_READ_FACTOR) * factor,
-            "cacheWrite": row.get("cacheWrite", row["in"] * CACHE_WRITE_FACTOR) * factor,
+            "cacheWrite": row.get("cacheWrite", row["in"] * CACHE_WRITE_FACTOR)
+            * factor,
         }
 
     table_row = (TABLE.get(provider) or {}).get(model)
@@ -171,12 +186,16 @@ def rates(provider: str, model: str, when: dt.datetime | None = None) -> dict | 
     return {
         "in": table_row["in"] * factor,
         "out": table_row["out"] * factor,
-        "cacheRead": table_row.get("cacheRead", table_row["in"] * CACHE_READ_FACTOR) * factor,
-        "cacheWrite": table_row.get("cacheWrite", table_row["in"] * CACHE_WRITE_FACTOR) * factor,
+        "cacheRead": table_row.get("cacheRead", table_row["in"] * CACHE_READ_FACTOR)
+        * factor,
+        "cacheWrite": table_row.get("cacheWrite", table_row["in"] * CACHE_WRITE_FACTOR)
+        * factor,
     }
 
 
-def missed_saving(provider: str, model: str, when: dt.datetime, actual_cost: float) -> float:
+def missed_saving(
+    provider: str, model: str, when: dt.datetime, actual_cost: float
+) -> float:
     """How much less this call would have cost in the next economy window.
 
     Zero off the peak, or for a model with no off-peak discount at all: there
@@ -243,7 +262,9 @@ def calendar_state() -> dict:
         stale = True
         if verified_at:
             try:
-                verified = dt.datetime.fromisoformat(verified_at).replace(tzinfo=dt.timezone.utc)
+                verified = dt.datetime.fromisoformat(verified_at).replace(
+                    tzinfo=dt.timezone.utc
+                )
                 stale = (now - verified).days > STALE_AFTER_DAYS
             except ValueError:
                 stale = True

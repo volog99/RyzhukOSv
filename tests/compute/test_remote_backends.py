@@ -12,7 +12,11 @@ from ryzhuk_os.compute.adapters.cloud_backends import (
     IaCPlan,
     normalize_quote,
 )
-from ryzhuk_os.contracts.compute import ComponentStatus, ComputeRequest, ComputeResources
+from ryzhuk_os.contracts.compute import (
+    ComponentStatus,
+    ComputeRequest,
+    ComputeResources,
+)
 
 
 def resources() -> ComputeResources:

@@ -13,8 +13,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ryzhuk_os.context_builder import ContextSources, build_context  # noqa: E402
 
 FILES = [
-    {"path": "a.py", "line": 1, "kind": "def", "name": "foo", "snippet": "def foo(): pass"},
-    {"path": "b.py", "line": 2, "kind": "def", "name": "bar", "snippet": "def bar(): pass"},
+    {
+        "path": "a.py",
+        "line": 1,
+        "kind": "def",
+        "name": "foo",
+        "snippet": "def foo(): pass",
+    },
+    {
+        "path": "b.py",
+        "line": 2,
+        "kind": "def",
+        "name": "bar",
+        "snippet": "def bar(): pass",
+    },
 ]
 MEMORIES = [
     {"id": "m1", "level": "project", "scopeId": "p1", "text": "decisione presa"},
@@ -63,7 +75,10 @@ class TestBuildContext(unittest.TestCase):
 
     def test_small_budget_excludes_and_explains(self):
         result = build_context(
-            "domanda", _sources(), memory_scopes=[("project", "p1")], token_budget_max=10
+            "domanda",
+            _sources(),
+            memory_scopes=[("project", "p1")],
+            token_budget_max=10,
         )
         self.assertGreater(len(result["excluded_context"]), 0)
         for item in result["excluded_context"]:

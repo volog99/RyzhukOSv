@@ -1,7 +1,8 @@
 import unittest
 
-from agenthub.contracts import decode_contract, encode_contract
 from agenthub.contracts.common import ContractValidationError
+
+from agenthub.contracts import decode_contract, encode_contract
 from agenthub.contracts.peer import PeerCapability, PeerCard, PeerIdentity
 from agenthub.contracts.work_order import RiskLevel
 

@@ -33,9 +33,13 @@ class GoldenEvaluationSet:
 
     def excludes(self, record_text: str, threshold: float = 0.75) -> bool:
         """True se il record è semanticamente troppo vicino a un esempio golden."""
-        return any(jaccard(record_text, example) >= threshold for example in self._examples)
+        return any(
+            jaccard(record_text, example) >= threshold for example in self._examples
+        )
 
-    def filter_training(self, records: list, threshold: float = 0.75) -> tuple[list, list]:
+    def filter_training(
+        self, records: list, threshold: float = 0.75
+    ) -> tuple[list, list]:
         """Restituisce (ammessi al training, esclusi per contaminazione)."""
         allowed = []
         excluded = []

@@ -42,7 +42,9 @@ def _cost_tier(prompt: Decimal, completion: Decimal, free: bool) -> str:
     return "premium"
 
 
-def entry_from_models_api(record: dict, capabilities: tuple[str, ...] = ()) -> CatalogEntry:
+def entry_from_models_api(
+    record: dict, capabilities: tuple[str, ...] = ()
+) -> CatalogEntry:
     """Trasforma un record della Models API in un CatalogEntry del gateway.
 
     `capabilities` arriva da una valutazione separata (contract test ed eval),

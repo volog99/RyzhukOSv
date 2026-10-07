@@ -90,10 +90,13 @@ class KnowledgeGraph:
     def nodes(self, kind: str = "") -> list[KnowledgeNode]:
         if kind:
             rows = self._db.execute(
-                "SELECT payload FROM knowledge_nodes WHERE kind=? ORDER BY label", (kind,)
+                "SELECT payload FROM knowledge_nodes WHERE kind=? ORDER BY label",
+                (kind,),
             ).fetchall()
         else:
-            rows = self._db.execute("SELECT payload FROM knowledge_nodes ORDER BY label").fetchall()
+            rows = self._db.execute(
+                "SELECT payload FROM knowledge_nodes ORDER BY label"
+            ).fetchall()
         return [KnowledgeNode.from_dict(json.loads(r["payload"])) for r in rows]
 
     def link(self, edge: KnowledgeEdge) -> KnowledgeEdge:

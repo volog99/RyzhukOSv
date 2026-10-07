@@ -23,15 +23,25 @@ class TestScoreAnswer(unittest.TestCase):
         self.assertEqual(eval_golden.score_answer("qualsiasi risposta", []), 1.0)
 
     def test_zero_groups_satisfied(self) -> None:
-        score = eval_golden.score_answer("risposta senza relazione", ["factory", "divisioni"])
+        score = eval_golden.score_answer(
+            "risposta senza relazione", ["factory", "divisioni"]
+        )
         self.assertEqual(score, 0.0)
 
 
 class TestRunComparison(unittest.TestCase):
     def _golden_path(self, tmp: str) -> Path:
         rows = [
-            {"id": "g1", "question": "Che cos'è X?", "must_include_any_of_each": ["factory"]},
-            {"id": "g2", "question": "Chi è Y?", "must_include_any_of_each": ["cinque|5"]},
+            {
+                "id": "g1",
+                "question": "Che cos'è X?",
+                "must_include_any_of_each": ["factory"],
+            },
+            {
+                "id": "g2",
+                "question": "Chi è Y?",
+                "must_include_any_of_each": ["cinque|5"],
+            },
         ]
         path = Path(tmp) / "golden.jsonl"
         path.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
@@ -47,10 +57,16 @@ class TestRunComparison(unittest.TestCase):
                 return "è una factory con cinque divisioni"
 
             report = eval_golden.run_comparison(
-                golden_path, "base", "candidate", report_dir=Path(tmp) / "reports", ask=fake_ask
+                golden_path,
+                "base",
+                "candidate",
+                report_dir=Path(tmp) / "reports",
+                ask=fake_ask,
             )
             self.assertEqual(report["status"], "promotable")
-            self.assertGreater(report["candidateModel"]["average"], report["baseModel"]["average"])
+            self.assertGreater(
+                report["candidateModel"]["average"], report["baseModel"]["average"]
+            )
             self.assertTrue(Path(report["reportPath"]).exists())
 
     def test_candidate_not_better_is_rejected_with_reason(self) -> None:
@@ -61,7 +77,11 @@ class TestRunComparison(unittest.TestCase):
                 return "non lo so"
 
             report = eval_golden.run_comparison(
-                golden_path, "base", "candidate", report_dir=Path(tmp) / "reports", ask=fake_ask
+                golden_path,
+                "base",
+                "candidate",
+                report_dir=Path(tmp) / "reports",
+                ask=fake_ask,
             )
             self.assertEqual(report["status"], "rejected")
             self.assertTrue(report["reason"])

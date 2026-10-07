@@ -96,4 +96,7 @@ class VoiceSession:
 
     def should_act(self, utterance_id: str) -> bool:
         """L'enunciato va eseguito? No se interrotto o già processato."""
-        return not self.was_interrupted(utterance_id) and utterance_id not in self._processed
+        return (
+            not self.was_interrupted(utterance_id)
+            and utterance_id not in self._processed
+        )

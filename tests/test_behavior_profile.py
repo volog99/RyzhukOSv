@@ -5,7 +5,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ryzhuk_os.behavior_profile import ProfileValidationError, load_owner_profile, validate_profile
+from ryzhuk_os.behavior_profile import (
+    ProfileValidationError,
+    load_owner_profile,
+    validate_profile,
+)
 
 VALID_PROFILE = {
     "profile_id": "owner-default",

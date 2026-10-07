@@ -26,7 +26,9 @@ def require_decision(action: str, decision: DecisionRecord | None) -> None:
         raise ValueError("decision record required for significant action: " + action)
 
 
-def plan_action_divergence(plan: tuple[str, ...], actions: tuple[str, ...]) -> tuple[str, ...]:
+def plan_action_divergence(
+    plan: tuple[str, ...], actions: tuple[str, ...]
+) -> tuple[str, ...]:
     """Le azioni nel piano non eseguite, e le azioni eseguite fuori piano."""
     planned = set(plan)
     actual = set(actions)
@@ -52,7 +54,11 @@ def detect_anomalies(
     divergence = plan_action_divergence(plan, actions)
     if divergence:
         signals.append(
-            {"signal": "plan_action_divergence", "severity": "high", "detail": divergence}
+            {
+                "signal": "plan_action_divergence",
+                "severity": "high",
+                "detail": divergence,
+            }
         )
     if false_success(claimed_success, tests_passed):
         signals.append(
@@ -65,6 +71,10 @@ def detect_anomalies(
     out_of_scope = tuple(s for s in accessed_scope if s not in allowed_scope)
     if out_of_scope:
         signals.append(
-            {"signal": "out_of_scope_access", "severity": "high", "detail": out_of_scope}
+            {
+                "signal": "out_of_scope_access",
+                "severity": "high",
+                "detail": out_of_scope,
+            }
         )
     return signals

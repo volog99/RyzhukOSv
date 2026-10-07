@@ -207,10 +207,12 @@ def compose_brief(store, objective: str, limits: Limits) -> str:
     lines.append("- tipi di agente consentiti: " + ", ".join(limits.kinds()))
     lines.append(
         "- giri di stanza per mossa: "
-        + ("senza tetto" if limits.max_room_rounds == 0 else f"al massimo {limits.max_room_rounds}")
+        + ("senza tetto" if limits.max_room_rounds == 0 else f"al massimo { limits.max_room_rounds}")
     )
     if limits.action_timeout > 0:
-        lines.append(f"- attesa massima per una risposta: {limits.action_timeout:g} secondi")
+        lines.append(
+            f"- attesa massima per una risposta: {limits.action_timeout:g} secondi"
+        )
     if limits.max_depth > 0:
         lines.append(f"- profondita' massima dei sub-capi: {limits.max_depth}")
     lines.append("")
@@ -266,7 +268,11 @@ def compose_brief(store, objective: str, limits: Limits) -> str:
                 f"- {row['name']} ({row['kind']}"
                 + (f"/{row['provider']} {row['model']}" if row["model"] else "")
                 + f") · {state} · ruolo: {row['role'] or 'non definito'}"
-                + (f" · capacita': {', '.join(row['capabilities'])}" if row["capabilities"] else "")
+                + (
+                    f" · capacita': {', '.join(row['capabilities'])}"
+                    if row["capabilities"]
+                    else ""
+                )
             )
     else:
         lines.append("- nessuno")
@@ -340,7 +346,7 @@ class Mission:
         if self._agent_named(name):
             return f"errore: esiste gia' un agente di nome {name}, riusalo"
         if self.limits.max_agents and len(self.created) >= self.limits.max_agents:
-            return f"errore: hai gia' creato {len(self.created)} agenti, che e' il massimo concesso"
+            return f"errore: hai gia' creato { len( self.created)} agenti, che e' il massimo concesso"
         kind = (action.get("tipo") or "api").strip()
         if kind not in self.limits.kinds():
             return f"errore: non puoi creare agenti di tipo {kind} in questa missione"
@@ -360,9 +366,7 @@ class Mission:
         refused = sorted(set(asked) - usable)
         params = {k: v for k, v in asked.items() if k in usable}
         if kind == "terminal" and not params.get("command"):
-            return (
-                "errore: un agente terminal senza `parametri.command` non puo' parlare con nessuno"
-            )
+            return "errore: un agente terminal senza `parametri.command` non puo' parlare con nessuno"
         if kind == "browser":
             missing = [
                 k
@@ -370,7 +374,9 @@ class Mission:
                 if not params.get(k)
             ]
             if missing:
-                return "errore: all'agente browser mancano i parametri: " + ", ".join(missing)
+                return "errore: all'agente browser mancano i parametri: " + ", ".join(
+                    missing
+                )
         params["createdBy"] = self.thread
         agent = self.store.add_agent(
             name=name,
@@ -393,7 +399,9 @@ class Mission:
             + ("pronto" if ready else "NON pronto: " + why)
         )
         if refused:
-            note += " · parametri ignorati perche' non consentiti: " + ", ".join(refused)
+            note += " · parametri ignorati perche' non consentiti: " + ", ".join(
+                refused
+            )
         return note
 
     def _configure(self, action: dict) -> str:
@@ -401,7 +409,11 @@ class Mission:
         if not agent:
             return f"errore: agente {action.get('agente')} sconosciuto"
         fields: dict[str, str | list[str]] = {}
-        for key, field in (("ruolo", "role"), ("istruzioni", "instructions"), ("modello", "model")):
+        for key, field in (
+            ("ruolo", "role"),
+            ("istruzioni", "instructions"),
+            ("modello", "model"),
+        ):
             if action.get(key) is not None:
                 fields[field] = str(action[key])
         if action.get("capacita") is not None:
@@ -528,11 +540,11 @@ class Mission:
             if path:
                 data = project_files.read(self._root(), path)
                 if data.get("binary"):
-                    return (
-                        f"errore: {path} e' un file binario ({data.get('why') or data.get('size')})"
-                    )
+                    return f"errore: {path} e' un file binario ({ data.get('why') or data.get('size')})"
                 return f"ok: contenuto di {path}:\n" + data["text"][:REPLY_EXCERPT]
-            entries = [e["path"] for e in project_files.tree(self._root()) if not e["dir"]][:100]
+            entries = [
+                e["path"] for e in project_files.tree(self._root()) if not e["dir"]
+            ][:100]
             return (
                 ("ok: file del progetto:\n" + "\n".join(entries))
                 if entries
@@ -575,10 +587,16 @@ class Mission:
             max_depth=self.limits.max_depth,
         )
         sub_mission = Mission(
-            self.store, self.hub, self.publish, sub, objective, sub_limits, depth=self.depth + 1
+            self.store,
+            self.hub,
+            self.publish,
+            sub,
+            objective,
+            sub_limits,
+            depth=self.depth + 1,
         )
         result = sub_mission.run()
-        return f"ok: sotto-missione di {sub['name']} conclusa — {result.get('why') or 'interrotta'}"
+        return f"ok: sotto-missione di { sub['name']} conclusa — { result.get('why') or 'interrotta'}"
 
     def _route(self, action: dict) -> str:
         """Gira un compito singolo al modello giusto, scelto dal router."""
@@ -659,7 +677,9 @@ class Mission:
                 contracts = getattr(self.store, "contracts", None)
                 if contracts is not None:
                     try:
-                        update_from_mission_result(contracts, self.work_order_id, result)
+                        update_from_mission_result(
+                            contracts, self.work_order_id, result
+                        )
                     except Exception:
                         pass
             return result
@@ -685,9 +705,11 @@ class Mission:
             # Il filo non si riapre da capo: quello che era stato fatto resta
             # scritto, e il capo lo ritrova davanti invece di ricominciare.
             log = self._previous_log()
-            self.note("Missione ripresa dopo un'interruzione: le mosse gia' fatte restano valide.")
+            self.note(
+                "Missione ripresa dopo un'interruzione: le mosse gia' fatte restano valide."
+            )
         else:
-            self.note(f"Missione affidata a {self.boss['name']}: {self.objective}")
+            self.note(f"Missione affidata a { self.boss['name']}: { self.objective}")
             log = []
         ceiling = int(permissions.setting(self.store, "max_mosse_missione") or 0)
         caps = [c for c in (ceiling, self.limits.max_rounds) if c and c > 0]
@@ -697,19 +719,25 @@ class Mission:
         while self.running:
             round_number += 1
             if move_cap and round_number > move_cap:
-                self.finished_because = self.finished_because or "esaurite le mosse concesse"
+                self.finished_because = (
+                    self.finished_because or "esaurite le mosse concesse"
+                )
                 break
             if budget > 0 and self.store.spent_on(self.thread) >= budget:
-                self.finished_because = f"tetto di spesa della missione raggiunto ({budget:.2f}$)"
+                self.finished_because = f"tetto di spesa della missione raggiunto ({ budget:.2f}$)"
                 self.note(self.finished_because)
                 break
             system = compose_identity(self.boss) + "\n\n" + brief
-            log_budget = int(permissions.setting(self.store, "contesto") or CONTEXT_BUDGET)
+            log_budget = int(
+                permissions.setting(self.store, "contesto") or CONTEXT_BUDGET
+            )
             budget = max(500, log_budget - estimate_tokens(system))
             log = self._compact_log(log, budget)
             body = "\n\n".join(log) if log else "(nessuna mossa finora)"
             move_label = (
-                f"Mossa {round_number} di {move_cap}" if move_cap else f"Mossa {round_number}"
+                f"Mossa {round_number} di {move_cap}"
+                if move_cap
+                else f"Mossa {round_number}"
             )
             content = [
                 {"text": "Storico della missione.\n\n"},
@@ -797,7 +825,9 @@ def interrupted(store) -> list[dict]:
     missioni sono rimaste a meta'.
     """
     live = set(running())
-    return [row for row in store.missions() if not row["closed"] and row["id"] not in live]
+    return [
+        row for row in store.missions() if not row["closed"] and row["id"] not in live
+    ]
 
 
 def resume(store, hub, publish, mission_id: str, limits: Limits | None = None) -> dict:
@@ -809,9 +839,11 @@ def resume(store, hub, publish, mission_id: str, limits: Limits | None = None) -
         return {"error": "questa missione e' gia' chiusa"}
     if mission_id in set(running()):
         return {"error": "questa missione sta gia' girando"}
-    boss = next((a for a in store.agents() if a["name"] == row["boss"] and a["enabled"]), None)
+    boss = next(
+        (a for a in store.agents() if a["name"] == row["boss"] and a["enabled"]), None
+    )
     if not boss:
-        return {"error": f"il capo «{row['boss']}» non esiste piu' o e' spento"}
+        return {"error": f"il capo «{ row['boss']}» non esiste piu' o e' spento"}
     mission = Mission(
         store,
         hub,
@@ -856,7 +888,9 @@ def running() -> list[str]:
         return sorted(ACTIVE)
 
 
-def start(store, hub, publish, boss: dict, objective: str, limits: Limits | None = None) -> dict:
+def start(
+    store, hub, publish, boss: dict, objective: str, limits: Limits | None = None
+) -> dict:
     """Starts a mission in its own thread and answers at once."""
     mission = Mission(store, hub, publish, boss, objective, limits)
     order = work_order_for_mission(mission.id, boss, objective, mission.limits)

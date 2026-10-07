@@ -109,9 +109,8 @@ class Editor:
             raise EditError(f"«{wanted}» e' fuori dal progetto") from None
         parts = path.relative_to(self.root).parts
         if any(_forbidden(part) for part in parts):
-            raise EditError(
-                f"«{wanted}» e' in una cartella che non si tocca ({', '.join(FORBIDDEN)})"
-            )
+            raise EditError(f"«{wanted}» e' in una cartella che non si tocca ({
+                    ', '.join(FORBIDDEN)})")
         if path.suffix not in EDITABLE:
             raise EditError(
                 f"«{path.suffix or 'senza estensione'}» non e' un"
@@ -139,7 +138,9 @@ class Editor:
         start = max(1, int(start or 1))
         end = int(end or len(lines))
         chunk = lines[start - 1 : end]
-        body = "\n".join(f"{start + index:5d}  {line}" for index, line in enumerate(chunk))
+        body = "\n".join(
+            f"{start + index:5d}  {line}" for index, line in enumerate(chunk)
+        )
         return body[:READ_LIMIT]
 
     # -- proposte ------------------------------------------------------
@@ -222,12 +223,18 @@ class Editor:
         `failure_memory.lookup_before_fix` direttamente."""
         catalog = self.store.failure_memory_catalog()
         if catalog is None:
-            return {"searchedBeforeFix": False, "catalogMatches": [], "codeMemoryMatches": []}
+            return {
+                "searchedBeforeFix": False,
+                "catalogMatches": [],
+                "codeMemoryMatches": [],
+            }
         try:
             return failure_memory.lookup_before_fix(
                 catalog, why, [relative], code_memory=self.store.code_memory
             )
-        except Exception as error:  # noqa: BLE001 - la ricerca non deve mai bloccare la proposta
+        except (
+            Exception
+        ) as error:  # noqa: BLE001 - la ricerca non deve mai bloccare la proposta
             return {
                 "searchedBeforeFix": False,
                 "catalogMatches": [],
@@ -282,18 +289,24 @@ class Editor:
         target = backup / Path(proposal["path"]).name
         target.write_text(current, encoding="utf-8")
         (backup / "dove.json").write_text(
-            json.dumps({"path": proposal["path"], "proposal": proposal_id}, ensure_ascii=False),
+            json.dumps(
+                {"path": proposal["path"], "proposal": proposal_id}, ensure_ascii=False
+            ),
             encoding="utf-8",
         )
 
         path.write_text(
-            current.replace(proposal["search"], proposal["replace"], occorrenze), encoding="utf-8"
+            current.replace(proposal["search"], proposal["replace"], occorrenze),
+            encoding="utf-8",
         )
         passed, output = self.run_tests()
         if not passed:
             path.write_text(current, encoding="utf-8")
             self.store.update_proposal(
-                proposal_id, state="annullata", result=output[-2000:], checkpoint=checkpoint
+                proposal_id,
+                state="annullata",
+                result=output[-2000:],
+                checkpoint=checkpoint,
             )
             return {
                 "applied": False,
@@ -375,7 +388,11 @@ class Editor:
         (backup / Path(proposal["path"]).name).write_text(current, encoding="utf-8")
         (backup / "dove.json").write_text(
             json.dumps(
-                {"path": proposal["path"], "proposal": proposal_id, "hunks": sorted(set(keep))},
+                {
+                    "path": proposal["path"],
+                    "proposal": proposal_id,
+                    "hunks": sorted(set(keep)),
+                },
                 ensure_ascii=False,
             ),
             encoding="utf-8",
@@ -386,7 +403,10 @@ class Editor:
         if not passed:
             path.write_text(current, encoding="utf-8")
             self.store.update_proposal(
-                proposal_id, state="annullata", result=output[-2000:], checkpoint=checkpoint
+                proposal_id,
+                state="annullata",
+                result=output[-2000:],
+                checkpoint=checkpoint,
             )
             return {
                 "applied": False,
@@ -437,7 +457,11 @@ class Editor:
     @staticmethod
     def _candidates(hint: int, total: int):
         seen: set[int] = set()
-        order = [hint] + list(range(max(0, hint - 6), min(total, hint + 6))) + list(range(total))
+        order = (
+            [hint]
+            + list(range(max(0, hint - 6), min(total, hint + 6)))
+            + list(range(total))
+        )
         for position in order:
             if 0 <= position < total and position not in seen:
                 seen.add(position)

@@ -41,11 +41,15 @@ class TestDataCenterExtended(unittest.TestCase):
 class TestDataExtendedHttp(ServerCase):
     def test_feedback_and_recommend_routes(self):
         status, body = self.call(
-            "POST", "/api/data/feedback", {"id": "f1", "label": "correct", "target": "agent:a"}
+            "POST",
+            "/api/data/feedback",
+            {"id": "f1", "label": "correct", "target": "agent:a"},
         )
         self.assertEqual(status, 200)
         status, body = self.call(
-            "POST", "/api/data/recommend", {"problem": "bug", "fixes": ["prompt", "adapter"]}
+            "POST",
+            "/api/data/recommend",
+            {"problem": "bug", "fixes": ["prompt", "adapter"]},
         )
         self.assertEqual(status, 200)
         self.assertEqual(body["recommendation"], "prompt")

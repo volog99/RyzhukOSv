@@ -18,7 +18,11 @@ def ready_lab_with_completed_experiment(adapter_dir: Path) -> ModelLabService:
     lab.control_plane.create_candidate("base", "base-hash", "base")
     lab.register_dataset("ds", approved=True)
     recipe = TrainingRecipe(
-        "r1", "lora", "base", "ds", parameters={"baseModelId": "Qwen/Qwen2.5-0.5B-Instruct"}
+        "r1",
+        "lora",
+        "base",
+        "ds",
+        parameters={"baseModelId": "Qwen/Qwen2.5-0.5B-Instruct"},
     )
     lab.save_recipe(recipe)
     adapter_dir.mkdir(parents=True, exist_ok=True)
@@ -46,7 +50,12 @@ class TestExportToOllama(unittest.TestCase):
         lab.register_dataset("ds", approved=True)
         lab.save_recipe(TrainingRecipe("r1", "lora", "base", "ds"))
         lab.experiments["e1"] = ExperimentRun(
-            "e1", "r1", "key1", status="completed", artifact_id="experiment-e1", metrics={}
+            "e1",
+            "r1",
+            "key1",
+            status="completed",
+            artifact_id="experiment-e1",
+            metrics={},
         )
         with self.assertRaises(ContractValidationError):
             lab.export_to_ollama("e1", "ryzhuk-smoke:0.1")
@@ -57,7 +66,13 @@ class TestExportToOllama(unittest.TestCase):
             lab = ready_lab_with_completed_experiment(adapter_dir)
 
             def fake_exporter(
-                base_model_id, output_dir, ollama_name, *, adapter_dir, template, llama_cpp_dir
+                base_model_id,
+                output_dir,
+                ollama_name,
+                *,
+                adapter_dir,
+                template,
+                llama_cpp_dir,
             ):
                 return {
                     "ollamaName": ollama_name,
@@ -65,7 +80,9 @@ class TestExportToOllama(unittest.TestCase):
                     "ggufHash": "a" * 64,
                 }
 
-            result = lab.export_to_ollama("e1", "ryzhuk-smoke:0.1", exporter=fake_exporter)
+            result = lab.export_to_ollama(
+                "e1", "ryzhuk-smoke:0.1", exporter=fake_exporter
+            )
             self.assertEqual(result["ollamaName"], "ryzhuk-smoke:0.1")
             artifact = lab.control_plane.registry.artifact("ollama-ryzhuk-smoke:0.1")
             self.assertIsNotNone(artifact)
@@ -73,7 +90,9 @@ class TestExportToOllama(unittest.TestCase):
             self.assertIn("base", artifact.provenance)
             self.assertIn("r1", artifact.provenance)
             self.assertIn("ds", artifact.provenance)
-            self.assertEqual(lab.control_plane.registry.slot("candidate").artifact_id, artifact.id)
+            self.assertEqual(
+                lab.control_plane.registry.slot("candidate").artifact_id, artifact.id
+            )
 
 
 class TestEvaluateCandidate(unittest.TestCase):
@@ -104,19 +123,31 @@ class TestPromotionRequiresOwnerToken(unittest.TestCase):
             lab = ready_lab_with_completed_experiment(adapter_dir)
 
             def fake_exporter(
-                base_model_id, output_dir, ollama_name, *, adapter_dir, template, llama_cpp_dir
+                base_model_id,
+                output_dir,
+                ollama_name,
+                *,
+                adapter_dir,
+                template,
+                llama_cpp_dir,
             ):
-                return {"ollamaName": ollama_name, "ggufPath": "x.gguf", "ggufHash": "b" * 64}
+                return {
+                    "ollamaName": ollama_name,
+                    "ggufPath": "x.gguf",
+                    "ggufHash": "b" * 64,
+                }
 
             lab.export_to_ollama("e1", "ryzhuk-smoke:0.1", exporter=fake_exporter)
             candidate_id = lab.control_plane.registry.slot("candidate").artifact_id
             bad_token = ApprovalToken(
-                id="owner", artifact_hash="wrong-hash", expires_at="9999-01-01T00:00:00Z"
+                id="owner",
+                artifact_hash="wrong-hash",
+                expires_at="9999-01-01T00:00:00Z",
             )
             with self.assertRaises(ContractValidationError):
-                PromotionManager(lab.control_plane.registry, now="2000-01-01T00:00:00Z").promote(
-                    bad_token, candidate_id
-                )
+                PromotionManager(
+                    lab.control_plane.registry, now="2000-01-01T00:00:00Z"
+                ).promote(bad_token, candidate_id)
             # rimane Candidate: nessuna promozione a Stable senza token valido
             self.assertEqual(lab.control_plane.registry.slot("stable").artifact_id, "")
 

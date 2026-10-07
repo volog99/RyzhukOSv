@@ -22,7 +22,9 @@ class TestEditEngine(unittest.TestCase):
         self.path.write_text("riga uno", encoding="utf-8")
         self.engine.apply_edit("f.txt", "uno", "due")
         self.assertEqual(self.path.read_text(encoding="utf-8"), "riga due")
-        self.assertEqual(Path(self.dir, "f.txt.bak").read_text(encoding="utf-8"), "riga uno")
+        self.assertEqual(
+            Path(self.dir, "f.txt.bak").read_text(encoding="utf-8"), "riga uno"
+        )
 
     def test_undo_restores_the_previous_content(self):
         self.path.write_text("riga uno", encoding="utf-8")

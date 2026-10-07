@@ -24,7 +24,8 @@ class TestCodeMemoryRootRoute(ServerCase):
         self._env_backup = os.environ.pop("RYZHUK_OS_CODE_MEMORY_ROOT", None)
         self.addCleanup(self._restore_env)
         self.server_module._ensure_admin()
-        # Un'altra prova puo' aver lasciato una radice impostata: si riparte da vuota.
+        # Un'altra prova puo' aver lasciato una radice impostata: si riparte da
+        # vuota.
         self.call("POST", "/api/settings", {"key": "code_memory_root", "value": ""})
 
     def _restore_env(self) -> None:
@@ -59,7 +60,9 @@ class TestCodeMemoryRootRoute(ServerCase):
             piece_yaml(piece_id, "SettingRoot", "function"), encoding="utf-8"
         )
         status, body = self.call(
-            "POST", "/api/settings", {"key": "code_memory_root", "value": str(setting_root)}
+            "POST",
+            "/api/settings",
+            {"key": "code_memory_root", "value": str(setting_root)},
         )
         self.assertEqual(status, 200)
         status, body = self.call("POST", "/api/code-memory/reindex", {})
@@ -78,15 +81,21 @@ class TestCodeMemoryApprovedIsOwnerOnly(ServerCase):
         folder = root / piece_id
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "piece.yml").write_text(
-            piece_yaml(piece_id, "OwnerGate", "function", status="tested"), encoding="utf-8"
+            piece_yaml(piece_id, "OwnerGate", "function", status="tested"),
+            encoding="utf-8",
         )
         self.server_module.STORE.code_memory.reindex(root)
 
         self.call(
-            "POST", "/api/users", {"username": "staff_t009b", "password": "pw", "role": "operator"}
+            "POST",
+            "/api/users",
+            {"username": "staff_t009b", "password": "pw", "role": "operator"},
         )
         _, login = self.call(
-            "POST", "/api/login", {"username": "staff_t009b", "password": "pw"}, token=False
+            "POST",
+            "/api/login",
+            {"username": "staff_t009b", "password": "pw"},
+            token=False,
         )
         session = login["token"]
 
@@ -100,7 +109,9 @@ class TestCodeMemoryApprovedIsOwnerOnly(ServerCase):
         self.assertIn("proprietario", body["error"])
 
         status, body = self.call(
-            "POST", f"/api/code-memory/pieces/{piece_id}/transition", {"status": "approved"}
+            "POST",
+            f"/api/code-memory/pieces/{piece_id}/transition",
+            {"status": "approved"},
         )
         self.assertEqual(status, 200)
         self.assertEqual(body["status"], "approved")
@@ -113,7 +124,8 @@ class TestCodeMemoryApprovedIsOwnerOnly(ServerCase):
         folder = root / piece_id
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "piece.yml").write_text(
-            piece_yaml(piece_id, "StaffStages", "function", status="draft"), encoding="utf-8"
+            piece_yaml(piece_id, "StaffStages", "function", status="draft"),
+            encoding="utf-8",
         )
         self.server_module.STORE.code_memory.reindex(root)
 
@@ -123,7 +135,10 @@ class TestCodeMemoryApprovedIsOwnerOnly(ServerCase):
             {"username": "staff_t009b_2", "password": "pw", "role": "operator"},
         )
         _, login = self.call(
-            "POST", "/api/login", {"username": "staff_t009b_2", "password": "pw"}, token=False
+            "POST",
+            "/api/login",
+            {"username": "staff_t009b_2", "password": "pw"},
+            token=False,
         )
         session = login["token"]
 

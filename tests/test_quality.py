@@ -1,6 +1,11 @@
 import unittest
 
-from ryzhuk_os.quality import exact_duplicate_hashes, is_fragment, is_poisoned, score_record
+from ryzhuk_os.quality import (
+    exact_duplicate_hashes,
+    is_fragment,
+    is_poisoned,
+    score_record,
+)
 
 
 class TestQuality(unittest.TestCase):

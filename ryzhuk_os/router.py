@@ -72,7 +72,9 @@ def _free_menu(store) -> list[str]:
     for row in store.credentials():
         by_provider.setdefault(row["provider"], []).append(row)
     for provider, keys in by_provider.items():
-        free_models = [m for m in providers.CATALOG.get(provider) or [] if _is_free_model_id(m)]
+        free_models = [
+            m for m in providers.CATALOG.get(provider) or [] if _is_free_model_id(m)
+        ]
         if not free_models:
             continue
         guide = providers.MODEL_GUIDE.get(provider) or {}
@@ -88,7 +90,10 @@ def _free_menu(store) -> list[str]:
         )
     local = providers.installed_models()
     if local:
-        lines.append("- ollama (in locale, nessuna chiave): modelli installati " + ", ".join(local))
+        lines.append(
+            "- ollama (in locale, nessuna chiave): modelli installati "
+            + ", ".join(local)
+        )
     return lines
 
 
@@ -100,7 +105,11 @@ def compose_router_prompt(store, cost_mode: CostMode | None = None) -> str:
     che governa il Governor (T-006) governa anche cosa il router puo' vedere.
     """
     cost_mode = cost_mode if cost_mode is not None else cost_mode_of(store)
-    menu = _free_menu(store) if cost_mode is CostMode.ZERO_BUDGET else providers.models_menu(store)
+    menu = (
+        _free_menu(store)
+        if cost_mode is CostMode.ZERO_BUDGET
+        else providers.models_menu(store)
+    )
     lines = [
         "Sei un router di modelli. Scegli a quale modello affidare una richiesta.",
         "",
@@ -131,7 +140,9 @@ def parse_decision(text: str) -> dict | None:
             parsed = json.loads(match.group(1))
         except json.JSONDecodeError:
             continue
-        if isinstance(parsed, dict) and (parsed.get("provider") or parsed.get("modello")):
+        if isinstance(parsed, dict) and (
+            parsed.get("provider") or parsed.get("modello")
+        ):
             return parsed
     return None
 
@@ -160,8 +171,15 @@ def _valid_target(
     elif model.lower().startswith("ryzhuk-"):
         # Un candidato Model Lab non promosso: non e' una destinazione di
         # routing generale (vedi `resolve_model`).
-        return None, f"{model} e' un candidato Model Lab, non una destinazione di routing"
-    if cost_mode is CostMode.ZERO_BUDGET and provider != "ollama" and not _is_free_model_id(model):
+        return (
+            None,
+            f"{model} e' un candidato Model Lab, non una destinazione di routing",
+        )
+    if (
+        cost_mode is CostMode.ZERO_BUDGET
+        and provider != "ollama"
+        and not _is_free_model_id(model)
+    ):
         return None, "zero_budget: modello a pagamento rifiutato"
     catalogue = providers.CATALOG.get(provider)
     if catalogue and model not in catalogue:
@@ -182,7 +200,9 @@ def _valid_target(
     return agent, ""
 
 
-def resolve_model(store, cost_mode: CostMode | None = None) -> tuple[str, str, str] | None:
+def resolve_model(
+    store, cost_mode: CostMode | None = None
+) -> tuple[str, str, str] | None:
     """La scelta prudente secondo la politica costi: (provider, modello, credenziale).
 
     E' la sola politica del requisito 1: la usa sia `deterministic_target` (il
@@ -261,7 +281,9 @@ def resolve_model(store, cost_mode: CostMode | None = None) -> tuple[str, str, s
     return None
 
 
-def deterministic_target(store, cost_mode: CostMode | None = None) -> tuple[dict | None, str]:
+def deterministic_target(
+    store, cost_mode: CostMode | None = None
+) -> tuple[dict | None, str]:
     """Il ripiego prudente: `resolve_model()` incapsulato in un agente utilizzabile.
 
     Senza candidati ammessi dalla modalita' costi, l'errore e' esplicito — mai
@@ -330,7 +352,11 @@ def route(store, hub, text, router_agent, thread="", system="") -> dict:
     prompt = compose_router_prompt(store, cost_mode)
     try:
         job = hub.ask(
-            classifier, prompt, [{"role": "user", "content": [{"text": text}]}], thread, wait=True
+            classifier,
+            prompt,
+            [{"role": "user", "content": [{"text": text}]}],
+            thread,
+            wait=True,
         )
         classifier_text = (job.text or "").strip()
     except Exception:  # noqa: BLE001 - router locale muto o irraggiungibile
@@ -348,7 +374,11 @@ def route(store, hub, text, router_agent, thread="", system="") -> dict:
             return {"error": error or fallback_error}
         reason = (reason or fallback_error) + " (scelta prudente)"
     forwarded = hub.ask(
-        target, system, [{"role": "user", "content": [{"text": text}]}], thread, wait=True
+        target,
+        system,
+        [{"role": "user", "content": [{"text": text}]}],
+        thread,
+        wait=True,
     )
     label = _label_of(target)
     candidates = tuple(
@@ -365,7 +395,10 @@ def route(store, hub, text, router_agent, thread="", system="") -> dict:
         label=label,
     )
     store.note_action(
-        "router", "fatto", router_agent, f"{target['provider']}/{target['model']} — {reason}"
+        "router",
+        "fatto",
+        router_agent,
+        f"{target['provider']}/{target['model']} — {reason}",
     )
     return {
         "text": (forwarded.text or "").strip(),
@@ -385,7 +418,11 @@ def choose(store, hub, text, router_agent, thread="") -> dict:
     thread = thread or ("route:" + uuid.uuid4().hex[:12])
     prompt = compose_router_prompt(store)
     job = hub.ask(
-        router_agent, prompt, [{"role": "user", "content": [{"text": text}]}], thread, wait=True
+        router_agent,
+        prompt,
+        [{"role": "user", "content": [{"text": text}]}],
+        thread,
+        wait=True,
     )
     decision = parse_decision((job.text or "").strip())
     if not decision:

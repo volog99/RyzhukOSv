@@ -28,7 +28,11 @@ class LocalAccessVault:
         self._entries[credential_id] = (origin, secret)
 
     def use(
-        self, intent: CredentialUseIntent, *, redirect_origin: str = "", frame_origin: str = ""
+        self,
+        intent: CredentialUseIntent,
+        *,
+        redirect_origin: str = "",
+        frame_origin: str = "",
     ) -> dict:
         entry = self._entries.get(intent.credential_id)
         if entry is None:
@@ -41,7 +45,11 @@ class LocalAccessVault:
         ):
             raise ContractValidationError("credential origin binding denied")
         self._validate_origin(intent.origin)
-        return {"credentialId": intent.credential_id, "applied": True, "result": "redacted"}
+        return {
+            "credentialId": intent.credential_id,
+            "applied": True,
+            "result": "redacted",
+        }
 
     @staticmethod
     def _validate_origin(origin: str) -> None:
@@ -52,10 +60,14 @@ class LocalAccessVault:
             or parsed.hostname is None
             or not parsed.hostname.isascii()
         ):
-            raise ContractValidationError("credential requires an exact HTTPS ASCII origin")
+            raise ContractValidationError(
+                "credential requires an exact HTTPS ASCII origin"
+            )
 
 
 def api_egress(value: TaintedValue) -> str:
     if not value.api_safe():
-        raise ContractValidationError("local-only or credential data cannot cross API egress")
+        raise ContractValidationError(
+            "local-only or credential data cannot cross API egress"
+        )
     return value.value

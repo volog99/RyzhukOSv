@@ -12,7 +12,12 @@ import hashlib
 import json
 from dataclasses import dataclass, field, replace
 
-from ryzhuk_os.contracts.artifacts import ApprovalState, Artifact, Evidence, EvidenceKind
+from ryzhuk_os.contracts.artifacts import (
+    ApprovalState,
+    Artifact,
+    Evidence,
+    EvidenceKind,
+)
 from ryzhuk_os.contracts.common import ContractValidationError, require_text
 
 
@@ -27,7 +32,9 @@ def verify(content: str | bytes, expected_sha256: str) -> bool:
 
 def fingerprint(payload: dict) -> str:
     """Un checksum stabile e canonico, indipendente dall ordine delle chiavi."""
-    return checksum(json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str))
+    return checksum(
+        json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
+    )
 
 
 @dataclass(frozen=True)
@@ -152,7 +159,9 @@ class ArtifactPipeline:
     def release_signature(artifact: Artifact) -> str:
         """La firma di release e il checksum dell artefatto, verificabile in ogni momento."""
         if artifact.approval_state is not ApprovalState.APPROVED:
-            raise ContractValidationError("only an approved artifact carries a release signature")
+            raise ContractValidationError(
+                "only an approved artifact carries a release signature"
+            )
         return artifact.sha256
 
     @staticmethod

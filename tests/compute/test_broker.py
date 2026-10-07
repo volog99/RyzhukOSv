@@ -44,7 +44,13 @@ def request(max_cost="10", **overrides) -> ComputeRequest:
 
 
 class FakeProvider:
-    def __init__(self, name, status=ComponentStatus.AVAILABLE, hourly="1.00", provision_id="res-1"):
+    def __init__(
+        self,
+        name,
+        status=ComponentStatus.AVAILABLE,
+        hourly="1.00",
+        provision_id="res-1",
+    ):
         self.name = name
         self._status = status
         self._hourly = hourly

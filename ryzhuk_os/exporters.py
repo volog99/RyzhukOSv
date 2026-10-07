@@ -7,7 +7,17 @@ record `training_eligible` (già filtrati a monte) vengono esportati.
 
 from __future__ import annotations
 
-KINDS = ("sft", "dpo", "coding", "tool", "memory", "governor", "office", "voice", "negative")
+KINDS = (
+    "sft",
+    "dpo",
+    "coding",
+    "tool",
+    "memory",
+    "governor",
+    "office",
+    "voice",
+    "negative",
+)
 
 _FORMATTERS = {
     "sft": lambda r: {"instruction": r.text, "response": ""},

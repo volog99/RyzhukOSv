@@ -10,12 +10,11 @@ non emette un ack/reject. Gli ack sono eventi separati e quindi auditabili.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
 import uuid
+from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Protocol
 
 from .contracts.events import EventEnvelope
-
 
 MESSAGE_TYPES = (
     "intent_route",

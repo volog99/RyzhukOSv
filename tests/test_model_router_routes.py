@@ -19,7 +19,12 @@ from test_ryzhuk_os import ServerCase  # noqa: E402
 
 from ryzhuk_os.model_evaluation import blocks_promotion, compare  # noqa: E402
 from ryzhuk_os.model_gateway import Gateway  # noqa: E402
-from ryzhuk_os.model_routing import FreePolicy, RouteRequest, price_per_1k, route  # noqa: E402
+from ryzhuk_os.model_routing import (
+    FreePolicy,
+    RouteRequest,
+    price_per_1k,
+    route,
+)  # noqa: E402
 
 ALL_READY = ("OpenAI", "Anthropic", "Google", "DeepSeek", "OpenRouter")
 
@@ -27,7 +32,9 @@ ALL_READY = ("OpenAI", "Anthropic", "Google", "DeepSeek", "OpenRouter")
 class TestModelsRouteParity(ServerCase):
     def test_route_matches_a_direct_call_with_the_same_inputs(self):
         direct = route(
-            RouteRequest(alias="economy-fast", role="Triage", free_policy=FreePolicy.PAID_ONLY),
+            RouteRequest(
+                alias="economy-fast", role="Triage", free_policy=FreePolicy.PAID_ONLY
+            ),
             ready=ALL_READY,
         )
         status, body = self.call(
@@ -49,7 +56,9 @@ class TestModelsRouteParity(ServerCase):
         )
         gateway = Gateway(environ={})
         entry = next(
-            e for e in gateway.candidates("economy-fast") if e.model_id == direct.chosen_id
+            e
+            for e in gateway.candidates("economy-fast")
+            if e.model_id == direct.chosen_id
         )
         self.assertEqual(body["expectedCost"], str(price_per_1k(entry)))
 
@@ -94,7 +103,10 @@ class TestModelsCompare(ServerCase):
         status, body = self.call(
             "POST",
             "/api/models/compare",
-            {"stable": {"italiano": 0.8, "acl": 0.9}, "candidate": {"italiano": 0.9, "acl": 0.7}},
+            {
+                "stable": {"italiano": 0.8, "acl": 0.9},
+                "candidate": {"italiano": 0.9, "acl": 0.7},
+            },
         )
         self.assertEqual(status, 200)
         self.assertEqual(body["gains"], direct["gains"])
@@ -105,7 +117,9 @@ class TestModelsCompare(ServerCase):
 
     def test_invalid_input_is_a_client_error(self):
         status, body = self.call(
-            "POST", "/api/models/compare", {"stable": "not-a-dict", "candidate": {"x": 0.5}}
+            "POST",
+            "/api/models/compare",
+            {"stable": "not-a-dict", "candidate": {"x": 0.5}},
         )
         self.assertEqual(status, 400)
         self.assertIn("error", body)

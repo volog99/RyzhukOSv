@@ -98,7 +98,10 @@ class LspClient:
             return False
         try:
             self.process = subprocess.Popen(
-                exe, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+                exe,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
             )
         except OSError as error:
             self.error = str(error)
@@ -165,7 +168,9 @@ class LspClient:
             event = threading.Event()
             self._pending[request_id] = event
             self._results[request_id] = {}
-            self._send({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
+            self._send(
+                {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}
+            )
         if not event.wait(timeout):
             return None
         with self._lock:
@@ -206,7 +211,14 @@ class LspClient:
         self._diagnostics.pop(uri, None)
         self._notify(
             "textDocument/didOpen",
-            {"textDocument": {"uri": uri, "languageId": "python", "version": 1, "text": text}},
+            {
+                "textDocument": {
+                    "uri": uri,
+                    "languageId": "python",
+                    "version": 1,
+                    "text": text,
+                }
+            },
         )
         return self._clean(self._wait(uri))
 
@@ -216,7 +228,10 @@ class LspClient:
         uri = self._uri(root, path)
         self._notify(
             "textDocument/didChange",
-            {"textDocument": {"uri": uri, "version": 1}, "contentChanges": [{"text": text}]},
+            {
+                "textDocument": {"uri": uri, "version": 1},
+                "contentChanges": [{"text": text}],
+            },
         )
         return self._clean(self._wait(uri))
 

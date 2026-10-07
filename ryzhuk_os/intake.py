@@ -45,7 +45,9 @@ def _brief(requirements: dict) -> str:
     if requirements["constraints"]:
         lines.append("Vincoli: " + ", ".join(requirements["constraints"]))
     if requirements["acceptanceCriteria"]:
-        lines.append("Criteri di accettazione: " + ", ".join(requirements["acceptanceCriteria"]))
+        lines.append(
+            "Criteri di accettazione: " + ", ".join(requirements["acceptanceCriteria"])
+        )
     lines.append("Rischio: " + requirements["riskLevel"])
     lines.append("Classificazione dati: " + requirements["dataClassification"])
     return chr(10).join(lines)
@@ -79,7 +81,10 @@ def intake_from_request(request: dict, project_id: str = "local") -> Intake:
         owning_office=Office.DIRECTION,
         responsible_role=str(boss.get("role") or "Project Governor"),
         objective=objective,
-        inputs={"bossId": str(boss.get("id") or ""), "bossName": str(boss.get("name") or "")},
+        inputs={
+            "bossId": str(boss.get("id") or ""),
+            "bossName": str(boss.get("name") or ""),
+        },
         constraints=constraints,
         assumptions=assumptions,
         acceptance_criteria=acceptance,

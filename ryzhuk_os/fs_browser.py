@@ -54,7 +54,9 @@ def normalize(raw: str) -> Path:
     except (RuntimeError, ValueError) as error:
         raise FsError("Percorso non valido: " + str(error)) from error
     if not path.is_absolute():
-        raise FsError("Il percorso deve essere assoluto (per esempio C:\\Progetti o /home/nome).")
+        raise FsError(
+            "Il percorso deve essere assoluto (per esempio C:\\Progetti o /home/nome)."
+        )
     try:
         return path.resolve(strict=False)
     except (OSError, RuntimeError, ValueError) as error:
@@ -80,7 +82,9 @@ def is_inside(path: Path, roots: Iterable[Path]) -> bool:
 
 
 def _iso(timestamp: float) -> str:
-    return dt.datetime.fromtimestamp(timestamp, tz=dt.timezone.utc).isoformat(timespec="seconds")
+    return dt.datetime.fromtimestamp(timestamp, tz=dt.timezone.utc).isoformat(
+        timespec="seconds"
+    )
 
 
 def _is_hidden(name: str, entry: os.DirEntry[str]) -> bool:
@@ -129,7 +133,9 @@ RECENTS = Recents()
 def _roots() -> list[Path]:
     """Radici/unita': le lettere di unita' esistenti su Windows, `/` altrove."""
     if os.name == "nt":
-        return [Path(f"{c}:\\") for c in string.ascii_uppercase if os.path.exists(f"{c}:\\")]
+        return [
+            Path(f"{c}:\\") for c in string.ascii_uppercase if os.path.exists(f"{c}:\\")
+        ]
     return [Path("/")]
 
 
@@ -172,8 +178,18 @@ def places(
     home_dir = home if home is not None else Path.home()
     add("utente", "home", "Home", home_dir)
     add("utente", "desktop", "Desktop", _first_existing(home_dir, ("Desktop",)))
-    add("utente", "documenti", "Documenti", _first_existing(home_dir, ("Documenti", "Documents")))
-    add("utente", "download", "Download", _first_existing(home_dir, ("Download", "Downloads")))
+    add(
+        "utente",
+        "documenti",
+        "Documenti",
+        _first_existing(home_dir, ("Documenti", "Documents")),
+    )
+    add(
+        "utente",
+        "download",
+        "Download",
+        _first_existing(home_dir, ("Download", "Downloads")),
+    )
     for index, root in enumerate(_roots()):
         add("unita", f"unita-{index}", str(root), root)
     for index, folder in enumerate((recents or RECENTS).items()):
@@ -316,11 +332,17 @@ def _read_head(git_dir: Path) -> dict[str, str] | None:
         return None
     if head.startswith("ref:"):
         ref = head[4:].strip()
-        return {"branch": ref[len("refs/heads/") :] if ref.startswith("refs/heads/") else ref}
+        return {
+            "branch": (
+                ref[len("refs/heads/") :] if ref.startswith("refs/heads/") else ref
+            )
+        }
     return {"branch": "(scollegato " + head[:7] + ")"} if head else None
 
 
-def check(raw_path: str, kind: str = "dir", authorized: Sequence[Path] = ()) -> dict[str, Any]:
+def check(
+    raw_path: str, kind: str = "dir", authorized: Sequence[Path] = ()
+) -> dict[str, Any]:
     """Il percorso e' usabile? Esiste, di che tipo, scrivibile, dentro il perimetro."""
     wanted = "file" if kind == "file" else "dir"
     path = normalize(raw_path)
@@ -357,7 +379,9 @@ def check(raw_path: str, kind: str = "dir", authorized: Sequence[Path] = ()) -> 
         result["git"] = _git_branch(path.parent)
     if real_kind != wanted:
         result["message"] = (
-            "è un file, serve una cartella" if wanted == "dir" else "è una cartella, serve un file"
+            "è un file, serve una cartella"
+            if wanted == "dir"
+            else "è una cartella, serve un file"
         )
         return result
     result["ok"] = True

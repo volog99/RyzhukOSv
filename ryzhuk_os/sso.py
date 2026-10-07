@@ -130,7 +130,8 @@ def jwks_to_pem(jwks: dict, kid: str | None = None) -> bytes:
             e = int.from_bytes(_b64url_decode(jwk["e"]), "big")
             key = rsa.RSAPublicNumbers(e, n).public_key()
             return key.public_bytes(
-                serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+                serialization.Encoding.PEM,
+                serialization.PublicFormat.SubjectPublicKeyInfo,
             )
     raise ValueError("chiave JWKS non trovata")
 
@@ -192,5 +193,8 @@ def verify_id_token(
 def username_from_claims(claims: dict) -> str:
     """Un identificativo stabile: username preferito, poi email, poi sub."""
     return (
-        claims.get("preferred_username") or claims.get("email") or claims.get("sub") or ""
+        claims.get("preferred_username")
+        or claims.get("email")
+        or claims.get("sub")
+        or ""
     ).strip()

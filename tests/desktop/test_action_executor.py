@@ -77,7 +77,9 @@ class TestArbiter(unittest.TestCase):
         self.assertTrue(arbiter.is_paused())
 
     def test_resume_allowed_when_clear(self):
-        arbiter = HumanArbiter(human_detector=lambda: False, secure_detector=lambda: False)
+        arbiter = HumanArbiter(
+            human_detector=lambda: False, secure_detector=lambda: False
+        )
         arbiter.pause_for_human()
         arbiter.resume()
         self.assertFalse(arbiter.is_paused())
@@ -117,7 +119,9 @@ class TestExecutor(unittest.TestCase):
 
         act = action(compensation=("undo-click",))
         executor = DesktopActionExecutor(gate=_AllowGate())
-        with mock.patch("ryzhuk_os.desktop.act", side_effect=DesktopError("fuori schermo")):
+        with mock.patch(
+            "ryzhuk_os.desktop.act", side_effect=DesktopError("fuori schermo")
+        ):
             result = executor.execute(act)
         self.assertFalse(result["ok"])
         self.assertEqual(result["status"], DesktopActionStatus.FAILED.value)

@@ -47,7 +47,10 @@ class RedactionGateway:
 
 class Collector:
     def __init__(
-        self, kind: str, gateway: RedactionGateway | None = None, raw_audio: bool = False
+        self,
+        kind: str,
+        gateway: RedactionGateway | None = None,
+        raw_audio: bool = False,
     ) -> None:
         if kind not in COLLECTOR_KINDS:
             raise ValueError("unknown collector kind: " + kind)
@@ -57,7 +60,9 @@ class Collector:
 
     def collect(self, text: str, **links) -> dict:
         result = self.gateway.classify(text)
-        metadata_only = result["metadata_only"] or (self.kind == "voice" and not self.raw_audio)
+        metadata_only = result["metadata_only"] or (
+            self.kind == "voice" and not self.raw_audio
+        )
         return {
             "kind": self.kind,
             "metadata_only": metadata_only,

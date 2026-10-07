@@ -29,7 +29,9 @@ class TestCloudWatchdogSurvivesClientDisconnect(unittest.TestCase):
         # Il watchdog è un oggetto indipendente: nessun riferimento al client/UI.
         # Termina per budget/scadenza anche senza client locale.
         cost = CostTracker(hourly_usd=Decimal("10.00"), elapsed_hours=5.0)
-        watchdog = Watchdog(budget_usd=Decimal("40.00"), deadline=float("inf"), idle_timeout=600.0)
+        watchdog = Watchdog(
+            budget_usd=Decimal("40.00"), deadline=float("inf"), idle_timeout=600.0
+        )
         self.assertEqual(watchdog.check(cost), LeaseState.TERMINATION_UNCONFIRMED)
 
     def test_deadline_terminates_even_without_client(self):
@@ -42,14 +44,19 @@ class TestCloudWatchdogSurvivesClientDisconnect(unittest.TestCase):
     def test_idle_suspends_not_terminates(self):
         cost = CostTracker()
         watchdog = Watchdog(
-            budget_usd=Decimal("1000"), deadline=float("inf"), idle_timeout=60.0, _now=100.0
+            budget_usd=Decimal("1000"),
+            deadline=float("inf"),
+            idle_timeout=60.0,
+            _now=100.0,
         )
         # idle da 100s > 60s timeout: stop (sospeso), non terminate
         self.assertEqual(watchdog.check(cost, idle_since=0.0), LeaseState.SUSPENDED)
 
     def test_within_budget_and_deadline_keeps_running(self):
         cost = CostTracker(hourly_usd=Decimal("1.00"), elapsed_hours=1.0)
-        watchdog = Watchdog(budget_usd=Decimal("100"), deadline=float("inf"), idle_timeout=600.0)
+        watchdog = Watchdog(
+            budget_usd=Decimal("100"), deadline=float("inf"), idle_timeout=600.0
+        )
         self.assertEqual(watchdog.check(cost), LeaseState.RUNNING)
 
 

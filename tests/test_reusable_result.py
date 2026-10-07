@@ -1,7 +1,8 @@
 """Tests for reusable partial-result handling."""
+
 from ryzhuk_os.reusable_result import (
-    ReusableResult,
     ResultDisposition,
+    ReusableResult,
     assess_reuse,
     canonical_digest,
 )

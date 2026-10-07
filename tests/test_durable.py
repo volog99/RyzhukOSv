@@ -116,7 +116,9 @@ class TestRetryPolicy(unittest.TestCase):
             return "done"
 
         sleeps: list[float] = []
-        result = retry(flaky, RetryPolicy(max_attempts=3, jitter=0.0), sleep=sleeps.append)
+        result = retry(
+            flaky, RetryPolicy(max_attempts=3, jitter=0.0), sleep=sleeps.append
+        )
         self.assertEqual(result, "done")
         self.assertEqual(len(attempts), 3)
         self.assertEqual(len(sleeps), 2)
@@ -129,7 +131,9 @@ class TestRetryPolicy(unittest.TestCase):
             raise PolicyError("not allowed")
 
         with self.assertRaises(PolicyError):
-            retry(forbidden, RetryPolicy(max_attempts=5, jitter=0.0), sleep=lambda _: None)
+            retry(
+                forbidden, RetryPolicy(max_attempts=5, jitter=0.0), sleep=lambda _: None
+            )
         self.assertEqual(len(attempts), 1)
 
     def test_exhausted_retries_raise_the_last_transient_error(self):
@@ -137,7 +141,11 @@ class TestRetryPolicy(unittest.TestCase):
             raise TransientError("never ready")
 
         with self.assertRaises(TransientError):
-            retry(always_busy, RetryPolicy(max_attempts=4, jitter=0.0), sleep=lambda _: None)
+            retry(
+                always_busy,
+                RetryPolicy(max_attempts=4, jitter=0.0),
+                sleep=lambda _: None,
+            )
 
 
 _id_counter = 0
@@ -186,7 +194,11 @@ class TestWorkflowStore(unittest.TestCase):
         )
         store.checkpoint(
             WorkflowCheckpoint(
-                id="c-2", work_order_id="wo-1", status="self_checked", position=2, revision=2
+                id="c-2",
+                work_order_id="wo-1",
+                status="self_checked",
+                position=2,
+                revision=2,
             )
         )
         self.assertEqual(store.latest_checkpoint("wo-1").status, "self_checked")
@@ -202,7 +214,11 @@ class TestWorkflowStore(unittest.TestCase):
         with self.assertRaises(ContractConflict):
             store.checkpoint(
                 WorkflowCheckpoint(
-                    id="c-2", work_order_id="wo-1", status="running", position=1, revision=1
+                    id="c-2",
+                    work_order_id="wo-1",
+                    status="running",
+                    position=1,
+                    revision=1,
                 )
             )
 
@@ -215,7 +231,9 @@ class TestWorkflowStore(unittest.TestCase):
         self.store.close()
         reopened = Store(self.path)
         self.addCleanup(reopened.close)
-        self.assertEqual(reopened.workflow_store.latest_checkpoint("wo-1").status, "running")
+        self.assertEqual(
+            reopened.workflow_store.latest_checkpoint("wo-1").status, "running"
+        )
 
     def test_a_transition_is_deduplicated_by_idempotency_key(self):
         store = self.store.workflow_store
@@ -272,7 +290,8 @@ class TestWorkflowEngine(unittest.TestCase):
         self.assertEqual(order.status, WorkOrderStatus.CLARIFIED)
         self.assertEqual(order.revision, 1)
         self.assertEqual(
-            self.store.workflow_store.latest_checkpoint("wo-durable").status, "clarified"
+            self.store.workflow_store.latest_checkpoint("wo-durable").status,
+            "clarified",
         )
 
     def test_an_invalid_transition_is_rejected(self):
@@ -281,10 +300,14 @@ class TestWorkflowEngine(unittest.TestCase):
             self.engine.apply(order, transition(order.id, "running"))
 
     def test_release_requires_review_and_all_evidence(self):
-        order = replace(make_order(status=WorkOrderStatus.HUMAN_APPROVAL), reviews=("review@1",))
+        order = replace(
+            make_order(status=WorkOrderStatus.HUMAN_APPROVAL), reviews=("review@1",)
+        )
         with self.assertRaises(PolicyError):
             self.engine.apply(order, transition(order.id, "released"))
-        released = self.engine.apply(order, transition(order.id, "released", evidence=("test@1",)))
+        released = self.engine.apply(
+            order, transition(order.id, "released", evidence=("test@1",))
+        )
         self.assertEqual(released.status, WorkOrderStatus.RELEASED)
 
     def test_a_terminal_transition_needs_a_reason(self):
@@ -299,7 +322,15 @@ class TestWorkflowEngine(unittest.TestCase):
     def test_compensation_runs_undo_and_rolls_back(self):
         order = self._advance(
             make_order(),
-            ("clarified", "scoped", "risk_assessed", "planned", "approved", "queued", "running"),
+            (
+                "clarified",
+                "scoped",
+                "risk_assessed",
+                "planned",
+                "approved",
+                "queued",
+                "running",
+            ),
         )
         self.store.workflow_store.save_compensation(
             CompensationRecord(
@@ -321,7 +352,9 @@ class TestWorkflowEngine(unittest.TestCase):
     def test_replay_rebuilds_the_status_deterministically(self):
         order = self._advance(make_order(), ("clarified", "scoped", "risk_assessed"))
         self.assertEqual(order.status, WorkOrderStatus.RISK_ASSESSED)
-        self.assertEqual(replay(self.store.workflow_store, order.id, "draft"), "risk_assessed")
+        self.assertEqual(
+            replay(self.store.workflow_store, order.id, "draft"), "risk_assessed"
+        )
 
     def test_a_transition_emits_a_domain_event(self):
         order = self.engine.apply(make_order(), transition("wo-durable", "clarified"))
@@ -358,7 +391,9 @@ class TestCrashRecovery(unittest.TestCase):
             self.assertEqual(restored.status, WorkOrderStatus.RUNNING)
             resumed = engine2.apply(restored, transition(order.id, "self_checked"))
             self.assertEqual(resumed.status, WorkOrderStatus.SELF_CHECKED)
-            self.assertEqual(replay(reopened.workflow_store, order.id, "draft"), "self_checked")
+            self.assertEqual(
+                replay(reopened.workflow_store, order.id, "draft"), "self_checked"
+            )
         finally:
             reopened.close()
 

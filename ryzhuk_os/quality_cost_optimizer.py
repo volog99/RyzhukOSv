@@ -1,4 +1,5 @@
 """Quality-first model selection with explicit cost awareness."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

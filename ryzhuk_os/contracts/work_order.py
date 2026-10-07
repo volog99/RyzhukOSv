@@ -182,7 +182,9 @@ class WorkOrder:
             acceptance_criteria=tuple(data.get("acceptanceCriteria", ())),
             required_evidence=tuple(data.get("requiredEvidence", ())),
             risk_level=RiskLevel(str(data.get("riskLevel", ""))),
-            data_classification=DataClassification(str(data.get("dataClassification", ""))),
+            data_classification=DataClassification(
+                str(data.get("dataClassification", ""))
+            ),
             inputs=dict(data.get("inputs", {})),
             constraints=tuple(data.get("constraints", ())),
             assumptions=tuple(data.get("assumptions", ())),
@@ -192,7 +194,9 @@ class WorkOrder:
             deadline=str(data.get("deadline", "")),
             dependencies=tuple(data.get("dependencies", ())),
             parent_id=str(data.get("parentId", "")),
-            status=WorkOrderStatus(str(data.get("status", WorkOrderStatus.DRAFT.value))),
+            status=WorkOrderStatus(
+                str(data.get("status", WorkOrderStatus.DRAFT.value))
+            ),
             attempt=int(data.get("attempt", 0)),
             correlation_id=str(data.get("correlationId", "")),
             artifacts=tuple(data.get("artifacts", ())),

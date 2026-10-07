@@ -69,7 +69,9 @@ def _parse_image(path: Path) -> str:
         import pytesseract
         from PIL import Image
     except ImportError as error:
-        raise RuntimeError("manca pytesseract e Pillow: pip install pytesseract pillow") from error
+        raise RuntimeError(
+            "manca pytesseract e Pillow: pip install pytesseract pillow"
+        ) from error
     return pytesseract.image_to_string(Image.open(path))
 
 
@@ -91,7 +93,8 @@ def parse_file(path) -> str:
     try:
         return _read_text(p)
     except Exception as error:
-        raise ValueError(f"formato non supportato: {suffix or 'senza estensione'}") from error
+        raise ValueError(f"formato non supportato: {
+                suffix or 'senza estensione'}") from error
 
 
 def capabilities() -> dict:
@@ -100,7 +103,11 @@ def capabilities() -> dict:
     def has(module: str) -> bool:
         return importlib.util.find_spec(module) is not None
 
-    return {"pdf": has("pypdf"), "docx": has("docx"), "ocr": has("pytesseract") and has("PIL")}
+    return {
+        "pdf": has("pypdf"),
+        "docx": has("docx"),
+        "ocr": has("pytesseract") and has("PIL"),
+    }
 
 
 def strip_html(text: str) -> str:

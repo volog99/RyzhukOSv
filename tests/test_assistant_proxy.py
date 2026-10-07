@@ -38,7 +38,12 @@ class _FakeAssistant(BaseHTTPRequestHandler):
 
     protocol_version = "HTTP/1.1"
     received: list[dict] = []
-    sse_lines: list[bytes] = [b"retry: 2000\n", b"\n", b'data: {"kind": "ping"}\n', b"\n"]
+    sse_lines: list[bytes] = [
+        b"retry: 2000\n",
+        b"\n",
+        b'data: {"kind": "ping"}\n',
+        b"\n",
+    ]
     status_for_events = 200
 
     def log_message(self, *_args) -> None:
@@ -98,7 +103,12 @@ _ENV_KEYS = ("RYZHUK_ASSISTANT_DATA", "RYZHUK_ASSISTANT_PORT", "LOCALAPPDATA")
 class TestAssistantProxy(unittest.TestCase):
     def setUp(self) -> None:
         _FakeAssistant.received = []
-        _FakeAssistant.sse_lines = [b"retry: 2000\n", b"\n", b'data: {"kind": "ping"}\n', b"\n"]
+        _FakeAssistant.sse_lines = [
+            b"retry: 2000\n",
+            b"\n",
+            b'data: {"kind": "ping"}\n',
+            b"\n",
+        ]
         _FakeAssistant.status_for_events = 200
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), _FakeAssistant)
@@ -132,9 +142,13 @@ class TestAssistantProxy(unittest.TestCase):
         received = _FakeAssistant.received[-1]
         self.assertEqual(received["method"], "GET")
         self.assertEqual(received["path"], "/v1/assistant/status")
-        self.assertEqual(received["headers"]["Authorization"], "Bearer segreto-di-prova")
+        self.assertEqual(
+            received["headers"]["Authorization"], "Bearer segreto-di-prova"
+        )
         self.assertEqual(received["headers"]["X-Ryzhuk-Origin-Type"], "owner_command")
-        self.assertEqual(received["headers"]["X-Ryzhuk-Origin-Channel"], "ryzhuk_os_panel_token")
+        self.assertEqual(
+            received["headers"]["X-Ryzhuk-Origin-Channel"], "ryzhuk_os_panel_token"
+        )
 
     def test_forward_sends_the_body_on_post(self):
         assistant_proxy.forward("POST", "start", payload=b'{"reason": "test"}')
@@ -251,7 +265,15 @@ class TestSubPathValidation(unittest.TestCase):
                     assistant_proxy._validate_sub_path(sub_path)
 
     def test_percent_encoded_separators_are_rejected_case_insensitively(self):
-        for sub_path in ("a%2eb", "a%2Eb", "a%2fb", "a%2Fb", "a%5cb", "a%5Cb", "..%2f..%2fsecret"):
+        for sub_path in (
+            "a%2eb",
+            "a%2Eb",
+            "a%2fb",
+            "a%2Fb",
+            "a%5cb",
+            "a%5Cb",
+            "..%2f..%2fsecret",
+        ):
             with self.subTest(sub_path=sub_path):
                 with self.assertRaises(assistant_proxy.InvalidPath):
                     assistant_proxy._validate_sub_path(sub_path)

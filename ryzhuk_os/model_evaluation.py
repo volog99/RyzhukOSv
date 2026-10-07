@@ -24,7 +24,11 @@ def compare(stable: dict, candidate: dict) -> dict:
         elif delta < 0:
             losses[name] = delta
     critical_regressions = {n: v for n, v in losses.items() if n in CRITICAL_BENCHMARKS}
-    return {"gains": gains, "losses": losses, "critical_regressions": critical_regressions}
+    return {
+        "gains": gains,
+        "losses": losses,
+        "critical_regressions": critical_regressions,
+    }
 
 
 def blocks_promotion(result: dict) -> bool:

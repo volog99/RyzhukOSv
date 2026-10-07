@@ -17,7 +17,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-SCHEMA_PATH = Path(__file__).resolve().parent.parent / "schemas" / "behavior-profile.schema.json"
+SCHEMA_PATH = (
+    Path(__file__).resolve().parent.parent / "schemas" / "behavior-profile.schema.json"
+)
 DEFAULT_DEST_PATH = Path("data/behavior/owner_default.json")
 
 _TYPE_MAP: dict[str, type | tuple[type, ...]] = {
@@ -49,17 +51,25 @@ def validate_profile(data: dict, schema: dict | None = None) -> list[str]:
         value = data[field]
         enum = spec.get("enum")
         if enum is not None and value not in enum:
-            errors.append(f"{field}: valore {value!r} non ammesso (atteso uno tra {enum})")
+            errors.append(f"{field}: valore {
+                    value!r} non ammesso (atteso uno tra {enum})")
         expected_type = _TYPE_MAP.get(spec.get("type", ""))
         if expected_type is not None:
             # bool e' una sottoclasse di int in Python: un booleano non deve
             # passare per un intero o un numero dichiarati come tali.
             if expected_type in (int, (int, float)) and isinstance(value, bool):
-                errors.append(f"{field}: atteso {spec.get('type')}, trovato boolean")
+                errors.append(f"{field}: atteso {
+                        spec.get('type')}, trovato boolean")
             elif not isinstance(value, expected_type):
-                errors.append(f"{field}: atteso {spec.get('type')}, trovato {type(value).__name__}")
+                errors.append(f"{field}: atteso {
+                        spec.get('type')}, trovato {
+                        type(value).__name__}")
         minimum = spec.get("minimum")
-        if minimum is not None and isinstance(value, (int, float)) and not isinstance(value, bool):
+        if (
+            minimum is not None
+            and isinstance(value, (int, float))
+            and not isinstance(value, bool)
+        ):
             if value < minimum:
                 errors.append(f"{field}: {value} e' sotto il minimo {minimum}")
     return errors
@@ -82,7 +92,9 @@ def load_owner_profile(
         try:
             data = json.loads(dest.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError) as error:
-            raise ProfileValidationError(f"profilo locale illeggibile: {error}") from None
+            raise ProfileValidationError(
+                f"profilo locale illeggibile: {error}"
+            ) from None
     else:
         source = Path(source_path) if source_path is not None else None
         if source is None or not source.exists():
@@ -95,15 +107,18 @@ def load_owner_profile(
         try:
             data = json.loads(source.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError) as error:
-            raise ProfileValidationError(f"fonte del profilo illeggibile: {error}") from None
+            raise ProfileValidationError(
+                f"fonte del profilo illeggibile: {error}"
+            ) from None
 
     errors = validate_profile(data)
     if errors:
-        raise ProfileValidationError(
-            f"profilo del proprietario non valido secondo {SCHEMA_PATH.name}: " + "; ".join(errors)
-        )
+        raise ProfileValidationError(f"profilo del proprietario non valido secondo {
+                SCHEMA_PATH.name}: " + "; ".join(errors))
 
     if not dest.exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        dest.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
     return data

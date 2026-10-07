@@ -38,13 +38,17 @@ def recover(scenario: str, *, state: dict | None = None) -> RecoveryScenario:
             "il watchdog remoto resta attivo e termina per budget/scadenza",
         ),
         "daemon_loss": lambda: RecoveryScenario(
-            "daemon_loss", True, "rebootstrap con credenziali temporanee e verifica versione"
+            "daemon_loss",
+            True,
+            "rebootstrap con credenziali temporanee e verifica versione",
         ),
         "partial_provision": lambda: RecoveryScenario(
             "partial_provision", True, "rollback o distruzione delle risorse residue"
         ),
         "failed_rollback": lambda: RecoveryScenario(
-            "failed_rollback", True, "ripristino da snapshot e marcatura termination_unconfirmed"
+            "failed_rollback",
+            True,
+            "ripristino da snapshot e marcatura termination_unconfirmed",
         ),
         "termination_uncertain": lambda: RecoveryScenario(
             "termination_uncertain",
@@ -81,7 +85,8 @@ def _strip_secrets(state: dict) -> dict:
     out: dict = {}
     for key, value in state.items():
         if any(
-            marker in key.lower() for marker in ("secret", "password", "token", "credential", "key")
+            marker in key.lower()
+            for marker in ("secret", "password", "token", "credential", "key")
         ):
             continue
         out[key] = value

@@ -3,6 +3,7 @@
 This composes the existing Mission, WorkOrder, AgentMessageBus, ContextBroker
 and Model Router rather than creating a second chat or protocol.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

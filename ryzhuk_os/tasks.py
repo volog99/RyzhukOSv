@@ -95,7 +95,8 @@ def apply(store, agent: dict, operations: list[dict]) -> list[str]:
             owner_id = ""
             if owner:
                 match = next(
-                    (a for a in store.agents() if a["name"].lower() == owner.lower()), None
+                    (a for a in store.agents() if a["name"].lower() == owner.lower()),
+                    None,
                 )
                 if match:
                     owner_id, owner = match["id"], match["name"]
@@ -110,7 +111,8 @@ def apply(store, agent: dict, operations: list[dict]) -> list[str]:
             except ValueError as error:
                 lines.append(f"[compito rifiutato] {error}")
                 continue
-            store.note_action("compito", "fatto", agent, f"aperto: {task['title']}", task["id"])
+            store.note_action("compito", "fatto", agent, f"aperto: {
+                    task['title']}", task["id"])
             lines.append(f"[compito aperto] {task['title']}")
             continue
 
@@ -145,7 +147,8 @@ def apply(store, agent: dict, operations: list[dict]) -> list[str]:
             detail = (task["detail"] + "\n" if task["detail"] else "") + why
             fields["detail"] = detail[:2000]
         updated = store.update_task(task["id"], **fields)
-        store.note_action("compito", "fatto", agent, f"{updated['title']} → {state}", why)
+        store.note_action("compito", "fatto", agent, f"{
+                updated['title']} → {state}", why)
         lines.append(f"[compito {state}] {updated['title']}")
 
     return lines

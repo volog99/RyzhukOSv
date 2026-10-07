@@ -13,11 +13,15 @@ from ryzhuk_os.contracts.workflow import (
 class TestWorkflowTransition(unittest.TestCase):
     def test_a_transition_requires_the_actor(self):
         with self.assertRaises(ContractValidationError):
-            WorkflowTransition(id="t-1", work_order_id="wo-1", actor="", target_status="running")
+            WorkflowTransition(
+                id="t-1", work_order_id="wo-1", actor="", target_status="running"
+            )
 
     def test_a_transition_requires_a_target(self):
         with self.assertRaises(ContractValidationError):
-            WorkflowTransition(id="t-1", work_order_id="wo-1", actor="bot", target_status="")
+            WorkflowTransition(
+                id="t-1", work_order_id="wo-1", actor="bot", target_status=""
+            )
 
     def test_round_trip_preserves_evidence_and_reason(self):
         original = WorkflowTransition(
@@ -45,7 +49,9 @@ class TestWorkflowTransition(unittest.TestCase):
 class TestWorkflowCheckpoint(unittest.TestCase):
     def test_position_must_be_non_negative(self):
         with self.assertRaises(ContractValidationError):
-            WorkflowCheckpoint(id="c-1", work_order_id="wo-1", status="running", position=-1)
+            WorkflowCheckpoint(
+                id="c-1", work_order_id="wo-1", status="running", position=-1
+            )
 
     def test_round_trip_preserves_payload(self):
         original = WorkflowCheckpoint(
@@ -64,7 +70,9 @@ class TestWorkflowCheckpoint(unittest.TestCase):
 class TestCompensationRecord(unittest.TestCase):
     def test_requires_an_undo_action(self):
         with self.assertRaises(ContractValidationError):
-            CompensationRecord(id="c-1", work_order_id="wo-1", operation_id="op-1", undo_action="")
+            CompensationRecord(
+                id="c-1", work_order_id="wo-1", operation_id="op-1", undo_action=""
+            )
 
     def test_default_state_is_pending(self):
         record = CompensationRecord(

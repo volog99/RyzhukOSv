@@ -18,7 +18,14 @@ class TestBenchmarkRunSerialization(unittest.TestCase):
             p95_ms=1.0,
         )
         data = run.to_dict()
-        for key in ("benchmarkId", "version", "name", "iterations", "medianMs", "p95Ms"):
+        for key in (
+            "benchmarkId",
+            "version",
+            "name",
+            "iterations",
+            "medianMs",
+            "p95Ms",
+        ):
             self.assertIn(key, data)
 
     def test_run_id_is_unique(self):

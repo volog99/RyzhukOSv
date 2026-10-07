@@ -38,7 +38,9 @@ def authorize_mount(
             return resolved
         except ValueError:
             continue
-    raise MountValidationError(f"escape fuori dalle radici autorizzate: {requested} -> {resolved}")
+    raise MountValidationError(
+        f"escape fuori dalle radici autorizzate: {requested} -> {resolved}"
+    )
 
 
 def validate_inside(requested: str, authorized_roots: tuple[str, ...]) -> str:

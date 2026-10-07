@@ -44,9 +44,16 @@ BUSY_TIMEOUT = 10.0  # seconds a writer waits instead of failing at once
 
 # RFC-009 SS3.6 (T-018c1): vocabolario uniforme di `event_kind` per ogni span/evento,
 # indipendente dal `kind` interno (tipo di span nell'albero del pannello).
-EVENT_KINDS = ("model_call", "tool_call", "memory_retrieval", "policy_decision", "other")
+EVENT_KINDS = (
+    "model_call",
+    "tool_call",
+    "memory_retrieval",
+    "policy_decision",
+    "other",
+)
 RISK_LEVELS = ("low", "medium", "high", "critical")
-MAX_OBSERVABILITY_EVENTS = 500  # tetto di paginazione per GET /api/observability/events
+# tetto di paginazione per GET /api/observability/events
+MAX_OBSERVABILITY_EVENTS = 500
 
 
 def derive_event_kind(kind: str) -> str:
@@ -478,15 +485,23 @@ def _dpapi(data: bytes, unprotect: bool) -> bytes | None:
         from ctypes import wintypes
 
         class BLOB(ctypes.Structure):
-            _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+            _fields_ = [
+                ("cbData", wintypes.DWORD),
+                ("pbData", ctypes.POINTER(ctypes.c_char)),
+            ]
 
         source = BLOB(
-            len(data), ctypes.cast(ctypes.create_string_buffer(data), ctypes.POINTER(ctypes.c_char))
+            len(data),
+            ctypes.cast(
+                ctypes.create_string_buffer(data), ctypes.POINTER(ctypes.c_char)
+            ),
         )
         result = BLOB()
         crypt = ctypes.windll.crypt32
         call = crypt.CryptUnprotectData if unprotect else crypt.CryptProtectData
-        if not call(ctypes.byref(source), None, None, None, None, 0, ctypes.byref(result)):
+        if not call(
+            ctypes.byref(source), None, None, None, None, 0, ctypes.byref(result)
+        ):
             return None
         try:
             return ctypes.string_at(result.pbData, result.cbData)
@@ -567,7 +582,11 @@ def unseal(stored: str) -> str:
         from cryptography.fernet import Fernet
 
         try:
-            return Fernet(key).decrypt(stored[7:].encode("ascii")).decode("utf-8", "replace")
+            return (
+                Fernet(key)
+                .decrypt(stored[7:].encode("ascii"))
+                .decode("utf-8", "replace")
+            )
         except Exception:  # noqa: BLE001 - chiave cambiata o dato rotto
             return ""
     if stored.startswith("plain:"):
@@ -626,7 +645,9 @@ class Store:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._closed = False
         self._lock = threading.RLock()
-        self._db = sqlite3.connect(str(path), check_same_thread=False, timeout=BUSY_TIMEOUT)
+        self._db = sqlite3.connect(
+            str(path), check_same_thread=False, timeout=BUSY_TIMEOUT
+        )
         self._db.row_factory = sqlite3.Row
         with self._lock:
             # WAL lets a reader work while a writer commits, which is what a
@@ -691,11 +712,14 @@ class Store:
             existing = {
                 r["name"]
                 for r in [
-                    dict(x) for x in self._db.execute(f"PRAGMA table_info({table})").fetchall()
+                    dict(x)
+                    for x in self._db.execute(f"PRAGMA table_info({table})").fetchall()
                 ]
             }
             if column not in existing:
-                self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
+                self._db.execute(
+                    f"ALTER TABLE {table} ADD COLUMN {column} {declaration}"
+                )
                 if table == "spans" and column == "event_kind":
                     # Righe esistenti senza `event_kind`: derivato dal `kind` interno
                     # dove il mestiere e' deducibile, altrimenti 'other' (RFC-009 SS3.6,
@@ -755,7 +779,9 @@ class Store:
 
     # -- credentials ---------------------------------------------------
 
-    def add_credential(self, provider: str, label: str, secret: str, base_url: str = "") -> dict:
+    def add_credential(
+        self, provider: str, label: str, secret: str, base_url: str = ""
+    ) -> dict:
         cred_id = _id()
         self._write(
             "INSERT INTO credentials (id, provider, label, secret, base_url, created_at)"
@@ -902,7 +928,9 @@ class Store:
         from .contracts.compute import ComputeLease
 
         out = []
-        for row in self._rows("SELECT contract FROM compute_leases ORDER BY updated_at"):
+        for row in self._rows(
+            "SELECT contract FROM compute_leases ORDER BY updated_at"
+        ):
             try:
                 out.append(ComputeLease.from_dict(json.loads(row["contract"])))
             except (ValueError, TypeError, KeyError, json.JSONDecodeError):
@@ -914,7 +942,9 @@ class Store:
 
     # -- sorveglianza delle lease (Task 17c) ----------------------------
 
-    def save_lease_watch(self, lease_id: str, *, hourly_usd, elapsed_hours: float) -> None:
+    def save_lease_watch(
+        self, lease_id: str, *, hourly_usd, elapsed_hours: float
+    ) -> None:
         """Persiste il costo corrente, così un riavvio non riparte da zero."""
         self._write(
             "UPDATE compute_leases SET hourly_usd = ?, elapsed_hours = ?, updated_at = ?"
@@ -984,7 +1014,12 @@ class Store:
         )
         # La stessa azione va anche nel registro firmato, che non si riscrive.
         self.ledger.write(
-            kind, outcome, actor or ("agente" if agent else "operatore"), agent, detail, why
+            kind,
+            outcome,
+            actor or ("agente" if agent else "operatore"),
+            agent,
+            detail,
+            why,
         )
         return {
             "id": row_id,
@@ -1105,7 +1140,8 @@ class Store:
         for key in ("state", "result", "backup", "checkpoint", "occorrenze"):
             if key in fields:
                 self._write(
-                    f"UPDATE proposals SET {key} = ? WHERE id = ?", (fields[key], proposal_id)
+                    f"UPDATE proposals SET {key} = ? WHERE id = ?",
+                    (fields[key], proposal_id),
                 )
         return self.proposal(proposal_id)
 
@@ -1181,14 +1217,17 @@ class Store:
 
     def todos(self, agent_id: str) -> list[dict]:
         rows = self._rows(
-            "SELECT * FROM todos WHERE agent_id = ? ORDER BY created_at DESC", (agent_id,)
+            "SELECT * FROM todos WHERE agent_id = ? ORDER BY created_at DESC",
+            (agent_id,),
         )
         return [self._public_todo(r) for r in rows]
 
     def update_todo(self, todo_id: str, **fields) -> dict | None:
         for key in ("text", "state"):
             if key in fields:
-                self._write(f"UPDATE todos SET {key} = ? WHERE id = ?", (fields[key], todo_id))
+                self._write(
+                    f"UPDATE todos SET {key} = ? WHERE id = ?", (fields[key], todo_id)
+                )
         return self.todo(todo_id)
 
     @staticmethod
@@ -1203,7 +1242,9 @@ class Store:
 
     # -- connettori ----------------------------------------------------
 
-    def add_server(self, name: str, command: str, env: dict | None = None, cwd: str = "") -> dict:
+    def add_server(
+        self, name: str, command: str, env: dict | None = None, cwd: str = ""
+    ) -> dict:
         """Un server MCP configurato. L'ambiente viene protetto come una chiave.
 
         Le variabili d'ambiente di un connettore contengono quasi sempre un
@@ -1225,11 +1266,15 @@ class Store:
         return _found(self.server(server_id))
 
     def server(self, wanted: str) -> dict | None:
-        row = self._row("SELECT * FROM servers WHERE id = ? OR name = ?", (wanted, wanted))
+        row = self._row(
+            "SELECT * FROM servers WHERE id = ? OR name = ?", (wanted, wanted)
+        )
         return self._public_server(row) if row else None
 
     def server_env(self, wanted: str) -> dict:
-        row = self._row("SELECT env FROM servers WHERE id = ? OR name = ?", (wanted, wanted))
+        row = self._row(
+            "SELECT env FROM servers WHERE id = ? OR name = ?", (wanted, wanted)
+        )
         if not row or not row["env"]:
             return {}
         try:
@@ -1239,7 +1284,8 @@ class Store:
 
     def servers(self) -> list[dict]:
         return [
-            self._public_server(r) for r in self._rows("SELECT * FROM servers ORDER BY created_at")
+            self._public_server(r)
+            for r in self._rows("SELECT * FROM servers ORDER BY created_at")
         ]
 
     def update_server(self, wanted: str, **fields) -> dict | None:
@@ -1249,7 +1295,8 @@ class Store:
         for key, column in (("name", "name"), ("command", "command"), ("cwd", "cwd")):
             if key in fields:
                 self._write(
-                    f"UPDATE servers SET {column} = ? WHERE id = ?", (fields[key] or "", row["id"])
+                    f"UPDATE servers SET {column} = ? WHERE id = ?",
+                    (fields[key] or "", row["id"]),
                 )
         if "env" in fields:
             self._write(
@@ -1386,7 +1433,9 @@ class Store:
             args.append(1 if fields["shared"] else 0)
         if sets:
             args.append(agent_id)
-            self._write("UPDATE agents SET " + ", ".join(sets) + " WHERE id = ?", tuple(args))
+            self._write(
+                "UPDATE agents SET " + ", ".join(sets) + " WHERE id = ?", tuple(args)
+            )
         return self.agent(agent_id)
 
     def agent(self, agent_id: str) -> dict | None:
@@ -1401,7 +1450,8 @@ class Store:
             # condiviso: la condivisione e' una scelta esplicita, non un difetto
             # dell'isolamento.
             rows = self._rows(
-                "SELECT * FROM agents WHERE owner = ? OR shared = 1 ORDER BY created_at", (owner,)
+                "SELECT * FROM agents WHERE owner = ? OR shared = 1 ORDER BY created_at",
+                (owner,),
             )
         return [self._public_agent(r) for r in rows]
 
@@ -1409,7 +1459,9 @@ class Store:
         self._write("DELETE FROM agents WHERE id = ?", (agent_id,))
         self._write("DELETE FROM room_members WHERE agent_id = ?", (agent_id,))
         self._write("DELETE FROM messages WHERE thread = ?", ("agent:" + agent_id,))
-        self._write("DELETE FROM conversation_labels WHERE resource = ?", ("agent:" + agent_id,))
+        self._write(
+            "DELETE FROM conversation_labels WHERE resource = ?", ("agent:" + agent_id,)
+        )
 
     def _public_agent(self, row: dict) -> dict:
         stats = (
@@ -1445,7 +1497,9 @@ class Store:
 
     # -- rooms ---------------------------------------------------------
 
-    def add_room(self, name: str, topic: str = "", mode: str = "manual", owner: str = "") -> dict:
+    def add_room(
+        self, name: str, topic: str = "", mode: str = "manual", owner: str = ""
+    ) -> dict:
         room_id = _id()
         self._write(
             "INSERT INTO rooms (id, name, topic, mode, owner, created_at)"
@@ -1458,7 +1512,8 @@ class Store:
         for key, column in (("name", "name"), ("topic", "topic"), ("mode", "mode")):
             if key in fields:
                 self._write(
-                    "UPDATE rooms SET " + column + " = ? WHERE id = ?", (fields[key], room_id)
+                    "UPDATE rooms SET " + column + " = ? WHERE id = ?",
+                    (fields[key], room_id),
                 )
         return self.room(room_id)
 
@@ -1484,14 +1539,18 @@ class Store:
         if owner is None:
             rows = self._rows("SELECT id FROM rooms ORDER BY created_at")
         else:
-            rows = self._rows("SELECT id FROM rooms WHERE owner = ? ORDER BY created_at", (owner,))
+            rows = self._rows(
+                "SELECT id FROM rooms WHERE owner = ? ORDER BY created_at", (owner,)
+            )
         return [room for r in rows if (room := self.room(r["id"])) is not None]
 
     def delete_room(self, room_id: str) -> None:
         self._write("DELETE FROM rooms WHERE id = ?", (room_id,))
         self._write("DELETE FROM room_members WHERE room_id = ?", (room_id,))
         self._write("DELETE FROM messages WHERE thread = ?", ("room:" + room_id,))
-        self._write("DELETE FROM conversation_labels WHERE resource = ?", ("room:" + room_id,))
+        self._write(
+            "DELETE FROM conversation_labels WHERE resource = ?", ("room:" + room_id,)
+        )
 
     def set_room_members(self, room_id: str, agent_ids: list[str]) -> dict | None:
         self._write("DELETE FROM room_members WHERE room_id = ?", (room_id,))
@@ -1678,14 +1737,19 @@ class Store:
 
     def prompt(self, prompt_id: str) -> dict | None:
         row = self._row(
-            "SELECT id, title, text, owner, created_at FROM prompts WHERE id = ?", (prompt_id,)
+            "SELECT id, title, text, owner, created_at FROM prompts WHERE id = ?",
+            (prompt_id,),
         )
         return dict(row) if row else None
 
     def delete_prompt(self, prompt_id: str) -> bool:
         with self._lock:
-            self._db.execute("DELETE FROM prompt_runs WHERE prompt_id = ?", (prompt_id,))
-            self._db.execute("DELETE FROM prompt_versions WHERE prompt_id = ?", (prompt_id,))
+            self._db.execute(
+                "DELETE FROM prompt_runs WHERE prompt_id = ?", (prompt_id,)
+            )
+            self._db.execute(
+                "DELETE FROM prompt_versions WHERE prompt_id = ?", (prompt_id,)
+            )
             cur = self._db.execute("DELETE FROM prompts WHERE id = ?", (prompt_id,))
             self._db.commit()
         return cur.rowcount > 0
@@ -1711,8 +1775,13 @@ class Store:
             (version_id, prompt_id, version, text, note, int(deployed), _now()),
         )
         if deployed:
-            self._write("UPDATE prompt_versions SET deployed = 0 WHERE prompt_id = ?", (prompt_id,))
-            self._write("UPDATE prompt_versions SET deployed = 1 WHERE id = ?", (version_id,))
+            self._write(
+                "UPDATE prompt_versions SET deployed = 0 WHERE prompt_id = ?",
+                (prompt_id,),
+            )
+            self._write(
+                "UPDATE prompt_versions SET deployed = 1 WHERE id = ?", (version_id,)
+            )
             self._write("UPDATE prompts SET text = ? WHERE id = ?", (text, prompt_id))
         return {
             "id": version_id,
@@ -1754,9 +1823,15 @@ class Store:
         )
         if not row:
             return False
-        self._write("UPDATE prompt_versions SET deployed = 0 WHERE prompt_id = ?", (prompt_id,))
-        self._write("UPDATE prompt_versions SET deployed = 1 WHERE id = ?", (row["id"],))
-        self._write("UPDATE prompts SET text = ? WHERE id = ?", (row["text"], prompt_id))
+        self._write(
+            "UPDATE prompt_versions SET deployed = 0 WHERE prompt_id = ?", (prompt_id,)
+        )
+        self._write(
+            "UPDATE prompt_versions SET deployed = 1 WHERE id = ?", (row["id"],)
+        )
+        self._write(
+            "UPDATE prompts SET text = ? WHERE id = ?", (row["text"], prompt_id)
+        )
         return True
 
     # -- metriche per versione (playground) -----------------------------
@@ -1811,7 +1886,9 @@ class Store:
 
     # -- users ----------------------------------------------------------
 
-    def add_user(self, username: str, password_hash: str, role: str = "operator") -> dict | None:
+    def add_user(
+        self, username: str, password_hash: str, role: str = "operator"
+    ) -> dict | None:
         """Un utente in piu'. L'hash della password lo prepara chi chiama."""
         username = (username or "").strip()
         if not username or self.user_by_username(username):
@@ -1842,7 +1919,10 @@ class Store:
         return dict(row) if row else None
 
     def users(self) -> list[dict]:
-        return [self._public_user(r) for r in self._rows("SELECT * FROM users ORDER BY created_at")]
+        return [
+            self._public_user(r)
+            for r in self._rows("SELECT * FROM users ORDER BY created_at")
+        ]
 
     def update_user(self, user_id: str, **fields) -> dict | None:
         sets, args = [], []
@@ -1854,7 +1934,9 @@ class Store:
             args.append(fields["role"])
         if sets:
             args.append(user_id)
-            self._write("UPDATE users SET " + ", ".join(sets) + " WHERE id = ?", tuple(args))
+            self._write(
+                "UPDATE users SET " + ", ".join(sets) + " WHERE id = ?", tuple(args)
+            )
         return self.user(user_id)
 
     def delete_user(self, user_id: str) -> bool:
@@ -1909,7 +1991,8 @@ class Store:
         return [
             self._public_api_key(r)
             for r in self._rows(
-                "SELECT * FROM api_keys WHERE user_id = ? ORDER BY created_at DESC", (user_id,)
+                "SELECT * FROM api_keys WHERE user_id = ? ORDER BY created_at DESC",
+                (user_id,),
             )
         ]
 
@@ -1927,7 +2010,11 @@ class Store:
         """Segna l'uso della chiave, senza scrivere su disco a ogni richiesta."""
         now = _now()
         row = self._row("SELECT last_used FROM api_keys WHERE id = ?", (key_id,))
-        if row and row["last_used"] and now - float(row["last_used"]) < KEY_TOUCH_INTERVAL:
+        if (
+            row
+            and row["last_used"]
+            and now - float(row["last_used"]) < KEY_TOUCH_INTERVAL
+        ):
             return
         self._write("UPDATE api_keys SET last_used = ? WHERE id = ?", (now, key_id))
 
@@ -1947,7 +2034,9 @@ class Store:
         }
 
     def label(self, resource: str) -> dict | None:
-        row = self._row("SELECT * FROM conversation_labels WHERE resource = ?", (resource,))
+        row = self._row(
+            "SELECT * FROM conversation_labels WHERE resource = ?", (resource,)
+        )
         return self._label_view(row) if row else None
 
     def set_label(
@@ -1963,7 +2052,12 @@ class Store:
         self._write(
             "INSERT OR REPLACE INTO conversation_labels (resource, pinned, tags,"
             " updated_at) VALUES (?, ?, ?, ?)",
-            (resource, int(new_pinned), json.dumps(new_tags, ensure_ascii=False), _now()),
+            (
+                resource,
+                int(new_pinned),
+                json.dumps(new_tags, ensure_ascii=False),
+                _now(),
+            ),
         )
         label = self.label(resource)
         assert label is not None
@@ -2009,7 +2103,8 @@ class Store:
             rows = self._rows("SELECT * FROM workflows ORDER BY created_at DESC")
         else:
             rows = self._rows(
-                "SELECT * FROM workflows WHERE owner = ? ORDER BY created_at DESC", (owner,)
+                "SELECT * FROM workflows WHERE owner = ? ORDER BY created_at DESC",
+                (owner,),
             )
         return [self._public_workflow(r) for r in rows]
 
@@ -2023,7 +2118,9 @@ class Store:
             args.append(json.dumps(fields["graph"], ensure_ascii=False))
         if sets:
             args.append(workflow_id)
-            self._write("UPDATE workflows SET " + ", ".join(sets) + " WHERE id = ?", tuple(args))
+            self._write(
+                "UPDATE workflows SET " + ", ".join(sets) + " WHERE id = ?", tuple(args)
+            )
         return self.workflow(workflow_id)
 
     def delete_workflow(self, workflow_id: str) -> bool:
@@ -2109,7 +2206,9 @@ class Store:
         "window": "price_window",
     }
 
-    def costs_report(self, group: str = "provider", start: float = 0.0, end: float = 0.0) -> dict:
+    def costs_report(
+        self, group: str = "provider", start: float = 0.0, end: float = 0.0
+    ) -> dict:
         """Il registro costi (T-006): spesa, quota a costo zero e risparmio
         mancato, raggruppati come chiede il pannello. Nessun prezzo ricalcolato
         qui: solo somme sui costi gia' scritti in `cost_ledger`.
@@ -2146,7 +2245,9 @@ class Store:
         total_missed = 0.0
         for r in missed_rows:
             when = dt.datetime.fromtimestamp(r["created_at"], tz=dt.timezone.utc)
-            missed = pricing.missed_saving(r["provider"], r["model"], when, float(r["actual_cost"]))
+            missed = pricing.missed_saving(
+                r["provider"], r["model"], when, float(r["actual_cost"])
+            )
             total_missed += missed
             key = {
                 "task": r.get("task_id", ""),
@@ -2267,7 +2368,9 @@ class Store:
                 score_sum += float(score)
         quality = [
             {"agent": name, "graded": pair[0], "scoreAvg": round(pair[1] / pair[0], 2)}
-            for name, pair in sorted(by_agent.items(), key=lambda kv: -kv[1][1] / kv[1][0])
+            for name, pair in sorted(
+                by_agent.items(), key=lambda kv: -kv[1][1] / kv[1][0]
+            )
         ]
 
         return {
@@ -2292,7 +2395,13 @@ class Store:
     # -- allegati ------------------------------------------------------
 
     def add_attachment(
-        self, message_id: str, name: str, mime: str, size: int, path: str = "", text: str = ""
+        self,
+        message_id: str,
+        name: str,
+        mime: str,
+        size: int,
+        path: str = "",
+        text: str = "",
     ) -> dict:
         """Lega un file a un messaggio. Il file sta sul disco, non nel database."""
         new_id = _id()
@@ -2332,7 +2441,8 @@ class Store:
                 "text": r["text"],
             }
             for r in self._rows(
-                "SELECT * FROM attachments WHERE message_id = ? ORDER BY at", (message_id,)
+                "SELECT * FROM attachments WHERE message_id = ? ORDER BY at",
+                (message_id,),
             )
         ]
 
@@ -2346,7 +2456,12 @@ class Store:
         out: dict[str, list[dict]] = {}
         for row in rows:
             out.setdefault(row["message_id"], []).append(
-                {"id": row["id"], "name": row["name"], "mime": row["mime"], "size": row["size"]}
+                {
+                    "id": row["id"],
+                    "name": row["name"],
+                    "mime": row["mime"],
+                    "size": row["size"],
+                }
             )
         return out
 
@@ -2392,7 +2507,9 @@ class Store:
                 (eval_type, int(limit)),
             )
         else:
-            rows = self._rows("SELECT * FROM evaluations ORDER BY at DESC LIMIT ?", (int(limit),))
+            rows = self._rows(
+                "SELECT * FROM evaluations ORDER BY at DESC LIMIT ?", (int(limit),)
+            )
         return [self._evaluation_view(r) for r in rows]
 
     def update_evaluation(
@@ -2409,7 +2526,9 @@ class Store:
                 sets.append("finished_at = ?")
                 args.append(_now())
         args.append(evaluation_id)
-        self._write("UPDATE evaluations SET " + ", ".join(sets) + " WHERE id = ?", tuple(args))
+        self._write(
+            "UPDATE evaluations SET " + ", ".join(sets) + " WHERE id = ?", tuple(args)
+        )
         return self.evaluation(evaluation_id)
 
     def annotate_evaluation(
@@ -2489,13 +2608,17 @@ class Store:
                 continue
             value = fields[key]
             if key == "tasks":
-                value = json.dumps([t for t in value if str(t).strip()], ensure_ascii=False)
+                value = json.dumps(
+                    [t for t in value if str(t).strip()], ensure_ascii=False
+                )
             sets.append(column + " = ?")
             args.append(value)
         if not sets:
             return self.eval_dataset(dataset_id)
         args.append(dataset_id)
-        self._write("UPDATE eval_datasets SET " + ", ".join(sets) + " WHERE id = ?", tuple(args))
+        self._write(
+            "UPDATE eval_datasets SET " + ", ".join(sets) + " WHERE id = ?", tuple(args)
+        )
         return self.eval_dataset(dataset_id)
 
     def delete_eval_dataset(self, dataset_id: str) -> bool:
@@ -2558,8 +2681,12 @@ class Store:
         dichiarato, non una misura)."""
         agent = agent or {}
         new_id = span_id or _id()
-        event_kind = event_kind if event_kind in EVENT_KINDS else derive_event_kind(kind)
-        risk_level = risk_level if risk_level in RISK_LEVELS else ("medium" if error else "low")
+        event_kind = (
+            event_kind if event_kind in EVENT_KINDS else derive_event_kind(kind)
+        )
+        risk_level = (
+            risk_level if risk_level in RISK_LEVELS else ("medium" if error else "low")
+        )
         self._write(
             "INSERT INTO spans (id, trace_id, parent_id, at, kind, name, agent_id,"
             " agent_name, model, input, output, tokens_in, tokens_out, cost_usd,"
@@ -2596,7 +2723,9 @@ class Store:
     def spans_for_trace(self, trace_id: str) -> list[dict]:
         return [
             self._span_view(r)
-            for r in self._rows("SELECT * FROM spans WHERE trace_id = ? ORDER BY at", (trace_id,))
+            for r in self._rows(
+                "SELECT * FROM spans WHERE trace_id = ? ORDER BY at", (trace_id,)
+            )
         ]
 
     def events(
@@ -2618,13 +2747,16 @@ class Store:
             clauses.append("at >= ?")
             args.append(float(since))
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
-        rows = self._rows(f"SELECT * FROM spans{where} ORDER BY at DESC LIMIT ?", (*args, limit))
+        rows = self._rows(
+            f"SELECT * FROM spans{where} ORDER BY at DESC LIMIT ?", (*args, limit)
+        )
         return [self._span_view(r) for r in rows]
 
     def traces(self, limit: int = 50) -> list[dict]:
         """Le tracce recenti, ognuna con il suo riassunto (span, costo, tempo)."""
         rows = self._rows(
-            "SELECT * FROM spans WHERE kind = 'traccia' ORDER BY at DESC LIMIT ?", (int(limit),)
+            "SELECT * FROM spans WHERE kind = 'traccia' ORDER BY at DESC LIMIT ?",
+            (int(limit),),
         )
         out = []
         for row in rows:
@@ -2673,7 +2805,10 @@ class Store:
         }
 
     def schedules(self) -> list[dict]:
-        return [self._schedule_view(r) for r in self._rows("SELECT * FROM schedules ORDER BY at")]
+        return [
+            self._schedule_view(r)
+            for r in self._rows("SELECT * FROM schedules ORDER BY at")
+        ]
 
     def schedule(self, schedule_id: str) -> dict | None:
         row = self._row("SELECT * FROM schedules WHERE id = ?", (schedule_id,))
@@ -2758,7 +2893,9 @@ class Store:
         if not sets:
             return self.schedule(schedule_id)
         args.append(schedule_id)
-        self._write("UPDATE schedules SET " + ", ".join(sets) + " WHERE id = ?", tuple(args))
+        self._write(
+            "UPDATE schedules SET " + ", ".join(sets) + " WHERE id = ?", tuple(args)
+        )
         return self.schedule(schedule_id)
 
     def delete_schedule(self, schedule_id: str) -> bool:
@@ -2803,10 +2940,14 @@ class Store:
     def comparisons(self, limit: int = 50) -> list[dict]:
         return [
             self._comparison_view(r)
-            for r in self._rows("SELECT * FROM comparisons ORDER BY at DESC LIMIT ?", (int(limit),))
+            for r in self._rows(
+                "SELECT * FROM comparisons ORDER BY at DESC LIMIT ?", (int(limit),)
+            )
         ]
 
-    def decide_comparison(self, comparison_id: str, winner_id: str, why: str = "") -> dict | None:
+    def decide_comparison(
+        self, comparison_id: str, winner_id: str, why: str = ""
+    ) -> dict | None:
         """Registra quale risposta hai preferito e aggiorna l'arena.
 
         Non e' un voto fine a se stesso: una preferenza dichiarata fra due
@@ -2822,7 +2963,13 @@ class Store:
         self._write(
             "UPDATE comparisons SET winner_id = ?, winner_name = ?, why = ?,"
             " decided_at = ? WHERE id = ?",
-            (winner_id, winner.get("name", ""), (why or "")[:300], _now(), comparison_id),
+            (
+                winner_id,
+                winner.get("name", ""),
+                (why or "")[:300],
+                _now(),
+                comparison_id,
+            ),
         )
         agent_ids = comparison["agents"] or []
         if winner_id and winner_id in agent_ids:
@@ -2865,7 +3012,9 @@ class Store:
             (kind, ref, rating, matches, wins, losses, _now()),
         )
 
-    def _record_duel(self, winner_ref: str, loser_ref: str, kind: str = "agent") -> None:
+    def _record_duel(
+        self, winner_ref: str, loser_ref: str, kind: str = "agent"
+    ) -> None:
         """Un incontro vinto: i due rating si muovono con la formula di Elo."""
         winner = self._rating_row(kind, winner_ref)
         loser = self._rating_row(kind, loser_ref)
@@ -2879,7 +3028,12 @@ class Store:
             winner["losses"],
         )
         self._write_rating(
-            kind, loser_ref, new_loser, loser["matches"] + 1, loser["wins"], loser["losses"] + 1
+            kind,
+            loser_ref,
+            new_loser,
+            loser["matches"] + 1,
+            loser["wins"],
+            loser["losses"] + 1,
         )
 
     def ratings(self, kind: str = "agent") -> list[dict]:
@@ -2940,7 +3094,12 @@ class Store:
     # -- ricerca nelle conversazioni -----------------------------------
 
     def search_messages(
-        self, query: str, limit: int = 60, thread: str = "", author: str = "", role: str = ""
+        self,
+        query: str,
+        limit: int = 60,
+        thread: str = "",
+        author: str = "",
+        role: str = "",
     ) -> list[dict]:
         """Cerca una frase fra tutto quello che e' stato detto.
 
@@ -2971,7 +3130,9 @@ class Store:
         args.append(int(limit))
         rows = self._rows(
             "SELECT id, thread, role, author, agent_id, text, created_at"
-            " FROM messages WHERE " + " AND ".join(clauses) + " ORDER BY created_at DESC LIMIT ?",
+            " FROM messages WHERE "
+            + " AND ".join(clauses)
+            + " ORDER BY created_at DESC LIMIT ?",
             tuple(args),
         )
         first = words[0].lower()
@@ -3021,7 +3182,9 @@ class Store:
     def tasks(self, limit: int = 300) -> list[dict]:
         """La coda intera: prima quello che resta da fare, poi il fatto."""
         order = {name: index for index, name in enumerate(self.ORDINE_COMPITI)}
-        rows = self._rows("SELECT * FROM tasks ORDER BY position, at LIMIT ?", (int(limit),))
+        rows = self._rows(
+            "SELECT * FROM tasks ORDER BY position, at LIMIT ?", (int(limit),)
+        )
         rows.sort(key=lambda r: (order.get(r["state"], 9), r["position"], r["at"]))
         return [self._task_view(row) for row in rows]
 
@@ -3094,7 +3257,9 @@ class Store:
         sets.append("updated_at = ?")
         args.append(_now())
         args.append(task_id)
-        self._write("UPDATE tasks SET " + ", ".join(sets) + " WHERE id = ?", tuple(args))
+        self._write(
+            "UPDATE tasks SET " + ", ".join(sets) + " WHERE id = ?", tuple(args)
+        )
         return self.task(task_id)
 
     def delete_task(self, task_id: str) -> bool:

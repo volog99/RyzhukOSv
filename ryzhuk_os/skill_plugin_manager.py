@@ -4,6 +4,7 @@ Handles discovery metadata, quarantine, license/security approval, versions and 
 It deliberately does not execute or install arbitrary online code: installation is a
 controlled transition that must pass all gates and can be audited.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -89,10 +90,14 @@ class SkillPluginManager:
         package.state = PackageState.APPROVED
         self._record(package, "approve")
 
-    def install(self, package_id: str, installer: Callable[[PackageManifest], None]) -> None:
+    def install(
+        self, package_id: str, installer: Callable[[PackageManifest], None]
+    ) -> None:
         package = self.get(package_id)
         if package.state is not PackageState.APPROVED or not package.approved:
-            raise PackageError("package must be explicitly approved before installation")
+            raise PackageError(
+                "package must be explicitly approved before installation"
+            )
         installer(package.manifest)
         package.state = PackageState.INSTALLED
         package.installed_version = package.manifest.version
@@ -105,7 +110,9 @@ class SkillPluginManager:
         package.state = PackageState.DISABLED
         self._record(package, "disable")
 
-    def remove(self, package_id: str, remover: Callable[[PackageManifest], None]) -> None:
+    def remove(
+        self, package_id: str, remover: Callable[[PackageManifest], None]
+    ) -> None:
         package = self.get(package_id)
         if package.state not in {PackageState.INSTALLED, PackageState.DISABLED}:
             raise PackageError("only installed or disabled packages can be removed")
@@ -178,15 +185,23 @@ class SkillPluginManager:
                     kind=str(manifest_raw.get("kind") or "skill"),
                     license_name=str(manifest_raw.get("license") or ""),
                     checksum=str(manifest_raw.get("checksum") or ""),
-                    dependencies=tuple(str(x) for x in (manifest_raw.get("dependencies") or [])),
-                    capabilities=tuple(str(x) for x in (manifest_raw.get("capabilities") or [])),
-                    permissions=tuple(str(x) for x in (manifest_raw.get("permissions") or [])),
+                    dependencies=tuple(
+                        str(x) for x in (manifest_raw.get("dependencies") or [])
+                    ),
+                    capabilities=tuple(
+                        str(x) for x in (manifest_raw.get("capabilities") or [])
+                    ),
+                    permissions=tuple(
+                        str(x) for x in (manifest_raw.get("permissions") or [])
+                    ),
                     author=str(manifest_raw.get("author") or ""),
                     description=str(manifest_raw.get("description") or ""),
                 )
                 if not manifest.package_id.strip() or not manifest.checksum.strip():
                     continue
-                state = PackageState(str(raw.get("state") or PackageState.QUARANTINED.value))
+                state = PackageState(
+                    str(raw.get("state") or PackageState.QUARANTINED.value)
+                )
                 history = raw.get("history") or []
                 if not isinstance(history, list):
                     history = []
@@ -197,15 +212,23 @@ class SkillPluginManager:
                     license_ok=bool(raw.get("licenseOk")),
                     approved=bool(raw.get("approved")),
                     installed_version=(
-                        str(raw["installedVersion"]) if raw.get("installedVersion") else None
+                        str(raw["installedVersion"])
+                        if raw.get("installedVersion")
+                        else None
                     ),
-                    history=[dict(event) for event in history if isinstance(event, dict)],
+                    history=[
+                        dict(event) for event in history if isinstance(event, dict)
+                    ],
                 )
             except (TypeError, ValueError):
                 continue
 
     def _record(self, package: ManagedPackage, action: str) -> None:
-        event = {"package": package.manifest.package_id, "version": package.manifest.version, "action": action}
+        event = {
+            "package": package.manifest.package_id,
+            "version": package.manifest.version,
+            "action": action,
+        }
         package.history.append(event)
         if self._audit:
             self._audit(event)

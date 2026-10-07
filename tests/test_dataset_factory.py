@@ -27,14 +27,18 @@ class TestDatasetFactory(unittest.TestCase):
         self.assertEqual(len(deduplicate(records)), 2)
 
     def test_split_has_no_overlap_between_train_and_test(self):
-        records = tuple(ExperienceRecord(id=str(i), category="c", text=f"t{i}") for i in range(10))
+        records = tuple(
+            ExperienceRecord(id=str(i), category="c", text=f"t{i}") for i in range(10)
+        )
         train, _, test = split(records, train=0.8, validation=0.1)
         train_ids = {r.id for r in train}
         test_ids = {r.id for r in test}
         self.assertTrue(train_ids.isdisjoint(test_ids))
 
     def test_split_is_deterministic(self):
-        records = tuple(ExperienceRecord(id=str(i), category="c", text=f"t{i}") for i in range(10))
+        records = tuple(
+            ExperienceRecord(id=str(i), category="c", text=f"t{i}") for i in range(10)
+        )
         first = split(records)
         second = split(records)
         self.assertEqual(first, second)
@@ -47,7 +51,10 @@ class TestDatasetFactory(unittest.TestCase):
         self.store.normalize("x")  # finisce in quarantena
         manifest = self.factory.build(category="conversazione")
         self.assertEqual(
-            manifest.splits["train"] + manifest.splits["validation"] + manifest.splits["test"], 3
+            manifest.splits["train"]
+            + manifest.splits["validation"]
+            + manifest.splits["test"],
+            3,
         )
 
     def test_build_is_reproducible(self):

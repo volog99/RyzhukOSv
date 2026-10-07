@@ -27,7 +27,9 @@ BASE = f"/api/local-model-profiles/{PID}/role-eval"
 
 def _perfect_ask(model, question, **_kw):
     rows = {r["question"]: r for r in role_eval.load_set("code")}
-    return " ".join(g.split("|")[0].strip() for g in rows[question]["must_include_any_of_each"])
+    return " ".join(
+        g.split("|")[0].strip() for g in rows[question]["must_include_any_of_each"]
+    )
 
 
 class RoleEvalRoutesCase(ServerCase):
@@ -62,7 +64,9 @@ class RoleEvalRoutesCase(ServerCase):
     def _operator_token(self) -> str:
         self.server_module._ensure_admin()
         self.call(
-            "POST", "/api/users", {"username": "oper43", "password": "pw", "role": "operator"}
+            "POST",
+            "/api/users",
+            {"username": "oper43", "password": "pw", "role": "operator"},
         )
         _s, body = self.call(
             "POST", "/api/login", {"username": "oper43", "password": "pw"}, token=False
@@ -85,7 +89,8 @@ class RoleEvalRoutesCase(ServerCase):
                 status, _body = self.call(method, path, body, token=token)
                 self.assertEqual(status, 403, (method, path, token))
         self.assertEqual(
-            lmp.get_profile(PID, lmp.DEFAULT_ARCHIVE_DIR)["quality"]["status"], "candidate"
+            lmp.get_profile(PID, lmp.DEFAULT_ARCHIVE_DIR)["quality"]["status"],
+            "candidate",
         )
 
     def test_run_then_read_report(self):
@@ -104,13 +109,17 @@ class RoleEvalRoutesCase(ServerCase):
         self.assertEqual(self.call("GET", BASE + "/general")[0], 400)
         self.assertEqual(self.call("POST", BASE, {"role": "general"})[0], 400)
         self.assertEqual(
-            self.call("POST", "/api/local-model-profiles/nope/role-eval", {"role": "code"})[0], 404
+            self.call(
+                "POST", "/api/local-model-profiles/nope/role-eval", {"role": "code"}
+            )[0],
+            404,
         )
 
     def test_vision_run_is_blocked_need_context(self):
         current = lmp.get_profile(PID, lmp.DEFAULT_ARCHIVE_DIR)
         lmp.save_profile(
-            {**current, "roles": {"assigned": ["code", "vision"]}}, dest_dir=lmp.DEFAULT_ARCHIVE_DIR
+            {**current, "roles": {"assigned": ["code", "vision"]}},
+            dest_dir=lmp.DEFAULT_ARCHIVE_DIR,
         )
         status, body = self.call("POST", BASE, {"role": "vision"})
         self.assertEqual(status, 200, body)
@@ -135,21 +144,28 @@ class RoleEvalRoutesCase(ServerCase):
         self.assertEqual((lmp.DEFAULT_ARCHIVE_DIR / f"{PID}.json").read_bytes(), before)
 
     def test_promote_without_report_is_404(self):
-        status, _body = self.call("POST", BASE + "/code/promote", {"approvedByOwner": True})
+        status, _body = self.call(
+            "POST", BASE + "/code/promote", {"approvedByOwner": True}
+        )
         self.assertEqual(status, 404)
 
     def test_promote_min_score_zero_is_422(self):
         self._save(min_score=0)
         self._run()
-        status, body = self.call("POST", BASE + "/code/promote", {"approvedByOwner": True})
+        status, body = self.call(
+            "POST", BASE + "/code/promote", {"approvedByOwner": True}
+        )
         self.assertEqual(status, 422, body)
         self.assertEqual(
-            lmp.get_profile(PID, lmp.DEFAULT_ARCHIVE_DIR)["quality"]["status"], "candidate"
+            lmp.get_profile(PID, lmp.DEFAULT_ARCHIVE_DIR)["quality"]["status"],
+            "candidate",
         )
 
     def test_promote_then_demote_via_run(self):
         self._run()
-        status, body = self.call("POST", BASE + "/code/promote", {"approvedByOwner": True})
+        status, body = self.call(
+            "POST", BASE + "/code/promote", {"approvedByOwner": True}
+        )
         self.assertEqual(status, 200, body)
         self.assertEqual(body["profile"]["quality"]["status"], "stable")
         self.assertEqual(
@@ -160,7 +176,8 @@ class RoleEvalRoutesCase(ServerCase):
         self.assertEqual(status, 200, body)
         self.assertTrue(body["demoted"])
         self.assertEqual(
-            lmp.get_profile(PID, lmp.DEFAULT_ARCHIVE_DIR)["quality"]["status"], "recovery"
+            lmp.get_profile(PID, lmp.DEFAULT_ARCHIVE_DIR)["quality"]["status"],
+            "recovery",
         )
 
 

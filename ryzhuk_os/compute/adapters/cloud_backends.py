@@ -92,9 +92,11 @@ class CloudAdapter:
             hourly_cost_usd=quote.hourly_usd,
             estimated_total_usd=quote.hourly_usd * Decimal(str(request.duration_hours))
             + quote.egress_estimate_usd,
-            availability=ComponentStatus.AVAILABLE
-            if quote.quotas_ok
-            else ComponentStatus.UNAVAILABLE,
+            availability=(
+                ComponentStatus.AVAILABLE
+                if quote.quotas_ok
+                else ComponentStatus.UNAVAILABLE
+            ),
             caveats=(f"regione={quote.region}",),
         )
 
@@ -106,7 +108,8 @@ class CloudAdapter:
     def destroy(self, resource_id: str) -> bool:
         """Verifica di distruzione: True solo se le risorse residue sono scomparse."""
         if self._destroy_fn is None:
-            return True  # nessuna risorsa è mai stata creata (fail-open sui soli mock)
+            # nessuna risorsa è mai stata creata (fail-open sui soli mock)
+            return True
         return self._destroy_fn(resource_id)
 
 

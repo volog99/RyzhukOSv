@@ -1,7 +1,12 @@
 import os
 import unittest
 
-from ryzhuk_os.execution_modes import ExecutionMode, ExecutionModeError, ExecutionProfile, resolve_profile
+from ryzhuk_os.execution_modes import (
+    ExecutionMode,
+    ExecutionModeError,
+    ExecutionProfile,
+    resolve_profile,
+)
 
 
 class ExecutionModesTests(unittest.TestCase):

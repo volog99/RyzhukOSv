@@ -1,9 +1,13 @@
 """Worker durevole: heartbeat, esecuzione e recovery automatica della coda."""
+
 from __future__ import annotations
+
 from dataclasses import dataclass
 from typing import Any, Callable
+
 from .agent_lifecycle import AgentLifecycle
 from .agent_recovery import AgentRecovery, RecoveryReport
+
 
 @dataclass(frozen=True)
 class WorkerResult:
@@ -12,10 +16,20 @@ class WorkerResult:
     status: str
     error: str = ""
 
+
 class DurableWorker:
     """Prende lavoro dalla coda, mantiene il lease vivo e libera/reinserisce il lavoro in modo governato."""
-    def __init__(self, lifecycle: AgentLifecycle, workflow_store: Any, execution: Any, *,
-                 agent_id: str, role: str = "worker", queue_timeout: float = 60.0) -> None:
+
+    def __init__(
+        self,
+        lifecycle: AgentLifecycle,
+        workflow_store: Any,
+        execution: Any,
+        *,
+        agent_id: str,
+        role: str = "worker",
+        queue_timeout: float = 60.0,
+    ) -> None:
         self.lifecycle = lifecycle
         self.workflow_store = workflow_store
         self.execution = execution
@@ -31,9 +45,17 @@ class DurableWorker:
                 raise
 
     def heartbeat(self, *, now: float, health: str = "healthy", detail: str = ""):
-        return self.lifecycle.heartbeat(self.agent_id, now=now, health=health, detail=detail)
+        return self.lifecycle.heartbeat(
+            self.agent_id, now=now, health=health, detail=detail
+        )
 
-    def tick(self, *, now: float, adapter_factory: Callable[[Any], Any], transient: bool = False) -> WorkerResult | None:
+    def tick(
+        self,
+        *,
+        now: float,
+        adapter_factory: Callable[[Any], Any],
+        transient: bool = False,
+    ) -> WorkerResult | None:
         self.lifecycle.sweep(now=now)
         if not self.lifecycle.can_accept(self.agent_id, now=now):
             return None

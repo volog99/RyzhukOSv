@@ -1,11 +1,15 @@
 """Attestation and provenance checks for model artifacts."""
+
 from __future__ import annotations
+
 import re
 from dataclasses import dataclass
+
 from ryzhuk_os.contracts.common import ContractValidationError
 from ryzhuk_os.contracts.model_management import ModelArtifact
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
 
 @dataclass(frozen=True)
 class ArtifactAttestation:
@@ -23,6 +27,7 @@ class ArtifactAttestation:
             "execution": self.execution,
             "leaseId": self.lease_id,
         }
+
 
 def attest_artifact(
     artifact: ModelArtifact, *, execution: str = "local", lease_id: str = ""

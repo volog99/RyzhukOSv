@@ -50,8 +50,13 @@ def _module_level_string_assignment(tree: ast.Module) -> dict[str, str]:
     for node in tree.body:
         if isinstance(node, ast.Assign):
             for target in node.targets:
-                if isinstance(target, ast.Name) and target.id == "__authoritative_service__":
-                    if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                if (
+                    isinstance(target, ast.Name)
+                    and target.id == "__authoritative_service__"
+                ):
+                    if isinstance(node.value, ast.Constant) and isinstance(
+                        node.value.value, str
+                    ):
                         out[target.id] = node.value.value
     return out
 
@@ -72,5 +77,6 @@ class TestSingleAuthoritativeServices(unittest.TestCase):
         for canonical in CANONICAL.values():
             self.assertTrue(
                 (PACKAGE / f"{canonical}.py").is_file(),
-                f"il servizio canonico {canonical!r} non esiste più in ryzhuk_os/",
+                f"il servizio canonico {
+                    canonical!r} non esiste più in ryzhuk_os/",
             )

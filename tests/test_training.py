@@ -17,7 +17,9 @@ class TestTrainingOrchestrator(unittest.TestCase):
 
     def test_submit_requires_a_known_base_artifact(self):
         with self.assertRaises(ContractValidationError):
-            self.orchestrator.submit(TrainingJob(id="j1", kind="lora", base_artifact_id="manca"))
+            self.orchestrator.submit(
+                TrainingJob(id="j1", kind="lora", base_artifact_id="manca")
+            )
 
     def test_a_successful_run_completes_with_metrics_and_checkpoint(self):
         self.orchestrator.submit(self._job())

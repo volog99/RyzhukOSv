@@ -4,12 +4,13 @@ A result can be insufficient for acceptance yet still contain verified, reusable
 evidence. This module classifies that evidence so retries can continue from it
 instead of paying to regenerate the same useful work.
 """
+
 from __future__ import annotations
 
-from dataclasses import dataclass
-from enum import Enum
 import hashlib
 import json
+from dataclasses import dataclass
+from enum import Enum
 from typing import Any
 
 
@@ -56,7 +57,9 @@ class ReuseDecision:
 def canonical_digest(value: Any) -> str:
     """Stable content identity for deduplication and no-repeat decisions."""
     try:
-        encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        encoded = json.dumps(
+            value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
     except (TypeError, ValueError):
         encoded = repr(value)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
@@ -103,4 +106,6 @@ def assess_reuse(
             missing,
         )
 
-    return ReuseDecision(ResultDisposition.REGENERATE, "no usable evidence remains", 0.0, missing)
+    return ReuseDecision(
+        ResultDisposition.REGENERATE, "no usable evidence remains", 0.0, missing
+    )

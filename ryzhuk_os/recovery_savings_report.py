@@ -4,9 +4,11 @@ This module is deliberately read-only: it consumes existing RecoveryMetrics and
 never invents token or cost savings. Estimated savings remain explicitly
 estimated; measured savings require caller-supplied baseline/actual usage.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
+
 from .recovery_metrics import RecoveryMetrics
 
 
@@ -25,7 +27,10 @@ class RecoverySavingsReport:
 
     @property
     def has_measured_savings(self) -> bool:
-        return self.measured_input_tokens_saved is not None or self.measured_cost_usd_saved is not None
+        return (
+            self.measured_input_tokens_saved is not None
+            or self.measured_cost_usd_saved is not None
+        )
 
 
 def build_report(
@@ -52,10 +57,14 @@ def build_report(
         estimated_input_tokens_avoided_per_reuse=per_reuse,
         actual_cost_usd=max(0.0, metrics.actual_cost_usd),
         measured_input_tokens_saved=(
-            None if measured_input_tokens_saved is None else max(0, measured_input_tokens_saved)
+            None
+            if measured_input_tokens_saved is None
+            else max(0, measured_input_tokens_saved)
         ),
         measured_cost_usd_saved=(
-            None if measured_cost_usd_saved is None else max(0.0, measured_cost_usd_saved)
+            None
+            if measured_cost_usd_saved is None
+            else max(0.0, measured_cost_usd_saved)
         ),
         quality_success_rate=quality_rate,
     )

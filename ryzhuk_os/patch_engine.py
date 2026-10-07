@@ -1,9 +1,11 @@
 """Safe, local-first patch engine for agent file changes."""
+
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
-import re
+
 
 @dataclass(frozen=True)
 class PatchResult:
@@ -13,13 +15,16 @@ class PatchResult:
     deletions: int = 0
     reason: str = ""
 
+
 class PatchEngine:
     """Validate and apply a restricted unified diff inside one workspace."""
 
     def __init__(self, root: str | Path):
         self.root = Path(root).resolve()
 
-    def validate_paths(self, patch: str, allowed_paths: tuple[str, ...] = ()) -> tuple[str, ...]:
+    def validate_paths(
+        self, patch: str, allowed_paths: tuple[str, ...] = ()
+    ) -> tuple[str, ...]:
         paths = tuple(dict.fromkeys(self._paths(patch)))
         allowed = set(allowed_paths)
         for path in paths:
@@ -34,8 +39,16 @@ class PatchEngine:
         paths = self.validate_paths(patch, allowed_paths)
         if not paths:
             return PatchResult("rejected", reason="no files in patch")
-        additions = sum(1 for line in patch.splitlines() if line.startswith("+") and not line.startswith("+++"))
-        deletions = sum(1 for line in patch.splitlines() if line.startswith("-") and not line.startswith("---"))
+        additions = sum(
+            1
+            for line in patch.splitlines()
+            if line.startswith("+") and not line.startswith("+++")
+        )
+        deletions = sum(
+            1
+            for line in patch.splitlines()
+            if line.startswith("-") and not line.startswith("---")
+        )
         return PatchResult("validated", paths, additions, deletions)
 
     def apply(self, patch: str, allowed_paths: tuple[str, ...] = ()) -> PatchResult:
@@ -49,7 +62,7 @@ class PatchEngine:
             if not lines[i].startswith("--- "):
                 i += 1
                 continue
-            old_raw = lines[i][4:].strip().split("\t", 1)[0]
+            lines[i][4:].strip().split("\t", 1)[0]
             i += 1
             if i >= len(lines) or not lines[i].startswith("+++ "):
                 raise ValueError("missing new-file header")
@@ -76,15 +89,21 @@ class PatchEngine:
                 while i < len(lines) and not lines[i].startswith(("@@", "--- ")):
                     h = lines[i]
                     if h.startswith(" "):
-                        expected = h[1:] + "\n"
+                        h[1:] + "\n"
                         if old_start < 0:
                             raise ValueError("invalid hunk")
-                        if cursor >= len(original) or original[cursor].rstrip("\n") != h[1:]:
+                        if (
+                            cursor >= len(original)
+                            or original[cursor].rstrip("\n") != h[1:]
+                        ):
                             raise ValueError("patch context mismatch")
                         output.append(original[cursor])
                         cursor += 1
                     elif h.startswith("-"):
-                        if cursor >= len(original) or original[cursor].rstrip("\n") != h[1:]:
+                        if (
+                            cursor >= len(original)
+                            or original[cursor].rstrip("\n") != h[1:]
+                        ):
                             raise ValueError("patch deletion mismatch")
                         cursor += 1
                     elif h.startswith("+"):
@@ -97,7 +116,12 @@ class PatchEngine:
             output.extend(original[cursor:])
             target.write_text("".join(output), encoding="utf-8")
             changed.append(path)
-        return PatchResult("applied", tuple(dict.fromkeys(changed)), result.insertions, result.deletions)
+        return PatchResult(
+            "applied",
+            tuple(dict.fromkeys(changed)),
+            result.insertions,
+            result.deletions,
+        )
 
     @staticmethod
     def _paths(patch: str) -> list[str]:

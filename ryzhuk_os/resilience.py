@@ -59,7 +59,10 @@ class CircuitBreaker:
 
     def record_failure(self) -> None:
         self.failures += 1
-        if self.state is CircuitState.HALF_OPEN or self.failures >= self.failure_threshold:
+        if (
+            self.state is CircuitState.HALF_OPEN
+            or self.failures >= self.failure_threshold
+        ):
             self.state = CircuitState.OPEN
             self.opened_at = self.clock()
 
@@ -121,14 +124,18 @@ class CircuitRegistry:
         breaker = self.breaker(key)
         left = 0.0
         if breaker.state is CircuitState.OPEN:
-            left = max(0.0, self._recovery_timeout - (self._clock() - breaker.opened_at))
+            left = max(
+                0.0, self._recovery_timeout - (self._clock() - breaker.opened_at)
+            )
         return {
             "state": breaker.state.value,
             "failures": breaker.failures,
             "secondsLeft": round(left, 3),
         }
 
-    def restore(self, key: str, state: str, failures: int, seconds_left: float) -> CircuitBreaker:
+    def restore(
+        self, key: str, state: str, failures: int, seconds_left: float
+    ) -> CircuitBreaker:
         """Rimette un breaker salvato, ancorando il tempo che resta a adesso."""
         breaker = self.breaker(key)
         breaker.failures = max(0, int(failures))

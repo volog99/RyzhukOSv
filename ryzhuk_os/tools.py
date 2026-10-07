@@ -152,7 +152,9 @@ def _native_name(server: str, tool: str) -> str:
     return cleaned[:64]
 
 
-def native_schemas(available, provider: str) -> tuple[list[dict], dict[str, tuple[str, str]]]:
+def native_schemas(
+    available, provider: str
+) -> tuple[list[dict], dict[str, tuple[str, str]]]:
     """Gli strumenti nella forma che un provider accetta come «tools».
 
     Restituisce gli schemi (Anthropic `input_schema`, OpenAI `parameters`) e una
@@ -164,12 +166,18 @@ def native_schemas(available, provider: str) -> tuple[list[dict], dict[str, tupl
     for server, tools in available:
         for tool in tools:
             name = _native_name(server, tool["name"])
-            description = " ".join((tool.get("description") or tool.get("title") or "").split())
+            description = " ".join(
+                (tool.get("description") or tool.get("title") or "").split()
+            )
             input_schema = dict(tool.get("inputSchema") or {})
             input_schema.setdefault("type", "object")
             if provider == "anthropic":
                 schemas.append(
-                    {"name": name, "description": description, "input_schema": input_schema}
+                    {
+                        "name": name,
+                        "description": description,
+                        "input_schema": input_schema,
+                    }
                 )
             else:
                 schemas.append(
@@ -222,7 +230,10 @@ def split_command(command: str) -> list[str]:
     """
     parts = shlex.split(command, posix=not sys.platform.startswith("win"))
     if sys.platform.startswith("win"):
-        parts = [p[1:-1] if len(p) >= 2 and p[0] == p[-1] and p[0] in "\"'" else p for p in parts]
+        parts = [
+            p[1:-1] if len(p) >= 2 and p[0] == p[-1] and p[0] in "\"'" else p
+            for p in parts
+        ]
     return parts
 
 
@@ -256,10 +267,14 @@ def permitted(command: str, allow: list[str]) -> tuple[bool, str]:
         wanted = split_command(prefix)
         if wanted and parts[: len(wanted)] == wanted:
             return True, ""
-    return False, (f"«{parts[0]}» non e' fra i comandi consentiti ({', '.join(allow)})")
+    return False, (f"«{
+        parts[0]}» non e' fra i comandi consentiti ({
+        ', '.join(allow)})")
 
 
-def run(command: str, cwd: str, timeout: float = TIMEOUT, sandboxed: bool = False) -> dict:
+def run(
+    command: str, cwd: str, timeout: float = TIMEOUT, sandboxed: bool = False
+) -> dict:
     """Esegue un comando gia' autorizzato e riporta cosa e' successo.
 
     Niente shell di sistema: il comando viene passato come lista di argomenti,

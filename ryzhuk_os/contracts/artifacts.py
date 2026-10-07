@@ -127,7 +127,9 @@ class Artifact:
             tests=tuple(data.get("tests", ())),
             license=str(data.get("license", "")),
             provenance=tuple(data.get("provenance", ())),
-            approval_state=ApprovalState(str(data.get("approvalState", ApprovalState.DRAFT.value))),
+            approval_state=ApprovalState(
+                str(data.get("approvalState", ApprovalState.DRAFT.value))
+            ),
             revision=int(data.get("revision", 0)),
             created_at=str(data.get("createdAt", utc_now())),
             schema_version=str(data.get("schemaVersion", "1.0")),

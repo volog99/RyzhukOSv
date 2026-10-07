@@ -32,7 +32,9 @@ class EditEngine:
         try:
             return confined_path(self.root, str(path))
         except ValueError as error:
-            raise ContractValidationError("edits are confined to the project root") from error
+            raise ContractValidationError(
+                "edits are confined to the project root"
+            ) from error
 
     def read(self, path: str | Path) -> str:
         target = self._resolve(path)

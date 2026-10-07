@@ -55,13 +55,21 @@ class OwnerInbox:
             raise ContractValidationError("item already resolved")
         if self.now and item.expires_at and item.expires_at <= self.now:
             raise ContractValidationError("stale approval: expired")
-        if action == "approve" and item.resource_hash and current_hash != item.resource_hash:
+        if (
+            action == "approve"
+            and item.resource_hash
+            and current_hash != item.resource_hash
+        ):
             raise ContractValidationError("resource hash mismatch")
         return self._set(
             item_id,
             replace(
                 item,
-                state={"approve": "approved", "deny": "denied", "postpone": "postponed"}[action],
+                state={
+                    "approve": "approved",
+                    "deny": "denied",
+                    "postpone": "postponed",
+                }[action],
             ),
         )
 
@@ -82,7 +90,8 @@ def inspect_resource(resource: dict) -> dict:
     for key, value in (resource or {}).items():
         lowered = key.lower()
         if any(
-            marker in lowered for marker in ("secret", "password", "token", "key", "credential")
+            marker in lowered
+            for marker in ("secret", "password", "token", "key", "credential")
         ):
             continue
         safe[key] = value

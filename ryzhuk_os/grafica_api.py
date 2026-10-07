@@ -57,7 +57,9 @@ def probe_ollama(
     open_url = opener or urllib.request.urlopen
     try:
         with open_url(url + "/api/tags", timeout=timeout) as response:
-            payload = json.loads(response.read().decode("utf-8", errors="replace") or "{}")
+            payload = json.loads(
+                response.read().decode("utf-8", errors="replace") or "{}"
+            )
         count = len(payload.get("models") or []) if isinstance(payload, dict) else 0
         result = (True, f"Ollama risponde su {url}: {count} modelli installati.")
     except (OSError, ValueError, urllib.error.URLError):
@@ -76,13 +78,25 @@ def _core_details(check: HealthCheck, mode_value: str) -> str:
     """La frase in italiano per un controllo di base (che nasce senza `detail`)."""
     text = {
         ("registro_firmato", "healthy"): "Il registro firmato è integro.",
-        ("registro_firmato", "degraded"): "La verifica del registro firmato non è riuscita.",
+        (
+            "registro_firmato",
+            "degraded",
+        ): "La verifica del registro firmato non è riuscita.",
         ("governor", "healthy"): f"Il Governor è in modalità {mode_value}.",
-        ("governor", "degraded"): f"Il Governor è in modalità {mode_value}: non è autonomo.",
-        ("tool", "healthy"): "Nessun interruttore di sicurezza degli strumenti è aperto.",
+        (
+            "governor",
+            "degraded",
+        ): f"Il Governor è in modalità {mode_value}: non è autonomo.",
+        (
+            "tool",
+            "healthy",
+        ): "Nessun interruttore di sicurezza degli strumenti è aperto.",
         ("tool", "degraded"): "Un interruttore di sicurezza degli strumenti è aperto.",
         ("emergenza", "healthy"): "Nessun arresto di emergenza attivo.",
-        ("emergenza", "unavailable"): "Un arresto di emergenza è attivo: il lavoro è bloccato.",
+        (
+            "emergenza",
+            "unavailable",
+        ): "Un arresto di emergenza è attivo: il lavoro è bloccato.",
     }
     return text.get((check.component, check.status), "")
 
@@ -103,29 +117,35 @@ def health_report(
     mode = assistant_adapter.governor_mode(store)
     emergency = assistant_adapter.emergency_indicators(store, compute_control)
     blocked = any(bool(indicator["active"]) for indicator in emergency.values())
-    base = assistant_adapter.core_health_checks(store, mode, store.tools.summary(), blocked)
+    base = assistant_adapter.core_health_checks(
+        store, mode, store.tools.summary(), blocked
+    )
     checks = [
-        HealthCheck(c.component, c.status, c.detail or _core_details(c, mode.value)) for c in base
+        HealthCheck(c.component, c.status, c.detail or _core_details(c, mode.value))
+        for c in base
     ]
     reachable, sentence = (ollama or probe_ollama)()
-    checks.append(HealthCheck("ollama", "healthy" if reachable else "degraded", sentence))
+    checks.append(
+        HealthCheck("ollama", "healthy" if reachable else "degraded", sentence)
+    )
     if scheduler is not None:
         running = bool(getattr(scheduler, "running", False))
         checks.append(
             HealthCheck(
                 "scheduler",
                 "healthy" if running else "degraded",
-                "Il pianificatore è in funzione."
-                if running
-                else "Il pianificatore non è in funzione: le attività programmate non partono.",
+                (
+                    "Il pianificatore è in funzione."
+                    if running
+                    else "Il pianificatore non è in funzione: le attività programmate non partono."
+                ),
             )
         )
     if terminals is not None:
         sessions = terminals.list_sessions()
         alive = sum(1 for s in sessions if s.get("alive"))
-        checks.append(
-            HealthCheck("terminale", "healthy", f"{alive} sessioni attive su {len(sessions)}.")
-        )
+        checks.append(HealthCheck("terminale", "healthy", f"{alive} sessioni attive su {
+                    len(sessions)}."))
     report = summarize(checks)
     report["items"] = [
         {
@@ -145,7 +165,9 @@ def health_report(
 def _iso(timestamp: float | None) -> str | None:
     if not timestamp:
         return None
-    return dt.datetime.fromtimestamp(timestamp, tz=dt.timezone.utc).isoformat(timespec="seconds")
+    return dt.datetime.fromtimestamp(timestamp, tz=dt.timezone.utc).isoformat(
+        timespec="seconds"
+    )
 
 
 def _entry(
@@ -218,7 +240,11 @@ def errors_report(
                 "salute-" + str(row.get("component")),
                 "grave" if status == "unavailable" else "degradato",
                 "salute",
-                f"{label} non disponibile" if status == "unavailable" else f"{label} degradato",
+                (
+                    f"{label} non disponibile"
+                    if status == "unavailable"
+                    else f"{label} degradato"
+                ),
                 cause=str(row.get("detail") or ""),
                 suggestion=ollama_hint if row.get("component") == "ollama" else "",
             )
@@ -243,7 +269,8 @@ def errors_report(
             )
     order = {"grave": 0, "degradato": 1, "flusso": 2}
     items.sort(key=lambda e: e["at"] or "", reverse=True)  # recenti prima...
-    items.sort(key=lambda e: order[e["severity"]])  # ...poi per gravita' (stabile)
+    # ...poi per gravita' (stabile)
+    items.sort(key=lambda e: order[e["severity"]])
     return {"errors": items, "count": len(items)}
 
 
@@ -274,7 +301,9 @@ def active_model(store: Any) -> dict[str, Any]:
             " WHERE model != '' AND model != 'sconosciuto'"
             " ORDER BY created_at DESC, rowid DESC LIMIT 1"
         )
-    except Exception:  # noqa: BLE001 - un registro illeggibile non deve rompere la plancia
+    except (
+        Exception
+    ):  # noqa: BLE001 - un registro illeggibile non deve rompere la plancia
         row = None
     if not row:
         return empty
@@ -286,7 +315,8 @@ def active_model(store: Any) -> dict[str, Any]:
         rates = pricing.rates(provider, model)
         if rates:
             hint = "$ {} / {} per 1M token (ingresso / uscita)".format(
-                f"{rates['in']:.2f}".replace(".", ","), f"{rates['out']:.2f}".replace(".", ",")
+                f"{rates['in']:.2f}".replace(".", ","),
+                f"{rates['out']:.2f}".replace(".", ","),
             )
     return {
         "model": model,

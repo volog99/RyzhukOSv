@@ -48,7 +48,9 @@ class FakeProvider:
         cancelled=lambda: False,
         register=lambda _p: None,
     ):
-        self.calls.append({"provider": agent.get("provider"), "model": agent.get("model")})
+        self.calls.append(
+            {"provider": agent.get("provider"), "model": agent.get("model")}
+        )
         if self.fail:
             raise ProviderError(self.fail)
         on_chunk(self.reply(agent, messages))
@@ -83,11 +85,17 @@ class RouterCase(unittest.TestCase):
         providers.installed_models = lambda base="": list(names)
 
     def _credential(self, provider="deepseek") -> str:
-        return self.store.add_credential(provider, "principale", "sk-segretissima12345")["id"]
+        return self.store.add_credential(
+            provider, "principale", "sk-segretissima12345"
+        )["id"]
 
     def _router_agent(self) -> dict:
         return self.store.add_agent(
-            name="Router", kind="api", provider="deepseek", model="deepseek-flash", role="router"
+            name="Router",
+            kind="api",
+            provider="deepseek",
+            model="deepseek-flash",
+            role="router",
         )
 
 
@@ -120,7 +128,9 @@ class TestMenuIncludesLocal(RouterCase):
         self._credential("openrouter")
         prompt = router.compose_router_prompt(self.store, CostMode.ZERO_BUDGET)
         self.assertIn("openrouter/free", prompt)
-        self.assertNotIn("anthropic/claude-sonnet-5", prompt)  # a pagamento via OpenRouter
+        self.assertNotIn(
+            "anthropic/claude-sonnet-5", prompt
+        )  # a pagamento via OpenRouter
 
 
 class TestValidTargetZeroBudget(RouterCase):
@@ -139,7 +149,8 @@ class TestValidTargetZeroBudget(RouterCase):
     def test_without_cost_mode_the_old_behaviour_is_unchanged(self):
         cred_id = self._credential("deepseek")
         target, why = router._valid_target(
-            self.store, {"provider": "deepseek", "modello": "inesistente", "chiave": cred_id}
+            self.store,
+            {"provider": "deepseek", "modello": "inesistente", "chiave": cred_id},
         )
         self.assertIsNone(target)
         self.assertIn("catalogo", why)
@@ -214,19 +225,25 @@ class TestRouteEndToEnd(RouterCase):
         self.assertIsInstance(decoded, RoutingDecisionRecord)
         self.assertEqual(decoded.chosen, "ollama/qwen3.5:9b")
 
-    def test_without_ever_saving_modalita_costi_the_fallback_is_unchanged_from_before_t012(self):
+    def test_without_ever_saving_modalita_costi_the_fallback_is_unchanged_from_before_t012(
+        self,
+    ):
         """Chi non ha mai salvato «Modalita' costi» non vede cambiare il
         ripiego del router: il local-first parte dal primo salvataggio
         esplicito (vedi `router._route_fallback_cost_mode`)."""
         self._credential("deepseek")
         self.with_local_models("qwen3.5:9b")  # installato, ma non deve vincere
         self.install(FakeProvider(reply=lambda agent, m: "non so decidere"))
-        result = router.route(self.store, self.hub, "fai qualcosa", self._router_agent())
+        result = router.route(
+            self.store, self.hub, "fai qualcosa", self._router_agent()
+        )
         self.assertEqual(result["provider"], "deepseek")
         self.assertEqual(result["model"], "deepseek-v4-pro")
         self.assertIn("scelta prudente", result["reason"])
 
-    def test_zero_budget_never_reaches_a_paid_model_even_when_the_router_picks_one(self):
+    def test_zero_budget_never_reaches_a_paid_model_even_when_the_router_picks_one(
+        self,
+    ):
         cred_id = self._credential("deepseek")
         self.store.set_setting("modalita_costi", "zero_budget")
 
@@ -237,7 +254,9 @@ class TestRouteEndToEnd(RouterCase):
             )
 
         fake = self.install(FakeProvider(reply=reply))
-        result = router.route(self.store, self.hub, "un compito qualsiasi", self._router_agent())
+        result = router.route(
+            self.store, self.hub, "un compito qualsiasi", self._router_agent()
+        )
         # Nessuna chiamata e' mai arrivata a un modello a pagamento: ne' la
         # classificazione (bloccata dal Governor, zero_budget) ne' l'inoltro
         # (mai raggiunto). Un errore esplicito, non un blocco silenzioso.
@@ -251,8 +270,12 @@ class TestAutoAgentUsesThePolicy(RouterCase):
     def test_auto_agent_resolves_to_the_local_model(self):
         self.with_local_models("qwen3.5:9b")
         fake = self.install(FakeProvider())
-        agent = self.store.add_agent(name="Automatico", kind="api", provider="", model="auto")
-        job = self.hub.ask(agent, "", [{"role": "user", "content": [{"text": "ciao"}]}], "t1")
+        agent = self.store.add_agent(
+            name="Automatico", kind="api", provider="", model="auto"
+        )
+        job = self.hub.ask(
+            agent, "", [{"role": "user", "content": [{"text": "ciao"}]}], "t1"
+        )
         self.assertEqual(fake.calls[0]["provider"], "ollama")
         self.assertEqual(fake.calls[0]["model"], "qwen3.5:9b")
         self.assertEqual(job.text, "[Automatico] ok")

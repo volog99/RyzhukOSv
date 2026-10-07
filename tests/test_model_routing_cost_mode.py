@@ -23,7 +23,9 @@ class TestZeroBudget(unittest.TestCase):
     def test_never_returns_a_paid_model(self):
         gateway = _gateway_with_local()
         decision = route(
-            RouteRequest(alias="balanced-general", role="Backend", cost_mode=CostMode.ZERO_BUDGET),
+            RouteRequest(
+                alias="balanced-general", role="Backend", cost_mode=CostMode.ZERO_BUDGET
+            ),
             gateway=gateway,
             ready=ALL_READY,
         )
@@ -34,7 +36,9 @@ class TestZeroBudget(unittest.TestCase):
         with self.assertRaises(ContractValidationError):
             route(
                 RouteRequest(
-                    alias="reasoning-premium", role="Director", cost_mode=CostMode.ZERO_BUDGET
+                    alias="reasoning-premium",
+                    role="Director",
+                    cost_mode=CostMode.ZERO_BUDGET,
                 ),
                 gateway=gateway,
                 ready=ALL_READY,
@@ -46,7 +50,9 @@ class TestBudgetProtetto(unittest.TestCase):
         gateway = _gateway_with_local()
         decision = route(
             RouteRequest(
-                alias="balanced-general", role="Backend", cost_mode=CostMode.BUDGET_PROTETTO
+                alias="balanced-general",
+                role="Backend",
+                cost_mode=CostMode.BUDGET_PROTETTO,
             ),
             gateway=gateway,
             ready=ALL_READY,
@@ -63,7 +69,9 @@ class TestPremiumIsUnchanged(unittest.TestCase):
     def test_premium_matches_the_pre_existing_decision(self):
         gateway = _gateway_with_local()
         decision = route(
-            RouteRequest(alias="economy-fast", role="Triage", cost_mode=CostMode.PREMIUM),
+            RouteRequest(
+                alias="economy-fast", role="Triage", cost_mode=CostMode.PREMIUM
+            ),
             gateway=gateway,
             ready=ALL_READY,
         )
@@ -72,7 +80,9 @@ class TestPremiumIsUnchanged(unittest.TestCase):
     def test_premium_does_not_prefer_the_local_model(self):
         gateway = _gateway_with_local()
         decision = route(
-            RouteRequest(alias="balanced-general", role="Backend", cost_mode=CostMode.PREMIUM),
+            RouteRequest(
+                alias="balanced-general", role="Backend", cost_mode=CostMode.PREMIUM
+            ),
             gateway=gateway,
             ready=ALL_READY,
         )
@@ -99,7 +109,9 @@ class TestFinalSettingIsLocalOnly(unittest.TestCase):
         with self.assertRaises(ContractValidationError):
             route(
                 RouteRequest(
-                    alias="balanced-general", role="Local Setter", purpose="final_setting"
+                    alias="balanced-general",
+                    role="Local Setter",
+                    purpose="final_setting",
                 ),
                 gateway=gateway,
                 ready=ALL_READY,

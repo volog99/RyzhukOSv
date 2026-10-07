@@ -5,7 +5,9 @@ from ryzhuk_os.experience import ExperienceRecord, ExperienceStore, contains_sec
 
 
 def _record(record_id, text="", category="conversazione", expires_at=""):
-    return ExperienceRecord(id=record_id, category=category, text=text, expires_at=expires_at)
+    return ExperienceRecord(
+        id=record_id, category=category, text=text, expires_at=expires_at
+    )
 
 
 class TestExperienceStore(unittest.TestCase):

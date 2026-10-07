@@ -68,7 +68,9 @@ class AdapterRouteCase(ServerCase):
 
 class TestAuth(AdapterRouteCase):
     def test_missing_bearer_is_rejected(self):
-        status, body = self.adapter_call("GET", "/api/assistant-adapter/v1/identity", bearer=None)
+        status, body = self.adapter_call(
+            "GET", "/api/assistant-adapter/v1/identity", bearer=None
+        )
         self.assertEqual(status, 401)
 
     def test_wrong_bearer_is_rejected(self):
@@ -96,9 +98,12 @@ class TestAuth(AdapterRouteCase):
             "GET", "/api/assistant-adapter/v1/identity", bearer="Bearer " + session
         )
         self.assertEqual(status, 401)
-        # E nemmeno il token del pannello (X-Hub-Token) stesso, come header diverso.
+        # E nemmeno il token del pannello (X-Hub-Token) stesso, come header
+        # diverso.
         status, body = self.adapter_call(
-            "GET", "/api/assistant-adapter/v1/identity", bearer="Bearer " + self.server_module.TOKEN
+            "GET",
+            "/api/assistant-adapter/v1/identity",
+            bearer="Bearer " + self.server_module.TOKEN,
         )
         self.assertEqual(status, 401)
 
@@ -119,7 +124,9 @@ class TestIdentityStateGraph(AdapterRouteCase):
         status, body = self.adapter_call("GET", "/api/assistant-adapter/v1/state")
         self.assertEqual(status, 200)
         self.assertFalse(body["mock"])
-        self.assertIn(body["governorMode"], ("observer", "research", "sandbox", "autonomous"))
+        self.assertIn(
+            body["governorMode"], ("observer", "research", "sandbox", "autonomous")
+        )
         self.assertIn("tasks", body)
         self.assertIn("tools", body)
 
@@ -151,7 +158,9 @@ class TestIdentityStateGraph(AdapterRouteCase):
         self.assertTrue(all(node["mock"] is False for node in body["nodes"]))
 
     def test_read_only_routes_need_no_origin_headers(self):
-        status, _body = self.adapter_call("GET", "/api/assistant-adapter/v1/state", origin=None)
+        status, _body = self.adapter_call(
+            "GET", "/api/assistant-adapter/v1/state", origin=None
+        )
         self.assertEqual(status, 200)
 
 
@@ -184,7 +193,11 @@ class TestTasks(AdapterRouteCase):
         status, body = self.adapter_call(
             "POST",
             "/api/assistant-adapter/v1/tasks",
-            {"office": "web", "title": "Sistema il modulo pagamenti", "detail": "urgente"},
+            {
+                "office": "web",
+                "title": "Sistema il modulo pagamenti",
+                "detail": "urgente",
+            },
         )
         self.assertEqual(status, 201)
         task = self.server_module.STORE.task(body["task"]["id"])
@@ -237,7 +250,9 @@ class TestTasks(AdapterRouteCase):
         self.assertEqual(body["inbox"]["kind"], "approval")
         # Non deve essere stato eseguito: nessun task nuovo nella coda reale.
         self.assertEqual(len(self.server_module.STORE.tasks()), before)
-        pending_ids = {item.id for item in self.server_module.cognitive_service.inbox.pending()}
+        pending_ids = {
+            item.id for item in self.server_module.cognitive_service.inbox.pending()
+        }
         self.assertIn(body["inbox"]["id"], pending_ids)
 
 
@@ -255,11 +270,15 @@ class TestProposals(AdapterRouteCase):
         )
         listing = self.server_module.selfedit.Editor(self.server_module.STORE).listing()
         target = next((p for p in listing if p.endswith("README.md")), listing[0])
-        original = (self.server_module.selfedit.ROOT / target).read_text(encoding="utf-8")
+        original = (self.server_module.selfedit.ROOT / target).read_text(
+            encoding="utf-8"
+        )
         # Una riga che compare una sola volta: la proposta richiede un testo
         # univoco, e la prima riga di un README puo' ripetersi (es. il titolo).
         first_line = next(
-            line for line in original.splitlines() if line.strip() and original.count(line) == 1
+            line
+            for line in original.splitlines()
+            if line.strip() and original.count(line) == 1
         )
         status, body = self.adapter_call(
             "POST",
@@ -273,8 +292,11 @@ class TestProposals(AdapterRouteCase):
         )
         self.assertEqual(status, 201)
         self.assertEqual(body["proposal"]["state"], "proposta")
-        current = (self.server_module.selfedit.ROOT / target).read_text(encoding="utf-8")
-        self.assertEqual(current, original)  # il file reale non e' stato toccato
+        current = (self.server_module.selfedit.ROOT / target).read_text(
+            encoding="utf-8"
+        )
+        # il file reale non e' stato toccato
+        self.assertEqual(current, original)
 
     def test_is_403_when_codice_is_off(self):
         # "codice" e' OFF di default: senza concederlo, la rotta nega (B3).
@@ -320,7 +342,9 @@ class TestAudit(AdapterRouteCase):
     }
 
     def test_a_valid_envelope_is_annotated_in_the_signed_ledger(self):
-        status, body = self.adapter_call("POST", "/api/assistant-adapter/v1/audit", self.ENVELOPE)
+        status, body = self.adapter_call(
+            "POST", "/api/assistant-adapter/v1/audit", self.ENVELOPE
+        )
         self.assertEqual(status, 201)
         last = self.server_module.STORE.ledger.read(limit=1)[0]
         self.assertEqual(last["actorId"], "ryzhuk-assistant")
@@ -359,7 +383,9 @@ class TestModelsRouteAndContextBuild(AdapterRouteCase):
         }
         general_status, general_body = self.call("POST", "/api/models/route", payload)
         self.assertEqual(general_status, 200)
-        status, body = self.adapter_call("POST", "/api/assistant-adapter/v1/models/route", payload)
+        status, body = self.adapter_call(
+            "POST", "/api/assistant-adapter/v1/models/route", payload
+        )
         self.assertEqual(status, 200)
         self.assertEqual(body, general_body)
 
@@ -452,7 +478,9 @@ class TestSharedMemory(AdapterRouteCase):
         # Database condiviso dalla classe: si ripristina a fine test.
         self.addCleanup(self.server_module.STORE.delete_setting, "cap.memoria")
         self.server_module.STORE.set_setting("cap.memoria", "off")
-        status, body = self.adapter_call("GET", "/api/assistant-adapter/v1/memory/search?q=prova")
+        status, body = self.adapter_call(
+            "GET", "/api/assistant-adapter/v1/memory/search?q=prova"
+        )
         self.assertEqual(status, 403)
         self.assertEqual(body["capability"], "memoria")
 
@@ -483,7 +511,9 @@ class TestSharedMemory(AdapterRouteCase):
             "/api/memory/project/sito",
             {"text": "la chiave e' segretissima", "sensitivity": "secret"},
         )
-        status, body = self.adapter_call("GET", "/api/assistant-adapter/v1/memory/search?q=chiave")
+        status, body = self.adapter_call(
+            "GET", "/api/assistant-adapter/v1/memory/search?q=chiave"
+        )
         self.assertEqual(status, 200)
         self.assertTrue(body["results"])
         for row in body["results"]:
@@ -568,9 +598,13 @@ class TestSharedMemory(AdapterRouteCase):
 
     def test_propose_is_403_when_memoria_scrittura_is_off(self):
         # Database condiviso dalla classe: si ripristina a fine test.
-        self.addCleanup(self.server_module.STORE.delete_setting, "cap.memoria_scrittura")
+        self.addCleanup(
+            self.server_module.STORE.delete_setting, "cap.memoria_scrittura"
+        )
         self.server_module.STORE.set_setting("cap.memoria_scrittura", "off")
-        payload = {"candidates": [{"level": "project", "scopeId": "sito", "text": "prova"}]}
+        payload = {
+            "candidates": [{"level": "project", "scopeId": "sito", "text": "prova"}]
+        }
         status, body = self.adapter_call(
             "POST", "/api/assistant-adapter/v1/memory/propose", payload
         )
@@ -578,7 +612,9 @@ class TestSharedMemory(AdapterRouteCase):
         self.assertEqual(body["capability"], "memoria_scrittura")
 
     def test_propose_untrusted_content_is_always_403(self):
-        payload = {"candidates": [{"level": "project", "scopeId": "sito", "text": "prova"}]}
+        payload = {
+            "candidates": [{"level": "project", "scopeId": "sito", "text": "prova"}]
+        }
         status, _body = self.adapter_call(
             "POST",
             "/api/assistant-adapter/v1/memory/propose",
@@ -618,7 +654,9 @@ class TestPermissionsSync(AdapterRouteCase):
             self.server_module.STORE, {"memoria": "on"}
         )
         status, body = self.adapter_call(
-            "PUT", "/api/assistant-adapter/v1/permissions", {"permissions": {"memory_read": "on"}}
+            "PUT",
+            "/api/assistant-adapter/v1/permissions",
+            {"permissions": {"memory_read": "on"}},
         )
         self.assertEqual(status, 200)
         self.assertEqual(body["applied"]["memoria"], "on")
@@ -661,7 +699,9 @@ class TestPermissionsSync(AdapterRouteCase):
         self.assertEqual(body["applied"]["comandi"], "off")
 
     def test_unknown_permission_is_rejected_with_400_and_nothing_applied(self):
-        _status, before = self.adapter_call("GET", "/api/assistant-adapter/v1/permissions")
+        _status, before = self.adapter_call(
+            "GET", "/api/assistant-adapter/v1/permissions"
+        )
         status, body = self.adapter_call(
             "PUT",
             "/api/assistant-adapter/v1/permissions",
@@ -669,7 +709,9 @@ class TestPermissionsSync(AdapterRouteCase):
         )
         self.assertEqual(status, 400)
         self.assertIn("vola_a_caso", body["unknown"])
-        _status, after = self.adapter_call("GET", "/api/assistant-adapter/v1/permissions")
+        _status, after = self.adapter_call(
+            "GET", "/api/assistant-adapter/v1/permissions"
+        )
         self.assertEqual(after["permissions"], before["permissions"])
 
     def test_governor_manage_is_never_granted(self):
@@ -688,7 +730,9 @@ class TestPermissionsSync(AdapterRouteCase):
         # "memoria" e' ON di default: chiedere "off" e' un cambiamento vero,
         # cosi' il diff nel dettaglio del registro non e' vuoto.
         status, body = self.adapter_call(
-            "PUT", "/api/assistant-adapter/v1/permissions", {"permissions": {"memory_read": "off"}}
+            "PUT",
+            "/api/assistant-adapter/v1/permissions",
+            {"permissions": {"memory_read": "off"}},
         )
         self.assertEqual(status, 200)
         after = self.server_module.STORE.ledger.read(limit=1000)
@@ -777,7 +821,9 @@ class TestLocalModelProfiles(AdapterRouteCase):
         )
         self.assertEqual(status, 200)
         self.assertIsNone(body["currentRevision"])
-        self.assertTrue(any(change["path"] == "ollama_tag" for change in body["changes"]))
+        self.assertTrue(
+            any(change["path"] == "ollama_tag" for change in body["changes"])
+        )
         status, _body = self.adapter_call("GET", self.BASE_PATH, origin=None)
         self.assertEqual(status, 404)  # il diff non ha creato il profilo
 
@@ -837,7 +883,9 @@ class TestLocalModelProfiles(AdapterRouteCase):
         )
         self.assertEqual(status, 200)
         rows = self.server_module.STORE.ledger.read(limit=1000)
-        saved = next(row for row in rows if row["action"] == "local_model_profile.saved")
+        saved = next(
+            row for row in rows if row["action"] == "local_model_profile.saved"
+        )
         self.assertEqual(saved["actor"], "agente")
         self.assertEqual(saved["actorId"], "ryzhuk-assistant")
 
@@ -859,12 +907,16 @@ class TestLocalModelProfiles(AdapterRouteCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["profile"]["generation"]["temperature"], 0.2)
         rows = self.server_module.STORE.ledger.read(limit=1000)
-        rolled = next(row for row in rows if row["action"] == "local_model_profile.rollback")
+        rolled = next(
+            row for row in rows if row["action"] == "local_model_profile.rollback"
+        )
         self.assertEqual(rolled["actorId"], "ryzhuk-assistant")
 
     def test_rollback_of_an_unknown_profile_is_404(self):
         status, body = self.adapter_call(
-            "POST", "/api/assistant-adapter/v1/local-models/profiles/non-esiste/rollback", {}
+            "POST",
+            "/api/assistant-adapter/v1/local-models/profiles/non-esiste/rollback",
+            {},
         )
         self.assertEqual(status, 404)
 
@@ -893,7 +945,11 @@ class TestEmergency(AdapterRouteCase):
     dell'adattatore che nessun'altra parte del sistema puo' mai attivare."""
 
     WRITE_ROUTES = (
-        ("POST", "/api/assistant-adapter/v1/tasks", {"office": "web", "title": "Bloccato"}),
+        (
+            "POST",
+            "/api/assistant-adapter/v1/tasks",
+            {"office": "web", "title": "Bloccato"},
+        ),
         (
             "POST",
             "/api/assistant-adapter/v1/proposals",
@@ -905,11 +961,19 @@ class TestEmergency(AdapterRouteCase):
             "/api/assistant-adapter/v1/models/route",
             {"alias": "economy-fast", "role": "Triage"},
         ),
-        ("POST", "/api/assistant-adapter/v1/context/build", {"query": "prova emergenza"}),
+        (
+            "POST",
+            "/api/assistant-adapter/v1/context/build",
+            {"query": "prova emergenza"},
+        ),
         (
             "POST",
             "/api/assistant-adapter/v1/memory/propose",
-            {"candidates": [{"level": "project", "scopeId": "sito", "text": "prova emergenza"}]},
+            {
+                "candidates": [
+                    {"level": "project", "scopeId": "sito", "text": "prova emergenza"}
+                ]
+            },
         ),
         (
             "PUT",
@@ -933,7 +997,9 @@ class TestEmergency(AdapterRouteCase):
         ),
     )
 
-    def test_the_real_security_kill_switch_blocks_every_write_with_423_then_releases(self):
+    def test_the_real_security_kill_switch_blocks_every_write_with_423_then_releases(
+        self,
+    ):
         status, _ = self.call(
             "POST", "/api/security/killswitch", {"action": "pull", "scope": "global"}
         )
@@ -945,7 +1011,9 @@ class TestEmergency(AdapterRouteCase):
                     self.assertEqual(status, 423)
         finally:
             status, _ = self.call(
-                "POST", "/api/security/killswitch", {"action": "release", "scope": "global"}
+                "POST",
+                "/api/security/killswitch",
+                {"action": "release", "scope": "global"},
             )
             self.assertEqual(status, 200)
         # Freno tolto per davvero: la scrittura torna a passare (200/201/202).
@@ -956,9 +1024,13 @@ class TestEmergency(AdapterRouteCase):
         )
         self.assertEqual(status, 201)
 
-    def test_the_real_compute_kill_switch_blocks_every_write_with_423_then_releases(self):
+    def test_the_real_compute_kill_switch_blocks_every_write_with_423_then_releases(
+        self,
+    ):
         status, _ = self.call(
-            "POST", "/api/compute/kill-switch", {"confirm": True, "reason": "prova T-017"}
+            "POST",
+            "/api/compute/kill-switch",
+            {"confirm": True, "reason": "prova T-017"},
         )
         self.assertEqual(status, 200)
         try:
@@ -967,7 +1039,9 @@ class TestEmergency(AdapterRouteCase):
                     status, _ = self.adapter_call(method, path, payload)
                     self.assertEqual(status, 423)
         finally:
-            status, _ = self.call("POST", "/api/compute/kill-switch/release", {"confirm": True})
+            status, _ = self.call(
+                "POST", "/api/compute/kill-switch/release", {"confirm": True}
+            )
             self.assertEqual(status, 200)
         status, body = self.adapter_call(
             "POST",
@@ -982,11 +1056,15 @@ class TestEmergency(AdapterRouteCase):
         )
         self.assertEqual(status, 200)
         try:
-            status, _body = self.adapter_call("GET", "/api/assistant-adapter/v1/state", origin=None)
+            status, _body = self.adapter_call(
+                "GET", "/api/assistant-adapter/v1/state", origin=None
+            )
             self.assertEqual(status, 200)
         finally:
             status, _ = self.call(
-                "POST", "/api/security/killswitch", {"action": "release", "scope": "global"}
+                "POST",
+                "/api/security/killswitch",
+                {"action": "release", "scope": "global"},
             )
             self.assertEqual(status, 200)
 

@@ -154,7 +154,8 @@ def fetch(url: str) -> dict:
         content_type = response.headers.get("Content-Type", "")
         data = response.content[: FETCH_BYTES + 1]
     except httpx.HTTPStatusError as error:
-        return {"ok": False, "text": f"la pagina ha risposto HTTP {error.response.status_code}"}
+        return {"ok": False, "text": f"la pagina ha risposto HTTP {
+                error.response.status_code}"}
     except httpx.HTTPError as error:
         return {"ok": False, "text": f"non raggiungibile: {error}"}
     except Exception as error:  # noqa: BLE001 - un errore strano non ferma il turno
@@ -173,7 +174,11 @@ def fetch(url: str) -> dict:
     body = _plain(text).strip() or "(nessun testo leggibile nella pagina)"
     if clipped:
         body += f"\n[...pagina troncata a {FETCH_BYTES} byte]"
-    return {"ok": True, "text": body[:OUTPUT_LIMIT], "truncated": len(body) > OUTPUT_LIMIT}
+    return {
+        "ok": True,
+        "text": body[:OUTPUT_LIMIT],
+        "truncated": len(body) > OUTPUT_LIMIT,
+    }
 
 
 def search(query: str, key: str) -> dict:
@@ -200,7 +205,8 @@ def search(query: str, key: str) -> dict:
         )
         payload = response.json()
     except httpx.HTTPStatusError as error:
-        return {"ok": False, "text": f"la ricerca ha risposto HTTP {error.response.status_code}"}
+        return {"ok": False, "text": f"la ricerca ha risposto HTTP {
+                error.response.status_code}"}
     except httpx.HTTPError as error:
         return {"ok": False, "text": f"non raggiungibile: {error}"}
     except Exception as error:  # noqa: BLE001
@@ -215,7 +221,11 @@ def search(query: str, key: str) -> dict:
     if not rows:
         return {"ok": True, "text": "nessun risultato", "truncated": False}
     body = "\n\n".join(rows)
-    return {"ok": True, "text": body[:OUTPUT_LIMIT], "truncated": len(body) > OUTPUT_LIMIT}
+    return {
+        "ok": True,
+        "text": body[:OUTPUT_LIMIT],
+        "truncated": len(body) > OUTPUT_LIMIT,
+    }
 
 
 def execute(agent: dict, gate, store, rows: list[dict]) -> str:

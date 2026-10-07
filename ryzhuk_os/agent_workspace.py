@@ -1,4 +1,5 @@
 """Unified operational workspace for one agent."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

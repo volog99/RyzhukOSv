@@ -8,7 +8,13 @@ class TestDataCenter(unittest.TestCase):
     def test_state_exposes_vault_lineage_and_feedback(self):
         center = DataCenter()
         state = center.state()
-        for key in ("vaultSize", "vaultIntegrity", "lineageNodes", "feedbackCount", "revokedCount"):
+        for key in (
+            "vaultSize",
+            "vaultIntegrity",
+            "lineageNodes",
+            "feedbackCount",
+            "revokedCount",
+        ):
             self.assertIn(key, state)
         self.assertTrue(state["vaultIntegrity"])
 
@@ -33,7 +39,9 @@ class TestDataCenterHttp(ServerCase):
         self.assertIn("vaultIntegrity", body)
 
     def test_the_capture_route(self):
-        status, body = self.call("POST", "/api/data/capture", {"event_id": "e1", "text": "x"})
+        status, body = self.call(
+            "POST", "/api/data/capture", {"event_id": "e1", "text": "x"}
+        )
         self.assertEqual(status, 200)
         self.assertTrue(body["integrity"])
 

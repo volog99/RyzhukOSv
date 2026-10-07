@@ -43,7 +43,9 @@ class TestNormalize(TempCase):
         self.assertEqual(fs_browser.normalize(messy), self.root / "b")
 
     def test_tilde_is_expanded(self):
-        with mock.patch.dict(os.environ, {"HOME": str(self.root), "USERPROFILE": str(self.root)}):
+        with mock.patch.dict(
+            os.environ, {"HOME": str(self.root), "USERPROFILE": str(self.root)}
+        ):
             self.assertEqual(fs_browser.normalize("~"), self.root)
 
 
@@ -66,7 +68,9 @@ class TestListDir(TempCase):
         self.assertEqual(self.names(), ["A", "b"])
 
     def test_files_follow_folders_and_hidden_needs_the_flag(self):
-        self.assertEqual(self.names(files=True), ["A", "b", "c.GGUF", "d.json", "e.txt"])
+        self.assertEqual(
+            self.names(files=True), ["A", "b", "c.GGUF", "d.json", "e.txt"]
+        )
         self.assertEqual(
             self.names(files=True, hidden=True),
             [".nascosta", "A", "b", ".h", "c.GGUF", "d.json", "e.txt"],
@@ -75,7 +79,9 @@ class TestListDir(TempCase):
     def test_extension_filter_applies_to_files_only(self):
         wanted = fs_browser.parse_extensions(".gguf, json")
         self.assertEqual(wanted, (".gguf", ".json"))
-        self.assertEqual(self.names(files=True, extensions=wanted), ["A", "b", "c.GGUF", "d.json"])
+        self.assertEqual(
+            self.names(files=True, extensions=wanted), ["A", "b", "c.GGUF", "d.json"]
+        )
 
     def test_entry_shape_children_count_and_no_content(self):
         result = fs_browser.list_dir(str(self.root), files=True)
@@ -89,7 +95,9 @@ class TestListDir(TempCase):
         self.assertFalse(any("content" in e or "text" in e for e in result["entries"]))
         self.assertEqual(result["path"], str(self.root))
         self.assertEqual(result["parent"], str(self.root.parent))
-        self.assertEqual(result["crumbs"][-1], {"name": self.root.name, "path": str(self.root)})
+        self.assertEqual(
+            result["crumbs"][-1], {"name": self.root.name, "path": str(self.root)}
+        )
         self.assertFalse(result["truncated"])
 
     def test_truncated_over_the_cap(self):
@@ -139,7 +147,9 @@ class TestCheck(TempCase):
         tree = self.root / "wt"
         tree.mkdir()
         _touch(tree / ".git", f"gitdir: {real}\n")
-        self.assertEqual(fs_browser.check(str(tree))["git"], {"branch": "(scollegato 0123456)"})
+        self.assertEqual(
+            fs_browser.check(str(tree))["git"], {"branch": "(scollegato 0123456)"}
+        )
 
     def test_missing_path_is_not_an_error(self):
         result = fs_browser.check(str(self.root / "nuova"), "dir", [self.root])
@@ -169,11 +179,15 @@ class TestCheck(TempCase):
         result = fs_browser.check(str(other), "dir", [allowed])
         self.assertFalse(result["inside_authorized"])
         self.assertIn("fuori dalle cartelle autorizzate", result["message"])
-        self.assertTrue(fs_browser.check(str(allowed), "dir", [allowed])["inside_authorized"])
+        self.assertTrue(
+            fs_browser.check(str(allowed), "dir", [allowed])["inside_authorized"]
+        )
         # una cartella con lo stesso prefisso di nome non e' «dentro»
         sibling = self.root / "permessa2"
         sibling.mkdir()
-        self.assertFalse(fs_browser.check(str(sibling), "dir", [allowed])["inside_authorized"])
+        self.assertFalse(
+            fs_browser.check(str(sibling), "dir", [allowed])["inside_authorized"]
+        )
 
     def test_bad_input_raises(self):
         for bad in ("", "relativo"):
@@ -220,7 +234,9 @@ class TestPlaces(TempCase):
             home=home,
         )["places"]
         labels = [p["label"] for p in result if p["group"] in ("progetti", "utente")]
-        self.assertEqual(labels, ["Progetto", "Home", "Desktop", "Documenti", "Download"])
+        self.assertEqual(
+            labels, ["Progetto", "Home", "Desktop", "Documenti", "Download"]
+        )
         self.assertTrue(any(p["group"] == "unita" for p in result))
         self.assertTrue(all(Path(p["path"]).is_dir() for p in result))
 
@@ -253,10 +269,15 @@ class TestFsRoutes(ServerCase):
 
     def staff_token(self) -> str:
         self.call(
-            "POST", "/api/users", {"username": "staff_fs", "password": "pw", "role": "operator"}
+            "POST",
+            "/api/users",
+            {"username": "staff_fs", "password": "pw", "role": "operator"},
         )
         status, body = self.call(
-            "POST", "/api/login", {"username": "staff_fs", "password": "pw"}, token=False
+            "POST",
+            "/api/login",
+            {"username": "staff_fs", "password": "pw"},
+            token=False,
         )
         self.assertEqual(status, 200)
         return body["token"]
@@ -277,7 +298,11 @@ class TestFsRoutes(ServerCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual([e["name"] for e in body["entries"]], ["sub", "m.gguf"])
-        for params in ({"path": ""}, {"path": "relativo"}, {"path": self.root / "manca"}):
+        for params in (
+            {"path": ""},
+            {"path": "relativo"},
+            {"path": self.root / "manca"},
+        ):
             status, body = self.call("GET", self.q("/api/fs/list", **params))
             self.assertEqual(status, 400, params)
             self.assertTrue(body["error"])
@@ -292,18 +317,26 @@ class TestFsRoutes(ServerCase):
         status, body = self.call("GET", self.q("/api/fs/check", path=self.root))
         self.assertFalse(body["inside_authorized"])
         self.assertTrue(body["exists"])
-        status, body = self.call("GET", self.q("/api/fs/check", path=self.root / "nuova"))
+        status, body = self.call(
+            "GET", self.q("/api/fs/check", path=self.root / "nuova")
+        )
         self.assertEqual(body["message"], "non esiste ancora")
         status, body = self.call("GET", self.q("/api/fs/check", path=""))
         self.assertEqual(status, 400)
 
     def test_project_setting_widens_the_perimeter(self):
-        self.call("POST", "/api/settings", {"key": "cartella_progetto", "value": str(self.root)})
+        self.call(
+            "POST",
+            "/api/settings",
+            {"key": "cartella_progetto", "value": str(self.root)},
+        )
         try:
             status, body = self.call("GET", self.q("/api/fs/check", path=self.root))
             self.assertTrue(body["inside_authorized"])
         finally:
-            self.call("POST", "/api/settings", {"key": "cartella_progetto", "value": ""})
+            self.call(
+                "POST", "/api/settings", {"key": "cartella_progetto", "value": ""}
+            )
 
     def test_check_feeds_the_recents(self):
         self.call("GET", self.q("/api/fs/check", path=self.root))
@@ -319,7 +352,9 @@ class TestFsRoutes(ServerCase):
         status, body = self.call("POST", "/api/fs/mkdir", {"path": str(target)})
         self.assertEqual(status, 409)
         self.assertTrue(body["error"])
-        status, _ = self.call("POST", "/api/fs/mkdir", {"path": str(self.root / "x" / "y")})
+        status, _ = self.call(
+            "POST", "/api/fs/mkdir", {"path": str(self.root / "x" / "y")}
+        )
         self.assertEqual(status, 400)
         status, _ = self.call("POST", "/api/fs/mkdir", {"path": "rel"})
         self.assertEqual(status, 400)

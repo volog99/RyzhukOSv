@@ -154,7 +154,9 @@ class TestLeaseStateMachine(unittest.TestCase):
         self.assertTrue(is_terminal_lease(done.state))
 
     def test_billing_finalized_is_a_billing_state(self):
-        lease_ = lease(state=LeaseState.TERMINATED, billing_state=BillingState.FINALIZED)
+        lease_ = lease(
+            state=LeaseState.TERMINATED, billing_state=BillingState.FINALIZED
+        )
         self.assertEqual(lease_.billing_state, BillingState.FINALIZED)
 
     def test_all_states_present(self):

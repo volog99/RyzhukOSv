@@ -85,7 +85,8 @@ class TestDesktopActionTransitions(unittest.TestCase):
     def test_forbidden_transition_is_rejected(self):
         act = action()  # DRAFT
         with self.assertRaisesRegex(ContractValidationError, "forbidden"):
-            act.transition(DesktopActionStatus.RUNNING)  # salta VALIDATED/APPROVED
+            # salta VALIDATED/APPROVED
+            act.transition(DesktopActionStatus.RUNNING)
 
     def test_succeeded_is_terminal(self):
         act = action().transition(DesktopActionStatus.VALIDATED)

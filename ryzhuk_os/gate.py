@@ -86,10 +86,14 @@ class Gate:
         if limit <= 0:
             return False, ""
         spent = self.store.spent_today()
-        self.budget.check(self.publish, spent, limit, self.alert_url(), self.alert_ntfy())
+        self.budget.check(
+            self.publish, spent, limit, self.alert_url(), self.alert_ntfy()
+        )
         if spent < limit:
             return False, ""
-        return True, (f"tetto di spesa raggiunto: {spent:.2f}$ su {limit:.2f}$ previsti per oggi")
+        return True, (f"tetto di spesa raggiunto: {
+            spent:.2f}$ su {
+            limit:.2f}$ previsti per oggi")
 
     def may_start(self, agent: dict) -> tuple[bool, str]:
         """Le tre domande, nell'ordine in cui vanno fatte."""
@@ -162,7 +166,11 @@ class Gate:
         with self._lock:
             self.pending.pop(request.id, None)
         self.publish(
-            {"kind": "approvalDone", "requestId": request.id, "approved": bool(request.answered)}
+            {
+                "kind": "approvalDone",
+                "requestId": request.id,
+                "approved": bool(request.answered),
+            }
         )
         return bool(request.answered)
 

@@ -91,7 +91,9 @@ class TestCircuitRegistry(unittest.TestCase):
     def test_isolated_breakers_per_key(self):
         registry = CircuitRegistry(clock=_Clock(), failure_threshold=1)
         with self.assertRaises(RuntimeError):
-            registry.call("provider-a", lambda: (_ for _ in ()).throw(RuntimeError("x")))
+            registry.call(
+                "provider-a", lambda: (_ for _ in ()).throw(RuntimeError("x"))
+            )
         registry.call("provider-b", lambda: "fine")
         self.assertTrue(registry.is_open("provider-a"))
         self.assertFalse(registry.is_open("provider-b"))
@@ -99,7 +101,9 @@ class TestCircuitRegistry(unittest.TestCase):
     def test_reset_clears_a_key(self):
         registry = CircuitRegistry(clock=_Clock(), failure_threshold=1)
         with self.assertRaises(RuntimeError):
-            registry.call("provider-a", lambda: (_ for _ in ()).throw(RuntimeError("x")))
+            registry.call(
+                "provider-a", lambda: (_ for _ in ()).throw(RuntimeError("x"))
+            )
         self.assertTrue(registry.is_open("provider-a"))
         registry.reset("provider-a")
         self.assertFalse(registry.is_open("provider-a"))

@@ -99,7 +99,8 @@ class Knowledge:
                 )
             self._db.commit()
         # I vettori fuori dal lock: una chiamata di rete non deve bloccare chi
-        # scrive. Qui e' locale, ma il patto con un modello vero resta lo stesso.
+        # scrive. Qui e' locale, ma il patto con un modello vero resta lo
+        # stesso.
         for chunk_id, chunk in stored:
             vector = self._embedding(chunk)
             if vector is not None:
@@ -263,7 +264,10 @@ class Knowledge:
         vector_max = max((h["score"] for h in by_vector), default=0)
         merged: dict[str, dict] = {}
         for hit in by_word:
-            merged[hit["id"]] = {**hit, "score": (hit["score"] / word_max) if word_max else 0}
+            merged[hit["id"]] = {
+                **hit,
+                "score": (hit["score"] / word_max) if word_max else 0,
+            }
         for hit in by_vector:
             norm = (hit["score"] / vector_max) if vector_max else 0
             entry = merged.get(hit["id"])
@@ -288,7 +292,9 @@ class Knowledge:
         def fine(hit: dict) -> float:
             chunk_words = re.findall(r"[a-z0-9]+", (hit.get("text") or "").lower())
             coverage = sum(1 for w in wanted if w in set(chunk_words)) / len(wanted)
-            frequency = sum(chunk_words.count(w) for w in wanted) / max(len(chunk_words), 1)
+            frequency = sum(chunk_words.count(w) for w in wanted) / max(
+                len(chunk_words), 1
+            )
             return coverage + frequency
 
         return sorted(hits, key=fine, reverse=True)[:k]

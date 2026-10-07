@@ -134,7 +134,9 @@ def write(
     path = inside(root, relative)
     if path.exists() and (expected_sha256 or expected_mtime is not None):
         if expected_sha256:
-            changed = hashlib.sha256(path.read_bytes()).hexdigest() != str(expected_sha256)
+            changed = hashlib.sha256(path.read_bytes()).hexdigest() != str(
+                expected_sha256
+            )
         else:
             current = round(path.stat().st_mtime, 3)
             changed = abs(current - float(expected_mtime or 0)) > 0.002
@@ -157,7 +159,11 @@ def write(
 def snapshot(root: Path) -> dict:
     """Una fotografia della cartella: percorso → (quando, quanto)."""
     try:
-        return {row["path"]: (row["mtime"], row["size"]) for row in tree(root) if not row["dir"]}
+        return {
+            row["path"]: (row["mtime"], row["size"])
+            for row in tree(root)
+            if not row["dir"]
+        }
     except FileError:
         return {}
 
@@ -204,7 +210,9 @@ class Watcher:
         changes = differences(self._snapshot, fresh)
         self._snapshot = fresh
         if changes:
-            self.publish({"kind": "fileChanged", "changes": changes[:50], "at": time.time()})
+            self.publish(
+                {"kind": "fileChanged", "changes": changes[:50], "at": time.time()}
+            )
         return changes
 
     def _loop(self) -> None:

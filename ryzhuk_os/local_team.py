@@ -202,19 +202,29 @@ def choose_for_role(
                 profile.get("ollama_tag"),
                 profile.get("id"),
                 "fallback_chain",
-                f"ruolo '{role}': catena di ripiego del profilo {profile.get('id')}",
+                f"ruolo '{role}': catena di ripiego del profilo {
+                    profile.get('id')}",
             )
     alias = ROLE_FALLBACK_ALIAS.get(role)
     if alias is None:
-        return RoleChoice(role, None, None, "none", f"nessun modello locale per il ruolo '{role}'")
+        return RoleChoice(
+            role, None, None, "none", f"nessun modello locale per il ruolo '{role}'"
+        )
     try:
         decision = model_routing.route(
-            model_routing.RouteRequest(alias=alias, role=role), gateway=gateway, ready=ready
+            model_routing.RouteRequest(alias=alias, role=role),
+            gateway=gateway,
+            ready=ready,
         )
     except ContractValidationError as error:
         return RoleChoice(role, None, None, "none", f"router (T-018a): {error}")
     return RoleChoice(
-        role, decision.chosen_id, None, "router", decision.reason, provider=decision.provider
+        role,
+        decision.chosen_id,
+        None,
+        "router",
+        decision.reason,
+        provider=decision.provider,
     )
 
 
@@ -279,8 +289,12 @@ def choose_for_mission_role(
     team_role = mission_role_map(store).get(mission_role)
     if not team_role:
         return None
-    resolved_dir = dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
-    return choose_for_role(team_role, dest_dir=resolved_dir, gateway=gateway, ready=ready)
+    resolved_dir = (
+        dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
+    )
+    return choose_for_role(
+        team_role, dest_dir=resolved_dir, gateway=gateway, ready=ready
+    )
 
 
 # ------------------------------------------------- requisito 3: budget VRAM
@@ -288,7 +302,8 @@ def choose_for_mission_role(
 
 def _ollama_ps(base_url: str = DEFAULT_BASE_URL) -> list[dict]:
     """I modelli caricati ora in Ollama (`/api/ps`). Vuota se Ollama e' spento:
-    non e' un errore, e' un fatto (stesso principio di `providers.installed_models_detailed`)."""
+    non e' un errore, e' un fatto (stesso principio di `providers.installed_models_detailed`).
+    """
     try:
         response = httpx.get(base_url.rstrip("/") + "/api/ps", timeout=3)
         response.raise_for_status()
@@ -310,7 +325,8 @@ def _unload_now(model_name: str, base_url: str = DEFAULT_BASE_URL) -> None:
         pass
 
 
-CPU_SPILL_LIMIT_GB = 2.0  # RAM di sistema limitata (§3.4): mai piu' di questo su CPU
+# RAM di sistema limitata (§3.4): mai piu' di questo su CPU
+CPU_SPILL_LIMIT_GB = 2.0
 
 
 @dataclass(frozen=True)
@@ -323,7 +339,9 @@ class VramDecision:
 def vram_budget_gb(server_settings: dict | None = None) -> float:
     """Tetto VRAM del router: `vram_total_gb` meno `vram_margin_gb` (ADR-096, §3.4)."""
     settings = server_settings or local_model_profile.get_server_settings()
-    return float(settings.get("vram_total_gb", 8)) - float(settings.get("vram_margin_gb", 0.5))
+    return float(settings.get("vram_total_gb", 8)) - float(
+        settings.get("vram_margin_gb", 0.5)
+    )
 
 
 def ensure_vram_budget(
@@ -347,7 +365,9 @@ def ensure_vram_budget(
     models = _ollama_ps(base_url) if loaded is None else list(loaded)
     used = sum(float(model.get("size_vram") or 0) / (1024**3) for model in models)
     if used + model_vram_gb <= budget:
-        return VramDecision(True, (), "budget VRAM sufficiente, nessuno scarico necessario")
+        return VramDecision(
+            True, (), "budget VRAM sufficiente, nessuno scarico necessario"
+        )
 
     ordered = sorted(models, key=lambda model: str(model.get("expires_at") or ""))
     unloaded: list[str] = []
@@ -385,7 +405,8 @@ def ensure_vram_budget(
         else "scaricati per far posto: " + ", ".join(unloaded)
     )
     if overflow > 0:
-        reason += f" (scarico parziale su CPU: {overflow:.2f} GB, entro il limite)"
+        reason += f" (scarico parziale su CPU: {
+            overflow:.2f} GB, entro il limite)"
     return VramDecision(True, tuple(unloaded), reason)
 
 
@@ -407,7 +428,11 @@ def configure_embedder(
     Il ripiego sul vettore deterministico se Ollama non risponde resta quello
     gia' in `embeddings.embed` (mai silenzioso: vedi `embeddings.status()`).
     """
-    manual = str(store.setting("embedding_provider") or "").strip() if store is not None else ""
+    manual = (
+        str(store.setting("embedding_provider") or "").strip()
+        if store is not None
+        else ""
+    )
     if manual:
         return {"source": "manual", "provider": manual}
     choice = choose_for_role("embedding", dest_dir=dest_dir)
@@ -449,12 +474,19 @@ def install_vram_guard(store: Any = None, base_url: str = DEFAULT_BASE_URL) -> N
             return
         try:
             settings = local_model_profile.get_server_settings()
-        except Exception:  # noqa: BLE001 - impostazioni illeggibili: default del contratto
+        except (
+            Exception
+        ):  # noqa: BLE001 - impostazioni illeggibili: default del contratto
             settings = None
         decision = ensure_vram_budget(
-            float(vram), base_url=base_url, server_settings=settings, loaded=loaded, store=store
+            float(vram),
+            base_url=base_url,
+            server_settings=settings,
+            loaded=loaded,
+            store=store,
         )
         if not decision.allowed:
-            raise providers.ProviderError(f"VRAM insufficiente per {model_tag}: {decision.reason}")
+            raise providers.ProviderError(f"VRAM insufficiente per {model_tag}: {
+                    decision.reason}")
 
     providers.BEFORE_OLLAMA_CALL = guard

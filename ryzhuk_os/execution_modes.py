@@ -3,6 +3,7 @@
 Profiles are additive: existing local/cloud components remain available. The profile
 only declares where work is allowed to happen and which infrastructure may be used.
 """
+
 from __future__ import annotations
 
 import os
@@ -48,7 +49,11 @@ class ExecutionProfile:
 
     @classmethod
     def from_env(cls) -> "ExecutionProfile":
-        raw = os.getenv("RYZHUKOS_EXECUTION_MODE", ExecutionMode.LOCAL_API.value).strip().lower()
+        raw = (
+            os.getenv("RYZHUKOS_EXECUTION_MODE", ExecutionMode.LOCAL_API.value)
+            .strip()
+            .lower()
+        )
         try:
             mode = ExecutionMode(raw)
         except ValueError as exc:
@@ -60,11 +65,13 @@ class ExecutionProfile:
 
     def require_mutation(self) -> None:
         if not self.allow_code_mutation:
-            raise ExecutionModeError(f"code mutation is disabled in {self.mode.value} mode")
+            raise ExecutionModeError(f"code mutation is disabled in {
+                    self.mode.value} mode")
 
     def require_execution(self) -> None:
         if not self.allow_code_execution:
-            raise ExecutionModeError(f"code execution is disabled in {self.mode.value} mode")
+            raise ExecutionModeError(f"code execution is disabled in {
+                    self.mode.value} mode")
 
     def require_production_deploy(self) -> None:
         if not self.allow_production_deploy:
@@ -90,4 +97,5 @@ def resolve_profile(mode: str | ExecutionMode | None = None) -> ExecutionProfile
     try:
         return ExecutionProfile.for_mode(ExecutionMode(mode.strip().lower()))
     except ValueError as exc:
-        raise ExecutionModeError(f"unsupported execution mode: {mode!r}") from exc
+        raise ExecutionModeError(f"unsupported execution mode: {
+                mode!r}") from exc

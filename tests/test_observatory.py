@@ -1,11 +1,18 @@
 import unittest
 
-from ryzhuk_os.observatory import anomaly_only, group_by_agent, label_event, sort_timeline
+from ryzhuk_os.observatory import (
+    anomaly_only,
+    group_by_agent,
+    label_event,
+    sort_timeline,
+)
 
 
 class TestObservatory(unittest.TestCase):
     def test_an_explicit_valid_label_wins(self):
-        self.assertEqual(label_event({"kind": "action", "label": "verified"}), "verified")
+        self.assertEqual(
+            label_event({"kind": "action", "label": "verified"}), "verified"
+        )
 
     def test_a_reasoning_event_is_declared(self):
         self.assertEqual(label_event({"kind": "reasoning"}), "declared")

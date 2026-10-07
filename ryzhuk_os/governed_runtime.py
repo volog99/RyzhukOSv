@@ -4,29 +4,30 @@ This module composes existing durable work orders, context, cost-aware model
 routing, execution, evaluation, memory and observability without introducing a
 second policy engine or a second source of truth.
 """
+
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 from typing import Any
 
+from .adaptive_router import AdaptiveRouter
 from .agent_execution import AgentCycle, AgentExecutionLoop
 from .agent_message_bus import AgentMessageBus
 from .context_broker import ContextBroker, ContextRequest
 from .cost_model_router import CostModelRouter, ModelRouteDecision, ModelRouteRequest
+from .durable_execution import DurableExecutionCoordinator
 from .evaluation_score import EvaluationScore, calculate
 from .execution_plane import ExecutionPlane
 from .memory_fabric import MemoryFabric, MemoryRecord
+from .model_escalation import ModelEscalationController, RecoveryPlan
 from .observability_fabric import ObservabilityFabric, TraceEvent
+from .output_budget_guard import OutputBudgetGuard
+from .recovery_controller import RecoveryController
+from .recovery_metrics import RecoveryMetrics
+from .token_budget import TokenBudgeter
 from .work_order_execution_bridge import WorkOrderExecutionBridge
 from .work_orders import WorkOrder, WorkOrderEngine
-from .durable_execution import DurableExecutionCoordinator
-from .token_budget import TokenBudgeter
-from .adaptive_router import AdaptiveRouter
-from .model_escalation import ModelEscalationController, RecoveryPlan
-from .recovery_metrics import RecoveryMetrics
-from .recovery_controller import RecoveryController
-from .output_budget_guard import OutputBudgetGuard
 
 
 @dataclass(frozen=True)
@@ -70,7 +71,9 @@ class GovernedAgentRuntime:
         self.observability = observability or ObservabilityFabric()
         self.memory = memory or MemoryFabric(audit=self._audit)
         self.cost_store = cost_store
-        self.model_router = CostModelRouter(gateway, self.bus) if gateway is not None else None
+        self.model_router = (
+            CostModelRouter(gateway, self.bus) if gateway is not None else None
+        )
         self.execution = ExecutionPlane(authorize=authorize, audit=self._audit)
         self.agent_loop = AgentExecutionLoop(
             self.execution,
@@ -84,9 +87,15 @@ class GovernedAgentRuntime:
             self.agent_loop,
             context_provider=self._context_for_order,
         )
-        self.durable = (DurableExecutionCoordinator(workflow_store, self.bridge, audit=self._audit) if workflow_store is not None else None)
+        self.durable = (
+            DurableExecutionCoordinator(workflow_store, self.bridge, audit=self._audit)
+            if workflow_store is not None
+            else None
+        )
 
-    def prepare(self, work_order_id: str, *, model_alias: str = "", role: str = "") -> PreparedWork:
+    def prepare(
+        self, work_order_id: str, *, model_alias: str = "", role: str = ""
+    ) -> PreparedWork:
         order = self.work_orders.get(work_order_id)
         if not order.assigned_agent:
             raise ValueError("work order must be assigned before preparation")
@@ -100,11 +109,16 @@ class GovernedAgentRuntime:
             route_reason = decision.governor_reason
             if decision.allowed:
                 model_id = decision.chosen.chosen_id
-        self._trace(order, "prepare", "ok" if route_allowed else "blocked", {
-            "agentId": order.assigned_agent,
-            "modelId": model_id,
-            "routeReason": route_reason,
-        })
+        self._trace(
+            order,
+            "prepare",
+            "ok" if route_allowed else "blocked",
+            {
+                "agentId": order.assigned_agent,
+                "modelId": model_id,
+                "routeReason": route_reason,
+            },
+        )
         return PreparedWork(
             work_order_id=order.id,
             agent_id=order.assigned_agent,
@@ -118,9 +132,15 @@ class GovernedAgentRuntime:
         order = self.work_orders.get(work_order_id)
         self._trace(order, "execute.requested", "ok", {"agentId": order.assigned_agent})
         if self.durable is not None:
-            self.durable.checkpoint(order.id, "execution_requested", {"agentId": order.assigned_agent})
+            self.durable.checkpoint(
+                order.id, "execution_requested", {"agentId": order.assigned_agent}
+            )
         try:
-            cycle = self.durable.execute(work_order_id, adapter) if self.durable else self.bridge.execute(work_order_id, adapter)
+            cycle = (
+                self.durable.execute(work_order_id, adapter)
+                if self.durable
+                else self.bridge.execute(work_order_id, adapter)
+            )
         except Exception as exc:
             current = self.work_orders.get(work_order_id)
             if current.state in {"assigned", "in_progress", "blocked"}:
@@ -128,45 +148,74 @@ class GovernedAgentRuntime:
                     self.work_orders.fail(work_order_id)
                 except Exception:
                     pass
-            self._trace(order, "execute.exception", "failed", {"error": type(exc).__name__})
+            self._trace(
+                order, "execute.exception", "failed", {"error": type(exc).__name__}
+            )
             raise
-        self._trace(order, "execute.finished", cycle.status, {
-            "cycleId": cycle.cycle_id,
-            "executionId": cycle.execution_id,
-            "score": cycle.score,
-        })
+        self._trace(
+            order,
+            "execute.finished",
+            cycle.status,
+            {
+                "cycleId": cycle.cycle_id,
+                "executionId": cycle.execution_id,
+                "score": cycle.score,
+            },
+        )
         return cycle
 
     def plan_recovery(
-        self, work_order_id: str, cycle: AgentCycle, *,
-        escalation_count: int = 0, failure_class: str = "quality",
-        governor_decision: str = "deny", budget_remaining_usd: Decimal | None = None,
+        self,
+        work_order_id: str,
+        cycle: AgentCycle,
+        *,
+        escalation_count: int = 0,
+        failure_class: str = "quality",
+        governor_decision: str = "deny",
+        budget_remaining_usd: Decimal | None = None,
     ) -> RecoveryPlan:
         """Choose reuse-before-escalation without executing a model."""
         order = self.work_orders.get(work_order_id)
         plan = self.recovery_controller.decide(
-            objective=order.objective, result=cycle.result, score=cycle.score,
-            escalation_count=escalation_count, budget_remaining_usd=budget_remaining_usd,
-            governor_decision=governor_decision, failure_class=failure_class,
+            objective=order.objective,
+            result=cycle.result,
+            score=cycle.score,
+            escalation_count=escalation_count,
+            budget_remaining_usd=budget_remaining_usd,
+            governor_decision=governor_decision,
+            failure_class=failure_class,
         )
-        self._trace(order, "recovery.plan", plan.action, {
-            "cycleId": cycle.cycle_id,
-            "score": cycle.score,
-            "savedInputTokens": plan.estimated_saved_input_tokens,
-            "escalationAllowed": plan.escalation_allowed,
-            "reason": plan.reason,
-        })
+        self._trace(
+            order,
+            "recovery.plan",
+            plan.action,
+            {
+                "cycleId": cycle.cycle_id,
+                "score": cycle.score,
+                "savedInputTokens": plan.estimated_saved_input_tokens,
+                "escalationAllowed": plan.escalation_allowed,
+                "reason": plan.reason,
+            },
+        )
         return plan
 
     def create_continuation_work_order(
-        self, work_order_id: str, cycle: AgentCycle, plan: RecoveryPlan,
-        *, budget_remaining_usd: Decimal | None = None,
+        self,
+        work_order_id: str,
+        cycle: AgentCycle,
+        plan: RecoveryPlan,
+        *,
+        budget_remaining_usd: Decimal | None = None,
     ) -> WorkOrder:
         """Create a durable child attempt that reuses the prior result."""
         if plan.action != "reuse":
             raise ValueError("continuation requires a reuse recovery plan")
         order = self.work_orders.get(work_order_id)
-        budget = float(budget_remaining_usd) if budget_remaining_usd is not None else order.budget_usd
+        budget = (
+            float(budget_remaining_usd)
+            if budget_remaining_usd is not None
+            else order.budget_usd
+        )
         child = self.work_orders.create(
             project_id=order.project_id,
             title=f"Continuation: {order.title}",
@@ -178,15 +227,23 @@ class GovernedAgentRuntime:
             budget_usd=max(0.0, budget),
             assigned_agent=order.assigned_agent,
         )
-        self._trace(order, "recovery.continuation", "created", {
-            "childWorkOrderId": child.id, "parentWorkOrderId": order.id,
-            "cycleId": cycle.cycle_id,
-            "savedInputTokens": plan.estimated_saved_input_tokens,
-            "budgetRemainingUsd": str(budget),
-        })
+        self._trace(
+            order,
+            "recovery.continuation",
+            "created",
+            {
+                "childWorkOrderId": child.id,
+                "parentWorkOrderId": order.id,
+                "cycleId": cycle.cycle_id,
+                "savedInputTokens": plan.estimated_saved_input_tokens,
+                "budgetRemainingUsd": str(budget),
+            },
+        )
         return child
 
-    def route_model(self, order: WorkOrder, *, alias: str = "", role: str = "worker") -> ModelRouteDecision:
+    def route_model(
+        self, order: WorkOrder, *, alias: str = "", role: str = "worker"
+    ) -> ModelRouteDecision:
         if self.model_router is None or self.cost_store is None:
             raise RuntimeError("model routing requires gateway and cost_store")
         budget = self.token_budgeter.plan(
@@ -208,29 +265,40 @@ class GovernedAgentRuntime:
             alias=plan.alias,
             role=role,
             estimated_tokens_in=budget.context_tokens,
-            estimated_tokens_out=self.output_budget_guard.constrain(\n                budget, remaining_work_fraction=1.0\n            ).allowed_tokens,
+            estimated_tokens_out=self.output_budget_guard.constrain(
+                budget, remaining_work_fraction=1.0
+            ).allowed_tokens,
             budget_usd=Decimal(str(order.budget_usd)) if order.budget_usd else None,
             max_context_tokens=budget.context_tokens,
             priority=order.priority,
             reason=order.objective + "; adaptive: " + plan.reason,
         )
         decision = self.model_router.choose(request, store=self.cost_store)
-        self._trace(order, "model.route", "ok" if decision.allowed else "blocked", {
-            "modelId": decision.chosen.chosen_id,
-            "requestedAlias": plan.alias,
-            "adaptiveReason": plan.reason,
-            "estimatedInputTokens": budget.context_tokens,
-            "estimatedOutputTokens": request.estimated_tokens_out,
-            "estimatedCostUsd": str(decision.estimated_cost_usd),
-            "governorDecision": decision.governor_decision,
-            "reason": decision.governor_reason,
-        })
+        self._trace(
+            order,
+            "model.route",
+            "ok" if decision.allowed else "blocked",
+            {
+                "modelId": decision.chosen.chosen_id,
+                "requestedAlias": plan.alias,
+                "adaptiveReason": plan.reason,
+                "estimatedInputTokens": budget.context_tokens,
+                "estimatedOutputTokens": request.estimated_tokens_out,
+                "estimatedCostUsd": str(decision.estimated_cost_usd),
+                "governorDecision": decision.governor_decision,
+                "reason": decision.governor_reason,
+            },
+        )
         return decision
 
     def execute_with_recovery(
-        self, work_order_id: str, adapter_factory,
-        *, budget_remaining_usd: Decimal | None = None,
-        governor_decision: str = "deny", failure_class: str = "quality",
+        self,
+        work_order_id: str,
+        adapter_factory,
+        *,
+        budget_remaining_usd: Decimal | None = None,
+        governor_decision: str = "deny",
+        failure_class: str = "quality",
         escalation_count: int = 0,
     ):
         """Execute once, then enter the durable reuse/escalation loop if quality is insufficient."""
@@ -238,7 +306,8 @@ class GovernedAgentRuntime:
         if cycle.score is not None and cycle.score >= self.recovery_loop.threshold:
             return cycle
         return self.recover(
-            work_order_id, cycle,
+            work_order_id,
+            cycle,
             adapter_factory,
             budget_remaining_usd=budget_remaining_usd,
             governor_decision=governor_decision,
@@ -247,14 +316,21 @@ class GovernedAgentRuntime:
         )
 
     def recover(
-        self, work_order_id: str, cycle: AgentCycle, adapter_factory,
-        *, budget_remaining_usd: Decimal | None = None,
-        governor_decision: str = "deny", failure_class: str = "quality",
+        self,
+        work_order_id: str,
+        cycle: AgentCycle,
+        adapter_factory,
+        *,
+        budget_remaining_usd: Decimal | None = None,
+        governor_decision: str = "deny",
+        failure_class: str = "quality",
         escalation_count: int = 0,
     ):
         """Run the complete reuse/continuation/escalation recovery loop."""
         return self.recovery_loop.recover(
-            work_order_id, cycle, adapter_factory,
+            work_order_id,
+            cycle,
+            adapter_factory,
             budget_remaining_usd=budget_remaining_usd,
             governor_decision=governor_decision,
             failure_class=failure_class,
@@ -265,35 +341,59 @@ class GovernedAgentRuntime:
         return self.recovery_metrics.get(work_order_id, RecoveryMetrics())
 
     def record_reuse_attempt(
-        self, work_order_id: str, plan: RecoveryPlan,
-        *, base_metrics: RecoveryMetrics | None = None,
+        self,
+        work_order_id: str,
+        plan: RecoveryPlan,
+        *,
+        base_metrics: RecoveryMetrics | None = None,
     ) -> RecoveryMetrics:
-        current = base_metrics if base_metrics is not None else self.recovery_metric(work_order_id)
+        current = (
+            base_metrics
+            if base_metrics is not None
+            else self.recovery_metric(work_order_id)
+        )
         updated = current.after_reuse(plan.estimated_saved_input_tokens)
         self.recovery_metrics[work_order_id] = updated
         order = self.work_orders.get(work_order_id)
-        self._trace(order, "recovery.metrics", "reuse", {
-            "attempts": updated.attempts,
-            "reuseAttempts": updated.reuse_attempts,
-            "escalationAttempts": updated.escalation_attempts,
-            "savedInputTokens": updated.estimated_saved_input_tokens,
-        })
+        self._trace(
+            order,
+            "recovery.metrics",
+            "reuse",
+            {
+                "attempts": updated.attempts,
+                "reuseAttempts": updated.reuse_attempts,
+                "escalationAttempts": updated.escalation_attempts,
+                "savedInputTokens": updated.estimated_saved_input_tokens,
+            },
+        )
         return updated
 
     def record_escalation_attempt(
-        self, work_order_id: str, estimated_cost_usd: Decimal,
-        *, base_metrics: RecoveryMetrics | None = None,
+        self,
+        work_order_id: str,
+        estimated_cost_usd: Decimal,
+        *,
+        base_metrics: RecoveryMetrics | None = None,
     ) -> RecoveryMetrics:
-        current = base_metrics if base_metrics is not None else self.recovery_metric(work_order_id)
+        current = (
+            base_metrics
+            if base_metrics is not None
+            else self.recovery_metric(work_order_id)
+        )
         updated = current.after_escalation(float(estimated_cost_usd))
         self.recovery_metrics[work_order_id] = updated
         order = self.work_orders.get(work_order_id)
-        self._trace(order, "recovery.metrics", "escalation", {
-            "attempts": updated.attempts,
-            "reuseAttempts": updated.reuse_attempts,
-            "escalationAttempts": updated.escalation_attempts,
-            "actualCostUsd": updated.actual_cost_usd,
-        })
+        self._trace(
+            order,
+            "recovery.metrics",
+            "escalation",
+            {
+                "attempts": updated.attempts,
+                "reuseAttempts": updated.reuse_attempts,
+                "escalationAttempts": updated.escalation_attempts,
+                "actualCostUsd": updated.actual_cost_usd,
+            },
+        )
         return updated
 
     def provider_for_model(self, model_id: str) -> str:
@@ -303,41 +403,61 @@ class GovernedAgentRuntime:
         return self.model_router.provider_for_model(model_id)
 
     def route_escalation(
-        self, order: WorkOrder, *, current_provider: str, current_model: str,
-        role: str = "worker", mission_spent_usd: float = 0.0,
+        self,
+        order: WorkOrder,
+        *,
+        current_provider: str,
+        current_model: str,
+        role: str = "worker",
+        mission_spent_usd: float = 0.0,
     ) -> ModelRouteDecision:
         """Request only models more costly than the current model, still governed."""
         if self.model_router is None or self.cost_store is None:
             raise RuntimeError("model routing requires gateway and cost_store")
         budget = self.token_budgeter.plan(
             max_context_tokens=max(1, order.max_context_tokens or 1000),
-            priority=order.priority, objective=order.objective,
+            priority=order.priority,
+            objective=order.objective,
         )
         plan = self.adaptive_router.plan(
-            objective=order.objective, priority=order.priority,
-            context_tokens=budget.context_tokens, role=role,
+            objective=order.objective,
+            priority=order.priority,
+            context_tokens=budget.context_tokens,
+            role=role,
         )
         request = ModelRouteRequest(
-            project_id=order.project_id, task_id=order.id,
-            agent_id=order.assigned_agent, alias=plan.alias, role=role,
+            project_id=order.project_id,
+            task_id=order.id,
+            agent_id=order.assigned_agent,
+            alias=plan.alias,
+            role=role,
             estimated_tokens_in=budget.context_tokens,
-            estimated_tokens_out=self.output_budget_guard.constrain(\n                budget, remaining_work_fraction=1.0\n            ).allowed_tokens,
+            estimated_tokens_out=self.output_budget_guard.constrain(
+                budget, remaining_work_fraction=1.0
+            ).allowed_tokens,
             budget_usd=Decimal(str(order.budget_usd)) if order.budget_usd else None,
-            max_context_tokens=budget.context_tokens, priority=order.priority,
+            max_context_tokens=budget.context_tokens,
+            priority=order.priority,
             mission_spent_usd=mission_spent_usd,
-            current_provider=current_provider, current_model=current_model,
+            current_provider=current_provider,
+            current_model=current_model,
             escalation_only=True,
             reason="quality recovery escalation: " + order.objective,
         )
         decision = self.model_router.choose(request, store=self.cost_store)
-        self._trace(order, "model.escalation", "ok" if decision.allowed else "blocked", {
-            "currentModel": current_model,
-            "currentProvider": current_provider,
-            "selectedModel": decision.chosen.chosen_id,
-            "estimatedCostUsd": str(decision.estimated_cost_usd),
-            "governorDecision": decision.governor_decision,
-            "reason": decision.governor_reason,
-        })
+        self._trace(
+            order,
+            "model.escalation",
+            "ok" if decision.allowed else "blocked",
+            {
+                "currentModel": current_model,
+                "currentProvider": current_provider,
+                "selectedModel": decision.chosen.chosen_id,
+                "estimatedCostUsd": str(decision.estimated_cost_usd),
+                "governorDecision": decision.governor_decision,
+                "reason": decision.governor_reason,
+            },
+        )
         return decision
 
     def _context_for_order(self, order: WorkOrder) -> dict[str, Any]:
@@ -346,25 +466,32 @@ class GovernedAgentRuntime:
             priority=order.priority,
             objective=order.objective,
         )
-        answer = self.context_broker.request(ContextRequest(
-            requester=order.assigned_agent,
-            need=order.objective,
-            project_id=order.project_id,
-            task_id=order.id,
-            max_answer_tokens=budget.context_tokens,
-        ))
+        answer = self.context_broker.request(
+            ContextRequest(
+                requester=order.assigned_agent,
+                need=order.objective,
+                project_id=order.project_id,
+                task_id=order.id,
+                max_answer_tokens=budget.context_tokens,
+            )
+        )
         remembered = self.memory.search(
             order.objective,
             scope_id=order.project_id,
             levels=("project", "long_term"),
             limit=8,
         )
-        self._trace(order, "context", "ok", {
-            "refs": list(answer.refs),
-            "confidence": answer.confidence,
-            "memoryRefs": [item.memory_id for item in remembered],
-            "tokenBudget": budget.__dict__,
-        })
+        self._trace(
+            order,
+            "context",
+            "ok",
+            {
+                "refs": list(answer.refs),
+                "confidence": answer.confidence,
+                "memoryRefs": [item.memory_id for item in remembered],
+                "tokenBudget": budget.__dict__,
+            },
+        )
         return {
             "answer": answer.answer,
             "refs": list(answer.refs),
@@ -385,14 +512,16 @@ class GovernedAgentRuntime:
             "costUsd": float(result.get("costUsd") or 0.0),
         }
         score: EvaluationScore = calculate([row])
-        self.observability.emit(TraceEvent(
-            kind="agent",
-            correlation_id=cycle.execution_id or cycle.cycle_id,
-            component="evaluation",
-            action="score",
-            status="completed",
-            metadata=asdict(score),
-        ))
+        self.observability.emit(
+            TraceEvent(
+                kind="agent",
+                correlation_id=cycle.execution_id or cycle.cycle_id,
+                component="evaluation",
+                action="score",
+                status="completed",
+                metadata=asdict(score),
+            )
+        )
         return score.composite
 
     def _remember_cycle(self, cycle: AgentCycle) -> None:
@@ -411,24 +540,30 @@ class GovernedAgentRuntime:
             metadata={"score": cycle.score, "stages": list(cycle.stages)},
         )
         self.memory.put(record)
-        self.observability.emit(TraceEvent(
-            kind="memory",
-            correlation_id=cycle.execution_id or cycle.cycle_id,
-            component="memory-fabric",
-            action="write",
-            status="completed",
-            metadata={"memoryId": record.memory_id},
-        ))
+        self.observability.emit(
+            TraceEvent(
+                kind="memory",
+                correlation_id=cycle.execution_id or cycle.cycle_id,
+                component="memory-fabric",
+                action="write",
+                status="completed",
+                metadata={"memoryId": record.memory_id},
+            )
+        )
 
-    def _trace(self, order: WorkOrder, action: str, status: str, metadata: dict[str, Any]) -> None:
-        self.observability.emit(TraceEvent(
-            kind="work_order",
-            correlation_id=order.correlation_id or order.id,
-            component="governed-runtime",
-            action=action,
-            status=status,
-            metadata=metadata,
-        ))
+    def _trace(
+        self, order: WorkOrder, action: str, status: str, metadata: dict[str, Any]
+    ) -> None:
+        self.observability.emit(
+            TraceEvent(
+                kind="work_order",
+                correlation_id=order.correlation_id or order.id,
+                component="governed-runtime",
+                action=action,
+                status=status,
+                metadata=metadata,
+            )
+        )
 
     def _audit(self, event: dict[str, Any]) -> None:
         correlation_id = str(
@@ -437,10 +572,16 @@ class GovernedAgentRuntime:
             or event.get("memoryId")
             or "runtime"
         )
-        self.observability.emit(TraceEvent(
-            kind="error" if "error" in str(event.get("event", "")).lower() else "agent",
-            correlation_id=correlation_id,
-            component="governed-runtime",
-            action=str(event.get("event") or "event"),
-            metadata=event,
-        ))
+        self.observability.emit(
+            TraceEvent(
+                kind=(
+                    "error"
+                    if "error" in str(event.get("event", "")).lower()
+                    else "agent"
+                ),
+                correlation_id=correlation_id,
+                component="governed-runtime",
+                action=str(event.get("event") or "event"),
+                metadata=event,
+            )
+        )

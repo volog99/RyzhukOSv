@@ -16,9 +16,13 @@ class CostModelRouterTests(TestCase):
     def test_routes_without_creating_second_catalog(self):
         store = _Store()
         request = ModelRouteRequest(
-            project_id="p1", task_id="t1", agent_id="coder",
-            alias="coding-strong", role="Coder",
-            estimated_tokens_in=100, estimated_tokens_out=100,
+            project_id="p1",
+            task_id="t1",
+            agent_id="coder",
+            alias="coding-strong",
+            role="Coder",
+            estimated_tokens_in=100,
+            estimated_tokens_out=100,
         )
         decision = self.router.choose(request, store=store)
         self.assertTrue(decision.chosen.chosen_id)
@@ -27,8 +31,11 @@ class CostModelRouterTests(TestCase):
     def test_zero_budget_refuses_paid_and_warns(self):
         store = _Store(mode="zero_budget")
         request = ModelRouteRequest(
-            project_id="p1", task_id="t2", agent_id="coder",
-            alias="reasoning-premium", role="Reviewer",
+            project_id="p1",
+            task_id="t2",
+            agent_id="coder",
+            alias="reasoning-premium",
+            role="Reviewer",
         )
         decision = self.router.choose(request, store=store)
         self.assertEqual(decision.governor_decision, "deny")
@@ -38,9 +45,13 @@ class CostModelRouterTests(TestCase):
     def test_budget_denial_does_not_escalate_silently(self):
         store = _Store(mode="zero_budget")
         request = ModelRouteRequest(
-            project_id="p1", task_id="t3", agent_id="coder",
-            alias="coding-strong", role="Coder",
-            current_provider="OpenAI", current_model="gpt-5.6-luna",
+            project_id="p1",
+            task_id="t3",
+            agent_id="coder",
+            alias="coding-strong",
+            role="Coder",
+            current_provider="OpenAI",
+            current_model="gpt-5.6-luna",
         )
         decision = self.router.choose(request, store=store)
         self.assertEqual(decision.governor_decision, "deny")
@@ -60,4 +71,5 @@ class _Store:
 
 if __name__ == "__main__":
     import unittest
+
     unittest.main()

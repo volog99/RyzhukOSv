@@ -37,7 +37,8 @@ class TestRealStartupSeedsTheRegistry(unittest.TestCase):
         importlib.import_module("ryzhuk_os.server")
         for profile_id in bp.PREDEFINED_PROFILE_IDS:
             self.assertIsNotNone(
-                bp.get_profile(profile_id), f"{profile_id} doveva essere seminato all'avvio"
+                bp.get_profile(profile_id),
+                f"{profile_id} doveva essere seminato all'avvio",
             )
 
 

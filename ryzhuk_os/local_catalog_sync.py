@@ -32,7 +32,9 @@ LOCAL_CONTEXT_WINDOW = 32_000
 VRAM_WARNING = "parzialmente su CPU, lento"
 
 
-def load_capabilities(path: Path | str = DEFAULT_CONFIG_PATH) -> dict[str, tuple[str, ...]]:
+def load_capabilities(
+    path: Path | str = DEFAULT_CONFIG_PATH,
+) -> dict[str, tuple[str, ...]]:
     """Le capacita' dichiarate per modello, creando il file di default se manca."""
     file_path = Path(path)
     if not file_path.exists():

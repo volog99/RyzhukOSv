@@ -118,7 +118,9 @@ class TestEvalTypeHttp(ServerCase):
         status, coding_only = self.call("GET", "/api/evaluations?eval_type=coding")
         self.assertEqual(status, 200)
         self.assertTrue(coding_only["evaluations"])
-        self.assertTrue(all(e["evalType"] == "coding" for e in coding_only["evaluations"]))
+        self.assertTrue(
+            all(e["evalType"] == "coding" for e in coding_only["evaluations"])
+        )
         status, all_evs = self.call("GET", "/api/evaluations")
         self.assertEqual(status, 200)
         self.assertTrue(
@@ -133,13 +135,19 @@ class TestPromoteHttp(ServerCase):
     logica di `_model_promote`/`_governor_propose`."""
 
     def test_unknown_artifact_type_is_refused(self):
-        status, body = self.call("POST", "/api/evaluations/promote", {"artifactType": "boh"})
+        status, body = self.call(
+            "POST", "/api/evaluations/promote", {"artifactType": "boh"}
+        )
         self.assertEqual(status, 400)
         self.assertIn("artifactType", body.get("error", ""))
 
     def test_model_promotion_routes_to_the_existing_model_path(self):
         self.server_module._ensure_admin()
-        self.call("POST", "/api/model/candidate", {"id": "t018c1-m1", "hash": "h1", "kind": "lora"})
+        self.call(
+            "POST",
+            "/api/model/candidate",
+            {"id": "t018c1-m1", "hash": "h1", "kind": "lora"},
+        )
         status, body = self.call(
             "POST",
             "/api/evaluations/promote",
@@ -150,7 +158,11 @@ class TestPromoteHttp(ServerCase):
 
     def test_a_critical_regression_blocks_the_model_promotion(self):
         self.server_module._ensure_admin()
-        self.call("POST", "/api/model/candidate", {"id": "t018c1-m2", "hash": "h2", "kind": "lora"})
+        self.call(
+            "POST",
+            "/api/model/candidate",
+            {"id": "t018c1-m2", "hash": "h2", "kind": "lora"},
+        )
         status, body = self.call(
             "POST",
             "/api/evaluations/promote",
@@ -158,12 +170,14 @@ class TestPromoteHttp(ServerCase):
                 "artifactType": "model",
                 "hash": "h2",
                 "stableBenchmarks": {"acl": 0.9},
-                "candidateBenchmarks": {"acl": 0.5},  # regressione su un benchmark critico
+                # regressione su un benchmark critico
+                "candidateBenchmarks": {"acl": 0.5},
             },
         )
         self.assertEqual(status, 409)
         self.assertIn("acl", body.get("criticalRegressions", {}))
-        # Bloccata anche a livello di stato: lo slot candidate non e' salito a stable.
+        # Bloccata anche a livello di stato: lo slot candidate non e' salito a
+        # stable.
         state = self.server_module.model_service.state()
         self.assertNotEqual(state["slots"].get("stable"), "t018c1-m2")
 
@@ -186,7 +200,9 @@ class TestOtelEventKind(unittest.TestCase):
         try:
             store.add_span(trace_id="tr1", span_id="tr1", kind="traccia", name="Dora")
             store.add_span(trace_id="tr1", parent_id="tr1", kind="modello", name="Dora")
-            store.add_span(trace_id="tr1", parent_id="tr1", kind="strumenti", name="strumenti")
+            store.add_span(
+                trace_id="tr1", parent_id="tr1", kind="strumenti", name="strumenti"
+            )
             payload = telemetry.build_otlp(store, 50)
             spans = payload["resourceSpans"][0]["scopeSpans"][0]["spans"]
             self.assertTrue(spans)
@@ -208,7 +224,9 @@ class TestObservabilityEventsHttp(ServerCase):
     def _seed(self):
         store = self.server_module.STORE
         trace_id = "ev-tr-" + uuid.uuid4().hex[:8]
-        store.add_span(trace_id=trace_id, kind="traccia", name="Dora", event_kind="other")
+        store.add_span(
+            trace_id=trace_id, kind="traccia", name="Dora", event_kind="other"
+        )
         store.add_span(
             trace_id=trace_id,
             kind="modello",
@@ -242,7 +260,8 @@ class TestObservabilityEventsHttp(ServerCase):
         status, body = self.call("GET", "/api/observability/events?limit=1")
         self.assertEqual(status, 200)
         self.assertEqual(len(body["events"]), 1)
-        # Un limite fuori scala non legge la tabella intera: resta sotto il tetto.
+        # Un limite fuori scala non legge la tabella intera: resta sotto il
+        # tetto.
         status, body = self.call("GET", "/api/observability/events?limit=999999")
         self.assertEqual(status, 200)
         self.assertLessEqual(len(body["events"]), 500)

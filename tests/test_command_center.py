@@ -40,7 +40,9 @@ class TestCommandCenter(unittest.TestCase):
 
     def test_parsing_maps_verbs_to_actions(self):
         self.assertEqual(CommandCenter.parse("apri file.py"), ("open_file", "file.py"))
-        self.assertEqual(CommandCenter.parse("missione revisiona"), ("start_mission", "revisiona"))
+        self.assertEqual(
+            CommandCenter.parse("missione revisiona"), ("start_mission", "revisiona")
+        )
         self.assertIsNone(CommandCenter.parse("boh"))
 
 

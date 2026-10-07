@@ -3,6 +3,7 @@
 Discovery is metadata-only: it never installs or executes a discovered package.
 The official MCP Registry is consumed through its documented read-only v0.1 API.
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -48,7 +49,10 @@ class SafeJsonFetcher:
         self._reject_private_host(parsed.hostname)
         request = urllib.request.Request(
             url,
-            headers={"Accept": "application/json", "User-Agent": "RyzhukOS-Marketplace/1"},
+            headers={
+                "Accept": "application/json",
+                "User-Agent": "RyzhukOS-Marketplace/1",
+            },
             method="GET",
         )
         try:
@@ -65,16 +69,22 @@ class SafeJsonFetcher:
                         break
                     total += len(chunk)
                     if total > self.max_bytes:
-                        raise MarketplaceDiscoveryError("discovery response exceeds size limit")
+                        raise MarketplaceDiscoveryError(
+                            "discovery response exceeds size limit"
+                        )
                     chunks.append(chunk)
                 value = json.loads(b"".join(chunks).decode("utf-8"))
                 if not isinstance(value, dict):
-                    raise MarketplaceDiscoveryError("discovery response must be an object")
+                    raise MarketplaceDiscoveryError(
+                        "discovery response must be an object"
+                    )
                 return value
         except MarketplaceDiscoveryError:
             raise
         except Exception as error:
-            raise MarketplaceDiscoveryError("discovery request failed: " + str(error)) from error
+            raise MarketplaceDiscoveryError(
+                "discovery request failed: " + str(error)
+            ) from error
 
     @staticmethod
     def _reject_private_host(hostname: str) -> None:
@@ -85,7 +95,9 @@ class SafeJsonFetcher:
         for address in {item[4][0] for item in addresses}:
             ip = ipaddress.ip_address(address)
             if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
-                raise MarketplaceDiscoveryError("private/local discovery hosts are not allowed")
+                raise MarketplaceDiscoveryError(
+                    "private/local discovery hosts are not allowed"
+                )
 
 
 class MCPRegistryDiscovery:
@@ -102,7 +114,11 @@ class MCPRegistryDiscovery:
         payload = self.fetcher.get(
             f"{self.base_url}/v0.1/servers/{encoded}/versions/latest"
         )
-        server = payload.get("server") if isinstance(payload.get("server"), dict) else payload
+        server = (
+            payload.get("server")
+            if isinstance(payload.get("server"), dict)
+            else payload
+        )
         if not isinstance(server, dict):
             return None
         name = str(server.get("name") or package_id).strip()
@@ -133,7 +149,9 @@ class MCPRegistryDiscovery:
             },
         )
 
-    def discover(self, *, search: str = "", limit: int = 30, latest_only: bool = True) -> tuple[DiscoveryRecord, ...]:
+    def discover(
+        self, *, search: str = "", limit: int = 30, latest_only: bool = True
+    ) -> tuple[DiscoveryRecord, ...]:
         limit = max(1, min(int(limit), 100))
         params = {"limit": str(limit)}
         if search.strip():
@@ -240,8 +258,14 @@ def records_as_dict(records: tuple[DiscoveryRecord, ...]) -> list[dict[str, Any]
     return [asdict(record) for record in records]
 
 
-def find_update(records: tuple[DiscoveryRecord, ...], package_id: str, installed_version: str | None) -> DiscoveryRecord | None:
-    candidates = [item for item in records if item.package_id == package_id and item.status != "deleted"]
+def find_update(
+    records: tuple[DiscoveryRecord, ...], package_id: str, installed_version: str | None
+) -> DiscoveryRecord | None:
+    candidates = [
+        item
+        for item in records
+        if item.package_id == package_id and item.status != "deleted"
+    ]
     if not candidates or not installed_version:
         return candidates[0] if candidates else None
     latest = candidates[0]

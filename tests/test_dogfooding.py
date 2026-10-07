@@ -16,7 +16,9 @@ from ryzhuk_os.dogfooding import (
 
 class TestDogfooding(unittest.TestCase):
     def test_a_change_goes_through_the_full_flow(self):
-        change = new_change("c-1", "ryzhukai.net", "feat/checkout", "add checkout", "author-a")
+        change = new_change(
+            "c-1", "ryzhukai.net", "feat/checkout", "add checkout", "author-a"
+        )
         self.assertEqual(change.stage, ChangeStage.PROPOSED)
         change = assign_reviewer(change, "reviewer-b")
         change = submit_review(change, "reviewer-b", True)
@@ -37,12 +39,16 @@ class TestDogfooding(unittest.TestCase):
             assign_reviewer(change, "same")
 
     def test_only_the_assigned_reviewer_decides(self):
-        change = assign_reviewer(new_change("c-4", "p", "feat/x", "d", "a"), "reviewer-b")
+        change = assign_reviewer(
+            new_change("c-4", "p", "feat/x", "d", "a"), "reviewer-b"
+        )
         with self.assertRaises(ContractValidationError):
             submit_review(change, "someone-else", True)
 
     def test_a_rejection_needs_a_reason(self):
-        change = assign_reviewer(new_change("c-5", "p", "feat/x", "d", "a"), "reviewer-b")
+        change = assign_reviewer(
+            new_change("c-5", "p", "feat/x", "d", "a"), "reviewer-b"
+        )
         with self.assertRaises(ContractValidationError):
             submit_review(change, "reviewer-b", False)
 
@@ -67,7 +73,9 @@ class TestDogfooding(unittest.TestCase):
         change = record_metrics(
             promote_to_staging(
                 submit_review(
-                    assign_reviewer(new_change("c-8", "p", "feat/x", "d", "a"), "r"), "r", True
+                    assign_reviewer(new_change("c-8", "p", "feat/x", "d", "a"), "r"),
+                    "r",
+                    True,
                 )
             ),
             {"p95": 2.0},

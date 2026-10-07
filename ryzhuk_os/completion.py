@@ -21,7 +21,8 @@ MAX_CORPUS = 200_000  # caratteri di progetto letti per il modello locale
 CONTEXT = 1200  # caratteri di suffisso mandati al FIM
 TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|\d+|\S")
 
-# I token FIM documentati da DeepSeek: inizio, buco (il pezzo da riempire) e fine.
+# I token FIM documentati da DeepSeek: inizio, buco (il pezzo da riempire)
+# e fine.
 FIM_BEGIN = "<｜fim▁begin｜>"
 FIM_HOLE = "<｜fim▁hole｜>"
 FIM_END = "<｜fim▁end｜>"
@@ -76,7 +77,9 @@ def _corpus(root: Path) -> str:
     return "\n".join(parts)
 
 
-def local_suggestions(root: Path, text: str, cursor: int, k: int = MAX_SUGGESTIONS) -> list[str]:
+def local_suggestions(
+    root: Path, text: str, cursor: int, k: int = MAX_SUGGESTIONS
+) -> list[str]:
     """Le continuazioni dal trigramma, costruito su progetto + file aperto."""
     before = (text or "")[:cursor]
     model = Trigram()
@@ -85,11 +88,15 @@ def local_suggestions(root: Path, text: str, cursor: int, k: int = MAX_SUGGESTIO
     return model.suggest(before, k)
 
 
-def fim_suggestions(credential: dict, secret: str, prefix: str, suffix: str) -> str | None:
+def fim_suggestions(
+    credential: dict, secret: str, prefix: str, suffix: str
+) -> str | None:
     """Il completamento FIM di DeepSeek, o None se non riesce per qualunque motivo."""
     import httpx
 
-    base = (credential.get("baseUrl") or providers.DEFAULT_BASE.get("deepseek", "")).rstrip("/")
+    base = (
+        credential.get("baseUrl") or providers.DEFAULT_BASE.get("deepseek", "")
+    ).rstrip("/")
     if not base or not secret:
         return None
     prompt = f"{FIM_BEGIN}{prefix}{FIM_HOLE}{suffix}{FIM_END}"
@@ -122,7 +129,9 @@ def _fim_credential(store) -> tuple[dict, str] | None:
     return None
 
 
-def complete(store, root: Path, text: str, cursor: int, k: int = MAX_SUGGESTIONS) -> list[str]:
+def complete(
+    store, root: Path, text: str, cursor: int, k: int = MAX_SUGGESTIONS
+) -> list[str]:
     """Le continuazioni per il cursore: FIM se c'e' una chiave, trigramma sempre."""
     pair = _fim_credential(store)
     if pair is not None:

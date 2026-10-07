@@ -109,7 +109,11 @@ def summarise(rows: list[dict]) -> list[dict]:
 
     def _rank(entry: dict) -> tuple:
         score = entry.get("scoreAvg")
-        return (-(score if score is not None else -1), -entry["answered"], entry["msAvg"])
+        return (
+            -(score if score is not None else -1),
+            -entry["answered"],
+            entry["msAvg"],
+        )
 
     return sorted(out, key=_rank)
 
@@ -219,7 +223,9 @@ class Run:
         }
         if self.judge and answered:
             try:
-                verdict = grade(job.text or "", self.criteria, self.judge, self.hub, self.thread)
+                verdict = grade(
+                    job.text or "", self.criteria, self.judge, self.hub, self.thread
+                )
                 result["score"] = verdict["score"]
                 result["comment"] = verdict["comment"]
                 result["judge"] = self.judge["name"]
@@ -248,7 +254,9 @@ class Run:
                         }
                     )
                 self.store.update_evaluation(self.id, self.details)
-                self.publish({"kind": "evaluation", "evaluation": self.store.evaluation(self.id)})
+                self.publish(
+                    {"kind": "evaluation", "evaluation": self.store.evaluation(self.id)}
+                )
         state = "finita" if self.running else "interrotta"
         self.store.update_evaluation(self.id, self.details, state)
         final = self.store.evaluation(self.id)
@@ -276,7 +284,14 @@ def start(
     if eval_type not in EVAL_TYPES:
         return {"error": "eval_type sconosciuto: " + eval_type}
     run = Run(
-        store, hub, publish, tasks, agents, judge=judge, criteria=criteria, eval_type=eval_type
+        store,
+        hub,
+        publish,
+        tasks,
+        agents,
+        judge=judge,
+        criteria=criteria,
+        eval_type=eval_type,
     )
     threading.Thread(target=run.run, daemon=True).start()
     return {

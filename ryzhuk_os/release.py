@@ -50,33 +50,47 @@ def release_ready(
         ReleaseCheck(
             "quality-gate",
             quality.passed,
-            "gate verde"
-            if quality.passed
-            else "gate con " + str(len(quality.failures)) + " controlli falliti",
+            (
+                "gate verde"
+                if quality.passed
+                else "gate con " + str(len(quality.failures)) + " controlli falliti"
+            ),
         ),
         ReleaseCheck(
             "no-failures",
             not failures,
-            "nessun errore aperto" if not failures else "errori aperti: " + ", ".join(failures),
+            (
+                "nessun errore aperto"
+                if not failures
+                else "errori aperti: " + ", ".join(failures)
+            ),
         ),
         ReleaseCheck(
             "kill-switch",
             not active_switches,
-            "kill switch liberi"
-            if not active_switches
-            else "kill switch attivi: " + str(active_switches),
+            (
+                "kill switch liberi"
+                if not active_switches
+                else "kill switch attivi: " + str(active_switches)
+            ),
         ),
         ReleaseCheck(
             "no-secrets",
             not leaked,
-            "nessun segreto nel payload"
-            if not leaked
-            else "segreti nel payload: " + ", ".join(leaked),
+            (
+                "nessun segreto nel payload"
+                if not leaked
+                else "segreti nel payload: " + ", ".join(leaked)
+            ),
         ),
         ReleaseCheck(
             "version",
             bool(_VERSION.match(version.strip())),
-            "versione " + version if _VERSION.match(version.strip()) else "versione non valida",
+            (
+                "versione " + version
+                if _VERSION.match(version.strip())
+                else "versione non valida"
+            ),
         ),
     )
     return ReleaseDecision(ready=all(check.passed for check in checks), checks=checks)

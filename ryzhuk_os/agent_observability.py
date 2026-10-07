@@ -1,7 +1,9 @@
 """Osservabilita' coordinata degli agenti senza introdurre un secondo store."""
+
 from __future__ import annotations
+
 from dataclasses import dataclass
-from typing import Any
+
 
 @dataclass(frozen=True)
 class AgentObservation:
@@ -12,11 +14,18 @@ class AgentObservation:
     role: str
 
     def to_dict(self) -> dict:
-        return {"agentId": self.agent_id, "state": self.state, "alive": self.alive,
-                "currentWorkOrderId": self.current_work_order_id, "role": self.role}
+        return {
+            "agentId": self.agent_id,
+            "state": self.state,
+            "alive": self.alive,
+            "currentWorkOrderId": self.current_work_order_id,
+            "role": self.role,
+        }
+
 
 class AgentObservability:
     """Vista runtime derivata da Lifecycle + Work Orders + audit esistente."""
+
     def __init__(self, *, lifecycle, control_center=None, ledger=None) -> None:
         self.lifecycle = lifecycle
         self.control_center = control_center
@@ -26,9 +35,15 @@ class AgentObservability:
         rows = []
         for lease in self.lifecycle.list():
             state = getattr(lease.state, "value", str(lease.state))
-            rows.append(AgentObservation(
-                agent_id=lease.agent_id, state=state, alive=lease.alive(),
-                current_work_order_id=lease.current_work_order_id, role=lease.role))
+            rows.append(
+                AgentObservation(
+                    agent_id=lease.agent_id,
+                    state=state,
+                    alive=lease.alive(),
+                    current_work_order_id=lease.current_work_order_id,
+                    role=lease.role,
+                )
+            )
         return tuple(rows)
 
     def summary(self, project_id: str = "") -> dict:

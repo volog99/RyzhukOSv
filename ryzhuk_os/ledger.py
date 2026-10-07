@@ -124,7 +124,9 @@ class Ledger:
         return "|".join(part.replace("|", "¦") for part in parts)
 
     def sign(self, row: dict) -> str:
-        return hmac.new(self.key, self.canonical(row).encode("utf-8"), hashlib.sha256).hexdigest()
+        return hmac.new(
+            self.key, self.canonical(row).encode("utf-8"), hashlib.sha256
+        ).hexdigest()
 
     def write(
         self,
@@ -155,7 +157,8 @@ class Ledger:
                 "at": round(time.time(), 3),
                 "actor": actor,
                 "actorId": agent.get("id", ""),
-                "actorName": agent.get("name", "") or ("operatore" if actor == "operatore" else ""),
+                "actorName": agent.get("name", "")
+                or ("operatore" if actor == "operatore" else ""),
                 "provider": agent.get("provider", ""),
                 "model": agent.get("model", ""),
                 "action": action,
@@ -206,7 +209,12 @@ class Ledger:
     def verify(self) -> dict:
         """Ricalcola tutta la catena e dice se e dove si e' spezzata."""
         if not self.path.exists():
-            return {"ok": True, "lines": 0, "head": GENESIS, "why": "registro ancora vuoto"}
+            return {
+                "ok": True,
+                "lines": 0,
+                "head": GENESIS,
+                "why": "registro ancora vuoto",
+            }
         previous = GENESIS
         expected = 1
         count = 0

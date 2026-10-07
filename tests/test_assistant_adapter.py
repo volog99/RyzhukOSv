@@ -30,7 +30,9 @@ from ryzhuk_os.governor_control import GovernanceState, GovernorMode, mode_for
 from ryzhuk_os.owner_inbox import InboxItem
 from ryzhuk_os.store import Store
 
-SCHEMA_ROOT = Path(__file__).resolve().parents[2] / "ryzhukai.net" / "docs" / "contracts" / "data"
+SCHEMA_ROOT = (
+    Path(__file__).resolve().parents[2] / "ryzhukai.net" / "docs" / "contracts" / "data"
+)
 
 
 def _load_schema(name: str) -> dict | None:
@@ -79,7 +81,8 @@ class TestMirrorToAssistantFolder(unittest.TestCase):
 
     def setUp(self) -> None:
         self._env_backup = {
-            key: os.environ.get(key) for key in ("RYZHUK_ASSISTANT_DATA", "LOCALAPPDATA")
+            key: os.environ.get(key)
+            for key in ("RYZHUK_ASSISTANT_DATA", "LOCALAPPDATA")
         }
 
     def tearDown(self) -> None:
@@ -104,7 +107,8 @@ class TestMirrorToAssistantFolder(unittest.TestCase):
     def test_no_configured_data_dir_degrades_silently(self):
         os.environ.pop("RYZHUK_ASSISTANT_DATA", None)
         os.environ.pop("LOCALAPPDATA", None)
-        # Nessuna cartella configurata: non deve sollevare, ne' scrivere niente.
+        # Nessuna cartella configurata: non deve sollevare, ne' scrivere
+        # niente.
         assistant_proxy.write_peer_token_for_assistant("segreto-di-prova")
 
 
@@ -131,7 +135,9 @@ class TestVerifyBearer(unittest.TestCase):
     def test_the_session_style_token_is_never_accepted_here(self):
         # Anche se qualcuno passasse il token del pannello come Bearer, non
         # deve mai coincidere per caso con quello peer (confronto letterale).
-        self.assertFalse(assistant_adapter.verify_bearer("Bearer token-di-sessione-del-pannello"))
+        self.assertFalse(
+            assistant_adapter.verify_bearer("Bearer token-di-sessione-del-pannello")
+        )
 
 
 class TestOrigin(unittest.TestCase):
@@ -142,7 +148,10 @@ class TestOrigin(unittest.TestCase):
     def test_missing_channel_is_rejected(self):
         with self.assertRaises(assistant_adapter.MissingOrigin):
             assistant_adapter.parse_origin(
-                {"X-Ryzhuk-Origin-Type": "owner_command", "X-Ryzhuk-Origin-Command-Id": "c1"}
+                {
+                    "X-Ryzhuk-Origin-Type": "owner_command",
+                    "X-Ryzhuk-Origin-Command-Id": "c1",
+                }
             )
 
     def test_unknown_origin_type_is_rejected(self):
@@ -233,17 +242,24 @@ class TestEmergencyIndicators(unittest.TestCase):
         store = _FakeStore()
         store.security = _FakeSecurity()
         self.assertTrue(
-            assistant_adapter.writes_blocked(store, _FakeComputeControl(kill_active=True))
+            assistant_adapter.writes_blocked(
+                store, _FakeComputeControl(kill_active=True)
+            )
         )
 
-    def test_the_two_unqueryable_checks_are_reported_as_null_with_a_reason_never_invented(self):
+    def test_the_two_unqueryable_checks_are_reported_as_null_with_a_reason_never_invented(
+        self,
+    ):
         store = _FakeStore()
         store.security = _FakeSecurity()
-        indicators = assistant_adapter.emergency_indicators(store, _FakeComputeControl())
+        indicators = assistant_adapter.emergency_indicators(
+            store, _FakeComputeControl()
+        )
         for key in ("actionExecutorEmergencyStop", "emergencyModuleWriteBlock"):
             self.assertIsNone(indicators[key]["active"])
             self.assertTrue(indicators[key]["reason"])
-        # Nessuno dei due, essendo None (non True), fa scattare il blocco da solo.
+        # Nessuno dei due, essendo None (non True), fa scattare il blocco da
+        # solo.
         self.assertFalse(assistant_adapter.writes_blocked(store, _FakeComputeControl()))
 
 
@@ -269,7 +285,13 @@ class _FakeTools:
         return []
 
     def summary(self) -> dict:
-        return {"total": 0, "available": 0, "quarantined": 0, "breakerOpen": 0, "needsConsent": 0}
+        return {
+            "total": 0,
+            "available": 0,
+            "quarantined": 0,
+            "breakerOpen": 0,
+            "needsConsent": 0,
+        }
 
 
 class _FakeStore:
@@ -310,7 +332,9 @@ class TestGovernorMode(unittest.TestCase):
 
     def test_is_autonomous_when_every_signal_is_healthy(self):
         store = _FakeStore(ledger_ok=True, messages=[{"ms": 12}])
-        self.assertEqual(assistant_adapter.governor_mode(store), GovernorMode.AUTONOMOUS)
+        self.assertEqual(
+            assistant_adapter.governor_mode(store), GovernorMode.AUTONOMOUS
+        )
 
     def test_matches_mode_for_directly(self):
         state = GovernanceState(telemetry_ok=True, ledger_ok=True, verifier_ok=True)
@@ -342,25 +366,38 @@ class TestStateSummary(unittest.TestCase):
             _FakeComputeControl(kill_active=True),
         )
         self.assertTrue(summary["emergency"]["writesBlocked"])
-        self.assertTrue(summary["emergency"]["indicators"]["computeKillSwitch"]["active"])
-        self.assertFalse(summary["emergency"]["indicators"]["securityKillSwitch"]["active"])
+        self.assertTrue(
+            summary["emergency"]["indicators"]["computeKillSwitch"]["active"]
+        )
+        self.assertFalse(
+            summary["emergency"]["indicators"]["securityKillSwitch"]["active"]
+        )
 
     def test_governor_mode_by_class_reports_all_five_classes_from_real_signals(self):
         summary = assistant_adapter.state_summary(
-            self._store(ledger_ok=True, messages=[{"ms": 1}]), "9.9.9", _FakeComputeControl()
+            self._store(ledger_ok=True, messages=[{"ms": 1}]),
+            "9.9.9",
+            _FakeComputeControl(),
         )
         by_class = summary["governorModeByClass"]
         self.assertEqual(set(by_class), {"g0", "g1", "g2", "g3", "g4"})
-        # Segnali tutti sani: g1 autonomo, g0/g4 restano observer per definizione.
+        # Segnali tutti sani: g1 autonomo, g0/g4 restano observer per
+        # definizione.
         self.assertEqual(by_class["g1"], "autonomous")
         self.assertEqual(by_class["g0"], "observer")
         self.assertEqual(by_class["g4"], "observer")
 
-    def test_governor_mode_by_class_degrades_with_a_broken_ledger_like_governor_mode(self):
+    def test_governor_mode_by_class_degrades_with_a_broken_ledger_like_governor_mode(
+        self,
+    ):
         summary = assistant_adapter.state_summary(
-            self._store(ledger_ok=False, messages=[{"ms": 1}]), "9.9.9", _FakeComputeControl()
+            self._store(ledger_ok=False, messages=[{"ms": 1}]),
+            "9.9.9",
+            _FakeComputeControl(),
         )
-        self.assertTrue(all(mode == "observer" for mode in summary["governorModeByClass"].values()))
+        self.assertTrue(
+            all(mode == "observer" for mode in summary["governorModeByClass"].values())
+        )
 
     def test_governor_signals_are_reported_not_only_the_derived_mode(self):
         summary = assistant_adapter.state_summary(
@@ -380,7 +417,8 @@ class TestBuildGraphWithRealStore(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
-        self.addCleanup(self.store.close)  # Windows: il file aperto non si cancella
+        # Windows: il file aperto non si cancella
+        self.addCleanup(self.store.close)
 
     def tearDown(self) -> None:
         # Chiudere la connessione SQLite PRIMA di ripulire la cartella
@@ -405,7 +443,9 @@ class TestBuildGraphWithRealStore(unittest.TestCase):
             self.assertIn(edge["target"], ids)
 
     def test_graph_includes_a_real_agent_and_its_model(self):
-        self.store.add_agent(name="Programmatore", provider="anthropic", model="claude-opus-5")
+        self.store.add_agent(
+            name="Programmatore", provider="anthropic", model="claude-opus-5"
+        )
         graph = assistant_adapter.build_graph(self.store, "9.9.9")
         node_types = {node["type"] for node in graph["nodes"]}
         self.assertIn("agent", node_types)
@@ -425,7 +465,9 @@ class TestBuildGraphWithRealStore(unittest.TestCase):
         NODE_SCHEMA is not None, "schema del sito non disponibile in questo checkout"
     )
     def test_every_node_validates_against_the_real_json_schema(self):
-        self.store.add_agent(name="Programmatore", provider="anthropic", model="claude-opus-5")
+        self.store.add_agent(
+            name="Programmatore", provider="anthropic", model="claude-opus-5"
+        )
         assistant_adapter.create_task(self.store, "web", "Un compito reale")
         graph = assistant_adapter.build_graph(self.store, "9.9.9")
         for node in graph["nodes"]:
@@ -435,7 +477,9 @@ class TestBuildGraphWithRealStore(unittest.TestCase):
         EDGE_SCHEMA is not None, "schema del sito non disponibile in questo checkout"
     )
     def test_every_edge_validates_against_the_real_json_schema(self):
-        self.store.add_agent(name="Programmatore", provider="anthropic", model="claude-opus-5")
+        self.store.add_agent(
+            name="Programmatore", provider="anthropic", model="claude-opus-5"
+        )
         graph = assistant_adapter.build_graph(self.store, "9.9.9")
         for edge in graph["edges"]:
             jsonschema.validate(edge, EDGE_SCHEMA)
@@ -459,7 +503,8 @@ class TestCreateTask(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
-        self.addCleanup(self.store.close)  # Windows: il file aperto non si cancella
+        # Windows: il file aperto non si cancella
+        self.addCleanup(self.store.close)
 
     def tearDown(self) -> None:
         # Chiudere la connessione SQLite PRIMA di ripulire la cartella
@@ -508,7 +553,9 @@ class TestCreateProposal(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        (self.root / "notes.txt").write_text("prima riga\nseconda riga\n", encoding="utf-8")
+        (self.root / "notes.txt").write_text(
+            "prima riga\nseconda riga\n", encoding="utf-8"
+        )
         self.store = Store(path=self.root / "data" / "hub.sqlite3")
         self.editor = selfedit.Editor(self.store, root=self.root)
 
@@ -521,12 +568,17 @@ class TestCreateProposal(unittest.TestCase):
 
     def test_creates_a_proposal_without_applying_it(self):
         proposal = assistant_adapter.create_proposal(
-            self.editor, "Ryzhuk Assistant", "notes.txt", "prima riga", "riga aggiornata"
+            self.editor,
+            "Ryzhuk Assistant",
+            "notes.txt",
+            "prima riga",
+            "riga aggiornata",
         )
         self.assertEqual(proposal["state"], "proposta")
         # Il file sul disco non e' toccato: propose() non scrive mai.
         self.assertEqual(
-            (self.root / "notes.txt").read_text(encoding="utf-8"), "prima riga\nseconda riga\n"
+            (self.root / "notes.txt").read_text(encoding="utf-8"),
+            "prima riga\nseconda riga\n",
         )
 
     def test_a_search_text_that_does_not_exist_is_rejected(self):
@@ -552,7 +604,8 @@ class TestAudit(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
-        self.addCleanup(self.store.close)  # Windows: il file aperto non si cancella
+        # Windows: il file aperto non si cancella
+        self.addCleanup(self.store.close)
         self.envelope = {
             "specversion": "1.0",
             "id": "evt-1",
@@ -658,7 +711,8 @@ class TestSearchSharedMemory(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
-        self.addCleanup(self.store.close)  # Windows: il file aperto non si cancella
+        # Windows: il file aperto non si cancella
+        self.addCleanup(self.store.close)
 
     def tearDown(self) -> None:
         self.store.close()
@@ -666,7 +720,10 @@ class TestSearchSharedMemory(unittest.TestCase):
 
     def test_a_project_level_memory_is_visible(self):
         self.store.shared_memory.remember(
-            "project", "sito", "usiamo Postgres in produzione", {"id": "admin", "role": "admin"}
+            "project",
+            "sito",
+            "usiamo Postgres in produzione",
+            {"id": "admin", "role": "admin"},
         )
         results = assistant_adapter.search_shared_memory(self.store, "Postgres")
         self.assertEqual(len(results), 1)
@@ -746,7 +803,8 @@ class TestProposeSharedMemories(unittest.TestCase):
 
         self.tmp = tempfile.TemporaryDirectory()
         self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
-        self.addCleanup(self.store.close)  # Windows: il file aperto non si cancella
+        # Windows: il file aperto non si cancella
+        self.addCleanup(self.store.close)
         self.owner = {"id": "admin", "role": "admin"}
         self.queue = ReviewQueue(Path(self.tmp.name) / "curator.sqlite3")
 
@@ -823,7 +881,8 @@ class TestEnvelopeSchemaCopy(unittest.TestCase):
     )
 
     @unittest.skipUnless(
-        CANONICAL.is_file(), "schema canonico del sito non disponibile in questo checkout"
+        CANONICAL.is_file(),
+        "schema canonico del sito non disponibile in questo checkout",
     )
     def test_local_copy_matches_the_canonical_schema_byte_for_byte(self):
         canonical = json.loads(self.CANONICAL.read_text(encoding="utf-8"))
@@ -839,7 +898,8 @@ class TestAssistantAgentLevels(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
-        self.addCleanup(self.store.close)  # Windows: il file aperto non si cancella
+        # Windows: il file aperto non si cancella
+        self.addCleanup(self.store.close)
 
     def test_defaults_to_the_general_level_with_no_override(self):
         levels = permissions.assistant_levels(self.store)
@@ -851,19 +911,30 @@ class TestAssistantAgentLevels(unittest.TestCase):
         # (`assistant_agent`/`assistant_levels`), non in scrittura. "comandi"
         # e' OFF di default a livello generale, quindi l'EFFETTIVO resta OFF
         # anche se l'override memorizzato e' ON.
-        applied = permissions.set_assistant_levels(self.store, {"comandi": permissions.ON})
+        applied = permissions.set_assistant_levels(
+            self.store, {"comandi": permissions.ON}
+        )
         self.assertEqual(applied["comandi"], permissions.OFF)
-        # Il generale non e' toccato: un altro agente vero lo vedrebbe invariato.
-        self.assertEqual(permissions.global_state(self.store, "comandi"), permissions.OFF)
+        # Il generale non e' toccato: un altro agente vero lo vedrebbe
+        # invariato.
+        self.assertEqual(
+            permissions.global_state(self.store, "comandi"), permissions.OFF
+        )
         # Se il proprietario alza poi il generale, l'override gia' scritto si
         # applica SUBITO, senza una nuova `set_assistant_levels` (B2: min fra
         # memorizzato e generale di OGGI, sempre ricalcolato in lettura).
         self.store.set_setting("cap.comandi", permissions.ON)
-        self.assertEqual(permissions.assistant_levels(self.store)["comandi"], permissions.ON)
-        self.assertEqual(permissions.global_state(self.store, "comandi"), permissions.ON)
+        self.assertEqual(
+            permissions.assistant_levels(self.store)["comandi"], permissions.ON
+        )
+        self.assertEqual(
+            permissions.global_state(self.store, "comandi"), permissions.ON
+        )
 
     def test_an_unknown_capability_key_is_ignored(self):
-        applied = permissions.set_assistant_levels(self.store, {"non_esiste": permissions.ON})
+        applied = permissions.set_assistant_levels(
+            self.store, {"non_esiste": permissions.ON}
+        )
         self.assertNotIn("non_esiste", applied)
 
     def test_a_non_state_value_removes_the_override(self):
@@ -883,14 +954,18 @@ class TestSyncAssistantPermissions(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.store = Store(path=Path(self.tmp.name) / "hub.sqlite3")
-        self.addCleanup(self.store.close)  # Windows: il file aperto non si cancella
+        # Windows: il file aperto non si cancella
+        self.addCleanup(self.store.close)
 
     def test_a_mapped_permission_turns_on_its_capability(self):
         # "memoria" e' gia' ON di default (permissions.py): il tetto lo
         # consente, quindi la richiesta della matrice passa per intero.
-        result = assistant_adapter.sync_assistant_permissions(self.store, {"memory_read": "on"})
+        result = assistant_adapter.sync_assistant_permissions(
+            self.store, {"memory_read": "on"}
+        )
         self.assertEqual(result.applied["memoria"], permissions.ON)
-        self.assertEqual(result.diff, {})  # gia' ON: nessun cambiamento da scrivere
+        # gia' ON: nessun cambiamento da scrivere
+        self.assertEqual(result.diff, {})
 
     def test_a_mapped_permission_can_only_narrow_a_capability_that_defaults_on(self):
         # "comandi" e' OFF di default: chiedere "on" senza che il proprietario
@@ -910,7 +985,9 @@ class TestSyncAssistantPermissions(unittest.TestCase):
         # il proprietario lo tiene acceso, spegnere e poi riaccendere nella
         # matrice torna davvero acceso.
         self.store.set_setting("cap.comandi", permissions.ON)
-        assistant_adapter.sync_assistant_permissions(self.store, {"execute_commands": "off"})
+        assistant_adapter.sync_assistant_permissions(
+            self.store, {"execute_commands": "off"}
+        )
         result = assistant_adapter.sync_assistant_permissions(
             self.store, {"execute_commands": "on"}
         )
@@ -923,15 +1000,23 @@ class TestSyncAssistantPermissions(unittest.TestCase):
         )
         self.assertEqual(result.applied["comandi"], permissions.ASK)
 
-    def test_lowering_the_global_after_a_sync_lowers_the_effective_without_a_new_sync(self):
+    def test_lowering_the_global_after_a_sync_lowers_the_effective_without_a_new_sync(
+        self,
+    ):
         # B2, visto dal lato della sync: nessuna nuova chiamata a
         # `sync_assistant_permissions` serve per riflettere un generale
         # abbassato - `assistant_levels` lo ricalcola ogni volta che e' letto.
         self.store.set_setting("cap.comandi", permissions.ON)
-        assistant_adapter.sync_assistant_permissions(self.store, {"execute_commands": "on"})
-        self.assertEqual(permissions.assistant_levels(self.store)["comandi"], permissions.ON)
+        assistant_adapter.sync_assistant_permissions(
+            self.store, {"execute_commands": "on"}
+        )
+        self.assertEqual(
+            permissions.assistant_levels(self.store)["comandi"], permissions.ON
+        )
         self.store.set_setting("cap.comandi", permissions.OFF)
-        self.assertEqual(permissions.assistant_levels(self.store)["comandi"], permissions.OFF)
+        self.assertEqual(
+            permissions.assistant_levels(self.store)["comandi"], permissions.OFF
+        )
 
     def test_lowering_the_request_lowers_the_agent_immediately(self):
         self.store.set_setting("cap.comandi", permissions.ON)
@@ -949,7 +1034,9 @@ class TestSyncAssistantPermissions(unittest.TestCase):
         self.assertEqual(result.applied["comandi"], permissions.OFF)
         self.assertEqual(result.applied["memoria"], permissions.OFF)
 
-    def test_the_umbrella_off_turns_off_every_ryzhuk_os_capability_not_only_the_mapped_five(self):
+    def test_the_umbrella_off_turns_off_every_ryzhuk_os_capability_not_only_the_mapped_five(
+        self,
+    ):
         # B3 (revisione Director): l'ombrello vale su TUTTE le capacita' di
         # `permissions.CAPABILITIES`, non solo sulle 5 con una voce diretta
         # nella matrice - anche "rispondere" (ON di default) e "instradare"
@@ -962,25 +1049,35 @@ class TestSyncAssistantPermissions(unittest.TestCase):
         self.assertEqual(applied["instradare"], permissions.OFF)
         self.assertTrue(all(level == permissions.OFF for level in applied.values()))
 
-    def test_the_umbrella_back_on_does_not_by_itself_re_elevate_unmapped_capabilities(self):
+    def test_the_umbrella_back_on_does_not_by_itself_re_elevate_unmapped_capabilities(
+        self,
+    ):
         # Spegnere e riaccendere l'ombrello toglie solo il tetto: non
         # ripristina da solo le capacita' che non erano state richieste.
-        assistant_adapter.sync_assistant_permissions(self.store, {"ryzhuk_os_control": "off"})
+        assistant_adapter.sync_assistant_permissions(
+            self.store, {"ryzhuk_os_control": "off"}
+        )
         result = assistant_adapter.sync_assistant_permissions(
             self.store, {"ryzhuk_os_control": "on"}
         )
         self.assertEqual(result.applied["rispondere"], permissions.OFF)
 
     def test_governor_manage_is_never_granted(self):
-        result = assistant_adapter.sync_assistant_permissions(self.store, {"governor_manage": "on"})
+        result = assistant_adapter.sync_assistant_permissions(
+            self.store, {"governor_manage": "on"}
+        )
         self.assertEqual(result.blocked, ["governor_manage"])
         self.assertNotIn("governor_manage", result.applied)
         # Nessuna capacita' del Governor esiste comunque in permissions.py: la
         # sincronizzazione non ha nemmeno un bersaglio a cui concederlo.
         self.assertNotIn("governor", result.applied)
 
-    def test_a_permission_without_an_equivalent_capability_is_accepted_but_unmapped(self):
-        result = assistant_adapter.sync_assistant_permissions(self.store, {"read_files": "on"})
+    def test_a_permission_without_an_equivalent_capability_is_accepted_but_unmapped(
+        self,
+    ):
+        result = assistant_adapter.sync_assistant_permissions(
+            self.store, {"read_files": "on"}
+        )
         self.assertEqual(result.unmapped, ["read_files"])
         self.assertEqual(result.diff, {})
 
@@ -997,7 +1094,9 @@ class TestRelevantEvents(unittest.TestCase):
         self.assertTrue(assistant_adapter.is_relevant_event({"kind": "workflowDone"}))
 
     def test_unrelated_events_are_not_relevant(self):
-        self.assertFalse(assistant_adapter.is_relevant_event({"kind": "terminalOutput"}))
+        self.assertFalse(
+            assistant_adapter.is_relevant_event({"kind": "terminalOutput"})
+        )
         self.assertFalse(assistant_adapter.is_relevant_event({}))
 
 

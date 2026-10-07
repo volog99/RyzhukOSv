@@ -6,7 +6,8 @@ from ryzhuk_os.exporters import export, export_dpo
 
 def _records(texts):
     return [
-        ExperienceRecord(id=str(i), category="conversazione", text=t) for i, t in enumerate(texts)
+        ExperienceRecord(id=str(i), category="conversazione", text=t)
+        for i, t in enumerate(texts)
     ]
 
 
