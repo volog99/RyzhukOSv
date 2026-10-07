@@ -8,6 +8,7 @@ from ryzhuk_os.contract_store import ContractRepository
 from ryzhuk_os.context_broker import ContextBroker
 from ryzhuk_os.execution_engine import AgentExecutionResult, ExecutionEngine, ExecutionPolicy
 from ryzhuk_os.long_running_runtime import LongRunningRuntime
+from ryzhuk_os.model_gateway import Gateway
 from ryzhuk_os.scheduler import DependencyScheduler
 from ryzhuk_os.work_orders import WorkOrderEngine
 
@@ -36,7 +37,7 @@ def test_scheduler_waits_for_dependencies():
 def test_execution_engine_checkpoints_and_completes():
     orders, lead = make_engine()
     order = orders.create(project_id="p", title="code task", objective="implement code", assigned_agent="code-specialist")
-    engine = ExecutionEngine(lead=lead, work_orders=orders, runtime=LongRunningRuntime(), executor=FakeExecutor(), policy=ExecutionPolicy(max_parallel=1))
+    engine = ExecutionEngine(lead=lead, work_orders=orders, runtime=LongRunningRuntime(), executor=FakeExecutor(), gateway=Gateway(environ={}), policy=ExecutionPolicy(max_parallel=1))
     records = engine.run_once(mission_id="m1", project_id="p")
     assert records[0].state == "completed"
     assert orders.get(order.id).state == "completed"
