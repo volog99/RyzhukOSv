@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 
-from ryzhuk_os.dynamic_workflow import DynamicWorkflow
 from ryzhuk_os.mirofish_workflow import (
     MiroFishWorkflowBridge,
     MiroFishWorkflowPolicy,
@@ -38,7 +37,7 @@ def test_bridge_collects_bounded_simulation_evidence():
     tool = FakeMiroFish()
     bridge = MiroFishWorkflowBridge(
         tool,
-        workflow=object(),  # collection path does not use workflow
+        workflow=object(),
         policy=MiroFishWorkflowPolicy(max_rounds=10, max_polls=3, poll_interval_seconds=0),
     )
     evidence = bridge.simulate_and_collect(
