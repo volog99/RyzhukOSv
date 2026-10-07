@@ -10,8 +10,8 @@ import uuid
 from dataclasses import dataclass, replace
 
 from .agent_message_bus import AgentMessage, AgentMessageBus
-from .codec import register_contract
 from .contract_store import ContractRepository
+from .contracts.codec import register_contract
 from .contracts.common import ContractValidationError
 
 WORK_ORDER_STATES = (
@@ -46,7 +46,7 @@ class WorkOrder:
     revision: int = 0
     updated_at: str = ""
 
-    CONTRACT_TYPE = "work-order"
+    CONTRACT_TYPE = "execution-work-order"
 
     def __post_init__(self) -> None:
         if not self.id.strip() or not self.title.strip() or not self.objective.strip():
@@ -67,6 +67,47 @@ class WorkOrder:
     @property
     def schema_version(self) -> str:
         return "1.0"
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "title": self.title,
+            "objective": self.objective,
+            "projectId": self.project_id,
+            "parentId": self.parent_id,
+            "dependencies": list(self.dependencies),
+            "assignedAgent": self.assigned_agent,
+            "acceptanceCriteria": list(self.acceptance_criteria),
+            "artifactRefs": list(self.artifact_refs),
+            "priority": self.priority,
+            "maxContextTokens": self.max_context_tokens,
+            "budgetUsd": self.budget_usd,
+            "state": self.state,
+            "correlationId": self.correlation_id,
+            "revision": self.revision,
+            "updatedAt": self.updated_at,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "WorkOrder":
+        return cls(
+            id=str(data.get("id", "")),
+            title=str(data.get("title", "")),
+            objective=str(data.get("objective", "")),
+            project_id=str(data.get("projectId", "")),
+            parent_id=str(data.get("parentId", "")),
+            dependencies=tuple(data.get("dependencies", ())),
+            assigned_agent=str(data.get("assignedAgent", "")),
+            acceptance_criteria=tuple(data.get("acceptanceCriteria", ())),
+            artifact_refs=tuple(data.get("artifactRefs", ())),
+            priority=str(data.get("priority", "normal")),
+            max_context_tokens=int(data.get("maxContextTokens", 0)),
+            budget_usd=float(data.get("budgetUsd", 0.0)),
+            state=str(data.get("state", "draft")),
+            correlation_id=str(data.get("correlationId", "")),
+            revision=int(data.get("revision", 0)),
+            updated_at=str(data.get("updatedAt", "")),
+        )
 
 
 register_contract(WorkOrder.CONTRACT_TYPE, "1.0", WorkOrder)
@@ -161,7 +202,7 @@ class WorkOrderEngine:
         return self.get(order.id)
 
     def start(self, work_order_id: str) -> WorkOrder:
-        return self._transition(work_order_id, "in_progress", {"assigned"})
+        return self._transition(work_order_id, "in_progress", {"ready", "assigned"})
 
     def block(self, work_order_id: str) -> WorkOrder:
         return self._transition(work_order_id, "blocked", {"assigned", "in_progress"})
