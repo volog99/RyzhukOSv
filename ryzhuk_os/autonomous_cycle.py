@@ -57,6 +57,7 @@ class AutonomousDevelopmentLoop:
         created: list[str] = []
 
         for cycle in range(1, self.policy.max_cycles + 1):
+            batch: tuple[ExecutionRecord, ...] = ()
             before = {
                 order.id: order.state
                 for order in self.engine.work_orders.list(project_id)
@@ -101,7 +102,6 @@ class AutonomousDevelopmentLoop:
                             cycle, tuple(records), tuple(created), False, decision.reason
                         )
 
-            changed = True
             for record in batch if 'batch' in locals() else ():
                 if record.state != "completed":
                     continue
