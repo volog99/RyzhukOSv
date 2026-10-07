@@ -45,6 +45,16 @@ class SkillDefinition:
 
 SKILL_CATALOG = (
     SkillDefinition(
+        "mirofish-simulation",
+        "MiroFish swarm scenario simulation",
+        SkillKind.EXTERNAL,
+        ("scenario-simulation", "multi-agent-simulation", "prediction", "social-simulation", "what-if-analysis"),
+        ("scenario simulation", "what if", "swarm simulation", "forecast scenario", "MiroFish"),
+        "https://github.com/xion516/MiroFish",
+        "AGPL-3.0",
+        "Use through the Ryzhuk OS API adapter; do not vendor MiroFish code.",
+    ),
+    SkillDefinition(
         "img2threejs",
         "Image to procedural Three.js",
         SkillKind.EXTERNAL,

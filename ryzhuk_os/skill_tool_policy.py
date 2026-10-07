@@ -23,6 +23,7 @@ SKILL_MODEL_ALIASES: tuple[tuple[str, str], ...] = (
     ("img2threejs", "vision-design"),
     ("impeccable-ui", "vision-design"),
     ("ai-ml-engineering", "reasoning-premium"),
+    ("mirofish-simulation", "simulation-reasoning"),
     ("prompt-engineering", "balanced-general"),
 )
 

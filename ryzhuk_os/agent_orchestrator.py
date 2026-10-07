@@ -512,8 +512,8 @@ DEFAULT_AGENT_SPECS = (
         "research-specialist",
         "Research Specialist",
         ("research", "analysis"),
-        skills=("deep-research", "repository-research", "source-validation"),
-        tools=("web-search", "repository-search"),
+        skills=("deep-research", "repository-research", "source-validation", "mirofish-simulation"),
+        tools=("web-search", "repository-search", "mirofish"),
     ),
     AgentSpec(
         "architecture-specialist",
