@@ -1,45 +1,42 @@
 # Local Agent/World Simulation
 
-The local simulation layer adds bounded state transitions to the local
-simulation runtime. It is intentionally smaller than a full MiroFish/OASIS
-replacement and establishes stable contracts for incremental migration.
+Ryzhuk OS now has a bounded local simulation layer between the derived
+`SimulationDataset` and workflow evidence.
 
 ## Flow
 
-Document -> local knowledge extraction -> LocalKnowledgeMemory -> derived
-SimulationDataset -> SimulationWorld -> agent observation -> explicit action
-proposals -> bounded action policy -> state transition -> SimulationEventStore
--> SimulationEvidence -> Dynamic Workflow.
+`LocalKnowledgeMemory -> SimulationDataset -> SimulationWorld -> Agent observations -> bounded action proposals -> SimulationPolicy -> EventStore`
 
-## Contracts
+## Boundaries
 
-- Simulation input is the derived SimulationDataset.
-- Source document bodies are excluded by default.
-- Agents receive observations, not the repository or original documents.
-- Agents can act only through an explicit allowlist of action types.
-- The policy returns proposals; the simulator validates and applies them.
-- Events have deterministic IDs and deterministic ordering.
-- Events per round and total rounds are bounded.
-- Evidence is descriptive and does not itself mutate the workflow graph.
-
-## Why proposals are explicit
-
-This follows the Ryzhuk OS control principle: an agent does not receive an
-unbounded ability to invent operations. It proposes an action from a bounded
-set supplied by the simulation. The runtime remains the authority that
-accepts and applies the action.
+- The runtime consumes only the derived `SimulationDataset`.
+- Source document bodies remain excluded by default.
+- Agents receive structured observations, not repository, terminal, network,
+  secret, or shared-conversation access.
+- Agents propose actions; `SimulationPolicy` decides which action types are allowed.
+- Only registered action types can mutate the simulation world.
+- Round execution is bounded to 1..1000.
+- Events are persisted locally with deterministic sequence order.
+- Simulation evidence remains descriptive; it cannot directly mutate the workflow graph.
 
 ## Current baseline
 
-DeterministicActionPolicy implements only the minimal observe-style
-transition. The world can carry mutable derived state and the event store
-records every accepted/rejected proposal. More expressive actions can be
-added as explicit policies with their own validation and tests.
+`DeterministicSimulationEngine` maintains structured agent state and world
+state, records observations, selects from explicitly supplied action proposals,
+and applies only allowlisted state transitions.
+
+This is intentionally **not** presented as full MiroFish/OASIS behavioral parity.
+It is the stable local foundation for incremental migration.
+
+## Control principle
+
+The simulation follows the Ryzhuk OS rule that an agent should not receive an
+unbounded ability to invent operations. The agent supplies proposals from a
+bounded action vocabulary; the runtime policy validates and applies them.
 
 ## Next block
 
-The next migration step is a local evidence-to-Dynamic-Workflow bridge,
-followed by richer simulation semantics: agent beliefs, interactions,
-competing actions, resource changes, and report aggregation. The external
-MiroFish adapter remains available until local behavior is sufficiently
-compatible.
+Add local evidence/report aggregation and a local simulation-to-Dynamic-Workflow
+bridge. After that, richer interactions, beliefs, resources, and scenario
+semantics can be introduced as explicit, tested policies. The external MiroFish
+adapter remains available until local behavior is sufficiently compatible.
