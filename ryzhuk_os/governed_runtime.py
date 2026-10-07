@@ -208,7 +208,9 @@ class GovernedAgentRuntime:
             alias=plan.alias,
             role=role,
             estimated_tokens_in=budget.context_tokens,
-            estimated_tokens_out=self.output_budget_guard.constrain(\n                budget, remaining_work_fraction=1.0\n            ).allowed_tokens,
+            estimated_tokens_out=self.output_budget_guard.constrain(
+                budget, remaining_work_fraction=1.0
+            ).allowed_tokens,
             budget_usd=Decimal(str(order.budget_usd)) if order.budget_usd else None,
             max_context_tokens=budget.context_tokens,
             priority=order.priority,
