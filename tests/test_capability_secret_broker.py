@@ -10,15 +10,15 @@ class FakeGate:
     def check(self, agent, key, detail=""): self.calls.append((agent["id"], key, detail))
 
 def identity(agent_id="agent-1"):
-    return AgentIdentity(id=agent_id, name="Worker", role="WORKER", instance_id="i-1")
+    return AgentIdentity(agent_id=agent_id, role=__import__("agenthub.contracts.control_plane", fromlist=["AgentRole"]).AgentRole.WORKER, project_id="project-1", runtime_id="i-1")
 
 def test_grant_is_task_and_agent_scoped_and_expires():
     now = [1000.0]
     manager = CapabilityManager(FakeGate(), clock=lambda: now[0])
-    request = manager.request(agent=identity(), resource_ref="credential:github",
+    request = manager.request(agent=identity(), resource_id="credential:github",
         capability="connettori", action=CapabilityAction.USE, task_id="task-1", ttl_seconds=60)
     grant = manager.grant(request, agent={"id": "agent-1"}, ttl_seconds=30)
-    assert manager.check(grant.id, agent_id="agent-1", task_id="task-1") == grant
+    assert manager.check(grant.grant_id, agent_id="agent-1", task_id="task-1") == grant
     with pytest.raises(CapabilityDenied): manager.check(grant.id, agent_id="agent-2", task_id="task-1")
     with pytest.raises(CapabilityDenied): manager.check(grant.id, agent_id="agent-1", task_id="task-2")
     now[0] = 1031
@@ -30,7 +30,7 @@ def test_secret_broker_never_returns_secret_value_as_a_broker_result():
     vault = LocalAccessVault()
     vault.put("credential:github", "https://github.com", "TOP-SECRET")
     broker = SecretBroker(vault, manager)
-    request = manager.request(agent=identity(), resource_ref="credential:github",
+    request = manager.request(agent=identity(), resource_id="credential:github",
         capability="connettori", action=CapabilityAction.USE, task_id="task-1")
     grant = manager.grant(request, agent={"id": "agent-1"})
     handle = broker.issue_handle(grant, credential_id="credential:github",
@@ -50,7 +50,7 @@ def test_secret_broker_rejects_wrong_resource():
     vault = LocalAccessVault()
     vault.put("credential:github", "https://github.com", "TOP-SECRET")
     broker = SecretBroker(vault, manager)
-    request = manager.request(agent=identity(), resource_ref="credential:other",
+    request = manager.request(agent=identity(), resource_id="credential:other",
         capability="connettori", action=CapabilityAction.USE, task_id="task-1")
     grant = manager.grant(request, agent={"id": "agent-1"})
     with pytest.raises(PermissionError):
