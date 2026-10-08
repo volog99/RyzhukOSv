@@ -6,6 +6,12 @@ Registrare solo comandi eseguiti con risultato osservato.
 |---|---|---|---|---|
 | Quality gate completo | `python -m scripts.quality_gate` | `.venv` Python 3.14.7 | EXIT 0 (ruff/format/mypy/unittest verdi) | 2026-09-23 |
 | Baseline test | `python -m unittest discover -s tests` | `.venv` Python 3.14.7 | 1048 test OK (skipped=8) | 2026-09-23 |
+| Integrità del componente `SecretBroker` | `grep -rIl "SecretBroker\|SecretLease\|SecretHandle" --exclude-dir=.git --exclude-dir=.cline-home .` | repository @ `d7456e2` | 0 file: il componente non esiste | 2026-10-08 |
+| Sintassi con l'interprete di sistema | `python3 -m compileall -q ryzhuk_os` | Python 3.11.2 | 81 errori di sintassi (f-string multi-riga, PEP 701): serve ≥ 3.12 | 2026-10-08 |
+| Suite completa | `python -m unittest discover -s tests -t .` | CPython 3.12.15 (venv temporaneo, dipendenze da PyPI) | 2376 test: 6 falliti, 131 errori, 147 skipped — **rosso preesistente** (119 errori `ryzhuk_os.codec` assente) | 2026-10-08 |
+| Test mirati sui moduli di sicurezza | `python -m unittest tests.test_vault_persistence tests.test_security_controls` | CPython 3.12.15 | 16 test OK | 2026-10-08 |
+
+
 
 ## Note
 
