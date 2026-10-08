@@ -71,3 +71,19 @@ def test_sandbox_mode_fails_closed(monkeypatch, tmp_path):
     monkeypatch.setattr(tools.sandbox, "wrap", unavailable)
     with pytest.raises(sandbox.SandboxUnavailable):
         tools.run("python -V", str(tmp_path), sandboxed=True)
+
+
+def test_post_rejects_redirect(monkeypatch):
+    monkeypatch.setattr(safe_http.socket, "getaddrinfo", lambda host, port, **kwargs: [(0, 0, 0, "", ("93.184.216.34", port))])
+
+    class FakeResponse:
+        is_redirect = True
+
+    class FakeClient:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def post(self, *args, **kwargs): return FakeResponse()
+
+    monkeypatch.setattr(safe_http.httpx, "Client", lambda **kwargs: FakeClient())
+    with pytest.raises(safe_http.UnsafeUrl):
+        safe_http.post("https://example.test/", json={"x": 1})
