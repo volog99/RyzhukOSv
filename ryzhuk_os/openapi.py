@@ -7,7 +7,7 @@ con metodo, percorso e parametri, pronte per essere mostrate come strumenti.
 
 from __future__ import annotations
 
-import httpx
+from . import safe_http
 
 TIMEOUT = 10.0
 HTTP_METHODS = ("get", "post", "put", "patch", "delete")
@@ -57,6 +57,6 @@ def parse(spec: dict) -> list[dict]:
 
 def fetch(url: str) -> dict:
     """Scarica lo spec OpenAPI da un indirizzo. Alza su errore."""
-    response = httpx.get(url, timeout=TIMEOUT, headers={"Accept": "application/json"})
+    response = safe_http.get(url, timeout=TIMEOUT, headers={"Accept": "application/json"})
     response.raise_for_status()
     return response.json()
