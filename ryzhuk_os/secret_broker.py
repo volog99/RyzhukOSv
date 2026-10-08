@@ -11,7 +11,7 @@ class SecretHandle:
     id: str
     credential_id: str
     grant_id: str
-    expires_at: float
+    expires_at: str
 
 class SecretBroker:
     def __init__(self, vault: LocalAccessVault, capability_manager) -> None:
@@ -22,10 +22,10 @@ class SecretBroker:
     def issue_handle(self, grant: AccessGrant, *, credential_id: str, origin: str,
                      field_purpose: str, action: str, agent_id: str,
                      task_id: str) -> SecretHandle:
-        self.capabilities.check(grant.id, agent_id=agent_id, task_id=task_id)
+        self.capabilities.check(grant.grant_id, agent_id=agent_id, task_id=task_id)
         if grant.secretless is not True:
             raise PermissionError("secret broker accepts only secretless grants")
-        if grant.resource_ref != credential_id:
+        if grant.resource_id != credential_id:
             raise PermissionError("grant resource does not match credential")
         self.vault.use(CredentialUseIntent(
             credential_id=credential_id, origin=origin,
@@ -33,7 +33,8 @@ class SecretBroker:
         ))
         handle = SecretHandle(
             id="secret_" + secrets.token_urlsafe(18),
-            credential_id=credential_id, grant_id=grant.id, expires_at=grant.expires_at,
+            credential_id=credential_id, grant_id=grant.grant_id,
+            expires_at=grant.expires_at,
         )
         self._handles[handle.id] = handle
         return handle
@@ -42,8 +43,9 @@ class SecretBroker:
             origin: str, field_purpose: str, action: str,
             consumer: Callable[[str], object]) -> object:
         self.capabilities.check(handle.grant_id, agent_id=agent_id, task_id=task_id)
-        if handle.expires_at <= self.capabilities.clock():
-            raise PermissionError("secret handle expired")
+        current = self.capabilities._grants.get(handle.grant_id)
+        if current is None or current.expires_at != handle.expires_at:
+            raise PermissionError("secret handle is no longer valid")
         self.vault.use(CredentialUseIntent(
             credential_id=handle.credential_id, origin=origin,
             field_purpose=field_purpose, action=action,
