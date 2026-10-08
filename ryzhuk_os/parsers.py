@@ -13,7 +13,8 @@ import importlib.util
 import re
 from pathlib import Path
 
-import httpx
+from . import safe_http
+
 
 TEXT_EXTENSIONS = {
     ".txt",
@@ -120,7 +121,7 @@ def strip_html(text: str) -> str:
 
 def fetch_text(url: str, timeout: float = 20.0) -> str:
     """Scarica una pagina e ne estrae il testo, HTML o puro che sia."""
-    response = httpx.get(url, timeout=timeout, follow_redirects=True)
+    response = safe_http.get(url, timeout=timeout)
     response.raise_for_status()
     content_type = (response.headers.get("content-type") or "").lower()
     if "html" in content_type or "<" in response.text[:500]:
