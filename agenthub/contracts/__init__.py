@@ -16,8 +16,7 @@ from .common import (
     utc_now,
 )
 from .dogfood import DogfoodChangeRecord
-from .development import DevelopmentResult, EvidenceRef, StructuredFailure
-from .events import EventEnvelope
+from .control_plane import (AgentEvent, AgentIdentity, AgentRole, AgentState, AccessGrant, CapabilityAction, CapabilityRequest, CorrectionKind, CorrectionRequest, EventType, VerificationOutcome, VerificationState)\nfrom .development import DevelopmentResult, EvidenceRef, StructuredFailure\nfrom .events import EventEnvelope
 from .graph import KnowledgeEdge, KnowledgeNode
 from .handoff import Handoff, HandoffStatus
 from .improvement import AutonomyClass, ExperimentRecord, ImprovementProposal
@@ -43,7 +42,17 @@ from .workflow import (
 )
 
 __all__ = [
+    "AgentEvent",
+    "AgentIdentity",
+    "AgentRole",
+    "AgentState",
+    "AccessGrant",
     "ApprovalState",
+    "CapabilityAction",
+    "CapabilityRequest",
+    "CorrectionKind",
+    "CorrectionRequest",
+    "EventType",
     "Artifact",
     "AutonomyClass",
     "Budget",
@@ -86,6 +95,8 @@ __all__ = [
     "ToolManifestRecord",
     "UnknownContractType",
     "UnsupportedSchemaVersion",
+    "VerificationOutcome",
+    "VerificationState",
     "WorkOrder",
     "WorkOrderStatus",
     "WorkflowCheckpoint",
