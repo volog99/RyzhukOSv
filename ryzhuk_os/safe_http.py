@@ -62,6 +62,22 @@ def validate_url(url: str) -> str:
     return parsed.geturl()
 
 
+def post(
+    url: str,
+    *,
+    json: object | None = None,
+    content: bytes | None = None,
+    headers: dict[str, str] | None = None,
+    timeout: float = 20.0,
+) -> httpx.Response:
+    """POST sicuro: controlla la destinazione prima di inviare dati."""
+    current = validate_url(url)
+    with httpx.Client(follow_redirects=False, timeout=timeout) as client:
+        response = client.post(current, json=json, content=content, headers=headers)
+        if response.is_redirect:
+            raise UnsafeUrl("redirect non consentito per POST")
+        return response
+
 def get(
     url: str,
     *,
