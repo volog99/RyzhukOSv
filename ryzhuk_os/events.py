@@ -19,7 +19,7 @@ import hmac
 import json
 import threading
 
-import httpx
+from . import safe_http
 
 
 def dispatch(store, event: str, payload: dict | None = None) -> None:
@@ -44,7 +44,7 @@ def _send(hook: dict, raw: bytes) -> None:
         digest = hmac.new(secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()
         headers["X-Hub-Signature"] = "sha256=" + digest
     try:
-        httpx.post(hook["url"], content=raw, headers=headers, timeout=8)
+        safe_http.post(hook["url"], content=raw, headers=headers, timeout=8)
     except Exception:  # noqa: BLE001
         pass  # un gancio che non risponde non ferma il lavoro
 
