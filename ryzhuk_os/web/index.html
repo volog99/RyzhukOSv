@@ -2058,7 +2058,7 @@ const PROVIDERS = [
   {id: 'custom', label: 'Altro compatibile OpenAI', models: [], needsKey: true},
 ];
 
-let state = {agents: [], rooms: [], missions: [], servers: [], credentials: [], totals: {}, jobs: [], tasks: [], protection: ''};
+let state = {agents: [], rooms: [], missions: [], servers: [], credentials: [], totals: {}, jobs: [], tasks: [], protection: '', organization: {directorId:'', directorName:'', rooms:[]}};
 // Richieste di permesso ancora aperte: l'intestazione della chat si ridisegna
 // spesso, e il chip deve restare finche' qualcuno non risponde.
 const inAttesa = new Map();
@@ -2147,6 +2147,10 @@ function threadId() {
   if (!selected) return '';
   return selected.kind + ':' + selected.id;
 }
+function currentDirector() {
+  const o = state.organization || {};
+  return o.directorId ? state.agents.find(a => a.id === o.directorId) : null;
+}
 function currentAgent() {
   return selected && selected.kind === 'agent'
     ? state.agents.find(a => a.id === selected.id) : null;
@@ -2169,7 +2173,18 @@ function renderSide() {
   const pin = (kind, id) => (labels[kind + ':' + id] || {}).pinned ? '📌 ' : '';
   const pinnedFirst = (items, kind) => [...items].sort((a, b) =>
     ((labels[kind + ':' + b.id] || {}).pinned ? 1 : 0) - ((labels[kind + ':' + a.id] || {}).pinned ? 1 : 0));
-  const parts = ['<h2 style="margin:2px 0 8px">Agenti</h2>'];
+  const org = state.organization || {};
+  const director = currentDirector();
+  const directorOn = selected && selected.kind === 'director';
+  const directorName = org.directorName || 'Direttore non configurato';
+  const directorCard = '<div class="agent ' + (directorOn ? 'on' : '') + '" data-kind="director" data-id="' + esc(org.directorId || 'main') + '">' +
+    '<div class="an"><span class="pip ' + (director ? 'ready' : 'off') + '"></span>◈ ' + esc(directorName) + '</div>' +
+    '<div class="ar">Coordina Ryzhuk OS e assegna il lavoro ai reparti.</div>' +
+    (director ? '<div class="am">' + esc(director.model || director.provider || director.kind) + '</div>' : '<div class="ar warn">Scegli un agente come Direttore.</div>') +
+    '</div>';
+  const parts = ['<h2 style="margin:2px 0 8px">Direzione</h2>', directorCard];
+  parts.push('<button class="ghost" id="configDirector" style="width:100%;margin-bottom:8px">' + (director ? 'Cambia Direttore' : 'Configura il Direttore') + '</button>');
+  parts.push('<h2 style="margin:14px 0 8px">Agenti</h2>');
   if (!state.agents.length) parts.push('<div class="void" style="padding:8px 2px">Nessun agente. Premi «+ agente».</div>');
   for (const a of pinnedFirst(state.agents, 'agent')) {
     const pip = busy.has(a.id) ? 'busy' : (!a.enabled ? 'off' : (a.ready ? 'ready' : 'error'));
@@ -2189,7 +2204,7 @@ function renderSide() {
     parts.push(`<div class="agent ${on ? 'on' : ''}" data-kind="room" data-id="${r.id}">
       <div class="an">${pin('room', r.id)}${esc(r.name)}</div>
       <div class="ar">${r.members.length ? r.members.map(agentName).map(esc).join(', ') : 'nessun membro'}</div>
-      <div class="am">${esc(r.mode)}</div>
+      <div class="am">${esc(r.mode)} · capo: ${esc(((state.organization && (state.organization.rooms || []).find(x => x.id === r.id)) || {}).leadName || 'non configurato')}</div>
       <button class="ghost" data-pin="room:${r.id}" style="padding:2px 7px;font-size:10px">${(labels['room:' + r.id] || {}).pinned ? 'sfissa' : 'fissa'}</button>
     </div>`);
   }
@@ -2205,6 +2220,20 @@ function renderSide() {
     }
   }
   $('side').innerHTML = parts.join('');
+  const cd = $('configDirector');
+  if (cd) cd.onclick = async () => {
+    const enabled = state.agents.filter(a => a.enabled);
+    const names = enabled.map((a, i) => (i + 1) + '. ' + a.name).join('\n');
+    const answer = prompt('Quale agente deve essere il Direttore?\n\n' + names);
+    if (!answer) return;
+    const chosen = enabled[Math.max(0, Number(answer) - 1)];
+    if (chosen) {
+      await api('PATCH', '/api/organization/director', {agentId: chosen.id});
+      state.organization = await api('GET', '/api/organization');
+      renderSide();
+      select('director', chosen.id);
+    }
+  };
   for (const el of $('side').querySelectorAll('.agent')) {
     el.onclick = () => select(el.dataset.kind, el.dataset.id);
   }
@@ -2239,8 +2268,10 @@ function renderSide() {
 // -------------------------------------------------------------- thread
 
 function renderHead() {
-  const agent = currentAgent(), room = currentRoom();
-  if (agent) {
+  const agent = currentAgent(), room = currentRoom(), director = selected && selected.kind === 'director' ? currentDirector() : null;
+  if (director) {
+    $('chatHead').innerHTML = '<h2>Direttore di Ryzhuk OS</h2><span class="chips"><span class="chip">' + esc(director.name) + '</span><span class="chip">coordina i reparti</span></span>';
+  } else if (agent) {
     $('chatHead').innerHTML = `<h2>${esc(agent.name)}</h2>
       <span class="chips"><span class="chip">${esc(agent.kind)}</span>
       ${agent.model ? `<span class="chip">${esc(agent.model)}</span>` : ''}
@@ -2269,13 +2300,10 @@ function renderHead() {
     : 'Scrivi e premi Ctrl+Invio';
   $('sendBtn').style.display = onMission ? 'none' : '';
   const room2 = currentRoom();
+  const roomOrg = room2 ? (state.organization && (state.organization.rooms || []).find(x => x.id === room2.id)) : null;
   $('roomControls').innerHTML = room2
-    ? `<button id="turnBtn">fai parlare</button>
-       <label style="font-size:11px;color:#94a3b8">giri
-       <input type="number" id="rounds" value="1" min="1" max="12" style="width:56px;margin-left:4px"></label>
-       <label style="font-size:11px;color:#94a3b8"><input type="checkbox" id="thenTurn" checked> rispondono al mio messaggio</label>`
+    ? '<span class="chip">capo: <b>' + esc((roomOrg && roomOrg.leadName) || 'non configurato') + '</b></span>'
     : '';
-  if (room2) $('turnBtn').onclick = () => api('POST', `/api/rooms/${room2.id}/turn`, {rounds: Number($('rounds').value) || 1});
 }
 
 function renderThread(toBottom) {
@@ -2481,6 +2509,8 @@ function renderRoomPane(r) {
     <div class="field"><label>nome</label><input type="text" id="rName" value="${esc(r.name)}"></div>
     <div class="field"><label>argomento — lo leggono tutti i membri</label>
       <textarea id="rTopic" style="min-height:60px">${esc(r.topic)}</textarea></div>
+<div class="field"><label>capo reparto</label>
+      <select id="rLeader"><option value="">nessuno</option>${state.agents.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></div>
     <div class="field"><label>modalita'</label>
       <select id="rMode">
         <option value="manual" ${r.mode === 'manual' ? 'selected' : ''}>manuale — parlano quando lo dico io</option>
@@ -2494,11 +2524,15 @@ function renderRoomPane(r) {
     <div class="row"><button class="primary" id="saveRoom">salva</button>
       <span class="spacer"></span>
       <button class="danger" id="delRoom">elimina</button></div>`;
-  $('saveRoom').onclick = () => api('PATCH', '/api/rooms/' + r.id, {
-    name: $('rName').value.trim(), topic: $('rTopic').value.trim(),
-    mode: $('rMode').value,
-    members: [...document.querySelectorAll('.rm:checked')].map(c => c.value),
-  });
+  $('saveRoom').onclick = async () => {
+    await api('PATCH', '/api/rooms/' + r.id, {
+      name: $('rName').value.trim(), topic: $('rTopic').value.trim(),
+      mode: $('rMode').value,
+      members: [...document.querySelectorAll('.rm:checked')].map(c => c.value),
+    });
+    const leaderId = $('rLeader').value;
+    if (leaderId) await api('PATCH', '/api/rooms/' + r.id + '/leader', {agentId: leaderId});
+  };
   $('delRoom').onclick = async () => {
     if (!confirm('Elimino la stanza ' + r.name + '?')) return;
     await api('DELETE', '/api/rooms/' + r.id);
@@ -6459,6 +6493,8 @@ function roomForm() {
   openModal(`<h3>Nuova stanza</h3>
     <div class="field"><label>nome</label><input type="text" id="sName" placeholder="es. Riesame del progetto"></div>
     <div class="field"><label>argomento</label><textarea id="sTopic" placeholder="Di cosa devono discutere"></textarea></div>
+    <div class="field"><label>capo reparto</label>
+      <select id="sLeader"><option value="">nessuno per ora</option>${state.agents.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></div>
     <div class="field"><label>come si parla</label>
       <select id="sMode">
         <option value="manual">manuale — parlano quando lo dico io</option>
@@ -6477,6 +6513,8 @@ function roomForm() {
       name: $('sName').value.trim() || 'stanza', topic: $('sTopic').value.trim(),
       mode: $('sMode').value,
       members: [...document.querySelectorAll('.sm:checked')].map(c => c.value)});
+    const leaderId = $('sLeader').value;
+    if (res.room && leaderId && res.room.members.includes(leaderId)) await api('PATCH', `/api/rooms/${res.room.id}/leader`, {agentId: leaderId});
     if (res.room) { closeModal(); select('room', res.room.id); }
   };
 }
@@ -6487,9 +6525,14 @@ async function select(kind, id) {
   if (paginaCorrente && paginaCorrente !== 'conv/chat') vai('conv', 'chat');
   selected = {kind, id};
   localStorage.setItem('hub.sel', JSON.stringify(selected));
-  const res = await fetch('/api/messages?thread=' + encodeURIComponent(threadId()),
-    {headers: {'X-Hub-Token': TOKEN}}).then(r => r.json());
-  messages = res.messages || [];
+  if (kind === 'director') {
+    const res = await api('GET', '/api/director/messages');
+    messages = res.messages || [];
+  } else {
+    const res = await fetch('/api/messages?thread=' + encodeURIComponent(threadId()),
+      {headers: {'X-Hub-Token': TOKEN}}).then(r => r.json());
+    messages = res.messages || [];
+  }
   renderAll(true);
 }
 
@@ -6541,7 +6584,11 @@ async function send() {
   const text = $('msg').value.trim();
   if ((!text && !allegati.length) || !selected) return;
   $('msg').value = '';
-  if (selected.kind === 'agent') {
+  if (selected.kind === 'director') {
+    const attachments = allegati.splice(0, allegati.length);
+    renderAllegati();
+    await api('POST', '/api/director/say', {text, attachments});
+  } else if (selected.kind === 'agent') {
     const attachments = allegati.splice(0, allegati.length);
     renderAllegati();
     await api('POST', `/api/agents/${selected.id}/say`, {text, attachments});
@@ -7418,7 +7465,7 @@ function connect() {
       for (const w of (data.waiting || [])) inAttesa.set(w.id, w);
       renderTasks();
       caricaPannello();
-      if (paginaCorrente === 'conv/chat') { if (selected) select(selected.kind, selected.id); else renderAll(true); }
+      if (paginaCorrente === 'conv/chat') { if (data.organization && data.organization.directorId) select('director', data.organization.directorId); else if (selected) select(selected.kind, selected.id); else renderAll(true); }
       else renderAll(true);
     } else if (data.kind === 'schedules') {
       state.schedules = data.schedules;
@@ -7434,7 +7481,7 @@ function connect() {
     } else if (data.kind === 'agents') {
       state.agents = data.agents; renderSide(); renderHead(); renderPane();
     } else if (data.kind === 'rooms') {
-      state.rooms = data.rooms; renderSide(); renderHead(); renderPane();
+      state.rooms = data.rooms; api('GET','/api/organization').then(o => { state.organization = o; renderSide(); renderHead(); renderPane(); });
     } else if (data.kind === 'approvalNeeded' || data.kind === 'approvalDone'
                || data.kind === 'panel' || data.kind === 'proposal') {
       const voce = paginaCorrente && PAGINE[paginaCorrente];

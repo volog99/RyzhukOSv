@@ -109,6 +109,7 @@ from .contracts.work_order import DataClassification, Office, RiskLevel
 from .data_center import SERVICE as data_center
 from .failure_memory import lookup_before_fix as _lookup_before_fix
 from .hub import Hub
+from .organization import OrganizationCoordinator
 from .marketplace_discovery import (
     GitHubRepositoryDiscovery,
     MarketplaceDiscoveryError,
@@ -261,6 +262,7 @@ def publish(message: dict) -> None:
 
 
 HUB = Hub(STORE, publish)
+ORGANIZATION = OrganizationCoordinator(STORE, HUB, publish)
 LSP = lsp.LspClient()
 TERMINAL_SESSIONS = terminal_sessions.TerminalSessionManager()
 PROJECT_INTELLIGENCE = ProjectIntelligenceService()
@@ -399,6 +401,7 @@ def snapshot() -> dict:
         "version": __version__,
         "agents": [agent_view(a) for a in STORE.agents()],
         "rooms": STORE.rooms(),
+        "organization": ORGANIZATION.organization(),
         "labels": STORE.labels(),
         "servers": [server_view(row) for row in STORE.servers()],
         "missions": [
@@ -919,6 +922,51 @@ def _delete_credential(match, _body, _query):
     return {"deleted": match.group(1)}
 
 
+@route("GET", "/api/organization")
+def _organization(_match, _body, _query):
+    return ORGANIZATION.organization()
+
+
+@route("PATCH", "/api/organization/director")
+def _organization_director(_match, body, _query):
+    try:
+        agent = ORGANIZATION.configure_director(str(body.get("agentId") or "").strip())
+    except ValueError as error:
+        return {"error": str(error)}, 400
+    return {"director": agent}
+
+
+@route("PATCH", "/api/rooms/([a-f0-9]+)/leader")
+def _room_leader(match, body, _query):
+    if not owns(STORE.room(match.group(1))):
+        return {"error": "stanza sconosciuta"}, 404
+    try:
+        agent = ORGANIZATION.configure_room_lead(match.group(1), str(body.get("agentId") or "").strip())
+    except ValueError as error:
+        return {"error": str(error)}, 400
+    _announce_rooms()
+    return {"leader": agent, "room": STORE.room(match.group(1))}
+
+
+@route("GET", "/api/director/messages")
+def _director_messages(_match, _body, _query):
+    director = ORGANIZATION.director()
+    if not director:
+        return {"messages": [], "configured": False}
+    return {"messages": STORE.messages("director:" + director["id"], 100), "configured": True}
+
+
+@route("POST", "/api/director/say")
+def _director_say(_match, body, _query):
+    text = (body.get("text") or "").strip()
+    wanted = body.get("attachments") or []
+    if not text and not wanted:
+        return {"error": "messaggio vuoto"}, 400
+    attach = (lambda message_id: _save_attachments(message_id, wanted)) if wanted else None
+    result = ORGANIZATION.director_chat(text or "(vedi allegati)", attach)
+    return (result, 400) if result.get("error") else result
+
+
 @route("GET", "/api/agents")
 def _list_agents(_match, _body, _query):
     return {"agents": [agent_view(a) for a in STORE.agents(owner=visible_owner())]}
@@ -1075,9 +1123,13 @@ def _room_say(match, body, _query):
     attach = (
         (lambda message_id: _save_attachments(message_id, wanted)) if wanted else None
     )
-    result = HUB.room_say(match.group(1), text or "(vedi allegati)", attach)
-    if body.get("thenTurn"):
-        HUB.room_turn(match.group(1), body.get("speakers"), body.get("rounds") or 1)
+    room = STORE.room(match.group(1))
+    if room and ORGANIZATION.room_lead(room):
+        result = ORGANIZATION.room_chat(match.group(1), text or "(vedi allegati)", attach)
+    else:
+        result = HUB.room_say(match.group(1), text or "(vedi allegati)", attach)
+        if body.get("thenTurn"):
+            HUB.room_turn(match.group(1), body.get("speakers"), body.get("rounds") or 1)
     return (result, 400) if result.get("error") else result
 
 
