@@ -1,5 +1,3 @@
-import ipaddress
-
 import pytest
 
 from ryzhuk_os import safe_http
@@ -61,3 +59,15 @@ def test_allowed_ip_is_false_for_metadata_and_private_ranges():
     for address in ("169.254.169.254", "192.168.1.10", "::1"):
         assert not safe_http._allowed_ip(address)
     assert safe_http._allowed_ip("93.184.216.34")
+
+
+def test_sandbox_mode_fails_closed(monkeypatch, tmp_path):
+    from ryzhuk_os import sandbox, tools
+
+    def unavailable(parts, cwd, strict=False):
+        assert strict is True
+        raise sandbox.SandboxUnavailable("Docker unavailable")
+
+    monkeypatch.setattr(tools.sandbox, "wrap", unavailable)
+    with pytest.raises(sandbox.SandboxUnavailable):
+        tools.run("python -V", str(tmp_path), sandboxed=True)
