@@ -10,7 +10,7 @@ gli agenti.
 
 from __future__ import annotations
 
-import httpx
+from . import safe_http
 
 
 def agent_card(agent: dict, base_url: str) -> dict:
@@ -67,6 +67,6 @@ def send_message(card: dict, text: str, timeout: float = 120.0) -> str:
         "method": "message/send",
         "params": {"message": message(text)},
     }
-    response = httpx.post(card["url"], json=payload, timeout=timeout)
+    response = safe_http.post(card["url"], json=payload, timeout=timeout)
     response.raise_for_status()
     return text_from_result(response.json())
