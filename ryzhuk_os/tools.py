@@ -285,7 +285,7 @@ def run(
     parts = split_command(command)
     argv = parts
     if sandboxed:
-        argv = sandbox.wrap(parts, cwd) or parts
+        argv = sandbox.wrap(parts, cwd, strict=True) if sandboxed else parts
     try:
         done = subprocess.run(
             argv,
