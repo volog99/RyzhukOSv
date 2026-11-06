@@ -36,6 +36,7 @@ class ProviderResponse:
 
 _OPENAI_ENV = {
     "OpenAI": "OPENAI_API_KEY",
+    "Anthropic": "ANTHROPIC_API_KEY",
     "DeepSeek": "DEEPSEEK_API_KEY",
     "OpenRouter": "OPENROUTER_API_KEY",
     "Mistral": "MISTRAL_API_KEY",
