@@ -28,7 +28,7 @@ def validate_terminal_command(command: str, *, max_chars: int = 8192) -> str:
         raise InvalidTerminalCommand("terminal command cannot be empty")
     if len(command) > max_chars:
         raise InvalidTerminalCommand("terminal command exceeds maximum length")
-    if "\\x00" in command:
+    if chr(0) in command:
         raise InvalidTerminalCommand("terminal command contains NUL")
     compact = stripped[0] + stripped[1:].lstrip() if len(stripped) > 1 else stripped
     if compact.startswith(('[{', '["', "['", '{"', "{'")):
