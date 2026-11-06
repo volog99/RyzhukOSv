@@ -54,3 +54,14 @@ Ryzhuk OS possiede già WorkOrderEngine, AgentMessageBus, LeadAgent, durable wor
 ## Stato
 
 **Ricerca preliminare completata su 14 README, integrazione NON iniziata.** Per l'estrazione puntuale dei file servono esame del source tree, scelta di versioni fissate e POC misurati. Non dichiarare componenti pronti o costi risparmiati senza benchmark.
+
+## Source inspection increment — OpenHands vs Ryzhuk OS
+
+Source files inspected (GitHub default branches; commit pin still pending):
+- OpenHands `openhands-tools/openhands/tools/file_editor/definition.py`: `FileEditorAction` with `view`, `create`, `str_replace`, `insert`, `undo_edit`, schema validation and observation/diff support. Dependencies include `openhands.sdk.tool`, `pydantic`, `rich` and OpenHands diff helpers. **Decision:** do not copy this class alone; it is tightly coupled to SDK runtime. Extract behavior requirements into a governed adapter and compare with Ryzhuk OS file editor/watch.
+- OpenHands `openhands-tools/openhands/tools/terminal/definition.py`: persistent shell tool, typed action, bounded output and malformed-command detection; coupled to SDK tool/LLM models and terminal helpers. **Decision:** review the bounded output and command validation as patterns; never bypass Ryzhuk OS terminal permission gates.
+- Playwright MCP `README.md` and `tests/capabilities.spec.ts`: accessibility snapshots, browser actions and testable capability names; Node.js 18+ external service. **Decision:** compare MCP vs CLI vs current Playwright Python rather than importing a TypeScript runtime into the Python core.
+- Ryzhuk OS `ryzhuk_os/skill_catalog.py`: already lists Playwright CLI skills and external skill provenance. **Avoid duplicate skill catalog.**
+- Ryzhuk OS `THIRD_PARTY_NOTICES.md`: existing dependency/vendor attribution mechanism. Add new imports here only after pinning actual copied files and license review.
+
+**Immediate implementation recommendation:** POC first as an adapter behind existing permission/WorkOrder contracts, not direct vendoring of SDK tools. The inspected OpenHands modules are not standalone files. No source code imported and no tests executed in this increment.
