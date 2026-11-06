@@ -22,8 +22,18 @@ class TerminalInputAdapterTests(unittest.TestCase):
                 with self.assertRaises(InvalidTerminalCommand):
                     validate_terminal_command(command)
 
+    def test_shell_allowlist_integration(self):
+        from ryzhuk_os.tools import permitted
+
+        self.assertEqual(permitted("git status", ["git"])[0], True)
+        for command in ('{"command":"git status"}', "git " + chr(0) + "status", "git " + "x" * 9000):
+            with self.subTest(command=repr(command[:40])):
+                ok, reason = permitted(command, ["git"])
+                self.assertFalse(ok)
+                self.assertIn("input terminale non valido", reason)
+
     def test_rejects_invalid_and_unbounded_input(self):
-        for command in ("", "  ", "echo \\x00 bad", "a" * 10):
+        for command in ("", "  ", "echo " + chr(0) + " bad", "a" * 10):
             with self.subTest(command=repr(command)):
                 with self.assertRaises(InvalidTerminalCommand):
                     validate_terminal_command(command, max_chars=8)
