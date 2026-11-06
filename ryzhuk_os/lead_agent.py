@@ -85,6 +85,47 @@ class LeadAgent:
             mission.events,
         )
 
+    def attach_work_order_engine(self, engine):
+        """Use the canonical work-order engine; no second task queue."""
+        if engine is None or not callable(getattr(engine, "create", None)):
+            raise ValueError("work-order engine with create() is required")
+        self.work_orders = engine
+
+    def dispatch(
+        self,
+        mission_id,
+        agent_id,
+        title,
+        objective,
+        *,
+        acceptance_criteria=(),
+        max_context_tokens=0,
+        budget_usd=0.0,
+        priority="normal",
+    ):
+        """Dispatch only to an active agent and only via the attached engine."""
+        mission = self.missions[mission_id]
+        if self.work_orders is None:
+            raise RuntimeError("work-order engine is not attached")
+        if mission.state != "running":
+            raise RuntimeError("mission is not running")
+        if self.lifecycle.orchestration_state(agent_id) is not OrchestrationState.ACTIVE:
+            raise PermissionError("agent is not active")
+        if not title.strip() or not objective.strip():
+            raise ValueError("title and objective are required")
+        if max_context_tokens < 0 or budget_usd < 0:
+            raise ValueError("budgets cannot be negative")
+        return self.work_orders.create(
+            project_id=mission.project_id,
+            title=title,
+            objective=objective,
+            assigned_agent=agent_id,
+            acceptance_criteria=tuple(acceptance_criteria),
+            max_context_tokens=max_context_tokens,
+            budget_usd=budget_usd,
+            priority=priority,
+        )
+
     def context_for(
         self,
         mission_id,
