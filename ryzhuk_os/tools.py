@@ -269,9 +269,7 @@ def permitted(command: str, allow: list[str]) -> tuple[bool, str]:
         wanted = split_command(prefix)
         if wanted and parts[: len(wanted)] == wanted:
             return True, ""
-    return False, (f"«{
-        parts[0]}» non e' fra i comandi consentiti ({
-        ', '.join(allow)})")
+    return False, f"«{parts[0]}» non e' fra i comandi consentiti ({', '.join(allow)})"
 
 
 def run(
