@@ -30,7 +30,8 @@ def validate_terminal_command(command: str, *, max_chars: int = 8192) -> str:
         raise InvalidTerminalCommand("terminal command exceeds maximum length")
     if "\\x00" in command:
         raise InvalidTerminalCommand("terminal command contains NUL")
-    if stripped.startswith(('[{', '["', "['", '{"', "{'")):
+    compact = stripped[0] + stripped[1:].lstrip() if len(stripped) > 1 else stripped
+    if compact.startswith(('[{', '["', "['", '{"', "{'")):
         raise InvalidTerminalCommand("structured data is not a shell command")
     if stripped.startswith('[[') and len(stripped) > 2 and not stripped[2].isspace():
         raise InvalidTerminalCommand("nested structured data is not a shell command")
