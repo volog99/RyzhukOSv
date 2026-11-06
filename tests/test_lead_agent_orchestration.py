@@ -47,6 +47,36 @@ class LeadOrchestrationTests(unittest.TestCase):
         self.assertEqual("a1", order["assigned_agent"])
         self.assertEqual(1200, order["max_context_tokens"])
 
+    def test_dispatch_rejects_unattached_engine(self):
+        lead = LeadAgent()
+        lead.plan("m1", "p1", "implement backend API")
+        lead.activate_role("m1", "backend", "a1")
+        with self.assertRaises(RuntimeError):
+            lead.dispatch("m1", "a1", "task", "objective")
+
+    def test_dispatch_rejects_inactive_agent(self):
+        class FakeWorkOrders:
+            def create(self, **kwargs):
+                raise AssertionError("must not dispatch")
+
+        lead = LeadAgent()
+        lead.plan("m1", "p1", "implement backend API")
+        lead.attach_work_order_engine(FakeWorkOrders())
+        with self.assertRaises(PermissionError):
+            lead.dispatch("m1", "a1", "task", "objective")
+
+    def test_dispatch_rejects_negative_budget(self):
+        class FakeWorkOrders:
+            def create(self, **kwargs):
+                raise AssertionError("must not dispatch")
+
+        lead = LeadAgent()
+        lead.plan("m1", "p1", "implement backend API")
+        lead.activate_role("m1", "backend", "a1")
+        lead.attach_work_order_engine(FakeWorkOrders())
+        with self.assertRaises(ValueError):
+            lead.dispatch("m1", "a1", "task", "objective", budget_usd=-1)
+
     def test_context_never_accepts_transcript(self):
         with self.assertRaises(PermissionError):
             ContextPolicy().grant(
