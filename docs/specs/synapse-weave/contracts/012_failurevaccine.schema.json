@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ryzhukai.net/spec/contracts/012_failurevaccine.json",
+  "title": "012_failurevaccine",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "0.3.0"
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "spec_rev": {
+      "type": "string",
+      "minLength": 5
+    },
+    "head_rev": {
+      "type": "string",
+      "minLength": 5
+    },
+    "policy_rev": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "vaccine_id": {
+      "type": "string"
+    },
+    "fault_pattern": {
+      "type": "string",
+      "minLength": 10
+    },
+    "preconditions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "state": {
+      "enum": [
+        "draft",
+        "verified",
+        "quarantined",
+        "offered",
+        "adopted",
+        "revoked"
+      ]
+    }
+  },
+  "required": [
+    "contract_version",
+    "project_id",
+    "task_id",
+    "spec_rev",
+    "head_rev",
+    "policy_rev",
+    "vaccine_id",
+    "fault_pattern",
+    "preconditions",
+    "state",
+    "evidence_refs"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "enum": [
+              "verified",
+              "offered",
+              "adopted"
+            ]
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence_refs": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ]
+}

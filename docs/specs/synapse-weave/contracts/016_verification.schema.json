@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ryzhukai.net/spec/contracts/016_verification.json",
+  "title": "016_verification",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "0.3.0"
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "spec_rev": {
+      "type": "string",
+      "minLength": 5
+    },
+    "head_rev": {
+      "type": "string",
+      "minLength": 5
+    },
+    "policy_rev": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "plan_id": {
+      "type": "string"
+    },
+    "candidate_rev": {
+      "type": "string"
+    },
+    "affected_requirements": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "uncovered_critical_requirements": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "ready",
+        "executing",
+        "complete",
+        "partial",
+        "blocked"
+      ]
+    }
+  },
+  "required": [
+    "contract_version",
+    "project_id",
+    "task_id",
+    "spec_rev",
+    "head_rev",
+    "policy_rev",
+    "plan_id",
+    "candidate_rev",
+    "affected_requirements",
+    "uncovered_critical_requirements",
+    "status"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "complete"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "uncovered_critical_requirements": {
+            "maxItems": 0
+          }
+        }
+      }
+    }
+  ]
+}

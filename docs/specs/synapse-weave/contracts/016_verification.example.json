@@ -1,0 +1,17 @@
+{
+  "contract_version": "0.3.0",
+  "project_id": "ryzhuk-os",
+  "task_id": "TASK-42",
+  "spec_rev": "sha256:spec123",
+  "head_rev": "sha256:head123",
+  "policy_rev": "policy-5",
+  "plan_id": "VC-5",
+  "candidate_rev": "sha256:head123",
+  "affected_requirements": [
+    "BOOK-12"
+  ],
+  "uncovered_critical_requirements": [
+    "BOOK-12"
+  ],
+  "status": "draft"
+}

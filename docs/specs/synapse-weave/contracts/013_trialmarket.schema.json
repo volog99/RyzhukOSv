@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ryzhukai.net/spec/contracts/013_trialmarket.json",
+  "title": "013_trialmarket",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "0.3.0"
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "spec_rev": {
+      "type": "string",
+      "minLength": 5
+    },
+    "head_rev": {
+      "type": "string",
+      "minLength": 5
+    },
+    "policy_rev": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "trial_id": {
+      "type": "string"
+    },
+    "hypothesis": {
+      "type": "string",
+      "minLength": 10
+    },
+    "budget_cap_eur": {
+      "type": "number",
+      "minimum": 0
+    },
+    "actual_spend_eur": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "outcome": {
+      "enum": [
+        "planned",
+        "running",
+        "supported",
+        "refuted",
+        "inconclusive",
+        "stopped"
+      ]
+    }
+  },
+  "required": [
+    "contract_version",
+    "project_id",
+    "task_id",
+    "spec_rev",
+    "head_rev",
+    "policy_rev",
+    "trial_id",
+    "hypothesis",
+    "budget_cap_eur",
+    "actual_spend_eur",
+    "outcome"
+  ],
+  "additionalProperties": false
+}

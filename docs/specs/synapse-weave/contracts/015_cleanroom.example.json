@@ -1,0 +1,13 @@
+{
+  "contract_version": "0.3.0",
+  "project_id": "ryzhuk-os",
+  "task_id": "TASK-42",
+  "spec_rev": "sha256:spec123",
+  "head_rev": "sha256:head123",
+  "policy_rev": "policy-5",
+  "target_id": "OSS-queue-demo",
+  "license_review_state": "pending",
+  "authorized_access_basis": "OSS MIT source and permitted use",
+  "probes_run": 0,
+  "state": "legal_scoped"
+}

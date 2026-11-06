@@ -1,0 +1,17 @@
+{
+  "contract_version": "0.3.0",
+  "project_id": "ryzhuk-os",
+  "task_id": "TASK-42",
+  "spec_rev": "sha256:spec123",
+  "head_rev": "sha256:head123",
+  "policy_rev": "policy-5",
+  "requirement_id": "BOOK-12",
+  "statement": "No duplicate booking for same key",
+  "state": "approved",
+  "linked_symbols": [
+    "booking.create_booking"
+  ],
+  "oracles": [
+    "tests/test_booking.py::test_duplicate_request"
+  ]
+}

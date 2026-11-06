@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ryzhukai.net/spec/contracts/010_specdna.json",
+  "title": "010_specdna",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "0.3.0"
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "spec_rev": {
+      "type": "string",
+      "minLength": 5
+    },
+    "head_rev": {
+      "type": "string",
+      "minLength": 5
+    },
+    "policy_rev": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "requirement_id": {
+      "type": "string"
+    },
+    "statement": {
+      "type": "string",
+      "minLength": 10
+    },
+    "state": {
+      "enum": [
+        "proposed",
+        "approved",
+        "disputed",
+        "deprecated"
+      ]
+    },
+    "linked_symbols": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "oracles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "contract_version",
+    "project_id",
+    "task_id",
+    "spec_rev",
+    "head_rev",
+    "policy_rev",
+    "requirement_id",
+    "statement",
+    "state",
+    "linked_symbols",
+    "oracles"
+  ],
+  "additionalProperties": false
+}

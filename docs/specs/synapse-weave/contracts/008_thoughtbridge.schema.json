@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ryzhukai.net/spec/contracts/008_thoughtbridge.json",
+  "title": "008_thoughtbridge",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "0.3.0"
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "spec_rev": {
+      "type": "string",
+      "minLength": 5
+    },
+    "head_rev": {
+      "type": "string",
+      "minLength": 5
+    },
+    "policy_rev": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "artifact_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "enum": [
+        "fact",
+        "hypothesis",
+        "decision",
+        "constraint",
+        "question",
+        "experiment",
+        "result",
+        "counterexample"
+      ]
+    },
+    "statement": {
+      "type": "string",
+      "minLength": 10
+    },
+    "scope": {
+      "enum": [
+        "local_only",
+        "project",
+        "provider_restricted"
+      ]
+    },
+    "status": {
+      "enum": [
+        "proposed",
+        "verified",
+        "disputed",
+        "stale",
+        "superseded",
+        "rejected"
+      ]
+    }
+  },
+  "required": [
+    "contract_version",
+    "project_id",
+    "task_id",
+    "spec_rev",
+    "head_rev",
+    "policy_rev",
+    "artifact_id",
+    "kind",
+    "statement",
+    "scope",
+    "status",
+    "evidence_refs"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "verified"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence_refs": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ]
+}

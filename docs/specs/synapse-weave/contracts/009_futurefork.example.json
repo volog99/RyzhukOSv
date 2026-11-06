@@ -1,0 +1,16 @@
+{
+  "contract_version": "0.3.0",
+  "project_id": "ryzhuk-os",
+  "task_id": "TASK-42",
+  "spec_rev": "sha256:spec123",
+  "head_rev": "sha256:head123",
+  "policy_rev": "policy-5",
+  "case_id": "FF-3",
+  "baseline_rev": "sha256:head123",
+  "candidate_ids": [
+    "A",
+    "B"
+  ],
+  "effect_policy": "deny_all_external",
+  "max_budget_eur": 5
+}

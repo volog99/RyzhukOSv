@@ -1,0 +1,13 @@
+{
+  "contract_version": "0.3.0",
+  "project_id": "ryzhuk-os",
+  "task_id": "TASK-42",
+  "spec_rev": "sha256:spec123",
+  "head_rev": "sha256:head123",
+  "policy_rev": "policy-5",
+  "capsule_id": "CAP-1",
+  "code_hash": "sha256:mod123",
+  "state": "quarantined",
+  "declared_effects": [],
+  "approval_ref": null
+}
