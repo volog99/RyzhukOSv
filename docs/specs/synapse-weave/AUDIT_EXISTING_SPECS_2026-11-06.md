@@ -2,7 +2,7 @@
 **Data:** 2026-11-06 · **Perimetro:** main · **Stato:** audit statico e progettuale, non certificazione di esecuzione.
 
 ## 1. Inventario verificato
-- Branch `main`: include 16 SPEC Synapse/Weave importate nel percorso `docs/specs/synapse-weave/specs`, esempi e ricerche; i 9 JSON Schema del pacchetto di lavoro locale NON sono ancora importati.
+- Branch `main`: include 16 SPEC Synapse/Weave importate nel percorso `docs/specs/synapse-weave/specs`, esempi e ricerche; i 9 JSON Schema sono stati importati **dopo** il primo audit in `docs/specs/synapse-weave/contracts/`, con esempi e validatore.
 - SPEC preesistenti in `docs/superpowers/specs/`: **6**, inclusa `2026-11-06-rcf-direct-shared-result-cache-v1.md` (cache risultato, TTL configurabile).
 - Restano diversi documenti tecnici in `docs/implementation/`, architetture e piani esecutivi che sono anch'essi fonti di requisiti: **non** vanno ignorati soltanto perché non si chiamano SPEC.
 - Snapshot: 842 file nel repository, 275 file Python nella directory `tests/`. Conteggi di presenza, non esito test.
@@ -34,7 +34,7 @@
 | P0 | **Consistenza crash/commit tra codice, memoria, cache, task e costo** | `durable.py` e relativi test coprono già replay/idempotenza del workflow, ma la proprietà end-to-end fra più moduli va verificata; SPEC 019 |
 | P0 | **Confini dati in condivisione agenti/provider** | Sono presenti vault, lease, sandbox e ACL, ma serve un contratto unico per egress, revoca e cache cross-agent; SPEC 020 |
 | P1 | **Evidence bundle e benchmark end-to-end** | Sono presenti `tests/performance/`, `model_lab/eval_golden.py`, `tests/test_model_gateway.py`; manca dimostrazione riproducibile della prestazione complessiva Synapse+Weave; SPEC 021 |
-| P1 | **Contratti JSON mancanti nel repository** | 9 schema + esempi e validatore disponibili soltanto nel pacchetto locale v0.3; importare e testare coerenza Python↔JSON |
+| P1 | **Contratti JSON importati, compatibilità runtime da verificare** | 9 schema + 9 esempi + validatore ora nel repository. Il gate locale dei fixture passa; resta da testare con i dataclass/autorizzazioni del runtime reale. |
 | P1 | **Migrazioni del modello dati e rollback senza doppie fonti** | Test migrazioni offline e upgrade/downgrade, retrocompatibilità eventi, checkpoint versione; da collegare a SPEC 017/019 |
 | P1 | **Default branch divergente** | default `master`, nuove spec su `main`: rendere esplicita la branch canonica nei tool/agenti, senza cambiare automaticamente default |
 | P2 | **Ciclo manutenzione delle SPEC** | owner, data review, superseded-by, ADR e stato implementazione per requisito; SPEC 017 |
@@ -51,7 +51,7 @@
 ID stabile; versione, owner, stato (draft/approved/implemented/verified/deprecated); requisiti MUST/SHOULD; autorità canoniche e non-obiettivi; oggetti, API e compatibilità; modello minacce/ACL/egress; interleaving di concorrenza e fallimenti; limitazioni provider; budget/metriche; migrazioni/rollback; esempi positivi e negativi; test automatizzati con prove collegate; criteri minimi di accettazione misurabili; dipendenze e strategia di aggiornamento; niente auto-approvazione per azioni privilegiate.
 
 ## 7. Ordine di intervento
-1. SPEC 017 e import dei contratti JSON mancanti; mapping 16 nuove SPEC alle architetture esistenti.
+1. SPEC 017 e verifica di compatibilità Python↔JSON dei contratti importati; mapping 16 nuove SPEC alle architetture esistenti.
 2. SPEC 018: demo con 2 veri provider e file condiviso, zero lost updates, owner review.
 3. SPEC 019 + 020: fault injection, privacy, revoca e cache invalidation.
 4. SPEC 021: benchmark contro baseline del sistema prima dell'aggiunta di Synapse/Weave.
