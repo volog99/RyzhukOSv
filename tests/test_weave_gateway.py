@@ -53,7 +53,10 @@ def test_path_escape_and_symlink(tmp_path):
         gate.apply(proposal('x', ALPHA, path='../mod.py'), owner_approved=True)
     with pytest.raises(PermissionError):
         gate.apply(proposal('x', ALPHA, path='.git/config'), owner_approved=True)
-    (tmp_path / 'link.py').symlink_to(tmp_path / 'mod.py')
+    try:
+        (tmp_path / 'link.py').symlink_to(tmp_path / 'mod.py')
+    except (OSError, NotImplementedError):
+        pytest.skip('OS does not permit symlink creation')
     with pytest.raises(PermissionError):
         gate.apply(proposal('x', ALPHA, path='link.py'), owner_approved=True)
 
@@ -104,9 +107,10 @@ def _process_apply(arg):
 
 def test_two_independent_processes_same_file(tmp_path):
     from concurrent.futures import ProcessPoolExecutor
+    from multiprocessing import get_context
     gate = setup(tmp_path)
     del gate
-    with ProcessPoolExecutor(max_workers=2) as pool:
+    with ProcessPoolExecutor(max_workers=2, mp_context=get_context("spawn")) as pool:
         outcomes = list(pool.map(_process_apply, [
             (str(tmp_path), 'process-A', ALPHA),
             (str(tmp_path), 'process-B', BETA),

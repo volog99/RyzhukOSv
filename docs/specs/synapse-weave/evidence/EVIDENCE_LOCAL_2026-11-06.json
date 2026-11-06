@@ -1,0 +1,37 @@
+{
+  "project": "Ryzhuk OS Weave SPEC 018",
+  "date": "2026-11-06",
+  "environment": "isolated Python 3.13 local runtime",
+  "filesystem_e2e": {
+    "status": "passed",
+    "tests": 10,
+    "interleavings": 100,
+    "separate_processes": 2,
+    "agent_type": "deterministic synthetic agents"
+  },
+  "schema_conformance": {
+    "status": "passed",
+    "schemas": 9,
+    "positive_examples": 9,
+    "negative_examples": 15
+  },
+  "provider_preflight": {
+    "status": "blocked_no_credentials",
+    "providers": [
+      "OpenAI",
+      "Anthropic",
+      "DeepSeek",
+      "OpenRouter"
+    ],
+    "paid_calls": 0
+  },
+  "repository_suite": {
+    "status": "not_executed",
+    "reason": "full GitHub repo cannot be cloned in execution sandbox"
+  },
+  "limitations": [
+    "no real AI provider invocation",
+    "no runtime integration with WorkOrder/AgentMessageBus/Owner Gate",
+    "no fault injection mid-commit"
+  ]
+}
