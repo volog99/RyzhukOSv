@@ -1,6 +1,6 @@
 # Synapse + Weave — Specifiche di ricerca per Ryzhuk OS
 
-**Data:** 2026-11-06. **Stato:** DRAFT, progettazione non implementata.
+**Data:** 2026-11-06. **Stato:** SPEC DRAFT; prototipo Weave e test locali presenti, sistema completo non implementato.
 
 Questa directory contiene le SPEC 001–016 sviluppate per Synapse, Weave, Director, TrustGate e i moduli sperimentali. Le specifiche non sostituiscono quelle preesistenti in `docs/superpowers/specs/` né i moduli documentati in `docs/implementation/`; prima dell'implementazione devono essere armonizzate con i contratti canonici.
 
@@ -10,8 +10,12 @@ Questa directory contiene le SPEC 001–016 sviluppate per Synapse, Weave, Direc
 - `research/`: studio delle anteriorità, ricerca v0.2 e precedenti decisioni.
 - `examples/`: scenario EasyBook e dimostrazione Python con **agenti simulati**.
 
-## Stato dei contratti
-Il pacchetto locale v0.3 della conversazione contiene 9 JSON Schema, 9 esempi e un validatore; **tali file non fanno parte di questa prima importazione sul repository**. Il loro trasferimento resta una voce aperta. Non considerare quindi concluso il gate dei contratti finché non saranno importati e rieseguiti nel repository.
+## Stato dei contratti e delle prove
+- `contracts/`: **9 JSON Schema, 9 esempi**, validatore Python e istruzioni. Validazione eseguita in ambiente locale isolato: 9 casi positivi e 15 negativi; non dimostra compatibilità runtime completa con `ryzhuk_os/contracts/`.
+- `ryzhuk_os/weave_gateway.py`: adapter sperimentale one-file; fusione conservativa tra modifiche disgiunte; non collegato al runtime di produzione.
+- `tests/test_weave_gateway.py`: 10 test eseguiti con file temporanei reali, due processi distinti e 100 interleaving concorrenti, proposte di agenti **deterministici**.
+- `scripts/weave_real_provider_smoke.py`: runner opt-in per due provider AI reali, **non eseguito online** per assenza di chiavi API nell'ambiente di test.
+- [Rapporto di test e limiti](TEST_EXECUTION_2026-11-06.md) e [ricevuta macchina](evidence/EVIDENCE_LOCAL_2026-11-06.json).
 
 ## Regole
 - Gli interventi sul codice passano dai gate e dalle approvazioni già definiti nel repository.
