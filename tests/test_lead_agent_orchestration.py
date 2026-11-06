@@ -47,6 +47,36 @@ class LeadOrchestrationTests(unittest.TestCase):
         self.assertEqual("a1", order["assigned_agent"])
         self.assertEqual(1200, order["max_context_tokens"])
 
+    def test_dispatch_creates_persisted_order_and_agent_message(self):
+        import sqlite3
+        import threading
+
+        from ryzhuk_os.agent_message_bus import AgentMessageBus
+        from ryzhuk_os.contract_store import ContractRepository
+        from ryzhuk_os.work_orders import WorkOrderEngine
+
+        db = sqlite3.connect(":memory:")
+        db.row_factory = sqlite3.Row
+        try:
+            repository = ContractRepository(db, threading.RLock())
+            bus = AgentMessageBus(repository)
+            lead = LeadAgent()
+            lead.plan("m1", "p1", "implement backend API")
+            lead.activate_role("m1", "backend", "a1")
+            lead.attach_work_order_engine(WorkOrderEngine(repository, bus))
+            order = lead.dispatch(
+                "m1", "a1", "API endpoint", "Implement the endpoint",
+                acceptance_criteria=("tests pass",), max_context_tokens=1200,
+            )
+            self.assertEqual("assigned", order.state)
+            self.assertEqual("p1", order.project_id)
+            self.assertEqual(("tests pass",), order.acceptance_criteria)
+            pending = bus.pending("a1", project_id="p1", task_id=order.id)
+            self.assertEqual(1, len(pending))
+            self.assertEqual("task_assignment", pending[0].type)
+        finally:
+            db.close()
+
     def test_dispatch_rejects_unattached_engine(self):
         lead = LeadAgent()
         lead.plan("m1", "p1", "implement backend API")
