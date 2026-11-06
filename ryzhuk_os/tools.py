@@ -34,6 +34,7 @@ import subprocess
 import sys
 
 from . import sandbox
+from .terminal_input_adapter import InvalidTerminalCommand, validate_terminal_command
 
 FENCE = re.compile(r"```(?:shell|bash|sh|cmd|console)\s*\n(.*?)```", re.S)
 CALL_FENCE = re.compile(r"```(?:strumento|tool)\s*\n(.*?)```", re.S)
@@ -245,9 +246,10 @@ def permitted(command: str, allow: list[str]) -> tuple[bool, str]:
     comando e basta. Il confronto e' sui primi token, cosi' `git` consente
     `git status` ma non `gitosi-qualunque-cosa`.
     """
-    command = (command or "").strip()
-    if not command:
-        return False, "comando vuoto"
+    try:
+        command = validate_terminal_command(command).strip()
+    except InvalidTerminalCommand as error:
+        return False, f"input terminale non valido: {error}"
     if not allow:
         return False, "nessun comando e' stato consentito a questo agente"
     for symbol in ("&&", "||", ";", "|", ">", "<", "`", "$(", "\n"):
