@@ -4,7 +4,7 @@ Stato: **prototipo sperimentale**, non abilitato nel runtime di produzione. Le S
 
 ## Verifiche effettuate in ambiente isolato (2026-11-06)
 - `PYTHONPATH=. pytest -q tests/test_weave_gateway.py`: 10 test superati; 100 interleaving di due agenti **deterministici**, due processi Python indipendenti, revisione concorrente dello stesso file, rifiuto delle modifiche sovrapposte, blocco senza approvazione, symlink/path traversal, riapplicazione idempotente.
-- `python contracts/validate_contracts.py`: 9 schemi, 9 esempi positivi, 15 casi negativi verificati. Sono **solo test documentali**.
+- `python docs/specs/synapse-weave/contracts/validate_contracts.py`: 9 schemi, 9 esempi positivi, 15 casi negativi verificati. Sono **solo test documentali**.
 - `python scripts/weave_real_provider_smoke.py --preflight`: eseguito; nessuna credenziale provider configurata nell'ambiente di esecuzione. Non sono state effettuate chiamate AI billabili.
 
 ## Come effettuare il test API live dal PC di sviluppo
