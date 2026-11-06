@@ -59,3 +59,13 @@ ID stabile; versione, owner, stato (draft/approved/implemented/verified/deprecat
 
 ## 8. Limiti e prossima verifica
 Questo documento deriva dall'inventario GitHub `main`, lettura delle **6 SPEC principali**, documenti implementativi selezionati e campioni di test/source. Non è una lettura semantica esaustiva di tutti gli 842 file, né un'esecuzione di `pytest`, né una prova con agenti reali. Nessuna funzionalità nuova è dichiarata implementata. I gate devono essere eseguiti localmente o sui server autorizzati; **non usare GitHub Actions**.
+
+
+## 9. Valutazione qualitativa delle 16 SPEC importate
+| Gruppo | Stato della documentazione | Criticità prima di implementare |
+|---|---|---|
+| SPEC 001–002 (Synapse, Weave) | Documenti architetturali ampi con componenti, roadmap e criteri di verifica | allineare autorità e terminologia con RCF, Patch Engine e store esistenti |
+| SPEC 003–007 (Workspace, Director, Fusion, Trust, Causal Memory) | Specifiche operative di profondità intermedia | completare esempi di interleaving concorrenti, contratti cross-plane e receipt reali |
+| SPEC 008–016 (CIR, Fork, DNA, Foundry, Vaccine, Market, Dispute, CleanRoom, Verifier) | **Proposte di ricerca sintetiche**, in gran parte di 50–62 righe, con gate e JSON Schema nell'archivio originale | non considerarle SPEC di implementazione complete: aggiungere state machine, API dettagliate, migrazioni, threat model e fixture eseguibili per ciascuna |
+
+I test documentali del pacchetto v0.3 validavano schemi ed esempi **fuori dal repository**. L'import su GitHub delle 16 SPEC non implica che tali contratti siano installati, che gli adapter esistano o che i gate di runtime passino. La conformità va dimostrata con SPEC 017–021 e prove indipendenti.
