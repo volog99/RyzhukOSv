@@ -22,3 +22,14 @@ Il pacchetto locale v0.3 della conversazione contiene 9 JSON Schema, 9 esempi e 
 
 ## Audit
 Si veda `AUDIT_EXISTING_SPECS_2026-11-06.md` per compatibilità, lacune e decisioni necessarie.
+
+
+## SPEC di integrazione generate dall'audit (017–021)
+Queste specifiche sono **DRAFT**, non moduli eseguiti:
+- [017 — Canonical Spec Registry](gaps/SPEC_017_CANONICAL_SPEC_REGISTRY.md): traccia SPEC → requisito → codice → prova.
+- [018 — Real Agent File Conformance](gaps/SPEC_018_REAL_AGENT_FILE_CONFORMANCE.md): prova con provider reali, stessi file e zero lost update.
+- [019 — Cross-Plane Transactions & Recovery](gaps/SPEC_019_TRANSACTION_COHERENCE_RECOVERY.md): crash/replay/invalidation senza doppie modifiche.
+- [020 — Cross-Model Data Policy](gaps/SPEC_020_CROSS_MODEL_DATA_POLICY.md): confini dati, revoca, egress e cache.
+- [021 — End-to-End Evidence Lab](gaps/SPEC_021_VERIFICATION_EVIDENCE_LAB.md): prove riproducibili, benchmark e costi.
+
+**Da non confondere:** `docs/superpowers/specs/2026-11-06-rcf-direct-shared-result-cache-v1.md` rimane la SPEC autorevole della cache risultato con TTL da pannello; nessuna nuova SPEC deve duplicarla.
