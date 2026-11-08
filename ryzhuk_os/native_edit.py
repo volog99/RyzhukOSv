@@ -67,7 +67,7 @@ class NativeEditor:
     def _path(self, relative: str) -> Path:
         if not isinstance(relative, str) or not relative or "\x00" in relative:
             raise NativeEditError("percorso non valido")
-        if Path(relative).is_absolute() or PureWindowsPath(relative).is_absolute():
+        if Path(relative).is_absolute() or PureWindowsPath(relative).drive or PureWindowsPath(relative).root:
             raise NativeEditError("percorso assoluto vietato")
         parts = relative.replace("\\", "/").split("/")
         if any(p in ("", ".", "..") or p in DENIED or p.endswith(".egg-info") for p in parts):
@@ -88,6 +88,8 @@ class NativeEditor:
     def _read(self, path: Path) -> bytes | None:
         if not path.exists():
             return None
+        if path.stat().st_size > MAX_BYTES:
+            raise NativeEditError("file troppo grande")
         raw = path.read_bytes()
         if len(raw) > MAX_BYTES or b"\x00" in raw:
             raise NativeEditError("file binario o troppo grande")
@@ -143,6 +145,8 @@ class NativeEditor:
         state.mkdir(mode=0o700, exist_ok=True)
         if not state.is_dir():
             raise NativeEditError("archivio modifiche non valido")
+        if os.name != "nt" and stat.S_IMODE(state.stat().st_mode) & 0o077:
+            raise NativeEditError("archivio modifiche accessibile ad altri utenti")
         return state
 
     @contextlib.contextmanager
