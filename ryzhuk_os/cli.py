@@ -46,8 +46,7 @@ def call(args, method: str, path: str, payload: dict | None = None) -> dict:
             timeout=120,
         )
     except httpx.HTTPError as error:
-        raise SystemExit(f"Ryzhuk OS non risponde su {
-                args.url}: {error}. Avvialo con Avvia.cmd.")
+        raise SystemExit(f"Ryzhuk OS non risponde su {args.url}: {error}. Avvialo con Avvia.cmd.")
     if response.status_code >= 400:
         raise SystemExit(f"HTTP {response.status_code}: {response.text}")
     return response.json()
@@ -116,10 +115,7 @@ def follow(
             )
             print(f"{mark} {message['author']}: {message['text']}")
             if message["tokensOut"]:
-                print(f"    ({
-                        message['tokensIn']} in, {
-                        message['tokensOut']} out," f" {
-                        message['ms']} ms)")
+                print(f"    ({message['tokensIn']} in, {message['tokensOut']} out," f" {message['ms']} ms)")
         working = [
             j for j in call(args, "GET", "/api/state")["jobs"] if j["thread"] == thread
         ]
@@ -872,14 +868,7 @@ def main(argv: list[str] | None = None) -> int:
                 + ", ".join(row["sources"] or ["-"])
             )
         total = sum(r["costUsd"] for r in table)
-        print(f"{
-                'TOTALE':<18}{
-                '':<24}{
-                '':>9}{
-                    '':>12}{
-                        '':>10}{
-                            '':>10}{
-                                total:>12.4f}")
+        print(f"{'TOTALE':<18}{'':<24}{'':>9}{'':>12}{'':>10}{'':>10}{total:>12.4f}")
         state = data.get("pricing") or {}
         print(
             f"\nlistino del {state.get('asOf')}"
@@ -910,9 +899,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"{'vittorie':>10}{'sconfitte':>11}"
             )
             for index, row in enumerate(rows, 1):
-                name = f"{
-                    row.get('provider') or ''}/{
-                    row['model'] or row['name']}"
+                name = f"{row.get('provider') or ''}/{row['model'] or row['name']}"
                 print(
                     f"{index:<3}{name[:29]:<30}{row['rating']:>9.0f}"
                     f"{row['matches']:>9}{row['wins']:>10}{row['losses']:>11}"
@@ -938,10 +925,7 @@ def main(argv: list[str] | None = None) -> int:
             "/api/otel/export",
             {"endpoint": args.endpoint, "limit": args.limit},
         )
-        print(f"inviate {
-                result['sent']} span a {
-                result['endpoint']} (HTTP {
-                result['status']})")
+        print(f"inviate {result['sent']} span a {result['endpoint']} (HTTP {result['status']})")
         return 0
 
     if args.command == "export-dataset":
@@ -966,10 +950,7 @@ def main(argv: list[str] | None = None) -> int:
         if data["waiting"]:
             print("\nIN ATTESA DI PERMESSO")
             for row in data["waiting"]:
-                print(f"  {
-                        row['agentName']} → {
-                        row['label']}: {
-                        row['detail']}")
+                print(f"  {row['agentName']} → {row['label']}: {row['detail']}")
         print("\nPOTERI (generale)")
         for row in data["capabilities"]:
             state = data["global"][row["key"]]
@@ -1063,9 +1044,7 @@ def main(argv: list[str] | None = None) -> int:
                 "cwd": args.cwd,
             },
         )["server"]
-        print(f"connettore {
-                made['id']} ({
-                made['name']}) configurato; provalo con server-tools")
+        print(f"connettore {made['id']} ({made['name']}) configurato; provalo con server-tools")
         return 0
 
     if args.command == "server-tools":
@@ -1155,9 +1134,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "code-memory":
         if args.action == "reindex":
             result = call(args, "POST", "/api/code-memory/reindex")
-            print(f"indicizzati {
-                    result['indexed']}, rimossi {
-                    result['removed']}")
+            print(f"indicizzati {result['indexed']}, rimossi {result['removed']}")
             for err in result.get("errors") or []:
                 print(f"  ! {err['path']}: {err['error']}")
             return 0
@@ -1176,11 +1153,7 @@ def main(argv: list[str] | None = None) -> int:
             print("nessun pezzo trovato")
             return 0
         for cand in candidates:
-            print(f"{
-                    cand['score']:>3}  {
-                    cand['pieceId']:<45} {
-                    cand['status']:<10} {
-                    cand['name']}")
+            print(f"{cand['score']:>3}  {cand['pieceId']:<45} {cand['status']:<10} {cand['name']}")
         return 0
 
     if args.command == "a2a-cards":

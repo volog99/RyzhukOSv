@@ -91,9 +91,7 @@ class Gate:
         )
         if spent < limit:
             return False, ""
-        return True, (f"tetto di spesa raggiunto: {
-            spent:.2f}$ su {
-            limit:.2f}$ previsti per oggi")
+        return True, (f"tetto di spesa raggiunto: {spent:.2f}$ su {limit:.2f}$ previsti per oggi")
 
     def may_start(self, agent: dict) -> tuple[bool, str]:
         """Le tre domande, nell'ordine in cui vanno fatte."""

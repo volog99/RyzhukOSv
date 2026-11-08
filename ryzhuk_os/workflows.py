@@ -167,13 +167,11 @@ def validate(graph: dict) -> None:
         if "retry" in node and (
             not isinstance(node["retry"], int) or node["retry"] < 0
         ):
-            raise InvalidGraph(f"retry del nodo {
-                    node['id']} deve essere un intero non negativo")
+            raise InvalidGraph(f"retry del nodo {node['id']} deve essere un intero non negativo")
         if "timeout" in node and (
             not isinstance(node["timeout"], (int, float)) or node["timeout"] < 0
         ):
-            raise InvalidGraph(f"timeout del nodo {
-                    node['id']} deve essere un numero non negativo")
+            raise InvalidGraph(f"timeout del nodo {node['id']} deve essere un numero non negativo")
     for edge in edges:
         if not isinstance(edge, dict) or not edge.get("from") or not edge.get("to"):
             raise InvalidGraph("ogni arco deve avere from e to")
@@ -305,9 +303,7 @@ class Run:
         """Il motivo per cui il budget del flusso non permette altro lavoro, o ''."""
         budget = self.graph.get("budget")
         if isinstance(budget, (int, float)) and budget > 0 and self.spent >= budget:
-            return f"budget superato: spesi ${
-                self.spent:.4f} su ${
-                float(budget):.4f}"
+            return f"budget superato: spesi ${self.spent:.4f} su ${float(budget):.4f}"
         return ""
 
     def _attempt(
@@ -410,8 +406,7 @@ class Run:
                         "budget": reason,
                         "ok": False,
                     }
-                self._emit("in corso", f"tentativo {attempt} di {
-                        retries + 1}", attempt=attempt)
+                self._emit("in corso", f"tentativo {attempt} di {retries + 1}", attempt=attempt)
             last = self._attempt(node, thread, call, timeout, guarded)
             self.spent += last["cost"]
             last["attempt"] = attempt

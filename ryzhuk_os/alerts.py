@@ -181,9 +181,7 @@ class Budget:
         step = max(reached)
         self.hit.update(reached)
         level = "grave" if step >= 100 else "attenzione"
-        testo = f"spesa di oggi ${
-            spent:.2f} su un tetto di ${
-            ceiling:.2f} ({share}%)"
+        testo = f"spesa di oggi ${spent:.2f} su un tetto di ${ceiling:.2f} ({share}%)"
         if step >= 100:
             testo += " — nessun agente parte piu' fino a domani"
         return notify(

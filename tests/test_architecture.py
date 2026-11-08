@@ -77,6 +77,5 @@ class TestSingleAuthoritativeServices(unittest.TestCase):
         for canonical in CANONICAL.values():
             self.assertTrue(
                 (PACKAGE / f"{canonical}.py").is_file(),
-                f"il servizio canonico {
-                    canonical!r} non esiste più in ryzhuk_os/",
+                f"il servizio canonico {canonical!r} non esiste più in ryzhuk_os/",
             )

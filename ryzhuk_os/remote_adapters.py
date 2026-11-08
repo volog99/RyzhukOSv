@@ -122,8 +122,7 @@ class RunPodAdapter:
             self.endpoint,
             data=body,
             method="POST",
-            headers={"Authorization": f"Bearer {
-                    self.token}", "Content-Type": "application/json"},
+            headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"},
         )
         try:
             with urllib.request.urlopen(

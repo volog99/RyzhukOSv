@@ -859,8 +859,7 @@ class Hub:
             )
         if action == "piano":
             plan = self.store.add_plan(agent["id"], operation.get("testo") or "")
-            return f"piano {
-                plan['id']} registrato e approvato. Ora puoi proporre le modifiche."
+            return f"piano {plan['id']} registrato e approvato. Ora puoi proporre le modifiche."
         if action in ("proponi", "applica") and not self.store.latest_approved_plan(
             agent["id"]
         ):
@@ -1085,9 +1084,7 @@ class Hub:
                 alerts.notify(
                     self.publish,
                     "riserva",
-                    f"{
-                        agent['name']} non ha risposto: risponde {
-                        backup['name']}",
+                    f"{agent['name']} non ha risposto: risponde {backup['name']}",
                     "attenzione",
                     str(permissions.setting(self.store, "avvisi_webhook") or ""),
                     str(permissions.setting(self.store, "avvisi_ntfy") or ""),

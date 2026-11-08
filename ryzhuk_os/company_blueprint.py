@@ -255,8 +255,7 @@ def validate_blueprint() -> tuple[str, ...]:
             for capability in role.capabilities:
                 definition: Capability | None = BY_KEY.get(capability)
                 if definition is None:
-                    errors.append(f"capability sconosciuta: {
-                            role.key}:{capability}")
+                    errors.append(f"capability sconosciuta: {role.key}:{capability}")
                 elif definition.default == OFF and capability not in {
                     "codice",
                     "comandi",

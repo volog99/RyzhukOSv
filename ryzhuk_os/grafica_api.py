@@ -144,8 +144,7 @@ def health_report(
     if terminals is not None:
         sessions = terminals.list_sessions()
         alive = sum(1 for s in sessions if s.get("alive"))
-        checks.append(HealthCheck("terminale", "healthy", f"{alive} sessioni attive su {
-                    len(sessions)}."))
+        checks.append(HealthCheck("terminale", "healthy", f"{alive} sessioni attive su {len(sessions)}."))
     report = summarize(checks)
     report["items"] = [
         {

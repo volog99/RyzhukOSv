@@ -71,8 +71,7 @@ def piece_yaml(piece_id: str, name: str, type_: str = "module", **overrides) -> 
         **DEFAULTS,
         **overrides,
     }
-    return "\n".join(f"{k}: {
-            _yaml_scalar_dump(v)}" for k, v in fields.items()) + "\n"
+    return "\n".join(f"{k}: {_yaml_scalar_dump(v)}" for k, v in fields.items()) + "\n"
 
 
 def make_piece(

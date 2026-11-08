@@ -67,9 +67,7 @@ def text_of(result: dict) -> str:
         if kind == "text":
             parts.append(block.get("text") or "")
         elif kind == "resource_link":
-            parts.append(f"[risorsa] {
-                    block.get('uri')} — {
-                    block.get('name') or ''}")
+            parts.append(f"[risorsa] {block.get('uri')} — {block.get('name') or ''}")
         elif kind == "resource":
             inner = block.get("resource") or {}
             parts.append(inner.get("text") or f"[risorsa] {inner.get('uri')}")
@@ -105,8 +103,7 @@ class Connector:
             return
         parts = split_command(self.command)
         if not parts:
-            raise ConnectorError(f"il connettore {
-                    self.name} non ha un comando")
+            raise ConnectorError(f"il connettore {self.name} non ha un comando")
         if sys.platform.startswith("win"):
             parts = ["cmd", "/c"] + parts
         environment = {**os.environ, **self.env}

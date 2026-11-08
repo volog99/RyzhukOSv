@@ -128,8 +128,7 @@ class SecureToolRuntime:
         declared = set(record.manifest.capabilities)
         if not requested.issubset(declared):
             raise ToolRuntimeError("lease requests undeclared capabilities")
-        lease_id = hashlib.sha256(f"{tool_id}:{agent_id}:{
-                self._clock()}".encode()).hexdigest()[:24]
+        lease_id = hashlib.sha256(f"{tool_id}:{agent_id}:{self._clock()}".encode()).hexdigest()[:24]
         lease = ToolLease(
             lease_id, tool_id, agent_id, tuple(sorted(requested)), self._clock() + ttl
         )

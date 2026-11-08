@@ -47,10 +47,7 @@ def main() -> int:
     print("=== AVANZAMENTO (passo, loss, vramPeakGb) ===")
     for entry in result["metrics"].get("progress", []):
         if "step" in entry:
-            print(f"step={
-                    entry['step']} loss={
-                    entry['loss']} vramPeakGb={
-                    entry.get('vramPeakGb')}")
+            print(f"step={entry['step']} loss={entry['loss']} vramPeakGb={entry.get('vramPeakGb')}")
         else:
             print(entry)
     print("=== ADAPTER ===")

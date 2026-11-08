@@ -363,8 +363,7 @@ class FailureCatalog:
         allowed = {"status", "solution", "prevention", "tests"}
         unknown = set(patch) - allowed
         if unknown:
-            raise ContractValidationError(f"campi non modificabili da PATCH: {
-                    sorted(unknown)}")
+            raise ContractValidationError(f"campi non modificabili da PATCH: {sorted(unknown)}")
         entries = self.load()
         for i, e in enumerate(entries):
             if e.id != entry_id:

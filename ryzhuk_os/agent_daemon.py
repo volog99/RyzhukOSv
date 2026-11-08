@@ -54,8 +54,7 @@ class AgentDaemon:
         if not self.authenticate(client_secret):
             raise ProtocolError("autenticazione mutua fallita")
         if not negotiate(self.version, client_version):
-            raise ProtocolError(f"versione incompatibile: daemon {
-                    self.version} vs client {client_version}")
+            raise ProtocolError(f"versione incompatibile: daemon {self.version} vs client {client_version}")
         return {"version": self.version, "accepted": True}
 
     def heartbeat(self, now: float | None = None) -> dict:

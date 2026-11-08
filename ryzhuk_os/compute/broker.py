@@ -70,8 +70,7 @@ class ComputeBroker:
             if offer.estimated_total_usd <= request.max_cost_usd
         ]
         if not eligible:
-            raise BrokerError(f"nessuna offerta entro il budget di {
-                    request.max_cost_usd}")
+            raise BrokerError(f"nessuna offerta entro il budget di {request.max_cost_usd}")
         return min(eligible, key=lambda offer: offer.estimated_total_usd)
 
     def provision(self, request: ComputeRequest, offer: ComputeOffer) -> ComputeLease:

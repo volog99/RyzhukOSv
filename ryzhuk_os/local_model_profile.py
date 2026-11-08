@@ -275,8 +275,7 @@ def _audit(
     """
     if store is None:
         return
-    detail = f"{profile_id}: {
-        len(changes)} campo/i cambiati" if changes else profile_id
+    detail = f"{profile_id}: {len(changes)} campo/i cambiati" if changes else profile_id
     if hasattr(store, "ledger"):
         store.ledger.write(
             action=action,

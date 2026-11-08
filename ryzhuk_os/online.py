@@ -154,8 +154,7 @@ def fetch(url: str) -> dict:
         content_type = response.headers.get("Content-Type", "")
         data = response.content[: FETCH_BYTES + 1]
     except httpx.HTTPStatusError as error:
-        return {"ok": False, "text": f"la pagina ha risposto HTTP {
-                error.response.status_code}"}
+        return {"ok": False, "text": f"la pagina ha risposto HTTP {error.response.status_code}"}
     except httpx.HTTPError as error:
         return {"ok": False, "text": f"non raggiungibile: {error}"}
     except Exception as error:  # noqa: BLE001 - un errore strano non ferma il turno
@@ -205,8 +204,7 @@ def search(query: str, key: str) -> dict:
         )
         payload = response.json()
     except httpx.HTTPStatusError as error:
-        return {"ok": False, "text": f"la ricerca ha risposto HTTP {
-                error.response.status_code}"}
+        return {"ok": False, "text": f"la ricerca ha risposto HTTP {error.response.status_code}"}
     except httpx.HTTPError as error:
         return {"ok": False, "text": f"non raggiungibile: {error}"}
     except Exception as error:  # noqa: BLE001

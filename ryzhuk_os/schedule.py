@@ -129,8 +129,7 @@ def economy_decision(row: dict, now: float | None = None) -> dict:
             now, now_cost, "nessuna finestra economica prima della scadenza"
         )
     if advice == "esegui_ora":
-        return _immediate(now, now_cost, f"risparmio {
-                saving_pct:.0f}% sotto la soglia minima")
+        return _immediate(now, now_cost, f"risparmio {saving_pct:.0f}% sotto la soglia minima")
 
     return {
         "immediate": False,
@@ -457,8 +456,7 @@ class Scheduler:
                     alerts.notify(
                         self.publish,
                         "orario",
-                        f"{
-                            agent['name']} non e' partito: {why}",
+                        f"{agent['name']} non e' partito: {why}",
                         "attenzione",
                         str(permissions.setting(self.store, "avvisi_webhook") or ""),
                         str(permissions.setting(self.store, "avvisi_ntfy") or ""),

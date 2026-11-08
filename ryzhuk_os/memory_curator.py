@@ -205,9 +205,7 @@ def find_contradiction(text: str, others: Sequence[dict]) -> tuple[dict, str] | 
         other_numbers = _numbers(other["text"])
         other_negation = _has_negation(other["text"])
         if numbers != other_numbers:
-            return other, f"valori numerici diversi ({
-                sorted(numbers)} vs {
-                sorted(other_numbers)})"
+            return other, f"valori numerici diversi ({sorted(numbers)} vs {sorted(other_numbers)})"
         if negation != other_negation:
             return other, "negazione diversa (uno dei due testi nega, l'altro no)"
     return None
@@ -293,8 +291,7 @@ def _classify(
             return {
                 "outcome": "queue",
                 "status": "deprecated_candidate",
-                "reason": f"il ricordo di riferimento e' gia' {
-                    target['status']}: {target_id}",
+                "reason": f"il ricordo di riferimento e' gia' {target['status']}: {target_id}",
                 "kind": "update",
                 "target": target,
                 "candidate": candidate,

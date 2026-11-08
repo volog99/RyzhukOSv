@@ -1074,9 +1074,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 riquadri.sort(key=lambda r: r[1])
                 self.assertLessEqual(riquadri[-1][2], 1366, vista)
                 for prima, dopo in zip(riquadri, riquadri[1:]):
-                    self.assertLessEqual(prima[2], dopo[1] + 0.5, f"{vista}: {
-                            prima[0]} copre {
-                            dopo[0]}")
+                    self.assertLessEqual(prima[2], dopo[1] + 0.5, f"{vista}: {prima[0]} copre {dopo[0]}")
                 tagliati = self.page.evaluate(
                     "['.topbar .cmd', '.topbar .modello-chip', '.topbar .freno', '.crumb-top',"
                     " '.menu-piede', '.menu-vista', '#menuVoci', '.stato']"
@@ -3472,8 +3470,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector("#memCodaStato", timeout=8000)
         self.page.select_option("#memCodaStato", "sensitive")
         self.page.wait_for_function(
-            f"document.getElementById('memCodaLista').innerText.includes({
-                marker!r})", timeout=8000
+            f"document.getElementById('memCodaLista').innerText.includes({marker!r})", timeout=8000
         )
         testo_coda = self.page.inner_text("#memCodaLista")
         self.assertIn("sensitive", testo_coda)
@@ -4216,8 +4213,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         )
         self.page.click("#pcUsa")
         self.page.wait_for_selector("#pcVelo", state="detached", timeout=5000)
-        self.assertEqual(self.page.input_value("#svCmd"), f'npx server "{
-                base / "con spazio"}" --fine')
+        self.assertEqual(self.page.input_value("#svCmd"), f'npx server "{base / "con spazio"}" --fine')
 
     def test_T101b_la_sessione_del_terminale_sopravvive_al_ricaricamento(self):
         """T-101b: «+» crea una sessione nel server, ricaricare la pagina la
@@ -4505,9 +4501,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.assertEqual(grafo["nodes"][0]["text"], "riassumi il progetto")
             self.assertEqual(len(grafo["edges"]), 1)
             # registro per nodo dell'esecuzione (evento dal server)
-            self.page.evaluate(f"wfLiveNode({
-                    runId:'r1', nodeId:{
-                        _json.dumps(primo)}, status:'fatto', text:'esito del passo'} )")
+            self.page.evaluate(f"wfLiveNode({runId:'r1', nodeId:{_json.dumps(primo)}, status:'fatto', text:'esito del passo'} )")
             self.assertIn("esito del passo", self.page.inner_text("#wfRighe"))
             # eliminare un flusso salvato chiede conferma nell'app
             self.page.click("#wfIndietro")
@@ -5048,18 +5042,14 @@ class TestGuscioNelBrowser(unittest.TestCase):
             if stato == "offline":
                 # Step 466-fix: l'errore di rete non apre MAI un dialog nativo; il
                 # motivo sta nella pagina o nella regione di avviso #avvisi.
-                self.assertEqual(messaggi, [], f"{dove}: dialog nativo aperto {
-                        messaggi!r}")
+                self.assertEqual(messaggi, [], f"{dove}: dialog nativo aperto {messaggi!r}")
                 testo = testo + "\n" + self.page.inner_text("#avvisi")
-                self.assertRegex(testo, atteso, f"{dove}: il motivo non e' mostrato ({
-                        atteso!r})")
+                self.assertRegex(testo, atteso, f"{dove}: il motivo non e' mostrato ({atteso!r})")
             else:
                 self.assertTrue(
                     re.search(atteso, testo)
                     or any(re.search(atteso, m) for m in messaggi),
-                    f"{dove}: il motivo non e' mostrato ({
-                        atteso!r}); avvisi {
-                        messaggi!r}",
+                    f"{dove}: il motivo non e' mostrato ({atteso!r}); avvisi {messaggi!r}",
                 )
             self.assertNotIn("undefined", testo, dove)
         finally:

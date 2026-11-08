@@ -202,8 +202,7 @@ def choose_for_role(
                 profile.get("ollama_tag"),
                 profile.get("id"),
                 "fallback_chain",
-                f"ruolo '{role}': catena di ripiego del profilo {
-                    profile.get('id')}",
+                f"ruolo '{role}': catena di ripiego del profilo {profile.get('id')}",
             )
     alias = ROLE_FALLBACK_ALIAS.get(role)
     if alias is None:
@@ -405,8 +404,7 @@ def ensure_vram_budget(
         else "scaricati per far posto: " + ", ".join(unloaded)
     )
     if overflow > 0:
-        reason += f" (scarico parziale su CPU: {
-            overflow:.2f} GB, entro il limite)"
+        reason += f" (scarico parziale su CPU: {overflow:.2f} GB, entro il limite)"
     return VramDecision(True, tuple(unloaded), reason)
 
 
@@ -486,7 +484,6 @@ def install_vram_guard(store: Any = None, base_url: str = DEFAULT_BASE_URL) -> N
             store=store,
         )
         if not decision.allowed:
-            raise providers.ProviderError(f"VRAM insufficiente per {model_tag}: {
-                    decision.reason}")
+            raise providers.ProviderError(f"VRAM insufficiente per {model_tag}: {decision.reason}")
 
     providers.BEFORE_OLLAMA_CALL = guard

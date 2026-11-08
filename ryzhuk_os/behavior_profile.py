@@ -51,19 +51,15 @@ def validate_profile(data: dict, schema: dict | None = None) -> list[str]:
         value = data[field]
         enum = spec.get("enum")
         if enum is not None and value not in enum:
-            errors.append(f"{field}: valore {
-                    value!r} non ammesso (atteso uno tra {enum})")
+            errors.append(f"{field}: valore {value!r} non ammesso (atteso uno tra {enum})")
         expected_type = _TYPE_MAP.get(spec.get("type", ""))
         if expected_type is not None:
             # bool e' una sottoclasse di int in Python: un booleano non deve
             # passare per un intero o un numero dichiarati come tali.
             if expected_type in (int, (int, float)) and isinstance(value, bool):
-                errors.append(f"{field}: atteso {
-                        spec.get('type')}, trovato boolean")
+                errors.append(f"{field}: atteso {spec.get('type')}, trovato boolean")
             elif not isinstance(value, expected_type):
-                errors.append(f"{field}: atteso {
-                        spec.get('type')}, trovato {
-                        type(value).__name__}")
+                errors.append(f"{field}: atteso {spec.get('type')}, trovato {type(value).__name__}")
         minimum = spec.get("minimum")
         if (
             minimum is not None
@@ -113,8 +109,7 @@ def load_owner_profile(
 
     errors = validate_profile(data)
     if errors:
-        raise ProfileValidationError(f"profilo del proprietario non valido secondo {
-                SCHEMA_PATH.name}: " + "; ".join(errors))
+        raise ProfileValidationError(f"profilo del proprietario non valido secondo {SCHEMA_PATH.name}: " + "; ".join(errors))
 
     if not dest.exists():
         dest.parent.mkdir(parents=True, exist_ok=True)

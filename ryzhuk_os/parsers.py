@@ -94,8 +94,7 @@ def parse_file(path) -> str:
     try:
         return _read_text(p)
     except Exception as error:
-        raise ValueError(f"formato non supportato: {
-                suffix or 'senza estensione'}") from error
+        raise ValueError(f"formato non supportato: {suffix or 'senza estensione'}") from error
 
 
 def capabilities() -> dict:

@@ -410,8 +410,7 @@ class HierarchicalMemory:
 
         with self._lock:
             self._db.execute(
-                f"UPDATE shared_memory SET {
-                    ', '.join(set_clauses)} WHERE id = ?",
+                f"UPDATE shared_memory SET {', '.join(set_clauses)} WHERE id = ?",
                 tuple(args),
             )
             self._db.commit()
@@ -458,8 +457,7 @@ class HierarchicalMemory:
         args.append(memory_id)
         with self._lock:
             self._db.execute(
-                f"UPDATE shared_memory SET {
-                    ', '.join(set_clauses)} WHERE id = ?",
+                f"UPDATE shared_memory SET {', '.join(set_clauses)} WHERE id = ?",
                 tuple(args),
             )
             self._db.commit()

@@ -144,9 +144,7 @@ def _verify_with_site(bundle_path: Path, pub_path: Path) -> dict:
         timeout=120,
         shell=True,
     )
-    assert result.returncode == 0, f"stdout={
-        result.stdout!r} stderr={
-        result.stderr!r}"
+    assert result.returncode == 0, f"stdout={result.stdout!r} stderr={result.stderr!r}"
     return json.loads(result.stdout.strip().splitlines()[-1])
 
 

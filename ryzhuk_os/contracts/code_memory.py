@@ -91,8 +91,7 @@ def find_sensitive(text: str) -> str:
 
 def _choice(name: str, value: str, allowed: tuple[str, ...]) -> str:
     if value not in allowed:
-        raise ContractValidationError(f"{name} sconosciuto: {
-                value!r} (ammessi: {allowed})")
+        raise ContractValidationError(f"{name} sconosciuto: {value!r} (ammessi: {allowed})")
     return value
 
 

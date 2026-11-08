@@ -30,8 +30,7 @@ class TestBuiltinCatalog(unittest.TestCase):
             self.assertTrue(record.inputs)
             self.assertTrue(record.outputs)
             self.assertTrue(record.required_capabilities)
-            self.assertTrue(record.description, f"senza descrizione: {
-                    record.name}")
+            self.assertTrue(record.description, f"senza descrizione: {record.name}")
             self.assertNotEqual(record.tool_class, "quarantine")
 
     def test_names_are_unique(self):

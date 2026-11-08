@@ -578,30 +578,25 @@ def check_limits(bundle: dict) -> list[str]:
     problems: list[str] = []
     golden = bundle.get("golden") or []
     if len(golden) > MAX_GOLDEN_CASES:
-        problems.append(f"golden: {
-                len(golden)} casi supera il massimo di {MAX_GOLDEN_CASES}")
+        problems.append(f"golden: {len(golden)} casi supera il massimo di {MAX_GOLDEN_CASES}")
     for role in bundle.get("roles") or []:
         prompt = role.get("system_prompt") or ""
         if len(prompt) > MAX_SYSTEM_PROMPT_CHARS:
             problems.append(
-                f"roles[{
-                    role.get('role')}].system_prompt: {
-                    len(prompt)} caratteri supera "
+                f"roles[{role.get('role')}].system_prompt: {len(prompt)} caratteri supera "
                 f"il massimo di {MAX_SYSTEM_PROMPT_CHARS}"
             )
     for index, case in enumerate(golden):
         input_text = case.get("input") or ""
         if len(input_text) > MAX_GOLDEN_INPUT_CHARS:
             problems.append(
-                f"golden[{index}].input: {
-                    len(input_text)} caratteri supera il massimo di "
+                f"golden[{index}].input: {len(input_text)} caratteri supera il massimo di "
                 f"{MAX_GOLDEN_INPUT_CHARS}"
             )
     intake_text = (bundle.get("intake") or {}).get("instructions") or ""
     if len(intake_text) > MAX_INTAKE_CHARS:
         problems.append(
-            f"intake.instructions: {
-                len(intake_text)} caratteri supera il massimo di " f"{MAX_INTAKE_CHARS}"
+            f"intake.instructions: {len(intake_text)} caratteri supera il massimo di " f"{MAX_INTAKE_CHARS}"
         )
     return problems
 
@@ -691,8 +686,7 @@ def run_gate(
             cost_problems.append(f"nessun tetto configurato per il driver '{driver}'")
             continue
         if float(entry.get("p90", 0.0)) > float(ceiling):
-            cost_problems.append(f"driver '{driver}': p90 {
-                    entry['p90']} supera il tetto {ceiling}")
+            cost_problems.append(f"driver '{driver}': p90 {entry['p90']} supera il tetto {ceiling}")
     checks["costs"] = {
         "ok": not cost_problems,
         "detail": (

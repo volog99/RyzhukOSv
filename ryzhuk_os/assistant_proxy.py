@@ -360,6 +360,5 @@ def open_event_stream(sub_path: str = "events") -> EventStream:
     if response.status_code != 200:
         response.close()
         client.close()
-        raise AssistantOffline(f"stream rifiutato con status {
-                response.status_code}")
+        raise AssistantOffline(f"stream rifiutato con status {response.status_code}")
     return EventStream(client, response)

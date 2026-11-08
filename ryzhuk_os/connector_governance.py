@@ -150,8 +150,7 @@ class ConnectorGovernance:
     ) -> ConnectorAdmission:
         item = self.get(connector_id)
         if item.state != ConnectorState.APPROVED:
-            return ConnectorAdmission(connector_id, False, f"connector state: {
-                    item.state.value}")
+            return ConnectorAdmission(connector_id, False, f"connector state: {item.state.value}")
         if not set(capabilities).issubset(set(item.manifest.capabilities)):
             return ConnectorAdmission(
                 connector_id, False, "requested capability is not declared"

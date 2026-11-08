@@ -237,8 +237,7 @@ def text_of(content) -> str:
         if block.get("text"):
             parts.append(block["text"])
         elif block.get("image"):
-            parts.append(f"[immagine allegata: {
-                    block['image'].get('name') or 'senza nome'}]")
+            parts.append(f"[immagine allegata: {block['image'].get('name') or 'senza nome'}]")
     return "".join(parts)
 
 
@@ -1035,8 +1034,7 @@ def _terminal(
             watchdog.cancel()
 
     if expired.is_set():
-        raise ProviderError(f"il comando non ha finito entro {
-                int(limit)}s: fermato")
+        raise ProviderError(f"il comando non ha finito entro {int(limit)}s: fermato")
     if code not in (0, None) and not cancelled():
         raise ProviderError(stderr_text[:400] or f"il comando e' uscito con {code}")
     return usage
@@ -1316,9 +1314,7 @@ def models_menu(store) -> list[str]:
                 parts.append(note)
             rated = elo.get((provider, model))
             if rated:
-                parts.append(f"elo {
-                        rated['rating']:.0f} su {
-                        rated['matches']} incontri")
+                parts.append(f"elo {rated['rating']:.0f} su {rated['matches']} incontri")
             models.append("[" + " | ".join(parts) + "]")
         lines.append(
             f"- {provider}: chiavi "
