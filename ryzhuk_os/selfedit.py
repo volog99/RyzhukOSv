@@ -287,7 +287,7 @@ class Editor:
 
     def _rollback_failed_test(
         self, proposal_id: str, relative: str, updated: str, original: str,
-        output: str, checkpoint: str,
+        output: str, checkpoint: str, backup: Path,
     ) -> bool:
         """Se il file ha gia' altre modifiche, non sovrascrive il nuovo lavoro."""
         try:
@@ -297,13 +297,13 @@ class Editor:
             )
         except project_files.FileError as error:
             self.store.update_proposal(
-                proposal_id, state="conflitto", result=(output + "\\n" + str(error))[-2000:],
-                checkpoint=checkpoint,
+                proposal_id, state="conflitto", result=(output + "\n" + str(error))[-2000:],
+                checkpoint=checkpoint, backup=str(backup),
             )
             return False
         self.store.update_proposal(
             proposal_id, state="annullata", result=output[-2000:],
-            checkpoint=checkpoint,
+            checkpoint=checkpoint, backup=str(backup),
         )
         return True
 
@@ -341,13 +341,16 @@ class Editor:
         passed, output = self.run_tests()
         if not passed:
             rolled_back = self._rollback_failed_test(
-                proposal_id, proposal["path"], updated, current, output, checkpoint,
+                proposal_id, proposal["path"], updated, current, output, checkpoint, backup,
             )
             return {
                 "applied": False,
                 "rolledBack": rolled_back,
                 "output": output[-2000:],
                 "backup": str(backup),
+                "warning": "" if rolled_back else (
+                    "Rollback bloccato: un altro processo ha modificato il file durante i test."
+                ),
             }
         self.store.update_proposal(
             proposal_id,
@@ -450,13 +453,16 @@ class Editor:
         passed, output = self.run_tests()
         if not passed:
             rolled_back = self._rollback_failed_test(
-                proposal_id, proposal["path"], updated, current, output, checkpoint,
+                proposal_id, proposal["path"], updated, current, output, checkpoint, backup,
             )
             return {
                 "applied": False,
                 "rolledBack": rolled_back,
                 "output": output[-2000:],
                 "backup": str(backup),
+                "warning": "" if rolled_back else (
+                    "Rollback bloccato: un altro processo ha modificato il file durante i test."
+                ),
             }
         self.store.update_proposal(
             proposal_id,
