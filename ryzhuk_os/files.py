@@ -145,13 +145,19 @@ def write(
             raise NativeEditError("il contenuto deve essere testo")
         data = text.encode("utf-8")
         if previous == data:
-            info = path.stat()
-            return {
-                "path": relative,
-                "size": info.st_size,
-                "mtime": round(info.st_mtime, 3),
-                "sha256": fingerprint,
-            }
+            # Anche un salvataggio identico deve verificare la revisione
+            # sotto il lock condiviso: nessun successo fittizio su file mutato.
+            with editor._lock():
+                locked_path = editor._path(relative)
+                if digest(editor._read(locked_path)) != fingerprint:
+                    raise EditConflict("il file e' cambiato durante il salvataggio")
+                info = locked_path.stat()
+                return {
+                    "path": relative,
+                    "size": info.st_size,
+                    "mtime": round(info.st_mtime, 3),
+                    "sha256": fingerprint,
+                }
         proposal = editor.propose_write(
             work_order_id="operator-file-save",
             agent_id="operator",
