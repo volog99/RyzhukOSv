@@ -26,6 +26,7 @@ import uuid
 
 from . import alerts, events, permissions, providers, router
 from . import files as project_files
+from .native_edit import EditConflict, NativeEditError, NativeEditor
 from .hub import (
     AUTO_MAX_TURNS,
     COMPACT_SYSTEM,
@@ -97,7 +98,8 @@ Azioni disponibili:
 - {"azione": "chiedi", "agente": "<nome>", "messaggio": "..."}
 - {"azione": "richiedi", "cosa": "..."}
 - {"azione": "leggi_file", "percorso": "..."}
-- {"azione": "scrivi_file", "percorso": "...", "testo": "..."}
+- {"azione": "scrivi_file", "percorso": "...", "testo": "...", "sha256_atteso": "<SHA-256 restituito da leggi_file>"}
+- {"azione": "scrivi_file", "percorso": "nuovo.py", "testo": "...", "nuovo": true}  (solo creazione; mai sovrascrittura)
 - {"azione": "affida", "agente": "<nome>", "obiettivo": "..."}
 - {"azione": "instrada", "messaggio": "..."}
 - {"azione": "fine", "motivo": "..."}
@@ -541,7 +543,7 @@ class Mission:
                 data = project_files.read(self._root(), path)
                 if data.get("binary"):
                     return f"errore: {path} e' un file binario ({ data.get('why') or data.get('size')})"
-                return f"ok: contenuto di {path}:\n" + data["text"][:REPLY_EXCERPT]
+                return (f"ok: contenuto di {path} (sha256: {data['sha256']}):\n" + data["text"][:REPLY_EXCERPT])
             entries = [
                 e["path"] for e in project_files.tree(self._root()) if not e["dir"]
             ][:100]
@@ -554,15 +556,56 @@ class Mission:
             return f"errore: {error}"
 
     def _write_file(self, action: dict) -> str:
+        """Una scrittura di agente richiede permesso e versione osservata.
+
+        Non puo' usare la scorciatoia files.write riservata all'operatore.
+        Nessun overwrite senza SHA, neppure nel caso di due agenti concorrenti.
+        """
         path = (action.get("percorso") or action.get("file") or "").strip()
-        text = action.get("testo") or action.get("contenuto") or ""
         if not path:
             return "errore: scrivi_file senza percorso"
+        text = action.get("testo", action.get("contenuto"))
+        if not isinstance(text, str):
+            return "errore: scrivi_file richiede testo"
+        state = permissions.state(self.store, self.boss, "codice")
+        if state == permissions.ASK:
+            self.waiting = "approvazione modifica file: " + path
+            self.running = False
+            return "errore: modifica file in attesa di autorizzazione operatore"
+        if state != permissions.ON:
+            return "errore: permesso codice disattivato per questo agente"
+        is_new = action.get("nuovo") is True
+        expected = action.get("sha256_atteso")
+        if is_new and expected is not None:
+            return "errore: per creare un file non indicare uno SHA"
+        if not is_new and (not isinstance(expected, str) or
+                           not re.fullmatch(r"[0-9a-fA-F]{64}", expected)):
+            return "errore: per modificare un file leggi_file deve fornire sha256_atteso"
         try:
-            saved = project_files.write(self._root(), path, text)
-            return f"ok: scritto {path} ({saved['size']} byte)"
-        except project_files.FileError as error:
-            return f"errore: {error}"
+            editor = NativeEditor(self._root())
+            proposal = editor.propose_write(
+                work_order_id=self.work_order_id or "mission:" + self.id,
+                agent_id=str(self.boss.get("id") or self.id),
+                path=path,
+                text=text,
+                expected_sha256=None if is_new else expected.lower(),
+            )
+
+            def authorize(_proposal) -> bool:
+                if permissions.state(self.store, self.boss, "codice") != permissions.ON:
+                    return False
+                # Registrare l'autorizzazione prima di ogni mutazione.
+                self.note("scrittura autorizzata: " + path +
+                          " (revisione " + (proposal.original_sha256 or "nuovo") + ")")
+                return True
+
+            receipt = editor.apply(proposal, authorize=authorize)
+            self.note("file aggiornato: " + path +
+                      " sha256=" + receipt.after_sha256 +
+                      " tx=" + receipt.transaction_id)
+            return "ok: scritto " + path + " (sha256 " + receipt.after_sha256 + ")"
+        except (NativeEditError, EditConflict, PermissionError, OSError) as error:
+            return "errore: scrivi_file: " + str(error)
 
     def _delegate(self, action: dict) -> str:
         """Affida un obiettivo a un altro capo: una sotto-missione annidata."""
