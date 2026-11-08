@@ -28,7 +28,10 @@
 - Protegge solo agenti che usano questa API. Processi esterni che modificano i file fuori dal sistema possono creare conflitti e race. Hardening anti-TOCTOU con dirfd/descriptors ancora da realizzare.
 - Il journal contiene copie dei file, quindi potrebbe contenere segreti. Usa directory privata 0700 su POSIX e backup 0600. Evitare sincronizzazione cloud e Git. Proteggere anche contro processi dello stesso utente OS è lavoro successivo.
 - Atomicità per singolo file, **non batch multi-file**. Gestione degli orfani, retention backup e crash testing a livello OS ancora da chiudere.
-- Il vecchio percorso **files.write / mission.scrivi_file** non è ancora migrato: può aggirare il nuovo coordinamento. Non dichiarare F1 completa prima di eliminare questi bypass.
+- **Migrazione eseguita su questo branch:** `files.write` (salvataggio dell'operatore dal pannello) ora condivide lock, compare-and-swap e journal; `mission.scrivi_file` passa direttamente da NativeEditor, richiede lo SHA-256 letto prima e il permesso `codice=on`. Nuovi file solo con `nuovo: true`; livello `ask` blocca la missione in attesa di consenso.
+- Il salvataggio dall'interfaccia operatore mantiene la compatibilità degli argomenti SHA/mtime e del risultato `size, mtime, sha256`; per file in nuove sottocartelle il percorso padre deve già esistere (comportamento più restrittivo).
+- La nuova API dell'operatore non aggiunge un controllo permessi autonomo: dipende dalla protezione della rotta HTTP e non deve essere invocata direttamente da agenti. La migrazione di `selfedit.Editor.apply/apply_hunks/rollback` rimane aperta: oggi questi percorsi di self-edit usano ancora scritture dirette e necessitano revisione prima di dichiarare F1 completa.
+- Una Mission legacy senza WorkOrder usa un ID tracciato `mission:<id>`, ma **non costituisce una verifica WorkOrder**. Il pieno gate con ordini attivi e permessi per task è già previsto in `AgentWorkspace`; resta da unificare le due vie.
 - **Non ancora testati:** Windows reale; AgentWorkspace end-to-end con ContractRepository reale; quality gate completo del repository. Restano errori preesistenti di sintassi/compatibilità Python 3.10.
 
 ## Test locali eseguiti, non simulati
@@ -43,8 +46,8 @@ Questo attesta soltanto il **core isolato**, non l'intera distribuzione.
 
 ## Prossimi task per completare F1
 
-1. Lanciare il gate offline su un clone reale del repo con Python 3.10–3.13, conservare i log.
-2. Migrare scritture degli agenti (mission.scrivi_file e selfedit) alla nuova logica senza perdere approvazioni, gate qualità e rollback esistenti.
+1. Lanciare il gate offline su un clone reale del repo con Python 3.10–3.13, conservare i log. Il controllo mirato dei percorsi è `python -m unittest discover -s tests -p test_native_edit_routes.py -v`.
+2. Migrare `selfedit.Editor.apply`, `apply_hunks` e `rollback` a transazioni native con verifiche SHA, senza perdere approvazioni, test, ripristino e compatibilità con vecchi backup.
 3. Integrare con WorkOrder, capability lease, audit e pannello; testare permessi negati.
 4. Testare kill/crash del processo e scenari di recovery; poi batch multi-file e atomicità cooperativa.
 5. Definire retention, gestione journal segreti e pulizia dei file temporanei.
@@ -59,3 +62,9 @@ Questo attesta soltanto il **core isolato**, non l'intera distribuzione.
         path="example.py", search="old_value", replace="new_value")
     print(patch.diff)
     receipt = editor.apply(patch, authorize=your_real_policy_callback)
+
+## Aggiornamento F1.1 — 2026-11-08
+
+Nuovi test pubblicati in `tests/test_native_edit_routes.py` per controllo SHA e permessi dell'agente, creazione dichiarata, concorrenza operatore/agente e salvataggio senza modifiche. **Non sono ancora stati eseguiti nel clone reale del repository.**
+
+È stato eseguito un set locale isolato usando copie dei metodi aggiornati, non il runtime completo: **26 test superati su Python 3.13** (15 editor nativo + 5 percorso operatore + 6 Mission estratta), senza invocare GitHub Actions. Non confondere questa prova limitata con un quality gate end-to-end.
