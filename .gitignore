@@ -21,3 +21,6 @@ _*.py
 # Script locali di diagnostica del proprietario (non versionati)
 rz_*.ps1
 rz_*.bat
+
+# Journal privato delle modifiche native: include backup potenzialmente sensibili
+.ryzhuk-native-edits/
