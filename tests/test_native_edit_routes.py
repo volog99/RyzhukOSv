@@ -58,7 +58,7 @@ class NativeEditRouteTests(unittest.TestCase):
 
     def test_unchanged_operator_save_preserves_revision(self) -> None:
         opened = files.read(self.root, "sample.py")
-        saved = files.write(self.root, "sample.py", "before\\n", expected_sha256=opened["sha256"])
+        saved = files.write(self.root, "sample.py", "before\n", expected_sha256=opened["sha256"])
         self.assertEqual(saved["sha256"], opened["sha256"])
         archive = self.root / ".ryzhuk-native-edits"
         self.assertFalse(list(archive.glob("*.json")))
