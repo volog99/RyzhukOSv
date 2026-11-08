@@ -56,6 +56,19 @@ class NativeEditRouteTests(unittest.TestCase):
             files.write(self.root, "sample.py", "stale\n", expected_sha256=opened["sha256"])
         self.assertEqual((self.root / "sample.py").read_text(), "operator\n")
 
+    def test_unchanged_operator_save_preserves_revision(self) -> None:
+        opened = files.read(self.root, "sample.py")
+        saved = files.write(self.root, "sample.py", "before\\n", expected_sha256=opened["sha256"])
+        self.assertEqual(saved["sha256"], opened["sha256"])
+        archive = self.root / ".ryzhuk-native-edits"
+        self.assertFalse(list(archive.glob("*.json")))
+
+    def test_mission_read_returns_sha_for_safe_update(self) -> None:
+        mission = _mission(self.root)
+        opened = files.read(self.root, "sample.py")
+        description = mission._read_file({"percorso": "sample.py"})
+        self.assertIn(opened["sha256"], description)
+
     def test_operator_and_agent_use_same_lock_and_revision(self) -> None:
         editor = NativeEditor(self.root)
         opened = files.read(self.root, "sample.py")
