@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "approach": "independent-native-reimplementation",
+  "sources": [
+    {
+      "project": "OpenHands/software-agent-sdk",
+      "repository": "https://github.com/OpenHands/software-agent-sdk",
+      "path": "openhands-tools/openhands/tools/file_editor/definition.py",
+      "blob_sha": "58abf6fc67874be135a59e2b012fb081580c341b",
+      "license": "MIT",
+      "native_target": "ryzhuk_os/native_edit.py",
+      "studied_behavior": [
+        "text replacement actions",
+        "file editor contracts"
+      ],
+      "copied_source": false
+    },
+    {
+      "project": "Aider-AI/aider",
+      "repository": "https://github.com/Aider-AI/aider",
+      "path": "aider/coders/editblock_coder.py",
+      "blob_sha": "37d40d97c7077fe050670532de48c2a24febcf8a",
+      "license": "Apache-2.0",
+      "native_target": "ryzhuk_os/native_edit.py",
+      "studied_behavior": [
+        "search/replace editing",
+        "explicit edit proposals"
+      ],
+      "copied_source": false
+    }
+  ]
+}
