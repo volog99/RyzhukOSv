@@ -84,6 +84,22 @@ class NativeEditTests(unittest.TestCase):
         with self.assertRaises(NativeEditError):
             self.editor.propose_write(work_order_id="w", agent_id="a", path="link.py", text="X", expected_sha256=None)
 
+    def test_oversized_file_is_rejected(self):
+        (self.root / "code.py").write_bytes(b"a" * 2_000_001)
+        with self.assertRaises(NativeEditError):
+            self.proposal()
+
+    def test_insecure_journal_directory_is_rejected(self):
+        import os
+        if os.name == "nt":
+            self.skipTest("POSIX permissions test")
+        state = self.root / STATE_DIR
+        state.mkdir(mode=0o777)
+        state.chmod(0o777)
+        with self.assertRaises(NativeEditError):
+            self.editor.apply(self.proposal(), authorize=lambda _: True)
+        self.assertEqual((self.root / "code.py").read_text(), "old\n")
+
     def test_binary_rejected(self):
         (self.root / "code.py").write_bytes(b"\x00one")
         with self.assertRaises(NativeEditError):
