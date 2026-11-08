@@ -48,6 +48,7 @@ FORBIDDEN = (
     ".ruff_cache",
     ".pytest_cache",
     "node_modules",
+    ".ryzhuk-native-edits",
 )
 
 
