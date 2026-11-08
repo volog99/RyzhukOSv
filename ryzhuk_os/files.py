@@ -23,7 +23,7 @@ import threading
 import time
 from pathlib import Path
 
-NASCOSTE = {".git", "__pycache__", "node_modules", ".venv", "data"}
+NASCOSTE = {".git", "__pycache__", "node_modules", ".venv", "data", ".ryzhuk-native-edits"}
 MAX_TESTO = 2_000_000  # oltre, non e' un file da editor
 MAX_VOCI = 4000  # oltre, la cartella e' troppo grande per un elenco
 INTERVALLO = 2.0  # secondi fra due sguardi alla cartella
