@@ -1,0 +1,61 @@
+# F0 → F1 — Native transactional editor for Ryzhuk OS
+
+**Data:** 2026-11-08. **Stato:** implementazione iniziale su branch, non integrata in master.
+**Nessun connettore o SDK di OpenHands/Aider; nessuna nuova dipendenza runtime.**
+**GitHub Actions:** non invocate; i commit contengono [skip ci]. Non aprire PR con CI automatica senza consenso.
+
+## Sorgenti analizzati
+
+- [OpenHands SDK file editor definition](https://github.com/OpenHands/software-agent-sdk/blob/main/openhands-tools/openhands/tools/file_editor/definition.py), blob SHA 58abf6fc67874be135a59e2b012fb081580c341b, MIT. Contratti dei comandi editing; non importare SDK/Pydantic/Rich.
+- [Aider EditBlockCoder](https://github.com/Aider-AI/aider/blob/main/aider/coders/editblock_coder.py), blob SHA 37d40d97c7077fe050670532de48c2a24febcf8a, Apache-2.0. Blocchi search/replace; non importare coder completo.
+- Registro dei riferimenti: [F1-sources.json](F1-sources.json). Nessun sorgente esterno copiato; implementazione indipendente delle capacità documentate.
+
+## Cosa è stato implementato
+
+- **ryzhuk_os/native_edit.py**: NativeEditor.propose_replace, propose_write, apply, rollback, recover.
+- Proposte con agente, WorkOrder, SHA-256 atteso, diff e identificatore workspace.
+- Compare-and-swap e lock **tra processi dello stesso workspace** (fcntl POSIX / msvcrt Windows); solo un agente può aggiornare la stessa revisione.
+- Backup privato e journal in **.ryzhuk-native-edits/**; file temporaneo nello stesso volume e os.replace atomico per un singolo file.
+- Journal a due fasi prepared -> committed; recover riconcilia transazioni incomplete senza replicare la scrittura.
+- Rollback autorizzato solo se l'hash attuale coincide con l'hash della modifica: niente ripristino sopra il lavoro successivo di altri agenti.
+- Confinamento root; rifiuto di path non canonici, cartelle riservate, symlink, binari, testo non UTF-8 e file oltre 2 MB.
+- La cartella di journal è esclusa dai browser dei file in **files.py** e dalle operazioni self-edit in **selfedit.py**.
+- **AgentWorkspace.propose_native_edit / apply_native_edit** richiedono WorkOrder assegnato e attivo; apply richiede callback autorizzativa esterna del sistema e registra l'approvazione prima della mutazione.
+
+## Sicurezza e limiti
+
+- Il nuovo editor non concede permessi né approva modifiche: l'applicazione deve passare una funzione authorize che verifichi capability, perimetro e autorizzazione del proprietario. Non bloccare in attesa di UI mentre il lock è detenuto.
+- Protegge solo agenti che usano questa API. Processi esterni che modificano i file fuori dal sistema possono creare conflitti e race. Hardening anti-TOCTOU con dirfd/descriptors ancora da realizzare.
+- Il journal contiene copie dei file, quindi potrebbe contenere segreti. Usa directory privata 0700 su POSIX e backup 0600. Evitare sincronizzazione cloud e Git. Proteggere anche contro processi dello stesso utente OS è lavoro successivo.
+- Atomicità per singolo file, **non batch multi-file**. Gestione degli orfani, retention backup e crash testing a livello OS ancora da chiudere.
+- Il vecchio percorso **files.write / mission.scrivi_file** non è ancora migrato: può aggirare il nuovo coordinamento. Non dichiarare F1 completa prima di eliminare questi bypass.
+- **Non ancora testati:** Windows reale; AgentWorkspace end-to-end con ContractRepository reale; quality gate completo del repository. Restano errori preesistenti di sintassi/compatibilità Python 3.10.
+
+## Test locali eseguiti, non simulati
+
+Comando su copia isolata dei nuovi file:
+
+    python -m scripts.native_gate
+
+**Esito: 15 test superati e zero import esterni nei nuovi file.** Prove: proposta senza scrittura, conflitto SHA fra agenti, due thread, due processi OS distinti, modifica fuori banda, rifiuto permessi, backup, rollback, journal prepared, creazione/rimozione, symlink, percorsi riservati, file binari, oversized e permessi di cartella privata.
+
+Questo attesta soltanto il **core isolato**, non l'intera distribuzione.
+
+## Prossimi task per completare F1
+
+1. Lanciare il gate offline su un clone reale del repo con Python 3.10–3.13, conservare i log.
+2. Migrare scritture degli agenti (mission.scrivi_file e selfedit) alla nuova logica senza perdere approvazioni, gate qualità e rollback esistenti.
+3. Integrare con WorkOrder, capability lease, audit e pannello; testare permessi negati.
+4. Testare kill/crash del processo e scenari di recovery; poi batch multi-file e atomicità cooperativa.
+5. Definire retention, gestione journal segreti e pulizia dei file temporanei.
+6. Revisione e merge su master solo dopo test di regressione locali/VPS. **Mai usare GitHub Actions.**
+
+## Utilizzo (solo esempio; niente autorizzazione automatica)
+
+    from ryzhuk_os.native_edit import NativeEditor
+    editor = NativeEditor("/percorso/workspace")
+    patch = editor.propose_replace(
+        work_order_id="wo-123", agent_id="agent-A",
+        path="example.py", search="old_value", replace="new_value")
+    print(patch.diff)
+    receipt = editor.apply(patch, authorize=your_real_policy_callback)
