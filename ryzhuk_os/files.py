@@ -122,38 +122,53 @@ def write(
     expected_mtime: float | None = None,
     expected_sha256: str | None = None,
 ) -> dict:
-    """Salva, ma non sopra il lavoro di qualcun altro.
+    """Salvataggio dell'operatore, condividendo lock e journal con gli agenti.
 
-    Se il file e' cambiato da quando lo hai aperto — magari perche' un agente
-    ci ha scritto mentre leggevi — il salvataggio si ferma e te lo dice, invece
-    di cancellare in silenzio quello che ha fatto. Il confronto sicuro e'
-    sull'impronta del contenuto (`expected_sha256`): l'ora di modifica da sola
-    non vede due salvataggi nello stesso millisecondo (resta accettata per i
-    client che non mandano ancora l'impronta).
+    Questa funzione e' per l'interfaccia autenticata dell'operatore: NON
+    autorizza scritture dei modelli. Missioni e agenti devono usare invece
+    NativeEditor/apply_native_edit con il proprio gate di permessi.
     """
-    path = inside(root, relative)
-    if path.exists() and (expected_sha256 or expected_mtime is not None):
-        if expected_sha256:
-            changed = hashlib.sha256(path.read_bytes()).hexdigest() != str(
-                expected_sha256
-            )
-        else:
+    from .native_edit import EditConflict, NativeEditError, NativeEditor, digest
+
+    try:
+        editor = NativeEditor(root)
+        path = editor._path(relative)
+        previous = editor._read(path)
+        fingerprint = digest(previous)
+        if expected_sha256 is not None and fingerprint != expected_sha256:
+            raise EditConflict("il file e' cambiato da quando lo hai aperto")
+        if expected_sha256 is None and expected_mtime is not None and previous is not None:
             current = round(path.stat().st_mtime, 3)
-            changed = abs(current - float(expected_mtime or 0)) > 0.002
-        if changed:
-            raise FileError(
-                "il file e' cambiato da quando lo hai aperto: ricaricalo prima di salvare"
-            )
-    path.parent.mkdir(parents=True, exist_ok=True)
-    data = text.encode("utf-8")
-    path.write_bytes(data)
-    info = path.stat()
-    return {
-        "path": relative,
-        "size": info.st_size,
-        "mtime": round(info.st_mtime, 3),
-        "sha256": hashlib.sha256(data).hexdigest(),
-    }
+            if abs(current - float(expected_mtime)) > 0.002:
+                raise EditConflict("il file e' cambiato da quando lo hai aperto")
+        if not isinstance(text, str):
+            raise NativeEditError("il contenuto deve essere testo")
+        data = text.encode("utf-8")
+        if previous == data:
+            info = path.stat()
+            return {
+                "path": relative,
+                "size": info.st_size,
+                "mtime": round(info.st_mtime, 3),
+                "sha256": fingerprint,
+            }
+        proposal = editor.propose_write(
+            work_order_id="operator-file-save",
+            agent_id="operator",
+            path=relative,
+            text=text,
+            expected_sha256=fingerprint,
+        )
+        receipt = editor.apply(proposal, authorize=lambda _: True)
+        info = path.stat()
+        return {
+            "path": relative,
+            "size": info.st_size,
+            "mtime": round(info.st_mtime, 3),
+            "sha256": receipt.after_sha256,
+        }
+    except (NativeEditError, OSError, ValueError) as error:
+        raise FileError(str(error)) from error
 
 
 def snapshot(root: Path) -> dict:
