@@ -485,6 +485,7 @@ class LeadAgent:
                 task_id=order.id,
                 artifact_refs=evidence,
                 objective=order.objective,
+                work_order_revision=order.revision,
                 open_questions=tuple(q.strip() for q in packet.open_questions if q.strip()),
                 context_refs=packet.context_refs,
                 requested_action=packet.requested_action,
@@ -493,6 +494,11 @@ class LeadAgent:
                 correlation_id=packet.work_order_id,
             )
         )
+
+    def accept_handoff(self, message_id: str, recipient: str) -> WorkOrder:
+        if recipient not in self.agents:
+            raise ValueError("unknown agent: " + recipient)
+        return self.work_orders.accept_handoff(message_id, recipient)
 
     def reuse_or_regenerate(
         self,

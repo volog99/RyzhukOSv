@@ -27,7 +27,7 @@ from .recovery_controller import RecoveryController
 from .recovery_metrics import RecoveryMetrics
 from .token_budget import TokenBudgeter
 from .work_order_execution_bridge import WorkOrderExecutionBridge
-from .work_orders import WorkOrder, WorkOrderEngine
+from .work_orders import WorkOrder, WorkOrderClaimError, WorkOrderEngine
 
 
 @dataclass(frozen=True)
@@ -141,6 +141,8 @@ class GovernedAgentRuntime:
                 if self.durable
                 else self.bridge.execute(work_order_id, adapter)
             )
+        except WorkOrderClaimError:
+            raise
         except Exception as exc:
             current = self.work_orders.get(work_order_id)
             if current.state in {"assigned", "in_progress", "blocked"}:

@@ -19,7 +19,7 @@ class WorkOrderExecutionBridge:
         order = self.work_orders.get(work_order_id)
         if not order.assigned_agent:
             raise ValueError("work order must be assigned before execution")
-        self.work_orders.start(work_order_id)
+        order = self.work_orders.start(work_order_id, expected=order)
         context = self.context_provider(order) if self.context_provider else {}
         proposal = AgentProposal(
             agent_id=order.assigned_agent,

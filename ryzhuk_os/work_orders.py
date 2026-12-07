@@ -9,10 +9,10 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, replace
 
-from .agent_message_bus import AgentMessage, AgentMessageBus
+from .agent_message_bus import ACCEPT_HANDOFF_EVENT, AgentMessage, AgentMessageBus
 from .contract_store import ContractRepository
 from .contracts.codec import register_contract
-from .contracts.common import ContractValidationError
+from .contracts.common import ContractConflict, ContractValidationError
 
 WORK_ORDER_STATES = (
     "draft",
@@ -113,6 +113,10 @@ class WorkOrderError(ValueError):
     pass
 
 
+class WorkOrderClaimError(WorkOrderError):
+    """The proposed worker no longer owns the same runnable revision."""
+
+
 class WorkOrderEngine:
     """Creates, assigns and advances durable work orders.
 
@@ -195,8 +199,66 @@ class WorkOrderEngine:
         )
         return self.get(order.id)
 
-    def start(self, work_order_id: str) -> WorkOrder:
-        return self._transition(work_order_id, "in_progress", {"ready", "assigned"})
+    def accept_handoff(self, message_id: str, recipient: str) -> WorkOrder:
+        """Accept a transfer for a not-yet-started order; never grants new permissions."""
+        if self.bus.repository is not self.repository:
+            raise WorkOrderError("handoff requires a shared contract repository")
+        with self.repository.transaction():
+            message = self.bus.message(message_id)
+            if message is None or message.type != "handoff":
+                raise WorkOrderError("handoff not found")
+            if message.recipient != recipient or recipient == "*":
+                raise WorkOrderError("recipient is not authorized for this handoff")
+            order = self.get(message.task_id)
+            state = self.bus.status(message_id)
+            if state == "accepted":
+                if order.assigned_agent != recipient:
+                    raise WorkOrderError("handoff was accepted but assignment has changed")
+                return order
+            if state not in {"pending", "acknowledged"}:
+                raise WorkOrderError("handoff has already been rejected")
+            if not message.work_order_revision or order.revision != message.work_order_revision:
+                raise WorkOrderError("handoff proposal revision is no longer current")
+            if (order.project_id != message.project_id or not order.assigned_agent
+                    or message.sender not in {"lead", order.assigned_agent}
+                    or recipient == order.assigned_agent):
+                raise WorkOrderError("handoff does not match the current assignment")
+            if order.state != "assigned":
+                raise WorkOrderError("handoff requires an assigned order that has not started")
+            self._assert_dependencies_complete(order)
+            self.repository.save(replace(order, assigned_agent=recipient), order.revision)
+            self.repository.append_event(
+                self.bus.outcome_event(message_id, recipient, ACCEPT_HANDOFF_EVENT)
+            )
+            notice = AgentMessage(
+                type="task_assignment", sender="ryzhuk-os", recipient=recipient,
+                summary=order.title, project_id=order.project_id, task_id=order.id,
+                artifact_refs=order.artifact_refs, requested_action=order.objective,
+                max_context_tokens=order.max_context_tokens, priority=order.priority,
+                correlation_id=order.correlation_id or order.id, causation_id=message_id,
+            )
+            self.repository.append_event(self.bus.message_event(notice))
+            updated = self.get(order.id)
+        self.bus.notify(notice)
+        return updated
+
+    def start(self, work_order_id: str, *, expected: WorkOrder | None = None) -> WorkOrder:
+        if expected is None:
+            return self._transition(work_order_id, "in_progress", {"ready", "assigned"})
+        current = self.get(work_order_id)
+        if (
+            expected.id != current.id
+            or expected.revision != current.revision
+            or expected.assigned_agent != current.assigned_agent
+            or current.state not in {"ready", "assigned"}
+        ):
+            raise WorkOrderClaimError("work order is not runnable at the expected revision")
+        updated = replace(current, state="in_progress")
+        try:
+            revision = self.repository.save(updated, expected_revision=current.revision)
+        except ContractConflict as exc:
+            raise WorkOrderClaimError("work order changed before claim") from exc
+        return replace(updated, revision=revision)
 
     def block(self, work_order_id: str) -> WorkOrder:
         return self._transition(work_order_id, "blocked", {"assigned", "in_progress"})

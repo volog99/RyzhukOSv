@@ -51,3 +51,26 @@ collaudo riguarda la chat, non le altre sezioni del pannello.
 Riferimenti di progettazione, senza copiare codice o introdurre dipendenze:
 [W3C: Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow) e
 [GOV.UK Design System: Layout](https://design-system.service.gov.uk/styles/layout/).
+
+## Presa in carico sicura di un incarico non ancora partito
+
+La ricevuta continua a non assegnare il lavoro. Con l'accettazione esplicita
+del destinatario, il motore salva insieme il nuovo assegnatario, l'esito
+della proposta e l'avviso al nuovo agente. Controlla che l'ordine sia ancora
+alla revisione a cui si riferisce la proposta. Ripetere la stessa accettazione
+non invia un secondo avviso. Il passaggio non modifica budget, permessi o
+accesso agli allegati. Gli incarichi già in esecuzione non possono essere
+trasferiti con questo meccanismo: prima servirà fermarli in sicurezza e
+registrare da dove ripartire.
+
+Collaudo locale: 94 test mirati passati. Due connessioni SQLite che tentano di
+accettare due proposte concorrenti producono un solo vincitore. Un errore
+prima del salvataggio dell'avviso annulla anche il cambio di assegnazione.
+Dopo la riapertura dello stesso archivio, l'agente fittizio assegnato esegue
+l'incarico una volta sola. Nel test più ampio di questo passaggio c'è ancora
+un errore di configurazione preesistente (mancano le fixture di
+`test_repository_index_source`), escluso dal conteggio dei test passati.
+La presa in carico è disponibile nel motore, non ancora nel pannello.
+
+Riferimento di progettazione: [transazioni SQLite](https://www.sqlite.org/lang_transaction.html).
+Nessun file esterno copiato e nessuna nuova dipendenza.

@@ -11,6 +11,7 @@ non emette un ack/reject. Gli ack sono eventi separati e quindi auditabili.
 from __future__ import annotations
 
 import uuid
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Protocol
 
@@ -35,6 +36,7 @@ PRIORITIES = ("low", "normal", "high", "urgent")
 MESSAGE_EVENT = "rz.agent.message"
 ACK_EVENT = "rz.agent.message.ack"
 REJECT_EVENT = "rz.agent.message.reject"
+ACCEPT_HANDOFF_EVENT = "rz.agent.message.handoff.accepted"
 
 
 class MessageBusError(ValueError):
@@ -68,6 +70,7 @@ class AgentMessage:
     causation_id: str = ""
     objective: str = ""
     open_questions: tuple[str, ...] = ()
+    work_order_revision: int = 0
 
     def __post_init__(self) -> None:
         if self.type not in MESSAGE_TYPES:
@@ -96,6 +99,8 @@ class AgentMessage:
             payload["open_questions"] = list(self.open_questions)
         else:
             payload.pop("open_questions")
+        if not self.work_order_revision:
+            payload.pop("work_order_revision")
         return payload
 
     @classmethod
@@ -117,6 +122,7 @@ class AgentMessage:
             correlation_id=str(data.get("correlation_id", "")),
             causation_id=str(data.get("causation_id", "")),
             objective=str(data.get("objective", "")),
+            work_order_revision=int(data.get("work_order_revision", 0)),
             open_questions=tuple(str(x) for x in data.get("open_questions", ())),
         )
 
@@ -153,7 +159,12 @@ class AgentMessageBus:
 
     def publish(self, message: AgentMessage) -> str:
         """Pubblica un messaggio e restituisce il suo id."""
-        event = EventEnvelope.new(
+        self.repository.append_event(self.message_event(message))
+        self.notify(message)
+        return message.message_id
+
+    def message_event(self, message: AgentMessage) -> EventEnvelope:
+        return EventEnvelope.new(
             MESSAGE_EVENT,
             self.source,
             f"agent:{message.recipient}",
@@ -166,8 +177,8 @@ class AgentMessageBus:
             risk="low",
             project=message.project_id,
         )
-        self.repository.append_event(event)
 
+    def notify(self, message: AgentMessage) -> None:
         # I subscriber sono best-effort: un listener UI non deve annullare la
         # persistenza del messaggio.
         for callback in tuple(self._subscribers):
@@ -175,7 +186,6 @@ class AgentMessageBus:
                 callback(message)
             except Exception:
                 continue
-        return message.message_id
 
     def pending(
         self,
@@ -226,29 +236,31 @@ class AgentMessageBus:
         self._terminal(message_id, recipient, REJECT_EVENT, reason)
 
     def status(self, message_id: str) -> str:
-        """Restituisce pending, acknowledged o rejected."""
-        for event in reversed(self.repository.events()):
-            if getattr(event, "correlation_id", "") != message_id:
-                continue
-            event_type = getattr(event, "event_type", "")
-            if event_type == ACK_EVENT:
-                return "acknowledged"
-            if event_type == REJECT_EVENT:
-                return "rejected"
+        """Restituisce pending, acknowledged, accepted o rejected."""
+        outcomes = {
+            event.event_type for event in self.repository.events(message_id)
+            if getattr(event, "correlation_id", "") == message_id
+        }
+        if ACCEPT_HANDOFF_EVENT in outcomes:
+            return "accepted"
+        if REJECT_EVENT in outcomes:
+            return "rejected"
+        if ACK_EVENT in outcomes:
+            return "acknowledged"
         return "pending"
 
     def _terminal_ids(self) -> set[str]:
         ids: set[str] = set()
         for event in self.repository.events():
             event_type = getattr(event, "event_type", "")
-            if event_type not in {ACK_EVENT, REJECT_EVENT}:
+            if event_type not in {ACK_EVENT, REJECT_EVENT, ACCEPT_HANDOFF_EVENT}:
                 continue
             correlation_id = str(getattr(event, "correlation_id", ""))
             if correlation_id:
                 ids.add(correlation_id)
         return ids
 
-    def _recipient_of(self, message_id: str) -> str | None:
+    def message(self, message_id: str) -> AgentMessage | None:
         for event in self.repository.events():
             if getattr(event, "event_type", "") != MESSAGE_EVENT:
                 continue
@@ -257,7 +269,7 @@ class AgentMessageBus:
             except (TypeError, ValueError, MessageBusError):
                 continue
             if message.message_id == message_id:
-                return message.recipient
+                return message
         return None
 
     def _terminal(
@@ -269,15 +281,23 @@ class AgentMessageBus:
     ) -> None:
         if not message_id.strip() or not recipient.strip():
             raise MessageBusError("message_id and recipient are required")
-        if self.status(message_id) != "pending":
-            raise MessageBusError("message is already terminal")
-        expected = self._recipient_of(message_id)
-        if expected is None:
-            raise MessageBusError("message not found")
-        if expected != recipient and expected != "*":
-            raise MessageBusError("recipient is not authorized for this message")
+        transaction = getattr(self.repository, "transaction", nullcontext)
+        with transaction():
+            if self.status(message_id) != "pending":
+                raise MessageBusError("message is already terminal")
+            message = self.message(message_id)
+            if message is None:
+                raise MessageBusError("message not found")
+            if message.recipient not in {recipient, "*"}:
+                raise MessageBusError("recipient is not authorized for this message")
+            self.repository.append_event(
+                self.outcome_event(message_id, recipient, event_type, note)
+            )
 
-        event = EventEnvelope.new(
+    def outcome_event(
+        self, message_id: str, recipient: str, event_type: str, note: str = ""
+    ) -> EventEnvelope:
+        return EventEnvelope.new(
             event_type,
             self.source,
             f"agent:{recipient}",
@@ -289,4 +309,3 @@ class AgentMessageBus:
             visibility="ai",
             risk="low",
         )
-        self.repository.append_event(event)

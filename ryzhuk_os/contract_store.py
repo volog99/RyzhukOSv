@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from enum import Enum
 from typing import Any, List
@@ -49,11 +51,35 @@ class ContractRepository:
     def __init__(self, db: sqlite3.Connection, lock: Any) -> None:
         self._db = db
         self._lock = lock
+        self._transaction_state = threading.local()
         with self._lock:
             if self._db.row_factory is None:
                 self._db.row_factory = sqlite3.Row
             self._db.executescript(SCHEMA)
             self._db.commit()
+
+    def _access(self):
+        return nullcontext() if getattr(self._transaction_state, "active", False) else self._lock
+
+    @contextmanager
+    def transaction(self):
+        """Serialize reads and writes across connections; roll back the whole group."""
+        if getattr(self._transaction_state, "active", False):
+            raise RuntimeError("nested contract transaction")
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            self._transaction_state.active = True
+            try:
+                yield
+                self._db.commit()
+            except BaseException:
+                self._db.rollback()
+                raise
+            finally:
+                self._transaction_state.active = False
+
+    def _write(self):
+        return nullcontext() if getattr(self._transaction_state, "active", False) else self.transaction()
 
     def _revision(self, contract_type: str, contract_id: str) -> int:
         row = self._db.execute(
@@ -70,7 +96,7 @@ class ContractRepository:
         return replace(contract, revision=revision)
 
     def save(self, contract: Any, expected_revision: int | None = None) -> int:
-        with self._lock:
+        with self._write():
             contract_type = contract.CONTRACT_TYPE
             contract_id = contract.id
             current = self._revision(contract_type, contract_id)
@@ -132,11 +158,10 @@ class ContractRepository:
                     canonical_json(encode_contract(event)),
                 ),
             )
-            self._db.commit()
             return next_revision
 
     def get(self, contract_type: str, contract_id: str) -> Any:
-        with self._lock:
+        with self._access():
             row = self._db.execute(
                 "SELECT payload FROM contract_records WHERE contract_type=? AND contract_id=?",
                 (contract_type, contract_id),
@@ -146,7 +171,7 @@ class ContractRepository:
             return decode_contract(json.loads(row["payload"]))
 
     def list(self, contract_type: str, project_id: str = "", status: str = "") -> List[Any]:
-        with self._lock:
+        with self._access():
             sql = "SELECT payload FROM contract_records WHERE contract_type=?"
             args: List[Any] = [contract_type]
             if project_id:
@@ -160,7 +185,7 @@ class ContractRepository:
             return [decode_contract(json.loads(r["payload"])) for r in rows]
 
     def append_event(self, event: Any) -> None:
-        with self._lock:
+        with self._write():
             self._db.execute(
                 "INSERT INTO domain_events (id, event_type, subject, correlation_id,"
                 " occurred_at, payload) VALUES (?, ?, ?, ?, ?, ?)",
@@ -173,10 +198,9 @@ class ContractRepository:
                     canonical_json(encode_contract(event)),
                 ),
             )
-            self._db.commit()
 
     def events(self, correlation_id: str = "") -> List[Any]:
-        with self._lock:
+        with self._access():
             if correlation_id:
                 rows = self._db.execute(
                     "SELECT payload FROM domain_events WHERE correlation_id=? ORDER BY occurred_at",
