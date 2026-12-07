@@ -90,3 +90,17 @@ creazione, rifiuto, accettazione ripetuta e isolamento degli agenti. Sintassi
 dei cinque script della pagina verificata con Node. Resta la prova visiva
 della nuova sezione su desktop e telefono: in questa esecuzione non era
 disponibile un eseguibile Chromium locale. Nessuna nuova dipendenza.
+
+## Coda: una sola presa in carico per tentativo
+
+La selezione e la presa in carico ora avvengono insieme in SQLite, anche quando
+lavorano processi diversi. Il recupero automatico non rimette in coda un
+tentativo che nel frattempo ha inviato un segnale di attività o è già stato
+sostituito. Priorità e dati restano nell'archivio esistente.
+
+Collaudo locale: 44 test passati. Sei connessioni concorrenti hanno preso
+24 incarichi senza doppioni, nello stesso archivio riaperto. Verificato anche
+che una scansione non annulli un segnale di attività più recente. Questo non
+dimostra ancora che un'azione esterna già eseguita prima di un arresto sia
+ripetibile in sicurezza: per il recupero del lavoro avviato quel caso va
+gestito separatamente.

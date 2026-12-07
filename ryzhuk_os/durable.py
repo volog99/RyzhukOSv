@@ -573,28 +573,39 @@ class WorkflowStore:
         return item
 
     def dequeue(self) -> QueueItem | None:
+        # The Python lock only protects this connection. Hold SQLite's write
+        # lock from selection through claim so a second process cannot take
+        # the same pending row.
         with self._lock:
-            row = self._db.execute(
-                "SELECT id, work_order_id, priority, payload, status, heartbeat_at, created_at"
-                " FROM workflow_queue WHERE status='pending'"
-                " ORDER BY priority DESC, created_at ASC, rowid ASC LIMIT 1"
-            ).fetchone()
-            if not row:
-                return None
-            self._db.execute(
-                "UPDATE workflow_queue SET status='dequeued', heartbeat_at=? WHERE id=?",
-                (utc_now(), row["id"]),
-            )
-            self._db.commit()
-        return QueueItem(
-            id=row["id"],
-            work_order_id=row["work_order_id"],
-            priority=int(row["priority"]),
-            payload=json.loads(row["payload"]),
-            status="dequeued",
-            heartbeat_at=row["heartbeat_at"],
-            created_at=row["created_at"],
-        )
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self._db.execute(
+                    "SELECT id, work_order_id, priority, payload, status, heartbeat_at, created_at"
+                    " FROM workflow_queue WHERE status='pending'"
+                    " ORDER BY priority DESC, created_at ASC, rowid ASC LIMIT 1"
+                ).fetchone()
+                if not row:
+                    self._db.commit()
+                    return None
+                now = utc_now()
+                item = QueueItem(
+                    id=row["id"],
+                    work_order_id=row["work_order_id"],
+                    priority=int(row["priority"]),
+                    payload=json.loads(row["payload"]),
+                    status="dequeued",
+                    heartbeat_at=now,
+                    created_at=row["created_at"],
+                )
+                self._db.execute(
+                    "UPDATE workflow_queue SET status='dequeued', heartbeat_at=? WHERE id=?",
+                    (now, item.id),
+                )
+                self._db.commit()
+            except BaseException:
+                self._db.rollback()
+                raise
+        return item
 
     def heartbeat(self, item_id: str) -> QueueItem | None:
         with self._lock:
@@ -639,8 +650,17 @@ class WorkflowStore:
             created_at=row["created_at"],
         )
 
+    def requeue_stale(self, observation: QueueItem) -> QueueItem | None:
+        """Recover only the exact attempt observed by the stale scan."""
+        if observation.status != "dequeued":
+            return None
+        return self._requeue(observation.id, expected_heartbeat=observation.heartbeat_at)
+
     def requeue(self, item_id: str) -> QueueItem | None:
-        """Rimette in coda un activity stale, preservando priorita e payload."""
+        """Manually requeue a claimed item, preserving priority and payload."""
+        return self._requeue(item_id)
+
+    def _requeue(self, item_id: str, *, expected_heartbeat: str | None = None) -> QueueItem | None:
         with self._lock:
             row = self._db.execute(
                 "SELECT id, work_order_id, priority, payload, status, heartbeat_at, created_at "
@@ -649,12 +669,17 @@ class WorkflowStore:
             ).fetchone()
             if not row or row["status"] != "dequeued":
                 return None
+            if expected_heartbeat is not None and row["heartbeat_at"] != expected_heartbeat:
+                return None
             now = utc_now()
-            self._db.execute(
-                "UPDATE workflow_queue SET status='pending', heartbeat_at=? WHERE id=?",
-                (now, item_id),
+            cursor = self._db.execute(
+                "UPDATE workflow_queue SET status='pending', heartbeat_at=? "
+                "WHERE id=? AND status='dequeued' AND heartbeat_at=?",
+                (now, item_id, row["heartbeat_at"]),
             )
             self._db.commit()
+            if not cursor.rowcount:
+                return None
         return QueueItem(
             id=row["id"],
             work_order_id=row["work_order_id"],
