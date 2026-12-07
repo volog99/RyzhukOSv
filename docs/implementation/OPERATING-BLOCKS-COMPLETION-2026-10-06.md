@@ -1,5 +1,7 @@
 # RyzhukOS — completamento dei blocchi operativi
 
+> Rapporto storico riferito al ramo di ottobre. Il ramo corrente del backup è `main`. [Situazione attuale](../STATO-SVILUPPO.md)
+
 Data: 2026-10-06  
 Branch canonico: `master`
 

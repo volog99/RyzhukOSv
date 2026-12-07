@@ -1,11 +1,11 @@
 # SPEC RCF-CACHE-002 — Cache dei risultati condivisa direttamente tra modelli AI
 
-**Progetto:** Ryzhuk OS / Ryzhuk Cognitive Fabric (RCF)  
-**Versione:** 1.0 · specifica per implementazione e revisione tecnica  
-**Data:** 2026-11-06  
-**Destinazione:** branch `main` di `RyzhukAI/RyzhukOS`  
-**Stato:** SPEC PROPOSTA; nessuna funzionalità qui descritta è automaticamente implementata  
-**Priorità:** alta · introduzione incrementale · nessuna dipendenza da GitHub Actions  
+**Progetto:** Ryzhuk OS / Ryzhuk Cognitive Fabric (RCF)
+**Versione:** 1.0 · specifica per implementazione e revisione tecnica
+**Data:** 2026-11-06
+**Destinazione:** branch `main` di `volog99/RyzhukOSv`
+**Stato:** SPEC PROPOSTA; nessuna funzionalità qui descritta è automaticamente implementata
+**Priorità:** alta · introduzione incrementale · nessuna dipendenza da GitHub Actions
 **Relazioni:** SPEC RCF v1.0 (2026-11-06), `docs/AGENT_OPERATING_SYSTEM.md`, `docs/superpowers/specs/2026-09-22-ryzhukos-premium-agent-platform-design.md`.
 
 ## 0. Decisione architetturale in una frase
@@ -386,7 +386,7 @@ lookup(principal, operation, args, snapshot):
     if !verify_integrity(entry.result_hash): quarantine(entry); return MISS
     if !dependencies_still_match(entry): invalidate(entry); return MISS
     if !verification_is_sufficient(entry, snapshot): return MISS
-    expiration = min(entry.original_expires_at, 
+    expiration = min(entry.original_expires_at,
                      entry.created_at + current_policy_ttl,
                      source_validity_ceiling(entry))
     if now >= expiration: return EXPIRED
@@ -499,7 +499,7 @@ Metrica per missione, modello, provider, operazione, progetto e classe cache (se
 
 ## 17. Integrazione specifica nel repository corrente
 
-Ricognizione effettuata sul repository `RyzhukAI/RyzhukOS` al 2026-11-06:
+Ricognizione effettuata sul repository `volog99/RyzhukOSv` al 2026-11-06:
 
 | File esistente | Stato osservato | Evoluzione richiesta |
 |---|---|---|
@@ -635,16 +635,16 @@ Ogni test ha fixture documentata, risultato PASS/FAIL e riferimento al commit.
 
 ## 24. Fonti tecniche verificate (accesso 2026-11-06)
 
-1. IETF RFC 9111, HTTP Caching — https://www.rfc-editor.org/rfc/rfc9111.html  
-2. IETF RFC 5861, Stale Cache-Control Extensions — https://www.rfc-editor.org/rfc/rfc5861  
-3. IETF RFC 8785, JSON Canonicalization Scheme — https://www.rfc-editor.org/rfc/rfc8785.html  
-4. SQLite, Write-Ahead Logging — https://www.sqlite.org/wal.html  
-5. Redis, EXPIRE semantics — https://redis.io/docs/latest/commands/expire/  
-6. Redis, Cache Layer Architecture and stampede mitigation — https://redis.io/blog/cache-layer-architecture-guide/  
-7. MCP official 2026-07-28 release — https://blog.modelcontextprotocol.io/posts/2026-07-28/  
-8. MCP Python SDK caching hints — https://py.sdk.modelcontextprotocol.io/client/caching/  
-9. OWASP RAG Security Cheat Sheet — https://cheatsheetseries.owasp.org/cheatsheets/RAG_Security_Cheat_Sheet.html  
-10. OpenTelemetry DB metrics conventions — https://opentelemetry.io/docs/specs/semconv/db/database-metrics/  
+1. IETF RFC 9111, HTTP Caching — https://www.rfc-editor.org/rfc/rfc9111.html
+2. IETF RFC 5861, Stale Cache-Control Extensions — https://www.rfc-editor.org/rfc/rfc5861
+3. IETF RFC 8785, JSON Canonicalization Scheme — https://www.rfc-editor.org/rfc/rfc8785.html
+4. SQLite, Write-Ahead Logging — https://www.sqlite.org/wal.html
+5. Redis, EXPIRE semantics — https://redis.io/docs/latest/commands/expire/
+6. Redis, Cache Layer Architecture and stampede mitigation — https://redis.io/blog/cache-layer-architecture-guide/
+7. MCP official 2026-07-28 release — https://blog.modelcontextprotocol.io/posts/2026-07-28/
+8. MCP Python SDK caching hints — https://py.sdk.modelcontextprotocol.io/client/caching/
+9. OWASP RAG Security Cheat Sheet — https://cheatsheetseries.owasp.org/cheatsheets/RAG_Security_Cheat_Sheet.html
+10. OpenTelemetry DB metrics conventions — https://opentelemetry.io/docs/specs/semconv/db/database-metrics/
 11. SingleFlight reference implementation (Go) — https://github.com/golang/sync/blob/master/singleflight/singleflight.go
 
 ## 25. Riepilogo operativo

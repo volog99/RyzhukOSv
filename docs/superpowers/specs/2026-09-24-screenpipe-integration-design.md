@@ -1,9 +1,9 @@
 # Screenpipe Integration Design
 
-Status: approved architecture, written specification awaiting owner review  
-Date: 2026-09-24  
-Repositories: RyzhukAI/RyzhukOS and RyzhukAI/ryzhuk-os-pc  
-Target platform: Acer Nitro V 16 AI, Windows 11 Home  
+Status: approved architecture, written specification awaiting owner review
+Date: 2026-09-24
+Repositories: volog99/RyzhukOSv and RyzhukAI/ryzhuk-os-pc
+Target platform: Acer Nitro V 16 AI, Windows 11 Home
 Related device: REDMAGIC 11 Pro NX809J through mediated A2A access
 
 ## 1. Purpose
@@ -331,7 +331,7 @@ Existing generic routes remain backward-compatible unless separately migrated an
 
 ## 13. Repository layout
 
-### RyzhukAI/RyzhukOS
+### volog99/RyzhukOSv
 
 Planned logical additions or extensions:
 

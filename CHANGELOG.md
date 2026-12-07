@@ -1,3 +1,9 @@
+# Ryzhuk OS — registro delle modifiche
+
+## 7 dicembre 2026
+
+Recuperati i lavori dei rami del backup in `main`. Pubblicati il [rapporto di integrazione](docs/implementation/BACKUP-BRANCH-INTEGRATION-2026-12-07.md), lo [stato delle funzioni](docs/STATO-SVILUPPO.md) e il [catalogo dei documenti](docs/README.md). Il manuale completo è in `docs/MANUALE.md` e la pagina iniziale contiene il primo avvio.
+
 ## 2026-10-06 — Model Artifact Attestation
 
 - Added SHA-256 and provenance attestation before any model artifact can enter Candidate.
@@ -19,7 +25,6 @@
 - aggiunte API compute-plan e release-candidate;
 - nessun nuovo costo infrastrutturale.
 
-# Ryzhuk OS — registro delle modifiche
 
 ## Unreleased — 6 ottobre 2026
 

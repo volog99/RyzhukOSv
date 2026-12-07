@@ -1,8 +1,8 @@
 # Division Auto-Configurator
 
-Stato: specifica tecnica completa  
-Data: 2026-10-01  
-Repo: `RyzhukAI/RyzhukOS`  
+Stato: specifica tecnica completa
+Data: 2026-10-01
+Repo: `volog99/RyzhukOSv`
 Collegato a: `docs/implementation/ROUTER-STUDIO-MODEL-INTELLIGENCE.md`
 
 ## 1. Obiettivo

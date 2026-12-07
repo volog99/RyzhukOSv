@@ -1,5 +1,7 @@
 # Synapse + Weave — Specifiche di ricerca per Ryzhuk OS
 
+> Per distinguere le parti già provate dal progetto completo consulta lo [stato dello sviluppo](../../STATO-SVILUPPO.md).
+
 **Data:** 2026-11-06. **Stato:** SPEC DRAFT; prototipo Weave e test locali presenti, sistema completo non implementato.
 
 Questa directory contiene le SPEC 001–016 sviluppate per Synapse, Weave, Director, TrustGate e i moduli sperimentali. Le specifiche non sostituiscono quelle preesistenti in `docs/superpowers/specs/` né i moduli documentati in `docs/implementation/`; prima dell'implementazione devono essere armonizzate con i contratti canonici.

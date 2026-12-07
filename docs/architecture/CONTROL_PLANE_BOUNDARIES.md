@@ -19,7 +19,7 @@ It does not replace the existing Work Order, Execution Plane, Workflow, Artifact
 
 Agents do not coordinate by replaying chat transcripts. They exchange compact contracts, references and events. Large files, logs and outputs remain artifacts.
 
-The canonical event vocabulary is `agenthub.contracts.control_plane.EventType`.
+The canonical event vocabulary is `ryzhuk_os.contracts.control_plane.EventType`.
 
 ## Capability vs permission
 

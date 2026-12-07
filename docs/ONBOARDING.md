@@ -1,24 +1,19 @@
-# Onboarding di RyzhukOS
+# Primi passi con Ryzhuk OS
 
-Guida per avviare la piattaforma, configurare i provider, capire i quattro uffici
-e risolvere i problemi piu comuni. Tutto funziona anche **senza chiavi e senza
-rete**: il gateway resta in sola lettura e i modelli locali (Ollama) sono sempre
-disponibili.
+## 1. Aprire la plancia
 
-## 1. Avvio minimo
+Dalla cartella del progetto, usa Python 3.12 e avvia il server locale.
 
-```bash
-python -m scripts.quality_gate     # gate completo, nessuna chiave necessaria
-python -m unittest discover -s tests -v
+```sh
+python -m pip install -e .
+python -m ryzhuk_os.server
 ```
 
-La piattaforma parte con gli slot delle credenziali vuoti: nessun segreto nel
-repository, nei log o nei report.
+Apri `http://localhost:8801`. Su Windows puoi anche usare `Avvia.cmd` dopo aver installato le dipendenze. Per provare una conversazione, aggiungi un agente, scegli il servizio e il modello e invia un breve messaggio. Con Ollama serve il servizio avviato sul PC e almeno un modello installato.
 
 ## 2. Provider e chiavi
 
-Le chiavi si leggono **solo** dalle variabili d ambiente, mai dai file del
-progetto. Provider supportati e variabile di riferimento:
+Puoi configurare le chiavi nella plancia. Il componente che controlla la configurazione dei servizi riconosce anche le variabili elencate qui sotto. La presenza di una chiave da sola non verifica una risposta del modello.
 
 | Provider | Variabile | Note |
 |---|---|---|
@@ -37,8 +32,11 @@ setx OPENAI_API_KEY "sk-..."   # Windows (persistente, fuori dal repo)
 Verifica con la checklist:
 
 ```python
+import os
+from ryzhuk_os.model_gateway import Gateway
 from ryzhuk_os.onboarding import report
-print(report().ready, report().missing_keys)
+check = report(Gateway(environ=dict(os.environ)))
+print(check.ready, check.missing_keys)
 ```
 
 I nomi concreti dei modelli restano sempre visibili (provider, nome commerciale,
@@ -59,16 +57,14 @@ Il Governor (sezione 6.6) non e un quinto ufficio: e una funzione trasversale ch
 genera Work Order per gli uffici. Gli specialisti si istanziano solo quando il
 piano li richiede (`specialists_for`).
 
-## 4. Primo giro completo
+## 4. Esempio locale di scelta degli specialisti
 
 ```python
 from ryzhuk_os.intake import intake_from_request
-from ryzhuk_os.governor import Governor
 from ryzhuk_os.offices import specialists_for
-from ryzhuk_os.collaboration import propose_handoff
 
 order = intake_from_request({"id": "wo-1", "objective": "Pubblicare la landing"}).work_order
-print(specialists_for(order, requested=("SDET/QA Engineer",)))
+print(specialists_for(order))
 ```
 
 ## 5. Risoluzione dei problemi

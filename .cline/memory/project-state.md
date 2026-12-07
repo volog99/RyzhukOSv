@@ -1,9 +1,13 @@
 # Project State
 
+Riferimento corrente: `volog99/RyzhukOSv`, ramo `main`, codice esaminato alla revisione `049d599`. La plancia parte in locale su Python 3.12.16; la verifica generale contiene ancora fallimenti. [Stato, prove e priorità](../../docs/STATO-SVILUPPO.md)
+
+## Fotografia storica del PC e del progetto
+
 ## Progetto
 - Nome: Ryzhuk OS (package `ryzhuk_os`, ex AgentHub — ADR-059)
 - Repository: `C:\Users\volob\Desktop\Ryzhuk OS`
-- Branch: `master`
+- Branch corrente: `main`
 - Commit baseline: `a1628c9`
 - Stack: Python 3.14.7 (`.venv`), setuptools, unittest (pytest non installato), ruff, mypy
 - Comandi ufficiali: `python -m scripts.quality_gate`, `python -m scripts.benchmark_baseline --iterations 25`, `python -m ryzhuk_os.server`

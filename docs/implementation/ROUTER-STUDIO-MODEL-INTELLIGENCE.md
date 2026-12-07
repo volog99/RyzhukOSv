@@ -1,8 +1,8 @@
 # Router Studio, Model Intelligence e Fast Decision Router
 
-Stato: specifica tecnica completa  
-Data: 2026-10-01  
-Repo: `RyzhukAI/RyzhukOS`  
+Stato: specifica tecnica completa
+Data: 2026-10-01
+Repo: `volog99/RyzhukOSv`
 Obiettivo: rendere Ryzhuk OS capace di usare assistente locale, provider API, modelli gratuiti e budget reali con routing intelligente, controllabile al 100% dalla UI.
 
 ## 1. Obiettivo

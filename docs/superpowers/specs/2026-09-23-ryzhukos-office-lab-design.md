@@ -1,8 +1,8 @@
 # RyzhukOS Office Lab — specifica di progettazione
 
-**Data:** 23 settembre 2026  
-**Stato:** approvata; pacchetto esecutivo revisionato con piani correttivi 00A, 03A e 11A  
-**Repository:** `RyzhukAI/RyzhukOS`  
+**Data:** 23 settembre 2026
+**Stato:** approvata; pacchetto esecutivo revisionato con piani correttivi 00A, 03A e 11A
+**Repository:** `volog99/RyzhukOSv`
 **Ambiente:** applicazione locale; nessuna integrazione con `ryzhukai.net` in questa fase
 
 ## 1. Obiettivo
@@ -15,7 +15,7 @@ Ogni capacità centrale deve essere utilizzabile dalla UI locale. Il terminale r
 
 ## 2. Vincoli approvati
 
-- Governor e Office Lab appartengono a `RyzhukAI/RyzhukOS`, non a `RyzhukAI/ryzhukai.net`.
+- Governor e Office Lab appartengono a `volog99/RyzhukOSv`, non a `RyzhukAI/ryzhukai.net`.
 - RyzhukOS funziona localmente e resta indipendente dal sito.
 - Solo l'owner comanda Governor e configura globalmente gli uffici.
 - Nessun dato viene inviato a `ryzhukai.net` in questa fase.

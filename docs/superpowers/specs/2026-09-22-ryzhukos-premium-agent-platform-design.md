@@ -1,9 +1,9 @@
 # RyzhukOS Premium Agent Platform — Specifica architetturale
 
-**Stato:** pronto per revisione del proprietario  
-**Proprietario:** Volodymyr Ryzhuk  
-**Data:** 22 settembre 2026  
-**Repository:** `RyzhukAI/RyzhukOS`  
+**Stato:** pronto per revisione del proprietario
+**Proprietario:** Volodymyr Ryzhuk
+**Data:** 22 settembre 2026
+**Repository:** `volog99/RyzhukOSv`
 **Branch di specifica:** `codex/ryzhukos-premium-architecture-spec`
 
 ## 1. Visione

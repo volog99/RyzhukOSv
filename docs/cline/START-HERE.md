@@ -1,5 +1,7 @@
 # Cline/Clean + DeepSeek V4 Pro — Start Here
 
+> Istruzioni della campagna di settembre. Per riprendere oggi parti dallo [stato dello sviluppo](../STATO-SVILUPPO.md). I vecchi piani possono citare il nome precedente del pacchetto, `agenthub`.
+
 This repository contains an approved specification and an ordered set of implementation plans, including mandatory corrective plans 00A, 03A and 11A. Use one Cline task per bounded Task; never execute an entire broad plan in one conversation. Do not ask DeepSeek to implement all plans in one conversation.
 
 ## Recommended Cline settings

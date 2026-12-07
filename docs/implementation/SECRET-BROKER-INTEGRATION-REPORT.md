@@ -1,5 +1,7 @@
 # SecretBroker → percorsi di esecuzione: stato, prove e decisioni richieste
 
+> Fotografia di ottobre. Oggi esistono due componenti per concedere accessi temporanei. Il collegamento a tutti i servizi resta da verificare. [Stato aggiornato](../STATO-SVILUPPO.md)
+
 - Data: 2026-10-08 · Branch di lavoro: `cline/bgf17qm6` · Commit di base: `d7456e2`
 - Esito: **blocked**. Nessuna riga di codice di integrazione è stata scritta.
 - Motivo in una riga: **`SecretBroker`, `SecretLease`, `SecretHandle` non esistono in questo repository**, e le

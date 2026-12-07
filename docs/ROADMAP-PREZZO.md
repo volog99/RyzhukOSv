@@ -1,5 +1,7 @@
 # RyzhukOS — tabella di marcia per alzare il prezzo
 
+> Piano commerciale di settembre, riferito alla versione 1.14. Per scegliere il prossimo lavoro usa il [resoconto corrente](STATO-SVILUPPO.md).
+
 Documento di lavoro dell'architetto. Per ogni lavoro c'è l'essenziale per
 scrivere l'incarico a DeepSeek: obiettivo, stato reale nel codice, cosa fare,
 file, criterio di chiusura.

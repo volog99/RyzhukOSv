@@ -1,5 +1,9 @@
 # Verified Commands
 
+Su Python 3.12.16 il 7 dicembre 2026: `python -m scripts.verify_contract_registry` conferma 63 contratti e 303 rotte. `python -m unittest tests.test_native_edit tests.test_external_engines` passa tutti i 21 casi. [Stato, prove e priorità](../../docs/STATO-SVILUPPO.md)
+
+## Risultati storici
+
 Registrare solo comandi eseguiti con risultato osservato.
 
 | Scopo | Comando | Ambiente | Ultimo risultato | Data |

@@ -1,9 +1,9 @@
 # Ryzhuk OS PC–Mobile Bootstrap Design
 
-Status: approved architecture, written specification awaiting owner review  
-Date: 2026-09-24  
-Owner: Volodymyr Ryzhuk  
-Repositories: RyzhukAI/RyzhukOS, RyzhukAI/ryzhuk-os-pc, RyzhukAI/ryzhuk-os-mobile
+Status: approved architecture, written specification awaiting owner review
+Date: 2026-09-24
+Owner: Volodymyr Ryzhuk
+Repositories: volog99/RyzhukOSv, RyzhukAI/ryzhuk-os-pc, RyzhukAI/ryzhuk-os-mobile
 
 ## 1. Purpose
 
@@ -34,7 +34,7 @@ The bootstrap is a functional developer MVP, not a visual demonstration. It must
 
 ## 3. Repository boundaries
 
-### 3.1 RyzhukAI/RyzhukOS
+### 3.1 volog99/RyzhukOSv
 
 RyzhukOS is the shared control plane and protocol authority. It owns:
 

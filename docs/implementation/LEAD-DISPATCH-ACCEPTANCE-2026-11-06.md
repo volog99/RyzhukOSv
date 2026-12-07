@@ -1,5 +1,7 @@
 # Ryzhuk OS — acceptance gate for Lead Agent dispatch
 
+> Piano storico. Per le successive prove locali e i loro limiti consulta il [rapporto di integrazione](BACKUP-BRANCH-INTEGRATION-2026-12-07.md).
+
 Status: pending execution. This document is a test plan, not a claim of success.
 
 ## Scope

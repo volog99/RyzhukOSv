@@ -1,5 +1,9 @@
 # Active Task
 
+Il prossimo incarico consigliato per questo repository è riprodurre e correggere la ripresa di una missione interrotta. [Stato, prove e priorità](../../docs/STATO-SVILUPPO.md)
+
+## Incarico storico di ottobre
+
 - Obiettivo: Task 1 (P0, avviabilita') e Task 2 (completamento rinomina ADR-059).
 - Stato: **Task 1-4 completate** (2026-10-07): la suite `unittest` e' verde
   (`OK (skipped=147)`, 2768 test). Resta rosso il controllo `pytest` del gate

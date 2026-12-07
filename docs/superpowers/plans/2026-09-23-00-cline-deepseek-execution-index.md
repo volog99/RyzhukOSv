@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Repository unico: RyzhukAI/RyzhukOS; nessuna integrazione ryzhukai.net.
+- Repository unico: volog99/RyzhukOSv; nessuna integrazione ryzhukai.net.
 - Owner-only per Governor e configurazioni globali.
 - Preventivi esclusivamente simulati.
 - Ogni funzione richiede persistenza, UI, autorizzazione, audit, error states, test e restart survival.
