@@ -71,6 +71,23 @@ class TestMemorySearch(ServerCase):
         self.assertEqual(levels, {"project"})
 
 
+    def test_search_does_not_mix_distinct_projects_with_the_same_keywords(self):
+        self.server_module._ensure_admin()
+        expected = self.call(
+            "POST", "/api/memory/project/cabina",
+            {"text": "Collaudo memoria filtro"},
+        )[1]["memory"]
+        self.call("POST", "/api/memory/project/cabina2", {"text": "Collaudo memoria filtro"})
+        self.call("POST", "/api/memory/office/cabina", {"text": "Collaudo memoria filtro"})
+        url = "/api/memory/search?scopeId=cabina&levels=project"
+        for query in ("", "&q=collaudo+memoria+filtro"):
+            status, body = self.call("GET", url + query)
+            self.assertEqual(status, 200)
+            self.assertEqual([x["id"] for x in body["results"]], [expected["id"]])
+        status, body = self.call("GET", "/api/memory/search?q=collaudo&scopeId=cabin")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["results"], [])
+
     def test_project_search_returns_origin_references(self):
         self.server_module._ensure_admin()
         status, created = self.call(

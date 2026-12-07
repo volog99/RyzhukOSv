@@ -339,6 +339,21 @@ class TestRecallUpdatesLastUsed(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
+class TestScopedMemorySearch(unittest.TestCase):
+    def test_scope_and_permissions_in_both_search_modes(self):
+        db, mem = _memory()
+        self.addCleanup(db.close)
+        project = mem.remember("project", "scope-a", "verifica quaderno", OWNER)
+        mem.remember("project", "scope-b", "verifica quaderno", OWNER)
+        mem.remember("personal", "scope-a", "verifica quaderno", OWNER)
+        for indexed in (mem._has_fts, False):
+            with self.subTest(indexed=indexed):
+                mem._has_fts = indexed
+                hits = mem.search(STAFF, "quaderno", scope_id="scope-a")
+                self.assertEqual([x["id"] for x in hits], [project["id"]])
+                self.assertEqual(mem.search(STAFF, "quaderno", scope_id="scope"), [])
+
+
 class TestConcurrentMemoryUpdates(unittest.TestCase):
     def test_two_writers_from_same_revision_have_one_winner_after_reopen(self):
         start = threading.Barrier(2)

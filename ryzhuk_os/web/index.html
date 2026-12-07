@@ -9991,6 +9991,7 @@ const ASST_MEM_LIMITE = 200; // massimo che GET /api/memory/search accetta
 
 let assistantMemVista = 'grafo'; // 'grafo' | 'elenco'
 let assistantMemQuery = '';
+let assistantMemScope = '';
 let assistantMemLivelliOff = []; // livelli nascosti dai filtri a pillola (vuoto = tutti visibili)
 let assistantMemStato = 'active';
 let assistantMemRicercaStato = 'idle'; // 'idle'|'loading'|'ok'|'vuoto'|'errore'
@@ -10087,6 +10088,8 @@ function assistantMontaMemory(el) {
       <label class="mem-cerca" for="memQuery">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>
         <input id="memQuery" type="text" value="${esc(assistantMemQuery)}" placeholder="Cerca nei ricordi…" autocomplete="off"></label>
+      <label class="mem-cerca" for="memScope">
+        <input id="memScope" type="text" value="${esc(assistantMemScope)}" aria-label="ID ambito esatto" placeholder="ID ambito (facoltativo)" autocomplete="off"></label>
       <select id="memStato" aria-label="Stato dei ricordi">
         ${ASST_MEM_STATI_RICERCA.map((s) => `<option value="${s}"${s === assistantMemStato ? ' selected' : ''}>${s || 'tutti (esclusi archiviati)'}</option>`).join('')}
       </select>
@@ -10124,9 +10127,13 @@ function assistantMemCollega(el) {
   const q = $('memQuery');
   q.oninput = () => { assistantMemQuery = q.value; };
   q.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); $('memCercaBtn').click(); } };
+  const scope = $('memScope');
+  scope.oninput = () => { assistantMemScope = scope.value; };
+  scope.onkeydown = q.onkeydown;
   $('memStato').onchange = () => { assistantMemStato = $('memStato').value; };
   $('memCercaBtn').onclick = () => {
     assistantMemQuery = ($('memQuery').value || '').trim();
+    assistantMemScope = (scope.value || '').trim();
     assistantMemStato = $('memStato').value;
     assistantMemEseguiCerca(el);
   };
@@ -10300,6 +10307,7 @@ async function assistantMemEseguiCerca(box) {
   assistantMontaMemory(box);
   const parametri = new URLSearchParams();
   if (assistantMemQuery) parametri.set('q', assistantMemQuery);
+  if (assistantMemScope) parametri.set('scopeId', assistantMemScope);
   if (assistantMemStato) parametri.set('status', assistantMemStato);
   parametri.set('limit', String(ASST_MEM_LIMITE));
   const { status, data } = await assistantFetch('GET', '/api/memory/search?' + parametri.toString());
@@ -10590,6 +10598,7 @@ function assistantMemModaleNuovo(box) {
     <div class="field"><label for="memNAmbito">Ambito (id del progetto, ufficio, agente…)</label><input type="text" id="memNAmbito" value="${esc(d ? d.scopeId : '')}"></div>
     <div class="field"><label for="memNTitolo">Titolo (facoltativo)</label><input type="text" id="memNTitolo"></div>
     <div class="field"><label for="memNTesto">Testo</label><textarea id="memNTesto" style="min-height:90px"></textarea></div>
+    <div class="field"><label for="memNFonte">Riferimento alla fonte (facoltativo)</label><input id="memNFonte" type="text" maxlength="300" placeholder="Es. revisione #42 o incarico WO-12"></div>
     <div id="memNErrore" class="mem-esito" aria-live="polite"></div>
     <div class="row" style="gap:8px;justify-content:flex-end">
       <button class="ghost" id="memNAnnulla" type="button">Annulla</button>
@@ -10600,6 +10609,7 @@ function assistantMemModaleNuovo(box) {
     const livello = $('memNLivello').value;
     const ambito = ($('memNAmbito').value || '').trim();
     const testo = ($('memNTesto').value || '').trim();
+    const fonte = ($('memNFonte').value || '').trim();
     if (!ambito || !testo) {
       $('memNErrore').innerHTML = `<span class="mem-esito-t ko">${assistantBadge('error')} Servono l'ambito e il testo.</span>`;
       return;
@@ -10608,7 +10618,7 @@ function assistantMemModaleNuovo(box) {
     $('memNErrore').innerHTML = `<span class="mem-esito-t">${assistantBadge('saving')}</span>`;
     const { status, data } = await assistantFetch('POST',
       `/api/memory/${encodeURIComponent(livello)}/${encodeURIComponent(ambito)}`,
-      { text: testo, title: ($('memNTitolo').value || '').trim() });
+      { text: testo, title: ($('memNTitolo').value || '').trim(), sourceKind: fonte ? 'nota manuale' : '', sourceRef: fonte });
     if (status === 200 && data && data.memory) {
       closeModal();
       assistantMemEsitoGlobale = { tipo: 'saved', testo: 'Ricordo creato.' };

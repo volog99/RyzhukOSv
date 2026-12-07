@@ -186,7 +186,7 @@ class HierarchicalMemory:
             )
             self._db.commit()
 
-    def _fts_candidates(self, query: str) -> list[str] | None:
+    def _fts_candidates(self, query: str, scope_id: str | None = None) -> list[str] | None:
         """Gli id che FTS5 considera pertinenti, piu' rilevanti prima; `None`
         se FTS5 non e' disponibile o la domanda non contiene parole utili -
         in quel caso `search` ripiega su LIKE."""
@@ -198,10 +198,16 @@ class HierarchicalMemory:
         match_expr = " OR ".join(f'"{tok}"' for tok in tokens)
         try:
             with self._lock:
+                sql = "SELECT shared_memory_fts.id FROM shared_memory_fts"
+                args: tuple = (match_expr,)
+                if scope_id is not None:
+                    sql += " JOIN shared_memory ON shared_memory.id = shared_memory_fts.id"
+                sql += " WHERE shared_memory_fts MATCH ?"
+                if scope_id is not None:
+                    sql += " AND shared_memory.scope_id = ?"
+                    args += (scope_id,)
                 rows = self._db.execute(
-                    "SELECT id FROM shared_memory_fts WHERE shared_memory_fts MATCH ?"
-                    " ORDER BY rank LIMIT ?",
-                    (match_expr, _SEARCH_CANDIDATE_CAP),
+                    sql + " ORDER BY rank LIMIT ?", (*args, _SEARCH_CANDIDATE_CAP)
                 ).fetchall()
             return [row[0] for row in rows]
         except sqlite3.OperationalError:
@@ -512,6 +518,8 @@ class HierarchicalMemory:
         levels: list[str] | None = None,
         status: str | None = None,
         limit: int = 20,
+        *,
+        scope_id: str | None = None,
     ) -> list[dict]:
         """Ricerca libera su `shared_memory` (RFC-009 SS3.1, `GET
         /api/memory/search`): FTS5 se il driver SQLite lo offre, altrimenti
@@ -525,7 +533,7 @@ class HierarchicalMemory:
         query = (query or "").strip()
         rows: list[dict]
         if query:
-            candidate_ids = self._fts_candidates(query)
+            candidate_ids = self._fts_candidates(query, scope_id)
             if candidate_ids is not None:
                 if not candidate_ids:
                     rows = []
@@ -540,20 +548,26 @@ class HierarchicalMemory:
                     rows = fetched
             else:
                 like = f"%{query}%"
+                scoped = " AND scope_id = ?" if scope_id is not None else ""
+                args = (like, like, scope_id) if scoped else (like, like)
                 rows = self._rows(
-                    "SELECT * FROM shared_memory WHERE text LIKE ? OR title LIKE ?"
-                    " ORDER BY created_at DESC LIMIT ?",
-                    (like, like, _SEARCH_CANDIDATE_CAP),
+                    "SELECT * FROM shared_memory WHERE (text LIKE ? OR title LIKE ?)"
+                    + scoped + " ORDER BY created_at DESC LIMIT ?",
+                    (*args, _SEARCH_CANDIDATE_CAP),
                 )
         else:
+            scoped = " WHERE scope_id = ?" if scope_id is not None else ""
+            args = (scope_id,) if scoped else ()
             rows = self._rows(
-                "SELECT * FROM shared_memory ORDER BY created_at DESC LIMIT ?",
-                (_SEARCH_CANDIDATE_CAP,),
+                "SELECT * FROM shared_memory" + scoped + " ORDER BY created_at DESC LIMIT ?",
+                (*args, _SEARCH_CANDIDATE_CAP),
             )
         query_words = _words(query)
         scored: list[tuple[float, dict]] = []
         for row in rows:
-            if row["level"] not in wanted_levels:
+            if row["level"] not in wanted_levels or (
+                scope_id is not None and row["scope_id"] != scope_id
+            ):
                 continue
             if status:
                 if row["status"] != status:

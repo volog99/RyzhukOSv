@@ -187,3 +187,14 @@ JavaScript verificata. La prova visiva su schermo largo e stretto resta
 da fare. Nessuna tabella, libreria o codice esterno aggiunti. Il
 comportamento di conflitto esplicito prende spunto dalla
 [documentazione di CouchDB](https://docs.couchdb.org/en/stable/replication/conflicts.html).
+
+La memoria si può anche cercare per ambito esatto: risultati di progetti
+con ID simili e risultati senza ambito non si mescolano. Il filtro vale
+con o senza indice testuale e non cambia chi ha accesso ai ricordi.
+Da **Nuovo ricordo** si può indicare il riferimento all'incarico o alla
+revisione, che riappare nella scheda della memoria. Verifiche: 75 test
+mirati e 134 test di regressione in due copie pulite separate. Eseguite
+anche le funzioni JavaScript effettive del conflitto con dati e DOM
+simulati: la bozza rimane, la versione salvata si carica solo su
+richiesta e il testo non è interpretato come HTML. Non è un collaudo
+visivo: il browser cloud non ha raggiunto il server locale di prova.

@@ -2667,6 +2667,7 @@ def _memory_search(_match, _body, query):
     `hierarchical_memory` - `knowledge` non ha ACL propria, e' condivisa."""
     actor = current_user() or {"id": "admin", "role": "admin"}
     q = (query.get("q") or [""])[0].strip()
+    scope_id = (query.get("scopeId") or [""])[0].strip() or None
     levels_raw = (query.get("levels") or [""])[0]
     levels = [lv.strip() for lv in levels_raw.split(",") if lv.strip()] or None
     status = (query.get("status") or [""])[0].strip() or None
@@ -2678,7 +2679,7 @@ def _memory_search(_match, _body, query):
 
     results = []
     for hit in STORE.shared_memory.search(
-        actor, q, levels=levels, status=status, limit=limit
+        actor, q, levels=levels, status=status, limit=limit, scope_id=scope_id
     ):
         results.append(
             {
@@ -2707,7 +2708,7 @@ def _memory_search(_match, _body, query):
                 "updatedAt": hit.get("updatedAt"),
             }
         )
-    if q:
+    if q and scope_id is None:
         for hit in STORE.knowledge.search(q, k=limit):
             results.append(
                 {
