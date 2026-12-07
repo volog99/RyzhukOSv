@@ -253,3 +253,21 @@ scrittura dell'esito dopo una singola chiamata a un esecutore fittizio.
 Alla riapertura dello stesso archivio l'incarico non risulta completato
 e il tentativo non parte una seconda volta. Nessuna libreria aggiunta.
 Principio: [transazioni atomiche SQLite](https://www.sqlite.org/transactional.html).
+
+## Ripresa da un risultato effettivamente ricevuto
+
+Quando l'esecutore restituisce un risultato, Ryzhuk OS lo salva prima
+di aggiornare lo stato dell'incarico. Se il secondo salvataggio si
+interrompe, alla riapertura può completarlo senza richiamare l'esecutore.
+In **Workflow durevole → Consegne tra agenti** il proprietario può fare
+lo stesso con «Registra il risultato ricevuto». Il pulsante compare solo
+se il risultato esiste già in archivio. Una richiesta ripetuta non
+avanza due volte, e viene registrato chi l'ha fatto. Se la prima
+scrittura non è mai avvenuta, il sistema non può sapere se l'azione
+esterna ha avuto effetto: in quel caso non offre un riavvio.
+
+Verifiche: 142 test locali, inclusi errore prima/dopo il salvataggio,
+riapertura, tentativi senza autorizzazione e percorso HTTP ripetuto
+senza richiamare l'esecutore fittizio. Cinque script inline verificati.
+Spunto: [riutilizzo dei risultati registrati in Temporal](https://docs.temporal.io/workflow-definition).
+Nessun file copiato e nessuna dipendenza aggiunta.

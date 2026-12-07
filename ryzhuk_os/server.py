@@ -684,6 +684,31 @@ def _operating_handoff_decide(match, body, _query):
         return {"error": "La consegna non è più disponibile. Ricarica e verifica lo stato."}, 409
 
 
+@route("POST", "/api/operating/handoffs/order/([^/]+)/finish-saved")
+def _operating_finish_saved(match, body, _query):
+    if not is_admin():
+        return {"error": "Solo il proprietario può registrare un risultato."}, 403
+    position = body.get("position") if isinstance(body, dict) else None
+    if type(position) is not int or position < 1:
+        return {"error": "Posizione del salvataggio non valida."}, 400
+    order_id = match.group(1)
+    try:
+        order = GOVERNED_RUNTIME.work_orders.get(order_id)
+    except ValueError:
+        return {"error": "Incarico non trovato."}, 404
+    if not _operating_owned_agent(order.assigned_agent):
+        return {"error": "Incarico non trovato."}, 404
+    if GOVERNED_RUNTIME.durable is None:
+        return {"error": "Ripresa non disponibile."}, 409
+    try:
+        saved = GOVERNED_RUNTIME.durable.finish_saved_execution(
+            order_id, position, operator_id=current_user_id(),
+        )
+    except ValueError as error:
+        return {"error": str(error)}, 409
+    return {"status": saved.status, "position": saved.position}
+
+
 @route("POST", "/api/operating/work-orders/([^/]+)/prepare")
 def _operating_work_order_prepare(match, body, _query):
     if not is_admin():

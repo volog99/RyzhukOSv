@@ -3359,6 +3359,7 @@ async function consegneOperative(box, esito = '') {
     if (!run) return '';
     const labels = {
       execution_running: 'Tentativo iniziato, esito non ancora confermato',
+      execution_returned: 'Risultato ricevuto, da registrare',
       execution_succeeded: 'Esito riuscito salvato',
       execution_finished: 'Esito non riuscito salvato',
       execution_failed: 'Tentativo non riuscito',
@@ -3371,6 +3372,10 @@ async function consegneOperative(box, esito = '') {
       ${run.status === 'execution_running'
         ? 'Potrebbe essere ancora in corso: verifica l’agente e l’eventuale risultato prima di riavviare.'
         : ''}
+      ${run.status === 'execution_returned' ? `
+        <form data-wo-path="/order/${esc(order.id)}/finish-saved" data-wo-ok="Risultato registrato senza rieseguire l’incarico." data-wo-finish="${esc(String(run.position))}">
+          <button type="submit" class="ghost">Registra il risultato ricevuto</button>
+        </form>` : ''}
     </div>`;
   };
   box.innerHTML = `<section class="pg-card consegne-operative" aria-labelledby="woConsegneTitolo">
@@ -3478,7 +3483,9 @@ async function consegneOperative(box, esito = '') {
   for (const form of box.querySelectorAll('form[data-wo-path]')) {
     form.onsubmit = async ev => {
       ev.preventDefault();
-      const values = Object.fromEntries(new FormData(form, ev.submitter || undefined));
+      const values = form.dataset.woFinish
+        ? {position: Number(form.dataset.woFinish)}
+        : Object.fromEntries(new FormData(form, ev.submitter || undefined));
       if (values.azione === 'rifiuta' && !values.motivo.trim()) {
         feedback.textContent = 'Indica il motivo del rifiuto.';
         form.elements.motivo.focus();

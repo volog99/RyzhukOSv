@@ -396,7 +396,7 @@ class WorkflowStore:
             "SELECT id, status, position, created_at, payload FROM workflow_checkpoints"
             " WHERE work_order_id = ? AND status IN ("
             "'execution_running','execution_succeeded','execution_finished',"
-            "'execution_failed','dead_letter') ORDER BY position DESC LIMIT 1",
+            "'execution_failed','dead_letter','execution_returned') ORDER BY position DESC LIMIT 1",
             (work_order_id,),
         ).fetchone()
 
@@ -420,7 +420,9 @@ class WorkflowStore:
             try:
                 row = self._latest_work_execution(work_order_id)
                 previous = WorkflowCheckpoint.from_dict(json.loads(row["payload"])) if row else None
-                if previous and previous.status in {"execution_running", "execution_succeeded"}:
+                if previous and previous.status in {
+                    "execution_running", "execution_returned", "execution_succeeded",
+                }:
                     self._db.commit()
                     return previous, False
                 position = self.next_position(work_order_id)
@@ -438,25 +440,56 @@ class WorkflowStore:
                 self._db.rollback()
                 raise
 
+    def current_work_execution(self, work_order_id: str) -> WorkflowCheckpoint | None:
+        with self._lock:
+            row = self._latest_work_execution(work_order_id)
+        return WorkflowCheckpoint.from_dict(json.loads(row["payload"])) if row else None
+
+    def save_work_execution_receipt(
+        self, reservation: WorkflowCheckpoint, payload: dict,
+    ) -> WorkflowCheckpoint:
+        """Save the worker's returned result before attempting local finalization."""
+        work_order_id = reservation.work_order_id
+        with self.atomic_step():
+            current = self._latest_work_execution(work_order_id)
+            if current is None or current["id"] != reservation.id or current["status"] != "execution_running":
+                raise ContractConflict("execution reservation is no longer current")
+            receipt = WorkflowCheckpoint(
+                id="cp_" + uuid.uuid4().hex,
+                work_order_id=work_order_id,
+                status="execution_returned",
+                position=self.next_position(work_order_id),
+                payload={**payload, "reservationId": reservation.id},
+            )
+            self._insert_checkpoint(receipt)
+        return receipt
+
     def record_work_execution_result(
-        self, reservation: WorkflowCheckpoint, status: str, payload: dict,
-        *, repository: Any, finalize: Callable[[], None],
+        self, receipt: WorkflowCheckpoint, status: str,
+        *, repository: Any, finalize: Callable[[], None], operator_id: str = "",
     ) -> WorkflowCheckpoint:
         """Publish the outcome and the corresponding Work Order state together."""
         if status not in {"execution_succeeded", "execution_finished"}:
             raise ValueError("invalid execution result state")
-        work_order_id = reservation.work_order_id
+        work_order_id = receipt.work_order_id
         with self.atomic_step(repository):
             current = self._latest_work_execution(work_order_id)
-            if current is None or current["id"] != reservation.id or current["status"] != "execution_running":
-                raise ContractConflict("execution reservation is no longer current")
+            if current is not None and current["status"] == status:
+                completed = WorkflowCheckpoint.from_dict(json.loads(current["payload"]))
+                if completed.payload.get("receiptId") == receipt.id:
+                    return completed
+            if current is None or current["id"] != receipt.id or current["status"] != "execution_returned":
+                raise ContractConflict("execution receipt is no longer current")
             finalize()
             checkpoint = WorkflowCheckpoint(
                 id="cp_" + uuid.uuid4().hex,
                 work_order_id=work_order_id,
                 status=status,
                 position=self.next_position(work_order_id),
-                payload=payload,
+                payload={
+                    **receipt.payload, "receiptId": receipt.id,
+                    "receiptPosition": receipt.position, "operatorId": operator_id,
+                },
             )
             self._insert_checkpoint(checkpoint)
         return checkpoint

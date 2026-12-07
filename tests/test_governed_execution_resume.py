@@ -74,8 +74,8 @@ class GovernedResumeTests(unittest.TestCase):
             store = runtime.durable.workflow_store
             insert = store._insert_checkpoint
             def interrupted(cp):
-                if cp.status == "execution_succeeded":
-                    raise RuntimeError("local write interrupted")
+                if cp.status == "execution_returned":
+                    raise RuntimeError("local receipt write interrupted")
                 return insert(cp)
 
             with patch.object(store, "_insert_checkpoint", side_effect=interrupted):
@@ -87,6 +87,28 @@ class GovernedResumeTests(unittest.TestCase):
             self.assertEqual(runtime.durable.latest(order.id).status, "execution_running")
             with self.assertRaisesRegex(WorkOrderClaimError, "esito.*non è confermato"):
                 runtime.execute(order.id, self.adapter)
+        self.assertEqual(self.calls, ["review"])
+
+    def test_restart_finalizes_saved_receipt_without_invoking_adapter(self):
+        with self.connect() as runtime:
+            order = self.create(runtime)
+            store = runtime.durable.workflow_store
+            insert = store._insert_checkpoint
+            def interrupted(cp):
+                if cp.status == "execution_succeeded":
+                    raise RuntimeError("local state write interrupted")
+                return insert(cp)
+
+            with patch.object(store, "_insert_checkpoint", side_effect=interrupted):
+                with self.assertRaisesRegex(WorkOrderClaimError, "Risultato ricevuto ma non registrato"):
+                    runtime.execute(order.id, self.adapter)
+            self.assertEqual(self.calls, ["review"])
+        with self.connect() as runtime:
+            self.assertEqual(runtime.durable.latest(order.id).status, "execution_returned")
+            self.assertEqual(runtime.work_orders.get(order.id).state, "in_progress")
+            resumed = runtime.execute(order.id, self.adapter)
+            self.assertEqual(resumed.result, {"completed": True, "costUsd": 0.0})
+            self.assertEqual(runtime.work_orders.get(order.id).state, "completed")
         self.assertEqual(self.calls, ["review"])
 
     def test_two_connections_reserve_one_execution(self):

@@ -28,6 +28,7 @@ class HandoffHttpTests(unittest.TestCase):
             self.addCleanup(self.store.close)
         self.runtime = GovernedAgentRuntime(
             self.store.contracts, gateway=Gateway(environ={}), cost_store=self.store,
+            workflow_store=self.store.workflow_store, authorize=lambda _request: True,
         )
         self.admin = self.store.add_user(server.ADMIN_USERNAME, "unused", "admin")
         self.operator = self.store.add_user("operatore-test", "unused", "operator")
@@ -60,10 +61,11 @@ class HandoffHttpTests(unittest.TestCase):
         finally:
             connection.close()
 
-    def create(self):
+    def create(self, **fields):
         status, result = self.request("POST", BASE + "/order", {
             "titolo": "Guida", "obiettivo": "Preparare una guida",
             "agente": self.writer["id"],
+            **fields,
         })
         self.assertEqual(status, 201, result)
         return result["order"]
@@ -137,6 +139,36 @@ class HandoffHttpTests(unittest.TestCase):
         for extra in ({"budgetUsd": "NaN"}, {"budgetUsd": -1}, {"budgetUsd": True},
                       {"riservatezza": "open"}):
             self.assertEqual(self.request("POST", BASE + "/order", payload | extra)[0], 400)
+
+    def test_panel_can_only_finalize_a_real_saved_receipt(self):
+        order_id = self.create(riservatezza="internal")["id"]
+        path = f"{BASE}/order/{order_id}/finish-saved"
+        self.assertEqual(self.request("POST", path, {"position": 1})[0], 409)
+        calls = []
+
+        class FakeAdapter:
+            def execute(self, request):
+                calls.append(request.work_order_id)
+                return {"answer": "fixture-only"}
+
+        with patch.object(self.store.workflow_store, "record_work_execution_result",
+                          side_effect=RuntimeError("test interruption")):
+            with self.assertRaisesRegex(ValueError, "Risultato ricevuto ma non registrato"):
+                self.runtime.execute(order_id, FakeAdapter())
+        status = self.store.workflow_store.work_execution_status(order_id)
+        position = status["position"]
+        self.assertEqual(status["status"], "execution_returned")
+        self.assertEqual(self.request("POST", path, {"position": position-1})[0], 409)
+        self.assertEqual(self.request("POST", path, {"position": position}, token="test-operator-token")[0], 403)
+        for _ in range(2):
+            code, payload = self.request("POST", path, {"position": position})
+            self.assertEqual(code, 200, payload)
+            self.assertEqual(payload["status"], "execution_succeeded")
+            self.assertNotIn("fixture-only", json.dumps(payload))
+        saved = self.store.workflow_store.current_work_execution(order_id)
+        self.assertEqual(saved.payload["operatorId"], self.admin["id"])
+        self.assertEqual(self.runtime.work_orders.get(order_id).state, "completed")
+        self.assertEqual(calls, [order_id])
 
     def test_listing_shows_last_execution_not_later_non_execution_checkpoint(self):
         order_id = self.create()["id"]
