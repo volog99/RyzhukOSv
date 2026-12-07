@@ -1,10 +1,16 @@
 """Private routing and budget checks without model/provider calls."""
 
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from dataclasses import replace
 from decimal import Decimal
 from unittest.mock import patch
 
+from ryzhuk_os.agent_execution import AgentCycle, AgentProposal
+from ryzhuk_os.governed_runtime import GovernedAgentRuntime
+from ryzhuk_os.model_escalation import RecoveryPlan
+from ryzhuk_os.store import Store
 from ryzhuk_os.contracts.common import ContractValidationError
 from ryzhuk_os.contracts.work_order import DataClassification
 from ryzhuk_os.cost_model_router import CostModelRouter, ModelRouteRequest
@@ -97,3 +103,42 @@ class GovernedModelLimitsTests(unittest.TestCase):
             CostModelRouter(gateway).choose(
                 request(budget_usd=Decimal(0)), store=Limits(), ready=("OpenAI",)
             )
+
+    def test_persisted_private_classification_and_budget_survive_continuation(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "data.sqlite"
+            store = Store(path)
+            runtime = GovernedAgentRuntime(store.contracts)
+            parent = runtime.work_orders.create(
+                project_id="p", title="Parent", objective="Benign task",
+                assigned_agent="a", budget_usd=0.25,
+                data_classification=DataClassification.RESTRICTED,
+            )
+            cycle = AgentCycle("first", AgentProposal("a", parent.id, "task", "review"))
+            child = runtime.create_continuation_work_order(
+                parent.id, cycle, RecoveryPlan("reuse", "continue", "draft", 8, "quality"),
+                budget_remaining_usd=Decimal("3"),
+            )
+            reopened = Store(path)
+            restored = GovernedAgentRuntime(reopened.contracts).work_orders.get(child.id)
+            self.assertEqual(restored.data_classification, DataClassification.RESTRICTED)
+            self.assertEqual(restored.budget_usd, 0.25)
+            with self.assertRaisesRegex(ValueError, "isolated, bound adapter"):
+                runtime.execute(parent.id, object())
+
+    def test_an_explicit_refusal_or_block_never_calls_an_adapter(self):
+        with TemporaryDirectory() as folder:
+            runtime = GovernedAgentRuntime(Store(Path(folder) / "data.sqlite").contracts)
+            def unexpected(*_args):
+                self.fail("attempted to create an adapter for a refused request")
+
+            for status, failure, result in (
+                ("succeeded", "provider_refusal", {}),
+                ("blocked", "quality", {}),
+                ("succeeded", "quality", {"refusal": "not allowed"}),
+            ):
+                cycle = AgentCycle("denied", AgentProposal("a", "wo", "task", "review"),
+                                   status=status, result=result)
+                outcome = runtime.recover("wo", cycle, unexpected, failure_class=failure)
+                self.assertEqual(outcome.status, "stop")
+                self.assertEqual(outcome.attempts, 0)

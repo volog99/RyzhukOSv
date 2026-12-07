@@ -3353,6 +3353,7 @@ async function consegneOperative(box, esito = '') {
     failed: 'Non riuscito', cancelled: 'Annullato', pending: 'Da decidere', acknowledged: 'Letta',
     accepted: 'Accettata', rejected: 'Rifiutata', stale: 'Superata',
   };
+  const classLabels = {public: 'Pubblico', internal: 'Interno', confidential: 'Riservato', restricted: 'Strettamente riservato'};
   const lastExecution = order => {
     const run = order.lastExecution;
     if (!run) return '';
@@ -3383,6 +3384,13 @@ async function consegneOperative(box, esito = '') {
           <label class="pg-fld">Titolo<input type="text" name="titolo" maxlength="120" required></label>
           <label class="pg-fld">Obiettivo<textarea name="obiettivo" maxlength="2000" required></textarea></label>
           <label class="pg-fld">Assegnato a<select name="agente" required>${agents}</select></label>
+          <label class="pg-fld">Riservatezza<select name="riservatezza">
+            <option value="confidential">Riservato · solo servizio isolato</option>
+            <option value="restricted">Strettamente riservato · solo servizio isolato</option>
+            <option value="internal">Interno · può valutare servizi online configurati</option>
+            <option value="public">Pubblico</option>
+          </select></label>
+          <label class="pg-fld">Tetto per l’incarico (USD, 0 = niente modelli a pagamento)<input name="budgetUsd" type="number" min="0" step="0.01" value="0" required></label>
           <button type="submit" class="ghost">Crea incarico</button>
         </form>
       </details>`}
@@ -3399,7 +3407,22 @@ async function consegneOperative(box, esito = '') {
         </form>
       </details>` : ''}
     <h4>Incarichi operativi</h4>
-    <ul>${data.orders.map(o => `<li><b>${esc(o.title)}</b> · assegnato a ${esc(name(o.assignedAgent))} · ${esc(states[o.state] || o.state)}${lastExecution(o)}</li>`).join('') || '<li>Nessun incarico.</li>'}</ul>
+    <ul>${data.orders.map(o => `<li><b>${esc(o.title)}</b> · assegnato a ${esc(name(o.assignedAgent))} · ${esc(states[o.state] || o.state)} · ${esc(classLabels[o.dataClassification] || 'n.d.')}${lastExecution(o)}</li>`).join('') || '<li>Nessun incarico.</li>'}</ul>
+    ${data.orders.length ? `
+      <details>
+        <summary>Verifica il modello per un incarico</summary>
+        <p>È una stima: non invia il contenuto, non avvia il lavoro e non spende.</p>
+        <form class="pg-fld" data-wo-model>
+          <label class="pg-fld">Incarico<select name="incarico">${data.orders.map(o =>
+            `<option value="${esc(o.id)}">${esc(o.title)}</option>`).join('')}</select></label>
+          <label class="pg-fld">Tipo di lavoro<select name="alias">
+            <option value="balanced-general">Generale</option><option value="coding-strong">Programmazione</option>
+            <option value="economy-fast">Rapido ed economico</option><option value="independent-review">Revisione</option>
+          </select></label>
+          <button type="submit" class="ghost">Verifica modello</button>
+          <p role="status" data-wo-model-result style="overflow-wrap:anywhere"></p>
+        </form>
+      </details>` : ''}
     <h4>Proposte di consegna</h4>
     ${data.proposals.map(p => `<article class="wo-proposta">
       <b>${esc(orderById.get(p.task_id)?.title || p.task_id)}</b> → ${esc(name(p.recipient))} · ${esc(states[p.status] || p.status)}
@@ -3430,6 +3453,28 @@ async function consegneOperative(box, esito = '') {
   }
   const feedback = box.querySelector('#woEsito');
   if (esito) feedback.focus();
+  const modelForm = box.querySelector('[data-wo-model]');
+  if (modelForm) modelForm.onsubmit = async ev => {
+    ev.preventDefault();
+    const values = new FormData(modelForm);
+    const button = modelForm.querySelector('button');
+    const result = modelForm.querySelector('[data-wo-model-result]');
+    button.disabled = true;
+    result.textContent = 'Verifica in corso…';
+    const response = await assistantFetch('POST',
+      '/api/operating/work-orders/' + encodeURIComponent(values.get('incarico')) + '/prepare',
+      {modelAlias: values.get('alias'), previewOnly: true});
+    if (!result.isConnected) return;
+    button.disabled = false;
+    const {status, data} = response;
+    const reason = data?.routeReason || data?.error;
+    const blocked = reason?.includes('no verified offline model')
+      ? 'Nessun servizio locale isolato verificato. Nessun ripiego online.'
+      : (reason || 'Nessun modello verificabile per questo incarico.');
+    result.textContent = status === 200 && data?.routeAllowed
+      ? 'Candidato da catalogo: ' + data.modelId + '. Disponibilità del servizio non ancora verificata.'
+      : blocked;
+  };
   for (const form of box.querySelectorAll('form[data-wo-path]')) {
     form.onsubmit = async ev => {
       ev.preventDefault();

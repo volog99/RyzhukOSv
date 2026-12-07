@@ -213,3 +213,28 @@ Collaudo: 56 test locali, compreso il percorso HTTP e i controlli di
 accesso, più verifica sintattica dei cinque script inline. Restano da
 verificare la ripresa dopo riconciliazione dell'esito con una prova e la
 resa in browser.
+
+## Verifica del modello dal pannello, senza invii
+
+Da **Workflow durevole → Consegne tra agenti** si può verificare un modello
+candidato per un incarico, senza inviarne il testo o eseguirlo. I nuovi
+incarichi del pannello partono come riservati e con tetto di spesa zero.
+La riservatezza è salvata sull'incarico e passa alle continuazioni;
+il tetto di una continuazione non può superare quello del padre. La
+verifica considera anche la spesa già registrata nel registro esistente.
+Un controllo sulle autorizzazioni impedisce di consultare il modello di
+un incarico assegnato a un agente altrui.
+
+Un tentativo rifiutato o bloccato non viene riproposto a un altro modello.
+Senza un servizio locale isolato verificato, per un incarico riservato
+non viene indicato un candidato online. La verifica del catalogo, anche
+se positiva, **non** verifica che il servizio risponda né abilita una
+chiamata: l'esecuzione riservata resta chiusa finché non è possibile
+associare la verifica a un esecutore locale effettivo e isolato.
+
+Verifiche: 139 test passati, incluse richieste HTTP di prova, blocco delle
+classificazioni e dei tetti non validi, prosecuzione dopo riapertura dello
+stesso archivio e stop sui rifiuti. Sintassi di cinque script inline
+verificata. Nessun servizio chiamato e nessuna nuova dipendenza. Spunto
+per conservare la classificazione del dato lungo il flusso:
+[NIST, classificazione delle informazioni](https://csrc.nist.gov/pubs/sp/800/60/v1/r1/final).

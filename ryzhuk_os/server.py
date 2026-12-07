@@ -504,6 +504,8 @@ GOVERNED_RUNTIME = GovernedAgentRuntime(
     authorize=lambda _request: is_admin(),
     observability=OPERATING_SPINE.observability,
     memory=OPERATING_SPINE.memory,
+    gateway=Gateway(),
+    cost_store=STORE,
     workflow_store=STORE.workflow_store,
 )
 
@@ -603,13 +605,18 @@ def _operating_handoff_create_order(_match, body, _query):
         agent = _operating_owned_agent(_operating_text(body, "agente", 80))
         if not agent or not agent["enabled"]:
             return {"error": "Scegli un tuo agente attivo."}, 400
+        if isinstance(body.get("budgetUsd"), bool):
+            raise ValueError("Il tetto di spesa deve essere un numero non negativo.")
+        budget_usd = float(body.get("budgetUsd") or 0)
         order = GOVERNED_RUNTIME.work_orders.create(
             project_id="locale-" + current_user_id(),
             title=title,
             objective=objective,
             assigned_agent=agent["id"],
+            budget_usd=budget_usd,
+            data_classification=DataClassification(body.get("riservatezza", "confidential")),
         )
-    except ValueError as exc:
+    except (TypeError, ValueError) as exc:
         return {"error": str(exc)}, 400
     return {"order": order.to_dict()}, 201
 
@@ -681,11 +688,17 @@ def _operating_handoff_decide(match, body, _query):
 def _operating_work_order_prepare(match, body, _query):
     if not is_admin():
         return {"error": "owner/admin approval required"}, 403
+    if not isinstance(body, dict):
+        return {"error": "Richiesta non valida."}, 400
     try:
+        order = GOVERNED_RUNTIME.work_orders.get(match.group(1))
+        if not _operating_owned_agent(order.assigned_agent):
+            return {"error": "Incarico non trovato."}, 404
         prepared = GOVERNED_RUNTIME.prepare(
             match.group(1),
             model_alias=str(body.get("modelAlias", "")).strip(),
             role=str(body.get("role", "")).strip(),
+            include_context=body.get("previewOnly") is not True,
         )
         return {
             "workOrderId": prepared.work_order_id,
@@ -709,6 +722,10 @@ def _operating_execute(_match, body, _query):
         )
         if not order.assigned_agent:
             return {"error": "work order must be assigned before execution"}, 409
+        if order.data_classification in {
+            DataClassification.CONFIDENTIAL, DataClassification.RESTRICTED,
+        }:
+            return {"error": "Incarico riservato: questa rotta non attesta un modello isolato."}, 409
         request = ExecutionRequest(
             work_order_id=order.id,
             agent_id=order.assigned_agent,

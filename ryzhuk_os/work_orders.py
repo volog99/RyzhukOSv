@@ -7,12 +7,14 @@ They are stored through ContractRepository and communicate through AgentMessageB
 from __future__ import annotations
 
 import uuid
+from math import isfinite
 from dataclasses import dataclass, replace
 
 from .agent_message_bus import ACCEPT_HANDOFF_EVENT, AgentMessage, AgentMessageBus
 from .contract_store import ContractRepository
 from .contracts.codec import register_contract
 from .contracts.common import ContractConflict, ContractValidationError
+from .contracts.work_order import DataClassification
 
 WORK_ORDER_STATES = (
     "draft",
@@ -45,6 +47,7 @@ class WorkOrder:
     correlation_id: str = ""
     revision: int = 0
     updated_at: str = ""
+    data_classification: DataClassification = DataClassification.INTERNAL
 
     CONTRACT_TYPE = "execution-work-order"
 
@@ -57,8 +60,10 @@ class WorkOrder:
             raise ContractValidationError("unknown work order state: " + self.state)
         if self.priority not in ("low", "normal", "high", "urgent"):
             raise ContractValidationError("unknown priority: " + self.priority)
-        if self.max_context_tokens < 0 or self.budget_usd < 0:
-            raise ContractValidationError("context budget and cost budget cannot be negative")
+        if self.max_context_tokens < 0 or not isfinite(self.budget_usd) or self.budget_usd < 0:
+            raise ContractValidationError("invalid context or cost budget")
+        if not isinstance(self.data_classification, DataClassification):
+            raise ContractValidationError("invalid data classification")
 
     @property
     def schema_version(self) -> str:
@@ -78,6 +83,7 @@ class WorkOrder:
             "priority": self.priority,
             "maxContextTokens": self.max_context_tokens,
             "budgetUsd": self.budget_usd,
+            "dataClassification": self.data_classification.value,
             "state": self.state,
             "correlationId": self.correlation_id,
             "revision": self.revision,
@@ -99,6 +105,7 @@ class WorkOrder:
             priority=str(data.get("priority", "normal")),
             max_context_tokens=int(data.get("maxContextTokens", 0)),
             budget_usd=float(data.get("budgetUsd", 0.0)),
+            data_classification=DataClassification(data.get("dataClassification", "internal")),
             state=str(data.get("state", "draft")),
             correlation_id=str(data.get("correlationId", "")),
             revision=int(data.get("revision", 0)),
@@ -142,6 +149,7 @@ class WorkOrderEngine:
         max_context_tokens: int = 0,
         budget_usd: float = 0.0,
         assigned_agent: str = "",
+        data_classification: DataClassification = DataClassification.INTERNAL,
     ) -> WorkOrder:
         order = WorkOrder(
             id="wo_" + uuid.uuid4().hex,
@@ -154,6 +162,7 @@ class WorkOrderEngine:
             priority=priority,
             max_context_tokens=max_context_tokens,
             budget_usd=budget_usd,
+            data_classification=data_classification,
             assigned_agent=assigned_agent,
             state="ready",
         )

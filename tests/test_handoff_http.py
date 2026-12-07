@@ -13,6 +13,7 @@ from unittest.mock import patch
 from ryzhuk_os import server
 from ryzhuk_os.contracts.workflow import WorkflowCheckpoint
 from ryzhuk_os.governed_runtime import GovernedAgentRuntime
+from ryzhuk_os.model_gateway import CatalogEntry, Gateway
 from ryzhuk_os.store import Store
 
 BASE = "/api/operating/handoffs"
@@ -25,7 +26,9 @@ class HandoffHttpTests(unittest.TestCase):
         self.store = Store(Path(folder.name) / "handoffs.sqlite")
         if hasattr(self.store, "close"):
             self.addCleanup(self.store.close)
-        self.runtime = GovernedAgentRuntime(self.store.contracts)
+        self.runtime = GovernedAgentRuntime(
+            self.store.contracts, gateway=Gateway(environ={}), cost_store=self.store,
+        )
         self.admin = self.store.add_user(server.ADMIN_USERNAME, "unused", "admin")
         self.operator = self.store.add_user("operatore-test", "unused", "operator")
         self.writer = self.store.add_agent(name="Scrittore", owner=self.admin["id"])
@@ -97,6 +100,43 @@ class HandoffHttpTests(unittest.TestCase):
         self.assertEqual(len(events), 1)
         self.assertEqual(events[0].actor_type, "owner")
         self.assertEqual(events[0].actor_id, self.admin["id"])
+
+    def test_model_preview_cannot_publicize_or_execute_a_private_order(self):
+        order = self.create()
+        self.assertEqual(order["dataClassification"], "confidential")
+        path = "/api/operating/work-orders/" + order["id"] + "/prepare"
+        payload = {
+            "modelAlias": "economy-fast", "previewOnly": True,
+            "dataClassification": "public", "offlineProviders": ["Ollama"],
+        }
+        code, blocked = self.request("POST", path, payload)
+        self.assertEqual(code, 200, blocked)
+        self.assertFalse(blocked["routeAllowed"])
+        self.assertIn("no remote fallback", blocked["routeReason"])
+        self.assertEqual(blocked["context"], {})
+        self.assertEqual(self.request("POST", "/api/operating/execute", {
+            "workOrderId": order["id"], "target": "local",
+        })[0], 409)
+        self.assertEqual(self.request("POST", path, payload, token="test-operator-token")[0], 403)
+
+        with patch.object(self.runtime.model_router, "gateway", Gateway(
+            roster=(CatalogEntry("Ollama", "Demo", "fake-only", ("economy-fast",), 20000,
+                                 "free", free=True),),
+            environ={}, offline_providers=("Ollama",),
+        )):
+            with patch.object(self.runtime, "_context_for_order", side_effect=AssertionError):
+                code, allowed = self.request("POST", path, payload)
+        self.assertEqual(code, 200, allowed)
+        self.assertTrue(allowed["routeAllowed"])
+        self.assertEqual(allowed["modelId"], "fake-only")
+        self.assertEqual(allowed["context"], {})
+        self.assertEqual(self.runtime.work_orders.get(order["id"]).state, "assigned")
+
+    def test_invalid_budget_or_classification_is_rejected(self):
+        payload = {"titolo": "Guida", "obiettivo": "Prova", "agente": self.writer["id"]}
+        for extra in ({"budgetUsd": "NaN"}, {"budgetUsd": -1}, {"budgetUsd": True},
+                      {"riservatezza": "open"}):
+            self.assertEqual(self.request("POST", BASE + "/order", payload | extra)[0], 400)
 
     def test_listing_shows_last_execution_not_later_non_execution_checkpoint(self):
         order_id = self.create()["id"]
