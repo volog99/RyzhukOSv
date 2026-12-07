@@ -4686,15 +4686,15 @@ def _knowledge(_match, _body, _query):
 
 @route("GET", "/api/contracts/([a-z-]+)")
 def _list_contracts(match, _body, _query):
-    if match.group(1) == "execution-work-order" and not is_admin():
-        return {"error": "Solo il proprietario può leggere gli incarichi operativi."}, 403
+    if match.group(1) in {"execution-work-order", "dogfood-change"} and not is_admin():
+        return {"error": "Solo il proprietario può leggere questo tipo di contratto."}, 403
     return {"contracts": [c.to_dict() for c in STORE.contracts.list(match.group(1))]}
 
 
 @route("GET", "/api/contracts/([a-z-]+)/([^/]+)")
 def _get_contract(match, _body, _query):
-    if match.group(1) == "execution-work-order" and not is_admin():
-        return {"error": "Solo il proprietario può leggere gli incarichi operativi."}, 403
+    if match.group(1) in {"execution-work-order", "dogfood-change"} and not is_admin():
+        return {"error": "Solo il proprietario può leggere questo tipo di contratto."}, 403
     contract = STORE.contracts.get(match.group(1), match.group(2))
     if not contract:
         return {"error": "contratto sconosciuto"}, 404
@@ -7376,28 +7376,35 @@ def _security_dlp(_match, body, _query):
     )
 
 
+def _dogfood_can_read(record, username: str) -> bool:
+    return bool(username) and (is_admin() or username in {record.author, record.reviewer})
+
+
 @route("GET", "/api/dogfood")
 def _dogfood(_match, _body, _query):
-    """I cambiamenti dogfooding con lo stadio in cui si trovano."""
-    changes = STORE.dogfood.changes()
+    username = (current_user() or {}).get("username", "")
     return {
-        "changes": [item.to_dict() for item in changes],
+        "changes": [
+            item.to_dict() for item in STORE.dogfood.changes()
+            if _dogfood_can_read(item, username)
+        ],
         "stages": list(dogfood_store.stages()),
+        "viewer": {"username": username, "admin": is_admin()},
     }
 
 
 @route("POST", "/api/dogfood/create")
 def _dogfood_create(_match, body, _query):
-    """Apre un cambiamento su un branch dedicato: mai su uno protetto."""
+    """Registra una proposta a nome dell'account autenticato; non crea rami remoti."""
     try:
         record = STORE.dogfood.create(
-            change_id=(body.get("id") or "").strip() or ("df-" + uuid.uuid4().hex[:8]),
-            project=(body.get("project") or "").strip() or "local",
-            branch=(body.get("branch") or "").strip(),
-            description=(body.get("description") or "").strip(),
-            author=(body.get("author") or "").strip(),
+            change_id="df-" + uuid.uuid4().hex,
+            project="local",
+            branch=_operating_text(body, "branch", 200),
+            description=_operating_text(body, "description", 400),
+            author=(current_user() or {}).get("username", ""),
         )
-    except ContractValidationError as error:
+    except ValueError as error:
         return {"error": str(error)}, 400
     STORE.note_action("dogfooding", "proposto", None, f"«{ record.description}»", record.id)
     return {"change": record.to_dict(), "status": STORE.dogfood.status(record.id)}
@@ -7405,21 +7412,45 @@ def _dogfood_create(_match, body, _query):
 
 @route("POST", "/api/dogfood/step")
 def _dogfood_step(_match, body, _query):
-    """Avanza un cambiamento di un passo, con le regole del ciclo di vita."""
-    baseline = body.get("baseline")
-    variant = body.get("variant")
+    """I nomi di autore, revisore e approvatore sono legati agli account locali."""
+    username = (current_user() or {}).get("username", "")
     try:
-        record = STORE.dogfood.step(
-            (body.get("id") or "").strip(),
-            (body.get("action") or "").strip(),
-            reviewer=(body.get("reviewer") or "").strip(),
-            approved=bool(body.get("approved")),
-            note=(body.get("note") or "").strip(),
-            baseline=baseline if isinstance(baseline, dict) else {},
-            variant=variant if isinstance(variant, dict) else {},
-            approver=(body.get("approver") or "").strip(),
-        )
-    except ContractValidationError as error:
+        record_id = _operating_text(body, "id", 100)
+        action = _operating_text(body, "action", 20)
+        record = STORE.dogfood.get(record_id)
+        if not record or not _dogfood_can_read(record, username):
+            return {"error": "Cambiamento non trovato."}, 404
+        payload = {}
+        if action == "review":
+            if record.reviewer != username:
+                return {"error": "La revisione spetta al revisore assegnato."}, 403
+            approved = body.get("approved")
+            if type(approved) is not bool:
+                return {"error": "Scegli un esito della revisione."}, 400
+            payload = {"reviewer": username, "approved": approved}
+            if not approved:
+                payload["note"] = _operating_text(body, "note", 500)
+        elif action == "approve":
+            if not is_admin():
+                return {"error": "L’approvazione finale spetta al proprietario."}, 403
+            if not record.measurement_ref:
+                return {"error": "Servono misure con un riferimento al resoconto."}, 400
+            payload = {"approver": username}
+        else:
+            if not is_admin() and record.author != username:
+                return {"error": "Questo passo spetta all’autore o al proprietario."}, 403
+            if action == "reviewer":
+                reviewer = STORE.user_by_username(_operating_text(body, "reviewer", 80))
+                if not reviewer:
+                    return {"error": "Scegli un revisore con un account locale."}, 400
+                payload = {"reviewer": reviewer["username"]}
+            elif action == "metrics":
+                if not isinstance(body.get("baseline"), dict) or not isinstance(body.get("variant"), dict):
+                    return {"error": "Inserisci le misure prima e dopo."}, 400
+                payload = {"baseline": body["baseline"], "variant": body["variant"],
+                           "reference": _operating_text(body, "reference", 400)}
+        record = STORE.dogfood.step(record_id, action, **payload)
+    except ValueError as error:
         return {"error": str(error)}, 400
     STORE.note_action("dogfooding", record.stage, None, f"«{ record.description}»", record.id)
     return {"change": record.to_dict(), "status": STORE.dogfood.status(record.id)}

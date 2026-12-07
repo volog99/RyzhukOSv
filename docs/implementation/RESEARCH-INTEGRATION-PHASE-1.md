@@ -137,3 +137,19 @@ trasformare un cambio di stato in un rilascio automatico.
 Riferimento per la distinzione tra revisione, stato e rilascio:
 [GitHub: protezione dei rami](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
 Nessun file esterno copiato e nessuna nuova dipendenza.
+
+## Verifica dei cambiamenti nel pannello
+
+Nella sezione esistente **Organizzazione → Dogfooding**, il pannello ora
+mostra le azioni consentite per lo stato e l'account. Il revisore assegnato
+registra il proprio esito; il proprietario registra l'approvazione finale
+solo se è diverso dall'autore e ci sono misure con un riferimento al
+resoconto. Il pannello non propone più numeri di esempio come se fossero
+misure effettuate. I dati sono dichiarati dall'operatore, non verificati o
+misurati automaticamente dal pannello. La scheda non crea rami e non
+pubblica modifiche in Git.
+
+Collaudo locale: 76 test passati, compreso il percorso HTTP completo con
+due account distinti e la verifica che valori mancanti o non confrontabili
+non avanzino il flusso. Sintassi dei cinque script verificata con Node.
+La prova visiva della nuova scheda resta aperta.

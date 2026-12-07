@@ -3228,67 +3228,107 @@ async function sicurezzaDlp() {
     : '<div style="font-size:11px;color:var(--ok)">✓ nessun blocco: il payload pu&ograve; uscire.</div>';
 }
 
-async function dogfoodingPanel() {
-  openModal('<h3>Dogfooding</h3><div class="void">caricamento…</div>');
-  const data = await api('GET', '/api/dogfood');
-  const changes = data.changes || [];
-  const stages = data.stages || [];
-  const sez = (t, testo) => `<div style="font-size:12px;font-weight:700;color:var(--ink);margin:16px 0 4px">${t}</div><div style="font-size:11px;color:var(--muted);margin-bottom:8px">${testo}</div>`;
-  const righe = changes.map(c => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;background:var(--card)">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <b style="font-size:13px">${esc(c.description || c.id)}</b>
-      <span class="chip" style="font-size:10px">${esc(c.stage)}</span>
-      <span style="color:var(--muted);font-size:10px">${esc(c.id)} · revisione ${esc(String(c.revision))}</span>
-    </div>
-    <div style="font-size:11px;color:var(--ink-2);margin:6px 0">branch <code>${esc(c.branch)}</code> · autore ${esc(c.author)} · reviewer ${esc(c.reviewer || '—')}</div>
-    ${(c.variantMetrics && Object.keys(c.variantMetrics).length) ? `<div style="font-size:10px;color:var(--muted)">prima ${esc(JSON.stringify(c.baselineMetrics))} &rarr; dopo ${esc(JSON.stringify(c.variantMetrics))}</div>` : ''}
-    ${c.note ? `<div style="font-size:11px;color:var(--ko)">${esc(c.note)}</div>` : ''}
-    <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">
-      <button class="ghost" onclick="dogfoodPasso('${esc(c.id)}','branch')">apri branch</button>
-      <input id="dfRev-${esc(c.id)}" placeholder="reviewer" style="width:110px">
-      <button class="ghost" onclick="dogfoodPasso('${esc(c.id)}','reviewer')">assegna reviewer</button>
-      <button class="ghost" onclick="dogfoodPasso('${esc(c.id)}','review',true)">approva review</button>
-      <button class="ghost" onclick="dogfoodPasso('${esc(c.id)}','stage')">porta in staging</button>
-      <button class="ghost" onclick="dogfoodPasso('${esc(c.id)}','metrics')">misura prima/dopo</button>
-      <input id="dfApp-${esc(c.id)}" placeholder="chi approva" style="width:110px">
-      <button class="ghost" onclick="dogfoodPasso('${esc(c.id)}','approve')">approva</button>
-    </div>
-  </div>`).join('');
-  openModal(`<h3>Dogfooding</h3>
-    <div style="font-size:12px;color:var(--ink-2);margin-bottom:6px">Il modo in cui la piattaforma migliora il sito <b>mangiando il proprio cibo</b>: ogni cambiamento vive su un <b>branch dedicato</b> (mai main/master/production), passa da un <b>reviewer indipendente</b> dall&rsquo;autore, entra in <b>staging</b>, viene <b>misurato prima/dopo</b> e solo allora approvato. I passi fuori ordine vengono rifiutati.</div>
-    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Ciclo: ${stages.map(s => `<span class="chip" style="font-size:10px">${esc(s)}</span>`).join(' → ')}</div>
-    <div class="row" style="margin-bottom:12px;gap:8px;flex-wrap:wrap">
-      <input id="dfBranch" placeholder="branch (es. feat/nuova-home)" style="width:190px">
-      <input id="dfDesc" placeholder="cosa cambia, in una riga" style="flex:1;min-width:200px">
-      <input id="dfAuthor" placeholder="chi propone" style="width:120px">
-      <button class="primary" onclick="dogfoodCrea()">proponi cambiamento</button>
-    </div>
-    ${sez('Cambiamenti (' + changes.length + ')', 'Ogni passo &egrave; scritto nello stato autorevole: sopravvive ai riavvii.')}
-    ${righe || '<div class="void">Nessun cambiamento ancora.</div>'}
-    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
-}
-
-async function dogfoodCrea() {
-  const branch = ($('dfBranch') ? $('dfBranch').value : '').trim();
-  const description = ($('dfDesc') ? $('dfDesc').value : '').trim();
-  const author = ($('dfAuthor') ? $('dfAuthor').value : '').trim();
-  if (!branch || !description || !author) { alert('Servono branch, descrizione e autore.'); return; }
-  const res = await api('POST', '/api/dogfood/create', { branch, description, author });
-  if (res.error) return;
-  dogfoodingPanel();
-}
-
-async function dogfoodPasso(id, action, approved) {
-  const payload = { id, action };
-  const rev = $('dfRev-' + id);
-  const app = $('dfApp-' + id);
-  if (rev && rev.value.trim()) payload.reviewer = rev.value.trim();
-  if (app && app.value.trim()) payload.approver = app.value.trim();
-  if (approved) payload.approved = true;
-  if (action === 'metrics') { payload.baseline = { p95: 2.0 }; payload.variant = { p95: 1.5 }; }
-  const res = await api('POST', '/api/dogfood/step', payload);
-  if (res.error) return;
-  dogfoodingPanel();
+async function dogfoodingPanel(esito = '') {
+  openModal('<h3>Verifica dei cambiamenti</h3><div class="void">Caricamento…</div>');
+  const response = await assistantFetch('GET', '/api/dogfood');
+  if (response.status !== 200 || !Array.isArray(response.data.changes)) {
+    openModal('<h3>Verifica dei cambiamenti</h3><div class="void">Impossibile leggere i cambiamenti.</div>');
+    return;
+  }
+  const {changes, viewer} = response.data;
+  const labels = {
+    proposed: 'Proposto', branched: 'Ramo registrato', reviewed: 'Revisionato',
+    staged: 'Ambiente di prova registrato', measured: 'Misure registrate',
+    approved: 'Approvato', rejected: 'Rifiutato',
+  };
+  const button = (action, label) => `<button type="submit" class="ghost" name="action" value="${action}">${label}</button>`;
+  const actions = c => {
+    const canManage = viewer.admin || c.author === viewer.username;
+    if (c.stage === 'proposed' && canManage) return button('branch', 'Registra il ramo');
+    if (c.stage === 'branched') {
+      return `${canManage ? `<label class="pg-fld">Account del revisore<input type="text" name="reviewer" maxlength="80"></label>
+          ${button('reviewer', 'Assegna il revisore')}` : ''}
+        ${c.reviewer === viewer.username ? `<label class="pg-fld">Motivo (solo se rifiuti)<input type="text" name="note" maxlength="500"></label>
+          ${button('review-yes', 'Revisionato: approva')}${button('review-no', 'Revisionato: rifiuta')}` : ''}`;
+    }
+    if (c.stage === 'reviewed' && canManage) return button('stage', 'Registra il passaggio in prova');
+    if (canManage && (c.stage === 'staged' || (c.stage === 'measured' && !c.measurementRef))) {
+      return `<label class="pg-fld">Latenza prima (95° percentile, ms)<input type="number" step="any" min="0" name="prima"></label>
+        <label class="pg-fld">Latenza dopo (95° percentile, ms)<input type="number" step="any" min="0" name="dopo"></label>
+        <label class="pg-fld">Riferimento al resoconto di prova<input type="text" name="reference" maxlength="400"></label>
+        ${button('metrics', 'Registra le misure effettive')}`;
+    }
+    if (c.stage === 'measured' && viewer.admin && c.author !== viewer.username && c.measurementRef) {
+      return button('approve', 'Registra l’approvazione finale');
+    }
+    return '';
+  };
+  openModal(`<h3>Verifica dei cambiamenti</h3>
+    <p class="pg-sub">Tieni traccia di ramo, revisione, prova e approvazione. Questa scheda non crea rami, non lancia misure e non pubblica modifiche.</p>
+    <p id="dfEsito" role="status" tabindex="-1">${esc(esito)}</p>
+    <form class="pg-card pg-fld consegne-operative" data-df-create>
+      <label class="pg-fld">Ramo dedicato<input type="text" name="branch" maxlength="200" required></label>
+      <label class="pg-fld">Cosa cambia<input type="text" name="description" maxlength="400" required></label>
+      <button type="submit" class="primary">Proponi cambiamento</button>
+    </form>
+    ${changes.map(c => {
+      const controls = actions(c);
+      return `<article class="pg-card consegne-operative" style="margin-top:8px">
+        <b>${esc(c.description)}</b> · <span class="chip">${esc(labels[c.stage] || c.stage)}</span>
+        <p>Ramo: <code>${esc(c.branch)}</code> · autore: ${esc(c.author)} · revisore: ${esc(c.reviewer || 'non assegnato')}</p>
+        ${c.measurementRef ? `<p>Misure registrate: ${esc(JSON.stringify(c.baselineMetrics))} → ${esc(JSON.stringify(c.variantMetrics))}</p><p>Resoconto: ${esc(c.measurementRef)}</p>` : ''}
+        ${c.approver ? `<p>Approvato da ${esc(c.approver)}</p>` : ''}
+        ${c.note ? `<p>${esc(c.note)}</p>` : ''}
+        ${controls ? `<form class="pg-fld" data-df-change="${esc(c.id)}">${controls}</form>` : ''}
+      </article>`;
+    }).join('') || '<p>Nessun cambiamento registrato.</p>'}
+    <div class="row"><button class="ghost" onclick="closeModal()">Chiudi</button></div>`);
+  const root = $('sheet');
+  const feedback = $('dfEsito');
+  if (esito) feedback.focus();
+  for (const form of root.querySelectorAll('form[data-df-create],form[data-df-change]')) {
+    form.onsubmit = async ev => {
+      ev.preventDefault();
+      const values = Object.fromEntries(new FormData(form, ev.submitter || undefined));
+      let request;
+      if (form.hasAttribute('data-df-create')) {
+        request = ['create', values];
+      } else {
+        const {action} = values;
+        const payload = {id: form.dataset.dfChange, action};
+        if (action === 'review-yes' || action === 'review-no') {
+          payload.action = 'review';
+          payload.approved = action === 'review-yes';
+          payload.note = values.note;
+        }
+        if (action === 'reviewer') payload.reviewer = values.reviewer;
+        if (action === 'metrics') {
+          if (!values.prima.trim() || !values.dopo.trim() || !values.reference.trim()) {
+            feedback.textContent = 'Servono entrambi i valori e il riferimento alla prova.';
+            feedback.focus();
+            return;
+          }
+          payload.baseline = {p95: Number(values.prima)};
+          payload.variant = {p95: Number(values.dopo)};
+          payload.reference = values.reference;
+        }
+        request = ['step', payload];
+      }
+      const buttons = [...form.querySelectorAll('button[type="submit"]')];
+      buttons.forEach(b => b.disabled = true);
+      feedback.textContent = 'Salvataggio…';
+      const result = await assistantFetch('POST', '/api/dogfood/' + request[0], request[1]);
+      if (!feedback.isConnected) return;
+      if (result.status >= 200 && result.status < 300) {
+        await dogfoodingPanel('Passaggio registrato.');
+      } else {
+        feedback.textContent = result.status ? (result.data.error || 'Salvataggio non riuscito.')
+          : 'Nessuna risposta dal server. Ricarica e verifica lo stato prima di riprovare.';
+        feedback.focus();
+        buttons.forEach(b => b.disabled = false);
+      }
+    };
+  }
 }
 
 async function consegneOperative(box, esito = '') {

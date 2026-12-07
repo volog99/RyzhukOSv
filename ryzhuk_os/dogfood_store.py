@@ -49,6 +49,8 @@ def _to_domain(record: DogfoodChangeRecord) -> DogfoodChange:
         baseline_metrics=dict(record.baseline_metrics),
         variant_metrics=dict(record.variant_metrics),
         note=record.note,
+        measurement_ref=record.measurement_ref,
+        approver=record.approver,
         revision=record.revision,
     )
 
@@ -67,6 +69,8 @@ def _to_record(
         baseline_metrics=dict(change.baseline_metrics),
         variant_metrics=dict(change.variant_metrics),
         note=change.note,
+        measurement_ref=change.measurement_ref,
+        approver=change.approver,
         revision=change.revision,
         created_at=previous.created_at if previous else utc_now(),
         schema_version=previous.schema_version if previous else "1.0",
@@ -128,6 +132,7 @@ class DogfoodStore:
                 change,
                 dict(payload.get("baseline") or {}),
                 dict(payload.get("variant") or {}),
+                reference=str(payload.get("reference") or ""),
             )
         else:
             change = approve(change, str(payload.get("approver") or ""))

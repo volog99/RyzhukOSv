@@ -40,6 +40,8 @@ class DogfoodChangeRecord:
     created_at: str = field(default_factory=utc_now)
     updated_at: str = field(default_factory=utc_now)
     schema_version: str = "1.0"
+    measurement_ref: str = ""
+    approver: str = ""
 
     CONTRACT_TYPE: ClassVar[str] = "dogfood-change"
 
@@ -70,6 +72,8 @@ class DogfoodChangeRecord:
             "createdAt": self.created_at,
             "updatedAt": self.updated_at,
             "schemaVersion": self.schema_version,
+            "measurementRef": self.measurement_ref,
+            "approver": self.approver,
         }
 
     @classmethod
@@ -89,6 +93,8 @@ class DogfoodChangeRecord:
             created_at=str(data.get("createdAt", utc_now())),
             updated_at=str(data.get("updatedAt", utc_now())),
             schema_version=str(data.get("schemaVersion", "1.0")),
+            measurement_ref=str(data.get("measurementRef", "")),
+            approver=str(data.get("approver", "")),
         )
 
 

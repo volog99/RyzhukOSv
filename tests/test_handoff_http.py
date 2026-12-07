@@ -120,3 +120,40 @@ class HandoffHttpTests(unittest.TestCase):
         path = BASE + "/" + proposed["proposalId"] + "/decide"
         self.assertEqual(self.request("POST", path, {"azione": "accetta"})[0], 409)
         self.assertEqual(self.runtime.work_orders.get(order["id"]).assigned_agent, self.writer["id"])
+
+    def test_dogfood_records_real_measurements_and_authenticated_approver(self):
+        user_token = "test-operator-token"
+        status, response = self.request("POST", "/api/dogfood/create", {
+            "branch": "feat/test", "description": "Correzione del layout", "author": "untrusted",
+        }, token=user_token)
+        self.assertEqual(status, 200, response)
+        item = response["change"]
+        self.assertEqual(item["author"], self.operator["username"])
+
+        def step(action, token=user_token, **data):
+            return self.request("POST", "/api/dogfood/step", {
+                "id": item["id"], "action": action, **data,
+            }, token=token)
+
+        self.assertEqual(step("branch")[0], 200)
+        self.assertEqual(step("reviewer", reviewer=self.admin["username"])[0], 200)
+        self.assertEqual(step("review", approved=True, reviewer=self.admin["username"])[0], 403)
+        self.assertEqual(step("review", token="test-owner-token", approved="yes")[0], 400)
+        self.assertEqual(step("review", token="test-owner-token", approved=True)[0], 200)
+        self.assertEqual(step("stage")[0], 200)
+        for before, after in (({}, {}), ({"p95": float("nan")}, {"p95": 2}),
+                              ({"p95": 2}, {"unrelated": 1}), ({"p95": True}, {"p95": 2})):
+            self.assertEqual(step("metrics", baseline=before, variant=after, reference="run.md")[0], 400)
+        self.assertEqual(step("metrics", baseline={"p95": 120}, variant={"p95": 101})[0], 400)
+        status, measured = step("metrics", baseline={"p95": 120}, variant={"p95": 101}, reference="run.md")
+        self.assertEqual(status, 200, measured)
+        self.assertEqual(measured["change"]["measurementRef"], "run.md")
+        self.assertEqual(step("approve", approver=self.admin["username"])[0], 403)
+        self.assertEqual(
+            self.request("GET", "/api/contracts/dogfood-change/" + item["id"], token=user_token)[0],
+            403,
+        )
+        status, approved = step("approve", token="test-owner-token", approver="ignored-name")
+        self.assertEqual(status, 200, approved)
+        self.assertEqual(approved["change"]["approver"], self.admin["username"])
+        self.assertEqual(approved["change"]["stage"], "approved")
