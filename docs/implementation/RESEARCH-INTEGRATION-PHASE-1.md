@@ -153,3 +153,19 @@ Collaudo locale: 76 test passati, compreso il percorso HTTP completo con
 due account distinti e la verifica che valori mancanti o non confrontabili
 non avanzino il flusso. Sintassi dei cinque script verificata con Node.
 La prova visiva della nuova scheda resta aperta.
+
+## Selezione dei modelli: dati riservati e tetto di spesa
+
+Il selettore non propone provider remoti per una richiesta riservata o
+ristretta: serve un servizio sullo stesso computer che l'ambiente abbia
+verificato come isolato. Un indirizzo locale da solo non basta. Un modello
+a pagamento senza tariffa confermata non viene autorizzato; il costo
+previsto non può superare il budget residuo dell'incarico. Zero non viene
+più trattato come budget illimitato. Questo passaggio non aggiunge una
+via alternativa per richieste rifiutate.
+
+Collaudo locale: 134 test passati. Nessuna chiamata a modelli o provider;
+cataloghi e prezzi di prova erano fittizi. Da collegare al pannello e a
+un controllo reale dell'isolamento del servizio locale. Riferimento:
+[modalità solo locale di Ollama](https://github.com/ollama/ollama/blob/main/docs/faq.mdx).
+Nessun file esterno copiato e nessuna nuova dipendenza.

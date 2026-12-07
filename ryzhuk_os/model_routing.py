@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
+from urllib.parse import urlsplit
 
 from ryzhuk_os.contracts.common import ContractValidationError
 from ryzhuk_os.contracts.work_order import DataClassification, RiskLevel
@@ -77,6 +78,7 @@ class RouteRequest:
     budget_usd: Decimal | None = None
     cost_mode: CostMode = CostMode.BUDGET_PROTETTO
     purpose: str = ""
+    context_required: int = 0
 
     def __post_init__(self):
         if self.alias not in CAPABILITY_ALIASES:
@@ -85,10 +87,12 @@ class RouteRequest:
             raise ContractValidationError("role must not be empty")
         if self.require_diverse_provider and not self.author_provider.strip():
             raise ContractValidationError("provider diversity needs an author provider")
-        if self.max_price_per_1k is not None and self.max_price_per_1k < 0:
-            raise ContractValidationError("max_price_per_1k must be non-negative")
-        if self.budget_usd is not None and self.budget_usd < 0:
-            raise ContractValidationError("budget_usd must be non-negative")
+        for name in ("max_price_per_1k", "budget_usd"):
+            amount = getattr(self, name)
+            if amount is not None and (not Decimal(str(amount)).is_finite() or amount < 0):
+                raise ContractValidationError(f"{name} must be finite and non-negative")
+        if self.context_required < 0:
+            raise ContractValidationError("context_required must be non-negative")
 
 
 @dataclass(frozen=True)
@@ -111,16 +115,30 @@ def route(
 ) -> RoutingDecision:
     """Sceglie il modello rispettando policy, budget, ordine economico e diversita."""
     gateway = gateway if gateway is not None else Gateway(environ={})
-    ready_set = set(ready) if ready is not None else set(gateway.ready_providers())
+    ready_set = set(ready) if ready is not None else set(gateway.available_providers())
+
+    private = request.data_classification in {
+        DataClassification.CONFIDENTIAL, DataClassification.RESTRICTED,
+    }
 
     def is_local(entry: CatalogEntry) -> bool:
         try:
-            return gateway.provider(entry.provider).kind is ProviderKind.LOCAL
-        except ContractValidationError:
+            provider = gateway.provider(entry.provider)
+            if provider.kind is not ProviderKind.LOCAL:
+                return False
+            endpoint = urlsplit(provider.endpoint)
+            return endpoint.scheme in {"http", "https"} and endpoint.hostname in {
+                "127.0.0.1", "::1", "localhost",
+            }
+        except (ContractValidationError, ValueError):
             return False
 
     def allowed(entry: CatalogEntry) -> bool:
         if entry.provider not in ready_set:
+            return False
+        if entry.context_window < request.context_required:
+            return False
+        if private and not (is_local(entry) and gateway.offline_verified(entry.provider)):
             return False
         if request.zdr_required and not entry.zdr:
             return False
@@ -171,6 +189,8 @@ def route(
         key=lambda entry: (TIER_RANK[entry.cost_tier], local_rank(entry)),
     )
     if not ordered:
+        if private:
+            raise ContractValidationError("no verified offline model satisfies the private request; no remote fallback")
         if request.zdr_required:
             raise ContractValidationError(
                 "ZDR required but no conformant endpoint for alias "

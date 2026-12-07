@@ -10,9 +10,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
+from math import isfinite
 from typing import Any
 
+from . import pricing
 from .agent_message_bus import AgentMessage, AgentMessageBus
+from .contracts.work_order import DataClassification
 from .cost_governor import GovernorRequest, estimate
 from .model_gateway import Gateway
 from .model_routing import CostMode, FreePolicy, RouteRequest, RoutingDecision, route
@@ -39,6 +42,7 @@ class ModelRouteRequest:
     current_model: str = ""
     reason: str = ""
     escalation_only: bool = False
+    data_classification: DataClassification = DataClassification.INTERNAL
 
     def __post_init__(self) -> None:
         for name in ("project_id", "task_id", "agent_id", "alias", "role"):
@@ -46,10 +50,12 @@ class ModelRouteRequest:
                 raise ValueError(name + " is required")
         if self.estimated_tokens_in < 0 or self.estimated_tokens_out < 0:
             raise ValueError("estimated token counts cannot be negative")
-        if self.budget_usd is not None and self.budget_usd < 0:
-            raise ValueError("budget_usd cannot be negative")
-        if self.max_price_per_1k is not None and self.max_price_per_1k < 0:
-            raise ValueError("max_price_per_1k cannot be negative")
+        for name in ("budget_usd", "max_price_per_1k"):
+            amount = getattr(self, name)
+            if amount is not None and (not Decimal(str(amount)).is_finite() or amount < 0):
+                raise ValueError(f"{name} must be finite and non-negative")
+        if not isfinite(self.mission_spent_usd) or self.mission_spent_usd < 0:
+            raise ValueError("mission_spent_usd must be finite and non-negative")
         if self.max_context_tokens < 0:
             raise ValueError("max_context_tokens cannot be negative")
         if self.priority not in {"low", "normal", "high", "urgent"}:
@@ -94,8 +100,11 @@ class CostModelRouter:
             ),
             free_policy=request.free_policy,
             max_price_per_1k=request.max_price_per_1k,
-            budget_usd=request.budget_usd,
-            cost_mode=request.cost_mode,
+            data_classification=request.data_classification,
+            context_required=max(
+                request.max_context_tokens, request.estimated_tokens_in + request.estimated_tokens_out
+            ),
+            cost_mode=CostMode.ZERO_BUDGET if request.budget_usd == 0 else request.cost_mode,
             purpose="",
         )
         initial = route(route_request, gateway=self.gateway, ready=ready)
@@ -139,8 +148,14 @@ class CostModelRouter:
         for model_id in candidates:
             entry = self._entry(model_id)
             considered.append(model_id)
+            provider = entry.provider
+            if not entry.free and pricing.rates(provider, entry.model_id) is None:
+                provider = provider.lower()
+                if pricing.rates(provider, entry.model_id) is None:
+                    governor_reason = "no confirmed price for " + entry.model_id
+                    continue
             governor_request = GovernorRequest(
-                provider=entry.provider,
+                provider=provider,
                 model=entry.model_id,
                 estimated_tokens_in=request.estimated_tokens_in,
                 estimated_tokens_out=request.estimated_tokens_out,
@@ -157,6 +172,11 @@ class CostModelRouter:
                 mission_spent_usd=request.mission_spent_usd,
             )
             result = estimate(store, governor_request)
+            estimated_total = result.now_cost + Decimal(str(request.mission_spent_usd))
+            if request.budget_usd is not None and estimated_total > request.budget_usd:
+                governor_decision = "deny"
+                governor_reason = "estimated cost exceeds the remaining work order budget"
+                continue
             if result.decision == "allow":
                 selected = RoutingDecision(
                     chosen_id=entry.model_id,
@@ -224,10 +244,10 @@ class CostModelRouter:
         return self._entry(model_id).provider
 
     def _entry(self, model_id: str):
-        for entry in self.gateway.entries():
-            if entry.model_id == model_id:
-                return entry
-        raise ValueError("model not found in gateway catalog: " + model_id)
+        matches = [entry for entry in self.gateway.entries() if entry.model_id == model_id]
+        if len(matches) != 1:
+            raise ValueError("model ID must identify exactly one catalog entry: " + model_id)
+        return matches[0]
 
     def _is_more_expensive_than_current(
         self, old_provider: str, old_model: str, new_provider: str, new_model: str

@@ -266,7 +266,7 @@ class GovernedAgentRuntime:
             estimated_tokens_out=self.output_budget_guard.constrain(
                 budget, remaining_work_fraction=1.0
             ).allowed_tokens,
-            budget_usd=Decimal(str(order.budget_usd)) if order.budget_usd else None,
+            budget_usd=Decimal(str(order.budget_usd)),
             max_context_tokens=budget.context_tokens,
             priority=order.priority,
             reason=order.objective + "; adaptive: " + plan.reason,
@@ -433,7 +433,7 @@ class GovernedAgentRuntime:
             estimated_tokens_out=self.output_budget_guard.constrain(
                 budget, remaining_work_fraction=1.0
             ).allowed_tokens,
-            budget_usd=Decimal(str(order.budget_usd)) if order.budget_usd else None,
+            budget_usd=Decimal(str(order.budget_usd)),
             max_context_tokens=budget.context_tokens,
             priority=order.priority,
             mission_spent_usd=mission_spent_usd,
