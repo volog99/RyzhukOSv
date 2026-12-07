@@ -341,29 +341,66 @@ class WorkflowStore:
         ).fetchone()
         return int(row["m"] or 0) + 1
 
+    def _insert_checkpoint(self, checkpoint: WorkflowCheckpoint) -> None:
+        self._db.execute(
+            "INSERT INTO workflow_checkpoints"
+            " (id, work_order_id, status, position, payload, revision, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                checkpoint.id,
+                checkpoint.work_order_id,
+                checkpoint.status,
+                checkpoint.position,
+                canonical_json(checkpoint.to_dict()),
+                checkpoint.revision,
+                checkpoint.created_at,
+            ),
+        )
+
     def checkpoint(self, checkpoint: WorkflowCheckpoint) -> WorkflowCheckpoint:
         with self._lock:
             try:
-                self._db.execute(
-                    "INSERT INTO workflow_checkpoints"
-                    " (id, work_order_id, status, position, payload, revision, created_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        checkpoint.id,
-                        checkpoint.work_order_id,
-                        checkpoint.status,
-                        checkpoint.position,
-                        canonical_json(checkpoint.to_dict()),
-                        checkpoint.revision,
-                        checkpoint.created_at,
-                    ),
-                )
+                self._insert_checkpoint(checkpoint)
                 self._db.commit()
             except sqlite3.IntegrityError as error:
+                self._db.rollback()
                 raise ContractConflict(
                     "concurrent checkpoint for " + checkpoint.work_order_id
                 ) from error
         return checkpoint
+
+    def begin_work_execution(
+        self, work_order_id: str
+    ) -> tuple[WorkflowCheckpoint, bool]:
+        """Reserve one attempt, or return the existing running/succeeded checkpoint."""
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self._db.execute(
+                    "SELECT payload FROM workflow_checkpoints WHERE work_order_id=? "
+                    "AND status IN ('execution_running','execution_succeeded',"
+                    "'execution_finished','execution_failed','dead_letter') "
+                    "ORDER BY position DESC LIMIT 1",
+                    (work_order_id,),
+                ).fetchone()
+                previous = WorkflowCheckpoint.from_dict(json.loads(row["payload"])) if row else None
+                if previous and previous.status in {"execution_running", "execution_succeeded"}:
+                    self._db.commit()
+                    return previous, False
+                position = self.next_position(work_order_id)
+                checkpoint = WorkflowCheckpoint(
+                    id="cp_" + uuid.uuid4().hex,
+                    work_order_id=work_order_id,
+                    status="execution_running",
+                    position=position,
+                    payload={"resumedFrom": position - 1},
+                )
+                self._insert_checkpoint(checkpoint)
+                self._db.commit()
+                return checkpoint, True
+            except BaseException:
+                self._db.rollback()
+                raise
 
     def latest_checkpoint(self, work_order_id: str) -> WorkflowCheckpoint | None:
         row = self._db.execute(

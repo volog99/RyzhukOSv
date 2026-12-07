@@ -104,3 +104,18 @@ che una scansione non annulli un segnale di attività più recente. Questo non
 dimostra ancora che un'azione esterna già eseguita prima di un arresto sia
 ripetibile in sicurezza: per il recupero del lavoro avviato quel caso va
 gestito separatamente.
+
+## Riavvio: conserva il risultato e non ripete gli esiti incerti
+
+Il motore operativo registra in SQLite un solo tentativo in corso. Se risulta
+già completato, dopo il riavvio restituisce lo stesso risultato. Se il processo
+si è fermato prima di salvare l'esito, non rilancia automaticamente l'azione:
+mantiene lo stato e richiede una verifica. I vecchi eventi di sola richiesta
+non nascondono più il risultato precedente. Da completare: mostrare questo
+blocco nel pannello e collegare una ripresa esplicita dopo verifica.
+
+Collaudo locale: 47 test passati. L'agente fittizio è stato chiamato una
+sola volta anche riaprendo l'archivio e ripetendo la richiesta. Due connessioni
+hanno prenotato un solo tentativo; un esito incerto non è stato rieseguito.
+Spunto di progettazione: [risultati e ripetizioni in Temporal](https://docs.temporal.io/activity-definition).
+Nessun file esterno copiato e nessuna nuova dipendenza.

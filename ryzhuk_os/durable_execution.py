@@ -17,6 +17,7 @@ from .durable import (
     retry,
 )
 from .work_order_execution_bridge import WorkOrderExecutionBridge
+from .work_orders import WorkOrderClaimError
 
 
 @dataclass(frozen=True)
@@ -86,40 +87,33 @@ class DurableExecutionCoordinator:
         *,
         transient: bool = False,
     ):
-        latest = self.latest(work_order_id)
-        if latest is None:
-            self.checkpoint(
-                work_order_id, "execution_started", {"workOrderId": work_order_id}
-            )
-        elif latest.status == "execution_succeeded":
-            payload = latest.payload.get("cycle")
-            if isinstance(payload, dict) and isinstance(payload.get("proposal"), dict):
-                proposal = AgentProposal(**payload["proposal"])
-                return AgentCycle(
-                    cycle_id=str(payload.get("cycleId") or ""),
-                    proposal=proposal,
-                    stages=list(payload.get("stages") or []),
-                    execution_id=str(payload.get("executionId") or ""),
-                    result=dict(payload.get("result") or {}),
-                    score=payload.get("score"),
-                    status=str(payload.get("status") or "succeeded"),
-                    error=str(payload.get("error") or ""),
+        checkpoint, claimed = self.workflow_store.begin_work_execution(work_order_id)
+        if not claimed:
+            if checkpoint.status == "execution_running":
+                self._audit("replay_blocked", work_order_id, {"position": checkpoint.position})
+                raise WorkOrderClaimError(
+                    "L'esito del tentativo precedente non è confermato: verifica prima di riprovare."
                 )
-            return latest.payload.get("cycle")
-        self.checkpoint(
-            work_order_id,
-            "execution_running",
-            {"resumedFrom": latest.position if latest else 0},
+            payload = checkpoint.payload.get("cycle")
+            if not isinstance(payload, dict) or not isinstance(payload.get("proposal"), dict):
+                raise WorkOrderClaimError("Risultato salvato non verificabile: non rieseguo l'incarico.")
+            proposal = AgentProposal(**payload["proposal"])
+            return AgentCycle(
+                cycle_id=str(payload.get("cycleId") or ""),
+                proposal=proposal,
+                stages=list(payload.get("stages") or []),
+                execution_id=str(payload.get("executionId") or ""),
+                result=dict(payload.get("result") or {}),
+                score=payload.get("score"),
+                status=str(payload.get("status") or "succeeded"),
+                error=str(payload.get("error") or ""),
+            )
+        self._audit(
+            "checkpoint", work_order_id, {"position": checkpoint.position, "status": checkpoint.status}
         )
 
         def run():
-            try:
-                cycle = self.bridge.execute(work_order_id, adapter)
-            except TransientError:
-                raise
-            except Exception:
-                raise
-            return cycle
+            return self.bridge.execute(work_order_id, adapter)
 
         try:
             cycle = retry(run, self.retry_policy) if transient else run()

@@ -131,10 +131,6 @@ class GovernedAgentRuntime:
     def execute(self, work_order_id: str, adapter: Any) -> AgentCycle:
         order = self.work_orders.get(work_order_id)
         self._trace(order, "execute.requested", "ok", {"agentId": order.assigned_agent})
-        if self.durable is not None:
-            self.durable.checkpoint(
-                order.id, "execution_requested", {"agentId": order.assigned_agent}
-            )
         try:
             cycle = (
                 self.durable.execute(work_order_id, adapter)

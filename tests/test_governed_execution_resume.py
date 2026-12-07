@@ -1,0 +1,84 @@
+"""Restart and replay behavior of the real governed execution path."""
+
+import tempfile
+import threading
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from pathlib import Path
+
+from ryzhuk_os.governed_runtime import GovernedAgentRuntime
+from ryzhuk_os.store import Store
+from ryzhuk_os.work_orders import WorkOrderClaimError
+
+
+class GovernedResumeTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "resume.sqlite"
+        self.calls = []
+        calls = self.calls
+
+        class Adapter:
+            def execute(self, request):
+                calls.append(request.agent_id)
+                return {"completed": True, "costUsd": 0.0}
+
+        self.adapter = Adapter()
+
+    @contextmanager
+    def connect(self):
+        store = Store(self.path)
+        try:
+            yield GovernedAgentRuntime(
+                store.contracts, authorize=lambda _request: True, workflow_store=store.workflow_store
+            )
+        finally:
+            store.close()
+
+    def create(self, runtime):
+        return runtime.work_orders.create(
+            project_id="p", title="Guida", objective="Prepara la guida", assigned_agent="review",
+        )
+
+    def test_completed_work_returns_original_result_on_reopen(self):
+        with self.connect() as runtime:
+            order = self.create(runtime)
+            completed = runtime.execute(order.id, self.adapter)
+            self.assertEqual(completed.status, "succeeded")
+            # An older server may already have written this unrelated marker.
+            runtime.durable.checkpoint(order.id, "execution_requested", {"agentId": "review"})
+        with self.connect() as runtime:
+            repeat = runtime.execute(order.id, self.adapter)
+            self.assertEqual(repeat.execution_id, completed.execution_id)
+            self.assertEqual(repeat.result, completed.result)
+            self.assertEqual(runtime.work_orders.get(order.id).state, "completed")
+        self.assertEqual(self.calls, ["review"])
+
+    def test_restart_after_unknown_outcome_never_reinvokes_adapter(self):
+        with self.connect() as runtime:
+            order = self.create(runtime)
+            runtime.work_orders.start(order.id)
+            runtime.durable.checkpoint(order.id, "execution_running", {})
+        with self.connect() as runtime:
+            with self.assertRaisesRegex(WorkOrderClaimError, "esito.*non è confermato"):
+                runtime.execute(order.id, self.adapter)
+            self.assertEqual(runtime.work_orders.get(order.id).state, "in_progress")
+        self.assertEqual(self.calls, [])
+
+    def test_two_connections_reserve_one_execution(self):
+        with self.connect() as runtime:
+            order = self.create(runtime)
+        barrier = threading.Barrier(2)
+
+        def reserve():
+            with self.connect() as runtime:
+                barrier.wait(timeout=5)
+                return runtime.durable.workflow_store.begin_work_execution(order.id)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = [pool.submit(reserve), pool.submit(reserve)]
+            results = [f.result(timeout=10) for f in outcomes]
+        self.assertEqual(sum(acquired for _, acquired in results), 1)
+        self.assertEqual(results[0][0].id, results[1][0].id)
