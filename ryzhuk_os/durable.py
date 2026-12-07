@@ -339,8 +339,7 @@ class WorkflowStore:
     def atomic_step(self, repository: Any = None):
         """One commit for the order, audit event and checkpoint."""
         if repository is not None:
-            if not repository.shares_storage(self._db, self._lock):
-                raise ValueError("workflow and contracts must use the same SQLite connection and lock")
+            self.require_shared_storage(repository)
             with repository.transaction():
                 yield
             return
@@ -352,6 +351,10 @@ class WorkflowStore:
             except BaseException:
                 self._db.rollback()
                 raise
+
+    def require_shared_storage(self, repository: Any) -> None:
+        if not repository.shares_storage(self._db, self._lock):
+            raise ValueError("workflow and contracts must use the same SQLite connection and lock")
 
     def next_position(self, work_order_id: str) -> int:
         row = self._db.execute(
@@ -390,7 +393,7 @@ class WorkflowStore:
 
     def _latest_work_execution(self, work_order_id: str) -> sqlite3.Row | None:
         return self._db.execute(
-            "SELECT status, position, created_at, payload FROM workflow_checkpoints"
+            "SELECT id, status, position, created_at, payload FROM workflow_checkpoints"
             " WHERE work_order_id = ? AND status IN ("
             "'execution_running','execution_succeeded','execution_finished',"
             "'execution_failed','dead_letter') ORDER BY position DESC LIMIT 1",
@@ -434,6 +437,29 @@ class WorkflowStore:
             except BaseException:
                 self._db.rollback()
                 raise
+
+    def record_work_execution_result(
+        self, reservation: WorkflowCheckpoint, status: str, payload: dict,
+        *, repository: Any, finalize: Callable[[], None],
+    ) -> WorkflowCheckpoint:
+        """Publish the outcome and the corresponding Work Order state together."""
+        if status not in {"execution_succeeded", "execution_finished"}:
+            raise ValueError("invalid execution result state")
+        work_order_id = reservation.work_order_id
+        with self.atomic_step(repository):
+            current = self._latest_work_execution(work_order_id)
+            if current is None or current["id"] != reservation.id or current["status"] != "execution_running":
+                raise ContractConflict("execution reservation is no longer current")
+            finalize()
+            checkpoint = WorkflowCheckpoint(
+                id="cp_" + uuid.uuid4().hex,
+                work_order_id=work_order_id,
+                status=status,
+                position=self.next_position(work_order_id),
+                payload=payload,
+            )
+            self._insert_checkpoint(checkpoint)
+        return checkpoint
 
     def latest_checkpoint(self, work_order_id: str) -> WorkflowCheckpoint | None:
         row = self._db.execute(

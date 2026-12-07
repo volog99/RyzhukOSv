@@ -6,6 +6,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
 from ryzhuk_os.governed_runtime import GovernedAgentRuntime
 from ryzhuk_os.store import Store
@@ -66,6 +67,27 @@ class GovernedResumeTests(unittest.TestCase):
                 runtime.execute(order.id, self.adapter)
             self.assertEqual(runtime.work_orders.get(order.id).state, "in_progress")
         self.assertEqual(self.calls, [])
+
+    def test_result_write_failure_rolls_back_completion_and_prevents_replay(self):
+        with self.connect() as runtime:
+            order = self.create(runtime)
+            store = runtime.durable.workflow_store
+            insert = store._insert_checkpoint
+            def interrupted(cp):
+                if cp.status == "execution_succeeded":
+                    raise RuntimeError("local write interrupted")
+                return insert(cp)
+
+            with patch.object(store, "_insert_checkpoint", side_effect=interrupted):
+                with self.assertRaisesRegex(WorkOrderClaimError, "Esito non registrato"):
+                    runtime.execute(order.id, self.adapter)
+            self.assertEqual(self.calls, ["review"])
+        with self.connect() as runtime:
+            self.assertEqual(runtime.work_orders.get(order.id).state, "in_progress")
+            self.assertEqual(runtime.durable.latest(order.id).status, "execution_running")
+            with self.assertRaisesRegex(WorkOrderClaimError, "esito.*non è confermato"):
+                runtime.execute(order.id, self.adapter)
+        self.assertEqual(self.calls, ["review"])
 
     def test_two_connections_reserve_one_execution(self):
         with self.connect() as runtime:

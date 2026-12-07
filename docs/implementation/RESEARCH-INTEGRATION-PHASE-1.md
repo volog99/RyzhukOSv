@@ -238,3 +238,18 @@ stesso archivio e stop sui rifiuti. Sintassi di cinque script inline
 verificata. Nessun servizio chiamato e nessuna nuova dipendenza. Spunto
 per conservare la classificazione del dato lungo il flusso:
 [NIST, classificazione delle informazioni](https://csrc.nist.gov/pubs/sp/800/60/v1/r1/final).
+
+## Stato dell'incarico ed esito salvati insieme
+
+L'esecutore governato salva lo stato dell'incarico e il risultato
+nella stessa transazione. Finché entrambi non sono salvati, non segna
+l'incarico come completato. Se il lavoro ha già risposto ma la scrittura
+fallisce, l'esito resta non confermato e il riavvio non ripete l'azione.
+Il controllo riguarda l'archivio locale e non rende ripetibile un'azione
+esterna senza prova: la riconciliazione manuale rimane da completare.
+
+Collaudo locale: 140 test, inclusa un'interruzione simulata durante la
+scrittura dell'esito dopo una singola chiamata a un esecutore fittizio.
+Alla riapertura dello stesso archivio l'incarico non risulta completato
+e il tentativo non parte una seconda volta. Nessuna libreria aggiunta.
+Principio: [transazioni atomiche SQLite](https://www.sqlite.org/transactional.html).

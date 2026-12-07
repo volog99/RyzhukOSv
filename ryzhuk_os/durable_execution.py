@@ -87,6 +87,11 @@ class DurableExecutionCoordinator:
         *,
         transient: bool = False,
     ):
+        repository = self.bridge.work_orders.repository
+        try:
+            self.workflow_store.require_shared_storage(repository)
+        except ValueError as error:
+            raise WorkOrderClaimError("execution result storage is not shared") from error
         checkpoint, claimed = self.workflow_store.begin_work_execution(work_order_id)
         if not claimed:
             if checkpoint.status == "execution_running":
@@ -113,7 +118,7 @@ class DurableExecutionCoordinator:
         )
 
         def run():
-            return self.bridge.execute(work_order_id, adapter)
+            return self.bridge.execute(work_order_id, adapter, finalize=False)
 
         try:
             cycle = retry(run, self.retry_policy) if transient else run()
@@ -144,14 +149,22 @@ class DurableExecutionCoordinator:
                 "proposal": asdict(cycle.proposal),
             },
         }
-        self.checkpoint(
-            work_order_id,
-            (
-                "execution_succeeded"
-                if cycle.status == "succeeded"
-                else "execution_finished"
-            ),
-            payload,
+        try:
+            finished = self.workflow_store.record_work_execution_result(
+                checkpoint,
+                "execution_succeeded" if cycle.status == "succeeded" else "execution_finished",
+                payload,
+                repository=repository,
+                finalize=lambda: self.bridge.finalize(cycle),
+            )
+        except Exception as error:
+            # At this boundary the adapter already ran. A storage error is
+            # never permission to mark it failed and call it a second time.
+            raise WorkOrderClaimError(
+                "Esito non registrato: verifica il risultato prima di riprovare."
+            ) from error
+        self._audit(
+            "checkpoint", work_order_id, {"position": finished.position, "status": finished.status}
         )
         return cycle
 
