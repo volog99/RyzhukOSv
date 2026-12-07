@@ -2698,6 +2698,12 @@ def _memory_search(_match, _body, query):
                 "confidence": hit.get("confidence"),
                 "sensitivity": hit.get("sensitivity"),
                 "links": hit.get("links", []),
+                "kind": hit.get("kind"),
+                "actor": hit.get("actor"),
+                "sourceKind": hit.get("sourceKind"),
+                "sourceRef": hit.get("sourceRef"),
+                "createdAt": hit.get("createdAt"),
+                "auditRef": hit.get("auditRef"),
                 "updatedAt": hit.get("updatedAt"),
             }
         )
@@ -2753,7 +2759,7 @@ def _memory_patch(match, body, _query):
     except hierarchical_memory.AccessDenied as error:
         return {"error": str(error)}, 403
     except hierarchical_memory.Conflict as error:
-        return {"error": str(error)}, 409
+        return {"error": str(error), "current": error.current}, 409
     except hierarchical_memory.Locked as error:
         return {"error": str(error)}, 423
     except ValueError as error:
@@ -2766,20 +2772,27 @@ def _memory_patch(match, body, _query):
 
 
 @route("DELETE", "/api/memory/([a-z]+)/([^/]+)/([^/]+)")
-def _memory_delete(match, _body, _query):
+def _memory_delete(match, _body, query):
     """Archivia un ricordo condiviso (RFC-009 SS3.1): mai cancellazione
     fisica, solo `status = 'archived'`; un `locked` non si archivia."""
     actor = current_user() or {"id": "admin", "role": "admin"}
     level, scope_id, memory_id = match.group(1), match.group(2), match.group(3)
+    raw_revision = (query.get("revision") or [None])[0]
+    try:
+        base_revision = int(raw_revision) if raw_revision is not None else None
+    except (ValueError, TypeError):
+        return {"error": "revision non numerica"}, 400
     ref = uuid.uuid4().hex[:12]
     try:
         entry = STORE.shared_memory.archive(
-            level, scope_id, memory_id, actor, audit_ref=ref
+            level, scope_id, memory_id, actor, audit_ref=ref, base_revision=base_revision
         )
     except KeyError as error:
         return {"error": str(error)}, 404
     except hierarchical_memory.AccessDenied as error:
         return {"error": str(error)}, 403
+    except hierarchical_memory.Conflict as error:
+        return {"error": str(error), "current": error.current}, 409
     except hierarchical_memory.Locked as error:
         return {"error": str(error)}, 423
     _memory_note(ref, f"archivia livello={level} ambito={scope_id} id={memory_id}")

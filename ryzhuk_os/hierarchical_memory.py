@@ -94,6 +94,10 @@ class AccessDenied(RuntimeError):
 class Conflict(RuntimeError):
     """La revisione di base non corrisponde: qualcun altro ha gia' scritto."""
 
+    def __init__(self, current: dict):
+        super().__init__("revisione divergente: " + str(current["revision"]))
+        self.current = current
+
 
 class Locked(RuntimeError):
     """Il ricordo e' `locked`: solo il proprietario puo' sbloccarlo, nient'altro."""
@@ -312,22 +316,43 @@ class HierarchicalMemory:
                 "scrittura negata su " + row["level"] + "/" + row["scope_id"]
             )
         if row["revision"] != base_revision:
-            raise Conflict("revisione divergente: " + str(row["revision"]))
+            raise Conflict(self._public(row))
         if row.get("status") == "locked":
             raise Locked("ricordo bloccato: " + memory_id)
         text = (text or "").strip()[:_TEXT_LIMIT]
-        with self._lock:
-            self._db.execute(
-                "UPDATE shared_memory SET text = ?, revision = revision + 1,"
-                " updated_at = ? WHERE id = ?",
-                (text, time.time(), memory_id),
+        return self._write_revision(
+            row, ["text = ?", "revision = revision + 1", "updated_at = ?"],
+            [text, time.time()], reindex=True,
+        )
+
+    def _write_revision(
+        self, previous: dict, columns: list[str], values: list, *,
+        reindex: bool = False,
+    ) -> dict:
+        """Atomically compare, change and index a previously authorized row."""
+        key = (previous["id"], previous["level"], previous["scope_id"])
+        where = " WHERE id = ? AND level = ? AND scope_id = ?"
+        with self._lock, self._db:
+            changed = self._db.execute(
+                "UPDATE shared_memory SET " + ", ".join(columns) + where
+                + " AND revision = ?",
+                (*values, *key, previous["revision"]),
             )
-            self._db.commit()
-        updated = self._row("SELECT * FROM shared_memory WHERE id = ?", (memory_id,))
-        if updated is None:
-            raise KeyError(memory_id)
-        self._fts_index(memory_id, updated["title"], updated["text"])
-        return self._public(updated)
+            row = self._db.execute("SELECT * FROM shared_memory" + where, key).fetchone()
+            if row is None:
+                raise KeyError(previous["id"])
+            current = self._public(dict(row))
+            if changed.rowcount != 1:
+                raise Conflict(current)
+            if reindex and self._has_fts:
+                self._db.execute(
+                    "DELETE FROM shared_memory_fts WHERE id = ?", (current["id"],)
+                )
+                self._db.execute(
+                    "INSERT INTO shared_memory_fts (id, title, text) VALUES (?, ?, ?)",
+                    (current["id"], current["title"], current["text"]),
+                )
+        return current
 
     def patch(
         self,
@@ -357,7 +382,7 @@ class HierarchicalMemory:
                 "scrittura negata su " + row["level"] + "/" + row["scope_id"]
             )
         if row["revision"] != base_revision:
-            raise Conflict("revisione divergente: " + str(row["revision"]))
+            raise Conflict(self._public(row))
 
         new_status = changes.get("status", row["status"])
         new_status = self._validate_status(new_status)
@@ -406,21 +431,9 @@ class HierarchicalMemory:
         if audit_ref:
             set_clauses.append("audit_ref = ?")
             args.append(audit_ref)
-        args.append(memory_id)
-
-        with self._lock:
-            self._db.execute(
-                f"UPDATE shared_memory SET {
-                    ', '.join(set_clauses)} WHERE id = ?",
-                tuple(args),
-            )
-            self._db.commit()
-        updated = self._row("SELECT * FROM shared_memory WHERE id = ?", (memory_id,))
-        if updated is None:
-            raise KeyError(memory_id)
-        if "text" in changes or "title" in changes:
-            self._fts_index(memory_id, updated["title"], updated["text"])
-        return self._public(updated)
+        return self._write_revision(
+            row, set_clauses, args, reindex="text" in changes or "title" in changes
+        )
 
     def archive(
         self,
@@ -429,6 +442,8 @@ class HierarchicalMemory:
         memory_id: str,
         actor: dict,
         audit_ref: str = "",
+        *,
+        base_revision: int | None = None,
     ) -> dict:
         """`DELETE /api/memory/{level}/{scope}/{id}`: archiviazione logica
         (`status = 'archived'`), mai cancellazione fisica - la riga resta,
@@ -444,6 +459,8 @@ class HierarchicalMemory:
             raise AccessDenied(
                 "scrittura negata su " + row["level"] + "/" + row["scope_id"]
             )
+        if base_revision is not None and row["revision"] != base_revision:
+            raise Conflict(self._public(row))
         if row["status"] == "locked":
             raise Locked("ricordo bloccato: " + memory_id)
         set_clauses = [
@@ -455,18 +472,7 @@ class HierarchicalMemory:
         if audit_ref:
             set_clauses.append("audit_ref = ?")
             args.append(audit_ref)
-        args.append(memory_id)
-        with self._lock:
-            self._db.execute(
-                f"UPDATE shared_memory SET {
-                    ', '.join(set_clauses)} WHERE id = ?",
-                tuple(args),
-            )
-            self._db.commit()
-        updated = self._row("SELECT * FROM shared_memory WHERE id = ?", (memory_id,))
-        if updated is None:
-            raise KeyError(memory_id)
-        return self._public(updated)
+        return self._write_revision(row, set_clauses, args)
 
     # -- lettura ---------------------------------------------------------
 

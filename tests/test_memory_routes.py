@@ -71,6 +71,20 @@ class TestMemorySearch(ServerCase):
         self.assertEqual(levels, {"project"})
 
 
+    def test_project_search_returns_origin_references(self):
+        self.server_module._ensure_admin()
+        status, created = self.call(
+            "POST", "/api/memory/project/sito",
+            {"text": "Decisione deploy", "sourceKind": "review",
+             "sourceRef": "review-42", "links": ["task-90"]},
+        )
+        self.assertEqual(status, 200)
+        found = self.call("GET", "/api/memory/search?q=deploy&levels=project")[1]["results"]
+        entry = next(r for r in found if r["id"] == created["memory"]["id"])
+        for attr in ("actor", "sourceKind", "sourceRef", "auditRef", "createdAt", "links"):
+            self.assertEqual(entry[attr], created["memory"][attr], attr)
+
+
 class TestMemoryPatch(ServerCase):
     def test_patch_updates_fields_and_bumps_revision(self):
         self.server_module._ensure_admin()
@@ -108,6 +122,8 @@ class TestMemoryPatch(ServerCase):
             {"revision": 0, "title": "due"},
         )
         self.assertEqual(status, 409)
+        self.assertEqual(body["current"]["title"], "uno")
+        self.assertEqual(body["current"]["revision"], 1)
 
     def test_a_locked_memory_refuses_patch_with_423(self):
         self.server_module._ensure_admin()
@@ -147,6 +163,22 @@ class TestMemoryDelete(ServerCase):
 
         searched = self.call("GET", "/api/memory/search?q=archiviare")[1]["results"]
         self.assertFalse(any(r.get("id") == memory_id for r in searched))
+
+    def test_archive_from_an_old_panel_does_not_hide_newer_content(self):
+        self.server_module._ensure_admin()
+        created = self.call(
+            "POST", "/api/memory/project/sito", {"text": "Prima versione"}
+        )[1]["memory"]
+        path = f"/api/memory/project/sito/{created['id']}"
+        status, _ = self.call("PATCH", path, {"revision": 0, "text": "Versione nuova"})
+        self.assertEqual(status, 200)
+        status, payload = self.call("DELETE", path + "?revision=0")
+        self.assertEqual(status, 409)
+        self.assertEqual(payload["current"]["text"], "Versione nuova")
+        self.assertEqual(payload["current"]["status"], "active")
+        status, payload = self.call("DELETE", path + "?revision=1")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["memory"]["status"], "archived")
 
     def test_a_locked_memory_cannot_be_deleted(self):
         self.server_module._ensure_admin()

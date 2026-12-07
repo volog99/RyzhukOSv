@@ -169,3 +169,21 @@ cataloghi e prezzi di prova erano fittizi. Da collegare al pannello e a
 un controllo reale dell'isolamento del servizio locale. Riferimento:
 [modalità solo locale di Ollama](https://github.com/ollama/ollama/blob/main/docs/faq.mdx).
 Nessun file esterno copiato e nessuna nuova dipendenza.
+
+## Memoria di progetto: provenienza e modifiche concorrenti
+
+La ricerca del pannello mostra anche autore, provenienza e riferimenti già
+presenti nell'archivio. Una modifica avanza soltanto se la sua revisione
+è ancora quella corrente: controllo, scrittura e aggiornamento dell'indice
+avvengono insieme. Anche l'archiviazione dal pannello rifiuta una revisione
+superata. In caso di conflitto la scheda mostra la versione salvata senza
+sostituire il testo appena scritto. Per confronto, si può caricare la
+versione salvata con un'azione esplicita; non c'è fusione automatica.
+
+Prova locale: 73 test passati, incluse due connessioni SQLite che hanno
+letto la stessa revisione (una sola scrive), rilettura dopo riapertura e
+prove HTTP di provenienza, aggiornamento e archiviazione. Sintassi
+JavaScript verificata. La prova visiva su schermo largo e stretto resta
+da fare. Nessuna tabella, libreria o codice esterno aggiunti. Il
+comportamento di conflitto esplicito prende spunto dalla
+[documentazione di CouchDB](https://docs.couchdb.org/en/stable/replication/conflicts.html).

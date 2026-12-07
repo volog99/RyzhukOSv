@@ -10334,6 +10334,18 @@ function assistantMemDettaglioEsitoHtml() {
   const e = assistantMemDettaglioEsito;
   if (!e) return '';
   if (e.tipo === 'saved') return `<div class="void" style="margin-bottom:10px;color:var(--ok)">${assistantBadge('saved')} ${esc(e.testo || 'Salvato.')}</div>`;
+  if (e.current) {
+    const current = e.current;
+    return `<div class="void" role="status" style="margin-bottom:10px">
+      <strong>Il ricordo è cambiato. La tua modifica non è stata salvata.</strong>
+      <details open><summary>Versione salvata · revisione ${esc(String(current.revision))}</summary>
+        <div>${esc(current.title || '')}</div>
+        <p class="mem-scheda-x" style="overflow-wrap:anywhere">${esc(current.text || '')}</p>
+      </details>
+      <p>${assistantMemModifica ? 'La tua bozza è ancora nei campi qui sotto. Copiala prima di caricare la versione salvata.' : 'Carica la versione salvata prima di riprovare.'}</p>
+      <button type="button" class="ghost" id="memDCaricaCorrente">${assistantMemModifica ? 'Scarta bozza e carica versione salvata' : 'Carica versione salvata'}</button>
+    </div>`;
+  }
   return `<div class="void" style="margin-bottom:10px">${assistantBadge('error')} ${esc(e.testo)}</div>`;
 }
 
@@ -10344,9 +10356,12 @@ function assistantMemDettaglioEsitoHtml() {
 // stato disabled dei bottoni cambiano; un remount completo arriva solo sul
 // successo, quando i campi mostrati sono comunque quelli appena confermati
 // dal server.
-function assistantMemAggiornaEsitoBox() {
+function assistantMemAggiornaEsitoBox(box) {
   const contenitore = $('memDEsitoBox');
-  if (contenitore) contenitore.innerHTML = assistantMemDettaglioEsitoHtml();
+  if (contenitore) {
+    contenitore.innerHTML = assistantMemDettaglioEsitoHtml();
+    assistantMemCollegaConflitto(box);
+  }
 }
 
 function assistantMemAggiornaBottoniInCorso(inCorso) {
@@ -10422,8 +10437,24 @@ function assistantMemSchedaHtml() {
     ${form}`;
 }
 
+function assistantMemCollegaConflitto(box) {
+  const button = $('memDCaricaCorrente');
+  if (!button) return;
+  button.onclick = () => {
+    const latest = assistantMemDettaglioEsito && assistantMemDettaglioEsito.current;
+    if (!latest || !assistantMemDettaglio || latest.id !== assistantMemDettaglio.id) return;
+    assistantMemDettaglio = latest;
+    assistantMemRisultati = assistantMemRisultati.map((r) => r.id === latest.id ? Object.assign({}, r, latest) : r);
+    assistantMemModifica = false;
+    assistantMemDettaglioEsito = null;
+    assistantMontaMemory(box);
+    $('memDModificaBtn')?.focus();
+  };
+}
+
 function assistantMemCollegaScheda(box) {
   if (!assistantMemDettaglio) return;
+  assistantMemCollegaConflitto(box);
   $('memDChiudi').onclick = () => { assistantMemDettaglio = null; assistantMemDettaglioEsito = null; assistantMemModifica = false; assistantMontaMemory(box); };
   $('memDModificaBtn').onclick = () => { assistantMemModifica = !assistantMemModifica; assistantMontaMemory(box); };
   $('memDBloccoBtn').onclick = () => assistantMemConfermaBlocco(box, assistantMemDettaglio.status !== 'locked');
@@ -10450,12 +10481,12 @@ async function assistantMemEseguiPatch(box, cambi, messaggioSalvato) {
   const d = assistantMemDettaglio;
   assistantMemDettaglioInCorso = true;
   assistantMemDettaglioEsito = null;
-  assistantMemAggiornaEsitoBox();
+  assistantMemAggiornaEsitoBox(box);
   assistantMemAggiornaBottoniInCorso(true);
   const corpo = Object.assign({ revision: d.revision }, cambi);
   const { status, data } = await assistantFetch('PATCH', assistantMemPercorso(d), corpo);
   assistantMemDettaglioInCorso = false;
-  if (!assistantMemAttiva()) return;
+  if (!assistantMemAttiva() || assistantMemDettaglio !== d) return;
   if (status === 200 && data && data.memory) {
     assistantMemDettaglio = data.memory;
     assistantMemModifica = false;
@@ -10466,8 +10497,11 @@ async function assistantMemEseguiPatch(box, cambi, messaggioSalvato) {
     // 409/423: nessuna sovrascrittura - ne' del server sul client (non si
     // aggiorna assistantMemDettaglio), ne' del client sui campi che l'utente
     // ha appena digitato (niente remount completo, vedi assistantMemAggiornaEsitoBox).
-    assistantMemDettaglioEsito = { tipo: 'errore', testo: assistantMemErroreTesto(status, data) };
-    assistantMemAggiornaEsitoBox();
+    assistantMemDettaglioEsito = {
+      tipo: 'errore', testo: assistantMemErroreTesto(status, data),
+      current: status === 409 && data?.current?.id === d.id ? data.current : null,
+    };
+    assistantMemAggiornaEsitoBox(box);
     assistantMemAggiornaBottoniInCorso(false);
   }
 }
@@ -10507,7 +10541,7 @@ function assistantMemConfermaBlocco(box, vaBloccato) {
 // La rotta DELETE di Ryzhuk OS non cancella mai fisicamente: archivia
 // (`status = 'archived'`, RFC-009 SS3.1). Per questo l'azione si chiama
 // «Archivia» e la conferma lo dice. La revisione letta dalla scheda viaggia
-// nella richiesta (`?revision=`): oggi la rotta non la verifica.
+// nella richiesta (`?revision=`) ed è verificata dal server.
 function assistantMemConfermaArchivia(box) {
   const d = assistantMemDettaglio;
   openModal(`<h3>Archiviare questo ricordo?</h3>
@@ -10521,11 +10555,11 @@ function assistantMemConfermaArchivia(box) {
     closeModal();
     assistantMemDettaglioInCorso = true;
     assistantMemDettaglioEsito = null;
-    assistantMemAggiornaEsitoBox();
+    assistantMemAggiornaEsitoBox(box);
     assistantMemAggiornaBottoniInCorso(true);
     const { status, data } = await assistantFetch('DELETE', assistantMemPercorso(d) + '?revision=' + encodeURIComponent(String(d.revision)));
     assistantMemDettaglioInCorso = false;
-    if (!assistantMemAttiva()) return;
+    if (!assistantMemAttiva() || assistantMemDettaglio !== d) return;
     if (status === 200 && data && data.memory) {
       assistantMemDettaglio = data.memory;
       assistantMemModifica = false;
@@ -10533,8 +10567,11 @@ function assistantMemConfermaArchivia(box) {
       assistantMemRisultati = assistantMemRisultati.map((r) => (r.id === data.memory.id ? Object.assign({}, r, data.memory) : r));
       assistantMontaMemory(box);
     } else {
-      assistantMemDettaglioEsito = { tipo: 'errore', testo: assistantMemErroreTesto(status, data) };
-      assistantMemAggiornaEsitoBox();
+      assistantMemDettaglioEsito = {
+        tipo: 'errore', testo: assistantMemErroreTesto(status, data),
+        current: status === 409 && data?.current?.id === d.id ? data.current : null,
+      };
+      assistantMemAggiornaEsitoBox(box);
       assistantMemAggiornaBottoniInCorso(false);
     }
   };

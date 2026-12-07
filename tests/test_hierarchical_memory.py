@@ -1,3 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import sqlite3
 import threading
 import time
@@ -335,3 +338,51 @@ class TestRecallUpdatesLastUsed(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestConcurrentMemoryUpdates(unittest.TestCase):
+    def test_two_writers_from_same_revision_have_one_winner_after_reopen(self):
+        start = threading.Barrier(2)
+
+        class RacingMemory(HierarchicalMemory):
+            def _write_revision(self, *args, **kwargs):
+                start.wait(timeout=3)
+                return super()._write_revision(*args, **kwargs)
+
+        with TemporaryDirectory() as work:
+            database = Path(work) / "memory.db"
+
+            def connect(cls=HierarchicalMemory):
+                db = sqlite3.connect(database)
+                db.row_factory = sqlite3.Row
+                return db, cls(db, threading.Lock())
+
+            db, memory = connect()
+            saved = memory.remember("project", "x", "original", OWNER, source_ref="review-42")
+            other = memory.remember("project", "y", "unrelated", OWNER)
+            db.close()
+
+            def save(text):
+                db, memory = connect(RacingMemory)
+                try:
+                    return "saved", memory.patch("project", "x", saved["id"], OWNER, 0, {"text": text})
+                except Conflict as error:
+                    return "conflict", error.current
+                finally:
+                    db.close()
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = dict(pool.map(save, ("alphadraft", "bravodraft")))
+            self.assertEqual(set(results), {"saved", "conflict"})
+            self.assertEqual(results["saved"], results["conflict"])
+            first = results["saved"]
+            self.assertEqual(first["revision"], 1)
+            db, memory = connect()
+            try:
+                self.assertEqual(memory.recall(OWNER, "project", "x")[0]["text"], first["text"])
+                self.assertEqual(memory.recall(OWNER, "project", "y")[0]["id"], other["id"])
+                result = memory.search(OWNER, first["text"])
+                self.assertEqual([x["sourceRef"] for x in result], ["review-42"])
+                lost = "bravodraft" if first["text"] == "alphadraft" else "alphadraft"
+                self.assertEqual(memory.search(OWNER, lost), [])
+            finally:
+                db.close()
