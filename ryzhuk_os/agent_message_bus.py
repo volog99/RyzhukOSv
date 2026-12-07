@@ -66,6 +66,8 @@ class AgentMessage:
     message_id: str = field(default_factory=lambda: "msg_" + uuid.uuid4().hex)
     correlation_id: str = ""
     causation_id: str = ""
+    objective: str = ""
+    open_questions: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.type not in MESSAGE_TYPES:
@@ -88,6 +90,12 @@ class AgentMessage:
         payload = asdict(self)
         payload["artifact_refs"] = list(self.artifact_refs)
         payload["context_refs"] = list(self.context_refs)
+        if not payload["objective"]:
+            payload.pop("objective")
+        if self.open_questions:
+            payload["open_questions"] = list(self.open_questions)
+        else:
+            payload.pop("open_questions")
         return payload
 
     @classmethod
@@ -108,6 +116,8 @@ class AgentMessage:
             message_id=str(data.get("message_id", "")),
             correlation_id=str(data.get("correlation_id", "")),
             causation_id=str(data.get("causation_id", "")),
+            objective=str(data.get("objective", "")),
+            open_questions=tuple(str(x) for x in data.get("open_questions", ())),
         )
 
 

@@ -14,9 +14,8 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from enum import Enum
-from typing import Mapping
 
 
 class CheckpointKind(str, Enum):
@@ -65,7 +64,9 @@ class Checkpoint:
         if self.token_spent < 0:
             raise ValueError("token_spent cannot be negative")
 
-    def compact(self, max_summary_chars: int = 1200) -> dict[str, object]:
+    def compact(
+        self, max_summary_chars: int = 1200, *, now: float | None = None
+    ) -> dict[str, object]:
         """Return the minimum resume packet; never includes conversation history."""
         return {
             "mission_id": self.mission_id,
@@ -76,9 +77,7 @@ class Checkpoint:
             "state": self.state,
             "completed": self.completed,
             "next_actions": self.next_actions,
-            "durable_facts": [
-                asdict(fact) for fact in self.durable_facts if fact.valid()
-            ],
+            "durable_facts": [asdict(fact) for fact in self.durable_facts if fact.valid(now)],
             "artifact_refs": self.artifact_refs,
             "context_refs": self.context_refs,
             "blockers": self.blockers,
@@ -88,8 +87,10 @@ class Checkpoint:
         }
 
     def with_hash(self) -> "Checkpoint":
-        payload = json.dumps(self.compact(), sort_keys=True, separators=(",", ":"))
-        return Checkpoint(**{**asdict(self), "state_hash": hashlib.sha256(payload.encode()).hexdigest()})
+        payload = json.dumps(
+            self.compact(now=self.created_at), sort_keys=True, separators=(",", ":")
+        )
+        return replace(self, state_hash=hashlib.sha256(payload.encode()).hexdigest())
 
 
 @dataclass(frozen=True)
@@ -107,6 +108,7 @@ class ResumePacket:
     compact_summary: str
     prior_token_spent: int
     state_hash: str
+    completed: tuple[str, ...] = ()
 
 
 class InMemoryCheckpointStore:
@@ -146,6 +148,7 @@ class InMemoryCheckpointStore:
             compact_summary=latest.summary[:1200],
             prior_token_spent=latest.token_spent,
             state_hash=latest.state_hash,
+            completed=latest.completed,
         )
 
     def history(self, mission_id: str, work_order_id: str) -> tuple[Checkpoint, ...]:
@@ -169,10 +172,7 @@ class LongRunningRuntime:
         self.checkpoint_summary_chars = checkpoint_summary_chars
 
     def should_checkpoint(self, step: int, kind: CheckpointKind | None = None) -> bool:
-        return (
-            step > 0
-            and step % self.checkpoint_every_steps == 0
-        ) or kind in {
+        return (step > 0 and step % self.checkpoint_every_steps == 0) or kind in {
             CheckpointKind.HANDOFF,
             CheckpointKind.BLOCKED,
             CheckpointKind.REVIEW,
@@ -219,10 +219,12 @@ class LongRunningRuntime:
         packet = self.store.resume(mission_id, work_order_id)
         if packet is None:
             return ""
-        facts = "\n".join(
-            f"- {fact.key}: {fact.value} [{fact.source_ref}]"
-            for fact in packet.durable_facts
-        ) or "- none"
+        facts = (
+            "\n".join(
+                f"- {fact.key}: {fact.value} [{fact.source_ref}]" for fact in packet.durable_facts
+            )
+            or "- none"
+        )
         return (
             "RESUME PACKET — do not reconstruct the old conversation.\n"
             f"Mission: {packet.mission_id}\n"
@@ -230,7 +232,7 @@ class LongRunningRuntime:
             f"Objective: {packet.objective}\n"
             f"State: {packet.state}\n"
             f"Checkpoint: {packet.resume_from_sequence}\n"
-            f"Completed: {', '.join(packet.next_actions) if not packet.next_actions else 'see next actions'}\n"
+            f"Completed: {', '.join(packet.completed) or 'none'}\n"
             f"Next actions: {', '.join(packet.next_actions) or 'none'}\n"
             f"Durable facts:\n{facts}\n"
             f"Artifacts: {', '.join(packet.artifact_refs) or 'none'}\n"

@@ -27,6 +27,9 @@ def test_resume_uses_compact_checkpoint_not_transcript():
     prompt = runtime.resume_prompt("m1", "w1")
     assert "finish orchestration" in prompt
     assert "artifact://a" in prompt
+    assert "Completed: prompt layer" in prompt
+    assert "Next actions: scheduler" in prompt
+    assert "api: stable [repo://api]" in prompt
     assert "5000" not in prompt
 
 
@@ -51,15 +54,41 @@ def test_store_rejects_non_monotonic_checkpoint_sequence():
     store = InMemoryCheckpointStore()
     runtime = LongRunningRuntime(store)
     runtime.save(
-        mission_id="m", work_order_id="w", sequence=1,
-        kind=CheckpointKind.START, objective="o", state="working"
+        mission_id="m",
+        work_order_id="w",
+        sequence=1,
+        kind=CheckpointKind.START,
+        objective="o",
+        state="working",
     )
     try:
         runtime.save(
-            mission_id="m", work_order_id="w", sequence=1,
-            kind=CheckpointKind.PROGRESS, objective="o", state="working"
+            mission_id="m",
+            work_order_id="w",
+            sequence=1,
+            kind=CheckpointKind.PROGRESS,
+            objective="o",
+            state="working",
         )
     except ValueError:
         pass
     else:
         raise AssertionError("expected monotonic checkpoint failure")
+
+
+def test_checkpoint_hash_is_stable_when_a_fact_expires(monkeypatch):
+    runtime = LongRunningRuntime()
+    monkeypatch.setattr("ryzhuk_os.long_running_runtime.time.time", lambda: 10.0)
+    saved = runtime.save(
+        mission_id="m",
+        work_order_id="w",
+        sequence=1,
+        kind=CheckpointKind.HANDOFF,
+        objective="Review the guide",
+        state="working",
+        durable_facts=(DurableFact("note", "draft", "repo://guide", expires_at=100.0),),
+    )
+    before = saved.with_hash().state_hash
+    monkeypatch.setattr("ryzhuk_os.long_running_runtime.time.time", lambda: 200.0)
+    assert saved.with_hash().state_hash == before
+    assert "repo://guide" not in runtime.resume_prompt("m", "w")

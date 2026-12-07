@@ -115,6 +115,7 @@ class CommunicationPacket:
     context_refs: tuple[str, ...] = ()
     max_context_tokens: int = 0
     priority: str = "normal"
+    open_questions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -463,15 +464,28 @@ class LeadAgent:
         return package
 
     def send(self, packet: CommunicationPacket) -> str:
+        """Propose a documented handoff without changing assignment or permissions."""
+        order = self.work_orders.get(packet.work_order_id)
+        if packet.recipient not in self.agents or packet.recipient == packet.sender:
+            raise ValueError("handoff requires a different, registered recipient")
+        if packet.sender not in {"lead", order.assigned_agent} or not packet.sender.strip():
+            raise ValueError("handoff sender must be the lead or assigned agent")
+        if not packet.requested_action.strip():
+            raise ValueError("handoff requires a next action")
+        evidence = tuple(dict.fromkeys(ref.strip() for ref in packet.artifact_refs if ref.strip()))
+        if not evidence:
+            raise ValueError("handoff requires an evidence reference")
         return self.bus.publish(
             AgentMessage(
                 type="handoff",
                 sender=packet.sender,
                 recipient=packet.recipient,
                 summary=packet.summary[:240],
-                project_id="",
-                task_id=packet.work_order_id,
-                artifact_refs=packet.artifact_refs,
+                project_id=order.project_id,
+                task_id=order.id,
+                artifact_refs=evidence,
+                objective=order.objective,
+                open_questions=tuple(q.strip() for q in packet.open_questions if q.strip()),
                 context_refs=packet.context_refs,
                 requested_action=packet.requested_action,
                 max_context_tokens=packet.max_context_tokens,
