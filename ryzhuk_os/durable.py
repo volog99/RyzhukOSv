@@ -388,6 +388,26 @@ class WorkflowStore:
                 ) from error
         return checkpoint
 
+    def _latest_work_execution(self, work_order_id: str) -> sqlite3.Row | None:
+        return self._db.execute(
+            "SELECT status, position, created_at, payload FROM workflow_checkpoints"
+            " WHERE work_order_id = ? AND status IN ("
+            "'execution_running','execution_succeeded','execution_finished',"
+            "'execution_failed','dead_letter') ORDER BY position DESC LIMIT 1",
+            (work_order_id,),
+        ).fetchone()
+
+    def work_execution_status(self, work_order_id: str) -> dict[str, Any] | None:
+        """Return operational metadata only, never the saved execution payload."""
+        with self._lock:
+            row = self._latest_work_execution(work_order_id)
+        if row is None:
+            return None
+        return {
+            "status": row["status"], "position": row["position"],
+            "recordedAt": row["created_at"],
+        }
+
     def begin_work_execution(
         self, work_order_id: str
     ) -> tuple[WorkflowCheckpoint, bool]:
@@ -395,13 +415,7 @@ class WorkflowStore:
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
             try:
-                row = self._db.execute(
-                    "SELECT payload FROM workflow_checkpoints WHERE work_order_id=? "
-                    "AND status IN ('execution_running','execution_succeeded',"
-                    "'execution_finished','execution_failed','dead_letter') "
-                    "ORDER BY position DESC LIMIT 1",
-                    (work_order_id,),
-                ).fetchone()
+                row = self._latest_work_execution(work_order_id)
                 previous = WorkflowCheckpoint.from_dict(json.loads(row["payload"])) if row else None
                 if previous and previous.status in {"execution_running", "execution_succeeded"}:
                     self._db.commit()

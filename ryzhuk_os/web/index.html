@@ -3353,6 +3353,25 @@ async function consegneOperative(box, esito = '') {
     failed: 'Non riuscito', cancelled: 'Annullato', pending: 'Da decidere', acknowledged: 'Letta',
     accepted: 'Accettata', rejected: 'Rifiutata', stale: 'Superata',
   };
+  const lastExecution = order => {
+    const run = order.lastExecution;
+    if (!run) return '';
+    const labels = {
+      execution_running: 'Tentativo iniziato, esito non ancora confermato',
+      execution_succeeded: 'Esito riuscito salvato',
+      execution_finished: 'Esito non riuscito salvato',
+      execution_failed: 'Tentativo non riuscito',
+      dead_letter: 'Tentativi terminati senza esito',
+    };
+    if (!labels[run.status]) return '';
+    const date = run.recordedAt ? new Date(run.recordedAt) : null;
+    const when = date && !isNaN(date.getTime()) ? ' · ' + date.toLocaleString('it-IT') : '';
+    return `<div><b>${esc(labels[run.status])}</b>${esc(when)}.
+      ${run.status === 'execution_running'
+        ? 'Potrebbe essere ancora in corso: verifica l’agente e l’eventuale risultato prima di riavviare.'
+        : ''}
+    </div>`;
+  };
   box.innerHTML = `<section class="pg-card consegne-operative" aria-labelledby="woConsegneTitolo">
     <h3 id="woConsegneTitolo">Consegne tra agenti</h3>
     <p class="pg-sub">Passa un incarico non ancora partito a un altro agente. La presa in carico cambia l’assegnatario, ma non avvia il lavoro né concede permessi.</p>
@@ -3380,7 +3399,7 @@ async function consegneOperative(box, esito = '') {
         </form>
       </details>` : ''}
     <h4>Incarichi operativi</h4>
-    <ul>${data.orders.map(o => `<li><b>${esc(o.title)}</b> · assegnato a ${esc(name(o.assignedAgent))} · ${esc(states[o.state] || o.state)}</li>`).join('') || '<li>Nessun incarico.</li>'}</ul>
+    <ul>${data.orders.map(o => `<li><b>${esc(o.title)}</b> · assegnato a ${esc(name(o.assignedAgent))} · ${esc(states[o.state] || o.state)}${lastExecution(o)}</li>`).join('') || '<li>Nessun incarico.</li>'}</ul>
     <h4>Proposte di consegna</h4>
     ${data.proposals.map(p => `<article class="wo-proposta">
       <b>${esc(orderById.get(p.task_id)?.title || p.task_id)}</b> → ${esc(name(p.recipient))} · ${esc(states[p.status] || p.status)}

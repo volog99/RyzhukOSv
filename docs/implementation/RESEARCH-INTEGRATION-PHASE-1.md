@@ -198,3 +198,18 @@ anche le funzioni JavaScript effettive del conflitto con dati e DOM
 simulati: la bozza rimane, la versione salvata si carica solo su
 richiesta e il testo non è interpretato come HTML. Non è un collaudo
 visivo: il browser cloud non ha raggiunto il server locale di prova.
+
+## Tentativo precedente visibile dal pannello
+
+In **Organizzazione → Workflow durevole**, sotto l'incarico operativo,
+compare l'ultimo esito di esecuzione registrato. Se il tentativo risulta
+avviato ma non concluso, il pannello non lo dichiara bloccato o fallito:
+può essere ancora in corso, quindi chiede di controllare l'agente e il
+risultato. Un evento successivo non inerente all'esecuzione non nasconde
+questo avviso. Vengono restituiti solo stato, posizione e orario, senza
+contenuti del risultato. Nessun nuovo pulsante fa ripartire il lavoro.
+
+Collaudo: 56 test locali, compreso il percorso HTTP e i controlli di
+accesso, più verifica sintattica dei cinque script inline. Restano da
+verificare la ripresa dopo riconciliazione dell'esito con una prova e la
+resa in browser.

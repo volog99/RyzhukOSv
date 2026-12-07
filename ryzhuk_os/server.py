@@ -580,8 +580,17 @@ def _operating_handoff_list(_match, _body, _query):
                 break
         if len(proposals) >= 60:
             break
-    return {"agents": list(agents.values()), "orders": [o.to_dict() for o in visible],
-            "proposals": proposals}
+    return {
+        "agents": list(agents.values()),
+        "orders": [
+            {
+                **o.to_dict(),
+                "lastExecution": STORE.workflow_store.work_execution_status(o.id),
+            }
+            for o in visible
+        ],
+        "proposals": proposals,
+    }
 
 
 @route("POST", "/api/operating/handoffs/order")

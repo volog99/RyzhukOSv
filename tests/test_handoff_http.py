@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from ryzhuk_os import server
+from ryzhuk_os.contracts.workflow import WorkflowCheckpoint
 from ryzhuk_os.governed_runtime import GovernedAgentRuntime
 from ryzhuk_os.store import Store
 
@@ -96,6 +97,33 @@ class HandoffHttpTests(unittest.TestCase):
         self.assertEqual(len(events), 1)
         self.assertEqual(events[0].actor_type, "owner")
         self.assertEqual(events[0].actor_id, self.admin["id"])
+
+    def test_listing_shows_last_execution_not_later_non_execution_checkpoint(self):
+        order_id = self.create()["id"]
+        workflow = self.store.workflow_store
+        claim, fresh = workflow.begin_work_execution(order_id)
+        self.assertTrue(fresh)
+        workflow.checkpoint(WorkflowCheckpoint(
+            id="cp-unrelated", work_order_id=order_id, status="audit",
+            position=claim.position + 1, payload={"private": "do-not-export"},
+        ))
+        status, board = self.request("GET", BASE)
+        self.assertEqual(status, 200)
+        row = next(o for o in board["orders"] if o["id"] == order_id)
+        self.assertEqual(row["lastExecution"], {
+            "status": "execution_running", "position": claim.position,
+            "recordedAt": claim.created_at,
+        })
+        workflow.checkpoint(WorkflowCheckpoint(
+            id="cp-finished", work_order_id=order_id, status="execution_succeeded",
+            position=claim.position + 2, payload={"private": "do-not-export"},
+        ))
+        status, board = self.request("GET", BASE)
+        self.assertEqual(status, 200)
+        row = next(o for o in board["orders"] if o["id"] == order_id)
+        self.assertEqual(row["lastExecution"]["status"], "execution_succeeded")
+        self.assertNotIn("do-not-export", json.dumps(board))
+        self.assertEqual(self.request("GET", BASE, token="test-operator-token")[0], 403)
 
     def test_refuses_unauthorized_requests_and_external_or_same_agent(self):
         order = self.create()
