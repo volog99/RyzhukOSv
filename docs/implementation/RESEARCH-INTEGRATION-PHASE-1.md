@@ -33,3 +33,21 @@ e [salvataggio e ripresa in LangGraph](https://github.com/langchain-ai/docs/blob
 ## Rifinitura del pannello già verificata
 
 Se l’invio in chat non raggiunge il server, la bozza e gli allegati non vengono cancellati. Il campo si svuota solo dopo la risposta del server, senza cancellare testo nuovo scritto mentre aspetta. Verificato con Chromium, un agente locale fittizio e una disconnessione simulata: il secondo invio è riuscito con lo stesso testo.
+
+## Chat su schermo stretto
+
+A 900 px o meno, Elenco, Chat e Scheda si usano nello stesso spazio senza
+scorrere in orizzontale. Selezionare un agente dall'elenco riporta alla chat;
+passare alla scheda non perde la bozza. Lo spazio di lavoro parte ridotto
+solo su schermo stretto e in assenza di una scelta già salvata. Su schermo
+largo restano visibili tutte e tre le colonne.
+
+Verificato in Chromium locale a 320, 390, 768, 900, 901 e 1280 px: selezione
+di un agente, ritorno alla chat, apertura della scheda, bozza conservata,
+pulsante di invio raggiungibile, errore di rete simulato e reinvio riuscito.
+Il test usa un agente terminale fittizio e nessun servizio esterno. Questo
+collaudo riguarda la chat, non le altre sezioni del pannello.
+
+Riferimenti di progettazione, senza copiare codice o introdurre dipendenze:
+[W3C: Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow) e
+[GOV.UK Design System: Layout](https://design-system.service.gov.uk/styles/layout/).

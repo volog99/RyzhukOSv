@@ -62,7 +62,8 @@ h3{font-family:var(--display);font-size:20px;font-weight:700;margin:0 0 14px}
 .marca h1{background:var(--neon-short);-webkit-background-clip:text;background-clip:text;color:transparent}
 
 .guscio{display:flex;flex-direction:column;height:100vh;min-height:0}
-.app{display:grid;grid-template-columns:272px 1fr 312px;flex:1;min-height:0;gap:0}
+.app{display:grid;grid-template-columns:272px minmax(0,1fr) 312px;flex:1;min-height:0;gap:0}
+.chat-viste{display:none}
 
 /* --- coda di compiti: sempre in vista, si muove da sola --------------- */
 #coda{display:flex;align-items:stretch;gap:12px;padding:8px 14px;min-height:56px;
@@ -614,6 +615,18 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
   .cmd{width:160px}
 }
 @media (max-width:900px){
+  #app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .chat-viste{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-bottom:1px solid var(--line)}
+  .chat-viste button{padding:4px 2px;min-height:44px;font-size:12px}
+  .chat-viste button[aria-pressed="true"]{border-color:var(--cyan-soft);background:var(--surface-2)}
+  #app>.col{display:none;min-width:0;border:0}
+  #app[data-vista="elenco"]>#chatElenco,#app[data-vista="chat"]>#chatConversazione,#app[data-vista="scheda"]>#chatScheda{display:flex}
+  #chatHead{height:auto;min-height:46px;flex-wrap:wrap;padding:6px 10px;overflow-wrap:anywhere}
+  #chatHead .row{flex-wrap:wrap}
+  #app .scroll{overflow-wrap:anywhere}
+  #app .composer{padding:8px;gap:6px}
+  #app .composer .row button{min-height:40px;padding:5px 8px}
+  #msg{font-size:16px}
   .griglia-pagina{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
   .stato{overflow-x:auto;white-space:nowrap}
   .stato .spinta{margin-left:0}
@@ -624,7 +637,8 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
   .cmd{order:2;width:100%;max-width:none;flex:1 0 100%}
   .modello-chip{max-width:100%}
   #paginaCorpo{overflow:auto}
-  #app{min-width:720px}
+  #pagina[data-chat="true"] .testata{padding:8px 10px}
+  #pagina[data-chat="true"] .testata .descr,#pagina[data-chat="true"] .testata .ttl-bar{display:none}
   #coda{flex-wrap:wrap;gap:8px;overflow-x:hidden}
   .codaTesta{flex:1 0 100%;min-width:0;flex-direction:row;align-items:center;justify-content:space-between}
   .codaConti{flex-wrap:wrap;justify-content:flex-end}
@@ -1319,12 +1333,17 @@ h2.as-h{font-family:var(--display);font-size:16px;margin:0;text-transform:none;l
 <main class="pagina" id="pagina">
   <div class="testata hdr" id="testata"></div>
   <div class="pagina-corpo" id="paginaCorpo">
-    <div class="app" id="app">
-      <div class="col">
+    <div class="app" id="app" data-vista="chat">
+      <div class="chat-viste" id="chatViste" role="group" aria-label="Pannelli della chat">
+        <button type="button" data-vista="elenco" aria-controls="chatElenco" aria-pressed="false">Elenco</button>
+        <button type="button" data-vista="chat" aria-controls="chatConversazione" aria-pressed="true">Chat</button>
+        <button type="button" data-vista="scheda" aria-controls="chatScheda" aria-pressed="false">Scheda</button>
+      </div>
+      <div class="col" id="chatElenco">
         <div class="scroll" id="side"></div>
       </div>
 
-  <div class="col">
+  <div class="col" id="chatConversazione">
     <div class="colhead" id="chatHead"><h2>nessuna conversazione</h2></div>
     <div class="scroll" id="thread"></div>
     <div class="composer">
@@ -1346,7 +1365,7 @@ h2.as-h{font-family:var(--display);font-size:16px;margin:0;text-transform:none;l
     </div>
   </div>
 
-  <div class="col">
+  <div class="col" id="chatScheda">
     <div class="colhead"><h2 id="paneTitle">scheda</h2><span id="paneState"></span></div>
     <div class="scroll" id="pane"><div class="void">Scegli un agente o una stanza a sinistra.</div></div>
   </div>
@@ -1448,7 +1467,7 @@ h2.as-h{font-family:var(--display);font-size:16px;margin:0;text-transform:none;l
   const CHIAVE = 'hub.workspace';
   const SCHEDE = ['term', 'file', 'out', 'log', 'task'];
   const W = {
-    aperto: true, scheda: 'term',
+    aperto: !matchMedia('(max-width: 900px)').matches, scheda: 'term',
     shells: [], attiva: null, seq: 0, regErr: '', profili: [], menuProfili: false, sessioneSalvata: '', profiloScelto: '',
     termMsg: '', termKind: 'error', cartella: '', effettiva: '', ramo: null, gitMsg: '', treeStato: 'loading', tree: [], treeChiusi: new Set(), treeErr: '',
     log: [], alertsStato: 'loading', alerts: [],
@@ -1460,7 +1479,7 @@ h2.as-h{font-family:var(--display);font-size:16px;margin:0;text-transform:none;l
   function scrivi() { try { const att = shellAttiva(); localStorage.setItem(CHIAVE, JSON.stringify({aperto: W.aperto, scheda: W.scheda, sessione: att ? att.sid : W.sessioneSalvata, profilo: W.profiloScelto})); } catch (_e) {} }
   const salvato = leggi();
   if (salvato && typeof salvato === 'object') {
-    if (salvato.aperto === false) W.aperto = false;
+    if (typeof salvato.aperto === 'boolean') W.aperto = salvato.aperto;
     if (SCHEDE.includes(salvato.scheda)) W.scheda = salvato.scheda;
     if (typeof salvato.sessione === 'string') W.sessioneSalvata = salvato.sessione;
     if (typeof salvato.profilo === 'string') W.profiloScelto = salvato.profilo;
@@ -2166,6 +2185,19 @@ function agentName(id) {
 
 // ---------------------------------------------------------------- side
 
+function mostraVistaChat(vista, focus = false) {
+  $('app').dataset.vista = vista;
+  for (const b of $('chatViste').querySelectorAll('[data-vista]')) {
+    const attiva = b.dataset.vista === vista;
+    b.setAttribute('aria-pressed', String(attiva));
+    if (attiva && focus) b.focus();
+  }
+}
+$('chatViste').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-vista]');
+  if (b) mostraVistaChat(b.dataset.vista);
+});
+
 function renderSide() {
   const busy = new Set([...live.values()].map(j => j.agentId));
   const labels = {};
@@ -2235,7 +2267,12 @@ function renderSide() {
     }
   };
   for (const el of $('side').querySelectorAll('.agent')) {
-    el.onclick = () => select(el.dataset.kind, el.dataset.id);
+    el.onclick = async () => {
+      await select(el.dataset.kind, el.dataset.id);
+      if (matchMedia('(max-width: 900px)').matches && $('app').dataset.vista === 'elenco') {
+        mostraVistaChat('chat', true);
+      }
+    };
   }
   for (const b of $('side').querySelectorAll('[data-pin]')) {
     b.onclick = async (ev) => {
@@ -7684,6 +7721,7 @@ function vai(sezione, pagina, opzioni = {}) {
   }
   if (opzioni.storia !== false && paginaCorrente && paginaCorrente !== chiave) navigazione.push(paginaCorrente);
   paginaCorrente = chiave;
+  $('pagina').dataset.chat = String(chiave === 'conv/chat');
   if (opzioni.storia !== false) { try { history.pushState({}, '', '#/' + chiave); } catch (e) {} }
   else { try { history.replaceState({}, '', '#/' + chiave); } catch (e) {} }
   try { localStorage.setItem('hub.nav', chiave); } catch (e) {}
