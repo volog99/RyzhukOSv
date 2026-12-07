@@ -20,6 +20,7 @@ import random
 import sqlite3
 import time
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import Any, Callable, TypeVar
 
@@ -334,6 +335,24 @@ class WorkflowStore:
 
     # -- checkpoint -----------------------------------------------------
 
+    @contextmanager
+    def atomic_step(self, repository: Any = None):
+        """One commit for the order, audit event and checkpoint."""
+        if repository is not None:
+            if not repository.shares_storage(self._db, self._lock):
+                raise ValueError("workflow and contracts must use the same SQLite connection and lock")
+            with repository.transaction():
+                yield
+            return
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+                self._db.commit()
+            except BaseException:
+                self._db.rollback()
+                raise
+
     def next_position(self, work_order_id: str) -> int:
         row = self._db.execute(
             "SELECT MAX(position) AS m FROM workflow_checkpoints WHERE work_order_id=?",
@@ -420,39 +439,38 @@ class WorkflowStore:
 
     # -- transizioni ----------------------------------------------------
 
+    def _insert_transition(self, transition: WorkflowTransition) -> None:
+        self._db.execute(
+            "INSERT INTO workflow_transitions"
+            " (id, work_order_id, actor, target_status, evidence, reason,"
+            " idempotency_key, correlation_id, revision, created_at, payload)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                transition.id,
+                transition.work_order_id,
+                transition.actor,
+                transition.target_status,
+                canonical_json(transition.evidence),
+                transition.reason,
+                transition.idempotency_key,
+                transition.correlation_id,
+                transition.revision,
+                transition.created_at,
+                canonical_json(transition.to_dict()),
+            ),
+        )
+        self._emit_transition_event(transition)
+
     def record_transition(self, transition: WorkflowTransition) -> WorkflowTransition:
-        with self._lock:
+        with self.atomic_step():
             if transition.idempotency_key:
                 existing = self.transition_by_idempotency(transition.idempotency_key)
                 if existing is not None:
                     return existing
-            try:
-                self._db.execute(
-                    "INSERT INTO workflow_transitions"
-                    " (id, work_order_id, actor, target_status, evidence, reason,"
-                    " idempotency_key, correlation_id, revision, created_at, payload)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        transition.id,
-                        transition.work_order_id,
-                        transition.actor,
-                        transition.target_status,
-                        canonical_json(transition.evidence),
-                        transition.reason,
-                        transition.idempotency_key,
-                        transition.correlation_id,
-                        transition.revision,
-                        transition.created_at,
-                        canonical_json(transition.to_dict()),
-                    ),
-                )
-                self._emit_transition_event(transition)
-                self._db.commit()
-            except sqlite3.IntegrityError:
-                existing = self._transition_by_id(transition.id)
-                if existing is not None:
-                    return existing
-                raise
+            existing = self._transition_by_id(transition.id)
+            if existing is not None:
+                return existing
+            self._insert_transition(transition)
         return transition
 
     def _emit_transition_event(self, transition: WorkflowTransition) -> None:
@@ -868,45 +886,59 @@ class WorkflowEngine:
         return WorkOrder.from_dict(checkpoint.payload)
 
     def apply(self, order: WorkOrder, transition: WorkflowTransition) -> WorkOrder:
-        """Valida e applica una transizione, poi scrive il checkpoint."""
+        """Check the current revision and commit the state and evidence together."""
         if transition.work_order_id != order.id:
             raise PolicyError("the transition belongs to a different work order")
-
-        if transition.idempotency_key:
-            prior = self.store.transition_by_idempotency(transition.idempotency_key)
-            if prior is not None:
-                restored = self.restore(order.id)
-                return restored if restored is not None else order
-
         target = normalize_status(transition.target_status)
-        current = normalize_status(order.status)
-        if not can_transition(current, target):
-            raise PolicyError(
-                "invalid transition for " + order.id + ": " + current + " -> " + target
+        with self.store.atomic_step(self.repository):
+            if self.repository is None:
+                current_order = self.restore(order.id) or order
+            else:
+                current_order = self.repository.get(order.CONTRACT_TYPE, order.id)
+                if current_order is None:
+                    raise PolicyError("work order not found in contract repository")
+            if transition.idempotency_key:
+                prior = self.store.transition_by_idempotency(transition.idempotency_key)
+                if prior is not None:
+                    if (
+                        prior.work_order_id != order.id
+                        or prior.actor != transition.actor
+                        or normalize_status(prior.target_status) != target
+                        or prior.evidence != transition.evidence
+                        or prior.reason != transition.reason
+                    ):
+                        raise ContractConflict("idempotency key already belongs to a different step")
+                    return current_order
+            if current_order.revision != order.revision:
+                raise ContractConflict("work order changed before workflow transition")
+            current = normalize_status(current_order.status)
+            if not can_transition(current, target):
+                raise PolicyError(
+                    "invalid transition for " + order.id + ": " + current + " -> " + target
+                )
+            self._check_policy(current_order, transition, target)
+            new_order = replace(
+                current_order,
+                status=WorkOrderStatus(target),
+                revision=current_order.revision + 1,
+                updated_at=utc_now(),
             )
-        self._check_policy(order, transition, target)
+            if self.repository is not None:
+                self.repository.save(new_order, expected_revision=current_order.revision)
+                new_order = self.repository.get(order.CONTRACT_TYPE, order.id)
 
-        new_order = replace(
-            order,
-            status=WorkOrderStatus(target),
-            revision=order.revision + 1,
-            updated_at=utc_now(),
-        )
-        if self.repository is not None:
-            self.repository.save(new_order, expected_revision=order.revision)
-
-        self.store.record_transition(transition)
-        self.store.checkpoint(
-            WorkflowCheckpoint(
-                id=_new_id(),
-                work_order_id=order.id,
-                status=target,
-                position=self.store.next_position(order.id),
-                payload=new_order.to_dict(),
-                revision=new_order.revision,
+            self.store._insert_transition(replace(transition, revision=new_order.revision))
+            self.store._insert_checkpoint(
+                WorkflowCheckpoint(
+                    id=_new_id(),
+                    work_order_id=order.id,
+                    status=target,
+                    position=self.store.next_position(order.id),
+                    payload=new_order.to_dict(),
+                    revision=new_order.revision,
+                )
             )
-        )
-        return new_order
+            return new_order
 
     def _check_policy(
         self, order: WorkOrder, transition: WorkflowTransition, target: str

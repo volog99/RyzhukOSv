@@ -119,3 +119,21 @@ sola volta anche riaprendo l'archivio e ripetendo la richiesta. Due connessioni
 hanno prenotato un solo tentativo; un esito incerto non è stato rieseguito.
 Spunto di progettazione: [risultati e ripetizioni in Temporal](https://docs.temporal.io/activity-definition).
 Nessun file esterno copiato e nessuna nuova dipendenza.
+
+## Flusso di lavoro: avanzamento e prove salvati insieme
+
+Il motore salva l'avanzamento dell'ordine, l'evento e il punto di ripresa
+in un'unica operazione. Due richieste sulla stessa versione non fanno
+avanzare due volte l'ordine. Un nuovo invio con la stessa chiave non
+duplica il passaggio; non si può usare quella chiave per un altro ordine.
+
+Collaudo locale: 54 test passati. Il percorso di prova passa da piano a
+esecuzione, verifica, revisione e approvazione. Dopo la riapertura dello
+stesso archivio, l'ultimo passo resta salvato e il rilascio senza la prova
+richiesta è ancora bloccato. Un errore simulato prima del punto di ripresa
+annulla anche l'avanzamento e l'evento. Da collegare al pannello senza
+trasformare un cambio di stato in un rilascio automatico.
+
+Riferimento per la distinzione tra revisione, stato e rilascio:
+[GitHub: protezione dei rami](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
+Nessun file esterno copiato e nessuna nuova dipendenza.

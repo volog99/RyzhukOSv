@@ -58,6 +58,9 @@ class ContractRepository:
             self._db.executescript(SCHEMA)
             self._db.commit()
 
+    def shares_storage(self, db: sqlite3.Connection, lock: Any) -> bool:
+        return self._db is db and self._lock is lock
+
     def _access(self):
         return nullcontext() if getattr(self._transaction_state, "active", False) else self._lock
 
