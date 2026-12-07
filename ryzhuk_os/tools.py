@@ -34,6 +34,7 @@ import subprocess
 import sys
 
 from . import sandbox
+from .terminal_input_adapter import InvalidTerminalCommand, validate_terminal_command
 
 FENCE = re.compile(r"```(?:shell|bash|sh|cmd|console)\s*\n(.*?)```", re.S)
 CALL_FENCE = re.compile(r"```(?:strumento|tool)\s*\n(.*?)```", re.S)
@@ -152,9 +153,7 @@ def _native_name(server: str, tool: str) -> str:
     return cleaned[:64]
 
 
-def native_schemas(
-    available, provider: str
-) -> tuple[list[dict], dict[str, tuple[str, str]]]:
+def native_schemas(available, provider: str) -> tuple[list[dict], dict[str, tuple[str, str]]]:
     """Gli strumenti nella forma che un provider accetta come «tools».
 
     Restituisce gli schemi (Anthropic `input_schema`, OpenAI `parameters`) e una
@@ -166,9 +165,7 @@ def native_schemas(
     for server, tools in available:
         for tool in tools:
             name = _native_name(server, tool["name"])
-            description = " ".join(
-                (tool.get("description") or tool.get("title") or "").split()
-            )
+            description = " ".join((tool.get("description") or tool.get("title") or "").split())
             input_schema = dict(tool.get("inputSchema") or {})
             input_schema.setdefault("type", "object")
             if provider == "anthropic":
@@ -230,10 +227,7 @@ def split_command(command: str) -> list[str]:
     """
     parts = shlex.split(command, posix=not sys.platform.startswith("win"))
     if sys.platform.startswith("win"):
-        parts = [
-            p[1:-1] if len(p) >= 2 and p[0] == p[-1] and p[0] in "\"'" else p
-            for p in parts
-        ]
+        parts = [p[1:-1] if len(p) >= 2 and p[0] == p[-1] and p[0] in "\"'" else p for p in parts]
     return parts
 
 
@@ -245,9 +239,10 @@ def permitted(command: str, allow: list[str]) -> tuple[bool, str]:
     comando e basta. Il confronto e' sui primi token, cosi' `git` consente
     `git status` ma non `gitosi-qualunque-cosa`.
     """
-    command = (command or "").strip()
-    if not command:
-        return False, "comando vuoto"
+    try:
+        command = validate_terminal_command(command).strip()
+    except InvalidTerminalCommand as error:
+        return False, f"input terminale non valido: {error}"
     if not allow:
         return False, "nessun comando e' stato consentito a questo agente"
     for symbol in ("&&", "||", ";", "|", ">", "<", "`", "$(", "\n"):
@@ -267,14 +262,10 @@ def permitted(command: str, allow: list[str]) -> tuple[bool, str]:
         wanted = split_command(prefix)
         if wanted and parts[: len(wanted)] == wanted:
             return True, ""
-    return False, (f"«{
-        parts[0]}» non e' fra i comandi consentiti ({
-        ', '.join(allow)})")
+    return False, f"«{parts[0]}» non e' fra i comandi consentiti ({', '.join(allow)})"
 
 
-def run(
-    command: str, cwd: str, timeout: float = TIMEOUT, sandboxed: bool = False
-) -> dict:
+def run(command: str, cwd: str, timeout: float = TIMEOUT, sandboxed: bool = False) -> dict:
     """Esegue un comando gia' autorizzato e riporta cosa e' successo.
 
     Niente shell di sistema: il comando viene passato come lista di argomenti,

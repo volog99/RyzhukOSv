@@ -21,6 +21,7 @@ license/security checks before materializing a skill.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from enum import Enum
 
@@ -48,7 +49,13 @@ SKILL_CATALOG = (
         "mirofish-simulation",
         "MiroFish swarm scenario simulation",
         SkillKind.EXTERNAL,
-        ("scenario-simulation", "multi-agent-simulation", "prediction", "social-simulation", "what-if-analysis"),
+        (
+            "scenario-simulation",
+            "multi-agent-simulation",
+            "prediction",
+            "social-simulation",
+            "what-if-analysis",
+        ),
         ("scenario simulation", "what if", "swarm simulation", "forecast scenario", "MiroFish"),
         "https://github.com/xion516/MiroFish",
         "AGPL-3.0",
@@ -83,6 +90,54 @@ SKILL_CATALOG = (
         "https://github.com/pbakaus/impeccable",
         "Apache-2.0",
         "Use for UI shape, audit, polish, responsive and interaction quality.",
+    ),
+    SkillDefinition(
+        "task-execution",
+        "Task execution",
+        SkillKind.INTERNAL,
+        ("execution", "implementation", "work-orders"),
+        ("implement", "execute", "apply"),
+        notes="Execute only the assigned Work Order within granted tools.",
+    ),
+    SkillDefinition(
+        "code-standards",
+        "Code standards and style",
+        SkillKind.INTERNAL,
+        ("lint", "formatting", "maintainability"),
+        ("style", "lint", "format"),
+        notes="Repository-local standards are authoritative.",
+    ),
+    SkillDefinition(
+        "quality-gates",
+        "Quality gate orchestration",
+        SkillKind.INTERNAL,
+        ("quality", "acceptance", "verification"),
+        ("quality gate", "acceptance", "verify"),
+        notes="Combines tests, review and acceptance evidence.",
+    ),
+    SkillDefinition(
+        "repository-research",
+        "Repository research",
+        SkillKind.INTERNAL,
+        ("repository", "code-search", "provenance"),
+        ("repository", "codebase", "source tree"),
+        notes="Search before editing and preserve provenance.",
+    ),
+    SkillDefinition(
+        "source-validation",
+        "Source validation",
+        SkillKind.INTERNAL,
+        ("source-validation", "provenance", "evidence"),
+        ("source", "citation", "provenance"),
+        notes="Prefer primary sources and record evidence.",
+    ),
+    SkillDefinition(
+        "api-design",
+        "API and interface design",
+        SkillKind.INTERNAL,
+        ("api", "interfaces", "contracts"),
+        ("API", "endpoint", "contract"),
+        notes="Keep contracts explicit and backward compatible.",
     ),
     SkillDefinition(
         "task-decomposition",
@@ -257,9 +312,8 @@ def skills_for_capabilities(
             skill.skill_id,
         ),
     )
-    return tuple(
-        skill for skill in ranked if required & set(skill.capabilities)
-    )[:limit]
+    return tuple(skill for skill in ranked if required & set(skill.capabilities))[:limit]
+
 
 def resolve_skill_ids(
     *,
@@ -280,11 +334,21 @@ def resolve_skill_ids(
     for skill in SKILL_CATALOG:
         if skill.skill_id in selected:
             continue
-        if any(trigger.casefold() in text for trigger in skill.activation_triggers):
+        if any(
+            re.search(r"(?<!\w)" + re.escape(trigger.casefold()) + r"(?!\w)", text)
+            for trigger in skill.activation_triggers
+        ):
             selected.append(skill.skill_id)
         if len(selected) >= limit:
             break
     return tuple(selected[:limit])
 
 
-__all__ = ["SKILL_CATALOG", "SkillDefinition", "SkillKind", "get_skill", "skills_for_capabilities", "resolve_skill_ids"]
+__all__ = [
+    "SKILL_CATALOG",
+    "SkillDefinition",
+    "SkillKind",
+    "get_skill",
+    "skills_for_capabilities",
+    "resolve_skill_ids",
+]

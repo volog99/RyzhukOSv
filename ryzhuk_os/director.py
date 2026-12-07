@@ -80,9 +80,9 @@ class Director:
         for proposal in proposals:
             unknown = set(proposal.depends_on) - proposal_keys
             if unknown:
-                raise DirectorError(f"proposal {
-                        proposal.key} has unknown dependencies: {
-                        sorted(unknown)}")
+                raise DirectorError(
+                    f"proposal {proposal.key} has unknown dependencies: {sorted(unknown)}"
+                )
 
         self._assert_acyclic(proposals)
         ids: dict[str, str] = {}
@@ -106,7 +106,7 @@ class Director:
         # Assignment is deliberately a second phase: all dependency IDs exist
         # before any agent receives an order.
         for proposal in proposals:
-            if proposal.assigned_agent:
+            if proposal.assigned_agent and not proposal.depends_on:
                 self.work_orders.assign(ids[proposal.key], proposal.assigned_agent)
 
         return ExecutionPlan(

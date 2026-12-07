@@ -500,3 +500,44 @@ print(len(codec._REGISTRY))"
 # 218 decoratori @route, 190 path distinti
 Select-String -Path ryzhuk_os\server.py -Pattern '@route\("([A-Z]+)",\s*"(/api/[^"]*)"'
 ```
+
+## Allineamento inventario dopo integrazione backup — 2026-12-07
+
+Le righe attestano presenza nel codice e registrazione, non utilizzo end-to-end degli adapter.
+
+| rz.data.access_grant | ryzhuk.access.grant | AccessGrant | ryzhuk_os/contracts/control_plane.py | 1.0 | implemented | inventario |
+| rz.event.agent_event | ryzhuk.agent.event | AgentEvent | ryzhuk_os/contracts/control_plane.py | 1.0 | implemented | inventario |
+| rz.data.agent_identity | ryzhuk.agent.identity | AgentIdentity | ryzhuk_os/contracts/control_plane.py | 1.0 | implemented | inventario |
+| rz.data.capability_request | ryzhuk.capability.request | CapabilityRequest | ryzhuk_os/contracts/control_plane.py | 1.0 | implemented | inventario |
+| rz.data.correction_request | ryzhuk.correction.request | CorrectionRequest | ryzhuk_os/contracts/control_plane.py | 1.0 | implemented | inventario |
+| rz.data.development_evidence | ryzhuk.development.evidence | EvidenceRef | ryzhuk_os/contracts/development.py | 1.0 | implemented | inventario |
+| rz.data.development_failure | ryzhuk.development.failure | StructuredFailure | ryzhuk_os/contracts/development.py | 1.0 | implemented | inventario |
+| rz.data.development_result | ryzhuk.development.result | DevelopmentResult | ryzhuk_os/contracts/development.py | 1.0 | implemented | inventario |
+| rz.data.peer_capability | ryzhuk.peer.capability | PeerCapability | ryzhuk_os/contracts/peer.py | 1.0 | implemented | inventario |
+| rz.data.peer_card | ryzhuk.peer.card | PeerCard | ryzhuk_os/contracts/peer.py | 1.0 | implemented | inventario |
+| rz.data.peer_envelope | ryzhuk.peer.envelope | PeerEnvelope | ryzhuk_os/contracts/transport.py | 1.0 | implemented | inventario |
+| rz.data.peer_identity | ryzhuk.peer.identity | PeerIdentity | ryzhuk_os/contracts/peer.py | 1.0 | implemented | inventario |
+| rz.data.peer_pairing | ryzhuk.peer.pairing | PairingRecord | ryzhuk_os/contracts/transport.py | 1.0 | implemented | inventario |
+| rz.data.verification_outcome | ryzhuk.verification.outcome | VerificationOutcome | ryzhuk_os/contracts/control_plane.py | 1.0 | implemented | inventario |
+| rz.api.director_messages | GET | /api/director/messages | owner/internal | implemented | inventario |
+| rz.api.director_say | POST | /api/director/say | owner/internal | implemented | inventario |
+| rz.api.integrations | GET | /api/integrations | owner/internal | implemented | inventario |
+| rz.api.marketplace_approve | POST | /api/marketplace/approve | owner/internal | implemented | inventario |
+| rz.api.marketplace_check_updates | GET | /api/marketplace/check-updates | owner/internal | implemented | inventario |
+| rz.api.marketplace_disable | POST | /api/marketplace/disable | owner/internal | implemented | inventario |
+| rz.api.marketplace_discover | POST | /api/marketplace/discover | owner/internal | implemented | inventario |
+| rz.api.marketplace_discover_online | GET | /api/marketplace/discover-online | owner/internal | implemented | inventario |
+| rz.api.marketplace_install | POST | /api/marketplace/install | owner/internal | implemented | inventario |
+| rz.api.marketplace_packages | GET | /api/marketplace/packages | owner/internal | implemented | inventario |
+| rz.api.marketplace_preflight | POST | /api/marketplace/preflight | owner/internal | implemented | inventario |
+| rz.api.marketplace_update | POST | /api/marketplace/update | owner/internal | implemented | inventario |
+| rz.api.marketplace_verify | POST | /api/marketplace/verify | owner/internal | implemented | inventario |
+| rz.api.model_lab_compute_plan | POST | /api/model-lab/compute-plan | owner/internal | implemented | inventario |
+| rz.api.model_lab_release_candidate | POST | /api/model-lab/release-candidate | owner/internal | implemented | inventario |
+| rz.api.operating_execute | POST | /api/operating/execute | owner/internal | implemented | inventario |
+| rz.api.operating_health | GET | /api/operating/health | owner/internal | implemented | inventario |
+| rz.api.operating_observability | GET | /api/operating/observability | owner/internal | implemented | inventario |
+| rz.api.operating_work_orders_prepare | POST | /api/operating/work-orders/([^/]+)/prepare | owner/internal | implemented | inventario |
+| rz.api.organization | GET | /api/organization | owner/internal | implemented | inventario |
+| rz.api.organization_director | PATCH | /api/organization/director | owner/internal | implemented | inventario |
+| rz.api.rooms_a_f0_9_leader | PATCH | /api/rooms/([a-f0-9]+)/leader | owner/internal | implemented | inventario |

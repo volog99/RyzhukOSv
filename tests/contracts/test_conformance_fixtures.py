@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from agenthub.contracts import decode_contract
+from ryzhuk_os.contracts import decode_contract
 
 
 class TestConformanceFixtures(unittest.TestCase):

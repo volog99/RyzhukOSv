@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from pathlib import Path
+from typing import Any, Callable
 
 from .agent_inbox import AgentInbox
 from .agent_message_bus import AgentMessage, AgentMessageBus
 from .artifact_store import ArtifactStore
 from .contracts.events import EventEnvelope
+from .native_edit import EditProposal, EditReceipt, NativeEditor
 from .work_orders import WorkOrderEngine
 
 
@@ -128,6 +130,59 @@ class AgentWorkspace:
         )
         self.repository.append_event(event)
         return digest
+
+    def _editable_order(self, work_order_id: str):
+        order = self.work_orders.get(work_order_id)
+        if order.assigned_agent != self.agent_id or order.state not in {"assigned", "in_progress"}:
+            raise PermissionError("work order not assigned to this active agent")
+        return order
+
+    def propose_native_edit(
+        self,
+        *,
+        root: str | Path,
+        work_order_id: str,
+        path: str,
+        search: str,
+        replace: str,
+    ) -> EditProposal:
+        """Prepare a patch without writing; only for this agent's assigned work."""
+        self._editable_order(work_order_id)
+        return NativeEditor(root).propose_replace(
+            work_order_id=work_order_id,
+            agent_id=self.agent_id,
+            path=path,
+            search=search,
+            replace=replace,
+        )
+
+    def apply_native_edit(
+        self,
+        *,
+        root: str | Path,
+        proposal: EditProposal,
+        authorize: Callable[[EditProposal], bool],
+    ) -> EditReceipt:
+        """Require active WorkOrder, host policy approval, and durable audit event."""
+        order = self._editable_order(proposal.work_order_id)
+        if proposal.agent_id != self.agent_id or not callable(authorize):
+            raise PermissionError("invalid agent or missing edit authorization")
+
+        def checked_permission(candidate: EditProposal) -> bool:
+            if not authorize(candidate):
+                return False
+            # Audit approval must succeed BEFORE the first filesystem mutation.
+            self.record_decision(
+                project_id=order.project_id,
+                task_id=order.id,
+                decision="native_edit_authorized",
+                rationale="approved file patch for assigned work order",
+                evidence_refs=(candidate.path, candidate.original_sha256 or "new_file"),
+            )
+            return True
+
+        # The host callback must check task-scoped capability and permitted root.
+        return NativeEditor(root).apply(proposal, authorize=checked_permission)
 
     def send(self, message: AgentMessage) -> str:
         if message.sender != self.agent_id:

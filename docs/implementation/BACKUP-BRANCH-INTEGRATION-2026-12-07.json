@@ -1,0 +1,75 @@
+{
+  "python": "3.12.16",
+  "original_main": "550db4f794eba1a812faf196940cb02845faf279",
+  "comparison_baseline": "28f489a",
+  "network": "external DNS and socket connections denied with process-wide Python audit guard; loopback allowed",
+  "baseline": {
+    "passed": 2827,
+    "failed": 31,
+    "skipped": 16,
+    "errors": 1,
+    "subtests_passed": 220
+  },
+  "integrated": {
+    "passed": 2913,
+    "failed": 15,
+    "skipped": 16,
+    "errors": 1,
+    "subtests_passed": 244
+  },
+  "focused": {
+    "passed": 253,
+    "subtests_passed": 36
+  },
+  "comparison": {
+    "new_failures": [],
+    "fixed_failures": [
+      "tests.test_agent_integration::test_director_to_agent_completion_end_to_end",
+      "tests.test_autonomous_cycle::test_approved_review_closes_cycle",
+      "tests.test_autonomous_cycle::test_rejected_review_creates_correction_order",
+      "tests.test_autonomous_execution_cycle::test_execution_drains_until_idle",
+      "tests.test_autonomous_execution_cycle::test_execution_retries_transient_failure",
+      "tests.test_director::test_director_creates_dependency_graph_before_assignment",
+      "tests.test_graph_dynamic_workflow::test_dynamic_workflow_creates_bounded_branches",
+      "tests.test_graph_dynamic_workflow::test_graph_layers_and_critical_path",
+      "tests.test_graph_dynamic_workflow::test_graph_rejects_missing_dependency",
+      "tests.test_scheduler_execution_engine::test_execution_engine_checkpoints_and_completes",
+      "tests.test_scheduler_execution_engine::test_scheduler_capacity_is_bounded",
+      "tests.test_scheduler_execution_engine::test_scheduler_waits_for_dependencies",
+      "tests.test_skill_catalog::test_conditional_skill_resolution_is_bounded",
+      "tests.test_skill_tool_policy::test_security_skill_selects_security_routing",
+      "tests.test_skill_tool_policy::test_skills_never_expand_agent_tools",
+      "tests.test_skill_tool_policy::test_visual_skills_select_vision_capability"
+    ],
+    "remaining_failures": [
+      "tests.test_context_broker::test_repository_index_source",
+      "tests.test_evaluation_score::test_score_rewards_quality_and_reliability",
+      "tests.test_local_simulation_runtime::test_local_runtime_consumes_derived_dataset_and_records_events",
+      "tests.test_local_simulation_world::test_bounded_world_records_observation_and_action_events",
+      "tests.test_local_simulation_world::test_event_sequence_is_deterministic",
+      "tests.test_local_simulation_world::test_policy_rejects_unapproved_actions",
+      "tests.test_long_running_runtime::test_resume_uses_compact_checkpoint_not_transcript",
+      "tests.test_provider_executor::test_authorized_terminal_loop_is_bounded_and_feeds_results",
+      "tests.test_recovery_controller::test_recovery_controller_escalates_after_one_insufficient_reuse",
+      "tests.test_recovery_controller::test_recovery_controller_reuses_before_escalation",
+      "tests.test_ryzhuk_os.TestA2a::test_send_message_posts_json_rpc",
+      "tests.test_ryzhuk_os.TestEvents::test_dispatch_posts_to_matching_hooks_only",
+      "tests.test_ryzhuk_os.TestEventsHttp::test_emit_runs_the_bus",
+      "tests.test_ryzhuk_os.TestMapFixesPage::test_room_messages_carry_the_attachments",
+      "tests.test_safe_http::test_rejects_private_literal_address",
+      "tests.test_workspace_index::test_workspace_index_scopes_and_ranks"
+    ]
+  },
+  "native_f1_groups_passed": 5,
+  "contract_registry": {
+    "contracts": 63,
+    "routes": 303
+  },
+  "limitations": [
+    "Browser suite not run",
+    "No real provider execution",
+    "Windows not run",
+    "Python 3.10/3.11 not run",
+    "Global gates retain pre-existing failures"
+  ]
+}

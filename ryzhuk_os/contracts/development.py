@@ -7,7 +7,6 @@ from typing import Any, ClassVar
 from .codec import register_contract
 from .common import ContractValidationError, require_text, utc_now
 
-
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 STATUSES = frozenset(
     {"accepted", "running", "verifying", "awaiting_approval", "succeeded", "failed", "cancelled"}

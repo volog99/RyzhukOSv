@@ -1,10 +1,9 @@
 import hashlib
 import unittest
 
-from agenthub.contracts.common import ContractValidationError, canonical_json
-
-from agenthub.contracts import decode_contract, encode_contract
-from agenthub.contracts.transport import PairingRecord, PeerEnvelope
+from ryzhuk_os.contracts import decode_contract, encode_contract
+from ryzhuk_os.contracts.common import ContractValidationError, canonical_json
+from ryzhuk_os.contracts.transport import PairingRecord, PeerEnvelope
 
 
 def envelope(**changes) -> PeerEnvelope:

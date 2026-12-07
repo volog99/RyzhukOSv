@@ -84,9 +84,7 @@ class DevelopmentWorkflow:
         if event == "fail":
             failure_value = data.get("failure")
             if not isinstance(failure_value, StructuredFailure):
-                raise ContractValidationError(
-                    "failure transition requires StructuredFailure"
-                )
+                raise ContractValidationError("failure transition requires StructuredFailure")
             return self.fail(work_order_id, failure_value)
         raise ContractValidationError("unsupported transition event: " + event)
 
@@ -109,16 +107,25 @@ class DevelopmentWorkflow:
         require_text("action", action)
         self._approval_counter += 1
         approval_id = f"approval-{work_order_id}-{self._approval_counter}"
-        self._save(work_order_id, "awaiting_approval", WorkOrderStatus.AWAITING_APPROVAL, approval_id)
+        self._save(
+            work_order_id, "awaiting_approval", WorkOrderStatus.AWAITING_APPROVAL, approval_id
+        )
         return approval_id
 
     def fail(self, work_order_id: str, failure: StructuredFailure) -> DevelopmentResult:
         current = self.get(work_order_id)
         if current.status not in {"running", "verifying", "awaiting_approval"}:
             raise ContractValidationError("failure transition is not allowed")
-        updated = replace(current, status="failed", failure=failure, finished_at=current.finished_at or current.created_at)
+        updated = replace(
+            current,
+            status="failed",
+            failure=failure,
+            finished_at=current.finished_at or current.created_at,
+        )
         self._results[work_order_id] = updated
-        self._orders[work_order_id] = replace(self._orders[work_order_id], status=WorkOrderStatus.FAILED)
+        self._orders[work_order_id] = replace(
+            self._orders[work_order_id], status=WorkOrderStatus.FAILED
+        )
         return updated
 
     def cancel(self, work_order_id: str, reason: str) -> DevelopmentResult:
@@ -127,9 +134,16 @@ class DevelopmentWorkflow:
         if current.status in {"succeeded", "failed", "cancelled"}:
             raise ContractValidationError("terminal work order cannot be cancelled")
         failure = StructuredFailure("CANCELLED", "workflow", reason, False, False)
-        updated = replace(current, status="cancelled", failure=failure, finished_at=current.finished_at or current.created_at)
+        updated = replace(
+            current,
+            status="cancelled",
+            failure=failure,
+            finished_at=current.finished_at or current.created_at,
+        )
         self._results[work_order_id] = updated
-        self._orders[work_order_id] = replace(self._orders[work_order_id], status=WorkOrderStatus.CANCELLED)
+        self._orders[work_order_id] = replace(
+            self._orders[work_order_id], status=WorkOrderStatus.CANCELLED
+        )
         return updated
 
     def _result(self, work_order_id: str, status: str) -> DevelopmentResult:
@@ -149,7 +163,11 @@ class DevelopmentWorkflow:
         approval_request_id: str | None = None,
     ) -> DevelopmentResult:
         current = self.get(work_order_id)
-        updated = replace(current, status=status, approval_request_id=approval_request_id or current.approval_request_id)
+        updated = replace(
+            current,
+            status=status,
+            approval_request_id=approval_request_id or current.approval_request_id,
+        )
         self._results[work_order_id] = updated
         self._orders[work_order_id] = replace(self._orders[work_order_id], status=work_order_status)
         return updated

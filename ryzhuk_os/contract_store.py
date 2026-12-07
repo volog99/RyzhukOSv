@@ -50,6 +50,8 @@ class ContractRepository:
         self._db = db
         self._lock = lock
         with self._lock:
+            if self._db.row_factory is None:
+                self._db.row_factory = sqlite3.Row
             self._db.executescript(SCHEMA)
             self._db.commit()
 
@@ -100,7 +102,7 @@ class ContractRepository:
                     contract_id,
                     _text(getattr(stored, "schema_version", "")),
                     _text(getattr(stored, "project_id", "")),
-                    _text(getattr(stored, "status", "")),
+                    _text(getattr(stored, "status", getattr(stored, "state", ""))),
                     next_revision,
                     payload,
                     now,
@@ -143,9 +145,7 @@ class ContractRepository:
                 return None
             return decode_contract(json.loads(row["payload"]))
 
-    def list(
-        self, contract_type: str, project_id: str = "", status: str = ""
-    ) -> List[Any]:
+    def list(self, contract_type: str, project_id: str = "", status: str = "") -> List[Any]:
         with self._lock:
             sql = "SELECT payload FROM contract_records WHERE contract_type=?"
             args: List[Any] = [contract_type]

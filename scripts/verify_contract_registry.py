@@ -65,7 +65,7 @@ def _server_paths() -> set[str]:
 def _documented(doc: str) -> tuple[set[str], set[str], list[str], list[str]]:
     """Restituisce (contratti, path, ID contratto, ID API) documentati."""
     data_rows = re.findall(
-        r"^\| (rz\.[a-z]+\.[a-z0-9_]+) \| ([a-z-]+) \| (\w+) \| ([\w/.]+) \| ([\d.]+) "
+        r"^\| (rz\.[a-z]+\.[a-z0-9_]+) \| ([a-z][a-z0-9_.-]*) \| (\w+) \| ([\w/.]+) \| ([\d.]+) "
         r"\| (implemented) \|",
         doc,
         re.MULTILINE,
@@ -109,7 +109,7 @@ def main() -> int:
         problems.append(f"contratti inventati: {extra}")
     if paths != server_paths:
         problems.append(f"rotte senza riga: {sorted(server_paths - paths)}")
-        problems.append(f"righe per rotte inesistenti: { sorted( paths - server_paths)}")
+        problems.append(f"righe per rotte inesistenti: {sorted(paths - server_paths)}")
     for contract_id in contract_ids:
         if not re.fullmatch(r"rz\.(data|event)\.[a-z0-9_]+", contract_id):
             problems.append(f"ID contratto fuori formato: {contract_id}")

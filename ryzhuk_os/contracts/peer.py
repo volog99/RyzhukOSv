@@ -9,7 +9,6 @@ from .codec import register_contract
 from .common import ContractValidationError, require_text
 from .work_order import RiskLevel
 
-
 SUPPORTED_PROTOCOL_VERSION = "1.0"
 _FINGERPRINT = re.compile(r"^(?:sha256:)?[0-9a-fA-F]{64}$")
 
@@ -60,7 +59,9 @@ class PeerIdentity:
         _version_list(self.protocol_versions)
         fingerprint = require_text("public_key_fingerprint", self.public_key_fingerprint)
         if not _FINGERPRINT.fullmatch(fingerprint):
-            raise ContractValidationError("public_key_fingerprint is not a valid SHA-256 fingerprint")
+            raise ContractValidationError(
+                "public_key_fingerprint is not a valid SHA-256 fingerprint"
+            )
         _timestamp("created_at", self.created_at)
         if any(not isinstance(key, str) or not key.strip() for key in self.metadata):
             raise ContractValidationError("metadata keys must be non-empty strings")

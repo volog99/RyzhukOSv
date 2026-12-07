@@ -96,6 +96,8 @@ class PromptPackage:
     token_budget: int
     estimated_input_tokens: int
     cache_key: str
+    authorized_tools: tuple[str, ...] = ()
+    model_alias: str = ""
 
     @property
     def text(self) -> str:
@@ -151,6 +153,8 @@ class PromptArchitect:
         extra_constraints: tuple[str, ...] = (),
         token_budget: int | None = None,
         active_skills: tuple[str, ...] = (),
+        authorized_tools: tuple[str, ...] = (),
+        model_alias: str = "",
     ) -> PromptPackage:
         criteria = tuple(order.acceptance_criteria)
         constraints = tuple(
@@ -166,16 +170,14 @@ class PromptArchitect:
         )
         context_block = context.strip()
         if context_block:
-            context_block = (
-                "\nTARGETED CONTEXT (use only what is relevant):\n" + context_block
-            )
+            context_block = "\nTARGETED CONTEXT (use only what is relevant):\n" + context_block
         task = (
             f"WORK ORDER: {order.id}\n"
             f"ROLE: {agent.role}\n"
             f"OBJECTIVE: {order.objective}\n"
             f"WORK KIND: {self._infer_kind(order)}\n"
             f"ACTIVE SKILLS: {self._bullets(active_skills)}\n"
-            f"AUTHORIZED TOOLS: {self._bullets(agent.tools)}\n"
+            f"AUTHORIZED TOOLS: {self._bullets(authorized_tools)}\n"
             f"ACCEPTANCE: {self._bullets(criteria)}\n"
             f"CONSTRAINTS: {self._bullets(constraints)}"
             f"{context_block}\n"
@@ -206,6 +208,8 @@ class PromptArchitect:
             token_budget=min(max(estimated, 1), max(budget, 1)),
             estimated_input_tokens=estimated,
             cache_key=self.cache_key(agent, order, context_refs, extra_constraints),
+            authorized_tools=tuple(authorized_tools),
+            model_alias=model_alias,
         )
 
     def critique(self, package: PromptPackage) -> PromptQuality:
@@ -300,12 +304,16 @@ class AgentLifecycleManager:
         active.add(work_order_id)
         self.states[agent_id] = AgentState.WORKING
 
-    def deactivate(self, agent_id: str, work_order_id: str, state: AgentState = AgentState.READY) -> None:
+    def deactivate(
+        self, agent_id: str, work_order_id: str, state: AgentState = AgentState.READY
+    ) -> None:
         self.active_tasks[agent_id].discard(work_order_id)
         self.states[agent_id] = state if self.active_tasks[agent_id] else AgentState.DORMANT
 
     def dormant(self) -> tuple[str, ...]:
-        return tuple(agent_id for agent_id, state in self.states.items() if state is AgentState.DORMANT)
+        return tuple(
+            agent_id for agent_id, state in self.states.items() if state is AgentState.DORMANT
+        )
 
 
 class TeamBuilder:
@@ -314,11 +322,15 @@ class TeamBuilder:
     def __init__(self, specs: Iterable[AgentSpec]):
         self.specs = tuple(specs)
 
-    def select(self, required_capabilities: Iterable[str], *, max_agents: int = 6) -> tuple[AgentSpec, ...]:
+    def select(
+        self, required_capabilities: Iterable[str], *, max_agents: int = 6
+    ) -> tuple[AgentSpec, ...]:
         required = set(required_capabilities)
         selected: list[AgentSpec] = []
         covered: set[str] = set()
-        for spec in sorted(self.specs, key=lambda item: (-len(set(item.capabilities) & required), item.agent_id)):
+        for spec in sorted(
+            self.specs, key=lambda item: (-len(set(item.capabilities) & required), item.agent_id)
+        ):
             gain = set(spec.capabilities) & required - covered
             if gain:
                 selected.append(spec)
@@ -430,6 +442,10 @@ class LeadAgent:
             agent_skills=agent.skills,
             work_order_text=f"{order.title} {order.objective} {need}",
         )
+        # Import locally to keep the policy's AgentSpec dependency acyclic.
+        from .skill_tool_policy import SkillToolPolicy
+
+        runtime = SkillToolPolicy().resolve(agent=agent, order=order, need=need)
         package = self.prompts.build(
             agent=agent,
             order=order,
@@ -438,6 +454,8 @@ class LeadAgent:
             extra_constraints=extra_constraints,
             token_budget=budget,
             active_skills=active_skills,
+            authorized_tools=runtime.authorized_tools,
+            model_alias=runtime.model_alias,
         )
         quality = self.prompts.critique(package)
         if quality.missing:
@@ -496,7 +514,14 @@ DEFAULT_AGENT_SPECS = (
         "code-specialist",
         "Code Specialist",
         ("coding", "implementation", "testing"),
-        skills=("task-execution", "code-standards", "test-writing", "debugging", "git-workflow", "playwright-e2e"),
+        skills=(
+            "task-execution",
+            "code-standards",
+            "test-writing",
+            "debugging",
+            "git-workflow",
+            "playwright-e2e",
+        ),
         tools=("repository", "terminal", "test-runner", "playwright"),
         can_write=True,
     ),
@@ -504,7 +529,13 @@ DEFAULT_AGENT_SPECS = (
         "review-specialist",
         "Independent Reviewer",
         ("review", "quality", "security"),
-        skills=("code-review", "security-review", "quality-gates", "dependency-audit", "accessibility-review"),
+        skills=(
+            "code-review",
+            "security-review",
+            "quality-gates",
+            "dependency-audit",
+            "accessibility-review",
+        ),
         tools=("repository", "static-analysis", "security-scanner"),
         can_review=True,
     ),

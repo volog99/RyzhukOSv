@@ -83,13 +83,9 @@ class ExecutionEngine:
         if not 0.0 <= self.policy.min_quality <= 1.0:
             raise ValueError("min_quality must be between 0 and 1")
         self.skill_policy = SkillToolPolicy(default_model_alias=self.policy.model_alias)
-        self.scheduler = DependencyScheduler(
-            work_orders, max_parallel=self.policy.max_parallel
-        )
+        self.scheduler = DependencyScheduler(work_orders, max_parallel=self.policy.max_parallel)
 
-    def run_once(
-        self, *, mission_id: str, project_id: str = ""
-    ) -> tuple[ExecutionRecord, ...]:
+    def run_once(self, *, mission_id: str, project_id: str = "") -> tuple[ExecutionRecord, ...]:
         records: list[ExecutionRecord] = []
         for work_order_id in self.scheduler.snapshot(project_id).runnable:
             order = self.work_orders.get(work_order_id)
@@ -120,7 +116,6 @@ class ExecutionEngine:
     def _run_order(self, mission_id: str, order: WorkOrder) -> ExecutionRecord:
         agent = self.lead.agents[order.assigned_agent]
         last_routing: RoutingDecision | None = None
-        last_result: AgentExecutionResult | None = None
         last_plan = None
         repeated_failures: set[str] = set()
 
@@ -141,22 +136,23 @@ class ExecutionEngine:
                 summary="execution started" if attempt == 1 else f"retry attempt {attempt}",
             )
             try:
-                plan = self.skill_policy.resolve(
-                    agent=agent, order=order, need=order.objective
-                )
-                prompt = self.lead.prepare_prompt(
-                    order.id, agent.agent_id, need=order.objective
-                )
+                plan = self.skill_policy.resolve(agent=agent, order=order, need=order.objective)
+                prompt = self.lead.prepare_prompt(order.id, agent.agent_id, need=order.objective)
                 routing = route(
-                    self.skill_policy.route_request(
-                        plan=plan, agent=agent, order=order
-                    ),
+                    self.skill_policy.route_request(plan=plan, agent=agent, order=order),
                     gateway=self.gateway,
+                )
+                # Prompt and execution record must describe the same resolved plan.
+                from dataclasses import replace
+
+                prompt = replace(
+                    prompt,
+                    authorized_tools=plan.authorized_tools,
+                    model_alias=plan.model_alias,
                 )
                 last_plan = plan
                 last_routing = routing
                 result = self.executor.execute(prompt=prompt, routing=routing)
-                last_result = result
 
                 if result.blockers:
                     self.work_orders.block(order.id)
@@ -173,8 +169,14 @@ class ExecutionEngine:
                         token_spent=result.token_spent,
                     )
                     return ExecutionRecord(
-                        order.id, agent.agent_id, routing, result, state,
-                        plan.active_skills, plan.authorized_tools, attempt,
+                        order.id,
+                        agent.agent_id,
+                        routing,
+                        result,
+                        state,
+                        plan.active_skills,
+                        plan.authorized_tools,
+                        attempt,
                     )
 
                 self.work_orders.complete(order.id, result.artifact_refs)
@@ -214,8 +216,15 @@ class ExecutionEngine:
                     token_spent=result.token_spent,
                 )
                 return ExecutionRecord(
-                    order.id, agent.agent_id, routing, result, "completed",
-                    plan.active_skills, plan.authorized_tools, attempt, review_ids,
+                    order.id,
+                    agent.agent_id,
+                    routing,
+                    result,
+                    "completed",
+                    plan.active_skills,
+                    plan.authorized_tools,
+                    attempt,
+                    review_ids,
                 )
             except Exception as exc:
                 fingerprint = state_hash((type(exc).__name__, str(exc)))
@@ -260,8 +269,14 @@ class ExecutionEngine:
                     model_id=last_routing.chosen_id,
                 )
                 return ExecutionRecord(
-                    order.id, agent.agent_id, last_routing, failure_result, "failed",
-                    last_plan.active_skills, last_plan.authorized_tools, attempt,
+                    order.id,
+                    agent.agent_id,
+                    last_routing,
+                    failure_result,
+                    "failed",
+                    last_plan.active_skills,
+                    last_plan.authorized_tools,
+                    attempt,
                 )
             finally:
                 self.lead.lifecycle.deactivate(agent.agent_id, order.id)

@@ -1,10 +1,9 @@
 import unittest
 from decimal import Decimal
 
-from agenthub.contracts.common import ContractValidationError
-
-from agenthub.contracts.development import EvidenceRef, StructuredFailure
-from agenthub.contracts.work_order import (
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.development import EvidenceRef, StructuredFailure
+from ryzhuk_os.contracts.work_order import (
     Budget,
     DataClassification,
     Office,
@@ -12,7 +11,7 @@ from agenthub.contracts.work_order import (
     WorkOrder,
     WorkOrderStatus,
 )
-from agenthub.development_workflow import DevelopmentWorkflow
+from ryzhuk_os.development_workflow import DevelopmentWorkflow
 
 
 def order() -> WorkOrder:

@@ -1,10 +1,9 @@
 import unittest
 
-from agenthub.contracts.common import ContractValidationError
-
-from agenthub.contracts import decode_contract, encode_contract
-from agenthub.contracts.peer import PeerCapability, PeerCard, PeerIdentity
-from agenthub.contracts.work_order import RiskLevel
+from ryzhuk_os.contracts import decode_contract, encode_contract
+from ryzhuk_os.contracts.common import ContractValidationError
+from ryzhuk_os.contracts.peer import PeerCapability, PeerCard, PeerIdentity
+from ryzhuk_os.contracts.work_order import RiskLevel
 
 
 def capability(name: str = "repository.inspect") -> PeerCapability:

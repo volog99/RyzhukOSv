@@ -52,3 +52,14 @@ def test_conditional_skill_resolution_is_bounded() -> None:
     assert "task-execution" in skills
     assert "playwright-e2e" in skills
     assert len(skills) <= 4
+
+
+def test_ui_trigger_does_not_match_build_substring():
+    from ryzhuk_os.skill_catalog import resolve_skill_ids
+
+    assert "impeccable-ui" not in resolve_skill_ids(
+        agent_skills=("task-execution",), work_order_text="Build a feature"
+    )
+    assert "impeccable-ui" in resolve_skill_ids(
+        agent_skills=("task-execution",), work_order_text="Build a UI"
+    )

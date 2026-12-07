@@ -57,6 +57,12 @@ class WorkOrderStatus(str, Enum):
     CANCELLED = "cancelled"
     FAILED = "failed"
     QUARANTINED = "quarantined"
+    # Aggiunti in coda, non nel punto logico del flusso: `durable.NORMATIVE_ORDER`
+    # prende i primi 16 valori dell'enum per posizione, e il flusso di sviluppo dei
+    # peer (`development_workflow.py`) ha bisogno di questi due stati senza
+    # cambiare il percorso normativo gia' persistito.
+    VERIFYING = "verifying"
+    AWAITING_APPROVAL = "awaiting_approval"
 
 
 @dataclass(frozen=True)
@@ -182,9 +188,7 @@ class WorkOrder:
             acceptance_criteria=tuple(data.get("acceptanceCriteria", ())),
             required_evidence=tuple(data.get("requiredEvidence", ())),
             risk_level=RiskLevel(str(data.get("riskLevel", ""))),
-            data_classification=DataClassification(
-                str(data.get("dataClassification", ""))
-            ),
+            data_classification=DataClassification(str(data.get("dataClassification", ""))),
             inputs=dict(data.get("inputs", {})),
             constraints=tuple(data.get("constraints", ())),
             assumptions=tuple(data.get("assumptions", ())),
@@ -194,9 +198,7 @@ class WorkOrder:
             deadline=str(data.get("deadline", "")),
             dependencies=tuple(data.get("dependencies", ())),
             parent_id=str(data.get("parentId", "")),
-            status=WorkOrderStatus(
-                str(data.get("status", WorkOrderStatus.DRAFT.value))
-            ),
+            status=WorkOrderStatus(str(data.get("status", WorkOrderStatus.DRAFT.value))),
             attempt=int(data.get("attempt", 0)),
             correlation_id=str(data.get("correlationId", "")),
             artifacts=tuple(data.get("artifacts", ())),

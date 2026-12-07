@@ -24,6 +24,7 @@ class FakeExecutor:
 
 def make_engine():
     db = sqlite3.connect(":memory:", check_same_thread=False)
+    db.row_factory = sqlite3.Row
     repo = ContractRepository(db, threading.RLock())
     bus = AgentMessageBus(repo)
     orders = WorkOrderEngine(repo, bus)
@@ -38,7 +39,7 @@ def make_engine():
         work_orders=orders,
         runtime=LongRunningRuntime(),
         executor=FakeExecutor(),
-        gateway=Gateway(environ={}),
+        gateway=Gateway(environ={"OPENAI_API_KEY": "test-only", "GOOGLE_API_KEY": "test-only"}),
         policy=ExecutionPolicy(max_parallel=1),
     )
     return orders, engine

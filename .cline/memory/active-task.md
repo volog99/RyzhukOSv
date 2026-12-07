@@ -1,71 +1,122 @@
 # Active Task
 
-- Obiettivo: T-011c — Esportazione in Ollama, valutazione e promozione.
-- Stato: **completato, gate verde** (2026-09-27).
+- Obiettivo: Task 1 (P0, avviabilita') e Task 2 (completamento rinomina ADR-059).
+- Stato: **Task 1-4 completate** (2026-10-07): la suite `unittest` e' verde
+  (`OK (skipped=147)`, 2768 test). Resta rosso il controllo `pytest` del gate
+  (Task 5).
+
+## Task 1 - P0: l'app deve partire
+
+- Difetto: `ryzhuk_os/work_orders.py:13` importava `from .codec import register_contract`,
+  ma `ryzhuk_os/codec.py` non e' mai esistito in 648 commit
+  (`git log --all -- ryzhuk_os/codec.py` vuoto): `ryzhuk_os.server` non era
+  importabile e l'app non si avviava da un clone pulito. Presente anche su
+  `origin/master` (`6cfb597`).
+- Altri tre difetti dello stesso modulo, codice morto mai eseguito:
+  registrava un secondo `work-order@1.0` al posto del contratto canonico di
+  `ryzhuk_os/contracts/work_order.py` (registro T-004); `WorkOrder` senza
+  `to_dict`/`from_dict`; `start()` accettava solo `assigned`.
+- Prodotto: import corretto, `CONTRACT_TYPE = "execution-work-order"`,
+  `to_dict`/`from_dict`, `start()` accetta `{"ready", "assigned"}`,
+  regressione `TestWorkOrderContractIsReachable` in
+  `tests/contracts/test_work_order.py`.
+
+## Task 2 - Completamento della rinomina (scelta A del proprietario)
+
+- Difetto: la rinomina ADR-059 aveva lasciato in `agenthub/` 6 file tracciati
+  (`contracts/{__init__,development,peer,transport,work_order}.py`,
+  `development_workflow.py`). Il loro `__init__.py` importava ~20 moduli assenti
+  li', quindi il package non era importabile: 5 moduli di test rossi
+  (`Ran 5 tests, FAILED (errors=5)`), fra cui la conformita' delle fixture
+  `tests/fixtures/peer_contracts/*.json`.
 - Prodotto:
-  - `ryzhuk_os/model_lab/ollama_export.py` (nuovo): fusione adapter+base con
-    `peft`/`transformers` (`prepare_safetensors`), conversione GGUF con
-    `convert_hf_to_gguf.py` di llama.cpp (`convert_to_gguf`, usa `sys.executable`
-    del `.venv`), `write_modelfile` + `ollama_create` (subprocess), `export_model`
-    che compone i tre passi e ritorna nome Ollama + hash sha256 del file GGUF.
-    Commit llama.cpp fissato: `PINNED_LLAMA_CPP_COMMIT =
-    "9adc7f420c37641921b32e326b3d4a538256b878"` (clone in `data/tools/llama.cpp`,
-    non un sottomodulo git — il repo non ne porta).
-  - `ryzhuk_os/model_lab/eval_golden.py` (nuovo): `score_answer` (gruppi
-    soddisfatti/totali, alternative "|" case-insensitive), `evaluate_model`
-    (interroga Ollama via `/api/generate`), `run_comparison` (base vs candidato
-    sui 20 golden, soglia: media candidato > media base altrimenti `rejected`
-    con motivo; scrive il report in `data/eval/reports/`).
-  - `ryzhuk_os/model_lab/service.py`: `ModelLabService.export_to_ollama` (adapter
-    di un esperimento completato -> Candidate nel registro con provenienza
-    base/ricetta/dataset/hash GGUF, slot `candidate` impostato),
-    `export_base_to_ollama` (solo base, per il confronto alla pari),
-    `evaluate_candidate` (salva il report in `self.evaluations`, esposto in
-    `state()`). La promozione riusa `promotion.py`/`model_service.promote`
-    esistenti (stesso `control_plane`), nessuna rotta nuova per promuovere.
-  - `ryzhuk_os/server.py`: nuove rotte `POST /api/model-lab/export-ollama`,
-    `POST /api/model-lab/export-base-ollama`, `POST /api/model-lab/evaluate`
-    (tutte `solo-admin`, audit su `STORE.ledger`).
-  - `ryzhuk_os/web/index.html`: pannello Model Lab — pulsante «Esporta in
-    Ollama» per esperimento completato, «Esporta base in Ollama», «Valuta»
-    (mostra medie base/candidato, soglia, percorso report) e «Promuovi»
-    (riusa `/api/model/promote`) con esito visibile (CRLF preservato).
-  - `pyproject.toml`: extra `train` con `sentencepiece>=0.2` aggiunto (serve
-    alla conversione GGUF); `gguf-py` installato in editable dal clone
-    `data/tools/llama.cpp/gguf-py` (documentato qui, non in `pyproject.toml`
-    perché non è un pacchetto PyPI versionato per questo progetto).
-  - `.cline/memory/contract-registry.md`: 3 righe per le nuove rotte.
-  - `data/tools/llama.cpp` (clone, ignorato da git) + `data/tools/llama_cpp_commit.txt`.
-- Test: `tests/model_lab/test_ollama_export.py` (9 test: conversione/creazione
-  Ollama simulate, errori espliciti su script assente ed exit code non zero,
-  `export_model` end-to-end con stack mockato), `tests/model_lab/test_eval_golden.py`
-  (6 test: punteggio a gruppi, confronto promuovibile/rifiutato, report scritto
-  su disco), `tests/model_lab/test_model_lab_export.py` (5 test: esperimento non
-  completato, adapter assente, registrazione Candidate con provenienza,
-  valutazione salvata in stato, promozione rifiutata senza token valido).
-  `python -m unittest discover -s tests/model_lab` → 23/23 OK.
-- Prova reale: adapter T-011b (`data/model_lab/runs/t011b-smoke-run/adapter`,
-  base `Qwen/Qwen2.5-0.5B-Instruct`) esportato come **`ryzhuk-smoke:0.1`**
-  (531 MB) e il base come **`ryzhuk-base-qwen05:0.1`** (531 MB), entrambi
-  presenti in `ollama list`. Valutazione sui 20 golden: **base 0.375**,
-  **candidato 0.225** → soglia non superata, stato **`rejected`** (motivo:
-  "media del candidato non supera la media del base" — coerente con la nota
-  di T-011b: 30 passi su 24 esempi non bastano). Report:
-  `data/eval/reports/ryzhuk-smoke_0.1-1790511160.json`. Promozione tentata
-  senza token valido: rifiutata correttamente (`invalid or expired approval
-  token`); slot finali `stable=""`, `candidate="ollama-ryzhuk-smoke:0.1"`.
-  Script: `scripts/run_t011c_export.py` (+ `scripts/t011c_setup_tools.ps1`
-  per clone llama.cpp e installazione `gguf-py`/`sentencepiece`).
-- Gate finale: `python -m scripts.quality_gate` → verde (vedi log comando
-  eseguito nello stesso passaggio del commit).
-- Server: avviato in background su http://127.0.0.1:8801, verificato attivo.
-- Blocchi/limiti: nessuno bloccante. La valutazione con giudice LLM locale
-  (`qwen3.5:9b`) non è stata aggiunta: il punteggio deterministico sui gruppi
-  già decide la soglia, come richiesto; resta un'estensione futura se servirà
-  più sfumatura. Le risposte del candidato peggiorano rispetto al base sui
-  golden con solo 30 passi di addestramento — atteso, non un difetto della
-  pipeline di esportazione/valutazione.
+  - `git mv` di `contracts/{development,peer,transport}.py` in
+    `ryzhuk_os/contracts/` e di `development_workflow.py` in `ryzhuk_os/`;
+  - `agenthub/contracts/__init__.py` e `agenthub/contracts/work_order.py`
+    rimossi (la seconda era una copia obsoleta del contratto canonico);
+  - `ryzhuk_os/contracts/__init__.py` esporta i 7 nuovi nomi;
+  - `WorkOrderStatus` acquisisce `VERIFYING`/`AWAITING_APPROVAL` **in coda**
+    all'enum, con commento: `durable.NORMATIVE_ORDER` prende i primi 16 valori
+    per posizione, quindi metterli al posto logico avrebbe cambiato il percorso
+    normativo gia' persistito;
+  - i 5 moduli di test importano da `ryzhuk_os.*`.
+- Prove (Linux, Python 3.14.8 in `/tmp/v314`, non l'ambiente del proprietario):
+  - i 5 moduli: prima 5 errori, dopo 23/23 OK;
+  - `unittest tests.test_durable` + i 5 moduli + `contracts.test_work_order`:
+    53/53 OK;
+  - suite: 2747 test / 5F / 10E prima, 2765 test / 5F / 5E dopo (i 5 errori
+    `agenthub` sono spariti);
+  - `ruff check ryzhuk_os tests`: da 60 a 55 errori preesistenti, 0 nei file
+    toccati; `mypy` sui 5 file nuovi: nessun problema.
+- Flakiness osservata, non causata da questa modifica:
+  `test_ryzhuk_os.TestDesktop.test_the_protocol_appears_only_when_a_power_is_on`
+  fallisce a volte solo sotto il carico della suite intera (3/3 verde da solo).
+
+## Task 3 - Contratti Work Order: cablaggio mancante
+
+- `LeadAgent.attach_work_order_engine` e `LeadAgent.dispatch` non esistevano,
+  mentre il test del livello di orchestrazione li usa e i documenti li
+  descrivono: implementati sopra `WorkOrderEngine.create` (stessa persistenza,
+  stesse revisioni, stesso Message Bus). `dispatch` fallisce con `ValueError`
+  esplicito se manca il motore, se la missione e' ignota o se l'agente non e'
+  stato attivato (`OrchestrationState.ACTIVE`), quindi e' fail-closed.
+- `tests/test_cost_model_router.py` costruiva `ContractRepository()` senza
+  `db`/`lock` (firma attuale): ora usa un SQLite in memoria con `RLock`, come
+  gli altri test.
+- Lo stesso file dipendeva dai prezzi scaricati sulla macchina: i modelli del
+  catalogo OpenAI non sono in `pricing.TABLE`, quindi il Cost Governor li
+  considerava gratuiti e `zero_budget` non rifiutava nulla. Il test ora scrive
+  un listino proprio in una cartella temporanea (`pricing.CALENDAR_PATH`),
+  ripristinato con `addCleanup`.
+- `tests/test_model_pipeline_bridge.py` creava un `ModelArtifact` con
+  `hash="abc"`: dopo l'attestazione SHA-256 (2026-10-06) il candidato viene
+  rifiutato. Il test ora usa un digest valido e una provenienza.
+- Aggiunti 3 test per i percorsi di errore di `dispatch`.
+
+## Task 4 - Triage dei 5 fallimenti residui
+
+- `test_role_eval_code_set`: 5 righe del set `code` erano disallineate dal
+  sorgente. Causa: il commit "style: autofix Ruff baseline" ha riformattato
+  `ryzhuk_os/role_eval.py` e `ryzhuk_os/local_team.py` (fra l'altro unendo le
+  f-string multi-riga PEP 701, lasciando `{ x}` con lo spazio). Frammenti e
+  domande sono stati riscritti dal sorgente attuale; per code-14 la mutazione e'
+  ora sulla riga `return ... - float(` (il `+`), per code-21 il completamento
+  usa la forma avvolta della stessa espressione.
+- `test_agent_message_bus`: il test non passava `project_id`, quindi il terzo
+  messaggio (stesso destinatario e stesso task, altro progetto) risultava
+  pendente. Ora il filtro e' esplicito, come dice il nome del test.
+- `test_real_weight_lab`: `registry.slot()` restituisce un `ModelSlot` (il
+  prodotto usa `.artifact_id` in `model_management.py` e
+  `model_pipeline_bridge.py`); il test confrontava con una stringa.
+- `test_quality_gate`: il nipote ucciso dal timeout resta **zombie** (`stato: Z`
+  verificato in `/proc`), e `os.kill(pid, 0)` non solleva per uno zombie: il test
+  lo dichiarava vivo. Ora legge lo stato reale da `/proc/<pid>/stat`.
+- `test_compute_router.test_training_route`: la stima reale per 500M parametri e'
+  3.7 GB su 8 GB, quindi "local" e' coerente; il test usava un numero che non
+  corrispondeva alla formula. Ora verifica la regola con due soglie esplicite
+  (100M -> local, 20B -> remote).
+- `tests/test_ryzhuk_os.py` (`TestMemoryInWork`): race reale, aspettava i due
+  messaggi e poi pretendeva l'appunto gia' salvato. Ora aspetta la condizione
+  vera (l'appunto in memoria).
+
+## Debito noto (task successivi)
+
+- **Controllo `pytest` del gate rosso (nuova evidenza)**: 23 falliti + 1 errore,
+  otto cause distinte, tutte preesistenti (questi test a livello di modulo non
+  li esegue `unittest discover`): 10 `TypeError: tuple indices ...` per
+  `row_factory` non impostato nei test che creano il `ContractRepository`,
+  4 `KeyError: unknown skill`, 2 `SimpleNamespace` senza `status`, 2 dipendenze
+  di work order non completate, e 5 casi singoli (punteggio di valutazione,
+  `'dict' object has no attribute 'valid'`, costo "secret", loop terminale
+  autorizzato, workspace index vuoto).
+- 6 tipi contratto nuovi (`ryzhuk.peer.*`, `ryzhuk.development.*`) senza riga nel
+  registro (il formato impone `rz.data.*`/`rz.event.*`); 17 rotte senza riga;
+  nessuna superficie UI per `/api/operating/*`; `development_workflow.py` non
+  collegato a rotta/UI.
+- `ruff format` repo-wide (config 100 colonne, codice a 88) e 23 errori `mypy`
+  preesistenti in 14 file.
 
 ## Chiusura
 
-Quando il task termina, registrare commit/checkpoint, test finali e problemi residui; poi azzerare i campi temporanei prima del task successivo.
+Quando il task termina, registrare commit/checkpoint, test finali e problemi
+residui; poi azzerare i campi temporanei prima del task successivo.

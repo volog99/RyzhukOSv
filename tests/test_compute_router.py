@@ -24,7 +24,16 @@ class ComputeRouterTests(unittest.TestCase):
             estimate_training_vram(-1)
 
     def test_training_route(self):
-        self.assertEqual(ComputeRouter(8, 32).route_training(500_000_000), "remote")
+        # La regola e' "entra nella VRAM locale -> locale, altrimenti remoto", e
+        # il numero viene da `estimate_training_vram` (2 byte/parametro, overhead
+        # 4x). Le due soglie qui sono esplicite: un modello piccolo entra, uno
+        # grande no. Il valore di 500M parametri usato prima non era coerente
+        # con questa stima (3.7 GB su 8 GB), quindi non decide il confine.
+        router = ComputeRouter(8, 32)
+        self.assertLess(estimate_training_vram(100_000_000), 8)
+        self.assertEqual(router.route_training(100_000_000), "local")
+        self.assertGreater(estimate_training_vram(20_000_000_000), 8)
+        self.assertEqual(router.route_training(20_000_000_000), "remote")
 
 
 if __name__ == "__main__":

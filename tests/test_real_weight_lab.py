@@ -20,7 +20,7 @@ class RealWeightLabTests(unittest.TestCase):
             ):
                 artifact = lab.quantize("base", Path(d), "q4", Path(d) / "q4.gguf", 4)
                 self.assertEqual(artifact.kind, "gguf")
-                self.assertEqual(registry.slot("candidate"), "q4")
+                self.assertEqual(registry.slot("candidate").artifact_id, "q4")
                 convert.assert_called_once()
 
     def test_unknown_base_rejected(self):

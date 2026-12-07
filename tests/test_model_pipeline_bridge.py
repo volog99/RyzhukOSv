@@ -44,7 +44,11 @@ class GovernedModelPipelineTests(unittest.TestCase):
 
     def test_release_requires_review_evidence_and_owner(self):
         artifact = ModelArtifact(
-            id="candidate-1", hash="abc", kind="lora", base_id="base-1"
+            id="candidate-1",
+            hash="a" * 64,
+            kind="lora",
+            base_id="base-1",
+            provenance=("run-1",),
         )
         self.pipeline.candidate(artifact)
         with self.assertRaises(Exception):

@@ -22,6 +22,7 @@ debba accorgersene.
 from __future__ import annotations
 
 import difflib
+import hashlib
 import json
 import re
 import shutil
@@ -32,6 +33,7 @@ import uuid
 from pathlib import Path
 
 from . import failure_memory
+from . import files as project_files
 
 ROOT = Path(__file__).resolve().parents[1]
 EDITABLE = (".py", ".html", ".md", ".cmd", ".txt")
@@ -48,6 +50,7 @@ FORBIDDEN = (
     ".ruff_cache",
     ".pytest_cache",
     "node_modules",
+    ".ryzhuk-native-edits",
 )
 
 
@@ -109,8 +112,9 @@ class Editor:
             raise EditError(f"«{wanted}» e' fuori dal progetto") from None
         parts = path.relative_to(self.root).parts
         if any(_forbidden(part) for part in parts):
-            raise EditError(f"«{wanted}» e' in una cartella che non si tocca ({
-                    ', '.join(FORBIDDEN)})")
+            raise EditError(
+                f"«{wanted}» e' in una cartella che non si tocca ({', '.join(FORBIDDEN)})"
+            )
         if path.suffix not in EDITABLE:
             raise EditError(
                 f"«{path.suffix or 'senza estensione'}» non e' un"
@@ -138,9 +142,7 @@ class Editor:
         start = max(1, int(start or 1))
         end = int(end or len(lines))
         chunk = lines[start - 1 : end]
-        body = "\n".join(
-            f"{start + index:5d}  {line}" for index, line in enumerate(chunk)
-        )
+        body = "\n".join(f"{start + index:5d}  {line}" for index, line in enumerate(chunk))
         return body[:READ_LIMIT]
 
     # -- proposte ------------------------------------------------------
@@ -232,9 +234,7 @@ class Editor:
             return failure_memory.lookup_before_fix(
                 catalog, why, [relative], code_memory=self.store.code_memory
             )
-        except (
-            Exception
-        ) as error:  # noqa: BLE001 - la ricerca non deve mai bloccare la proposta
+        except Exception as error:  # noqa: BLE001 - la ricerca non deve mai bloccare la proposta
             return {
                 "searchedBeforeFix": False,
                 "catalogMatches": [],
@@ -266,6 +266,59 @@ class Editor:
         except (OSError, subprocess.TimeoutExpired):
             return ""
 
+    @staticmethod
+    def _fingerprint(text: str) -> str:
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+    def _commit_checked(self, proposal_id: str, relative: str, before: str, after: str) -> None:
+        """Scrive sotto lock condiviso: nessun overwrite di revisioni concorrenti."""
+        try:
+            project_files.write(
+                self.root,
+                relative,
+                after,
+                expected_sha256=self._fingerprint(before),
+            )
+        except project_files.FileError as error:
+            self.store.update_proposal(proposal_id, state="scaduta")
+            raise EditError("il file e' cambiato: " + str(error)) from error
+
+    def _rollback_failed_test(
+        self,
+        proposal_id: str,
+        relative: str,
+        updated: str,
+        original: str,
+        output: str,
+        checkpoint: str,
+        backup: Path,
+    ) -> bool:
+        """Se il file ha gia' altre modifiche, non sovrascrive il nuovo lavoro."""
+        try:
+            project_files.write(
+                self.root,
+                relative,
+                original,
+                expected_sha256=self._fingerprint(updated),
+            )
+        except project_files.FileError as error:
+            self.store.update_proposal(
+                proposal_id,
+                state="conflitto",
+                result=(output + "\n" + str(error))[-2000:],
+                checkpoint=checkpoint,
+                backup=str(backup),
+            )
+            return False
+        self.store.update_proposal(
+            proposal_id,
+            state="annullata",
+            result=output[-2000:],
+            checkpoint=checkpoint,
+            backup=str(backup),
+        )
+        return True
+
     def apply(self, proposal_id: str) -> dict:
         """Applica, prova, e se non regge torna indietro da sola."""
         proposal = self.store.proposal(proposal_id)
@@ -289,30 +342,31 @@ class Editor:
         target = backup / Path(proposal["path"]).name
         target.write_text(current, encoding="utf-8")
         (backup / "dove.json").write_text(
-            json.dumps(
-                {"path": proposal["path"], "proposal": proposal_id}, ensure_ascii=False
-            ),
+            json.dumps({"path": proposal["path"], "proposal": proposal_id}, ensure_ascii=False),
             encoding="utf-8",
         )
 
-        path.write_text(
-            current.replace(proposal["search"], proposal["replace"], occorrenze),
-            encoding="utf-8",
-        )
+        updated = current.replace(proposal["search"], proposal["replace"], occorrenze)
+        self._commit_checked(proposal_id, proposal["path"], current, updated)
         passed, output = self.run_tests()
         if not passed:
-            path.write_text(current, encoding="utf-8")
-            self.store.update_proposal(
+            rolled_back = self._rollback_failed_test(
                 proposal_id,
-                state="annullata",
-                result=output[-2000:],
-                checkpoint=checkpoint,
+                proposal["path"],
+                updated,
+                current,
+                output,
+                checkpoint,
+                backup,
             )
             return {
                 "applied": False,
-                "rolledBack": True,
+                "rolledBack": rolled_back,
                 "output": output[-2000:],
                 "backup": str(backup),
+                "warning": ""
+                if rolled_back
+                else ("Rollback bloccato: un altro processo ha modificato il file durante i test."),
             }
         self.store.update_proposal(
             proposal_id,
@@ -329,37 +383,54 @@ class Editor:
         }
 
     def rollback(self, proposal_id: str) -> dict:
-        """Rimette l'albero com'era prima di quella modifica."""
+        """Ripristina SOLO il file originale se nessun altro lo ha cambiato."""
         proposal = self.store.proposal(proposal_id)
-        if not proposal:
+        if not proposal or not proposal.get("backup"):
             raise EditError("di questa proposta non esiste una copia")
-        checkpoint = proposal.get("checkpoint") or ""
-        if checkpoint:
-            try:
-                done = subprocess.run(
-                    ["git", "checkout", checkpoint, "--", "."],
-                    cwd=str(self.root),
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=60,
-                )
-                if done.returncode == 0:
-                    self.store.update_proposal(proposal_id, state="ritirata")
-                    return {"restored": proposal["path"]}
-            except (OSError, subprocess.TimeoutExpired):
-                pass
-        if not proposal.get("backup"):
-            raise EditError("di questa proposta non esiste una copia")
+        if proposal["state"] != "applicata":
+            raise EditError("solo una proposta applicata puo' essere ripristinata")
         backup = Path(proposal["backup"])
         saved = backup / Path(proposal["path"]).name
-        if not saved.exists():
+        if not saved.is_file():
             raise EditError("la copia non c'e' piu'")
-        self.resolve(proposal["path"]).write_text(
-            saved.read_text(encoding="utf-8"), encoding="utf-8"
-        )
+        original = saved.read_text(encoding="utf-8")
+        path = self.resolve(proposal["path"])
+        if not path.is_file():
+            raise EditError("il file non esiste piu'")
+        current = path.read_text(encoding="utf-8")
+
+        # I vecchi backup possono avere hunks selezionati: ricostruire
+        # esattamente il risultato, non usare git checkout su tutto l'albero.
+        metadata = backup / "dove.json"
+        selected = ()
+        if metadata.exists():
+            try:
+                selected = tuple(
+                    json.loads(metadata.read_text(encoding="utf-8")).get("hunks") or ()
+                )
+            except (OSError, ValueError, TypeError):
+                raise EditError("metadati del backup non validi") from None
+        if selected:
+            hunks = parse_hunks(proposal["diff"])
+            chosen = [hunk for index, hunk in enumerate(hunks) if index in set(selected)]
+            if len(chosen) != len(selected):
+                raise EditError("hunks del backup non validi")
+            expected = self.apply_selected(original, chosen)
+        else:
+            count = int(proposal.get("occorrenze") or 1)
+            expected = original.replace(proposal["search"], proposal["replace"], count)
+        if current != expected:
+            raise EditError("il file e' cambiato dopo la modifica: rollback rifiutato")
+
+        try:
+            project_files.write(
+                self.root,
+                proposal["path"],
+                original,
+                expected_sha256=self._fingerprint(current),
+            )
+        except project_files.FileError as error:
+            raise EditError("rollback rifiutato: " + str(error)) from error
         self.store.update_proposal(proposal_id, state="ritirata")
         return {"restored": proposal["path"]}
 
@@ -398,21 +469,26 @@ class Editor:
             encoding="utf-8",
         )
 
-        path.write_text(updated, encoding="utf-8")
+        self._commit_checked(proposal_id, proposal["path"], current, updated)
         passed, output = self.run_tests()
         if not passed:
-            path.write_text(current, encoding="utf-8")
-            self.store.update_proposal(
+            rolled_back = self._rollback_failed_test(
                 proposal_id,
-                state="annullata",
-                result=output[-2000:],
-                checkpoint=checkpoint,
+                proposal["path"],
+                updated,
+                current,
+                output,
+                checkpoint,
+                backup,
             )
             return {
                 "applied": False,
-                "rolledBack": True,
+                "rolledBack": rolled_back,
                 "output": output[-2000:],
                 "backup": str(backup),
+                "warning": ""
+                if rolled_back
+                else ("Rollback bloccato: un altro processo ha modificato il file durante i test."),
             }
         self.store.update_proposal(
             proposal_id,
@@ -457,11 +533,7 @@ class Editor:
     @staticmethod
     def _candidates(hint: int, total: int):
         seen: set[int] = set()
-        order = (
-            [hint]
-            + list(range(max(0, hint - 6), min(total, hint + 6)))
-            + list(range(total))
-        )
+        order = [hint] + list(range(max(0, hint - 6), min(total, hint + 6))) + list(range(total))
         for position in order:
             if 0 <= position < total and position not in seen:
                 seen.add(position)

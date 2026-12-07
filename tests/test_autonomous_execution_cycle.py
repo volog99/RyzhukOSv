@@ -35,7 +35,7 @@ def test_execution_retries_transient_failure():
         work_orders=orders,
         runtime=LongRunningRuntime(),
         executor=executor,
-        gateway=Gateway(environ={}),
+        gateway=Gateway(environ={"OPENAI_API_KEY": "test-only", "GOOGLE_API_KEY": "test-only"}),
         policy=ExecutionPolicy(max_parallel=1, max_retries=1),
     )
     records = engine.run_once(mission_id="retry", project_id="p")
@@ -58,10 +58,8 @@ def test_execution_drains_until_idle():
         work_orders=orders,
         runtime=LongRunningRuntime(),
         executor=RetryExecutor(),
-        gateway=Gateway(environ={}),
+        gateway=Gateway(environ={"OPENAI_API_KEY": "test-only", "GOOGLE_API_KEY": "test-only"}),
         policy=ExecutionPolicy(max_parallel=1, max_retries=1),
     )
-    records = engine.run_until_idle(
-        mission_id="idle", project_id="p", max_cycles=3
-    )
+    records = engine.run_until_idle(mission_id="idle", project_id="p", max_cycles=3)
     assert len(records) == 1
