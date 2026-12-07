@@ -199,7 +199,7 @@ class WorkOrderEngine:
         )
         return self.get(order.id)
 
-    def accept_handoff(self, message_id: str, recipient: str) -> WorkOrder:
+    def accept_handoff(self, message_id: str, recipient: str, *, operator_id: str = "") -> WorkOrder:
         """Accept a transfer for a not-yet-started order; never grants new permissions."""
         if self.bus.repository is not self.repository:
             raise WorkOrderError("handoff requires a shared contract repository")
@@ -228,7 +228,7 @@ class WorkOrderEngine:
             self._assert_dependencies_complete(order)
             self.repository.save(replace(order, assigned_agent=recipient), order.revision)
             self.repository.append_event(
-                self.bus.outcome_event(message_id, recipient, ACCEPT_HANDOFF_EVENT)
+                self.bus.outcome_event(message_id, recipient, ACCEPT_HANDOFF_EVENT, operator_id=operator_id)
             )
             notice = AgentMessage(
                 type="task_assignment", sender="ryzhuk-os", recipient=recipient,

@@ -74,3 +74,19 @@ La presa in carico è disponibile nel motore, non ancora nel pannello.
 
 Riferimento di progettazione: [transazioni SQLite](https://www.sqlite.org/lang_transaction.html).
 Nessun file esterno copiato e nessuna nuova dipendenza.
+
+## Consegne nel pannello operativo
+
+In **Organizzazione → Workflow durevole**, il proprietario può creare un
+incarico, indicare un suo agente attivo, proporre il passaggio a un secondo
+agente e accettarlo o rifiutarlo. La proposta mostra il riferimento e il
+prossimo passo. L'accettazione aggiorna l'assegnatario nello stesso archivio;
+non avvia un agente. Le decisioni prese dal pannello riportano l'identità
+del proprietario nel registro. Gli utenti senza accesso non possono leggere
+o modificare gli incarichi operativi da questa API.
+
+Collaudo: 15 test locali passati, inclusi i percorsi HTTP effettivi per
+creazione, rifiuto, accettazione ripetuta e isolamento degli agenti. Sintassi
+dei cinque script della pagina verificata con Node. Resta la prova visiva
+della nuova sezione su desktop e telefono: in questa esecuzione non era
+disponibile un eseguibile Chromium locale. Nessuna nuova dipendenza.

@@ -670,6 +670,14 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
 .pg-fld textarea{width:100%;background:var(--surface-1);border:1.5px solid var(--border-control);border-radius:var(--r-btn);color:var(--ink);font:500 13px/1.5 var(--body);padding:10px 12px;min-height:96px;resize:vertical}
 .pg-fld .pg-json{font:500 12px/1.5 var(--mono);min-height:96px}
 .pg-fld input.pg-mod,.pg-fld select.pg-mod{border-color:var(--gold)}
+.consegne-operative{overflow-wrap:anywhere}
+.consegne-operative details{margin:8px 0}
+.consegne-operative summary{cursor:pointer;padding:9px 0;font-weight:600}
+.consegne-operative form{margin:8px 0}
+.consegne-operative input,.consegne-operative select{width:100%;min-width:0}
+.wo-proposta{padding:10px 0;border-top:1px solid var(--line-soft)}
+.wo-proposta p{margin:6px 0}
+@media (max-width:700px){.consegne-operative{padding:10px}.consegne-operative button{white-space:normal}}
 .pg-box{padding:12px 14px;border-radius:12px;background:var(--surface-1);border:1px solid var(--line-soft);display:flex;flex-direction:column;gap:6px;min-width:0}
 .pg-sep{height:1px;background:var(--line-soft);border:0;margin:0}
 .pg-chk{display:flex;align-items:flex-start;gap:10px;font-size:13px;color:var(--ink-2);line-height:1.45;cursor:pointer}
@@ -3283,12 +3291,120 @@ async function dogfoodPasso(id, action, approved) {
   dogfoodingPanel();
 }
 
+async function consegneOperative(box, esito = '') {
+  box.textContent = 'Caricamento delle consegne…';
+  const base = '/api/operating/handoffs';
+  const {status, data} = await assistantFetch('GET', base);
+  if (!box.isConnected) return;
+  if (status !== 200 || !Array.isArray(data.orders)) {
+    box.textContent = data.error || 'Impossibile leggere le consegne.';
+    return;
+  }
+  const names = new Map(data.agents.map(a => [a.id, a.name]));
+  const name = id => names.get(id) || id;
+  const orderById = new Map(data.orders.map(o => [o.id, o]));
+  const agents = data.agents.filter(a => a.enabled).map(a =>
+    `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+  const assignable = data.orders.filter(o => o.state === 'assigned');
+  const orders = assignable.map(o =>
+    `<option value="${esc(o.id)}">${esc(o.title)} · ${esc(name(o.assignedAgent))}</option>`).join('');
+  const states = {
+    assigned: 'Da avviare', in_progress: 'In corso', blocked: 'Bloccato', completed: 'Completato',
+    failed: 'Non riuscito', cancelled: 'Annullato', pending: 'Da decidere', acknowledged: 'Letta',
+    accepted: 'Accettata', rejected: 'Rifiutata', stale: 'Superata',
+  };
+  box.innerHTML = `<section class="pg-card consegne-operative" aria-labelledby="woConsegneTitolo">
+    <h3 id="woConsegneTitolo">Consegne tra agenti</h3>
+    <p class="pg-sub">Passa un incarico non ancora partito a un altro agente. La presa in carico cambia l’assegnatario, ma non avvia il lavoro né concede permessi.</p>
+    <p id="woEsito" role="status" tabindex="-1">${esc(esito)}</p>
+    ${!agents ? '<p>Prima crea un agente attivo nella sezione Squadra.</p>' : `
+      <details>
+        <summary>Crea un incarico</summary>
+        <form class="pg-fld" data-wo-path="/order" data-wo-ok="Incarico registrato.">
+          <label class="pg-fld">Titolo<input type="text" name="titolo" maxlength="120" required></label>
+          <label class="pg-fld">Obiettivo<textarea name="obiettivo" maxlength="2000" required></textarea></label>
+          <label class="pg-fld">Assegnato a<select name="agente" required>${agents}</select></label>
+          <button type="submit" class="ghost">Crea incarico</button>
+        </form>
+      </details>`}
+    ${assignable.length && data.agents.filter(a => a.enabled).length ? `
+      <details>
+        <summary>Prepara una consegna</summary>
+        <form class="pg-fld" data-wo-path="" data-wo-ok="Proposta registrata.">
+          <label class="pg-fld">Incarico<select name="incarico" required>${orders}</select></label>
+          <label class="pg-fld">Nuovo agente<select name="destinatario" required></select></label>
+          <label class="pg-fld">Riepilogo<input type="text" name="riepilogo" maxlength="240" required></label>
+          <label class="pg-fld">Riferimento (file, documento o risultato)<input type="text" name="riferimento" maxlength="400" required></label>
+          <label class="pg-fld">Prossimo passo<input type="text" name="prossimo passo" maxlength="500" required></label>
+          <button type="submit" class="ghost">Proponi consegna</button>
+        </form>
+      </details>` : ''}
+    <h4>Incarichi operativi</h4>
+    <ul>${data.orders.map(o => `<li><b>${esc(o.title)}</b> · assegnato a ${esc(name(o.assignedAgent))} · ${esc(states[o.state] || o.state)}</li>`).join('') || '<li>Nessun incarico.</li>'}</ul>
+    <h4>Proposte di consegna</h4>
+    ${data.proposals.map(p => `<article class="wo-proposta">
+      <b>${esc(orderById.get(p.task_id)?.title || p.task_id)}</b> → ${esc(name(p.recipient))} · ${esc(states[p.status] || p.status)}
+      <p>${esc(p.summary)}</p>
+      <p><b>Prossimo passo:</b> ${esc(p.requested_action)}</p>
+      <p><b>Riferimenti:</b> ${(p.artifact_refs || []).map(esc).join(', ')}</p>
+      ${['pending','acknowledged'].includes(p.status) ? `
+        <form class="pg-fld" data-wo-path="/${esc(p.message_id)}/decide">
+          <label class="pg-fld">Motivo (solo se rifiuti)<input type="text" name="motivo" maxlength="300"></label>
+          <div class="row">
+            <button type="submit" class="primary" name="azione" value="accetta">Prendi in carico per ${esc(name(p.recipient))}</button>
+            <button type="submit" class="ghost" name="azione" value="rifiuta">Rifiuta</button>
+          </div>
+        </form>` : ''}
+      </article>`).join('') || '<p>Nessuna proposta.</p>'}
+  </section>`;
+  const orderSelect = box.querySelector('select[name="incarico"]');
+  const receiverSelect = box.querySelector('select[name="destinatario"]');
+  if (orderSelect && receiverSelect) {
+    const aggiorna = () => {
+      const current = orderById.get(orderSelect.value)?.assignedAgent;
+      receiverSelect.replaceChildren(...data.agents.filter(a => a.enabled && a.id !== current)
+        .map(a => new Option(a.name, a.id)));
+      receiverSelect.form.querySelector('button').disabled = !receiverSelect.options.length;
+    };
+    orderSelect.addEventListener('change', aggiorna);
+    aggiorna();
+  }
+  const feedback = box.querySelector('#woEsito');
+  if (esito) feedback.focus();
+  for (const form of box.querySelectorAll('form[data-wo-path]')) {
+    form.onsubmit = async ev => {
+      ev.preventDefault();
+      const values = Object.fromEntries(new FormData(form, ev.submitter || undefined));
+      if (values.azione === 'rifiuta' && !values.motivo.trim()) {
+        feedback.textContent = 'Indica il motivo del rifiuto.';
+        form.elements.motivo.focus();
+        return;
+      }
+      const buttons = [...form.querySelectorAll('button[type="submit"]:not(:disabled)')];
+      buttons.forEach(b => b.disabled = true);
+      feedback.textContent = 'Salvataggio…';
+      const result = await assistantFetch('POST', base + form.dataset.woPath, values);
+      if (!box.isConnected) return;
+      if (result.status >= 200 && result.status < 300) {
+        const label = form.dataset.woOk || (values.azione === 'accetta'
+          ? 'Presa in carico registrata. L’incarico non è stato avviato.' : 'Consegna rifiutata.');
+        await consegneOperative(box, label);
+      } else {
+        feedback.textContent = result.status ? (result.data.error || 'Salvataggio non riuscito.')
+          : 'Nessuna risposta dal server. Ricarica e verifica lo stato prima di riprovare.';
+        feedback.focus();
+        buttons.forEach(b => b.disabled = false);
+      }
+    };
+  }
+}
+
 async function workflowDurevolePanel() {
   openModal('<h3>Workflow durevole</h3><div class="void">caricamento…</div>');
   const data = await api('GET', '/api/contracts/work-order');
   const orders = data.contracts || [];
-  const stati = (options.dashboard || {}).workOrderStatuses || [];
   openModal(`<h3>Workflow durevole</h3>
+    ${eAmministratore() ? '<div id="woConsegne" style="margin-bottom:20px"></div>' : ''}
     <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Gli ordini di lavoro con la loro macchina a stati. Seleziona un ordine per vederne i checkpoint e le transizioni.</div>
     <div style="display:flex;gap:8px;margin-bottom:12px">
       <select id="woSel">${orders.map(o => `<option value="${esc(o.id)}">${esc(o.id)} — ${esc(o.objective || '').slice(0, 40)}</option>`).join('')}</select>
@@ -3297,6 +3413,8 @@ async function workflowDurevolePanel() {
     ${orders.map(o => `<div class="mRow"><span class="mName">${esc(o.id)}</span><span style="color:var(--muted);font-size:10px">${esc(o.owningOffice || '')}</span><span class="chip" style="font-size:10px">${esc(o.status || '')}</span><span style="color:var(--muted);font-size:10px">rev ${esc(String(o.revision ?? 0))}</span></div>`).join('') || '<div class="void">Nessun ordine di lavoro.</div>'}
     <div id="woDettaglio" style="margin-top:12px"></div>
     <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+  const consegne = $('woConsegne');
+  if (consegne) await consegneOperative(consegne);
 }
 
 async function workflowDurevoleDettaglio() {

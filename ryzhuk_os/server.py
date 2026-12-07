@@ -100,6 +100,7 @@ from . import evaluate as evaluations
 from . import files as project_files
 from . import mission as missions
 from . import schedule as schedules
+from .agent_orchestrator import AgentSpec, CommunicationPacket, LeadAgent
 from .cognitive_service import SERVICE as cognitive_service
 from .compute import api as compute_api
 from .compute.control import ControlService
@@ -530,6 +531,141 @@ def _operating_health(_match, _body, _query):
 @route("GET", "/api/operating/observability")
 def _operating_observability(_match, _body, _query):
     return OPERATING_SPINE.observability.export()
+
+
+def _operating_owned_agent(agent_id: str) -> dict | None:
+    agent = STORE.agent(agent_id)
+    if agent and agent.get("owner") == current_user_id():
+        return agent
+    return None
+
+
+def _operating_text(body: dict, key: str, limit: int) -> str:
+    if not isinstance(body, dict):
+        raise ValueError("Richiesta non valida.")
+    value = body.get(key)
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise ValueError(f"Campo «{key}» obbligatorio (massimo {limit} caratteri).")
+    return value.strip()
+
+
+@route("GET", "/api/operating/handoffs")
+def _operating_handoff_list(_match, _body, _query):
+    if not is_admin():
+        return {"error": "Solo il proprietario può gestire le consegne."}, 403
+    orders = GOVERNED_RUNTIME.work_orders
+    bus = GOVERNED_RUNTIME.bus
+    agents = {
+        a["id"]: {"id": a["id"], "name": a["name"], "enabled": a["enabled"]}
+        for a in STORE.agents(owner=current_user_id())
+        if a["owner"] == current_user_id()
+    }
+    visible = sorted(
+        (o for o in orders.list() if o.assigned_agent in agents),
+        key=lambda o: o.updated_at,
+        reverse=True,
+    )[:60]
+    proposals = []
+    for order in visible:
+        for message in reversed(bus.handoffs_for(order.id)):
+            if message.recipient not in agents or message.project_id != order.project_id:
+                continue
+            status = bus.status(message.message_id)
+            stale = message.work_order_revision != order.revision or order.state != "assigned"
+            proposals.append({
+                **message.to_dict(),
+                "status": "stale" if stale and status in {"pending", "acknowledged"} else status,
+            })
+            if len(proposals) >= 60:
+                break
+        if len(proposals) >= 60:
+            break
+    return {"agents": list(agents.values()), "orders": [o.to_dict() for o in visible],
+            "proposals": proposals}
+
+
+@route("POST", "/api/operating/handoffs/order")
+def _operating_handoff_create_order(_match, body, _query):
+    if not is_admin():
+        return {"error": "Solo il proprietario può gestire le consegne."}, 403
+    try:
+        title = _operating_text(body, "titolo", 120)
+        objective = _operating_text(body, "obiettivo", 2000)
+        agent = _operating_owned_agent(_operating_text(body, "agente", 80))
+        if not agent or not agent["enabled"]:
+            return {"error": "Scegli un tuo agente attivo."}, 400
+        order = GOVERNED_RUNTIME.work_orders.create(
+            project_id="locale-" + current_user_id(),
+            title=title,
+            objective=objective,
+            assigned_agent=agent["id"],
+        )
+    except ValueError as exc:
+        return {"error": str(exc)}, 400
+    return {"order": order.to_dict()}, 201
+
+
+@route("POST", "/api/operating/handoffs")
+def _operating_handoff_propose(_match, body, _query):
+    if not is_admin():
+        return {"error": "Solo il proprietario può gestire le consegne."}, 403
+    try:
+        orders = GOVERNED_RUNTIME.work_orders
+        order = orders.get(_operating_text(body, "incarico", 80))
+        sender = _operating_owned_agent(order.assigned_agent)
+        recipient = _operating_owned_agent(_operating_text(body, "destinatario", 80))
+        if not sender or not recipient or not recipient["enabled"]:
+            return {"error": "Scegli un tuo agente attivo."}, 400
+        if sender["id"] == recipient["id"]:
+            return {"error": "Scegli un agente diverso da quello già assegnato."}, 400
+        if order.state != "assigned":
+            return {"error": "Puoi passare solo un incarico non ancora avviato."}, 409
+        coordinator = LeadAgent(
+            work_orders=orders, bus=GOVERNED_RUNTIME.bus, context=GOVERNED_RUNTIME.context_broker,
+            agents=tuple(AgentSpec(a["id"], a["name"], ()) for a in (sender, recipient)),
+        )
+        proposal_id = coordinator.send(CommunicationPacket(
+            sender="lead", recipient=recipient["id"], work_order_id=order.id,
+            summary=_operating_text(body, "riepilogo", 240),
+            requested_action=_operating_text(body, "prossimo passo", 500),
+            artifact_refs=(_operating_text(body, "riferimento", 400),),
+        ), operator_id=current_user_id())
+    except ValueError as exc:
+        return {"error": str(exc)}, 400
+    return {"proposalId": proposal_id}, 201
+
+
+@route("POST", "/api/operating/handoffs/(msg_[a-f0-9]+)/decide")
+def _operating_handoff_decide(match, body, _query):
+    if not is_admin():
+        return {"error": "Solo il proprietario può gestire le consegne."}, 403
+    if not isinstance(body, dict):
+        return {"error": "Richiesta non valida."}, 400
+    bus, orders = GOVERNED_RUNTIME.bus, GOVERNED_RUNTIME.work_orders
+    proposal_id = match.group(1)
+    message = bus.message(proposal_id)
+    if message is None or message.type != "handoff":
+        return {"error": "Consegna non trovata."}, 404
+    try:
+        order = orders.get(message.task_id)
+        recipient = _operating_owned_agent(message.recipient)
+        if (not recipient or not _operating_owned_agent(order.assigned_agent)
+                or order.project_id != message.project_id):
+            return {"error": "Consegna non trovata."}, 404
+        if body.get("azione") == "accetta":
+            if not recipient["enabled"]:
+                return {"error": "L’agente destinatario non è più attivo."}, 409
+            updated = orders.accept_handoff(
+                proposal_id, message.recipient, operator_id=current_user_id(),
+            )
+            return {"status": "accepted", "order": updated.to_dict()}
+        if body.get("azione") == "rifiuta":
+            reason = _operating_text(body, "motivo", 300)
+            bus.reject(proposal_id, message.recipient, reason=reason, operator_id=current_user_id())
+            return {"status": "rejected"}
+        return {"error": "Azione sconosciuta."}, 400
+    except ValueError:
+        return {"error": "La consegna non è più disponibile. Ricarica e verifica lo stato."}, 409
 
 
 @route("POST", "/api/operating/work-orders/([^/]+)/prepare")
@@ -4550,11 +4686,15 @@ def _knowledge(_match, _body, _query):
 
 @route("GET", "/api/contracts/([a-z-]+)")
 def _list_contracts(match, _body, _query):
+    if match.group(1) == "execution-work-order" and not is_admin():
+        return {"error": "Solo il proprietario può leggere gli incarichi operativi."}, 403
     return {"contracts": [c.to_dict() for c in STORE.contracts.list(match.group(1))]}
 
 
 @route("GET", "/api/contracts/([a-z-]+)/([^/]+)")
 def _get_contract(match, _body, _query):
+    if match.group(1) == "execution-work-order" and not is_admin():
+        return {"error": "Solo il proprietario può leggere gli incarichi operativi."}, 403
     contract = STORE.contracts.get(match.group(1), match.group(2))
     if not contract:
         return {"error": "contratto sconosciuto"}, 404

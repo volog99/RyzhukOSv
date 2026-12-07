@@ -157,13 +157,13 @@ class AgentMessageBus:
 
         return unsubscribe
 
-    def publish(self, message: AgentMessage) -> str:
+    def publish(self, message: AgentMessage, *, operator_id: str = "") -> str:
         """Pubblica un messaggio e restituisce il suo id."""
-        self.repository.append_event(self.message_event(message))
+        self.repository.append_event(self.message_event(message, operator_id=operator_id))
         self.notify(message)
         return message.message_id
 
-    def message_event(self, message: AgentMessage) -> EventEnvelope:
+    def message_event(self, message: AgentMessage, *, operator_id: str = "") -> EventEnvelope:
         return EventEnvelope.new(
             MESSAGE_EVENT,
             self.source,
@@ -171,8 +171,8 @@ class AgentMessageBus:
             message.to_dict(),
             correlation_id=message.correlation_id or message.message_id,
             causation_id=message.causation_id,
-            actor_type="ai",
-            actor_id=message.sender,
+            actor_type="owner" if operator_id else "ai",
+            actor_id=operator_id or message.sender,
             visibility="ai",
             risk="low",
             project=message.project_id,
@@ -229,11 +229,11 @@ class AgentMessageBus:
         """Conferma la consegna/lettura di un messaggio."""
         self._terminal(message_id, recipient, ACK_EVENT, note)
 
-    def reject(self, message_id: str, recipient: str, *, reason: str) -> None:
+    def reject(self, message_id: str, recipient: str, *, reason: str, operator_id: str = "") -> None:
         """Rifiuta un messaggio con una motivazione auditabile."""
         if not reason.strip():
             raise MessageBusError("reject reason is required")
-        self._terminal(message_id, recipient, REJECT_EVENT, reason)
+        self._terminal(message_id, recipient, REJECT_EVENT, reason, operator_id=operator_id)
 
     def status(self, message_id: str) -> str:
         """Restituisce pending, acknowledged, accepted o rejected."""
@@ -260,17 +260,21 @@ class AgentMessageBus:
                 ids.add(correlation_id)
         return ids
 
-    def message(self, message_id: str) -> AgentMessage | None:
-        for event in self.repository.events():
+    def handoffs_for(self, task_id: str) -> list[AgentMessage]:
+        return [m for m in self._messages(task_id) if m.type == "handoff" and m.task_id == task_id]
+
+    def _messages(self, correlation_id: str = ""):
+        for event in self.repository.events(correlation_id):
             if getattr(event, "event_type", "") != MESSAGE_EVENT:
                 continue
             try:
                 message = AgentMessage.from_dict(dict(getattr(event, "data", {})))
             except (TypeError, ValueError, MessageBusError):
                 continue
-            if message.message_id == message_id:
-                return message
-        return None
+            yield message
+
+    def message(self, message_id: str) -> AgentMessage | None:
+        return next((m for m in self._messages() if m.message_id == message_id), None)
 
     def _terminal(
         self,
@@ -278,24 +282,28 @@ class AgentMessageBus:
         recipient: str,
         event_type: str,
         note: str,
+        *,
+        operator_id: str = "",
     ) -> None:
         if not message_id.strip() or not recipient.strip():
             raise MessageBusError("message_id and recipient are required")
         transaction = getattr(self.repository, "transaction", nullcontext)
         with transaction():
-            if self.status(message_id) != "pending":
-                raise MessageBusError("message is already terminal")
+            status = self.status(message_id)
             message = self.message(message_id)
             if message is None:
                 raise MessageBusError("message not found")
             if message.recipient not in {recipient, "*"}:
                 raise MessageBusError("recipient is not authorized for this message")
+            followup_rejection = message.type == "handoff" and status == "acknowledged" and event_type == REJECT_EVENT
+            if status != "pending" and not followup_rejection:
+                raise MessageBusError("message is already terminal")
             self.repository.append_event(
-                self.outcome_event(message_id, recipient, event_type, note)
+                self.outcome_event(message_id, recipient, event_type, note, operator_id=operator_id)
             )
 
     def outcome_event(
-        self, message_id: str, recipient: str, event_type: str, note: str = ""
+        self, message_id: str, recipient: str, event_type: str, note: str = "", *, operator_id: str = ""
     ) -> EventEnvelope:
         return EventEnvelope.new(
             event_type,
@@ -304,8 +312,8 @@ class AgentMessageBus:
             {"message_id": message_id, "recipient": recipient, "note": note},
             correlation_id=message_id,
             causation_id=message_id,
-            actor_type="ai",
-            actor_id=recipient,
+            actor_type="owner" if operator_id else "ai",
+            actor_id=operator_id or recipient,
             visibility="ai",
             risk="low",
         )

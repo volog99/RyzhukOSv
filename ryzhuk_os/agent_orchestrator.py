@@ -463,7 +463,7 @@ class LeadAgent:
             raise ValueError("prompt contract incomplete: " + ", ".join(quality.missing))
         return package
 
-    def send(self, packet: CommunicationPacket) -> str:
+    def send(self, packet: CommunicationPacket, *, operator_id: str = "") -> str:
         """Propose a documented handoff without changing assignment or permissions."""
         order = self.work_orders.get(packet.work_order_id)
         if packet.recipient not in self.agents or packet.recipient == packet.sender:
@@ -492,7 +492,8 @@ class LeadAgent:
                 max_context_tokens=packet.max_context_tokens,
                 priority=packet.priority,
                 correlation_id=packet.work_order_id,
-            )
+            ),
+            operator_id=operator_id,
         )
 
     def accept_handoff(self, message_id: str, recipient: str) -> WorkOrder:
