@@ -29,3 +29,7 @@ file di terzi e il progetto non richiede nuove dipendenze.
 
 Riferimenti di studio: [consegne tra agenti in AutoGen](https://microsoft.github.io/autogen/stable/user-guide/core-user-guide/design-patterns/handoffs.html)
 e [salvataggio e ripresa in LangGraph](https://github.com/langchain-ai/docs/blob/main/src/oss/langgraph/checkpointers.mdx).
+
+## Rifinitura del pannello già verificata
+
+Se l’invio in chat non raggiunge il server, la bozza e gli allegati non vengono cancellati. Il campo si svuota solo dopo la risposta del server, senza cancellare testo nuovo scritto mentre aspetta. Verificato con Chromium, un agente locale fittizio e una disconnessione simulata: il secondo invio è riuscito con lo stesso testo.

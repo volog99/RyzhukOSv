@@ -6580,24 +6580,40 @@ $('msg').addEventListener('drop', async (ev) => {
   if (ev.dataTransfer && ev.dataTransfer.files.length) await aggiungiFile(ev.dataTransfer.files);
 });
 
+let sendingMessage = false;
+
 async function send() {
-  const text = $('msg').value.trim();
-  if ((!text && !allegati.length) || !selected) return;
-  $('msg').value = '';
-  if (selected.kind === 'director') {
-    const attachments = allegati.splice(0, allegati.length);
+  const box = $('msg');
+  const draft = box.value;
+  const text = draft.trim();
+  if (sendingMessage || (!text && !allegati.length) || !selected) return;
+
+  const target = selected;
+  const targetThread = threadId();
+  const attachments = [...allegati];
+  const payload = {text, attachments};
+  let path;
+  if (target.kind === 'director') {
+    path = '/api/director/say';
+  } else if (target.kind === 'agent') {
+    path = `/api/agents/${target.id}/say`;
+  } else if (target.kind === 'room') {
+    path = `/api/rooms/${target.id}/say`;
+    payload.thenTurn = $('thenTurn') ? $('thenTurn').checked : true;
+    payload.rounds = Number(($('rounds') || {}).value) || 1;
+  } else {
+    return;
+  }
+
+  sendingMessage = true;
+  try {
+    const response = await api('POST', path, payload);
+    if (!response || response.error || response.offline) return;
+    if (threadId() === targetThread && box.value === draft) box.value = '';
+    allegati = allegati.filter(item => !attachments.includes(item));
     renderAllegati();
-    await api('POST', '/api/director/say', {text, attachments});
-  } else if (selected.kind === 'agent') {
-    const attachments = allegati.splice(0, allegati.length);
-    renderAllegati();
-    await api('POST', `/api/agents/${selected.id}/say`, {text, attachments});
-  } else if (selected.kind === 'room') {
-    const thenTurn = $('thenTurn') ? $('thenTurn').checked : true;
-    const attachments = allegati.splice(0, allegati.length);
-    renderAllegati();
-    await api('POST', `/api/rooms/${selected.id}/say`,
-      {text, attachments, thenTurn, rounds: Number(($('rounds') || {}).value) || 1});
+  } finally {
+    sendingMessage = false;
   }
 }
 
