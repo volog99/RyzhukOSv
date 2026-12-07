@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from .agent_execution import AgentCycle, AgentExecutionLoop, AgentProposal
-from .work_orders import WorkOrderClaimError, WorkOrderEngine
+from .work_orders import WorkOrder, WorkOrderClaimError, WorkOrderEngine
 
 
 @dataclass
@@ -17,9 +17,15 @@ class WorkOrderExecutionBridge:
 
     def prepare(self, work_order_id: str) -> AgentCycle:
         order = self.work_orders.get(work_order_id)
+        started = self.claim(order)
+        return self._prepare_started(started)
+
+    def claim(self, order: WorkOrder) -> WorkOrder:
         if not order.assigned_agent:
-            raise ValueError("work order must be assigned before execution")
-        order = self.work_orders.start(work_order_id, expected=order)
+            raise WorkOrderClaimError("work order must be assigned before execution")
+        return self.work_orders.start(order.id, expected=order)
+
+    def _prepare_started(self, order: WorkOrder) -> AgentCycle:
         context = self.context_provider(order) if self.context_provider else {}
         proposal = AgentProposal(
             agent_id=order.assigned_agent,
@@ -42,6 +48,12 @@ class WorkOrderExecutionBridge:
         if finalize:
             self.finalize(result)
         return result
+
+    def execute_claimed(self, order_id: str, revision: int, adapter: Any) -> AgentCycle:
+        order = self.work_orders.get(order_id)
+        if order.state != "in_progress" or order.revision != revision or not order.assigned_agent:
+            raise WorkOrderClaimError("work order no longer matches the reserved revision")
+        return self.agent_loop.execute(self._prepare_started(order), adapter)
 
     def finalize(self, result: AgentCycle) -> None:
         work_order_id = result.proposal.work_order_id

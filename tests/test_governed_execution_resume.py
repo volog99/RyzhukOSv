@@ -111,6 +111,33 @@ class GovernedResumeTests(unittest.TestCase):
             self.assertEqual(runtime.work_orders.get(order.id).state, "completed")
         self.assertEqual(self.calls, ["review"])
 
+    def test_reassignment_prevents_old_executor_from_reserving(self):
+        with self.connect() as runtime:
+            old = self.create(runtime)
+        with self.connect() as other:
+            other.work_orders.assign(old.id, "new-review")
+        with self.connect() as runtime:
+            with self.assertRaises(WorkOrderClaimError):
+                runtime.durable.execute(old.id, self.adapter, expected=old)
+            self.assertIsNone(runtime.durable.latest(old.id))
+            self.assertEqual(runtime.work_orders.get(old.id).assigned_agent, "new-review")
+            runtime.execute(old.id, self.adapter)
+        self.assertEqual(self.calls, ["new-review"])
+
+    def test_reservation_write_failure_rolls_back_order_claim(self):
+        with self.connect() as runtime:
+            order = self.create(runtime)
+            store = runtime.durable.workflow_store
+            with patch.object(store, "_insert_checkpoint", side_effect=RuntimeError("test")):
+                with self.assertRaisesRegex(WorkOrderClaimError, "reservation could not be saved"):
+                    runtime.execute(order.id, self.adapter)
+            self.assertEqual(self.calls, [])
+        with self.connect() as runtime:
+            self.assertIsNone(runtime.durable.latest(order.id))
+            self.assertEqual(runtime.work_orders.get(order.id).state, "assigned")
+            runtime.execute(order.id, self.adapter)
+        self.assertEqual(self.calls, ["review"])
+
     def test_two_connections_reserve_one_execution(self):
         with self.connect() as runtime:
             order = self.create(runtime)

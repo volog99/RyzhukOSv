@@ -271,3 +271,19 @@ riapertura, tentativi senza autorizzazione e percorso HTTP ripetuto
 senza richiamare l'esecutore fittizio. Cinque script inline verificati.
 Spunto: [riutilizzo dei risultati registrati in Temporal](https://docs.temporal.io/workflow-definition).
 Nessun file copiato e nessuna dipendenza aggiunta.
+
+## Consegna e avvio non si scavalcano
+
+La prenotazione del tentativo e il passaggio dell'incarico a «in corso»
+ora si salvano insieme. Se una riassegnazione è stata già registrata,
+un esecutore che aveva letto la revisione precedente non parte.
+Se invece l'avvio è già prenotato, non resta uno spazio in cui passare
+l'incarico a un altro agente come se non fosse partito. Un errore
+temporaneo dell'adattatore senza esito confermato non autorizza un
+nuovo invio.
+
+Collaudo: 144 test locali, inclusi riassegnazione da una seconda
+connessione, rifiuto della revisione superata e ripartenza sicura
+dopo un guasto di scrittura avvenuto **prima** dell'esecuzione.
+Nessuna nuova dipendenza.
+Verificati inoltre 6 test diretti di worker e regole di ripresa.

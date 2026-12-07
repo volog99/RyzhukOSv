@@ -60,11 +60,11 @@ class RecoveryController:
         progress_guard = NoProgressGuard(max_unchanged=2)
 
         for attempt in range(self.max_attempts):
-            if current.status in {"blocked", "denied", "refused"} or any(
+            if current.status in {"blocked", "denied", "refused", "failed"} or any(
                 current.result.get(flag) for flag in ("refusal", "refused", "policyBlocked")
             ):
                 return RecoveryOutcome(
-                    "stop", current, attempt, metrics, "denied or refused result cannot be rerouted"
+                    "stop", current, attempt, metrics, "a rejected or failed execution is not a quality retry"
                 )
             progress = progress_guard.observe(
                 {

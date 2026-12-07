@@ -412,33 +412,31 @@ class WorkflowStore:
         }
 
     def begin_work_execution(
-        self, work_order_id: str
+        self, work_order_id: str, *, repository: Any = None,
+        claim: Callable[[], int] | None = None,
     ) -> tuple[WorkflowCheckpoint, bool]:
-        """Reserve one attempt, or return the existing running/succeeded checkpoint."""
-        with self._lock:
-            self._db.execute("BEGIN IMMEDIATE")
-            try:
-                row = self._latest_work_execution(work_order_id)
-                previous = WorkflowCheckpoint.from_dict(json.loads(row["payload"])) if row else None
-                if previous and previous.status in {
-                    "execution_running", "execution_returned", "execution_succeeded",
-                }:
-                    self._db.commit()
-                    return previous, False
-                position = self.next_position(work_order_id)
-                checkpoint = WorkflowCheckpoint(
-                    id="cp_" + uuid.uuid4().hex,
-                    work_order_id=work_order_id,
-                    status="execution_running",
-                    position=position,
-                    payload={"resumedFrom": position - 1},
-                )
-                self._insert_checkpoint(checkpoint)
-                self._db.commit()
-                return checkpoint, True
-            except BaseException:
-                self._db.rollback()
-                raise
+        """Reserve one attempt together with the caller's claim of the order."""
+        if (repository is None) != (claim is None):
+            raise ValueError("execution claim and shared repository are required together")
+        with self.atomic_step(repository):
+            row = self._latest_work_execution(work_order_id)
+            previous = WorkflowCheckpoint.from_dict(json.loads(row["payload"])) if row else None
+            if previous and previous.status in {
+                "execution_running", "execution_returned", "execution_succeeded",
+            }:
+                return previous, False
+            revision = claim() if claim else 0
+            position = self.next_position(work_order_id)
+            checkpoint = WorkflowCheckpoint(
+                id="cp_" + uuid.uuid4().hex,
+                work_order_id=work_order_id,
+                status="execution_running",
+                position=position,
+                payload={"resumedFrom": position - 1},
+                revision=revision,
+            )
+            self._insert_checkpoint(checkpoint)
+            return checkpoint, True
 
     def current_work_execution(self, work_order_id: str) -> WorkflowCheckpoint | None:
         with self._lock:

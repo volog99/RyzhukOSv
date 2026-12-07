@@ -135,6 +135,7 @@ class GovernedModelLimitsTests(unittest.TestCase):
             for status, failure, result in (
                 ("succeeded", "provider_refusal", {}),
                 ("blocked", "quality", {}),
+                ("failed", "quality", {}),
                 ("succeeded", "quality", {"refusal": "not allowed"}),
             ):
                 cycle = AgentCycle("denied", AgentProposal("a", "wo", "task", "review"),

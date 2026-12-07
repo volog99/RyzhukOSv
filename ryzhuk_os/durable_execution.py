@@ -14,10 +14,9 @@ from .durable import (
     TransientError,
     WorkflowEngine,
     WorkflowStore,
-    retry,
 )
 from .work_order_execution_bridge import WorkOrderExecutionBridge
-from .work_orders import WorkOrderClaimError
+from .work_orders import WorkOrder, WorkOrderClaimError
 
 
 @dataclass(frozen=True)
@@ -86,13 +85,25 @@ class DurableExecutionCoordinator:
         adapter: Any,
         *,
         transient: bool = False,
+        expected: WorkOrder | None = None,
     ):
         repository = self.bridge.work_orders.repository
         try:
             self.workflow_store.require_shared_storage(repository)
         except ValueError as error:
             raise WorkOrderClaimError("execution result storage is not shared") from error
-        checkpoint, claimed = self.workflow_store.begin_work_execution(work_order_id)
+        order = expected if expected is not None else self.bridge.work_orders.get(work_order_id)
+        if order.id != work_order_id:
+            raise WorkOrderClaimError("execution reservation must match the work order")
+        try:
+            checkpoint, claimed = self.workflow_store.begin_work_execution(
+                work_order_id, repository=repository,
+                claim=lambda: self.bridge.claim(order).revision,
+            )
+        except WorkOrderClaimError:
+            raise
+        except Exception as error:
+            raise WorkOrderClaimError("execution reservation could not be saved") from error
         if not claimed:
             if checkpoint.status == "execution_running":
                 self._audit("replay_blocked", work_order_id, {"position": checkpoint.position})
@@ -107,18 +118,14 @@ class DurableExecutionCoordinator:
             "checkpoint", work_order_id, {"position": checkpoint.position, "status": checkpoint.status}
         )
 
-        def run():
-            return self.bridge.execute(work_order_id, adapter, finalize=False)
-
         try:
-            cycle = retry(run, self.retry_policy) if transient else run()
+            cycle = self.bridge.execute_claimed(work_order_id, checkpoint.revision, adapter)
         except TransientError as exc:
-            self.workflow_store.dead_letter_work_order(
-                work_order_id, str(exc), {"stage": "execution", "retryExhausted": True}
-            )
-            self.checkpoint(work_order_id, "dead_letter", {"reason": str(exc)})
-            self._audit("dead_letter", work_order_id, {"reason": str(exc)})
-            raise
+            # Even a transient transport error may happen after a side effect.
+            # Do not retry an adapter without a provider-level idempotency guarantee.
+            raise WorkOrderClaimError(
+                "Esito non confermato dopo un errore temporaneo: nessun riavvio automatico."
+            ) from exc
         except PermanentError as exc:
             self.checkpoint(
                 work_order_id,

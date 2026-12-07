@@ -145,7 +145,7 @@ class GovernedAgentRuntime:
         self._trace(order, "execute.requested", "ok", {"agentId": order.assigned_agent})
         try:
             cycle = (
-                self.durable.execute(work_order_id, adapter)
+                self.durable.execute(work_order_id, adapter, expected=order)
                 if self.durable
                 else self.bridge.execute(work_order_id, adapter)
             )
