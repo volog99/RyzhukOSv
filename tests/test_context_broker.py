@@ -59,8 +59,11 @@ def test_broker_respects_token_budget():
     assert result.estimated_tokens <= 10
 
 
-def test_repository_index_source(repository, bus, tmp_path):
+def test_repository_index_source(tmp_path):
     from ryzhuk_os.repo_index import RepoIndex
+
+    repository = repo()
+    bus = AgentMessageBus(repository)
 
     (tmp_path / "agent.py").write_text("class ContextAgent:\n    pass\n", encoding="utf-8")
     index = RepoIndex(tmp_path)
