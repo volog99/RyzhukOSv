@@ -5289,7 +5289,7 @@ class TestEvents(unittest.TestCase):
             {"event": "riserva", "url": "http://b", "secret": "seg"},
         ]
         with (
-            mock.patch("ryzhuk_os.events.httpx.post") as post,
+            mock.patch("ryzhuk_os.events.safe_http.post") as post,
             mock.patch("ryzhuk_os.events.threading.Thread", _ImmediateThread),
         ):
             events.dispatch(store, "missione", {"id": "m1"})
@@ -5297,7 +5297,7 @@ class TestEvents(unittest.TestCase):
         self.assertEqual(post.call_args.args[0], "http://a")
         # nessun gancio per "altro" -> nessuna POST
         with (
-            mock.patch("ryzhuk_os.events.httpx.post") as post2,
+            mock.patch("ryzhuk_os.events.safe_http.post") as post2,
             mock.patch("ryzhuk_os.events.threading.Thread", _ImmediateThread),
         ):
             events.dispatch(store, "altro", {})
@@ -5330,7 +5330,7 @@ class TestEventsHttp(ServerCase):
     def test_emit_runs_the_bus(self):
         self.call("POST", "/api/events/hooks", {"event": "prova", "url": "http://a"})
         with (
-            mock.patch("ryzhuk_os.events.httpx.post") as post,
+            mock.patch("ryzhuk_os.events.safe_http.post") as post,
             mock.patch("ryzhuk_os.events.threading.Thread", _ImmediateThread),
         ):
             status, body = self.call(
@@ -6262,7 +6262,7 @@ class TestA2a(unittest.TestCase):
         self.assertEqual(a2a.text_from_result(data), "risposta")
 
     def test_send_message_posts_json_rpc(self):
-        with mock.patch("ryzhuk_os.a2a.httpx.post") as post:
+        with mock.patch("ryzhuk_os.a2a.safe_http.post") as post:
             post.return_value = mock.Mock(
                 raise_for_status=lambda: None,
                 json=lambda: {"result": {"message": {"parts": [{"text": "ok"}]}}},
@@ -8548,7 +8548,8 @@ class TestMapFixesPage(unittest.TestCase):
 
     def test_room_messages_carry_the_attachments(self):
         body = self.page.split("async function send()", 1)[1].split("\n}", 1)[0]
-        self.assertEqual(body.count("attachments"), 4)
+        # 3 rami (direttore, agente, stanza): dichiarazione + uso in ciascuno.
+        self.assertEqual(body.count("attachments"), 6)
 
     def test_permission_chips_are_redrawn_with_the_chat_header(self):
         self.assertIn("const inAttesa = new Map()", self.page)
