@@ -671,3 +671,48 @@ Su Linux due istanze non hanno potuto aprire la stessa porta;
 il comando reale di avvio, in una copia isolata, ha servito
 la plancia su loopback. La configurazione Winsock è provata
 con un socket finto. Non è stato eseguito `Avvia.cmd` su Windows.
+
+## Collaudi mancanti prima di integrare in main
+
+Registrare il commit effettivamente provato, sistema e versione di Python,
+comando, risultato osservato e motivo di ogni prova saltata. Usare una copia
+di prova con archivio nuovo, senza account, token o dati reali. Una prova
+saltata non è un via libera e una prova su un commit vecchio va ripetuta
+se sono cambiati i file coinvolti.
+
+1. **Pannello in Chromium.** Eseguire i due casi separatamente: uno verifica
+   la cronologia, l'altro la bozza di consegna. Devono passare entrambi.
+   Verificare anche a vista i campi, i messaggi di errore e il percorso
+   da tastiera a 320, 390 e 1280 px. Le risposte finte del browser isolano
+   la grafica: non sostituiscono le prove del salvataggio e del riavvio.
+
+   ```text
+   python -m scripts.run_browser_suite --require-pass --suite tests.test_guscio_browser.TestGuscioNelBrowser.test_work_order_history_is_usable_at_phone_and_desktop_widths --dump-file data/browser-history-hang.txt
+   python -m scripts.run_browser_suite --require-pass --suite tests.test_guscio_browser.TestGuscioNelBrowser.test_handoff_draft_remains_usable_at_phone_and_desktop_widths --dump-file data/browser-handoff-hang.txt
+   ```
+
+2. **Avvio su Windows.** Nella copia di prova con Python 3.12 e le dipendenze
+   già previste dal progetto, eseguire
+   `python -m unittest tests.test_server_startup.ServerLaunchTests -v`.
+   Poi aprire `Avvia.cmd` e verificare che la plancia compaia nel browser.
+   Lasciando la prima istanza aperta, lanciare una seconda volta: deve
+   mostrare l'errore di porta occupata, non aprire una nuova scheda e non
+   interrompere la prima. Fermare la propria prima istanza, quindi
+   verificare che la plancia si apra di nuovo. Non fermare servizi
+   estranei se la porta risulta già occupata prima della prova.
+
+3. **Ollama reale e isolamento.** Con un modello di prova già presente
+   su una macchina autorizzata, confrontare quello che la plancia mostra
+   con l'inventario locale; usare un testo dimostrativo non riservato
+   per verificare separatamente una risposta del motore locale.
+   Ripetere l'anteprima a servizio spento: la plancia deve indicare che
+   non raggiunge l'elenco, senza far partire un modello. La porta locale
+   e una risposta corretta non certificano l'isolamento. Per dati
+   riservati, verificare la configurazione offline indipendentemente
+   e lasciare bloccata l'esecuzione se non si può dimostrarla. Non
+   provare con dati privati e non abilitare ripieghi online.
+
+Le prove d'integrazione HTTP e di interruzione del processo coprono il
+motore, con agenti finti e senza servizi a pagamento. Sono necessarie
+anche dopo i tre collaudi, in particolare per dimostrare che l'accettazione
+cambia assegnatario e un risultato già registrato non causa un nuovo invio.
