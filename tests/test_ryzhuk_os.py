@@ -8505,19 +8505,24 @@ class TestMapFixesHttp(ServerCase):
         room = self.server_module.STORE.add_room("Allegati")
         self.server_module.STORE.set_room_members(room["id"], [agent["id"]])
         data = base64.b64encode(b"verbale della riunione").decode("ascii")
-        status, body = self.call(
-            "POST",
-            f"/api/rooms/{room['id']}/say",
-            {
-                "text": "",
-                "attachments": [{"name": "verbale.txt", "mime": "text/plain", "data": data}],
-            },
-        )
+        path = f"/api/rooms/{room['id']}/say"
+        payload = {
+            "text": "",
+            "attachments": [{"name": "verbale.txt", "mime": "text/plain", "data": data}],
+            "submissionId": "1234567890abcdef1234567890abcdef",
+        }
+        status, body = self.call("POST", path, payload)
         self.assertEqual(status, 200, body)
+        self.assertEqual(body["submission"], "accepted")
+        self.assertEqual(
+            self.call("POST", path, payload),
+            (200, {"submission": "accepted", "duplicate": True}),
+        )
         _, listed = self.call("GET", "/api/messages?thread=room:" + room["id"])
-        last = listed["messages"][-1]
-        self.assertEqual(last["text"], "(vedi allegati)")
-        self.assertEqual([a["name"] for a in last["attachments"]], ["verbale.txt"])
+        self.assertEqual(len(listed["messages"]), 1)
+        message = listed["messages"][0]
+        self.assertEqual(message["text"], "(vedi allegati)")
+        self.assertEqual([a["name"] for a in message["attachments"]], ["verbale.txt"])
 
     def test_an_empty_room_message_is_still_refused(self):
         room = self.server_module.STORE.add_room("Vuota")
@@ -8548,7 +8553,10 @@ class TestMapFixesPage(unittest.TestCase):
 
     def test_room_messages_carry_the_attachments(self):
         body = self.page.split("async function send()", 1)[1].split("\n}", 1)[0]
-        self.assertEqual(body.count("attachments"), 4)
+        self.assertIn("const attachments = [...allegati]", body)
+        self.assertIn("const payload = {text, attachments}", body)
+        self.assertIn("path = `/api/rooms/${target.id}/say`", body)
+        self.assertIn("assistantFetch('POST', path, payload)", body)
 
     def test_permission_chips_are_redrawn_with_the_chat_header(self):
         self.assertIn("const inAttesa = new Map()", self.page)

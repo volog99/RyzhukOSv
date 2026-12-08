@@ -416,3 +416,17 @@ HTTP persa dopo che la creazione è già riuscita.
 Verifica locale: 238 test mirati passati. Due prove interrompono il
 salvataggio della posta e verificano l'annullamento della creazione o
 della modifica, senza residui nella posta o nella cronologia.
+
+## Regresso degli allegati verificato con l'invio effettivo
+
+Il controllo della chat non si basa più sul numero di occorrenze della
+parola `attachments` nel sorgente, che era cambiato riunendo i payload.
+Il test HTTP invia un allegato senza testo e poi ripete lo stesso invio.
+Controlla nella cronologia che esistano un solo messaggio e un solo
+allegato. Passati i 12 test delle rotte e dello script interessati.
+
+La verifica ampia della bozza precedente è arrivata a 2.878 test
+(3 fallimenti, 22 errori, 148 saltati). Fra gli errori ci sono moduli
+che non si importano senza pytest e test con punti di simulazione
+non più presenti. Non è un collaudo completo riuscito. Il problema del
+controllo degli allegati è stato corretto con la prova sopra.
