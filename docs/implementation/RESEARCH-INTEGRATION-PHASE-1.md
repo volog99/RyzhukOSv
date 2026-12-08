@@ -574,3 +574,19 @@ voci, 2.730 passate, 148 saltate e 18 errori di importazione perché
 manca pytest, tutti presenti anche su main. Zero errori di asserzione.
 Restano da collaudare la nuova plancia in Chromium, l'avvio su Windows
 e un Ollama reale. Non è il via libera all'integrazione in main.
+
+## Dalla fonte di memoria alla bozza di consegna
+
+In **Workflow durevole → Consegne tra agenti**, puoi usare un
+riferimento trovato nella memoria senza copiarlo a mano. Il pulsante
+compila solo il riferimento nella bozza dello stesso incarico, senza
+inviare nulla e senza sostituire un riferimento già scritto. Il cambio
+di incarico rimuove il riferimento inserito automaticamente, non un
+nuovo valore digitato. La proposta salvata contiene il riferimento con
+la sua revisione, non il testo della nota.
+
+Verifica: 284 test mirati passati e cinque controlli di sintassi
+JavaScript. La prova dello script controlla l'ordine selezionato,
+le risposte di ricerca vecchie, il testo già scritto e l'assenza di
+invio automatico. La prova HTTP salva la proposta e la rilegge senza
+esporre il testo. Non sostituisce il collaudo grafico.

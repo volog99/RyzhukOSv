@@ -3479,7 +3479,7 @@ async function consegneOperative(box, esito = '') {
     ${data.orders.length ? `
       <details>
         <summary>Trova una fonte nella memoria del progetto</summary>
-        <p>Puoi aggiungere il riferimento alla consegna. Il testo della nota non viene allegato o inviato a un modello.</p>
+        <p>Puoi usare il riferimento nella bozza dello stesso incarico. Il testo della nota non viene allegato o inviato a un modello.</p>
         <form class="pg-fld" data-wo-memory>
           <label class="pg-fld">Incarico<select name="incarico">${data.orders.map(o =>
             `<option value="${esc(o.id)}">${esc(o.title)}</option>`).join('')}</select></label>
@@ -3559,50 +3559,7 @@ async function consegneOperative(box, esito = '') {
       }
     };
   }
-  const memoryForm = box.querySelector('[data-wo-memory]');
-  if (memoryForm) {
-    const statusNode = memoryForm.querySelector('[data-wo-memory-status]');
-    const list = memoryForm.querySelector('[data-wo-memory-list]');
-    const button = memoryForm.querySelector('button');
-    let revision = 0;
-    memoryForm.oninput = () => {
-      revision++;
-      button.disabled = false;
-      list.replaceChildren();
-      statusNode.textContent = '';
-    };
-    memoryForm.onsubmit = async ev => {
-      ev.preventDefault();
-      const request = ++revision;
-      const values = new FormData(memoryForm);
-      button.disabled = true;
-      statusNode.textContent = 'Ricerca in corso…';
-      list.replaceChildren();
-      const response = await assistantFetch('GET', base + '/order/'
-        + encodeURIComponent(values.get('incarico')) + '/memory-references?q='
-        + encodeURIComponent(values.get('query')));
-      if (!list.isConnected || request !== revision) return;
-      button.disabled = false;
-      if (response.status !== 200 || !Array.isArray(response.data?.references)) {
-        statusNode.textContent = response.data?.error || 'Ricerca non riuscita.';
-        return;
-      }
-      const refs = response.data.references;
-      statusNode.textContent = refs.length ? (refs.length === 20 ? 'Primi 20 risultati.' :
-        refs.length + (refs.length === 1 ? ' risultato.' : ' risultati.')) : 'Nessuna fonte trovata.';
-      for (const ref of refs) {
-        const li = document.createElement('li');
-        const title = document.createElement('b');
-        const code = document.createElement('code');
-        title.textContent = ref.title || 'Nota senza titolo';
-        code.textContent = ref.reference;
-        const origin = [ref.sourceKind, ref.sourceRef, ref.actor].filter(Boolean).join(' · ');
-        li.append(title, ref.status === 'deprecated' ? ' (superata)' : '',
-          origin ? ' · ' + origin : '', document.createElement('br'), code);
-        list.append(li);
-      }
-    };
-  }
+  collegaFontiConsegna(box, base);
   for (const form of box.querySelectorAll('form[data-wo-path]')) {
     form.onsubmit = async ev => {
       ev.preventDefault();
@@ -3647,6 +3604,91 @@ async function consegneOperative(box, esito = '') {
       }
     };
   }
+}
+
+function collegaFontiConsegna(box, base) {
+  const memoryForm = box.querySelector('[data-wo-memory]');
+  if (!memoryForm) return;
+  const statusNode = memoryForm.querySelector('[data-wo-memory-status]');
+  const list = memoryForm.querySelector('[data-wo-memory-list]');
+  const button = memoryForm.querySelector('button');
+  const proposal = box.querySelector('form[data-wo-path=""]');
+  const proposalOrder = proposal?.elements.namedItem('incarico');
+  const referenceInput = proposal?.elements.namedItem('riferimento');
+  let inserted = null;
+  proposalOrder?.addEventListener('change', () => {
+    if (!inserted || inserted.order === proposalOrder.value) return;
+    if (referenceInput.value === inserted.reference) referenceInput.value = '';
+    inserted = null;
+  });
+  let revision = 0;
+  memoryForm.oninput = () => {
+    revision++;
+    button.disabled = false;
+    list.replaceChildren();
+    statusNode.textContent = '';
+  };
+  memoryForm.onsubmit = async ev => {
+    ev.preventDefault();
+    const request = ++revision;
+    const values = new FormData(memoryForm);
+    const order = values.get('incarico');
+    button.disabled = true;
+    statusNode.textContent = 'Ricerca in corso…';
+    list.replaceChildren();
+    const response = await assistantFetch('GET', base + '/order/'
+      + encodeURIComponent(order) + '/memory-references?q='
+      + encodeURIComponent(values.get('query')));
+    if (!list.isConnected || request !== revision) return;
+    button.disabled = false;
+    if (response.status !== 200 || !Array.isArray(response.data?.references)) {
+      statusNode.textContent = response.data?.error || 'Ricerca non riuscita.';
+      return;
+    }
+    const refs = response.data.references;
+    statusNode.textContent = refs.length ? (refs.length === 20 ? 'Primi 20 risultati.' :
+      refs.length + (refs.length === 1 ? ' risultato.' : ' risultati.')) : 'Nessuna fonte trovata.';
+    for (const ref of refs) {
+      const li = document.createElement('li');
+      const title = document.createElement('b');
+      const code = document.createElement('code');
+      title.textContent = ref.title || 'Nota senza titolo';
+      code.textContent = ref.reference;
+      const origin = [ref.sourceKind, ref.sourceRef, ref.actor].filter(Boolean).join(' · ');
+      li.append(title, ref.status === 'deprecated' ? ' (superata)' : '',
+        origin ? ' · ' + origin : '', document.createElement('br'), code);
+      if (referenceInput && (ref.status === 'active' || ref.status === 'locked')
+          && typeof ref.reference === 'string' && ref.reference
+          && ref.reference.length <= referenceInput.maxLength) {
+        const use = document.createElement('button');
+        use.type = 'button';
+        use.className = 'ghost';
+        use.textContent = 'Usa nella bozza';
+        use.setAttribute('aria-label', 'Usa nella bozza: ' + title.textContent);
+        use.onclick = () => {
+          if (!use.isConnected || request !== revision) return;
+          if (proposalOrder.value !== order) {
+            statusNode.textContent = 'Nella bozza seleziona lo stesso incarico della ricerca.';
+            return;
+          }
+          if (referenceInput.value.trim() && referenceInput.value !== ref.reference) {
+            statusNode.textContent = 'La bozza ha già un riferimento. Svuota il campo se vuoi sostituirlo.';
+            return;
+          }
+          if (referenceInput.value !== ref.reference) {
+            referenceInput.value = ref.reference;
+            inserted = {order, reference: ref.reference};
+          }
+          const details = proposal.closest('details');
+          if (details) details.open = true;
+          statusNode.textContent = 'Riferimento aggiunto alla bozza. Nessun invio.';
+          referenceInput.focus();
+        };
+        li.append(' ', use);
+      }
+      list.append(li);
+    }
+  };
 }
 
 function motivoLetturaPannello(response, fallback) {

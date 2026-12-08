@@ -120,6 +120,18 @@ class HandoffHttpTests(unittest.TestCase):
         self.assertNotIn("text", ref)
         self.assertNotIn("Testo riservato", json.dumps(data))
 
+        status, proposal = self.request("POST", BASE, {
+            "incarico": order["id"], "destinatario": self.review["id"],
+            "riepilogo": "Verbale disponibile", "riferimento": ref["reference"],
+            "prossimo passo": "Verifica il riferimento",
+        })
+        self.assertEqual(status, 201, proposal)
+        status, view = self.request("GET", BASE)
+        self.assertEqual(status, 200, view)
+        handoff = next(row for row in view["proposals"] if row["message_id"] == proposal["proposalId"])
+        self.assertEqual(handoff["artifact_refs"], [ref["reference"]])
+        self.assertNotIn("Testo riservato", json.dumps(handoff))
+
         newer = memory.patch("project", scope, keep["id"], self.admin,
                              keep["revision"], {"title": "Verbale corretto"})
         reopened = Store(self.path)

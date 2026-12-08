@@ -80,7 +80,7 @@ const vm = require('node:vm');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const key = html.slice(html.indexOf('const workOrderDraftSubmissions'), html.indexOf('async function consegneOperative'));
 const handler = html.slice(html.indexOf("  for (const form of box.querySelectorAll('form[data-wo-path]'))"),
-  html.indexOf('\nfunction motivoLetturaPannello'));
+  html.indexOf('\nfunction collegaFontiConsegna'));
 const button = {};
 const form = {dataset: {woPath: '/order', woOk: 'Incarico registrato.'},
   querySelectorAll: () => [button], isConnected: true};
@@ -251,5 +251,85 @@ const ev = {preventDefault() {}};
   posts[1].resolve({status: 201});
   await create;
   assert.equal(proposal.elements.description.value, '');
+})().catch(err => { console.error(err); process.exitCode = 1; });
+""", text=True, check=True, timeout=10)
+
+    def test_memory_reference_fills_only_matching_draft_without_sending_or_overwriting(self):
+        html = Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "index.html"
+        subprocess.run(["node", "-", str(html)], input=r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const code = html.slice(html.indexOf('function collegaFontiConsegna('),
+  html.indexOf('function motivoLetturaPannello('));
+const node = () => ({
+  children: [], isConnected: true, textContent: '',
+  append(...children) { this.children.push(...children); },
+  replaceChildren() { this.children.length = 0; },
+  setAttribute(name, val) { this[name] = val; },
+  focus() { this.focused = true; },
+});
+const status = node(), list = node(), searchButton = node();
+const memory = {querySelector: selector => ({
+  '[data-wo-memory-status]': status, '[data-wo-memory-list]': list, button: searchButton,
+})[selector]};
+const order = {value: 'secondo', addEventListener(_type, cb) { this.change = cb; }};
+const field = {...node(), value: '', maxLength: 400};
+const details = {open: false};
+const proposal = {elements: {namedItem: name => name === 'incarico' ? order : field},
+  closest: () => details};
+const box = {querySelector: selector => selector === '[data-wo-memory]' ? memory : proposal};
+const requests = [];
+let searchedOrder = 'primo/1';
+vm.runInNewContext(code + 'collegaFontiConsegna(box, "/api/operating/handoffs");', {
+  box, document: {createElement: node},
+  FormData: class {
+    get(name) { return name === 'incarico' ? searchedOrder : 'verbale'; }
+  },
+  assistantFetch: (method, path) => new Promise(resolve => requests.push({method, path, resolve})),
+});
+const submit = () => memory.onsubmit({preventDefault() {}});
+const item = {title: 'Verbale', reference: 'memoria:id@3', status: 'active'};
+(async () => {
+  const old = submit();
+  searchedOrder = 'primo/2';
+  memory.oninput();
+  const current = submit();
+  requests[0].resolve({status: 200, data: {references: [item]}});
+  await old;
+  assert.equal(list.children.length, 0);
+  assert.match(requests[1].path, /primo%2F2.*q=verbale/);
+  requests[1].resolve({status: 200, data: {references: [
+    item, {title: 'Vecchio verbale', reference: 'memoria:id@2', status: 'deprecated'},
+  ]}});
+  await current;
+  const [first, deprecated] = list.children;
+  assert.equal(deprecated.children.some(child => child?.type === 'button'), false);
+  const use = first.children.at(-1);
+  assert.equal(use.type, 'button');
+  assert.match(use['aria-label'], /Verbale/);
+  use.onclick();
+  assert.match(status.textContent, /stesso incarico/);
+  assert.equal(field.value, '');
+  order.value = searchedOrder;
+  order.change();
+  field.value = 'guida.md';
+  use.onclick();
+  assert.equal(field.value, 'guida.md');
+  field.value = '';
+  use.onclick();
+  assert.equal(field.value, item.reference);
+  assert.equal(details.open, true);
+  assert.equal(field.focused, true);
+  order.value = 'altro';
+  order.change();
+  assert.equal(field.value, '');
+  memory.oninput();
+  order.value = searchedOrder;
+  order.change();
+  use.onclick();
+  assert.equal(field.value, '');
+  assert.deepEqual(requests.map(r => r.method), ['GET', 'GET']);
 })().catch(err => { console.error(err); process.exitCode = 1; });
 """, text=True, check=True, timeout=10)
