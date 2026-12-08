@@ -3429,6 +3429,19 @@ async function consegneOperative(box, esito = '') {
           <p role="status" data-wo-model-result style="overflow-wrap:anywhere"></p>
         </form>
       </details>` : ''}
+    ${data.orders.length ? `
+      <details>
+        <summary>Trova una fonte nella memoria del progetto</summary>
+        <p>Puoi aggiungere il riferimento alla consegna. Il testo della nota non viene allegato o inviato a un modello.</p>
+        <form class="pg-fld" data-wo-memory>
+          <label class="pg-fld">Incarico<select name="incarico">${data.orders.map(o =>
+            `<option value="${esc(o.id)}">${esc(o.title)}</option>`).join('')}</select></label>
+          <label class="pg-fld">Cerca per parola (opzionale)<input name="query" type="search" maxlength="160"></label>
+          <button type="submit" class="ghost">Cerca nella memoria</button>
+          <p role="status" data-wo-memory-status></p>
+          <ul data-wo-memory-list style="overflow-wrap:anywhere"></ul>
+        </form>
+      </details>` : ''}
     <h4>Proposte di consegna</h4>
     ${data.proposals.map(p => `<article class="wo-proposta">
       <b>${esc(orderById.get(p.task_id)?.title || p.task_id)}</b> → ${esc(name(p.recipient))} · ${esc(states[p.status] || p.status)}
@@ -3483,6 +3496,50 @@ async function consegneOperative(box, esito = '') {
         : 'Candidato da catalogo: ' + data.modelId + '. Disponibilità del servizio non ancora verificata.'
       : blocked;
   };
+  const memoryForm = box.querySelector('[data-wo-memory]');
+  if (memoryForm) {
+    const statusNode = memoryForm.querySelector('[data-wo-memory-status]');
+    const list = memoryForm.querySelector('[data-wo-memory-list]');
+    const button = memoryForm.querySelector('button');
+    let revision = 0;
+    memoryForm.oninput = () => {
+      revision++;
+      button.disabled = false;
+      list.replaceChildren();
+      statusNode.textContent = '';
+    };
+    memoryForm.onsubmit = async ev => {
+      ev.preventDefault();
+      const request = ++revision;
+      const values = new FormData(memoryForm);
+      button.disabled = true;
+      statusNode.textContent = 'Ricerca in corso…';
+      list.replaceChildren();
+      const response = await assistantFetch('GET', base + '/order/'
+        + encodeURIComponent(values.get('incarico')) + '/memory-references?q='
+        + encodeURIComponent(values.get('query')));
+      if (!list.isConnected || request !== revision) return;
+      button.disabled = false;
+      if (response.status !== 200 || !Array.isArray(response.data?.references)) {
+        statusNode.textContent = response.data?.error || 'Ricerca non riuscita.';
+        return;
+      }
+      const refs = response.data.references;
+      statusNode.textContent = refs.length ? (refs.length === 20 ? 'Primi 20 risultati.' :
+        refs.length + (refs.length === 1 ? ' risultato.' : ' risultati.')) : 'Nessuna fonte trovata.';
+      for (const ref of refs) {
+        const li = document.createElement('li');
+        const title = document.createElement('b');
+        const code = document.createElement('code');
+        title.textContent = ref.title || 'Nota senza titolo';
+        code.textContent = ref.reference;
+        const origin = [ref.sourceKind, ref.sourceRef, ref.actor].filter(Boolean).join(' · ');
+        li.append(title, ref.status === 'deprecated' ? ' (superata)' : '',
+          origin ? ' · ' + origin : '', document.createElement('br'), code);
+        list.append(li);
+      }
+    };
+  }
   for (const form of box.querySelectorAll('form[data-wo-path]')) {
     form.onsubmit = async ev => {
       ev.preventDefault();

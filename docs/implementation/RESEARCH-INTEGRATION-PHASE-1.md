@@ -326,3 +326,21 @@ Sintassi dei cinque script verificata. Non è stato provato un servizio
 Ollama del proprietario e non è stata effettuata generazione. Riferimento:
 [API di inventario Ollama](https://docs.ollama.com/api/tags).
 Nessuna nuova dipendenza.
+
+## Fonti della memoria negli incarichi
+
+In **Consegne tra agenti → Trova una fonte nella memoria del progetto**,
+il proprietario può cercare una nota del progetto locale dell'incarico.
+La scheda mostra titolo, autore, provenienza e un riferimento con revisione
+che si può riportare nella consegna: se la nota viene modificata, il nuovo
+risultato ha una revisione diversa. Il riferimento identifica la revisione
+consultata, ma non crea un archivio storico delle note. La ricerca non
+allega il testo della nota, non lo manda a un modello e non avvia agenti.
+Non si possono consultare fonti di altri progetti o altri livelli da questa
+scheda. Riutilizza la memoria esistente senza codice esterno o dipendenze.
+
+Verifica locale: 221 test passati. La prova HTTP verifica provenienza,
+autorizzazioni, isolamento tra livelli e progetti, revisione dopo la
+riapertura e assenza del testo nel risultato. Verificato anche lo script
+del pannello con un DOM di prova: una ricerca vecchia non sostituisce
+quella corrente. Questa seconda prova non è un collaudo grafico.

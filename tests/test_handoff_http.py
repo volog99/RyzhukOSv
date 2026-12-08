@@ -79,6 +79,56 @@ class HandoffHttpTests(unittest.TestCase):
             "prossimo passo": "Controlla l’esempio",
         })
 
+    def test_order_memory_references_are_scoped_and_follow_persisted_revisions(self):
+        order = self.create()
+        scope = order["projectId"]
+        path = f"{BASE}/order/{order['id']}/memory-references"
+        memory = self.store.shared_memory
+        keep = memory.remember("project", scope, "Testo riservato verbale", self.admin,
+                               title="Verbale", source_kind="documento", source_ref="guida.md")
+        memory.remember("project", "progetto-esterno", "Verbale esterno", self.admin)
+        memory.remember("mission", scope, "Verbale missione", self.admin)
+        memory.remember("personal", self.admin["id"], "Verbale personale", self.admin)
+        memory.remember("project", scope, "Verbale archiviato", self.admin, status="archived")
+        outside = self.runtime.work_orders.create(
+            project_id="progetto-esterno", assigned_agent=self.writer["id"],
+            title="Esterno", objective="Fuori dal progetto locale",
+        )
+        other_agent = self.runtime.work_orders.create(
+            project_id=scope, assigned_agent=self.outside["id"],
+            title="Altro agente", objective="Agente di un altro account",
+        )
+        for forbidden in (outside, other_agent):
+            self.assertEqual(self.request(
+                "GET", f"{BASE}/order/{forbidden.id}/memory-references",
+            )[0], 404)
+        self.assertEqual(self.request("GET", path, token="test-operator-token")[0], 403)
+        self.assertEqual(self.request("GET", path + "?q=" + "a" * 161)[0], 400)
+        self.assertEqual(self.request("GET", path + "?q=sconosciuto")[1]["references"], [])
+
+        with patch.object(server.GOVERNED_RUNTIME, "prepare") as prepare:
+            status, data = self.request("GET", path + "?q=verbale&scopeId=progetto-esterno")
+        prepare.assert_not_called()
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["scopeId"], scope)
+        self.assertEqual(len(data["references"]), 1)
+        ref = data["references"][0]
+        self.assertEqual(ref["reference"], f"memoria:{keep['id']}@{keep['revision']}")
+        self.assertEqual((ref["sourceKind"], ref["sourceRef"], ref["actor"]),
+                         ("documento", "guida.md", self.admin["id"]))
+        self.assertNotIn("text", ref)
+        self.assertNotIn("Testo riservato", json.dumps(data))
+
+        newer = memory.patch("project", scope, keep["id"], self.admin,
+                             keep["revision"], {"title": "Verbale corretto"})
+        reopened = Store(self.path)
+        self.addCleanup(reopened.close)
+        with patch.object(server, "STORE", reopened):
+            status, data = self.request("GET", path + "?q=corretto")
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["references"][0]["reference"],
+                         f"memoria:{keep['id']}@{newer['revision']}")
+
     def test_chat_submission_is_not_delivered_again_during_or_after_first_call(self):
         path = f"/api/agents/{self.writer['id']}/say"
         key = "a" * 32

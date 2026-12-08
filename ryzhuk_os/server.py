@@ -596,6 +596,40 @@ def _operating_handoff_list(_match, _body, _query):
     }
 
 
+@route("GET", "/api/operating/handoffs/order/([^/]+)/memory-references")
+def _operating_order_memory_references(match, _body, query):
+    """Sole fonti del progetto locale dell'operatore, su richiesta esplicita."""
+    if not is_admin():
+        return {"error": "Solo il proprietario può leggere le fonti dell’incarico."}, 403
+    try:
+        order = GOVERNED_RUNTIME.work_orders.get(match.group(1))
+    except ValueError:
+        return {"error": "Incarico non trovato."}, 404
+    if order.project_id != "locale-" + current_user_id() or not _operating_owned_agent(
+        order.assigned_agent
+    ):
+        return {"error": "Incarico non trovato."}, 404
+
+    q = (query.get("q") or [""])[0].strip()
+    if len(q) > 160:
+        return {"error": "La ricerca può avere al massimo 160 caratteri."}, 400
+    notes = STORE.shared_memory.search(
+        current_user(), q, levels=["project"], scope_id=order.project_id, limit=20
+    )
+    return {
+        "scopeId": order.project_id,
+        "references": [
+            {
+                **{k: row[k] for k in (
+                    "id", "revision", "title", "sourceKind", "sourceRef", "actor", "status",
+                )},
+                "reference": f"memoria:{row['id']}@{row['revision']}",
+            }
+            for row in notes
+        ],
+    }
+
+
 @route("POST", "/api/operating/handoffs/order")
 def _operating_handoff_create_order(_match, body, _query):
     if not is_admin():
