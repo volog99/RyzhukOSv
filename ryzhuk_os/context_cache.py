@@ -1,12 +1,13 @@
 """Local semantic-ish context compression and cache.
 
 The cache is deterministic and does not call an external model. Keys include
-project/task/need/source scope so stale or cross-project context is not reused.
+the inputs that shape an answer so a different request cannot reuse it.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from dataclasses import dataclass
 from time import time
@@ -38,17 +39,26 @@ class SemanticContextCache:
         need: str,
         allowed_sources: tuple[str, ...],
         detail_level: str,
+        requester: str = "",
+        context_refs: tuple[str, ...] = (),
+        max_answer_tokens: int = 1000,
     ) -> str:
-        raw = "|".join(
+        # Keep field boundaries, reference order and exact text. Sources may use
+        # those inputs directly instead of normalizing a query like the ranker.
+        raw = json.dumps(
             (
+                requester,
                 project_id,
                 task_id,
-                need.strip().lower(),
-                ".".join(sorted(allowed_sources)),
+                need,
+                sorted(set(allowed_sources)),
+                context_refs,
+                max_answer_tokens,
                 detail_level,
-            )
+            ),
+            separators=(",", ":"),
         )
-        return hashlib.sha256(raw.encode()).hexdigest()
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     def get(self, key: str) -> ContextCacheEntry | None:
         item = self._items.get(key)

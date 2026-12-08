@@ -109,10 +109,13 @@ class ContextBroker:
             request_id=request_id,
         )
         cache_key = self.cache.key(
+            requester=request.requester,
             project_id=request.project_id,
             task_id=request.task_id,
             need=request.need,
-            allowed_sources=tuple(request.allowed_sources),
+            allowed_sources=request.allowed_sources,
+            context_refs=request.context_refs,
+            max_answer_tokens=request.max_answer_tokens,
             detail_level=request.detail_level,
         )
         cached = self.cache.get(cache_key)
