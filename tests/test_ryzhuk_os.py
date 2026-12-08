@@ -2627,15 +2627,16 @@ class TestDesktop(HubCase):
     def test_the_protocol_appears_only_when_a_power_is_on(self):
         fake = self.install(FakeProvider())
         agent = self.store.add_agent(name="Controllore")
-        self.hub.say_to_agent(agent["id"], "ciao")
-        self.assertTrue(_wait_for(lambda: len(fake.calls) == 1))
+        first = self.hub.say_to_agent_now(agent["id"], "ciao")
+        self.assertNotIn("error", first)
+        self.assertEqual(len(fake.calls), 1)
         self.assertNotIn("AZIONI DISPONIBILI", fake.calls[0]["system"])
 
         self.store.set_setting("cap.schermo", permissions.ON)
-        fake2 = self.install(FakeProvider())
-        self.hub.say_to_agent(agent["id"], "guarda")
-        self.assertTrue(_wait_for(lambda: len(fake2.calls) == 1))
-        self.assertIn("AZIONI DISPONIBILI", fake2.calls[0]["system"])
+        second = self.hub.say_to_agent_now(agent["id"], "guarda")
+        self.assertNotIn("error", second)
+        self.assertEqual(len(fake.calls), 2)
+        self.assertIn("AZIONI DISPONIBILI", fake.calls[1]["system"])
 
 
 # ------------------------------------------------------ todo personale
