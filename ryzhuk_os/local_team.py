@@ -15,9 +15,11 @@ Non duplica niente di gia' esistente:
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 import httpx
@@ -27,6 +29,35 @@ from .contracts.common import ContractValidationError
 from .model_gateway import CatalogEntry
 
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
+_PREVIEW_MAX_BYTES = 256 * 1024
+_PREVIEW_TIMEOUT = 1.5
+
+
+def _preview_inventory() -> list[dict]:
+    """Read only a bounded, uncompressed listing from the loopback daemon."""
+    deadline = monotonic() + _PREVIEW_TIMEOUT
+    with httpx.stream(
+        "GET", DEFAULT_BASE_URL + "/api/tags",
+        timeout=_PREVIEW_TIMEOUT, follow_redirects=False, trust_env=False,
+        headers={"Accept-Encoding": "identity"},
+    ) as response:
+        response.raise_for_status()
+        encoding = response.headers.get("content-encoding", "").lower().strip()
+        if encoding not in {"", "identity"}:
+            return []
+        length = response.headers.get("content-length")
+        if length is not None and not 0 <= int(length) <= _PREVIEW_MAX_BYTES:
+            return []
+        body = bytearray()
+        for block in response.iter_raw():
+            if len(body) + len(block) > _PREVIEW_MAX_BYTES or monotonic() > deadline:
+                return []
+            body.extend(block)
+    payload = json.loads(body)
+    if not isinstance(payload, dict) or not isinstance(payload.get("models"), list):
+        return []
+    return payload["models"]
+
 
 def preview_catalog(
     dest_dir: Path | str = local_model_profile.DEFAULT_ARCHIVE_DIR,
@@ -42,13 +73,8 @@ def preview_catalog(
         }
         if not eligible:
             return ()
-        response = httpx.get(
-            DEFAULT_BASE_URL + "/api/tags", timeout=1.5,
-            follow_redirects=False, trust_env=False,
-        )
-        response.raise_for_status()
-        installed = response.json().get("models") or []
-    except (OSError, httpx.HTTPError, AttributeError, ValueError):
+        installed = _preview_inventory()
+    except (OSError, httpx.HTTPError, AttributeError, RecursionError, ValueError):
         return ()
 
     capability_by_role = {

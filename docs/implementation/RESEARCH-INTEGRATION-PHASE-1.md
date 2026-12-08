@@ -466,3 +466,17 @@ proposte simultanee e ripete l'invio dopo accettazione e riapertura
 dell'archivio: una sola proposta, stesso identificatore, nessuna
 riapertura. La prova dello script conferma che i due moduli non si
 scambiano gli identificatori.
+
+## Inventario Ollama: lettura locale con limiti
+
+Per l'anteprima dei modelli, Ryzhuk OS legge solo `GET /api/tags` sul
+computer locale. Non segue reindirizzamenti, non usa i proxy configurati
+nell'ambiente e scarta risposte compresse, troppo grandi o malformate.
+La lettura non manda testo dell'incarico né genera risposte; non dimostra
+che il servizio Ollama sia isolato. I profili disabilitati e i modelli
+segnalati come remoti restano esclusi.
+
+Verifica locale: 270 test mirati passati, compresa una prova HTTP contro
+un servizio di inventario fittizio, non un modello. La prova verifica
+che l'unico percorso richiesto sia `/api/tags`, anche quando il servizio
+risponde con un reindirizzamento o un elenco troppo grande.

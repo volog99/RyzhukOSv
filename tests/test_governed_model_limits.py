@@ -1,6 +1,10 @@
 """Private routing and budget checks without model/provider calls."""
 
+import json
+import os
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ryzhuk_os import local_team
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -158,13 +162,56 @@ class GovernedModelLimitsTests(unittest.TestCase):
             {"name": "disabled:latest", "size": 20},
             {"name": "missing-profile", "size": 20},
         ]
-        with patch.object(local_team.local_model_profile, "list_profiles", return_value=profiles),              patch.object(local_team.httpx, "get") as get:
-            get.return_value.json.return_value = {"models": rows}
-            found = local_team.preview_catalog()
-            get.assert_called_once_with(
-                "http://127.0.0.1:11434/api/tags", timeout=1.5,
-                follow_redirects=False, trust_env=False,
-            )
+        seen = []
+        mode = ["normal"]
+
+        class InventoryHandler(BaseHTTPRequestHandler):
+            def log_message(self, _format, *_args):
+                pass
+
+            def do_GET(self):
+                seen.append((self.path, self.headers.get("Accept-Encoding")))
+                if self.path != "/api/tags":
+                    self.send_error(404)
+                    return
+                if mode[0] == "redirect":
+                    self.send_response(302)
+                    self.send_header("Location", "/different-path")
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                if mode[0] == "encoded":
+                    self.send_header("Content-Encoding", "gzip")
+                if mode[0] == "oversized-header":
+                    self.send_header("Content-Length", str(local_team._PREVIEW_MAX_BYTES + 1))
+                self.end_headers()
+                if mode[0] == "normal":
+                    self.wfile.write(json.dumps({"models": rows}).encode())
+                if mode[0] == "oversized-stream":
+                    try:
+                        self.wfile.write(b"x" * (local_team._PREVIEW_MAX_BYTES + 1))
+                    except OSError:
+                        pass  # The client is expected to close before reading it all.
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), InventoryHandler) as fixture:
+            thread = threading.Thread(target=fixture.serve_forever, kwargs={"poll_interval": 0.02})
+            thread.start()
+            try:
+                base = f"http://127.0.0.1:{fixture.server_port}"
+                with (
+                    patch.object(local_team, "DEFAULT_BASE_URL", base),
+                    patch.object(local_team.local_model_profile, "list_profiles", return_value=profiles),
+                    patch.dict(os.environ, {"HTTP_PROXY": "http://127.0.0.1:1", "NO_PROXY": ""}),
+                ):
+                    found = local_team.preview_catalog()
+                    for value in ("redirect", "encoded", "oversized-header", "oversized-stream"):
+                        with self.subTest(value=value):
+                            mode[0] = value
+                            self.assertEqual(local_team.preview_catalog(), ())
+                self.assertEqual(seen, [("/api/tags", "identity")] * 5)
+            finally:
+                fixture.shutdown()
+                thread.join(3)
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0].model_id, "ollama/good:latest")
         self.assertIn("coding-strong", found[0].capabilities)
