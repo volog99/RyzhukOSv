@@ -1,0 +1,27 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if python3 -c '' 2>/dev/null; then python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/bash_guard.py\"; else py -3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/bash_guard.py\"; fi",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if python3 -c '' 2>/dev/null; then python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop_guard.py\"; else py -3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop_guard.py\"; fi",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

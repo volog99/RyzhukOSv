@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Unisce una PR solo con i controlli verdi, poi riallinea main e pulisce branch e worktree uniti.
+# Adattato da SearchJob/scripts/unisci-tappa.sh (progetto dello stesso autore), ridotto alla CI «quality».
+# Non tocca mai worktree con modifiche non committate né branch non uniti in main. Verde = CONTROLLI_ATTESI
+# controlli `quality (...)` finiti e verdi (8 di serie, vedi scripts/controlli_pr.py); con un solo rosso il job si
+# rilancia una volta e si aspetta l'esito. Ogni modifica a questo file ha una revisione indipendente prima dell'unione.
+set -uo pipefail
+uso="Uso: scripts/unisci-tappa.sh <n>  (merge squash se i controlli sono verdi, un rilancio se uno solo è rosso, pull ff-only di main, pulizia di branch e worktree uniti)"
+case "${1:-}" in
+  "") echo "$uso"; exit 2 ;;
+  -h|--help) echo "$uso"; exit 0 ;;
+esac
+n="$1"
+cpr="$(cd "$(dirname "$0")" && pwd)/controlli_pr.py"
+if [ -n "${PYTHON:-}" ]; then py=("$PYTHON"); elif python3 -c '' 2>/dev/null; then py=(python3); else py=(py -3); fi
+st=$(gh pr view "$n" --json state --jq .state 2>/dev/null)
+[ "$st" = "MERGED" ] && { echo "unisci: PR #$n già unita, niente da fare"; exit 0; }
+[ "$st" = "OPEN" ] || { echo "unisci: PR #$n non aperta (stato ${st:-sconosciuto})"; exit 1; }
+sha=$(gh pr view "$n" --json headRefOid --jq .headRefOid 2>/dev/null)
+[ -n "$sha" ] || { echo "unisci: head della PR #$n non letta: non unita"; exit 1; }
+esito() { gh pr view "$n" --json statusCheckRollup,isDraft 2>/dev/null | "${py[@]}" -I "$cpr" esito; }
+v=$(esito)
+if [ "${v%% *}" = rilancia ]; then
+  rest=${v#rilancia }; run=${rest%% *}; rosso=${rest#* }
+  att=$(gh run view "$run" --json attempt --jq .attempt 2>/dev/null)
+  [ "${att:-0}" = 1 ] || { echo "unisci: PR #$n con «$rosso» rosso e run $run già rilanciato (tentativo ${att:-?}): non unita"; exit 1; }
+  echo "unisci: «$rosso» rosso e tutti gli altri verdi: rilancio del job (una volta sola) e attesa dell'esito"
+  gh run rerun "$run" --failed || { echo "unisci: rilancio del run $run non riuscito: non unita"; exit 1; }
+  # Un watch partito prima che il rilancio sia registrato vedrebbe il tentativo 1, già finito: si aspetta il 2.
+  for _ in $(seq 1 "${UNISCI_ATTESA:-40}"); do
+    att=$(gh run view "$run" --json attempt --jq .attempt 2>/dev/null)
+    [ "${att:-0}" -gt 1 ] 2>/dev/null && break
+    sleep 3
+  done
+  [ "${att:-0}" -gt 1 ] 2>/dev/null ||
+    { echo "unisci: rilancio del run $run non ancora partito: rilancia lo script tra qualche minuto"; exit 1; }
+  timeout 3000 gh run watch "$run" --exit-status --interval 30 >/dev/null 2>&1
+  v=$(esito)
+  [ "${v%% *}" = rilancia ] && v="no «$rosso» ancora rosso dopo il rilancio"
+  [ "${v%% *}" = unisci ] && v="$v dopo un rilancio (test instabile: annotalo in errori-<tappa>.md)"
+fi
+[ "${v%% *}" = unisci ] || { echo "unisci: PR #$n non verde (${v#no }): non unita"; exit 1; }
+come="${v#unisci }"
+head=$(gh pr view "$n" --json headRefName --jq .headRefName)
+# Senza --delete-branch: fallisce se il branch è aperto in un worktree (e allora lo script si fermerebbe a metà).
+# --match-head-commit: se qualcuno ha spinto commit dopo il controllo, GitHub rifiuta il merge.
+gh pr merge "$n" --squash --match-head-commit "$sha" || { echo "unisci: merge di #$n fallito"; exit 1; }
+git push -q origin --delete "$head" 2>/dev/null || true
+# Il main da aggiornare è quello del worktree PRINCIPALE. Mai reset: solo ff-only, così un commit locale non si perde.
+main_dir=$(git worktree list --porcelain | sed -n 's/^worktree //p' | head -n 1)
+git -C "$main_dir" fetch -q origin main 2>/dev/null
+if [ "$(git -C "$main_dir" rev-parse --abbrev-ref HEAD 2>/dev/null)" != main ]; then
+  echo "unisci: PR #$n unita, ma il checkout principale ($main_dir) non è su main: main locale non aggiornato (git switch main && git pull --ff-only)"
+elif [ "$(git -C "$main_dir" rev-list --count origin/main..main 2>/dev/null)" != 0 ]; then
+  echo "unisci: PR #$n unita, ma il main locale ha commit propri (non in origin/main): non toccato, aggiornalo a mano"
+elif ! git -C "$main_dir" merge -q --ff-only origin/main 2>/dev/null; then
+  echo "unisci: PR #$n unita, ma main locale non aggiornabile (modifiche locali in conflitto?): git -C \"$main_dir\" pull --ff-only"
+fi
+wtr=0
+# Col merge squash il branch non risulta «unito» a main: si toglie il worktree del branch della PR, solo se pulito e
+# mai il checkout principale (prima voce della lista); i worktree degli agenti sono bloccati, quindi serve -f -f.
+while IFS= read -r wt; do
+  br=$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null)
+  [ "$br" = "$head" ] || continue
+  [ -z "$(git -C "$wt" status --porcelain --untracked-files=no)" ] || { echo "unisci: $wt ha modifiche, lasciato"; continue; }
+  git worktree remove -f -f "$wt" 2>/dev/null && wtr=$((wtr+1)) ||
+    echo "unisci: $wt in uso, da togliere a fine blocco: git worktree remove -f -f \"$wt\" && git worktree prune"
+done < <(git worktree list --porcelain | sed -n 's/^worktree //p' | tail -n +2)
+git worktree list --porcelain | grep -qx "branch refs/heads/$head" || git -C "$main_dir" branch -D "$head" >/dev/null 2>&1 || true
+git -C "$main_dir" worktree prune
+brr=0
+while IFS= read -r b; do
+  [ "$b" = "main" ] && continue
+  git -C "$main_dir" branch -d "$b" >/dev/null 2>&1 && brr=$((brr+1))
+done < <(git -C "$main_dir" branch --merged main --format='%(refname:short)' 2>/dev/null)
+echo "unisci: PR #$n unita ($come), main $(git -C "$main_dir" rev-parse --short main 2>/dev/null), worktree rimossi $wtr, branch locali cancellati $brr"

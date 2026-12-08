@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Controlli da secondi prima del push: una parte di quelli della CI (workflow «quality»), così un rosso ovvio non
+# costa un giro di CI. Niente test, mypy o suite del browser: il PC resta libero.
+# Adattato da SearchJob/.githooks/pre-push (progetto dello stesso autore).
+# Si installa con `scripts/installa-hook.sh`; non si salta con `--no-verify`.
+# RUFF (opzionale) sostituisce il comando di ruff.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 1
+inizio=$(date +%s)
+py=python3; python3 -c '' 2>/dev/null || py="py -3"
+ruff=${RUFF:-$py -m ruff}
+# stdin di git: «local_ref local_sha remote_ref remote_sha» per ogni ref; vuoto se lanciato a mano (si usa HEAD)
+zeri=0000000000000000000000000000000000000000
+testa=""; righe=0; diverso=0
+if [ ! -t 0 ]; then
+  while read -r _ lsha _ _; do
+    righe=$((righe + 1))
+    if [ "$lsha" != "$zeri" ] && [ "$lsha" != "$(git rev-parse HEAD)" ]; then diverso=1; fi
+    if [ "$lsha" != "$zeri" ] && [ -z "$testa" ]; then testa=$lsha; fi
+  done
+fi
+if [ "$righe" -gt 0 ] && [ -z "$testa" ]; then echo "Cancellazione di un branch: controlli saltati."; exit 0; fi
+testa=${testa:-HEAD}
+[ "$diverso" -eq 0 ] || echo "AVVISO: controlli sul working tree, non sul commit che parte (il push non è di HEAD)."
+base=origin/main
+git rev-parse -q --verify "$base" >/dev/null || base=$testa
+mb=$(git merge-base "$base" "$testa" 2>/dev/null || echo "$testa")
+mapfile -t cambiati < <(git diff --name-only --diff-filter=ACMR "$mb" "$testa")
+falliti=0
+rosso() { echo "  ROSSO: $1"; echo "  Per correggere: $2"; falliti=$((falliti + 1)); }
+
+echo "Controlli prima del push (pochi secondi)..."
+$py -I scripts/controlla_errori.py || rosso "registro degli errori" "$py -I scripts/controlla_errori.py (righe «file:riga» sopra)"
+
+# come la CI (`ruff check` e `ruff format --check` su ryzhuk_os, scripts e tests), solo sui file cambiati
+py_files=()
+for f in "${cambiati[@]}"; do
+  case "$f" in ryzhuk_os/*.py | scripts/*.py | tests/*.py) [ -f "$f" ] && py_files+=("$f") ;; esac
+done
+if [ "${#py_files[@]}" -gt 0 ]; then
+  # shellcheck disable=SC2086
+  $ruff check --force-exclude "${py_files[@]}" || rosso "ruff check sui file Python cambiati" "ruff check --fix <file>"
+  # shellcheck disable=SC2086
+  $ruff format --check --force-exclude "${py_files[@]}" \
+    || rosso "ruff format sui file Python cambiati" "ruff format --check --diff <file>, poi correggi le righe"
+fi
+
+echo "Controlli prima del push: $(( $(date +%s) - inizio )) s"
+if [ "$falliti" -gt 0 ]; then
+  echo "Push fermato: $falliti controlli rossi. Correggi, fai commit e riprova (mai --no-verify)."
+  exit 1
+fi

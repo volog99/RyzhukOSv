@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Hook PreToolUse su Bash e PowerShell: ferma i comandi che rompono il flusso di lavoro.
+
+Adattato da SearchJob/.claude/hooks/bash_guard.py (progetto dello stesso autore), ridotto alle regole generali.
+Uscita 2 = comando bloccato, il motivo va all'assistente. Qualunque problema dell'hook stesso lascia passare.
+Il testo tra virgolette e negli heredoc non conta come comando.
+Vale solo in Claude Code: con un altro assistente le stesse regole si seguono a mano.
+
+Regole:
+- `gh pr merge` o `gh api .../merge` a mano: si unisce solo con `scripts/unisci-tappa.sh <n>`;
+- `gh pr checks --watch`: si aspetta con `scripts/attendi-ci.sh <n>` in background;
+- `--no-verify`: l'hook pre-push non si salta;
+- un file `pr.md` comune: le bozze delle PR si chiamano `pr-<tappa>.md`;
+- giunzioni o collegamenti simbolici dentro `.claude/worktrees/` (anche in PowerShell): la pulizia di un worktree
+  cancellerebbe anche la cartella collegata.
+"""
+
+import json
+import re
+import sys
+
+_HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)(\w+)\1")
+_QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
+_WORKTREE = re.compile(r"\.claude[\\/]+worktrees\b")
+_LINK = re.compile(
+    r"\b(?:New-Item|ni)\b[^;|\n]*?-(?:Item)?Type[\s:]+['\"]?(?:Junction|SymbolicLink)\b"
+    r"|\bmklink(?:\.exe)?\s+/+[JD]\b"
+    r"|(?:^|[\s;&|(])ln(?:\s+-\S+)*?\s+(?:-[a-zA-Z]*s[a-zA-Z]*|--symbolic)(?=\s|$)",
+    re.I,
+)
+_RULES = [
+    (
+        re.compile(r"(?:^|[\s;&|(])gh(?:\s+-{1,2}\S+(?:\s+[^-\s]\S*)?)*\s+pr\s+merge\b"),
+        "unione a mano: usa scripts/unisci-tappa.sh <n> (controlla CI e controlli prima di unire)",
+    ),
+    (
+        re.compile(r"(?:^|[\s;&|(])gh\s+api\b[^;&|\n]*/merge\b"),
+        "unione via API: usa scripts/unisci-tappa.sh <n>",
+    ),
+    (
+        re.compile(r"\bgh\s+pr\s+checks\b[^;&|\n]*--watch\b"),
+        "attesa in primo piano: usa scripts/attendi-ci.sh <n> in background",
+    ),
+    (
+        re.compile(r"(?:^|\s)--no-verify\b"),
+        "l'hook pre-push non si salta: correggi il rosso e riprova",
+    ),
+    (
+        re.compile(r"(?:^|[\s/\\=<>'\"])pr\.md\b"),
+        "bozza comune pr.md: usa pr-<tappa>.md (un pr.md fra subagent si sovrascrive)",
+    ),
+]
+LINK_PROBLEM = (
+    "giunzione o collegamento simbolico dentro .claude/worktrees: la pulizia del worktree cancellerebbe "
+    "anche la cartella collegata"
+)
+
+
+def structure(command: str) -> str:
+    """Il comando senza corpi degli heredoc e senza testo tra virgolette."""
+    lines = command.split("\n")
+    kept: list[str] = []
+    end = ""
+    for line in lines:
+        if end:
+            if line.strip() == end:
+                end = ""
+            continue
+        found = _HEREDOC.search(line)
+        if found:
+            end = found.group(2)
+        kept.append(line)
+    return _QUOTED.sub("''", "\n".join(kept))
+
+
+def links_in_worktree(command: str, cwd: str = "") -> bool:
+    if not _WORKTREE.search(cwd) and not _WORKTREE.search(command):
+        return False
+    return bool(_LINK.search(command))
+
+
+def problems(command: str, cwd: str = "", shell: str = "Bash") -> list[str]:
+    found = [LINK_PROBLEM] if links_in_worktree(command, cwd) else []
+    if shell == "PowerShell":
+        return found
+    bare = structure(command)
+    found += [reason for pattern, reason in _RULES if pattern.search(bare)]
+    return found
+
+
+def main() -> int:
+    try:
+        payload = json.load(sys.stdin)
+        command = payload["tool_input"]["command"]
+        cwd = str(payload.get("cwd") or "")
+        found = problems(command, cwd, str(payload.get("tool_name") or "Bash"))
+    except Exception:  # un guasto dell'hook non ferma il lavoro
+        return 0
+    if not found:
+        return 0
+    sys.stderr.write("Comando fermato:\n- " + "\n- ".join(found) + "\n")
+    return 2
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
+    sys.exit(main())
