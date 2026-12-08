@@ -41,6 +41,8 @@ class PreparedWork:
     model_id: str = ""
     route_allowed: bool = True
     route_reason: str = ""
+    route_decision: str = ""
+    estimated_cost_usd: str | None = None
 
 
 class GovernedAgentRuntime:
@@ -107,29 +109,37 @@ class GovernedAgentRuntime:
         model_id = ""
         route_allowed = True
         route_reason = ""
-        if model_alias:
+        route_decision = ""
+        estimated_cost_usd = None
+        if model_alias or not include_context:
             try:
                 decision = self.route_model(
-                    order, alias=model_alias, role=role or "worker", preview_models=preview_models,
+                    order, alias=model_alias, role=role or "worker",
+                    preview_only=not include_context, preview_models=preview_models,
                 )
             except ContractValidationError as error:
                 route_allowed = False
+                route_decision = "deny"
                 route_reason = str(error)
             else:
                 route_allowed = decision.allowed
                 route_reason = decision.governor_reason
-                if decision.allowed:
+                route_decision = decision.governor_decision
+                if route_allowed or route_decision == "ask":
+                    estimated_cost_usd = str(decision.estimated_cost_usd)
+                if route_allowed:
                     model_id = decision.chosen.chosen_id
-        self._trace(
-            order,
-            "prepare",
-            "ok" if route_allowed else "blocked",
-            {
-                "agentId": order.assigned_agent,
-                "modelId": model_id,
-                "routeReason": route_reason,
-            },
-        )
+        if include_context:
+            self._trace(
+                order,
+                "prepare",
+                "ok" if route_allowed else "blocked",
+                {
+                    "agentId": order.assigned_agent,
+                    "modelId": model_id,
+                    "routeReason": route_reason,
+                },
+            )
         return PreparedWork(
             work_order_id=order.id,
             agent_id=order.assigned_agent,
@@ -137,6 +147,8 @@ class GovernedAgentRuntime:
             model_id=model_id,
             route_allowed=route_allowed,
             route_reason=route_reason,
+            route_decision=route_decision,
+            estimated_cost_usd=estimated_cost_usd,
         )
 
     def execute(self, work_order_id: str, adapter: Any) -> AgentCycle:
@@ -258,6 +270,7 @@ class GovernedAgentRuntime:
 
     def route_model(
         self, order: WorkOrder, *, alias: str = "", role: str = "worker",
+        preview_only: bool = False,
         preview_models: tuple[CatalogEntry, ...] = (),
     ) -> ModelRouteDecision:
         if self.model_router is None or self.cost_store is None:
@@ -292,11 +305,17 @@ class GovernedAgentRuntime:
             reason=order.objective + "; adaptive: " + plan.reason,
         )
         router = self.model_router
-        if preview_models and order.data_classification in {
-            DataClassification.PUBLIC, DataClassification.INTERNAL,
-        }:
-            router = CostModelRouter(router.gateway.with_preview_models(preview_models), self.bus)
+        if preview_only:
+            gateway = router.gateway
+            if preview_models and order.data_classification in {
+                DataClassification.PUBLIC, DataClassification.INTERNAL,
+            }:
+                gateway = gateway.with_preview_models(preview_models)
+            # An estimate must not populate the agent inbox.
+            router = CostModelRouter(gateway)
         decision = router.choose(request, store=self.cost_store)
+        if preview_only:
+            return decision
         self._trace(
             order,
             "model.route",

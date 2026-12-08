@@ -774,6 +774,8 @@ def _operating_work_order_prepare(match, body, _query):
             "modelId": prepared.model_id,
             "routeAllowed": prepared.route_allowed,
             "routeReason": prepared.route_reason,
+            "routeDecision": prepared.route_decision,
+            "estimatedCostUsd": prepared.estimated_cost_usd,
             "localInventory": any(e.model_id == prepared.model_id for e in local_models),
         }
     except (RuntimeError, TypeError, ValueError) as exc:
@@ -784,12 +786,15 @@ def _operating_work_order_prepare(match, body, _query):
 def _operating_execute(_match, body, _query):
     if not is_admin():
         return {"error": "owner/admin approval required"}, 403
+    if not isinstance(body, dict):
+        return {"error": "Richiesta non valida."}, 400
     try:
-        order = GOVERNED_RUNTIME.work_orders.get(
-            str(body.get("workOrderId", "")).strip()
-        )
-        if not order.assigned_agent:
-            return {"error": "work order must be assigned before execution"}, 409
+        order = GOVERNED_RUNTIME.work_orders.get(str(body.get("workOrderId", "")).strip())
+    except ValueError:
+        return {"error": "Incarico non trovato."}, 404
+    if not _operating_owned_agent(order.assigned_agent):
+        return {"error": "Incarico non trovato."}, 404
+    try:
         if order.data_classification in {
             DataClassification.CONFIDENTIAL, DataClassification.RESTRICTED,
         }:

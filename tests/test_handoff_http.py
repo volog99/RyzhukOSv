@@ -266,6 +266,52 @@ class HandoffHttpTests(unittest.TestCase):
             self.assertFalse(private["localInventory"])
             probe.assert_called_once_with()
 
+    def test_model_estimate_never_creates_cost_alerts_or_calls_a_provider(self):
+        order = self.create(riservatezza="internal", budgetUsd=1)
+        path = f"/api/operating/work-orders/{order['id']}/prepare"
+        payload = {"modelAlias": "economy-fast", "previewOnly": True}
+        self.store.set_setting("modalita_costi", "budget_protetto")
+        self.store.set_setting("soglia_conferma_costo", 0.0001)
+        gateway = Gateway(
+            roster=(CatalogEntry("Anthropic", "Demo", "claude-sonnet-5", ("economy-fast",),
+                                 20000, "standard"),),
+            environ={"ANTHROPIC_API_KEY": "fixture-only"},
+        )
+        with patch.object(server.local_team, "preview_catalog", return_value=()), \
+                patch.object(self.runtime.model_router, "gateway", gateway), \
+                patch.object(self.runtime, "_context_for_order", side_effect=AssertionError):
+            before = self.runtime.observability.export()
+            inbox_before = self.runtime.bus.pending(self.writer["id"])
+            for _ in range(2):
+                status, result = self.request("POST", path, payload)
+                self.assertEqual(status, 200, result)
+                self.assertFalse(result["routeAllowed"])
+                self.assertEqual(result["routeDecision"], "ask")
+                self.assertGreater(float(result["estimatedCostUsd"]), 0)
+                self.assertEqual((result["modelId"], result["context"]), ("", {}))
+            self.assertEqual(self.runtime.bus.pending(self.writer["id"]), inbox_before)
+            self.assertEqual(self.runtime.observability.export(), before)
+            self.store.set_setting("soglia_conferma_costo", 1)
+            status, result = self.request("POST", path, payload)
+            self.assertEqual(status, 200, result)
+            self.assertEqual(result["routeDecision"], "allow")
+            self.assertTrue(result["routeAllowed"])
+            self.assertEqual(result["modelId"], "claude-sonnet-5")
+            self.assertGreater(float(result["estimatedCostUsd"]), 0)
+        self.assertEqual(self.runtime.work_orders.get(order["id"]).state, "assigned")
+        self.assertEqual(self.store.mission_spent(order["id"]), 0)
+
+    def test_execute_cannot_submit_an_order_assigned_to_another_owner(self):
+        order = self.runtime.work_orders.create(
+            project_id="altro", assigned_agent=self.outside["id"],
+            title="Esterno", objective="Non inoltrare questo incarico",
+            data_classification=server.DataClassification.INTERNAL,
+        )
+        with patch.object(server.OPERATING_SPINE.execution, "submit") as submit:
+            code, _ = self.request("POST", "/api/operating/execute", {"workOrderId": order.id})
+            self.assertEqual(code, 404)
+        submit.assert_not_called()
+
     def test_invalid_budget_or_classification_is_rejected(self):
         payload = {"titolo": "Guida", "obiettivo": "Prova", "agente": self.writer["id"]}
         for extra in ({"budgetUsd": "NaN"}, {"budgetUsd": -1}, {"budgetUsd": True},

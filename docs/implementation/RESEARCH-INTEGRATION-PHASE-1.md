@@ -359,3 +359,19 @@ il collaudo grafico.
 
 Verifica locale: 222 test passati e sintassi controllata per tutti e
 cinque gli script inclusi nella pagina.
+
+## Stima modello senza avvisi o avvio
+
+La verifica nel pannello indica il costo stimato, se è disponibile, e
+distingue un candidato da una richiesta che avrebbe bisogno di
+approvazione. La verifica non crea avvisi nella posta degli agenti, non
+scrive nel tracciato del lavoro, non invia il contenuto e non cambia lo
+stato dell'incarico. Cambiare incarico o tipo di lavoro cancella la
+stima precedente senza farla ricomparire se arriva una risposta tardiva.
+La rotta legacy di invio non accetta ordini assegnati ad agenti di un
+altro proprietario. Restano distinti la stima e l'avvio reale.
+
+Verifica locale: 224 test passati. La prova HTTP confronta posta,
+tracciato, spesa e stato prima e dopo due stime che richiederebbero
+approvazione e una consentita, usando un catalogo di prova e senza
+chiamare servizi esterni.

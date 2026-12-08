@@ -3475,29 +3475,45 @@ async function consegneOperative(box, esito = '') {
   const feedback = box.querySelector('#woEsito');
   if (esito) feedback.focus();
   const modelForm = box.querySelector('[data-wo-model]');
-  if (modelForm) modelForm.onsubmit = async ev => {
-    ev.preventDefault();
-    const values = new FormData(modelForm);
+  if (modelForm) {
     const button = modelForm.querySelector('button');
     const result = modelForm.querySelector('[data-wo-model-result]');
-    button.disabled = true;
-    result.textContent = 'Verifica in corso…';
-    const response = await assistantFetch('POST',
-      '/api/operating/work-orders/' + encodeURIComponent(values.get('incarico')) + '/prepare',
-      {modelAlias: values.get('alias'), previewOnly: true});
-    if (!result.isConnected) return;
-    button.disabled = false;
-    const {status, data} = response;
-    const reason = data?.routeReason || data?.error;
-    const blocked = reason?.includes('no verified offline model')
-      ? 'Nessun servizio locale isolato verificato. Nessun ripiego online.'
-      : (reason || 'Nessun modello verificabile per questo incarico.');
-    result.textContent = status === 200 && data?.routeAllowed
-      ? data.localInventory
-        ? 'Candidato rilevato sul computer: ' + data.modelId + '. Isolamento ed esecuzione non verificati.'
-        : 'Candidato da catalogo: ' + data.modelId + '. Disponibilità del servizio non ancora verificata.'
-      : blocked;
-  };
+    let selection = 0;
+    modelForm.oninput = () => {
+      selection++;
+      button.disabled = false;
+      result.textContent = '';
+    };
+    modelForm.onsubmit = async ev => {
+      ev.preventDefault();
+      const request = ++selection;
+      const values = new FormData(modelForm);
+      button.disabled = true;
+      result.textContent = 'Verifica in corso…';
+      const response = await assistantFetch('POST',
+        '/api/operating/work-orders/' + encodeURIComponent(values.get('incarico')) + '/prepare',
+        {modelAlias: values.get('alias'), previewOnly: true});
+      if (!result.isConnected || request !== selection) return;
+      button.disabled = false;
+      const {status, data} = response;
+      const reason = data?.routeReason || data?.error;
+      const estimate = data?.estimatedCostUsd;
+      const cost = typeof estimate === 'string' && /^\d+(?:\.\d+)?$/.test(estimate)
+        ? ' Stima: ' + estimate.replace('.', ',') + ' USD.' : '';
+      if (status === 200 && data?.routeAllowed) {
+        result.textContent = data.localInventory
+          ? 'Candidato rilevato sul computer: ' + data.modelId + '. Isolamento ed esecuzione non verificati.' + cost
+          : 'Candidato da catalogo: ' + data.modelId + '. Disponibilità del servizio non ancora verificata.' + cost;
+      } else if (status === 200 && data?.routeDecision === 'ask') {
+        result.textContent = 'Serve un’approvazione prima di usare un modello a pagamento.' + cost
+          + (reason ? ' ' + reason : '');
+      } else {
+        result.textContent = reason?.includes('no verified offline model')
+          ? 'Nessun servizio locale isolato verificato. Nessun ripiego online.'
+          : (reason || 'Nessun modello verificabile per questo incarico.');
+      }
+    };
+  }
   const memoryForm = box.querySelector('[data-wo-memory]');
   if (memoryForm) {
     const statusNode = memoryForm.querySelector('[data-wo-memory-status]');
