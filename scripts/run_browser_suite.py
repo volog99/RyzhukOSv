@@ -24,20 +24,31 @@ DEFAULT_SUITE = "tests.test_guscio_browser"
 DEFAULT_DUMP_AFTER = 600.0
 
 
+class _BrowserResult(unittest.TextTestResult):
+    passed = 0
+
+    def addSuccess(self, test):
+        self.passed += 1
+        super().addSuccess(test)
+
+
 def run_suite(
     suite: str,
     dump_file: Path,
     dump_after: float = DEFAULT_DUMP_AFTER,
     stream: TextIO | None = None,
+    *,
+    require_pass: bool = False,
 ) -> int:
-    """Run `suite` (dotted module name); return 0 on success, 1 otherwise."""
+    """Run `suite`; an empty successful result is not browser evidence."""
+    output = stream if stream is not None else sys.stderr
     dump_file.parent.mkdir(parents=True, exist_ok=True)
     handle = dump_file.open("w", encoding="utf-8")
     try:
         faulthandler.dump_traceback_later(dump_after, repeat=True, file=handle)
         try:
             loaded = unittest.defaultTestLoader.loadTestsFromName(suite)
-            runner = unittest.TextTestRunner(stream=stream or sys.stderr, verbosity=2)
+            runner = unittest.TextTestRunner(stream=output, verbosity=2, resultclass=_BrowserResult)
             result = runner.run(loaded)
         finally:
             faulthandler.cancel_dump_traceback_later()
@@ -48,7 +59,13 @@ def run_suite(
                 dump_file.unlink()
         except OSError:
             pass
-    return 0 if result.wasSuccessful() else 1
+    if not result.wasSuccessful():
+        return 1
+    if isinstance(result, _BrowserResult) and result.passed == 0:
+        print("No browser tests passed; the browser is not verified by this run.", file=output)
+        if require_pass:
+            return 1
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -71,8 +88,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=DEFAULT_DUMP_AFTER,
         help="seconds before the first (then repeated) stack dump",
     )
+    parser.add_argument(
+        "--require-pass", action="store_true",
+        help="fail if no test passed, including when Chromium is missing and all tests skip",
+    )
     args = parser.parse_args(argv)
-    return run_suite(args.suite, args.dump_file, args.dump_after)
+    return run_suite(args.suite, args.dump_file, args.dump_after, require_pass=args.require_pass)
 
 
 if __name__ == "__main__":

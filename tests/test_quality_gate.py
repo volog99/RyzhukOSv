@@ -132,7 +132,7 @@ class TestQualityGate(unittest.TestCase):
 
 
 class TestRunBrowserSuite(unittest.TestCase):
-    def _run(self, body: str, dump_after: float):
+    def _run(self, body: str, dump_after: float, *, require_pass=False, stream=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
@@ -147,7 +147,10 @@ class TestRunBrowserSuite(unittest.TestCase):
         self.addCleanup(sys.path.remove, tmp.name)
         self.addCleanup(sys.modules.pop, "fake_suite_mod", None)
         dump = root / "sub" / "hang.txt"
-        code = run_suite("fake_suite_mod", dump, dump_after, stream=io.StringIO())
+        code = run_suite(
+            "fake_suite_mod", dump, dump_after,
+            stream=stream if stream is not None else io.StringIO(), require_pass=require_pass,
+        )
         return code, dump
 
     def test_slow_suite_leaves_stack_dump(self):
@@ -164,4 +167,28 @@ class TestRunBrowserSuite(unittest.TestCase):
     def test_failing_suite_returns_1(self):
         code, dump = self._run("self.fail('x')", dump_after=30.0)
         self.assertEqual(code, 1)
+        self.assertFalse(dump.exists())
+
+
+    def test_strict_browser_suite_rejects_all_skipped_tests(self):
+        stream = io.StringIO()
+        code, dump = self._run(
+            "self.skipTest('Chromium unavailable')", dump_after=30, require_pass=True, stream=stream,
+        )
+        self.assertEqual(code, 1)
+        self.assertFalse(dump.exists())
+        self.assertIn("browser is not verified", stream.getvalue())
+
+    def test_optional_browser_suite_reports_a_skip_without_counting_a_pass(self):
+        stream = io.StringIO()
+        code, dump = self._run(
+            "self.skipTest('Chromium unavailable')", dump_after=30, stream=stream,
+        )
+        self.assertEqual(code, 0)
+        self.assertFalse(dump.exists())
+        self.assertIn("browser is not verified", stream.getvalue())
+
+    def test_strict_browser_suite_accepts_a_passing_test(self):
+        code, dump = self._run("pass", dump_after=30, require_pass=True)
+        self.assertEqual(code, 0)
         self.assertFalse(dump.exists())

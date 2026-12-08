@@ -621,3 +621,24 @@ Verifica: 286 test mirati passati e cinque controlli di sintassi
 JavaScript. La prova dello script controlla dove va la risposta
 dopo un cambio di selezione e verifica che la rilettura faccia
 solo richieste GET; non è un collaudo grafico.
+
+## Il collaudo grafico saltato non vale come successo
+
+Il comando del collaudo segnala quando non passa nessuna prova.
+Per il controllo di rilascio, `--require-pass` esce con errore anche
+se Chromium è assente e tutte le prove vengono saltate. Il controllo
+ordinario mantiene il browser facoltativo e non aggiunge dipendenze.
+
+Il caso mirato verifica il modulo di consegna a 320, 390 e 1280 px,
+la conservazione dei campi, la tastiera e la revisione inviata.
+Usa il pannello nel browser con risposte HTTP di prova, senza avviare
+agenti o modelli. Dalla radice del progetto, su una macchina con
+Chromium e Playwright già disponibili:
+
+```text
+python -m scripts.run_browser_suite --require-pass --suite tests.test_guscio_browser.TestGuscioNelBrowser.test_handoff_draft_remains_usable_at_phone_and_desktop_widths --dump-file data/browser-hang.txt
+```
+
+Verifica: 301 test mirati passati, compresi quelli del comando di
+collaudo. Qui la prova grafica è stata saltata: il comando obbligatorio
+ha restituito un errore, come previsto. Il collaudo visivo resta aperto.

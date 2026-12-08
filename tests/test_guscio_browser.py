@@ -505,6 +505,54 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 self.assertIn("Operatore", detail.inner_text())
                 self.assertTrue(panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1"))
 
+    def test_handoff_draft_remains_usable_at_phone_and_desktop_widths(self):
+        self._apri()
+        endpoint = "**/api/operating/handoffs"
+        ref = "docs/" + "guida" * 50 + ".md"
+        posted = []
+        order = {
+            "id": "wo-demo", "title": "Preparare la guida",
+            "assignedAgent": "a", "state": "assigned", "revision": 4,
+        }
+        agents = [{"id": key, "name": label, "enabled": True}
+                  for key, label in (("a", "Ada"), ("b", "Bruno"))]
+
+        def handoffs(route):
+            # Browser fixture: exercises the real UI, not the persistence layer.
+            if route.request.method == "POST":
+                posted.append(route.request.post_data_json)
+                route.fulfill(status=201, json={"proposalId": "msg_demo"})
+            else:
+                route.fulfill(json={"agents": agents, "orders": [order], "proposals": []})
+
+        self.page.route(endpoint, handoffs)
+        self.addCleanup(self.page.unroute, endpoint, handoffs)
+        self.addCleanup(self.page.set_viewport_size, {"width": 1440, "height": 900})
+        self.page.evaluate("vai('org', 'durabile')")
+        panel = self.page.locator("#woConsegneTitolo").locator("..")
+        panel.get_by_text("Prepara una consegna", exact=True).click()
+        proposal = panel.locator('form[data-wo-path=""]')
+        proposal.get_by_label("Incarico", exact=True).select_option("wo-demo")
+        proposal.get_by_label("Nuovo agente").select_option("b")
+        proposal.get_by_label("Riepilogo").fill("Guida pronta")
+        proposal.get_by_label("Riferimento (file, documento o risultato)").fill(ref)
+        proposal.get_by_label("Prossimo passo").fill("Rileggi l’esempio")
+        submit = proposal.get_by_role("button", name="Proponi consegna")
+        for width in (320, 390, 1280):
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width": width, "height": 780})
+                submit.focus()
+                self.assertTrue(submit.evaluate("el => el === document.activeElement"))
+                self.assertTrue(panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1"))
+                self.assertEqual(proposal.get_by_label("Riepilogo").input_value(), "Guida pronta")
+        self.page.set_viewport_size({"width": 320, "height": 780})
+        submit.press("Enter")
+        panel.get_by_text("Proposta registrata.", exact=True).wait_for()
+        self.assertEqual(len(posted), 1)
+        self.assertEqual(posted[0]["expectedRevision"], 4)
+        self.assertEqual(posted[0]["destinatario"], "b")
+        self.assertEqual(posted[0]["riferimento"], ref)
+
     def call(self, method: str, path: str, payload=None):
         url = f"http://127.0.0.1:{self.port}{path}"
         data = json.dumps(payload).encode("utf-8") if payload is not None else None
