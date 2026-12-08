@@ -62,8 +62,10 @@ class GovernedAgentRuntime:
         observability: ObservabilityFabric | None = None,
         memory: MemoryFabric | None = None,
         workflow_store: Any | None = None,
+        ledger: Any | None = None,
     ) -> None:
         self.repository = repository
+        self.ledger = ledger
         self.token_budgeter = TokenBudgeter()
         self.adaptive_router = AdaptiveRouter()
         self.output_budget_guard = OutputBudgetGuard()
@@ -194,6 +196,58 @@ class GovernedAgentRuntime:
         )
         return cycle
 
+    def retry_unconfirmed(
+        self,
+        work_order_id: str,
+        *,
+        expected_position: int,
+        operator_id: str,
+        reason: str,
+    ) -> WorkOrder:
+        """Explicit operator act after an unconfirmed outcome: record it, then reopen.
+
+        Without this act every new attempt stays ``replay_blocked``. The signed
+        ledger row is written first, so an unblock never happens unrecorded.
+        """
+        if self.durable is None:
+            raise WorkOrderClaimError("Serve l'archivio dei passi per sbloccare l'incarico.")
+        if self.ledger is None:
+            raise WorkOrderClaimError("Serve il registro firmato per sbloccare l'incarico.")
+        if not operator_id.strip() or not reason.strip():
+            raise WorkOrderClaimError("Servono chi sblocca e il motivo.")
+        detail = f"{work_order_id} posizione {expected_position} ({operator_id}): {reason}"
+        self.ledger.write(
+            "incarico: riprova dopo esito non confermato",
+            "richiesta",
+            actor="operatore",
+            detail=detail,
+            why="sblocco esplicito: il tentativo precedente può aver già agito",
+        )
+        try:
+            self.durable.acknowledge_unconfirmed(
+                work_order_id,
+                expected_position,
+                operator_id=operator_id,
+                reason=reason,
+            )
+        except WorkOrderClaimError:
+            self.ledger.write(
+                "incarico: riprova dopo esito non confermato",
+                "rifiutata",
+                actor="operatore",
+                detail=detail,
+            )
+            raise
+        self.ledger.write(
+            "incarico: riprova dopo esito non confermato",
+            "eseguita",
+            actor="operatore",
+            detail=detail,
+        )
+        order = self.work_orders.retry(work_order_id)
+        self._trace(order, "execute.unconfirmed_acknowledged", "ok", {"operatorId": operator_id})
+        return order
+
     def plan_recovery(
         self,
         work_order_id: str,
@@ -241,8 +295,11 @@ class GovernedAgentRuntime:
         if plan.action != "reuse":
             raise ValueError("continuation requires a reuse recovery plan")
         order = self.work_orders.get(work_order_id)
-        budget = (
-            float(budget_remaining_usd) if budget_remaining_usd is not None else order.budget_usd
+        # The child gets only what is left of the parent's budget on the whole chain.
+        residual = order.budget_usd - self._chain_spend(order)
+        budget = min(
+            residual,
+            float(budget_remaining_usd) if budget_remaining_usd is not None else residual,
         )
         child = self.work_orders.create(
             project_id=order.project_id,
@@ -307,7 +364,7 @@ class GovernedAgentRuntime:
             data_classification=order.data_classification,
             max_context_tokens=budget.context_tokens,
             priority=order.priority,
-            mission_spent_usd=self._recorded_task_spend(order.id),
+            mission_spent_usd=self._chain_spend(order),
             reason=order.objective + "; adaptive: " + plan.reason,
         )
         router = self.model_router
@@ -480,7 +537,7 @@ class GovernedAgentRuntime:
             data_classification=order.data_classification,
             max_context_tokens=budget.context_tokens,
             priority=order.priority,
-            mission_spent_usd=max(mission_spent_usd, self._recorded_task_spend(order.id)),
+            mission_spent_usd=max(mission_spent_usd, self._chain_spend(order)),
             current_provider=current_provider,
             current_model=current_model,
             escalation_only=True,
@@ -502,9 +559,47 @@ class GovernedAgentRuntime:
         )
         return decision
 
-    def _recorded_task_spend(self, work_order_id: str) -> float:
+    def _chain_spend(self, order: WorkOrder) -> float:
+        """Spend to charge against ``order.budget_usd`` so every ancestor's cap holds.
+
+        An order's budget covers its own spend and that of all its descendants
+        (continuations, corrections, sub-orders linked by ``parent_id``). The
+        result is the smallest headroom over the order and its ancestors,
+        expressed as spend on this order's budget for the Governor.
+        """
         read_spend = getattr(self.cost_store, "mission_spent", None)
-        return float(read_spend(work_order_id)) if callable(read_spend) else 0.0
+        if not callable(read_spend):
+            return 0.0
+        chain = [order]
+        while chain[-1].parent_id and len(chain) <= 64:
+            try:
+                chain.append(self.work_orders.get(chain[-1].parent_id))
+            except WorkOrderError:
+                break
+            if chain[-1].id in {item.id for item in chain[:-1]}:
+                chain.pop()
+                break
+        children: dict[str, list[str]] = {}
+        for item in self.work_orders.list(project_id=chain[-1].project_id):
+            if item.parent_id:
+                children.setdefault(item.parent_id, []).append(item.id)
+        own: dict[str, Decimal] = {}
+
+        def subtree_spend(root_id: str) -> Decimal:
+            total, seen, pending = Decimal(0), set(), [root_id]
+            while pending:
+                current = pending.pop()
+                if current in seen:
+                    continue
+                seen.add(current)
+                if current not in own:
+                    own[current] = Decimal(str(float(read_spend(current))))
+                total += own[current]
+                pending.extend(children.get(current, ()))
+            return total
+
+        headroom = min(Decimal(str(item.budget_usd)) - subtree_spend(item.id) for item in chain)
+        return float(Decimal(str(order.budget_usd)) - headroom)
 
     def _context_for_order(self, order: WorkOrder) -> dict[str, Any]:
         budget = self.token_budgeter.plan(

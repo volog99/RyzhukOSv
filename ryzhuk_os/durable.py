@@ -499,6 +499,50 @@ class WorkflowStore:
             self._insert_checkpoint(checkpoint)
         return checkpoint
 
+    def acknowledge_unconfirmed_execution(
+        self,
+        work_order_id: str,
+        expected_position: int,
+        *,
+        repository: Any,
+        reopen: Callable[[], None],
+        operator_id: str,
+        reason: str,
+    ) -> WorkflowCheckpoint:
+        """Close an unconfirmed reservation only on an explicit operator act.
+
+        The operator states that the previous attempt had no external effect (or
+        accepts repeating it). The reservation becomes ``execution_failed`` in the
+        same commit as ``reopen``, so automatic retries without this act stay
+        blocked.
+        """
+        if not operator_id.strip():
+            raise ValueError("operator_id is required to acknowledge an unconfirmed outcome")
+        with self.atomic_step(repository):
+            current = self._latest_work_execution(work_order_id)
+            if (
+                current is None
+                or current["status"] != "execution_running"
+                or int(current["position"]) != expected_position
+            ):
+                raise ContractConflict("no unconfirmed execution at this position")
+            reopen()
+            checkpoint = WorkflowCheckpoint(
+                id="cp_" + uuid.uuid4().hex,
+                work_order_id=work_order_id,
+                status="execution_failed",
+                position=self.next_position(work_order_id),
+                payload={
+                    "unconfirmed": True,
+                    "reservationId": current["id"],
+                    "reservationPosition": expected_position,
+                    "operatorId": operator_id,
+                    "reason": reason,
+                },
+            )
+            self._insert_checkpoint(checkpoint)
+        return checkpoint
+
     def latest_checkpoint(self, work_order_id: str) -> WorkflowCheckpoint | None:
         row = self._db.execute(
             "SELECT payload FROM workflow_checkpoints WHERE work_order_id=? ORDER BY position DESC LIMIT 1",

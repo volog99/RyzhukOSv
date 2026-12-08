@@ -44,6 +44,8 @@ class WorkOrder:
     artifact_refs: tuple[str, ...] = ()
     priority: str = "normal"
     max_context_tokens: int = 0
+    # 0 means no paid budget: only free models are routed (CostMode.ZERO_BUDGET).
+    # The cap covers this order and every continuation below it (parent_id chain).
     budget_usd: float = 0.0
     state: str = "draft"
     correlation_id: str = ""

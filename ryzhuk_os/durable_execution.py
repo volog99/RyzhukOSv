@@ -33,6 +33,12 @@ class DurableExecutionCoordinator:
     The concrete side effect remains an injected adapter. Checkpoints are
     authoritative in WorkflowStore and are written before/after execution so
     process crashes can be recovered without inventing new work.
+
+    A reservation without a confirmed outcome blocks automatic re-execution;
+    only ``acknowledge_unconfirmed`` (an explicit, ledgered operator act)
+    reopens it. A ``TransientError`` leaves the outcome unconfirmed too (the
+    side effect may have happened). ``retry_policy`` and ``transient`` are
+    kept only for the worker API and do not trigger automatic retries.
     """
 
     def __init__(
@@ -202,6 +208,46 @@ class DurableExecutionCoordinator:
         ):
             raise WorkOrderClaimError("Non c’è un risultato da registrare a questa revisione.")
         return self._finish_returned(receipt, self._decode_cycle(receipt), operator_id=operator_id)
+
+    def acknowledge_unconfirmed(
+        self,
+        work_order_id: str,
+        expected_position: int,
+        *,
+        operator_id: str,
+        reason: str,
+    ) -> WorkflowCheckpoint:
+        """Operator act: the unconfirmed attempt is closed and the order can run again."""
+        work_orders = self.bridge.work_orders
+
+        def reopen() -> None:
+            order = work_orders.get(work_order_id)
+            if order.state in {"assigned", "in_progress", "blocked"}:
+                work_orders.fail(work_order_id)
+            elif order.state != "failed":
+                raise WorkOrderClaimError("L'incarico è chiuso: non si può riaprire.")
+
+        try:
+            closed = self.workflow_store.acknowledge_unconfirmed_execution(
+                work_order_id,
+                expected_position,
+                repository=work_orders.repository,
+                reopen=reopen,
+                operator_id=operator_id,
+                reason=reason,
+            )
+        except WorkOrderClaimError:
+            raise
+        except Exception as error:
+            raise WorkOrderClaimError(
+                "Nessun esito non confermato da chiudere a questa posizione."
+            ) from error
+        self._audit(
+            "unconfirmed_acknowledged",
+            work_order_id,
+            {"position": closed.position, "operatorId": operator_id},
+        )
+        return closed
 
     def _finish_returned(
         self,

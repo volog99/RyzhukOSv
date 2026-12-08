@@ -31,13 +31,15 @@ class GovernedResumeTests(unittest.TestCase):
         self.adapter = Adapter()
 
     @contextmanager
-    def connect(self):
+    def connect(self, *, with_ledger: bool = False):
         store = Store(self.path)
+        options = {"ledger": store.ledger} if with_ledger else {}
         try:
             yield GovernedAgentRuntime(
                 store.contracts,
                 authorize=lambda _request: True,
                 workflow_store=store.workflow_store,
+                **options,
             )
         finally:
             store.close()
@@ -74,6 +76,86 @@ class GovernedResumeTests(unittest.TestCase):
                 runtime.execute(order.id, self.adapter)
             self.assertEqual(runtime.work_orders.get(order.id).state, "in_progress")
         self.assertEqual(self.calls, [])
+
+    def fail_after_claim(self, runtime, order):
+        """The evaluator breaks after the adapter ran: the outcome is unconfirmed."""
+        original = runtime.agent_loop.evaluator
+
+        def broken(_cycle):
+            raise RuntimeError("valutatore giù")
+
+        runtime.agent_loop.evaluator = broken
+        try:
+            with self.assertRaisesRegex(RuntimeError, "valutatore"):
+                runtime.execute(order.id, self.adapter)
+        finally:
+            runtime.agent_loop.evaluator = original
+        return runtime.durable.latest(order.id)
+
+    def test_plain_retry_after_unconfirmed_outcome_stays_blocked(self):
+        with self.connect(with_ledger=True) as runtime:
+            order = self.create(runtime)
+            running = self.fail_after_claim(runtime, order)
+            self.assertEqual(running.status, "execution_running")
+            runtime.work_orders.retry(order.id)
+            with self.assertRaisesRegex(WorkOrderClaimError, "esito.*non è confermato"):
+                runtime.execute(order.id, self.adapter)
+        self.assertEqual(self.calls, ["review"])
+
+    def test_operator_acknowledgement_unblocks_and_is_written_to_the_ledger(self):
+        with self.connect(with_ledger=True) as runtime:
+            order = self.create(runtime)
+            running = self.fail_after_claim(runtime, order)
+            reopened = runtime.retry_unconfirmed(
+                order.id,
+                expected_position=running.position,
+                operator_id="capo",
+                reason="verificato: nessun effetto esterno",
+            )
+            self.assertEqual(reopened.state, "assigned")
+            self.assertEqual(runtime.durable.latest(order.id).status, "execution_failed")
+            row = runtime.ledger.read(limit=1)[0]
+            self.assertEqual(row["actor"], "operatore")
+            self.assertIn(order.id, row["detail"])
+            self.assertIn("verificato", row["detail"])
+            cycle = runtime.execute(order.id, self.adapter)
+            self.assertEqual(cycle.status, "succeeded")
+            self.assertEqual(runtime.work_orders.get(order.id).state, "completed")
+        self.assertEqual(self.calls, ["review", "review"])
+
+    def test_acknowledgement_after_restart_reopens_an_in_progress_order(self):
+        with self.connect() as runtime:
+            order = self.create(runtime)
+            runtime.work_orders.start(order.id)
+            runtime.durable.checkpoint(order.id, "execution_running", {})
+        with self.connect(with_ledger=True) as runtime:
+            position = runtime.durable.latest(order.id).position
+            runtime.retry_unconfirmed(
+                order.id, expected_position=position, operator_id="capo", reason="verificato"
+            )
+            runtime.execute(order.id, self.adapter)
+            self.assertEqual(runtime.work_orders.get(order.id).state, "completed")
+        self.assertEqual(self.calls, ["review"])
+
+    def test_acknowledgement_needs_ledger_and_the_current_reservation(self):
+        with self.connect() as runtime:
+            order = self.create(runtime)
+            running = self.fail_after_claim(runtime, order)
+            with self.assertRaisesRegex(WorkOrderClaimError, "registro"):
+                runtime.retry_unconfirmed(
+                    order.id, expected_position=running.position, operator_id="capo", reason="x"
+                )
+        with self.connect(with_ledger=True) as runtime:
+            for position, operator in ((running.position + 1, "capo"), (running.position, "")):
+                with self.assertRaises(WorkOrderClaimError):
+                    runtime.retry_unconfirmed(
+                        order.id, expected_position=position, operator_id=operator, reason="x"
+                    )
+            self.assertEqual(runtime.durable.latest(order.id).status, "execution_running")
+            runtime.work_orders.retry(order.id)
+            with self.assertRaisesRegex(WorkOrderClaimError, "esito.*non è confermato"):
+                runtime.execute(order.id, self.adapter)
+        self.assertEqual(self.calls, ["review"])
 
     def test_result_write_failure_rolls_back_completion_and_prevents_replay(self):
         with self.connect() as runtime:

@@ -58,6 +58,17 @@ class Limits:
         return 0.0
 
 
+class SpendByTask(Limits):
+    def __init__(self):
+        self.spent = {}
+
+    def mission_spent(self, task_id):
+        return self.spent.get(task_id, 0.0)
+
+
+PRICE = {"in": 10.0, "out": 20.0, "cacheRead": 0.0, "cacheWrite": 0.0}
+
+
 def request(**changes):
     return replace(ModelRouteRequest("p", "t", "a", "economy-fast", "worker"), **changes)
 
@@ -135,6 +146,54 @@ class GovernedModelLimitsTests(unittest.TestCase):
             CostModelRouter(gateway).choose(
                 request(budget_usd=Decimal(0)), store=Limits(), ready=("OpenAI",)
             )
+
+    def budget_runtime(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        store = Store(Path(folder.name) / "data.sqlite")
+        self.addCleanup(store.close)
+        cost = SpendByTask()
+        gateway = Gateway(roster=(PAID,), environ={"OPENAI_API_KEY": "test"})
+        runtime = GovernedAgentRuntime(store.contracts, gateway=gateway, cost_store=cost)
+        return runtime, cost
+
+    def continuation(self, runtime, parent):
+        cycle = AgentCycle("c-" + parent.id, AgentProposal("a", parent.id, "o", "o"))
+        plan = RecoveryPlan("reuse", "continua", "bozza", 8, "quality")
+        return runtime.create_continuation_work_order(parent.id, cycle, plan)
+
+    def test_continuation_cannot_spend_beyond_the_parent_residual(self):
+        with patch("ryzhuk_os.pricing.rates", return_value=PRICE):
+            runtime, cost = self.budget_runtime()
+            parent = runtime.work_orders.create(
+                project_id="p", title="t", objective="o", assigned_agent="a", budget_usd=0.02
+            )
+            cost.spent[parent.id] = 0.019
+            self.assertFalse(runtime.route_model(parent, alias="economy-fast").allowed)
+            child = self.continuation(runtime, parent)
+            self.assertLessEqual(child.budget_usd, 0.001 + 1e-12)
+            # The estimate (about $0.014) exceeds the $0.001 left on the chain.
+            decision = runtime.route_model(child, alias="economy-fast")
+            self.assertFalse(decision.allowed)
+            self.assertIn("budget", decision.governor_reason)
+
+    def test_siblings_and_grandchildren_share_one_chain_budget(self):
+        with patch("ryzhuk_os.pricing.rates", return_value=PRICE):
+            runtime, cost = self.budget_runtime()
+            parent = runtime.work_orders.create(
+                project_id="p", title="t", objective="o", assigned_agent="a", budget_usd=0.05
+            )
+            first = self.continuation(runtime, parent)
+            second = self.continuation(runtime, parent)
+            grandchild = self.continuation(runtime, first)
+            self.assertTrue(runtime.route_model(grandchild, alias="economy-fast").allowed)
+            # Each order alone is under budget; together they leave only $0.010.
+            cost.spent.update({parent.id: 0.01, first.id: 0.015, second.id: 0.015})
+            for order in (parent, first, second, grandchild):
+                with self.subTest(order=order.title):
+                    decision = runtime.route_model(order, alias="economy-fast")
+                    self.assertFalse(decision.allowed)
+                    self.assertIn("budget", decision.governor_reason)
 
     def test_persisted_private_classification_and_budget_survive_continuation(self):
         with TemporaryDirectory() as folder:
