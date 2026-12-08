@@ -766,3 +766,23 @@ non invia un'altra azione, neppure da un modulo diverso. Non la mette in
 coda: dopo la risposta bisogna avviarla esplicitamente. La prova dello
 script controlla entrambi i moduli. Passati 314 test mirati e cinque
 controlli di sintassi; nessun nuovo collaudo grafico.
+
+## Consegne attraverso il server reale su Linux
+
+Sul commit `1f63907`, il comando `python -m ryzhuk_os.server` è stato
+avviato tre volte sulla stessa copia temporanea, con una porta locale e
+un nuovo archivio SQLite. Verifica tramite HTTP, non dentro un browser:
+
+1. Il server ha servito la pagina con il pannello delle consegne e ha
+   negato la lettura delle consegne senza accesso. Creati due agenti di
+   prova, un incarico e una proposta. Dopo il rifiuto, una seconda
+   proposta è rimasta da decidere.
+2. Al primo riavvio erano visibili l'assegnatario originale e la proposta
+   da decidere. L'accettazione ha cambiato l'assegnatario lasciando
+   l'incarico nello stato **Da avviare**.
+3. Al secondo riavvio, ripetere l'accettazione ha dato lo stesso esito.
+   L'elenco mostrava un solo incarico e le due decisioni distinte.
+
+Nessun agente o modello è stato avviato; le connessioni in uscita del
+server erano bloccate. Non è una prova di esecuzione dell'incarico, del
+comportamento grafico o dell'avvio su Windows.
