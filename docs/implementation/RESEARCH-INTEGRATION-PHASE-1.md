@@ -383,3 +383,21 @@ cronologia con tastiera, testo lungo e tre larghezze (320, 390, 1280 px).
 Il test è stato individuato ma non eseguito: su questo ambiente il
 binario Chromium manca. Il test locale dello script per errore
 temporaneo, permesso negato e server irraggiungibile è passato.
+
+## Avvio della plancia e registro delle rotte
+
+Su Windows `Avvia.cmd` delega l'apertura della plancia al server: avviene
+solo dopo che il programma ha preso la porta e ha completato l'avvio dei
+servizi. Se la porta è occupata, non avvia un secondo gruppo di servizi e
+non apre la pagina di un altro programma. La finestra del launcher resta
+aperta in caso di errore. L'indirizzo `localhost` resta lo stesso per non
+perdere le preferenze che il browser conserva per quell'indirizzo. La
+guida raccomanda Python 3.12 senza dichiarare non supportate versioni
+che non sono state collaudate in questo passaggio.
+
+Verificati 226 test locali più due controlli di avvio eseguiti direttamente.
+Una prova riceve la vera pagina HTTP sulla porta scelta dal sistema; una
+seconda occupa la porta e verifica che non partano browser o servizi.
+Il file `.cmd` non è stato eseguito su Windows. Il registro delle rotte
+include ora i cinque percorsi delle consegne e delle fonti: il controllo
+dedicato verifica 63 contratti su 63 e 308 rotte su 308.

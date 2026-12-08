@@ -1,11 +1,14 @@
 """Avvio del server: la porta si apre subito, l'indice del codice si costruisce in
 sottofondo (collaudo sul PC del 28/09: con l'embedding vero l'avvio restava fermo)."""
 
+import queue
+import socket
 import tempfile
 import threading
 import time
+from http.client import HTTPConnection
 from pathlib import Path
-from unittest import mock
+from unittest import TestCase, mock
 
 
 def _server():
@@ -40,6 +43,7 @@ def test_main_does_not_wait_for_the_code_index():
         release.wait(10)
 
     fake_server = mock.Mock()
+    fake_server.server_address = ("127.0.0.1", 8801)
     fake_server.serve_forever.side_effect = KeyboardInterrupt
     with (
         mock.patch.object(server, "_ensure_admin"),
@@ -71,3 +75,77 @@ def test_ollama_default_url_avoids_localhost_ipv6_resolution():
     assert local_team.DEFAULT_BASE_URL.startswith("http://127.0.0.1:")
     assert providers.DEFAULT_BASE["ollama"].startswith("http://127.0.0.1:")
     assert "localhost" not in embeddings.ollama_embedder.__defaults__[0]
+
+
+
+class ServerLaunchTests(TestCase):
+    def test_url_opens_the_real_panel_after_binding_the_selected_port(self):
+        server = _server()
+        results: queue.Queue = queue.Queue()
+        listeners = []
+        make_server = server.ThreadingHTTPServer
+
+        def bind(*args, **kwargs):
+            listener = make_server(*args, **kwargs)
+            listeners.append(listener)
+            return listener
+
+        def open_dashboard(url):
+            try:
+                connection = HTTPConnection("127.0.0.1", listeners[0].server_port, timeout=5)
+                try:
+                    connection.request("GET", "/")
+                    response = connection.getresponse()
+                    results.put((url, response.status, b"Ryzhuk OS" in response.read()))
+                finally:
+                    connection.close()
+            except Exception as error:
+                results.put(error)
+
+        def launch():
+            try:
+                server.main(open_browser=True)
+            except Exception as error:
+                results.put(error)
+
+        with (
+            mock.patch.object(server, "PORT", 0),
+            mock.patch.object(server, "ThreadingHTTPServer", side_effect=bind),
+            mock.patch.object(server, "_open_dashboard", side_effect=open_dashboard),
+            mock.patch.object(server, "_ensure_admin"),
+            mock.patch.object(server, "_migrate_local_model_profiles"),
+            mock.patch.object(server, "_start_local_team"),
+            mock.patch.object(server, "_index_sync"),
+            mock.patch.object(server.WATCHER, "start"),
+            mock.patch.object(server.SCHEDULER, "start"),
+            mock.patch.object(server.TELEGRAM, "start"),
+            mock.patch.object(server.COMPUTE_CONTROL, "start_watchdog"),
+        ):
+            worker = threading.Thread(target=launch, daemon=True)
+            worker.start()
+            try:
+                result = results.get(timeout=7)
+                if isinstance(result, Exception):
+                    raise result
+                self.assertEqual(result, (f"http://localhost:{listeners[0].server_port}", 200, True))
+            finally:
+                if listeners and worker.is_alive():
+                    threading.Thread(target=listeners[0].shutdown, daemon=True).start()
+                worker.join(timeout=3)
+            self.assertFalse(worker.is_alive())
+
+    def test_busy_port_does_not_open_browser_or_start_background_services(self):
+        server = _server()
+        with socket.socket() as other:
+            other.bind(("127.0.0.1", 0))
+            other.listen(1)
+            port = other.getsockname()[1]
+            with (
+                mock.patch.object(server, "PORT", port),
+                mock.patch.object(server, "_open_dashboard") as open_dashboard,
+                mock.patch.object(server, "_start_local_team") as start_team,
+            ):
+                with self.assertRaisesRegex(SystemExit, f"127.0.0.1:{port}"):
+                    server.main(open_browser=True)
+                open_dashboard.assert_not_called()
+                start_team.assert_not_called()

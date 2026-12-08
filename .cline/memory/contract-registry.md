@@ -535,6 +535,11 @@ Le righe attestano presenza nel codice e registrazione, non utilizzo end-to-end 
 | rz.api.model_lab_compute_plan | POST | /api/model-lab/compute-plan | owner/internal | implemented | inventario |
 | rz.api.model_lab_release_candidate | POST | /api/model-lab/release-candidate | owner/internal | implemented | inventario |
 | rz.api.operating_execute | POST | /api/operating/execute | owner/internal | implemented | inventario |
+| rz.api.operating_handoffs | GET, POST | /api/operating/handoffs | owner | implemented | vedi Workflow durevole |
+| rz.api.operating_handoff_decide | POST | /api/operating/handoffs/(msg_[a-f0-9]+)/decide | owner | implemented | accetta o rifiuta la consegna |
+| rz.api.operating_handoff_order | POST | /api/operating/handoffs/order | owner | implemented | crea un incarico con un agente proprio |
+| rz.api.operating_handoff_finish_saved | POST | /api/operating/handoffs/order/([^/]+)/finish-saved | owner | implemented | registra un risultato ricevuto, senza rilanciare |
+| rz.api.operating_handoff_memory_references | GET | /api/operating/handoffs/order/([^/]+)/memory-references | owner | implemented | fonti del progetto locale dell'incarico |
 | rz.api.operating_health | GET | /api/operating/health | owner/internal | implemented | inventario |
 | rz.api.operating_observability | GET | /api/operating/observability | owner/internal | implemented | inventario |
 | rz.api.operating_work_orders_prepare | POST | /api/operating/work-orders/([^/]+)/prepare | owner/internal | implemented | inventario |

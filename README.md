@@ -6,14 +6,14 @@ Ryzhuk OS è una plancia locale per dare un incarico a una squadra di assistenti
 
 ## Primo avvio
 
-Dalla cartella del progetto, con Python 3.12:
+Dalla cartella del progetto, preferibilmente con Python 3.12:
 
 ```sh
 python -m pip install -e .
 python -m ryzhuk_os.server
 ```
 
-Apri `http://localhost:8801`. Su Windows, dopo l’installazione, puoi usare `Avvia.cmd`. La plancia salva conversazioni e impostazioni nella cartella locale `data/`. Il codice di accesso per i programmi che comunicano con la plancia è in `data/token.txt`.
+Apri `http://localhost:8801`. Su Windows, dopo l’installazione, puoi usare `Avvia.cmd`: apre la plancia solo dopo che il server ha preso la porta. Se l’avvio fallisce, la finestra resta aperta per leggere l’errore. La plancia salva conversazioni e impostazioni nella cartella locale `data/`. Il codice di accesso per i programmi che comunicano con la plancia è in `data/token.txt`.
 
 ## Dove trovare le cose
 

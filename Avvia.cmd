@@ -1,12 +1,12 @@
 @echo off
 setlocal
-rem Ryzhuk OS: la plancia degli agenti. Solo libreria standard di Python.
-cd /d "%~dp0"
+cd /d "%~dp0" || exit /b 1
 
-set "PORT=%RYZHUK_OS_PORT%"
-if "%PORT%"=="" set "PORT=8801"
-
-echo Ryzhuk OS su http://localhost:%PORT%
-start "" "http://localhost:%PORT%"
-python -m ryzhuk_os.server
-endlocal
+python -m ryzhuk_os.server --open-browser
+set "RYZ_EXIT=%ERRORLEVEL%"
+if not "%RYZ_EXIT%"=="0" (
+    echo.
+    echo Ryzhuk OS si e' fermato. Controlla il messaggio qui sopra.
+    pause
+)
+exit /b %RYZ_EXIT%

@@ -7737,33 +7737,56 @@ def _migrate_local_model_profiles() -> None:
         )
 
 
-def main() -> None:
-    _ensure_admin()
-    _migrate_local_model_profiles()
-    _start_local_team()
-    # L'indice del codice si costruisce in sottofondo: con l'embedding vero (T-042)
-    # ogni file passa da Ollama, e all'avvio questo teneva il server fermo per minuti
-    # senza ascoltare sulla porta (collaudo sul PC del 28/09). Il pannello risponde
-    # subito; la ricerca nel codice si completa man mano.
-    threading.Thread(target=_index_sync, name="index-sync", daemon=True).start()
-    WATCHER.start()
-    SCHEDULER.start()
-    TELEGRAM.start()
-    # Il watchdog delle lease di calcolo gira da solo: budget e scadenza valgono
-    # anche se nessun client locale e' aperto.
-    COMPUTE_CONTROL.start_watchdog()
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    server.daemon_threads = True
-    print("Ryzhuk OS su http://localhost:" + str(PORT))
-    # Mai il token in chiaro sulla console: l'uscita finisce spesso in un file di
-    # registro (avvio nascosto con stdout rediretto) - si indica solo dove sta.
-    print("Token API: in data/token.txt (non stampato)")
-    print("Protezione dei segreti: " + secret_protection())
+def _open_dashboard(url: str) -> None:
+    import webbrowser
+
     try:
+        if webbrowser.open(url):
+            return
+    except (OSError, webbrowser.Error):
+        pass
+    print("Non ho potuto aprire il browser. Apri " + url + " a mano.", flush=True)
+
+
+def main(*, open_browser: bool = False) -> None:
+    # Reserve the actual loopback listener before starting background work.
+    # A busy port must not open another app in the browser or start a second hub.
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    except OSError as error:
+        raise SystemExit(
+            f"Ryzhuk OS non può ascoltare su 127.0.0.1:{PORT}: {error}. "
+            "Controlla se è già avviato o scegli un’altra porta con RYZHUK_OS_PORT."
+        ) from None
+    try:
+        server.daemon_threads = True
+        _ensure_admin()
+        _migrate_local_model_profiles()
+        _start_local_team()
+        # L'indice cresce in sottofondo: non ritarda l'apertura della plancia.
+        threading.Thread(target=_index_sync, name="index-sync", daemon=True).start()
+        WATCHER.start()
+        SCHEDULER.start()
+        TELEGRAM.start()
+        COMPUTE_CONTROL.start_watchdog()
+        url = "http://localhost:" + str(server.server_address[1])
+        print("Ryzhuk OS su " + url, flush=True)
+        print("Token API: in data/token.txt (non stampato)")
+        print("Protezione dei segreti: " + secret_protection())
+        if open_browser:
+            threading.Thread(
+                target=_open_dashboard, args=(url,), name="open-dashboard", daemon=True
+            ).start()
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        server.server_close()
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Avvia il server locale di Ryzhuk OS.")
+    parser.add_argument("--open-browser", action="store_true", help="Apri la plancia dopo l’avvio.")
+    main(open_browser=parser.parse_args().open_browser)
