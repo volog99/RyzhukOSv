@@ -166,10 +166,15 @@ class WorkOrderEngine:
             assigned_agent=assigned_agent,
             state="ready",
         )
-        self.repository.save(order)
-        if assigned_agent:
-            self.assign(order.id, assigned_agent)
-        return self.get(order.id)
+        notice = None
+        with self.repository.transaction():
+            self.repository.save(order, expected_revision=0)
+            persisted = self.get(order.id)
+            if assigned_agent:
+                persisted, notice = self._record_assignment(persisted, assigned_agent)
+        if notice is not None:
+            self.bus.notify(notice)
+        return persisted
 
     def get(self, work_order_id: str) -> WorkOrder:
         order = self.repository.get(WorkOrder.CONTRACT_TYPE, work_order_id)
@@ -183,30 +188,40 @@ class WorkOrderEngine:
         return self.repository.list(WorkOrder.CONTRACT_TYPE, project_id, state)
 
     def assign(self, work_order_id: str, agent_id: str) -> WorkOrder:
-        order = self.get(work_order_id)
+        with self.repository.transaction():
+            updated, notice = self._record_assignment(self.get(work_order_id), agent_id)
+        self.bus.notify(notice)
+        return updated
+
+    def _record_assignment(
+        self, order: WorkOrder, agent_id: str,
+    ) -> tuple[WorkOrder, AgentMessage]:
+        """Store the order and inbox event in the caller's one transaction."""
+        if self.bus.repository is not self.repository:
+            raise WorkOrderError("assignment requires a shared contract repository")
         if order.state not in {"ready", "assigned"}:
             raise WorkOrderError("only ready/assigned work orders can be assigned")
-        if not agent_id.strip():
+        recipient = agent_id.strip()
+        if not recipient:
             raise WorkOrderError("agent_id is required")
         self._assert_dependencies_complete(order)
-        updated = replace(order, assigned_agent=agent_id.strip(), state="assigned")
+        updated = replace(order, assigned_agent=recipient, state="assigned")
         self.repository.save(updated, expected_revision=order.revision)
-        self.bus.publish(
-            AgentMessage(
-                type="task_assignment",
-                sender="ryzhuk-os",
-                recipient=agent_id.strip(),
-                summary=order.title,
-                project_id=order.project_id,
-                task_id=order.id,
-                artifact_refs=order.artifact_refs,
-                requested_action=order.objective,
-                max_context_tokens=order.max_context_tokens,
-                priority=order.priority,
-                correlation_id=order.correlation_id or order.id,
-            )
+        notice = AgentMessage(
+            type="task_assignment",
+            sender="ryzhuk-os",
+            recipient=recipient,
+            summary=order.title,
+            project_id=order.project_id,
+            task_id=order.id,
+            artifact_refs=order.artifact_refs,
+            requested_action=order.objective,
+            max_context_tokens=order.max_context_tokens,
+            priority=order.priority,
+            correlation_id=order.correlation_id or order.id,
         )
-        return self.get(order.id)
+        self.repository.append_event(self.bus.message_event(notice))
+        return self.get(order.id), notice
 
     def accept_handoff(self, message_id: str, recipient: str, *, operator_id: str = "") -> WorkOrder:
         """Accept a transfer for a not-yet-started order; never grants new permissions."""

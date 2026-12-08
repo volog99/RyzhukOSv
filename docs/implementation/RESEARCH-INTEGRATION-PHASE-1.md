@@ -401,3 +401,18 @@ seconda occupa la porta e verifica che non partano browser o servizi.
 Il file `.cmd` non è stato eseguito su Windows. Il registro delle rotte
 include ora i cinque percorsi delle consegne e delle fonti: il controllo
 dedicato verifica 63 contratti su 63 e 308 rotte su 308.
+
+## Prima assegnazione e posta interna, insieme
+
+Alla creazione di un incarico già assegnato, l'ordine e il messaggio per
+l'agente vengono salvati insieme. Lo stesso vale se cambia l'assegnazione
+ordinaria. Se la posta non si salva, la creazione o la modifica viene
+annullata: niente ordini senza notifica e niente notifiche per ordini
+inesistenti. Chi osserva le notifiche viene avvisato solo dopo il
+salvataggio, quando l'ordine è già visibile anche da un'altra connessione.
+La creazione non avvia il lavoro. Rimane distinto il caso di una risposta
+HTTP persa dopo che la creazione è già riuscita.
+
+Verifica locale: 238 test mirati passati. Due prove interrompono il
+salvataggio della posta e verificano l'annullamento della creazione o
+della modifica, senza residui nella posta o nella cronologia.

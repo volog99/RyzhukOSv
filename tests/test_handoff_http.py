@@ -187,6 +187,42 @@ class HandoffHttpTests(unittest.TestCase):
             self.assertEqual(self.request("POST", path, payload), (202, {"submission": "pending"}))
             say.assert_not_called()
 
+    def test_first_assignment_rolls_back_order_when_inbox_write_fails(self):
+        reopened = Store(self.path)
+        self.addCleanup(reopened.close)
+        other = GovernedAgentRuntime(reopened.contracts)
+        seen = []
+
+        def notice_arrived(message):
+            saved = other.work_orders.get(message.task_id)
+            seen.append((saved.id, saved.state, saved.assigned_agent))
+
+        self.addCleanup(self.runtime.bus.subscribe(notice_arrived))
+        with patch.object(self.store.contracts, "append_event", side_effect=RuntimeError("test rollback")):
+            code, _ = self.request("POST", BASE + "/order", {
+                "titolo": "Guida", "obiettivo": "Controllo ordine e posta",
+                "agente": self.writer["id"],
+            })
+        self.assertEqual(code, 500)
+        self.assertEqual(other.work_orders.list(), [])
+        self.assertEqual(other.bus.pending(self.writer["id"]), [])
+        self.assertEqual(reopened.contracts.events(), [])
+        self.assertEqual(seen, [])
+
+        saved = self.create()
+        self.assertEqual(seen, [(saved["id"], "assigned", self.writer["id"])])
+        self.assertEqual(len(other.bus.pending(self.writer["id"], task_id=saved["id"])), 1)
+
+    def test_reassignment_rolls_back_revision_when_inbox_write_fails(self):
+        saved = self.create()
+        with patch.object(self.store.contracts, "append_event", side_effect=RuntimeError("test rollback")):
+            with self.assertRaisesRegex(RuntimeError, "test rollback"):
+                self.runtime.work_orders.assign(saved["id"], self.review["id"])
+        current = self.runtime.work_orders.get(saved["id"])
+        self.assertEqual((current.revision, current.assigned_agent),
+                         (saved["revision"], self.writer["id"]))
+        self.assertEqual(self.runtime.bus.pending(self.review["id"]), [])
+
     def test_create_decline_then_accept_and_verify_owner_audit(self):
         order = self.create()
         status, rejected = self.propose(order, self.review)

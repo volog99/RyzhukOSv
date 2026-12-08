@@ -1,50 +1,19 @@
+import sqlite3
+import threading
 import unittest
-from dataclasses import replace
 
 from ryzhuk_os.agent_message_bus import AgentMessage, AgentMessageBus
 from ryzhuk_os.agent_workspace import AgentWorkspace
 from ryzhuk_os.artifact_store import ArtifactStore
+from ryzhuk_os.contract_store import ContractRepository
 from ryzhuk_os.work_orders import WorkOrderEngine
-
-
-class FakeRepository:
-    def __init__(self):
-        self.contracts = {}
-        self._events = []
-
-    def save(self, contract, expected_revision=None):
-        current = self.contracts.get((contract.CONTRACT_TYPE, contract.id))
-        current_revision = getattr(current, "revision", 0) if current else 0
-        expected = current_revision if expected_revision is None else expected_revision
-        if expected != current_revision:
-            raise ValueError("revision conflict")
-        stored = replace(contract, revision=current_revision + 1)
-        self.contracts[(contract.CONTRACT_TYPE, contract.id)] = stored
-        return stored.revision
-
-    def get(self, contract_type, contract_id):
-        return self.contracts.get((contract_type, contract_id))
-
-    def list(self, contract_type, project_id="", status=""):
-        values = [v for (t, _), v in self.contracts.items() if t == contract_type]
-        if project_id:
-            values = [v for v in values if v.project_id == project_id]
-        if status:
-            values = [v for v in values if v.state == status]
-        return values
-
-    def append_event(self, event):
-        self._events.append(event)
-
-    def events(self, correlation_id=""):
-        if correlation_id:
-            return [e for e in self._events if e.correlation_id == correlation_id]
-        return list(self._events)
 
 
 class AgentWorkspaceTests(unittest.TestCase):
     def setUp(self):
-        self.repo = FakeRepository()
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        self.repo = ContractRepository(db, threading.RLock())
         self.bus = AgentMessageBus(self.repo)
         self.workspace = AgentWorkspace(
             agent_id="coder",
