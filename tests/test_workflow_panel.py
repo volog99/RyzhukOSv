@@ -1,0 +1,64 @@
+"""Optional script-level regression checks; no browser/device required."""
+
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+
+@unittest.skipUnless(shutil.which("node"), "Node non disponibile")
+class WorkflowPanelTests(unittest.TestCase):
+    def test_loads_latest_selection_and_shows_errors_instead_of_empty_state(self):
+        html = Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "index.html"
+        subprocess.run(["node", "-", str(html)], input=r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const esc = html.match(/^const esc = .*;$/m)[0];
+const code = html.slice(html.indexOf('function pannelloAncoraVisibile'),
+  html.indexOf('async function grafoPanel()'));
+const select = {value: 'ordine/vecchio'};
+const button = {};
+const output = {innerHTML: '', isConnected: true, replaceChildren() { this.innerHTML = ''; }};
+const feedback = {};
+const form = {querySelector: kind => kind === 'select' ? select : button};
+const requests = [];
+let hidden = false;
+vm.runInNewContext(esc + '\n' + code + '\ncollegaCronologiaWorkflow(form, output, feedback);', {
+  form, output, feedback, modoPagina: () => false, $: () => ({classList: {contains: () => hidden}}),
+  assistantFetch: (_method, url) => new Promise(resolve => requests.push({url, resolve})),
+});
+const submit = () => form.onsubmit({preventDefault() {}});
+(async () => {
+  const prior = submit();
+  assert.ok(requests[0].url.endsWith('ordine%2Fvecchio'));
+  select.value = 'nuovo';
+  select.onchange();
+  const active = submit();
+  requests[0].resolve({status: 200, data: {checkpoints: [], transitions: []}});
+  await prior;
+  assert.equal(button.disabled, true);
+  assert.match(feedback.textContent, /Caricamento/);
+  requests[1].resolve({status: 200, data: {
+    checkpoints: [{position: 5, status: 'running'}, {position: 2, status: 'planned'}],
+    transitions: [{targetStatus: 'running', actor: '<b>Operatore</b>', reason: 'Esempio'}],
+  }});
+  await active;
+  assert.equal(button.disabled, false);
+  assert.match(output.innerHTML, /Ultimo stato salvato:.*In corso/);
+  assert.match(output.innerHTML, /&lt;b&gt;Operatore&lt;\/b&gt;/);
+  assert.doesNotMatch(output.innerHTML, /<b>Operatore/);
+  const retry = submit();
+  requests[2].resolve({status: 503, data: {}});
+  await retry;
+  assert.match(feedback.textContent, /Impossibile/);
+  assert.equal(output.innerHTML, '');
+  assert.equal(button.disabled, false);
+  const closed = submit();
+  hidden = true;
+  requests[3].resolve({status: 200, data: {checkpoints: [], transitions: []}});
+  await closed;
+  assert.equal(output.innerHTML, '');
+})().catch(err => { console.error(err); process.exitCode = 1; });
+""", text=True, check=True, timeout=10)

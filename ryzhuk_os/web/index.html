@@ -666,7 +666,7 @@ button.riquadro{width:100%;text-align:left;white-space:normal}
 .pg-lbl{font-size:12px;font-weight:600;color:var(--ink-2);line-height:1.4;letter-spacing:0;text-transform:none}
 .pg-nota{font-size:12px;line-height:1.5;color:var(--muted)}
 .pg-mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
-.pg-in,.pg-fld input[type=text],.pg-fld input[type=number],.pg-fld select{width:100%;min-height:40px;background:var(--surface-1);border:1.5px solid var(--border-control);border-radius:var(--r-btn);color:var(--ink);font:500 13px var(--body);padding:0 12px}
+.pg-in,.pg-fld input[type=text],.pg-fld input[type=number],.pg-fld input[type=search],.pg-fld select{width:100%;min-height:40px;background:var(--surface-1);border:1.5px solid var(--border-control);border-radius:var(--r-btn);color:var(--ink);font:500 13px var(--body);padding:0 12px}
 .pg-fld textarea{width:100%;background:var(--surface-1);border:1.5px solid var(--border-control);border-radius:var(--r-btn);color:var(--ink);font:500 13px/1.5 var(--body);padding:10px 12px;min-height:96px;resize:vertical}
 .pg-fld .pg-json{font:500 12px/1.5 var(--mono);min-height:96px}
 .pg-fld input.pg-mod,.pg-fld select.pg-mod{border-color:var(--gold)}
@@ -3230,10 +3230,12 @@ async function sicurezzaDlp() {
 }
 
 async function dogfoodingPanel(esito = '') {
-  openModal('<h3>Verifica dei cambiamenti</h3><div class="void">Caricamento…</div>');
+  openModal('<h3>Verifica dei cambiamenti</h3><div id="dfLoading" role="status">Caricamento…</div>');
+  const loading = $('dfLoading');
   const response = await assistantFetch('GET', '/api/dogfood');
-  if (response.status !== 200 || !Array.isArray(response.data.changes)) {
-    openModal('<h3>Verifica dei cambiamenti</h3><div class="void">Impossibile leggere i cambiamenti.</div>');
+  if (!pannelloAncoraVisibile(loading)) return;
+  if (response.status !== 200 || !Array.isArray(response.data?.changes)) {
+    loading.textContent = 'Impossibile leggere i cambiamenti. Chiudi e riapri la scheda per riprovare.';
     return;
   }
   const {changes, viewer} = response.data;
@@ -3319,7 +3321,7 @@ async function dogfoodingPanel(esito = '') {
       buttons.forEach(b => b.disabled = true);
       feedback.textContent = 'Salvataggio…';
       const result = await assistantFetch('POST', '/api/dogfood/' + request[0], request[1]);
-      if (!feedback.isConnected) return;
+      if (!pannelloAncoraVisibile(feedback)) return;
       if (result.status >= 200 && result.status < 300) {
         await dogfoodingPanel('Passaggio registrato.');
       } else {
@@ -3570,35 +3572,95 @@ async function consegneOperative(box, esito = '') {
   }
 }
 
+function pannelloAncoraVisibile(node) {
+  return !!node?.isConnected && (modoPagina() || !$('modal').classList.contains('hidden'));
+}
+
+function etichettaStatoWorkflow(stato) {
+  const etichette = {
+    draft: 'Bozza', clarified: 'Chiarito', scoped: 'Perimetro definito', risk_assessed: 'Rischi valutati',
+    planned: 'Pianificato', approved: 'Piano approvato', queued: 'In coda', running: 'In corso',
+    self_checked: 'Controllo dell’autore fatto', independent_review: 'Revisione indipendente',
+    integration_review: 'Verifica dell’integrazione', release_candidate: 'Pronto per la verifica di rilascio',
+    human_approval: 'Approvazione finale', released: 'Rilasciato', verified: 'Verificato', closed: 'Chiuso',
+    waiting_input: 'In attesa di informazioni', waiting_dependency: 'In attesa di un altro lavoro',
+    retry_scheduled: 'Nuovo tentativo previsto', compensating: 'Annullamento in corso',
+    rolled_back: 'Ripristinato', rejected: 'Rifiutato', cancelled: 'Annullato', failed: 'Non riuscito',
+  };
+  return Object.hasOwn(etichette, stato) ? etichette[stato] : (stato || 'Stato non disponibile');
+}
+
 async function workflowDurevolePanel() {
-  openModal('<h3>Workflow durevole</h3><div class="void">caricamento…</div>');
-  const data = await api('GET', '/api/contracts/work-order');
-  const orders = data.contracts || [];
+  openModal('<h3>Workflow durevole</h3><div id="woPiano" role="status">Caricamento…</div>');
+  const loading = $('woPiano');
+  const response = await assistantFetch('GET', '/api/contracts/work-order');
+  if (!pannelloAncoraVisibile(loading)) return;
+  const orders = Array.isArray(response.data?.contracts) ? response.data.contracts : [];
   openModal(`<h3>Workflow durevole</h3>
     ${eAmministratore() ? '<div id="woConsegne" style="margin-bottom:20px"></div>' : ''}
-    <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Gli ordini di lavoro con la loro macchina a stati. Seleziona un ordine per vederne i checkpoint e le transizioni.</div>
-    <div style="display:flex;gap:8px;margin-bottom:12px">
-      <select id="woSel">${orders.map(o => `<option value="${esc(o.id)}">${esc(o.id)} — ${esc(o.objective || '').slice(0, 40)}</option>`).join('')}</select>
-      <button class="ghost" onclick="workflowDurevoleDettaglio()">dettaglio</button>
-    </div>
-    ${orders.map(o => `<div class="mRow"><span class="mName">${esc(o.id)}</span><span style="color:var(--muted);font-size:10px">${esc(o.owningOffice || '')}</span><span class="chip" style="font-size:10px">${esc(o.status || '')}</span><span style="color:var(--muted);font-size:10px">rev ${esc(String(o.revision ?? 0))}</span></div>`).join('') || '<div class="void">Nessun ordine di lavoro.</div>'}
-    <div id="woDettaglio" style="margin-top:12px"></div>
-    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+    <section class="pg-card consegne-operative" aria-labelledby="woCronologiaTitle">
+      <h4 id="woCronologiaTitle">Cronologia degli ordini di lavoro</h4>
+      <p class="pg-sub">Vedi chi ha fatto ogni passaggio e qual è l’ultimo stato salvato. Qui non avvii o ripeti il lavoro.</p>
+      ${response.status !== 200 || !Array.isArray(response.data?.contracts)
+        ? '<p role="status">Impossibile leggere gli ordini. Chiudi e riapri la scheda per riprovare.</p>'
+        : !orders.length ? '<p>Nessun ordine di lavoro registrato.</p>' : `
+      <form class="pg-fld" id="woCronologia">
+        <label class="pg-fld">Ordine di lavoro<select id="woSel">
+          ${orders.map(o => `<option value="${esc(o.id)}">${esc((o.objective || o.id).slice(0, 100))} · ${esc(etichettaStatoWorkflow(o.status))}</option>`).join('')}
+        </select></label>
+        <button type="submit" class="ghost">Mostra la cronologia</button>
+      </form>
+      <p id="woCronologiaStato" role="status"></p>
+      <div id="woDettaglio"></div>`}
+    </section>
+    <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">Chiudi</button></div>`);
+  const form = $('woCronologia');
+  if (form) collegaCronologiaWorkflow(form, $('woDettaglio'), $('woCronologiaStato'));
   const consegne = $('woConsegne');
   if (consegne) await consegneOperative(consegne);
 }
 
-async function workflowDurevoleDettaglio() {
-  const id = ($('woSel') ? $('woSel').value : '');
-  const box = $('woDettaglio');
-  if (!id || !box) return;
-  const data = await api('GET', '/api/workflow/state?workOrderId=' + encodeURIComponent(id));
-  const cp = data.checkpoints || [];
-  const tr = data.transitions || [];
-  box.innerHTML = `<div style="font-size:11px;color:var(--muted);margin-bottom:6px">${esc(id)} — checkpoint e transizioni</div>
-    <div style="font-size:11px;color:var(--ink-2)"><b>checkpoint (${cp.length})</b> ${cp.map(c => `${c.status}@${c.position}`).join(' → ') || 'nessuno'}</div>
-    <div style="font-size:11px;color:var(--ink-2);margin-top:6px"><b>transizioni (${tr.length})</b></div>
-    ${tr.map(t => `<div style="font-size:11px;color:var(--muted)">${esc(t.actor || '')} → ${esc(t.targetStatus || '')}${t.reason ? ' — ' + esc(t.reason) : ''}</div>`).join('') || '<div style="font-size:11px;color:var(--muted)">nessuna transizione</div>'}`;
+function collegaCronologiaWorkflow(form, output, feedback) {
+  const select = form.querySelector('select');
+  const button = form.querySelector('button');
+  let sequence = 0;
+  select.onchange = () => {
+    sequence++;
+    button.disabled = false;
+    output.replaceChildren();
+    feedback.textContent = 'Mostra la cronologia dell’ordine selezionato.';
+  };
+  form.onsubmit = async ev => {
+    ev.preventDefault();
+    const id = select.value;
+    if (!id) return;
+    const token = ++sequence;
+    button.disabled = true;
+    output.replaceChildren();
+    feedback.textContent = 'Caricamento della cronologia…';
+    const response = await assistantFetch('GET', '/api/workflow/state?workOrderId=' + encodeURIComponent(id));
+    if (token !== sequence || !pannelloAncoraVisibile(output)) return;
+    button.disabled = false;
+    const cp = response.data?.checkpoints;
+    const tr = response.data?.transitions;
+    if (response.status !== 200 || !Array.isArray(cp) || !Array.isArray(tr)) {
+      feedback.textContent = 'Impossibile leggere la cronologia. Puoi riprovare.';
+      return;
+    }
+    const last = cp.reduce((a, b) => !a || Number(b.position) >= Number(a.position) ? b : a, null);
+    const date = value => {
+      const dt = value ? new Date(value) : null;
+      return dt && Number.isFinite(dt.getTime()) ? dt.toLocaleString('it-IT') : '';
+    };
+    output.innerHTML = `<p><b>Ultimo stato salvato:</b> ${last
+      ? [etichettaStatoWorkflow(last.status), date(last.createdAt)].filter(Boolean).map(esc).join(' · ')
+      : 'Nessuno'}</p>
+      ${tr.length ? `<h5>Passaggi recenti</h5><ul>${tr.slice(-20).reverse().map(t => `<li>
+        <b>${esc(etichettaStatoWorkflow(t.targetStatus))}</b>
+        ${[t.actor, date(t.createdAt), t.reason].filter(Boolean).map(esc).join(' · ')}
+      </li>`).join('')}</ul>${tr.length > 20 ? '<p>Mostrati gli ultimi 20 passaggi.</p>' : ''}` : '<p>Nessun passaggio registrato.</p>'}`;
+    feedback.textContent = 'Cronologia caricata.';
+  };
 }
 
 async function grafoPanel() {

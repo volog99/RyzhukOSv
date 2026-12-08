@@ -344,3 +344,18 @@ autorizzazioni, isolamento tra livelli e progetti, revisione dopo la
 riapertura e assenza del testo nel risultato. Verificato anche lo script
 del pannello con un DOM di prova: una ricerca vecchia non sostituisce
 quella corrente. Questa seconda prova non è un collaudo grafico.
+
+## Cronologia più leggibile e risposte tardive
+
+La scheda **Workflow durevole** distingue un errore di rete da un elenco
+vuoto e presenta l'ultimo stato salvato e gli ultimi passaggi in italiano.
+I passaggi mostrano autore, data e motivo quando sono disponibili. Cambiare
+ordine cancella il risultato precedente: una risposta in ritardo non lo
+riporta in vista. Anche il caricamento della verifica dei cambiamenti
+rispetta la chiusura del pannello. Queste viste non avviano né ripetono
+il lavoro. La prova dello script riproduce risposte fuori ordine e un
+errore del server senza richiedere nuove dipendenze; non sostituisce
+il collaudo grafico.
+
+Verifica locale: 222 test passati e sintassi controllata per tutti e
+cinque gli script inclusi nella pagina.
