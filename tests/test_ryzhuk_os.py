@@ -5285,19 +5285,24 @@ class TestEvents(unittest.TestCase):
     def test_dispatch_posts_to_matching_hooks_only(self):
         store = mock.Mock()
         store.event_hooks.return_value = [
-            {"event": "missione", "url": "http://a", "secret": ""},
-            {"event": "riserva", "url": "http://b", "secret": "seg"},
+            {"event": "missione", "url": "https://a.example", "secret": "test-key"},
+            {"event": "riserva", "url": "https://b.example", "secret": ""},
         ]
         with (
-            mock.patch("ryzhuk_os.events.httpx.post") as post,
+            mock.patch.object(events.safe_http, "post") as post,
             mock.patch("ryzhuk_os.events.threading.Thread", _ImmediateThread),
         ):
             events.dispatch(store, "missione", {"id": "m1"})
         self.assertEqual(post.call_count, 1)
-        self.assertEqual(post.call_args.args[0], "http://a")
+        self.assertEqual(post.call_args.args[0], "https://a.example")
+        raw = post.call_args.kwargs["content"]
+        self.assertEqual(json.loads(raw), {"event": "missione", "payload": {"id": "m1"}})
+        self.assertEqual(
+            post.call_args.kwargs["headers"]["X-Hub-Signature"], events.signature("test-key", raw)
+        )
         # nessun gancio per "altro" -> nessuna POST
         with (
-            mock.patch("ryzhuk_os.events.httpx.post") as post2,
+            mock.patch.object(events.safe_http, "post") as post2,
             mock.patch("ryzhuk_os.events.threading.Thread", _ImmediateThread),
         ):
             events.dispatch(store, "altro", {})
@@ -5330,7 +5335,7 @@ class TestEventsHttp(ServerCase):
     def test_emit_runs_the_bus(self):
         self.call("POST", "/api/events/hooks", {"event": "prova", "url": "http://a"})
         with (
-            mock.patch("ryzhuk_os.events.httpx.post") as post,
+            mock.patch.object(events.safe_http, "post") as post,
             mock.patch("ryzhuk_os.events.threading.Thread", _ImmediateThread),
         ):
             status, body = self.call(
@@ -6262,13 +6267,15 @@ class TestA2a(unittest.TestCase):
         self.assertEqual(a2a.text_from_result(data), "risposta")
 
     def test_send_message_posts_json_rpc(self):
-        with mock.patch("ryzhuk_os.a2a.httpx.post") as post:
+        with mock.patch.object(a2a.safe_http, "post") as post:
             post.return_value = mock.Mock(
                 raise_for_status=lambda: None,
                 json=lambda: {"result": {"message": {"parts": [{"text": "ok"}]}}},
             )
-            out = a2a.send_message({"url": "http://peer/api/a2a/rpc"}, "salve")
+            out = a2a.send_message({"url": "https://peer.example/api/a2a/rpc"}, "salve")
         self.assertEqual(out, "ok")
+        post.assert_called_once()
+        self.assertEqual(post.call_args.args[0], "https://peer.example/api/a2a/rpc")
         payload = post.call_args.kwargs["json"]
         self.assertEqual(payload["method"], "message/send")
         self.assertEqual(payload["params"]["message"]["parts"][0]["text"], "salve")

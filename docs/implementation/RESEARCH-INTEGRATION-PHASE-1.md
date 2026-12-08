@@ -558,3 +558,19 @@ tre prove A2A/eventi con mock preesistenti e i moduli che richiedono
 pytest. La suite completa non è verde in questo ambiente. I collaudi
 grafici della nuova plancia, l'avvio nativo Windows e Ollama reale
 non sono sostituiti da questo confronto.
+
+## Verifiche riallineate senza cambiare il codice operativo
+
+I test di notifiche e messaggi A2A osservano l'interfaccia di trasporto
+che il codice usa davvero: verificano i dati e la firma su risposte finte.
+Non fanno richieste esterne e non modificano i controlli di rete.
+Due estratti del set per la ricerca semantica puntano ora alla guida
+corrente; identificatori, domande e collegamenti restano invariati.
+Cambia l'impronta del set: i vecchi risultati non certificano la nuova
+versione e qui non è stato eseguito alcun modello di embedding reale.
+
+Suite estesa, stessa configurazione del confronto precedente: 2.896
+voci, 2.730 passate, 148 saltate e 18 errori di importazione perché
+manca pytest, tutti presenti anche su main. Zero errori di asserzione.
+Restano da collaudare la nuova plancia in Chromium, l'avvio su Windows
+e un Ollama reale. Non è il via libera all'integrazione in main.
