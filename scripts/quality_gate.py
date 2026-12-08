@@ -101,6 +101,13 @@ def pytest_function_files(root: str | Path = "tests") -> tuple[str, ...]:
     return tuple(found)
 
 
+def baseline_runner(kind: str, python: str) -> tuple[str, ...]:
+    """Prefisso che fa girare il comando dentro `scripts.test_baseline`: i test
+    rossi noti stanno in `scripts/tests_baseline.txt` (motivo, tappa, scadenza);
+    un rosso nuovo o un test della lista tornato verde fa fallire il controllo."""
+    return (python, "-m", "scripts.test_baseline", "--kind", kind, "--")
+
+
 def build_checks(python: str = sys.executable) -> tuple[Check, ...]:
     stack_file = (HANG_DUMP_DIR / time.strftime("browser-hang-%Y%m%d-%H%M%S.txt")).as_posix()
     return (
@@ -126,6 +133,7 @@ def build_checks(python: str = sys.executable) -> tuple[Check, ...]:
         Check(
             "unittest",
             (
+                *baseline_runner("unittest", python),
                 python,
                 "-W",
                 "error::ResourceWarning",
@@ -160,6 +168,7 @@ def build_checks(python: str = sys.executable) -> tuple[Check, ...]:
             "pytest",
             # -p no:unittest: le classi TestCase le esegue gia' unittest discover.
             (
+                *baseline_runner("pytest", python),
                 python,
                 "-m",
                 "pytest",
