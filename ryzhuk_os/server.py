@@ -108,7 +108,7 @@ from .cognitive_service import SERVICE as cognitive_service
 from .compute import api as compute_api
 from .compute.control import ControlService
 from .contracts.code_memory import CodePieceUsage
-from .contracts.common import ContractValidationError, utc_now
+from .contracts.common import ContractConflict, ContractValidationError, utc_now
 from .contracts.work_order import DataClassification, Office, RiskLevel
 from .data_center import SERVICE as data_center
 from .failure_memory import lookup_before_fix as _lookup_before_fix
@@ -7608,6 +7608,9 @@ def _dogfood_step(_match, body, _query):
         record = STORE.dogfood.get(record_id)
         if not record or not _dogfood_can_read(record, username):
             return {"error": "Cambiamento non trovato."}, 404
+        revision = body.get("revision", record.revision)
+        if type(revision) is not int or revision < 1:
+            return {"error": "Revisione del cambiamento non valida."}, 400
         payload = {}
         if action == "review":
             if record.reviewer != username:
@@ -7637,7 +7640,11 @@ def _dogfood_step(_match, body, _query):
                     return {"error": "Inserisci le misure prima e dopo."}, 400
                 payload = {"baseline": body["baseline"], "variant": body["variant"],
                            "reference": _operating_text(body, "reference", 400)}
-        record = STORE.dogfood.step(record_id, action, **payload)
+        if revision != record.revision:
+            raise ContractConflict("l’operatore ha visto una revisione precedente")
+        record = STORE.dogfood.step(record_id, action, expected_revision=revision, **payload)
+    except ContractConflict:
+        return {"error": "La scheda è cambiata. Rileggi lo stato prima di decidere."}, 409
     except ValueError as error:
         return {"error": str(error)}, 400
     STORE.note_action("dogfooding", record.stage, None, f"«{ record.description}»", record.id)

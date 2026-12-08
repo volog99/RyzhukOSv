@@ -480,3 +480,19 @@ Verifica locale: 270 test mirati passati, compresa una prova HTTP contro
 un servizio di inventario fittizio, non un modello. La prova verifica
 che l'unico percorso richiesto sia `/api/tags`, anche quando il servizio
 risponde con un reindirizzamento o un elenco troppo grande.
+
+## Verifica dei cambiamenti legata alla scheda letta
+
+Revisione, misure e approvazione si applicano alla versione della scheda
+che l'operatore ha letto. Se un'altra sessione la aggiorna, il primo invio
+mostra il conflitto e il pulsante **Rileggi le schede**, senza salvare
+l'azione precedente o ripeterla da solo. I permessi verificati prima del
+salvataggio valgono per la stessa versione, anche per i client che non
+inviano la revisione esplicitamente.
+
+Verifica locale: 273 test mirati passati. La prova HTTP controlla sia
+una scheda vecchia, sia una scrittura concorrente dopo il controllo
+dei permessi. Una seconda prova collega creazione, consegna accettata,
+esecuzione fittizia, riapertura dello stesso archivio e registrazione
+del risultato dal pannello: un solo avvio, nessuna ripetizione del
+lavoro. Non è una prova con un modello reale.

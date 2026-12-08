@@ -3270,6 +3270,7 @@ async function dogfoodingPanel(esito = '') {
   openModal(`<h3>Verifica dei cambiamenti</h3>
     <p class="pg-sub">Tieni traccia di ramo, revisione, prova e approvazione. Questa scheda non crea rami, non lancia misure e non pubblica modifiche.</p>
     <p id="dfEsito" role="status" tabindex="-1">${esc(esito)}</p>
+    <button id="dfRicarica" type="button" class="ghost" hidden>Rileggi le schede</button>
     <form class="pg-card pg-fld consegne-operative" data-df-create>
       <label class="pg-fld">Ramo dedicato<input type="text" name="branch" maxlength="200" required></label>
       <label class="pg-fld">Cosa cambia<input type="text" name="description" maxlength="400" required></label>
@@ -3283,23 +3284,26 @@ async function dogfoodingPanel(esito = '') {
         ${c.measurementRef ? `<p>Misure registrate: ${esc(JSON.stringify(c.baselineMetrics))} → ${esc(JSON.stringify(c.variantMetrics))}</p><p>Resoconto: ${esc(c.measurementRef)}</p>` : ''}
         ${c.approver ? `<p>Approvato da ${esc(c.approver)}</p>` : ''}
         ${c.note ? `<p>${esc(c.note)}</p>` : ''}
-        ${controls ? `<form class="pg-fld" data-df-change="${esc(c.id)}">${controls}</form>` : ''}
+        ${controls ? `<form class="pg-fld" data-df-change="${esc(c.id)}" data-df-revision="${esc(c.revision)}">${controls}</form>` : ''}
       </article>`;
     }).join('') || '<p>Nessun cambiamento registrato.</p>'}
     <div class="row"><button class="ghost" onclick="closeModal()">Chiudi</button></div>`);
   const root = $('sheet');
   const feedback = $('dfEsito');
+  const reload = $('dfRicarica');
+  reload.onclick = () => dogfoodingPanel();
   if (esito) feedback.focus();
   for (const form of root.querySelectorAll('form[data-df-create],form[data-df-change]')) {
     form.onsubmit = async ev => {
       ev.preventDefault();
+      if (form.dataset.dfSaving === 'true' || form.dataset.dfConflict === 'true') return;
       const values = Object.fromEntries(new FormData(form, ev.submitter || undefined));
       let request;
       if (form.hasAttribute('data-df-create')) {
         request = ['create', values];
       } else {
         const {action} = values;
-        const payload = {id: form.dataset.dfChange, action};
+        const payload = {id: form.dataset.dfChange, action, revision: Number(form.dataset.dfRevision)};
         if (action === 'review-yes' || action === 'review-no') {
           payload.action = 'review';
           payload.approved = action === 'review-yes';
@@ -3319,17 +3323,24 @@ async function dogfoodingPanel(esito = '') {
         request = ['step', payload];
       }
       const buttons = [...form.querySelectorAll('button[type="submit"]')];
+      form.dataset.dfSaving = 'true';
       buttons.forEach(b => b.disabled = true);
       feedback.textContent = 'Salvataggio…';
       const result = await assistantFetch('POST', '/api/dogfood/' + request[0], request[1]);
       if (!pannelloAncoraVisibile(feedback)) return;
+      delete form.dataset.dfSaving;
       if (result.status >= 200 && result.status < 300) {
         await dogfoodingPanel('Passaggio registrato.');
       } else {
         feedback.textContent = result.status ? (result.data.error || 'Salvataggio non riuscito.')
           : 'Nessuna risposta dal server. Ricarica e verifica lo stato prima di riprovare.';
         feedback.focus();
-        buttons.forEach(b => b.disabled = false);
+        if (result.status === 409) {
+          form.dataset.dfConflict = 'true';
+          reload.hidden = false;
+        } else {
+          buttons.forEach(b => b.disabled = false);
+        }
       }
     };
   }

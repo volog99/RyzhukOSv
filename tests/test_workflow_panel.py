@@ -135,3 +135,45 @@ const submit = () => form.onsubmit({preventDefault() {}});
   assert.equal(updates.at(-1), 'Proposta registrata.');
 })().catch(err => { console.error(err); process.exitCode = 1; });
 """, text=True, check=True, timeout=10)
+
+    def test_change_review_sends_visible_revision_and_stops_on_conflict(self):
+        html = Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "index.html"
+        subprocess.run(["node", "-", str(html)], input=r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const handler = html.slice(html.indexOf("  for (const form of root.querySelectorAll('form[data-df-create]"),
+  html.indexOf('\nconst workOrderDraftSubmissions'));
+const button = {};
+const form = {dataset: {dfChange: 'modifica-1', dfRevision: '14'},
+  querySelectorAll: () => [button], hasAttribute: () => false};
+const root = {querySelectorAll: () => [form]};
+const feedback = {focus() {}};
+const reload = {hidden: true};
+const calls = [];
+const note = 'Un dettaglio da correggere';
+vm.runInNewContext(handler.slice(0, handler.lastIndexOf('}')), {
+  root, feedback, reload,
+  FormData: class { *[Symbol.iterator]() { yield ['action', 'review-no']; yield ['note', note]; } },
+  assistantFetch: async (method, path, values) => {
+    calls.push({path, values});
+    return {status: 409, data: {error: 'Rileggi lo stato'}};
+  },
+  pannelloAncoraVisibile: () => true,
+});
+const send = () => form.onsubmit({preventDefault() {}});
+(async () => {
+  await send();
+  assert.equal(calls[0].path, '/api/dogfood/step');
+  assert.equal(calls[0].values.id, 'modifica-1');
+  assert.equal(calls[0].values.revision, 14);
+  assert.equal(calls[0].values.note, note);
+  assert.equal(calls[0].values.approved, false);
+  assert.equal(button.disabled, true);
+  assert.equal(reload.hidden, false);
+  assert.equal(feedback.textContent, 'Rileggi lo stato');
+  await send();
+  assert.equal(calls.length, 1);
+})().catch(err => { console.error(err); process.exitCode = 1; });
+""", text=True, check=True, timeout=10)

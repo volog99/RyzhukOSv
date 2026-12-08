@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ryzhuk_os.contracts.common import ContractValidationError, utc_now
+from ryzhuk_os.contracts.common import ContractConflict, ContractValidationError, utc_now
 from ryzhuk_os.contracts.dogfood import STAGES, DogfoodChangeRecord
 from ryzhuk_os.dogfooding import (
     ChangeStage,
@@ -106,11 +106,15 @@ class DogfoodStore:
         change = new_change(change_id, project, branch, description, author)
         return self._save(change, None)
 
-    def step(self, change_id: str, action: str, **payload: Any) -> DogfoodChangeRecord:
-        """Applica un passo del ciclo di vita, con le regole di dogfooding."""
+    def step(
+        self, change_id: str, action: str, *, expected_revision: int | None = None, **payload: Any,
+    ) -> DogfoodChangeRecord:
+        """Applica il passo alla revisione che l'operatore ha verificato."""
         record = self.get(change_id)
         if record is None:
             raise ContractValidationError("cambiamento sconosciuto: " + change_id)
+        if expected_revision is not None and record.revision != expected_revision:
+            raise ContractConflict("cambiamento aggiornato dopo la verifica")
         if action not in STEPS:
             raise ContractValidationError("passo sconosciuto: " + str(action))
         change = _to_domain(record)

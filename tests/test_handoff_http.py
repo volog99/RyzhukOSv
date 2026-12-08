@@ -434,14 +434,21 @@ class HandoffHttpTests(unittest.TestCase):
             self.assertEqual(self.request("POST", BASE + "/order", payload | extra)[0], 400)
 
     def test_panel_can_only_finalize_a_real_saved_receipt(self):
-        order_id = self.create(riservatezza="internal")["id"]
+        order = self.create(riservatezza="internal")
+        order_id = order["id"]
+        code, proposal = self.propose(order, self.review)
+        self.assertEqual(code, 201, proposal)
+        code, accepted = self.request("POST", f"{BASE}/{proposal['proposalId']}/decide",
+                                      {"azione": "accetta"})
+        self.assertEqual(code, 200, accepted)
+        self.assertEqual(accepted["order"]["assignedAgent"], self.review["id"])
         path = f"{BASE}/order/{order_id}/finish-saved"
         self.assertEqual(self.request("POST", path, {"position": 1})[0], 409)
         calls = []
 
         class FakeAdapter:
             def execute(self, request):
-                calls.append(request.work_order_id)
+                calls.append((request.work_order_id, request.agent_id))
                 return {"answer": "fixture-only"}
 
         with patch.object(self.store.workflow_store, "record_work_execution_result",
@@ -451,17 +458,31 @@ class HandoffHttpTests(unittest.TestCase):
         status = self.store.workflow_store.work_execution_status(order_id)
         position = status["position"]
         self.assertEqual(status["status"], "execution_returned")
-        self.assertEqual(self.request("POST", path, {"position": position-1})[0], 409)
-        self.assertEqual(self.request("POST", path, {"position": position}, token="test-operator-token")[0], 403)
-        for _ in range(2):
-            code, payload = self.request("POST", path, {"position": position})
-            self.assertEqual(code, 200, payload)
-            self.assertEqual(payload["status"], "execution_succeeded")
-            self.assertNotIn("fixture-only", json.dumps(payload))
-        saved = self.store.workflow_store.current_work_execution(order_id)
+        reopened = Store(self.path)
+        self.addCleanup(reopened.close)
+        reloaded = GovernedAgentRuntime(
+            reopened.contracts, cost_store=reopened, workflow_store=reopened.workflow_store,
+        )
+        with patch.multiple(server, STORE=reopened, GOVERNED_RUNTIME=reloaded):
+            code, board = self.request("GET", BASE)
+            self.assertEqual(code, 200)
+            visible = next(item for item in board["orders"] if item["id"] == order_id)
+            self.assertEqual(visible["assignedAgent"], self.review["id"])
+            self.assertEqual(visible["lastExecution"]["status"], "execution_returned")
+            self.assertEqual(self.request("POST", path, {"position": position-1})[0], 409)
+            self.assertEqual(
+                self.request("POST", path, {"position": position}, token="test-operator-token")[0],
+                403,
+            )
+            for _ in range(2):
+                code, payload = self.request("POST", path, {"position": position})
+                self.assertEqual(code, 200, payload)
+                self.assertEqual(payload["status"], "execution_succeeded")
+                self.assertNotIn("fixture-only", json.dumps(payload))
+        saved = reopened.workflow_store.current_work_execution(order_id)
         self.assertEqual(saved.payload["operatorId"], self.admin["id"])
-        self.assertEqual(self.runtime.work_orders.get(order_id).state, "completed")
-        self.assertEqual(calls, [order_id])
+        self.assertEqual(reloaded.work_orders.get(order_id).state, "completed")
+        self.assertEqual(calls, [(order_id, self.review["id"])])
 
     def test_listing_shows_last_execution_not_later_non_execution_checkpoint(self):
         order_id = self.create()["id"]
@@ -513,6 +534,51 @@ class HandoffHttpTests(unittest.TestCase):
         path = BASE + "/" + proposed["proposalId"] + "/decide"
         self.assertEqual(self.request("POST", path, {"azione": "accetta"})[0], 409)
         self.assertEqual(self.runtime.work_orders.get(order["id"]).assigned_agent, self.writer["id"])
+
+    def test_review_from_an_old_tab_cannot_act_even_if_the_reviewer_is_reassigned(self):
+        token = "test-operator-token"
+        status, response = self.request("POST", "/api/dogfood/create", {
+            "branch": "feat/revision", "description": "Correzione layout",
+        }, token=token)
+        self.assertEqual(status, 200, response)
+        cid = response["change"]["id"]
+
+        def step(action, **payload):
+            return self.request("POST", "/api/dogfood/step", {"id": cid, "action": action, **payload},
+                                token=token if action in {"branch", "reviewer"} else "test-owner-token")
+
+        self.assertEqual(step("branch")[0], 200)
+        code, initial = step("reviewer", reviewer=self.admin["username"])
+        self.assertEqual(code, 200, initial)
+        code, refreshed = step("reviewer", reviewer=self.admin["username"])
+        self.assertEqual(code, 200, refreshed)
+        code, conflict = step("review", approved=True, revision=initial["change"]["revision"])
+        self.assertEqual(code, 409, conflict)
+        self.assertIn("Rileggi", conflict["error"])
+        self.assertEqual(self.store.dogfood.get(cid).stage, "branched")
+        self.assertEqual(step("review", approved=True, revision=refreshed["change"]["revision"])[0], 200)
+
+    def test_review_detects_an_update_between_permission_check_and_write(self):
+        code, response = self.request("POST", "/api/dogfood/create", {
+            "branch": "feat/race", "description": "Correzione layout",
+        }, token="test-operator-token")
+        self.assertEqual(code, 200, response)
+        cid = response["change"]["id"]
+        dogfood = self.store.dogfood
+        original_step = dogfood.step
+        original_step(cid, "branch")
+        original_step(cid, "reviewer", reviewer=self.admin["username"])
+
+        def racing_step(change_id, action, **payload):
+            original_step(cid, "reviewer", reviewer=self.admin["username"])
+            return original_step(change_id, action, **payload)
+
+        with patch.object(dogfood, "step", side_effect=racing_step):
+            code, conflict = self.request("POST", "/api/dogfood/step", {
+                "id": cid, "action": "review", "approved": True,
+            })
+        self.assertEqual(code, 409, conflict)
+        self.assertEqual(dogfood.get(cid).stage, "branched")
 
     def test_dogfood_records_real_measurements_and_authenticated_approver(self):
         user_token = "test-operator-token"
