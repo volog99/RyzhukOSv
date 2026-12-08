@@ -20,3 +20,6 @@ ryzhuk_os/web/index.html text eol=crlf
 # piu' con lo sha256 dichiarato in PROVENANCE.txt (visto su Windows con
 # `* text=auto`, che normalizza questi file come fossero testo).
 ryzhuk_os/web/vendor/** -text
+# Script di shell e hook di git: sempre LF, o bash su Windows si rompe con core.autocrlf
+*.sh text eol=lf
+.githooks/* text eol=lf

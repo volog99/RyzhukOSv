@@ -24,3 +24,7 @@ rz_*.bat
 
 # Journal privato delle modifiche native: include backup potenzialmente sensibili
 .ryzhuk-native-edits/
+
+# Claude Code: worktree delle tappe e impostazioni personali (mai nel repository)
+.claude/worktrees/
+.claude/settings.local.json

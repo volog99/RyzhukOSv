@@ -1,0 +1,43 @@
+# Architettura di Ryzhuk OS
+
+Mappa breve per orientarsi: cosa c'è, dove sta, quali moduli sono autorevoli. Lo stato di ciò che funziona davvero è
+in `docs/STATO-SVILUPPO.md`; i confini di sicurezza in `docs/architecture/`.
+
+## Avvio
+- `Avvia.cmd` → `python -m ryzhuk_os.server`: server HTTP locale sulla porta 8801, plancia in `ryzhuk_os/web/index.html`
+  (librerie in `ryzhuk_os/web/vendor/`).
+- `ryzhuk_os/cli.py`: comandi da terminale. `ryzhuk_os/mcp_server.py`: server MCP. `ryzhuk_os/ws.py`: WebSocket.
+- Dati in `data/` (database, credenziali sigillate, conversazioni): mai nel repository.
+
+## Moduli autorevoli (si estendono, non si aggirano)
+| Area | Moduli |
+|---|---|
+| Permessi e approvazioni | `permissions.py`, `gate.py`, `human_arbiter.py` |
+| Registro delle azioni | `ledger.py`, `provenance.py`, `lineage.py` |
+| Segreti | `vault.py`, `vault_key.py`, `secret_broker.py`, sigillatura in `store.py`, `local_vault/` |
+| Archivio e flussi | `store.py` (`Store`), `workflows.py` (`WorkflowStore`), `tool_catalog.py` (`ToolCatalog`), `governor.py` (`Governor`) |
+| Contratti tra moduli | `contracts/`, `schemas/`, registro verificato da `scripts/verify_contract_registry.py` |
+
+## Gruppi di moduli (`ryzhuk_os/`, circa 250 file)
+| Gruppo | Esempi |
+|---|---|
+| Agenti e coordinamento | `lead_agent.py`, `agent_orchestrator.py`, `agent_daemon.py`, `agent_inbox.py`, `agent_message_bus.py`, `director.py`, `mission.py` |
+| Esecuzione e ripresa | `durable.py`, `durable_execution.py`, `long_running_runtime.py`, `recovery_controller.py`, `scheduler.py`, `work_orders.py` |
+| Modelli e instradamento | `providers.py`, `model_gateway.py`, `model_routing.py`, `router.py`, `cost_governor.py`, `model_lab/`, `compute/` |
+| Memoria e conoscenza | `memory.py`, `memory_fabric.py`, `hierarchical_memory.py`, `knowledge*.py`, `code_index.py`, `repo_index.py` |
+| Strumenti e workspace | `tools.py`, `terminal.py`, `terminal_sessions.py`, `files.py`, `fs_browser.py`, `native_edit.py`, `patch_engine.py`, `worktree.py`, `sandbox.py` |
+| Skill, connettori, plugin | `skills.py`, `skill_runtime.py`, `connectors.py`, `connector_runtime.py`, `marketplace_*.py` |
+| Simulazione e valutazione | `simulation_world.py`, `agent_world_simulation.py`, `mirofish_*.py`, `evaluate.py`, `arena.py`, `eval_sets/` |
+| Osservabilità e qualità | `telemetry.py`, `observability_fabric.py`, `health.py`, `alerts.py`, `quality_gate.py`, `release_gate.py` |
+| Remoto e browser | `remote_hosts/`, `remote_executor.py`, `browser_agency/`, `perception_fabric/` |
+
+## Test e controlli
+- `tests/` (circa 240 file): unittest e pytest; suite del browser in `scripts/run_browser_suite.py`.
+- `scripts/quality_gate.py`: ruff (check e format), mypy, registro dei contratti, unittest, suite del browser,
+  pytest. Lo esegue la CI (`.github/workflows/tests.yml`, workflow `quality`, Python 3.10–3.13).
+
+## Metodo di lavoro (file del flusso)
+- Regole: `AGENTS.md`, `CLAUDE.md`, `.clinerules/`; processo e regia in `docs/ottimizzazione/`.
+- Script del flusso in `scripts/`: `commit.sh`, `pr-stato.sh`, `attendi-ci.sh`, `rossi-ci.sh`, `unisci-tappa.sh`
+  (con `controlli_pr.py`), `stato-lavori.sh`, `avvia-regia.sh`, `controlla_errori.py`, `riunisci_errori.py`.
+- Hook: `.githooks/pre-push` (git) e `.claude/hooks/` (solo Claude Code). Agenti della regia in `.claude/agents/`.
