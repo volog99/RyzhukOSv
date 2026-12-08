@@ -32,13 +32,10 @@ class UnisciTappaTest(unittest.TestCase):
     def test_syntax(self):
         done = subprocess.run(
             ["bash", "-n"],
-            input=self.text.replace("
-", "
-"),
+            input=self.text.replace(chr(13) + chr(10), chr(10)).encode("utf-8"),
             capture_output=True,
-            text=True,
         )
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
 
 
 if __name__ == "__main__":
