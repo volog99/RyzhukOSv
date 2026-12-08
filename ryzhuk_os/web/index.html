@@ -3535,6 +3535,13 @@ async function consegneOperative(box, esito = '') {
       const estimate = data?.estimatedCostUsd;
       const cost = typeof estimate === 'string' && /^\d+(?:\.\d+)?$/.test(estimate)
         ? ' Stima: ' + estimate.replace('.', ',') + ' USD.' : '';
+      const inventoryNotes = {
+        profiles_unreadable: ' Non riesco a leggere i profili locali.',
+        not_configured: ' Nessun profilo Ollama attivo.',
+        unavailable: ' Ollama non ha fornito un elenco.',
+        invalid: ' Risposta dell’inventario Ollama non valida.',
+        no_eligible_model: ' Nessun modello locale rilevato corrisponde ai profili attivi.',
+      };
       if (status === 200 && data?.routeAllowed) {
         result.textContent = data.localInventory
           ? 'Candidato rilevato sul computer: ' + data.modelId + '. Isolamento ed esecuzione non verificati.' + cost
@@ -3546,6 +3553,9 @@ async function consegneOperative(box, esito = '') {
         result.textContent = reason?.includes('no verified offline model')
           ? 'Nessun servizio locale isolato verificato. Nessun ripiego online.'
           : (reason || 'Nessun modello verificabile per questo incarico.');
+      }
+      if (status === 200 && Object.hasOwn(inventoryNotes, data?.localInventoryStatus)) {
+        result.textContent += inventoryNotes[data.localInventoryStatus];
       }
     };
   }

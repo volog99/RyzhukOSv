@@ -407,19 +407,24 @@ class HandoffHttpTests(unittest.TestCase):
             CatalogEntry("Ollama", "Demo", "ollama/fake", ("economy-fast",), 20000,
                          "free", free=True),
         )
-        with patch.object(server.local_team, "preview_catalog", return_value=entries) as probe:
+        with patch.object(
+            server.local_team, "preview_catalog",
+            return_value=server.local_team.LocalPreviewCatalog("listed", entries),
+        ) as probe:
             args = {"modelAlias": "economy-fast", "previewOnly": True}
             code, internal = self.request("POST",
                 f"/api/operating/work-orders/{internal_order['id']}/prepare", args)
             self.assertEqual(code, 200, internal)
             self.assertTrue(internal["routeAllowed"])
             self.assertTrue(internal["localInventory"])
+            self.assertEqual(internal["localInventoryStatus"], "listed")
             self.assertEqual(internal["context"], {})
             code, private = self.request("POST",
                 f"/api/operating/work-orders/{private_order['id']}/prepare", args)
             self.assertEqual(code, 200, private)
             self.assertFalse(private["routeAllowed"])
             self.assertFalse(private["localInventory"])
+            self.assertEqual(private["localInventoryStatus"], "not_checked")
             probe.assert_called_once_with()
 
     def test_model_estimate_never_creates_cost_alerts_or_calls_a_provider(self):
@@ -433,9 +438,12 @@ class HandoffHttpTests(unittest.TestCase):
                                  20000, "standard"),),
             environ={"ANTHROPIC_API_KEY": "fixture-only"},
         )
-        with patch.object(server.local_team, "preview_catalog", return_value=()), \
-                patch.object(self.runtime.model_router, "gateway", gateway), \
-                patch.object(self.runtime, "_context_for_order", side_effect=AssertionError):
+        with (
+            patch.object(server.local_team, "preview_catalog",
+                         return_value=server.local_team.LocalPreviewCatalog("unavailable")),
+            patch.object(self.runtime.model_router, "gateway", gateway),
+            patch.object(self.runtime, "_context_for_order", side_effect=AssertionError),
+        ):
             before = self.runtime.observability.export()
             inbox_before = self.runtime.bus.pending(self.writer["id"])
             for _ in range(2):
@@ -443,6 +451,7 @@ class HandoffHttpTests(unittest.TestCase):
                 self.assertEqual(status, 200, result)
                 self.assertFalse(result["routeAllowed"])
                 self.assertEqual(result["routeDecision"], "ask")
+                self.assertEqual(result["localInventoryStatus"], "unavailable")
                 self.assertGreater(float(result["estimatedCostUsd"]), 0)
                 self.assertEqual((result["modelId"], result["context"]), ("", {}))
             self.assertEqual(self.runtime.bus.pending(self.writer["id"]), inbox_before)

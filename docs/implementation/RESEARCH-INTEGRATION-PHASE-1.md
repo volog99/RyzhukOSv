@@ -642,3 +642,18 @@ python -m scripts.run_browser_suite --require-pass --suite tests.test_guscio_bro
 Verifica: 301 test mirati passati, compresi quelli del comando di
 collaudo. Qui la prova grafica è stata saltata: il comando obbligatorio
 ha restituito un errore, come previsto. Il collaudo visivo resta aperto.
+
+## Perché l'anteprima non trova un modello locale
+
+Il pannello distingue assenza di profili attivi, profili illeggibili,
+elenco non raggiunto, risposta non valida e risposta valida senza
+modelli compatibili. Il rilevamento è unicamente la lettura locale
+di [GET /api/tags](https://docs.ollama.com/api/tags). Non invia il
+contenuto dell'incarico, non considera riuscita una generazione e
+non certifica l'isolamento. Per ordini riservati il pannello non
+chiede l'elenco e non abilita un ripiego online.
+
+Verifica: 302 test mirati passati, cinque script controllati e
+308 rotte nel registro. Provati i diversi risultati con un servizio
+finto e il mancato accesso all'inventario per ordini riservati.
+Ollama reale e collaudo grafico restano aperti.

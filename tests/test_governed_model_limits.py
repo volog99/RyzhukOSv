@@ -149,6 +149,20 @@ class GovernedModelLimitsTests(unittest.TestCase):
                 self.assertEqual(outcome.status, "stop")
                 self.assertEqual(outcome.attempts, 0)
 
+    def test_inventory_reports_missing_profiles_separately_from_an_empty_listing(self):
+        with (
+            patch.object(local_team.local_model_profile, "list_profiles", return_value=[]) as profiles,
+            patch.object(local_team, "_preview_inventory", return_value=[]) as inventory,
+        ):
+            self.assertEqual(local_team.preview_catalog().status, "not_configured")
+            inventory.assert_not_called()
+            profiles.return_value = [{"enabled": True, "ollama_tag": "demo:latest"}]
+            self.assertEqual(local_team.preview_catalog().status, "no_eligible_model")
+            inventory.assert_called_once_with()
+            profiles.side_effect = OSError("fixture-only")
+            self.assertEqual(local_team.preview_catalog().status, "profiles_unreadable")
+            inventory.assert_called_once_with()
+
     def test_inventory_accepts_only_enabled_existing_local_model_profiles(self):
         profiles = [
             {"ollama_tag": "good:latest", "roles": {"assigned": ["general", "code"]},
@@ -203,15 +217,23 @@ class GovernedModelLimitsTests(unittest.TestCase):
                     patch.object(local_team.local_model_profile, "list_profiles", return_value=profiles),
                     patch.dict(os.environ, {"HTTP_PROXY": "http://127.0.0.1:1", "NO_PROXY": ""}),
                 ):
-                    found = local_team.preview_catalog()
-                    for value in ("redirect", "encoded", "oversized-header", "oversized-stream"):
+                    listing = local_team.preview_catalog()
+                    verdicts = {
+                        "redirect": "unavailable", "encoded": "invalid",
+                        "oversized-header": "invalid", "oversized-stream": "invalid",
+                    }
+                    for value, verdict in verdicts.items():
                         with self.subTest(value=value):
                             mode[0] = value
-                            self.assertEqual(local_team.preview_catalog(), ())
+                            report = local_team.preview_catalog()
+                            self.assertEqual(report.entries, ())
+                            self.assertEqual(report.status, verdict)
                 self.assertEqual(seen, [("/api/tags", "identity")] * 5)
             finally:
                 fixture.shutdown()
                 thread.join(3)
+        self.assertEqual(listing.status, "listed")
+        found = listing.entries
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0].model_id, "ollama/good:latest")
         self.assertIn("coding-strong", found[0].capabilities)

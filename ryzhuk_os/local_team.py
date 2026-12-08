@@ -44,38 +44,50 @@ def _preview_inventory() -> list[dict]:
         response.raise_for_status()
         encoding = response.headers.get("content-encoding", "").lower().strip()
         if encoding not in {"", "identity"}:
-            return []
+            raise ValueError("Invalid local inventory")
         length = response.headers.get("content-length")
         if length is not None and not 0 <= int(length) <= _PREVIEW_MAX_BYTES:
-            return []
+            raise ValueError("Invalid local inventory")
         body = bytearray()
         for block in response.iter_raw():
             if len(body) + len(block) > _PREVIEW_MAX_BYTES or monotonic() > deadline:
-                return []
+                raise ValueError("Invalid local inventory")
             body.extend(block)
     payload = json.loads(body)
     if not isinstance(payload, dict) or not isinstance(payload.get("models"), list):
-        return []
+        raise ValueError("Invalid local inventory")
     return payload["models"]
 
 
+@dataclass(frozen=True)
+class LocalPreviewCatalog:
+    status: str
+    entries: tuple[CatalogEntry, ...] = ()
+
+
 def preview_catalog(
-    dest_dir: Path | str = local_model_profile.DEFAULT_ARCHIVE_DIR,
-) -> tuple[CatalogEntry, ...]:
+    dest_dir: Path | str | None = None,
+) -> LocalPreviewCatalog:
     """Inventory only: uses a fixed loopback URL and never sends an incarico."""
     try:
-        profiles = local_model_profile.list_profiles(dest_dir)
+        archive = dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
+        profiles = local_model_profile.list_profiles(archive)
         eligible = {
             p["ollama_tag"]: p for p in profiles
             if isinstance(p, dict) and isinstance(p.get("ollama_tag"), str)
             and p.get("enabled", True)
             and (p.get("quality") or {}).get("status") != "disabled"
         }
-        if not eligible:
-            return ()
+    except (OSError, AttributeError, RecursionError, ValueError):
+        return LocalPreviewCatalog("profiles_unreadable")
+    if not eligible:
+        return LocalPreviewCatalog("not_configured")
+    try:
         installed = _preview_inventory()
-    except (OSError, httpx.HTTPError, AttributeError, RecursionError, ValueError):
-        return ()
+    except (OSError, httpx.HTTPError):
+        return LocalPreviewCatalog("unavailable")
+    except (RecursionError, ValueError):
+        return LocalPreviewCatalog("invalid")
 
     capability_by_role = {
         "general": {"balanced-general", "economy-fast"},
@@ -84,7 +96,7 @@ def preview_catalog(
         "router": {"economy-fast"},
     }
     entries = []
-    for row in installed[:64] if isinstance(installed, list) else ():
+    for row in installed[:64]:
         if not isinstance(row, dict):
             continue
         tag = row.get("name")
@@ -112,7 +124,7 @@ def preview_catalog(
             ))
         except (ContractValidationError, TypeError, ValueError, OverflowError):
             continue
-    return tuple(entries)
+    return LocalPreviewCatalog("listed" if entries else "no_eligible_model", tuple(entries))
 
 
 # RFC-011 §3.3 (fonti verificate il 2026-09-28, ADR-096): squadra iniziale per
