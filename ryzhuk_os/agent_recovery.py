@@ -34,9 +34,14 @@ class AgentRecovery:
         stale = self.workflow_store.stale_items(queue_timeout)
         restored = []
         for item in stale:
-            reset = getattr(self.workflow_store, "requeue", None)
-            if reset is not None:
-                reset(item.id)
+            reset_observed = getattr(self.workflow_store, "requeue_stale", None)
+            if reset_observed is not None:
+                if reset_observed(item) is None:
+                    continue
+            else:
+                reset = getattr(self.workflow_store, "requeue", None)
+                if reset is not None:
+                    reset(item.id)
             if self.workflow_store.latest_checkpoint(item.work_order_id) is not None:
                 restored.append(item.work_order_id)
         return RecoveryReport(

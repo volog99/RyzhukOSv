@@ -20,6 +20,7 @@ import random
 import sqlite3
 import time
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import Any, Callable, TypeVar
 
@@ -318,6 +319,27 @@ class WorkflowStore:
 
     # -- checkpoint -----------------------------------------------------
 
+    @contextmanager
+    def atomic_step(self, repository: Any = None):
+        """One commit for the order, audit event and checkpoint."""
+        if repository is not None:
+            self.require_shared_storage(repository)
+            with repository.transaction():
+                yield
+            return
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+                self._db.commit()
+            except BaseException:
+                self._db.rollback()
+                raise
+
+    def require_shared_storage(self, repository: Any) -> None:
+        if not repository.shares_storage(self._db, self._lock):
+            raise ValueError("workflow and contracts must use the same SQLite connection and lock")
+
     def next_position(self, work_order_id: str) -> int:
         row = self._db.execute(
             "SELECT MAX(position) AS m FROM workflow_checkpoints WHERE work_order_id=?",
@@ -325,28 +347,200 @@ class WorkflowStore:
         ).fetchone()
         return int(row["m"] or 0) + 1
 
+    def _insert_checkpoint(self, checkpoint: WorkflowCheckpoint) -> None:
+        self._db.execute(
+            "INSERT INTO workflow_checkpoints"
+            " (id, work_order_id, status, position, payload, revision, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                checkpoint.id,
+                checkpoint.work_order_id,
+                checkpoint.status,
+                checkpoint.position,
+                canonical_json(checkpoint.to_dict()),
+                checkpoint.revision,
+                checkpoint.created_at,
+            ),
+        )
+
     def checkpoint(self, checkpoint: WorkflowCheckpoint) -> WorkflowCheckpoint:
         with self._lock:
             try:
-                self._db.execute(
-                    "INSERT INTO workflow_checkpoints"
-                    " (id, work_order_id, status, position, payload, revision, created_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        checkpoint.id,
-                        checkpoint.work_order_id,
-                        checkpoint.status,
-                        checkpoint.position,
-                        canonical_json(checkpoint.to_dict()),
-                        checkpoint.revision,
-                        checkpoint.created_at,
-                    ),
-                )
+                self._insert_checkpoint(checkpoint)
                 self._db.commit()
             except sqlite3.IntegrityError as error:
+                self._db.rollback()
                 raise ContractConflict(
                     "concurrent checkpoint for " + checkpoint.work_order_id
                 ) from error
+        return checkpoint
+
+    def _latest_work_execution(self, work_order_id: str) -> sqlite3.Row | None:
+        return self._db.execute(
+            "SELECT id, status, position, created_at, payload FROM workflow_checkpoints"
+            " WHERE work_order_id = ? AND status IN ("
+            "'execution_running','execution_succeeded','execution_finished',"
+            "'execution_failed','dead_letter','execution_returned') ORDER BY position DESC LIMIT 1",
+            (work_order_id,),
+        ).fetchone()
+
+    def work_execution_status(self, work_order_id: str) -> dict[str, Any] | None:
+        """Return operational metadata only, never the saved execution payload."""
+        with self._lock:
+            row = self._latest_work_execution(work_order_id)
+        if row is None:
+            return None
+        return {
+            "status": row["status"],
+            "position": row["position"],
+            "recordedAt": row["created_at"],
+        }
+
+    def begin_work_execution(
+        self,
+        work_order_id: str,
+        *,
+        repository: Any = None,
+        claim: Callable[[], int] | None = None,
+    ) -> tuple[WorkflowCheckpoint, bool]:
+        """Reserve one attempt together with the caller's claim of the order."""
+        if (repository is None) != (claim is None):
+            raise ValueError("execution claim and shared repository are required together")
+        with self.atomic_step(repository):
+            row = self._latest_work_execution(work_order_id)
+            previous = WorkflowCheckpoint.from_dict(json.loads(row["payload"])) if row else None
+            if previous and previous.status in {
+                "execution_running",
+                "execution_returned",
+                "execution_succeeded",
+            }:
+                return previous, False
+            revision = claim() if claim else 0
+            position = self.next_position(work_order_id)
+            checkpoint = WorkflowCheckpoint(
+                id="cp_" + uuid.uuid4().hex,
+                work_order_id=work_order_id,
+                status="execution_running",
+                position=position,
+                payload={"resumedFrom": position - 1},
+                revision=revision,
+            )
+            self._insert_checkpoint(checkpoint)
+            return checkpoint, True
+
+    def current_work_execution(self, work_order_id: str) -> WorkflowCheckpoint | None:
+        with self._lock:
+            row = self._latest_work_execution(work_order_id)
+        return WorkflowCheckpoint.from_dict(json.loads(row["payload"])) if row else None
+
+    def save_work_execution_receipt(
+        self,
+        reservation: WorkflowCheckpoint,
+        payload: dict,
+    ) -> WorkflowCheckpoint:
+        """Save the worker's returned result before attempting local finalization."""
+        work_order_id = reservation.work_order_id
+        with self.atomic_step():
+            current = self._latest_work_execution(work_order_id)
+            if (
+                current is None
+                or current["id"] != reservation.id
+                or current["status"] != "execution_running"
+            ):
+                raise ContractConflict("execution reservation is no longer current")
+            receipt = WorkflowCheckpoint(
+                id="cp_" + uuid.uuid4().hex,
+                work_order_id=work_order_id,
+                status="execution_returned",
+                position=self.next_position(work_order_id),
+                payload={**payload, "reservationId": reservation.id},
+            )
+            self._insert_checkpoint(receipt)
+        return receipt
+
+    def record_work_execution_result(
+        self,
+        receipt: WorkflowCheckpoint,
+        status: str,
+        *,
+        repository: Any,
+        finalize: Callable[[], None],
+        operator_id: str = "",
+    ) -> WorkflowCheckpoint:
+        """Publish the outcome and the corresponding Work Order state together."""
+        if status not in {"execution_succeeded", "execution_finished"}:
+            raise ValueError("invalid execution result state")
+        work_order_id = receipt.work_order_id
+        with self.atomic_step(repository):
+            current = self._latest_work_execution(work_order_id)
+            if current is not None and current["status"] == status:
+                completed = WorkflowCheckpoint.from_dict(json.loads(current["payload"]))
+                if completed.payload.get("receiptId") == receipt.id:
+                    return completed
+            if (
+                current is None
+                or current["id"] != receipt.id
+                or current["status"] != "execution_returned"
+            ):
+                raise ContractConflict("execution receipt is no longer current")
+            finalize()
+            checkpoint = WorkflowCheckpoint(
+                id="cp_" + uuid.uuid4().hex,
+                work_order_id=work_order_id,
+                status=status,
+                position=self.next_position(work_order_id),
+                payload={
+                    **receipt.payload,
+                    "receiptId": receipt.id,
+                    "receiptPosition": receipt.position,
+                    "operatorId": operator_id,
+                },
+            )
+            self._insert_checkpoint(checkpoint)
+        return checkpoint
+
+    def acknowledge_unconfirmed_execution(
+        self,
+        work_order_id: str,
+        expected_position: int,
+        *,
+        repository: Any,
+        reopen: Callable[[], None],
+        operator_id: str,
+        reason: str,
+    ) -> WorkflowCheckpoint:
+        """Close an unconfirmed reservation only on an explicit operator act.
+
+        The operator states that the previous attempt had no external effect (or
+        accepts repeating it). The reservation becomes ``execution_failed`` in the
+        same commit as ``reopen``, so automatic retries without this act stay
+        blocked.
+        """
+        if not operator_id.strip():
+            raise ValueError("operator_id is required to acknowledge an unconfirmed outcome")
+        with self.atomic_step(repository):
+            current = self._latest_work_execution(work_order_id)
+            if (
+                current is None
+                or current["status"] != "execution_running"
+                or int(current["position"]) != expected_position
+            ):
+                raise ContractConflict("no unconfirmed execution at this position")
+            reopen()
+            checkpoint = WorkflowCheckpoint(
+                id="cp_" + uuid.uuid4().hex,
+                work_order_id=work_order_id,
+                status="execution_failed",
+                position=self.next_position(work_order_id),
+                payload={
+                    "unconfirmed": True,
+                    "reservationId": current["id"],
+                    "reservationPosition": expected_position,
+                    "operatorId": operator_id,
+                    "reason": reason,
+                },
+            )
+            self._insert_checkpoint(checkpoint)
         return checkpoint
 
     def latest_checkpoint(self, work_order_id: str) -> WorkflowCheckpoint | None:
@@ -367,39 +561,38 @@ class WorkflowStore:
 
     # -- transizioni ----------------------------------------------------
 
+    def _insert_transition(self, transition: WorkflowTransition) -> None:
+        self._db.execute(
+            "INSERT INTO workflow_transitions"
+            " (id, work_order_id, actor, target_status, evidence, reason,"
+            " idempotency_key, correlation_id, revision, created_at, payload)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                transition.id,
+                transition.work_order_id,
+                transition.actor,
+                transition.target_status,
+                canonical_json(transition.evidence),
+                transition.reason,
+                transition.idempotency_key,
+                transition.correlation_id,
+                transition.revision,
+                transition.created_at,
+                canonical_json(transition.to_dict()),
+            ),
+        )
+        self._emit_transition_event(transition)
+
     def record_transition(self, transition: WorkflowTransition) -> WorkflowTransition:
-        with self._lock:
+        with self.atomic_step():
             if transition.idempotency_key:
                 existing = self.transition_by_idempotency(transition.idempotency_key)
                 if existing is not None:
                     return existing
-            try:
-                self._db.execute(
-                    "INSERT INTO workflow_transitions"
-                    " (id, work_order_id, actor, target_status, evidence, reason,"
-                    " idempotency_key, correlation_id, revision, created_at, payload)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        transition.id,
-                        transition.work_order_id,
-                        transition.actor,
-                        transition.target_status,
-                        canonical_json(transition.evidence),
-                        transition.reason,
-                        transition.idempotency_key,
-                        transition.correlation_id,
-                        transition.revision,
-                        transition.created_at,
-                        canonical_json(transition.to_dict()),
-                    ),
-                )
-                self._emit_transition_event(transition)
-                self._db.commit()
-            except sqlite3.IntegrityError:
-                existing = self._transition_by_id(transition.id)
-                if existing is not None:
-                    return existing
-                raise
+            existing = self._transition_by_id(transition.id)
+            if existing is not None:
+                return existing
+            self._insert_transition(transition)
         return transition
 
     def _emit_transition_event(self, transition: WorkflowTransition) -> None:
@@ -555,28 +748,39 @@ class WorkflowStore:
         return item
 
     def dequeue(self) -> QueueItem | None:
+        # The Python lock only protects this connection. Hold SQLite's write
+        # lock from selection through claim so a second process cannot take
+        # the same pending row.
         with self._lock:
-            row = self._db.execute(
-                "SELECT id, work_order_id, priority, payload, status, heartbeat_at, created_at"
-                " FROM workflow_queue WHERE status='pending'"
-                " ORDER BY priority DESC, created_at ASC, rowid ASC LIMIT 1"
-            ).fetchone()
-            if not row:
-                return None
-            self._db.execute(
-                "UPDATE workflow_queue SET status='dequeued', heartbeat_at=? WHERE id=?",
-                (utc_now(), row["id"]),
-            )
-            self._db.commit()
-        return QueueItem(
-            id=row["id"],
-            work_order_id=row["work_order_id"],
-            priority=int(row["priority"]),
-            payload=json.loads(row["payload"]),
-            status="dequeued",
-            heartbeat_at=row["heartbeat_at"],
-            created_at=row["created_at"],
-        )
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self._db.execute(
+                    "SELECT id, work_order_id, priority, payload, status, heartbeat_at, created_at"
+                    " FROM workflow_queue WHERE status='pending'"
+                    " ORDER BY priority DESC, created_at ASC, rowid ASC LIMIT 1"
+                ).fetchone()
+                if not row:
+                    self._db.commit()
+                    return None
+                now = utc_now()
+                item = QueueItem(
+                    id=row["id"],
+                    work_order_id=row["work_order_id"],
+                    priority=int(row["priority"]),
+                    payload=json.loads(row["payload"]),
+                    status="dequeued",
+                    heartbeat_at=now,
+                    created_at=row["created_at"],
+                )
+                self._db.execute(
+                    "UPDATE workflow_queue SET status='dequeued', heartbeat_at=? WHERE id=?",
+                    (now, item.id),
+                )
+                self._db.commit()
+            except BaseException:
+                self._db.rollback()
+                raise
+        return item
 
     def heartbeat(self, item_id: str) -> QueueItem | None:
         with self._lock:
@@ -619,8 +823,17 @@ class WorkflowStore:
             created_at=row["created_at"],
         )
 
+    def requeue_stale(self, observation: QueueItem) -> QueueItem | None:
+        """Recover only the exact attempt observed by the stale scan."""
+        if observation.status != "dequeued":
+            return None
+        return self._requeue(observation.id, expected_heartbeat=observation.heartbeat_at)
+
     def requeue(self, item_id: str) -> QueueItem | None:
-        """Rimette in coda un activity stale, preservando priorita e payload."""
+        """Manually requeue a claimed item, preserving priority and payload."""
+        return self._requeue(item_id)
+
+    def _requeue(self, item_id: str, *, expected_heartbeat: str | None = None) -> QueueItem | None:
         with self._lock:
             row = self._db.execute(
                 "SELECT id, work_order_id, priority, payload, status, heartbeat_at, created_at "
@@ -629,12 +842,17 @@ class WorkflowStore:
             ).fetchone()
             if not row or row["status"] != "dequeued":
                 return None
+            if expected_heartbeat is not None and row["heartbeat_at"] != expected_heartbeat:
+                return None
             now = utc_now()
-            self._db.execute(
-                "UPDATE workflow_queue SET status='pending', heartbeat_at=? WHERE id=?",
-                (now, item_id),
+            cursor = self._db.execute(
+                "UPDATE workflow_queue SET status='pending', heartbeat_at=? "
+                "WHERE id=? AND status='dequeued' AND heartbeat_at=?",
+                (now, item_id, row["heartbeat_at"]),
             )
             self._db.commit()
+            if not cursor.rowcount:
+                return None
         return QueueItem(
             id=row["id"],
             work_order_id=row["work_order_id"],
@@ -784,45 +1002,61 @@ class WorkflowEngine:
         return WorkOrder.from_dict(checkpoint.payload)
 
     def apply(self, order: WorkOrder, transition: WorkflowTransition) -> WorkOrder:
-        """Valida e applica una transizione, poi scrive il checkpoint."""
+        """Check the current revision and commit the state and evidence together."""
         if transition.work_order_id != order.id:
             raise PolicyError("the transition belongs to a different work order")
-
-        if transition.idempotency_key:
-            prior = self.store.transition_by_idempotency(transition.idempotency_key)
-            if prior is not None:
-                restored = self.restore(order.id)
-                return restored if restored is not None else order
-
         target = normalize_status(transition.target_status)
-        current = normalize_status(order.status)
-        if not can_transition(current, target):
-            raise PolicyError(
-                "invalid transition for " + order.id + ": " + current + " -> " + target
+        with self.store.atomic_step(self.repository):
+            if self.repository is None:
+                current_order = self.restore(order.id) or order
+            else:
+                current_order = self.repository.get(order.CONTRACT_TYPE, order.id)
+                if current_order is None:
+                    raise PolicyError("work order not found in contract repository")
+            if transition.idempotency_key:
+                prior = self.store.transition_by_idempotency(transition.idempotency_key)
+                if prior is not None:
+                    if (
+                        prior.work_order_id != order.id
+                        or prior.actor != transition.actor
+                        or normalize_status(prior.target_status) != target
+                        or prior.evidence != transition.evidence
+                        or prior.reason != transition.reason
+                    ):
+                        raise ContractConflict(
+                            "idempotency key already belongs to a different step"
+                        )
+                    return current_order
+            if current_order.revision != order.revision:
+                raise ContractConflict("work order changed before workflow transition")
+            current = normalize_status(current_order.status)
+            if not can_transition(current, target):
+                raise PolicyError(
+                    "invalid transition for " + order.id + ": " + current + " -> " + target
+                )
+            self._check_policy(current_order, transition, target)
+            new_order = replace(
+                current_order,
+                status=WorkOrderStatus(target),
+                revision=current_order.revision + 1,
+                updated_at=utc_now(),
             )
-        self._check_policy(order, transition, target)
+            if self.repository is not None:
+                self.repository.save(new_order, expected_revision=current_order.revision)
+                new_order = self.repository.get(order.CONTRACT_TYPE, order.id)
 
-        new_order = replace(
-            order,
-            status=WorkOrderStatus(target),
-            revision=order.revision + 1,
-            updated_at=utc_now(),
-        )
-        if self.repository is not None:
-            self.repository.save(new_order, expected_revision=order.revision)
-
-        self.store.record_transition(transition)
-        self.store.checkpoint(
-            WorkflowCheckpoint(
-                id=_new_id(),
-                work_order_id=order.id,
-                status=target,
-                position=self.store.next_position(order.id),
-                payload=new_order.to_dict(),
-                revision=new_order.revision,
+            self.store._insert_transition(replace(transition, revision=new_order.revision))
+            self.store._insert_checkpoint(
+                WorkflowCheckpoint(
+                    id=_new_id(),
+                    work_order_id=order.id,
+                    status=target,
+                    position=self.store.next_position(order.id),
+                    payload=new_order.to_dict(),
+                    revision=new_order.revision,
+                )
             )
-        )
-        return new_order
+            return new_order
 
     def _check_policy(self, order: WorkOrder, transition: WorkflowTransition, target: str) -> None:
         if target == WorkOrderStatus.RELEASED.value:

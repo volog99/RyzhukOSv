@@ -496,6 +496,7 @@ GOVERNED_RUNTIME = GovernedAgentRuntime(
     observability=OPERATING_SPINE.observability,
     memory=OPERATING_SPINE.memory,
     workflow_store=STORE.workflow_store,
+    ledger=STORE.ledger,
 )
 
 ROUTES: list[tuple[str, re.Pattern, Callable[..., Any]]] = []

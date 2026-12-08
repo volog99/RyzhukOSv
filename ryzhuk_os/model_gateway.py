@@ -526,11 +526,19 @@ class Gateway:
         roster: Sequence[CatalogEntry] = ROSTER,
         environ: Mapping[str, str] | None = None,
         breakers: CircuitRegistry | None = None,
+        *,
+        offline_providers: Iterable[str] = (),
     ) -> None:
         self._providers = {spec.name: spec for spec in providers}
         self._roster = tuple(roster)
         self._environ = environ if environ is not None else dict(os.environ)
         self._breakers = breakers
+        # Supplied only by a trusted host that has independently verified
+        # isolation. A loopback URL alone says nothing about upstream calls.
+        self._offline_providers = frozenset(offline_providers)
+
+    def offline_verified(self, name: str) -> bool:
+        return name in self._offline_providers
 
     def provider(self, name: str) -> ProviderSpec:
         try:
@@ -628,6 +636,22 @@ class Gateway:
                 seen.add(entry.model_id)
         return tuple(ordered)
 
+    def with_preview_models(self, entries: Sequence[CatalogEntry]) -> "Gateway":
+        """Build one request-local catalog; inventory never grants isolation."""
+        current = {entry.model_id for entry in self._roster}
+        extras = []
+        for entry in entries:
+            if entry.model_id not in current and entry.provider == "Ollama":
+                extras.append(entry)
+                current.add(entry.model_id)
+        return Gateway(
+            providers=tuple(self._providers.values()),
+            roster=(*self._roster, *extras),
+            environ=self._environ,
+            breakers=self._breakers,
+            offline_providers=self._offline_providers,
+        )
+
     def sync_openrouter_catalog(
         self,
         payload: Mapping[str, object],
@@ -690,6 +714,7 @@ class Gateway:
             roster=tuple(synced),
             environ=self._environ,
             breakers=self._breakers,
+            offline_providers=self._offline_providers,
         )
 
     def fallback_chain(

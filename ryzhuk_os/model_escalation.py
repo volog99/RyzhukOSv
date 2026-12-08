@@ -113,7 +113,7 @@ class ModelEscalationController:
         governor_decision: str = "deny",
         failure_class: str = "quality",
     ) -> RecoveryPlan:
-        if failure_class in {"security", "policy", "authorization"}:
+        if failure_class != "quality":
             return RecoveryPlan(
                 "stop", objective, "", 0, f"{failure_class} failure cannot be bypassed"
             )
