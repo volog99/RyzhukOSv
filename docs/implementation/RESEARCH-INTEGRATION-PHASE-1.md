@@ -796,3 +796,16 @@ python -m scripts.check_handoff_restart
 Il comando crea e rimuove una copia temporanea dei soli file necessari.
 Non usa il tuo archivio, non apre il browser e non invia il contenuto
 a servizi o modelli. Un errore restituisce un codice diverso da zero.
+
+## La bozza di un nuovo incarico resta durante la rilettura
+
+Se aggiorni le consegne dopo aver salvato un'altra azione, il modulo
+**Crea un incarico** conserva i campi non ancora inviati, anche dopo una
+rilettura fallita. Se l'agente selezionato non è più attivo ma ce ne
+sono altri, il campo resta vuoto invece di sceglierne un altro. Un
+incarico appena registrato non torna come bozza se i campi sono
+rimasti uguali. Tutto resta nella stessa pagina, senza invii automatici.
+
+Verifica: 78 prove nelle aree coinvolte, cinque controlli di sintassi
+JavaScript e prova di riavvio del server Linux. La tenuta dei campi
+è provata nello script, non in Chromium.

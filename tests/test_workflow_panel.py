@@ -87,7 +87,7 @@ const form = {dataset: {woPath: '/order', woOk: 'Incarico registrato.'},
 const otherButton = {};
 const otherForm = {dataset: {woPath: '/wo-2/finish-saved', woFinish: '3'},
   querySelectorAll: () => [otherButton], isConnected: true};
-const box = {querySelectorAll: () => [form, otherForm], isConnected: true};
+const box = {querySelector: () => null, querySelectorAll: () => [form, otherForm], isConnected: true};
 const feedback = {focus() {}};
 let title = 'Guida';
 let sequence = 0;
@@ -427,21 +427,37 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const html = fs.readFileSync(process.argv[2], 'utf8');
-const read = html.slice(html.indexOf('async function consegneOperative'),
+const read = html.slice(html.indexOf('const campiBozzaIncarico'),
   html.indexOf('\nfunction collegaRiletturaConsegna'));
 const error = html.slice(html.indexOf('function motivoLetturaPannello'),
   html.indexOf('\nfunction collegaCronologiaWorkflow'));
+function createForm(agent, values = {}) {
+  const fields = Object.fromEntries(['titolo', 'obiettivo', 'riservatezza', 'budgetUsd']
+    .map(k => [k, {value: values[k] || ''}]));
+  fields.agente = {
+    mutableValue: agent,
+    get value() { return this.mutableValue; },
+    set value(v) { this.mutableValue = v === agent ? v : ''; },
+  };
+  const details = {open: values.open || false};
+  return {fields, details, closest: () => details, elements: {namedItem: k => fields[k]}};
+}
 let status, retry, markup;
+let creation = createForm('agente-sparito',
+  {titolo: 'Titolo scritto', obiettivo: 'Obiettivo scritto', riservatezza: 'confidential',
+    budgetUsd: '1.50', open: true});
 const box = {
   set innerHTML(value) {
     if (status) { status.isConnected = false; retry.isConnected = false; }
     markup = value;
     status = {isConnected: true, focus() {this.focused = true;}};
     retry = {isConnected: true, hidden: true};
+    creation = value.includes('data-wo-path="/order"') ? createForm('altro-agente') : null;
   },
   querySelector(sel) {
     if (sel === '[data-wo-read-status]' || sel === '#woEsito') return status;
     if (sel === '[data-wo-read-again]') return retry;
+    if (sel === 'form[data-wo-path="/order"]') return creation;
     return null;
   },
   querySelectorAll: () => [],
@@ -452,7 +468,11 @@ const context = {
   assistantFetch: (method, url) => new Promise(resolve => calls.push({method, url, resolve})),
 };
 vm.createContext(context);
-const start = () => vm.runInContext(error + '\n' + read + '\nconsegneOperative(box, "Proposta registrata.");', context);
+const start = () => vm.runInContext(error + '\n' + read + `
+
+  const draft = leggiBozzaIncarico(box);
+  if (!draft || leggiBozzaIncarico(box, draft.fields) !== null) throw Error('draft capture');
+  consegneOperative(box, "Proposta registrata.", draft);`, context);
 (async () => {
   const initial = start();
   assert.match(status.textContent, /^Proposta registrata\. Caricamento/);
@@ -470,10 +490,18 @@ const start = () => vm.runInContext(error + '\n' + read + '\nconsegneOperative(b
   assert.match(status.textContent, /Proposta registrata\. Impossibile leggere/);
   assert.equal(retry.hidden, false);
   const finalRead = retry.onclick();
-  calls[2].resolve({status: 200, data: {orders: [], agents: [], proposals: []}});
+  calls[2].resolve({status: 200, data: {orders: [],
+    agents: [{id: 'altro-agente', name: 'Altro agente', enabled: true}], proposals: []}});
   await finalRead;
   assert.match(markup, /Proposta registrata/);
   assert.equal(status.focused, true);
+  assert.match(status.textContent, /scegli un altro agente attivo/);
+  assert.equal(creation.details.open, true);
+  assert.equal(creation.fields.titolo.value, 'Titolo scritto');
+  assert.equal(creation.fields.obiettivo.value, 'Obiettivo scritto');
+  assert.equal(creation.fields.budgetUsd.value, '1.50');
+  assert.equal(creation.fields.riservatezza.value, 'confidential');
+  assert.equal(creation.fields.agente.value, '');
   assert.deepEqual(calls.map(c => [c.method, c.url]), [
     ['GET', '/api/operating/handoffs'], ['GET', '/api/operating/handoffs'],
     ['GET', '/api/operating/handoffs'],

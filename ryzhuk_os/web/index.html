@@ -3380,7 +3380,28 @@ function chiaveInvioOperativo(path, values) {
   return key;
 }
 
-async function consegneOperative(box, esito = '') {
+const campiBozzaIncarico = ['titolo', 'obiettivo', 'agente', 'riservatezza', 'budgetUsd'];
+
+function leggiBozzaIncarico(box, submitted = null) {
+  const form = box.querySelector('form[data-wo-path="/order"]');
+  if (!form) return null;
+  const details = form.closest('details');
+  const fields = Object.fromEntries(campiBozzaIncarico.map(k => [k, form.elements.namedItem(k).value]));
+  if (submitted && campiBozzaIncarico.every(k => fields[k] === submitted[k])) return null;
+  if (!fields.titolo && !fields.obiettivo && !details?.open) return null;
+  return {fields, open: Boolean(details?.open)};
+}
+
+function ripristinaBozzaIncarico(box, draft) {
+  const form = draft && box.querySelector('form[data-wo-path="/order"]');
+  if (!form) return false;
+  for (const k of campiBozzaIncarico) form.elements.namedItem(k).value = draft.fields[k];
+  const details = form.closest('details');
+  if (details) details.open = draft.open;
+  return Boolean(draft.fields.agente && !form.elements.namedItem('agente').value);
+}
+
+async function consegneOperative(box, esito = '', draft = null) {
   const base = '/api/operating/handoffs';
   box.innerHTML = '<p data-wo-read-status role="status" tabindex="-1"></p>'
     + '<button type="button" class="ghost" data-wo-read-again hidden>Rileggi le consegne</button>';
@@ -3399,7 +3420,7 @@ async function consegneOperative(box, esito = '') {
     retry.onclick = () => {
       if (!retry.isConnected || retry.disabled) return;
       retry.disabled = true;
-      return consegneOperative(box, esito);
+      return consegneOperative(box, esito, draft);
     };
     return;
   }
@@ -3522,6 +3543,9 @@ async function consegneOperative(box, esito = '') {
       </article>`).join('') || '<p>Nessuna proposta.</p>'}
   </section>`;
   const feedback = box.querySelector('#woEsito');
+  if (ripristinaBozzaIncarico(box, draft)) {
+    feedback.textContent = esito + ' La bozza resta qui: scegli un altro agente attivo.';
+  }
   const proposalControls = collegaRiletturaConsegna(box, base, orderById, feedback, data.agents);
   if (esito) feedback.focus();
   const modelForm = box.querySelector('[data-wo-model]');
@@ -3618,7 +3642,7 @@ async function consegneOperative(box, esito = '') {
       if (saved) {
         const label = form.dataset.woOk || (values.azione === 'accetta'
           ? 'Presa in carico registrata. L’incarico non è stato avviato.' : 'Consegna rifiutata.');
-        await consegneOperative(box, label);
+        await consegneOperative(box, label, leggiBozzaIncarico(box, creating ? values : null));
       } else {
         feedback.textContent = result.status ? (result.data?.error || 'Salvataggio non riuscito.')
           : preservesRetry
