@@ -64,7 +64,7 @@ def esito(data: dict) -> str:
     want = expected()
     # Ogni `quality (3.x)` deve avere almeno 2 controlli verdi (push e pull_request), per nome distinto: otto verdi
     # tutti della stessa versione non bastano.
-    per_nome = {}
+    per_nome: dict[str, int] = {}
     for c in green:
         per_nome[name(c)] = per_nome.get(name(c), 0) + 1
     complete = [n for n, k in per_nome.items() if k >= 2]
