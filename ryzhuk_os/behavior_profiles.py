@@ -22,7 +22,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Mapping
+from typing import Any, Mapping, cast
 
 from . import behavior_profile as owner_profile
 
@@ -368,8 +368,7 @@ def cost_mode_for(resolved: Resolved) -> str:
 def tool_search_limits(resolved: Resolved) -> dict:
     """I limiti per gli strumenti di ricerca (requisito 3)."""
     return {
-        # type: ignore[call-overload]
-        "maxSources": int(resolved.get("max_sources_per_task")),
+        "maxSources": int(cast(Any, resolved.get("max_sources_per_task"))),
         "sources": resolved.get("search_sources"),
         "depth": resolved.get("research_depth"),
     }
@@ -395,8 +394,7 @@ def check_governor_override(
     if policy == "forbidden":
         return "deny", "profilo comportamento: paid_api_policy=forbidden"
     if policy == "budget_limited":
-        # type: ignore[arg-type]
-        cap = float(resolved.get("max_estimated_cost"))
+        cap = float(cast(Any, resolved.get("max_estimated_cost")))
         if estimated_cost > cap:
             return "deny", (
                 f"profilo comportamento: stima {estimated_cost:.4f}$ oltre "

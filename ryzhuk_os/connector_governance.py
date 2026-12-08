@@ -8,6 +8,7 @@ started by this manager.
 
 from __future__ import annotations
 
+import builtins
 from dataclasses import asdict, dataclass, field
 from enum import Enum
 from typing import Any, Callable
@@ -150,7 +151,7 @@ class ConnectorGovernance:
     def list(self) -> tuple[ManagedConnector, ...]:
         return tuple(self._items.values())
 
-    def snapshot(self) -> list[dict[str, Any]]:
+    def snapshot(self) -> builtins.list[dict[str, Any]]:
         return [
             {
                 "manifest": asdict(i.manifest),
@@ -163,7 +164,7 @@ class ConnectorGovernance:
             for i in self._items.values()
         ]
 
-    def restore(self, snapshot: list[dict[str, Any]]) -> None:
+    def restore(self, snapshot: builtins.list[dict[str, Any]]) -> None:
         self._items.clear()
         for raw in snapshot or []:
             m = dict(raw.get("manifest") or {})

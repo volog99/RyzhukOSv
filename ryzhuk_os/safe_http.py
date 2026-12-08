@@ -42,7 +42,7 @@ def _resolve_public(hostname: str, port: int) -> None:
         raise UnsafeUrl(f"nessun indirizzo per {hostname}")
     for info in infos:
         address = info[4][0]
-        if not _allowed_ip(address):
+        if not _allowed_ip(str(address)):
             raise UnsafeUrl(f"destinazione non consentita: {hostname} -> {address}")
 
 

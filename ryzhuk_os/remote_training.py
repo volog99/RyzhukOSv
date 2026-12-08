@@ -58,7 +58,7 @@ class RemoteTrainingService:
     ):
         self.pipeline = pipeline
         self.audit = audit
-        self.jobs = {}
+        self.jobs: dict[str, Any] = {}
 
     def submit(
         self,

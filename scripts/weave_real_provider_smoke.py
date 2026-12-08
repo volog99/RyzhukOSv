@@ -14,6 +14,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any, cast
 
 SUPPORTED = {
     "OpenAI": "OPENAI_API_KEY",
@@ -51,8 +52,8 @@ def parse_file_response(text: str, assigned: str) -> str:
     original_ast, new_ast = ast.parse(BASE), ast.parse(proposed)
     if any(not isinstance(node, ALLOWED_AST) for node in ast.walk(new_ast)):
         raise ValueError("unsupported AST node in provider reply")
-    old_functions = {f.name: f for f in original_ast.body}
-    new_functions = {f.name: f for f in new_ast.body}
+    old_functions = {cast(Any, f).name: f for f in original_ast.body}
+    new_functions = {cast(Any, f).name: f for f in new_ast.body}
     if new_functions.keys() != old_functions.keys():
         raise ValueError("provider changed public symbol list")
     for name in old_functions:
@@ -194,11 +195,11 @@ def main() -> int:
         final = (work / "mod.py").read_text()
         parse_final = ast.parse(final)
         # Deterministic syntax-and-structure proof; generated code is never executed.
-        if set(f.name for f in parse_final.body) != {"alpha", "beta"}:
+        if set(cast(Any, f).name for f in parse_final.body) != {"alpha", "beta"}:
             raise AssertionError("unexpected symbols")
         expected_symbols = {"alpha": "amount * 1.22", "beta": "amount * 0.90"}
         for name, expr in expected_symbols.items():
-            actual = next(f for f in parse_final.body if f.name == name)
+            actual = next(f for f in parse_final.body if cast(Any, f).name == name)
             expected = ast.parse("def " + name + "(amount):\n    return " + expr + "\n").body[0]
             if ast.dump(actual) != ast.dump(expected):
                 raise AssertionError("final function does not match specified behavior: " + name)

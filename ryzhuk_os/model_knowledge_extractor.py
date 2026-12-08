@@ -121,7 +121,7 @@ class ModelKnowledgeExtractor:
             task,
             (source.source_ref,),
             ("Source-only extraction.", "No tools.", "JSON only."),
-            ("Valid entities, relations and facts."),
+            ("Valid entities, relations and facts.",),
             self.token_budget,
             max(1, (len(system) + len(task)) // 4),
             hashlib.sha256((source.source_ref + ":" + source_hash).encode()).hexdigest(),

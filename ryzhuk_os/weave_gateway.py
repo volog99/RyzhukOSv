@@ -10,6 +10,7 @@ from __future__ import annotations
 import difflib
 import hashlib
 import os
+import sys
 import tempfile
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -120,7 +121,7 @@ def _writer_lock(root: Path):
     flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(path, flags, 0o600)
     try:
-        if os.name == "nt":
+        if sys.platform == "win32":
             import msvcrt
 
             if os.fstat(fd).st_size < 1:
@@ -133,7 +134,7 @@ def _writer_lock(root: Path):
             fcntl.flock(fd, fcntl.LOCK_EX)
         yield
     finally:
-        if os.name == "nt":
+        if sys.platform == "win32":
             os.lseek(fd, 0, os.SEEK_SET)
             msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
         else:
@@ -201,7 +202,7 @@ class WeaveGateway:
                     os.fsync(stream.fileno())
                 os.chmod(tmp, target.stat().st_mode)
                 os.replace(tmp, target)
-                if os.name != "nt":
+                if sys.platform != "win32":
                     parent_fd = os.open(target.parent, os.O_RDONLY)
                     try:
                         os.fsync(parent_fd)

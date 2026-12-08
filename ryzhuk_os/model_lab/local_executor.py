@@ -18,7 +18,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 DEFAULT_KILL_GRACE_SECONDS = 5.0
 DEFAULT_POLL_SECONDS = 0.1
@@ -172,7 +172,7 @@ class LocalGpuExecutor:
                 "vram_peak_gb": _max_vram(progress),
             }
 
-        completion = next(
+        completion: dict[str, Any] = next(
             (entry for entry in reversed(progress) if entry.get("stage") == "completed"),
             {},
         )

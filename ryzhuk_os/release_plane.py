@@ -61,7 +61,7 @@ class ReleasePlane:
         self.verify_artifact = verify_artifact or (lambda a, c: bool(a and c))
         self.verify_environment = verify_environment or (lambda _: True)
         self.audit = audit
-        self.records = {}
+        self.records: dict[str, Any] = {}
 
     def candidate(self, request: ReleaseRequest) -> ReleaseRecord:
         request.validate()

@@ -26,7 +26,7 @@ import uuid
 from decimal import Decimal, InvalidOperation
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, cast
 
 import httpx
 
@@ -295,7 +295,7 @@ def _persist_marketplace(event: dict) -> None:
         event.get("action", "event"),
         None,
         f"{event.get('package', '')}@{event.get('version', '')}",
-        event.get("package"),
+        cast(str, event.get("package")),
     )
 
 

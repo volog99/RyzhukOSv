@@ -7,6 +7,7 @@ controlled transition that must pass all gates and can be audited.
 
 from __future__ import annotations
 
+import builtins
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Callable
@@ -129,7 +130,7 @@ class SkillPluginManager:
         values = tuple(self._packages.values())
         return tuple(item for item in values if state is None or item.state is state)
 
-    def snapshot(self) -> list[dict]:
+    def snapshot(self) -> builtins.list[dict]:
         """Serializable state used by the durable SQLite settings store.
 
         Only package metadata and audit history are persisted; no downloaded
@@ -161,7 +162,7 @@ class SkillPluginManager:
             for item in self._packages.values()
         ]
 
-    def restore(self, snapshot: list[dict]) -> None:
+    def restore(self, snapshot: builtins.list[dict]) -> None:
         """Restore persisted state without emitting audit events."""
         self._packages.clear()
         for raw in snapshot if isinstance(snapshot, list) else []:

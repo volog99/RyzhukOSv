@@ -9,7 +9,7 @@ import ssl
 import time
 import urllib.request
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from ryzhuk_os.contracts.common import ContractValidationError
 from ryzhuk_os.contracts.events import EventEnvelope
@@ -129,7 +129,7 @@ class RedisCloudQueue:
 
     def dequeue(self) -> dict | None:
         raw = self._redis.lpop("ryzhukos:work")
-        return json.loads(raw) if raw else None
+        return json.loads(cast(str, raw)) if raw else None
 
 
 class VaultCloudStore:

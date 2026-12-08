@@ -70,7 +70,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import Callable, Sequence, cast
 
 # Solo i TIPI di eccezione di `HierarchicalMemory` (nessuna logica, nessuno
 # stato importato): servono a distinguere un conflitto di revisione o un
@@ -763,5 +763,4 @@ class ReviewQueue:
             conn.commit()
         finally:
             conn.close()
-        # type: ignore[arg-type]
-        return self.to_public(self._get_row(entry_id))
+        return self.to_public(cast(dict, self._get_row(entry_id)))
