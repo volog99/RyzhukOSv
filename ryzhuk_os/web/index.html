@@ -3380,12 +3380,26 @@ function chiaveInvioOperativo(path, values) {
 }
 
 async function consegneOperative(box, esito = '') {
-  box.textContent = 'Caricamento delle consegne…';
   const base = '/api/operating/handoffs';
-  const {status, data} = await assistantFetch('GET', base);
-  if (!box.isConnected) return;
-  if (status !== 200 || !Array.isArray(data.orders)) {
-    box.textContent = data.error || 'Impossibile leggere le consegne.';
+  box.innerHTML = '<p data-wo-read-status role="status" tabindex="-1"></p>'
+    + '<button type="button" class="ghost" data-wo-read-again hidden>Rileggi le consegne</button>';
+  const reading = box.querySelector('[data-wo-read-status]');
+  const retry = box.querySelector('[data-wo-read-again]');
+  const prefix = esito ? esito + ' ' : '';
+  reading.textContent = prefix + 'Caricamento delle consegne…';
+  if (esito) reading.focus();
+  const response = await assistantFetch('GET', base);
+  if (!reading.isConnected) return;
+  const {status, data} = response;
+  if (status !== 200 || !Array.isArray(data?.orders) || !Array.isArray(data?.agents)
+      || !Array.isArray(data?.proposals)) {
+    reading.textContent = prefix + motivoLetturaPannello(response, 'Impossibile leggere le consegne.');
+    retry.hidden = false;
+    retry.onclick = () => {
+      if (!retry.isConnected || retry.disabled) return;
+      retry.disabled = true;
+      return consegneOperative(box, esito);
+    };
     return;
   }
   const names = new Map(data.agents.map(a => [a.id, a.name]));

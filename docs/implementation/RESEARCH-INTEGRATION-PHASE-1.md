@@ -747,3 +747,16 @@ Le prove d'integrazione HTTP e di interruzione del processo coprono il
 motore, con agenti finti e senza servizi a pagamento. Sono necessarie
 anche dopo i tre collaudi, in particolare per dimostrare che l'accettazione
 cambia assegnatario e un risultato già registrato non causa un nuovo invio.
+
+## La conferma resta visibile se l'aggiornamento non riesce
+
+Dopo un salvataggio confermato, un errore nel leggere di nuovo l'elenco
+non cancella la conferma. **Rileggi le consegne** ripete soltanto la
+lettura: non invia di nuovo, non assegna e non avvia incarichi. Il messaggio
+distingue l'esito del salvataggio dall'errore nel caricare l'elenco.
+Il messaggio usa la tecnica [W3C per il ruolo di stato](https://www.w3.org/WAI/WCAG21/Techniques/aria/ARIA22).
+
+Verifica: 314 test mirati e cinque controlli di sintassi JavaScript.
+La prova dello script controlla letture fallite, risposta incompleta,
+conferma conservata e assenza di un nuovo invio. La verifica in Chromium
+e con tecnologie assistive resta aperta.

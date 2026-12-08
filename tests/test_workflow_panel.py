@@ -409,3 +409,64 @@ const controls = vm.runInNewContext(code
   ]);
 })().catch(err => { console.error(err); process.exitCode = 1; });
 """, text=True, check=True, timeout=10)
+
+    def test_handoff_list_retry_retains_confirmed_save_and_only_reads(self):
+        html = Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "index.html"
+        subprocess.run(["node", "-", str(html)], input=r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const read = html.slice(html.indexOf('async function consegneOperative'),
+  html.indexOf('\nfunction collegaRiletturaConsegna'));
+const error = html.slice(html.indexOf('function motivoLetturaPannello'),
+  html.indexOf('\nfunction collegaCronologiaWorkflow'));
+let status, retry, markup;
+const box = {
+  set innerHTML(value) {
+    if (status) { status.isConnected = false; retry.isConnected = false; }
+    markup = value;
+    status = {isConnected: true, focus() {this.focused = true;}};
+    retry = {isConnected: true, hidden: true};
+  },
+  querySelector(sel) {
+    if (sel === '[data-wo-read-status]' || sel === '#woEsito') return status;
+    if (sel === '[data-wo-read-again]') return retry;
+    return null;
+  },
+  querySelectorAll: () => [],
+};
+const calls = [];
+const context = {
+  box, esc: String, collegaRiletturaConsegna() {}, collegaFontiConsegna() {},
+  assistantFetch: (method, url) => new Promise(resolve => calls.push({method, url, resolve})),
+};
+vm.createContext(context);
+const start = () => vm.runInContext(error + '\n' + read + '\nconsegneOperative(box, "Proposta registrata.");', context);
+(async () => {
+  const initial = start();
+  assert.match(status.textContent, /^Proposta registrata\. Caricamento/);
+  assert.match(markup, /role="status"/);
+  calls[0].resolve({status: 0, data: {}});
+  await initial;
+  assert.match(status.textContent, /^Proposta registrata\. Server non raggiungibile/);
+  assert.equal(retry.hidden, false);
+  const old = retry;
+  const again = old.onclick();
+  await old.onclick();
+  assert.equal(calls.length, 2);
+  calls[1].resolve({status: 200, data: {orders: [], agents: []}});
+  await again;
+  assert.match(status.textContent, /Proposta registrata\. Impossibile leggere/);
+  assert.equal(retry.hidden, false);
+  const finalRead = retry.onclick();
+  calls[2].resolve({status: 200, data: {orders: [], agents: [], proposals: []}});
+  await finalRead;
+  assert.match(markup, /Proposta registrata/);
+  assert.equal(status.focused, true);
+  assert.deepEqual(calls.map(c => [c.method, c.url]), [
+    ['GET', '/api/operating/handoffs'], ['GET', '/api/operating/handoffs'],
+    ['GET', '/api/operating/handoffs'],
+  ]);
+})().catch(err => { console.error(err); process.exitCode = 1; });
+""", text=True, check=True, timeout=10)
