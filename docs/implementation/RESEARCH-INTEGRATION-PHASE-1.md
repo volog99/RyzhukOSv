@@ -607,3 +607,17 @@ Verifica: 285 test mirati passati, sintassi dei cinque script e
 registro di 308 rotte controllati. Le prove HTTP coprono scheda
 superata, formati non validi, uso della versione corrente, doppio
 invio e riapertura dello stesso archivio.
+
+## Rilettura dell'incarico senza perdere la bozza
+
+Dopo un conflitto, il pulsante **Rileggi l’incarico** aggiorna
+solo l'incarico selezionato e la lista dei destinatari. Non invia
+la proposta. Riepilogo, riferimento e prossimo passo restano nel
+modulo aperto, anche se l'incarico non è più disponibile. Se il
+destinatario precedente non è più valido, il campo resta vuoto:
+occorre sceglierlo prima di un nuovo invio.
+
+Verifica: 286 test mirati passati e cinque controlli di sintassi
+JavaScript. La prova dello script controlla dove va la risposta
+dopo un cambio di selezione e verifica che la rilettura faccia
+solo richieste GET; non è un collaudo grafico.

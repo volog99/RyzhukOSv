@@ -80,7 +80,7 @@ const vm = require('node:vm');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const key = html.slice(html.indexOf('const workOrderDraftSubmissions'), html.indexOf('async function consegneOperative'));
 const handler = html.slice(html.indexOf("  for (const form of box.querySelectorAll('form[data-wo-path]'))"),
-  html.indexOf('\nfunction collegaFontiConsegna'));
+  html.indexOf('\nfunction collegaRiletturaConsegna'));
 const button = {};
 const form = {dataset: {woPath: '/order', woOk: 'Incarico registrato.'},
   querySelectorAll: () => [button], isConnected: true};
@@ -92,7 +92,7 @@ const calls = [];
 const updates = [];
 vm.runInNewContext(key + handler.slice(0, handler.lastIndexOf('}')), {
   box, feedback, base: '/api/operating/handoffs',
-  orderById: new Map([['wo-1', {revision: 4}]]),
+  proposalControls: null, orderById: new Map([['wo-1', {revision: 4}]]),
   crypto: { getRandomValues: arr => arr.fill(++sequence) },
   FormData: class { *[Symbol.iterator]() { yield ['titolo', title]; yield ['incarico', 'wo-1']; } },
   assistantFetch: (method, path, values) => new Promise(resolve => calls.push({path, values, resolve})),
@@ -333,5 +333,79 @@ const item = {title: 'Verbale', reference: 'memoria:id@3', status: 'active'};
   use.onclick();
   assert.equal(field.value, '');
   assert.deepEqual(requests.map(r => r.method), ['GET', 'GET']);
+})().catch(err => { console.error(err); process.exitCode = 1; });
+""", text=True, check=True, timeout=10)
+
+    def test_handoff_conflict_reads_the_new_order_without_resending_or_losing_draft(self):
+        html = Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "index.html"
+        subprocess.run(["node", "-", str(html)], input=r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const code = html.slice(html.indexOf('function collegaRiletturaConsegna('),
+  html.indexOf('function collegaFontiConsegna('));
+const orderSelect = {value: 'ordine', selectedOptions: [{}],
+  addEventListener(_type, change) { this.change = change; }};
+const receiverSelect = {value: '', options: [], replaceChildren(...opts) {
+  this.options = opts; this.value = opts[0]?.value || '';
+}};
+const submit = {};
+const reload = {isConnected: true};
+const feedback = {focus() {}};
+const summary = {value: 'Testo da conservare'};
+const elements = {incarico: orderSelect, destinatario: receiverSelect, riepilogo: summary};
+const proposal = {elements: {namedItem: name => elements[name]},
+  querySelector: selector => selector === '[data-wo-reload]' ? reload : submit};
+const orderById = new Map([
+  ['ordine', {id: 'ordine', state: 'assigned', revision: 1, assignedAgent: 'a', title: 'Guida'}],
+  ['altro', {id: 'altro', state: 'assigned', revision: 1, assignedAgent: 'b', title: 'Altro'}],
+]);
+const agents = [{id: 'a', name: 'Ada', enabled: true}, {id: 'b', name: 'Bruno', enabled: true}];
+const requests = [];
+const controls = vm.runInNewContext(code
+  + 'collegaRiletturaConsegna(box, "/api/operating/handoffs", orderById, feedback, agents);', {
+  box: {querySelector: () => proposal}, orderById, feedback, agents,
+  Option: class { constructor(label, value) { this.label = label; this.value = value; } },
+  motivoLetturaPannello: (_response, fallback) => fallback,
+  assistantFetch: (method, path) => new Promise(resolve => requests.push({method, path, resolve})),
+});
+(async () => {
+  assert.equal(submit.disabled, false);
+  assert.equal(receiverSelect.value, 'b');
+  controls.markConflict('ordine');
+  assert.equal(reload.hidden, false);
+  assert.equal(submit.disabled, true);
+  assert.equal(controls.isBlocked('ordine'), true);
+  const old = reload.onclick();
+  orderSelect.value = 'altro';
+  orderSelect.change();
+  requests[0].resolve({status: 200, data: {orders: [], agents}});
+  await old;
+  assert.equal(submit.disabled, false);
+  assert.equal(reload.hidden, true);
+  assert.equal(orderById.get('ordine').revision, 1);
+  orderSelect.value = 'ordine';
+  orderSelect.change();
+  const unavailable = reload.onclick();
+  requests[1].resolve({status: 200, data: {orders: [], agents}});
+  await unavailable;
+  assert.equal(submit.disabled, true);
+  assert.match(feedback.textContent, /non è più disponibile/);
+  const refreshed = reload.onclick();
+  requests[2].resolve({status: 200, data: {orders: [
+    {id: 'ordine', state: 'assigned', revision: 2, assignedAgent: 'b', title: 'Guida'},
+  ], agents}});
+  await refreshed;
+  assert.equal(orderById.get('ordine').revision, 2);
+  assert.equal(orderSelect.selectedOptions[0].textContent, 'Guida · Bruno');
+  assert.deepEqual(receiverSelect.options.map(opt => opt.value), ['a']);
+  assert.match(feedback.textContent, /Verifica il destinatario/);
+  assert.equal(summary.value, 'Testo da conservare');
+  assert.equal(controls.isBlocked('ordine'), false);
+  assert.deepEqual(requests.map(r => [r.method, r.path]), [
+    ['GET', '/api/operating/handoffs'], ['GET', '/api/operating/handoffs'],
+    ['GET', '/api/operating/handoffs'],
+  ]);
 })().catch(err => { console.error(err); process.exitCode = 1; });
 """, text=True, check=True, timeout=10)

@@ -3457,6 +3457,7 @@ async function consegneOperative(box, esito = '') {
           <label class="pg-fld">Riferimento (file, documento o risultato)<input type="text" name="riferimento" maxlength="400" required></label>
           <label class="pg-fld">Prossimo passo<input type="text" name="prossimo passo" maxlength="500" required></label>
           <button type="submit" class="ghost">Proponi consegna</button>
+          <button type="button" class="ghost" data-wo-reload hidden>Rileggi l’incarico</button>
         </form>
       </details>` : ''}
     <h4>Incarichi operativi</h4>
@@ -3505,19 +3506,8 @@ async function consegneOperative(box, esito = '') {
         </form>` : ''}
       </article>`).join('') || '<p>Nessuna proposta.</p>'}
   </section>`;
-  const orderSelect = box.querySelector('select[name="incarico"]');
-  const receiverSelect = box.querySelector('select[name="destinatario"]');
-  if (orderSelect && receiverSelect) {
-    const aggiorna = () => {
-      const current = orderById.get(orderSelect.value)?.assignedAgent;
-      receiverSelect.replaceChildren(...data.agents.filter(a => a.enabled && a.id !== current)
-        .map(a => new Option(a.name, a.id)));
-      receiverSelect.form.querySelector('button').disabled = !receiverSelect.options.length;
-    };
-    orderSelect.addEventListener('change', aggiorna);
-    aggiorna();
-  }
   const feedback = box.querySelector('#woEsito');
+  const proposalControls = collegaRiletturaConsegna(box, base, orderById, feedback, data.agents);
   if (esito) feedback.focus();
   const modelForm = box.querySelector('[data-wo-model]');
   if (modelForm) {
@@ -3576,6 +3566,7 @@ async function consegneOperative(box, esito = '') {
       const creating = path === '/order';
       const proposing = path === '';
       if (proposing) {
+        if (proposalControls?.isBlocked(values.incarico)) return;
         const revision = orderById.get(values.incarico)?.revision;
         if (!Number.isSafeInteger(revision) || revision < 1) {
           feedback.textContent = 'Riapri il pannello per rileggere l’incarico prima di inviare.';
@@ -3604,15 +3595,86 @@ async function consegneOperative(box, esito = '') {
           ? 'Presa in carico registrata. L’incarico non è stato avviato.' : 'Consegna rifiutata.');
         await consegneOperative(box, label);
       } else {
-        feedback.textContent = result.status ? (result.data.error || 'Salvataggio non riuscito.')
+        feedback.textContent = result.status ? (result.data?.error || 'Salvataggio non riuscito.')
           : preservesRetry
             ? 'Risposta non ricevuta. Puoi riprovare senza cambiare i campi finché questa pagina resta aperta.'
             : 'Nessuna risposta dal server. Ricarica e verifica lo stato prima di riprovare.';
         feedback.focus();
         buttons.forEach(b => b.disabled = false);
+        if (proposing && result.status === 409) proposalControls?.markConflict(values.incarico);
       }
     };
   }
+}
+
+function collegaRiletturaConsegna(box, base, orderById, feedback, initialAgents) {
+  const proposal = box.querySelector('form[data-wo-path=""]');
+  if (!proposal) return null;
+  const orderSelect = proposal.elements.namedItem('incarico');
+  const receiverSelect = proposal.elements.namedItem('destinatario');
+  const submit = proposal.querySelector('button[type="submit"]');
+  const reload = proposal.querySelector('[data-wo-reload]');
+  const blocked = new Set();
+  let agents = initialAgents;
+  let attempt = 0;
+  const syncOptions = keepSelection => {
+    const current = orderById.get(orderSelect.value)?.assignedAgent;
+    const previous = receiverSelect.value;
+    receiverSelect.replaceChildren(...agents.filter(a => a.enabled && a.id !== current)
+      .map(a => new Option(a.name, a.id)));
+    if (keepSelection) receiverSelect.value = previous;
+    reload.hidden = !blocked.has(orderSelect.value);
+    submit.disabled = reload.hidden ? !receiverSelect.options.length : true;
+  };
+  orderSelect.addEventListener('change', () => {
+    attempt++;
+    reload.disabled = false;
+    syncOptions(false);
+  });
+  reload.onclick = async () => {
+    const id = orderSelect.value;
+    if (!blocked.has(id) || reload.disabled) return;
+    const reading = ++attempt;
+    reload.disabled = true;
+    feedback.textContent = 'Rilettura dell’incarico…';
+    const response = await assistantFetch('GET', base);
+    if (!reload.isConnected || reading !== attempt || id !== orderSelect.value) return;
+    reload.disabled = false;
+    if (response.status !== 200 || !Array.isArray(response.data?.orders)
+        || !Array.isArray(response.data?.agents)) {
+      feedback.textContent = motivoLetturaPannello(response, 'Impossibile rileggere l’incarico.');
+      feedback.focus();
+      return;
+    }
+    const current = response.data.orders.find(o => o.id === id);
+    if (!current || current.state !== 'assigned' || !Number.isSafeInteger(current.revision)
+        || current.revision < 1) {
+      feedback.textContent = 'L’incarico non è più disponibile per la consegna. La bozza resta qui.';
+      feedback.focus();
+      return;
+    }
+    orderById.set(id, current);
+    agents = response.data.agents;
+    const assignee = agents.find(a => a.id === current.assignedAgent)?.name || current.assignedAgent;
+    orderSelect.selectedOptions[0].textContent = current.title + ' · ' + assignee;
+    blocked.delete(id);
+    syncOptions(true);
+    feedback.textContent = 'Ora è assegnato a ' + assignee
+      + '. Verifica il destinatario e invia di nuovo solo se vuoi. La bozza non è stata inviata.';
+    feedback.focus();
+  };
+  syncOptions(false);
+  return {
+    isBlocked: id => blocked.has(id),
+    markConflict(id) {
+      blocked.add(id);
+      if (orderSelect.value === id) {
+        submit.disabled = true;
+        reload.hidden = false;
+        feedback.textContent = 'La proposta non è stata salvata. Rileggi l’incarico: la bozza resta qui.';
+      }
+    },
+  };
 }
 
 function collegaFontiConsegna(box, base) {
