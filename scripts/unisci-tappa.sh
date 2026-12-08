@@ -34,7 +34,9 @@ pulizia() {
   if [ "$main_head" = "$head" ]; then
     echo "unisci: il checkout principale ($main_dir) è sul branch della PR ($head): salto push --delete"
   else
-    git push -q origin --delete "$head" 2>/dev/null || true
+    # Il lease vale solo se il remoto e' ancora all'head della PR: se il nome e' stato riusato per lavoro nuovo non si cancella.
+    git push -q --force-with-lease="refs/heads/$head:$sha" origin --delete "$head" 2>/dev/null ||
+      echo "unisci: branch remoto $head non cancellato (gia' tolto, o ha commit oltre l'head $sha della PR)"
   fi
   # Mai reset: solo ff-only, così un commit locale non si perde. Se il principale non è su main (qui gira il pannello
   # o un altro lavoro) non si fa NIENTE lì dentro: né fetch, né merge, né branch, né prune.

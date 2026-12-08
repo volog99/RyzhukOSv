@@ -168,6 +168,21 @@ class UnisciTappaBehaviourTest(unittest.TestCase):
         self.assertFalse(self.log.exists())  # nessun nuovo merge
         self.assertFalse(self.wt.exists())
 
+    def test_reused_remote_branch_name_survives_when_pr_is_already_merged(self):
+        altro_clone = self.tmp / "altro-clone"
+        self.git(self.tmp, "clone", "-q", _p(self.origin), _p(altro_clone))
+        self.git(altro_clone, "checkout", "-q", "feat")
+        (altro_clone / "nuovo-lavoro.txt").write_text("n" + chr(10), encoding="utf-8")
+        self.git(altro_clone, "add", "nuovo-lavoro.txt")
+        self.git(altro_clone, "commit", "-q", "-m", "lavoro nuovo sullo stesso nome")
+        self.git(altro_clone, "push", "-q", "origin", "feat")
+        nuovo = self.git(altro_clone, "rev-parse", "HEAD").strip()
+        done = self.run_script(FAKE_STATE="MERGED")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertTrue(self.remote_has("feat"))
+        self.assertEqual(self.git(self.origin, "rev-parse", "feat").strip(), nuovo)
+        self.assertIn("non cancellato", done.stdout)
+
     def test_already_merged_pr_with_untracked_file_is_left_alone(self):
         (self.wt / "nuovo.txt").write_text("x\n", encoding="utf-8")
         done = self.run_script(FAKE_STATE="MERGED")
