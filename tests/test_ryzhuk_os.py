@@ -4250,6 +4250,7 @@ class ServerCase(unittest.TestCase):
             store.Store = original
         cls.server_module = server_module
         server_module.TOKEN_FILE = Path(cls.token_dir) / "token.txt"
+        cls._isolate_data_files()
 
         cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server_module.Handler)
         cls.httpd.daemon_threads = True
@@ -4257,9 +4258,45 @@ class ServerCase(unittest.TestCase):
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
 
     @classmethod
+    def _isolate_data_files(cls):
+        """Nessuna prova scrive nei file veri di `data/`.
+
+        `memory_curator` e `context_builder` hanno un SQLite proprio su un
+        percorso fisso sotto `data/`, il server tiene la coda del Memory
+        Curator in `CURATOR_QUEUE` (creata all'import) e salva gli allegati in
+        `ALLEGATI`. I file temporanei stanno in `token_dir`; `tearDownClass`
+        rimette gli originali.
+        """
+        from ryzhuk_os import context_builder, memory_curator
+
+        data_dir = Path(cls.token_dir)
+        cls._orig_data_files = (
+            memory_curator.DB_PATH,
+            cls.server_module.CURATOR_QUEUE,
+            context_builder.DB_PATH,
+            cls.server_module.ALLEGATI,
+        )
+        memory_curator.DB_PATH = data_dir / "memory_curator.sqlite3"
+        cls.server_module.CURATOR_QUEUE = memory_curator.ReviewQueue(memory_curator.DB_PATH)
+        context_builder.DB_PATH = data_dir / "context_builder.sqlite3"
+        cls.server_module.ALLEGATI = data_dir / "allegati"
+
+    @classmethod
+    def _restore_data_files(cls):
+        from ryzhuk_os import context_builder, memory_curator
+
+        (
+            memory_curator.DB_PATH,
+            cls.server_module.CURATOR_QUEUE,
+            context_builder.DB_PATH,
+            cls.server_module.ALLEGATI,
+        ) = cls._orig_data_files
+
+    @classmethod
     def tearDownClass(cls):
         cls.httpd.shutdown()
         cls.httpd.server_close()
+        cls._restore_data_files()
 
     def call(self, method: str, path: str, payload=None, token=True):
         url = f"http://127.0.0.1:{self.port}{path}"
@@ -4279,6 +4316,46 @@ class ServerCase(unittest.TestCase):
                 return error.code, json.loads(error.read().decode("utf-8"))
             finally:
                 error.close()
+
+
+class TestServerCaseDataIsolation(ServerCase):
+    """Regressione: le prove sul server reale non devono scrivere in `data/`
+    del progetto (voci finte nella coda del Memory Curator, run finti del
+    Context Builder e cartelle di allegati trovate il 30/09/2026)."""
+
+    REAL_DATA = Path(__file__).resolve().parents[1] / "data"
+
+    def _assert_outside_real_data(self, path) -> None:
+        resolved = Path(path).resolve()
+        self.assertFalse(
+            resolved == self.REAL_DATA.resolve() or self.REAL_DATA.resolve() in resolved.parents,
+            f"{resolved} e' dentro la cartella data/ vera",
+        )
+        self.assertIn(Path(self.token_dir).resolve(), resolved.parents)
+
+    def test_curator_context_builder_and_attachments_use_temporary_files(self):
+        from ryzhuk_os import context_builder, memory_curator
+
+        self._assert_outside_real_data(self.server_module.CURATOR_QUEUE.db_path)
+        self._assert_outside_real_data(memory_curator.DB_PATH)
+        self._assert_outside_real_data(context_builder.DB_PATH)
+        self._assert_outside_real_data(self.server_module.ALLEGATI / "x")
+
+    def test_a_queued_memory_proposal_lands_in_the_temporary_queue(self):
+        self.server_module._ensure_admin()
+        status, body = self.call(
+            "POST",
+            "/api/memory/curate",
+            {
+                "candidates": [
+                    {"level": "project", "scopeId": "sito", "text": "la password e' hunter2"}
+                ]
+            },
+        )
+        self.assertIn(status, (200, 201), body)
+        queue_file = Path(self.server_module.CURATOR_QUEUE.db_path)
+        self.assertTrue(queue_file.exists())
+        self._assert_outside_real_data(queue_file)
 
 
 class TestChunkedRequestBody(ServerCase):
