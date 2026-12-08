@@ -16,7 +16,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const esc = html.match(/^const esc = .*;$/m)[0];
-const code = html.slice(html.indexOf('function pannelloAncoraVisibile'),
+const code = html.slice(html.indexOf('function motivoLetturaPannello'),
   html.indexOf('async function grafoPanel()'));
 const select = {value: 'ordine/vecchio'};
 const button = {};
@@ -55,9 +55,17 @@ const submit = () => form.onsubmit({preventDefault() {}});
   assert.match(feedback.textContent, /Impossibile/);
   assert.equal(output.innerHTML, '');
   assert.equal(button.disabled, false);
+  const denied = submit();
+  requests[3].resolve({status: 403, data: {error: 'Permesso negato'}});
+  await denied;
+  assert.equal(feedback.textContent, 'Permesso negato');
+  const offline = submit();
+  requests[4].resolve({status: 0, data: {}});
+  await offline;
+  assert.match(feedback.textContent, /Server non raggiungibile/);
   const closed = submit();
   hidden = true;
-  requests[3].resolve({status: 200, data: {checkpoints: [], transitions: []}});
+  requests[5].resolve({status: 200, data: {checkpoints: [], transitions: []}});
   await closed;
   assert.equal(output.innerHTML, '');
 })().catch(err => { console.error(err); process.exitCode = 1; });

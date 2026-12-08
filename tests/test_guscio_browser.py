@@ -459,6 +459,52 @@ class TestGuscioNelBrowser(unittest.TestCase):
             pass
         cls.httpd.shutdown()
 
+    def test_work_order_history_is_usable_at_phone_and_desktop_widths(self):
+        self._apri()
+        order_id = "ordine-demo"
+        contracts = "**/api/contracts/work-order"
+        state = "**/api/workflow/state?workOrderId=*"
+        # UI fixture only: never starts an agent or calls a model.
+        def with_contract(route):
+            route.fulfill(json={
+                "contracts": [
+                    {"id": order_id, "status": "running", "objective": "Ordine dimostrativo"},
+                ],
+            })
+
+        def with_state(route):
+            route.fulfill(json={
+                "checkpoints": [{"status": "running", "position": 2}],
+                "transitions": [
+                    {
+                        "targetStatus": "running", "actor": "Operatore",
+                        "reason": "controllo-" + "a" * 250,
+                    },
+                ],
+            })
+
+        self.page.route(contracts, with_contract)
+        self.addCleanup(self.page.unroute, contracts, with_contract)
+        self.page.route(state, with_state)
+        self.addCleanup(self.page.unroute, state, with_state)
+        self.addCleanup(self.page.set_viewport_size, {"width": 1440, "height": 900})
+        self.page.evaluate("vai('org', 'durabile')")
+        panel = self.page.locator("#woCronologiaTitle").locator("..")
+        selector = panel.get_by_label("Ordine di lavoro")
+        selector.wait_for(state="visible")
+        for width in (320, 390, 1280):
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width": width, "height": 780})
+                selector.select_option(order_id)
+                button = panel.get_by_role("button", name="Mostra la cronologia")
+                button.focus()
+                button.press("Enter")
+                detail = panel.locator("#woDettaglio")
+                detail.get_by_text("Ultimo stato salvato:", exact=True).wait_for()
+                self.assertIn("In corso", detail.inner_text())
+                self.assertIn("Operatore", detail.inner_text())
+                self.assertTrue(panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1"))
+
     def call(self, method: str, path: str, payload=None):
         url = f"http://127.0.0.1:{self.port}{path}"
         data = json.dumps(payload).encode("utf-8") if payload is not None else None

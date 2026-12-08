@@ -3235,7 +3235,8 @@ async function dogfoodingPanel(esito = '') {
   const response = await assistantFetch('GET', '/api/dogfood');
   if (!pannelloAncoraVisibile(loading)) return;
   if (response.status !== 200 || !Array.isArray(response.data?.changes)) {
-    loading.textContent = 'Impossibile leggere i cambiamenti. Chiudi e riapri la scheda per riprovare.';
+    loading.textContent = motivoLetturaPannello(response,
+      'Impossibile leggere i cambiamenti. Chiudi e riapri la scheda per riprovare.');
     return;
   }
   const {changes, viewer} = response.data;
@@ -3588,6 +3589,12 @@ async function consegneOperative(box, esito = '') {
   }
 }
 
+function motivoLetturaPannello(response, fallback) {
+  if (!response.status) return 'Server non raggiungibile. Riprova quando torna disponibile.';
+  const reason = response.data?.error || response.data?.message;
+  return typeof reason === 'string' && reason.trim() ? reason : fallback;
+}
+
 function pannelloAncoraVisibile(node) {
   return !!node?.isConnected && (modoPagina() || !$('modal').classList.contains('hidden'));
 }
@@ -3618,7 +3625,8 @@ async function workflowDurevolePanel() {
       <h4 id="woCronologiaTitle">Cronologia degli ordini di lavoro</h4>
       <p class="pg-sub">Vedi chi ha fatto ogni passaggio e qual è l’ultimo stato salvato. Qui non avvii o ripeti il lavoro.</p>
       ${response.status !== 200 || !Array.isArray(response.data?.contracts)
-        ? '<p role="status">Impossibile leggere gli ordini. Chiudi e riapri la scheda per riprovare.</p>'
+        ? `<p role="status">${esc(motivoLetturaPannello(response,
+          'Impossibile leggere gli ordini. Chiudi e riapri la scheda per riprovare.'))}</p>`
         : !orders.length ? '<p>Nessun ordine di lavoro registrato.</p>' : `
       <form class="pg-fld" id="woCronologia">
         <label class="pg-fld">Ordine di lavoro<select id="woSel">
@@ -3660,7 +3668,8 @@ function collegaCronologiaWorkflow(form, output, feedback) {
     const cp = response.data?.checkpoints;
     const tr = response.data?.transitions;
     if (response.status !== 200 || !Array.isArray(cp) || !Array.isArray(tr)) {
-      feedback.textContent = 'Impossibile leggere la cronologia. Puoi riprovare.';
+      feedback.textContent = motivoLetturaPannello(response,
+        'Impossibile leggere la cronologia. Puoi riprovare.');
       return;
     }
     const last = cp.reduce((a, b) => !a || Number(b.position) >= Number(a.position) ? b : a, null);

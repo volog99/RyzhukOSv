@@ -375,3 +375,11 @@ Verifica locale: 224 test passati. La prova HTTP confronta posta,
 tracciato, spesa e stato prima e dopo due stime che richiederebbero
 approvazione e una consentita, usando un catalogo di prova e senza
 chiamare servizi esterni.
+
+La cronologia e la verifica dei cambiamenti mostrano il motivo restituito
+dal server, come testo, e distinguono esplicitamente il server
+irraggiungibile. Aggiunta al collaudo browser esistente una prova della
+cronologia con tastiera, testo lungo e tre larghezze (320, 390, 1280 px).
+Il test è stato individuato ma non eseguito: su questo ambiente il
+binario Chromium manca. Il test locale dello script per errore
+temporaneo, permesso negato e server irraggiungibile è passato.
