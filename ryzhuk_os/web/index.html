@@ -3335,6 +3335,17 @@ async function dogfoodingPanel(esito = '') {
   }
 }
 
+let workOrderDraftSubmission = null;
+
+function chiaveCreazioneIncarico(values) {
+  const snapshot = JSON.stringify(values);
+  if (workOrderDraftSubmission?.snapshot === snapshot) return workOrderDraftSubmission.key;
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const key = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  workOrderDraftSubmission = {snapshot, key};
+  return key;
+}
+
 async function consegneOperative(box, esito = '') {
   box.textContent = 'Caricamento delle consegne…';
   const base = '/api/operating/handoffs';
@@ -3562,6 +3573,7 @@ async function consegneOperative(box, esito = '') {
   for (const form of box.querySelectorAll('form[data-wo-path]')) {
     form.onsubmit = async ev => {
       ev.preventDefault();
+      if (form.dataset.woSaving === "true") return;
       const values = form.dataset.woFinish
         ? {position: Number(form.dataset.woFinish)}
         : Object.fromEntries(new FormData(form, ev.submitter || undefined));
@@ -3570,18 +3582,29 @@ async function consegneOperative(box, esito = '') {
         form.elements.motivo.focus();
         return;
       }
+      const creating = form.dataset.woPath === '/order';
+      if (creating) values.submissionId = chiaveCreazioneIncarico(values);
+      form.dataset.woSaving = 'true';
       const buttons = [...form.querySelectorAll('button[type="submit"]:not(:disabled)')];
       buttons.forEach(b => b.disabled = true);
       feedback.textContent = 'Salvataggio…';
       const result = await assistantFetch('POST', base + form.dataset.woPath, values);
-      if (!box.isConnected) return;
-      if (result.status >= 200 && result.status < 300) {
+      const saved = result.status >= 200 && result.status < 300
+        && (!creating || !!result.data?.order?.id);
+      if (creating && saved && workOrderDraftSubmission?.key === values.submissionId) {
+        workOrderDraftSubmission = null;
+      }
+      delete form.dataset.woSaving;
+      if (!box.isConnected || !form.isConnected) return;
+      if (saved) {
         const label = form.dataset.woOk || (values.azione === 'accetta'
           ? 'Presa in carico registrata. L’incarico non è stato avviato.' : 'Consegna rifiutata.');
         await consegneOperative(box, label);
       } else {
         feedback.textContent = result.status ? (result.data.error || 'Salvataggio non riuscito.')
-          : 'Nessuna risposta dal server. Ricarica e verifica lo stato prima di riprovare.';
+          : creating
+            ? 'Risposta non ricevuta. Puoi riprovare senza cambiare i campi finché questa pagina resta aperta.'
+            : 'Nessuna risposta dal server. Ricarica e verifica lo stato prima di riprovare.';
         feedback.focus();
         buttons.forEach(b => b.disabled = false);
       }

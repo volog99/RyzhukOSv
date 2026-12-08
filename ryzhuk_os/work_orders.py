@@ -6,6 +6,7 @@ They are stored through ContractRepository and communicate through AgentMessageB
 
 from __future__ import annotations
 
+import hmac
 import uuid
 from math import isfinite
 from dataclasses import dataclass, replace
@@ -14,6 +15,7 @@ from .agent_message_bus import ACCEPT_HANDOFF_EVENT, AgentMessage, AgentMessageB
 from .contract_store import ContractRepository
 from .contracts.codec import register_contract
 from .contracts.common import ContractConflict, ContractValidationError
+from .contracts.events import EventEnvelope
 from .contracts.work_order import DataClassification
 
 WORK_ORDER_STATES = (
@@ -124,6 +126,20 @@ class WorkOrderClaimError(WorkOrderError):
     """The proposed worker no longer owns the same runnable revision."""
 
 
+_CREATION_RECEIPT = "ryzhukos.execution-work-order.creation-receipt.v1"
+
+
+class WorkOrderSubmissionConflict(WorkOrderError):
+    """The same submission was already used for a different order."""
+
+
+@dataclass(frozen=True)
+class WorkOrderSubmission:
+    order_id: str
+    operator_id: str
+    fingerprint: str
+
+
 class WorkOrderEngine:
     """Creates, assigns and advances durable work orders.
 
@@ -150,9 +166,10 @@ class WorkOrderEngine:
         budget_usd: float = 0.0,
         assigned_agent: str = "",
         data_classification: DataClassification = DataClassification.INTERNAL,
+        submission: WorkOrderSubmission | None = None,
     ) -> WorkOrder:
         order = WorkOrder(
-            id="wo_" + uuid.uuid4().hex,
+            id=submission.order_id if submission else "wo_" + uuid.uuid4().hex,
             title=title.strip(),
             objective=objective.strip(),
             project_id=project_id.strip(),
@@ -168,10 +185,30 @@ class WorkOrderEngine:
         )
         notice = None
         with self.repository.transaction():
+            if submission:
+                existing = self.repository.get(WorkOrder.CONTRACT_TYPE, order.id)
+                if existing is not None:
+                    if existing.project_id == order.project_id and any(
+                        event.event_type == _CREATION_RECEIPT
+                        and event.actor_id == submission.operator_id
+                        and hmac.compare_digest(
+                            str(event.data.get("fingerprint", "")), submission.fingerprint
+                        )
+                        for event in self.repository.events(order.id)
+                    ):
+                        return existing
+                    raise WorkOrderSubmissionConflict("L’invio è già legato a un altro incarico.")
             self.repository.save(order, expected_revision=0)
             persisted = self.get(order.id)
             if assigned_agent:
                 persisted, notice = self._record_assignment(persisted, assigned_agent)
+            if submission:
+                self.repository.append_event(EventEnvelope.new(
+                    _CREATION_RECEIPT, "ryzhukos://work-orders", order.id,
+                    {"fingerprint": submission.fingerprint}, order.id,
+                    actor_type="owner", actor_id=submission.operator_id,
+                    visibility="owner", project=order.project_id,
+                ))
         if notice is not None:
             self.bus.notify(notice)
         return persisted

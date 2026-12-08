@@ -223,6 +223,54 @@ class HandoffHttpTests(unittest.TestCase):
                          (saved["revision"], self.writer["id"]))
         self.assertEqual(self.runtime.bus.pending(self.review["id"]), [])
 
+    def test_same_creation_submission_replays_after_restart_without_second_assignment(self):
+        path = BASE + "/order"
+        payload = {
+            "titolo": "Guida", "obiettivo": "Controllo invio",
+            "agente": self.writer["id"], "submissionId": "4" * 32,
+        }
+
+        def request_order():
+            return self.request("POST", path, payload)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            result = [p.result(5) for p in (pool.submit(request_order), pool.submit(request_order))]
+        self.assertEqual([code for code, _ in result], [201, 201])
+        first = result[0][1]["order"]
+        self.assertEqual(result[1][1]["order"], first)
+        other_store = Store(self.path)
+        self.addCleanup(other_store.close)
+        other_runtime = GovernedAgentRuntime(other_store.contracts)
+        with patch.multiple(server, STORE=other_store, GOVERNED_RUNTIME=other_runtime):
+            self.assertEqual(request_order(), result[0])
+            self.assertEqual(self.request("POST", path, {**payload, "titolo": "Altro"})[0], 409)
+            self.assertEqual(self.request("POST", path, payload, token="test-operator-token")[0], 403)
+            another = self.request("POST", path, {**payload, "submissionId": "5" * 32})
+        self.assertEqual(another[0], 201)
+        self.assertNotEqual(another[1]["order"]["id"], first["id"])
+        self.assertEqual(len(other_runtime.work_orders.list()), 2)
+        self.assertEqual(len(other_runtime.bus.pending(self.writer["id"], task_id=first["id"])), 1)
+
+    def test_creation_receipt_failure_leaves_the_same_submission_retryable(self):
+        path = BASE + "/order"
+        payload = {
+            "titolo": "Guida", "obiettivo": "Controllo rollback della ricevuta",
+            "agente": self.writer["id"], "submissionId": "6" * 32,
+        }
+        original = self.store.contracts.append_event
+
+        def fail_receipt(event):
+            if event.event_type.endswith(".creation-receipt.v1"):
+                raise RuntimeError("test receipt write interrupted")
+            original(event)
+
+        with patch.object(self.store.contracts, "append_event", side_effect=fail_receipt):
+            self.assertEqual(self.request("POST", path, payload)[0], 500)
+        self.assertEqual(self.runtime.work_orders.list(), [])
+        self.assertEqual(self.runtime.bus.pending(self.writer["id"]), [])
+        self.assertEqual(self.request("POST", path, payload)[0], 201)
+        self.assertEqual(len(self.runtime.bus.pending(self.writer["id"])), 1)
+
     def test_create_decline_then_accept_and_verify_owner_audit(self):
         order = self.create()
         status, rejected = self.propose(order, self.review)

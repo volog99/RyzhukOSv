@@ -430,3 +430,21 @@ La verifica ampia della bozza precedente è arrivata a 2.878 test
 che non si importano senza pytest e test con punti di simulazione
 non più presenti. Non è un collaudo completo riuscito. Il problema del
 controllo degli allegati è stato corretto con la prova sopra.
+
+## Nuovi incarichi: riprovare dopo una risposta persa
+
+**Crea un incarico** riusa l'identificatore dell'ultimo invio se
+il modulo è rimasto uguale e la pagina è ancora aperta. Il server salva
+la ricevuta, l'ordine e la notifica nella stessa transazione. Ricevere
+lo stesso invio contemporaneamente o dopo un riavvio mostra l'ordine
+già registrato senza un'altra notifica. Se si riusa la stessa chiave
+con dati diversi, il server segnala il conflitto. Se la ricevuta non
+si salva, niente resta a metà e si può riprovare con la stessa chiave.
+Non è una protezione per chi ricarica la pagina o invia una nuova
+creazione. La protezione riguarda la creazione, non l'invio delle
+proposte di consegna.
+
+Verifica locale: 241 test mirati passati, inclusi HTTP e prova dello
+script del pannello. Verificati invii simultanei, riapertura dello
+stesso archivio, variazione dei dati e guasto durante la scrittura
+della ricevuta. Registro: 308 rotte su 308.

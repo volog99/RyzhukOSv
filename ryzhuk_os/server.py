@@ -13,10 +13,12 @@ from __future__ import annotations
 from .operating_spine import RyzhukOperatingSpine
 from .governed_runtime import GovernedAgentRuntime
 from .execution_plane import ExecutionRequest
+from .work_orders import WorkOrderSubmission, WorkOrderSubmissionConflict
 
 import base64
 import binascii
 import contextlib
+import hashlib
 import hmac
 import json
 import os
@@ -637,20 +639,43 @@ def _operating_handoff_create_order(_match, body, _query):
     try:
         title = _operating_text(body, "titolo", 120)
         objective = _operating_text(body, "obiettivo", 2000)
-        agent = _operating_owned_agent(_operating_text(body, "agente", 80))
+        agent_id = _operating_text(body, "agente", 80)
+        agent = _operating_owned_agent(agent_id)
         if not agent or not agent["enabled"]:
             return {"error": "Scegli un tuo agente attivo."}, 400
         if isinstance(body.get("budgetUsd"), bool):
             raise ValueError("Il tetto di spesa deve essere un numero non negativo.")
         budget_usd = float(body.get("budgetUsd") or 0)
+        classification = DataClassification(body.get("riservatezza", "confidential"))
+        owner_id = current_user_id()
+        submission = None
+        if "submissionId" in body:
+            nonce = body["submissionId"]
+            if not isinstance(nonce, str) or not re.fullmatch(r"[a-f0-9]{32}", nonce):
+                raise ValueError("Identificatore dell’invio non valido.")
+            order_id = "wo_" + hashlib.sha256(
+                f"work-order:{owner_id}:{nonce}".encode()
+            ).hexdigest()[:32]
+            fields = json.dumps(
+                [title, objective, agent_id, budget_usd, classification.value],
+                ensure_ascii=True, separators=(",", ":"), allow_nan=False,
+            )
+            digest_data = (order_id + "\0" + fields).encode()
+            fingerprint = hmac.new(TOKEN.encode(), digest_data, "sha256").hexdigest()
+            submission = WorkOrderSubmission(order_id, owner_id, fingerprint)
         order = GOVERNED_RUNTIME.work_orders.create(
-            project_id="locale-" + current_user_id(),
+            project_id="locale-" + owner_id,
             title=title,
             objective=objective,
-            assigned_agent=agent["id"],
+            assigned_agent=agent_id,
             budget_usd=budget_usd,
-            data_classification=DataClassification(body.get("riservatezza", "confidential")),
+            data_classification=classification,
+            submission=submission,
         )
+        if not _operating_owned_agent(order.assigned_agent):
+            return {"error": "L’incarico registrato non è più visibile per questo account."}, 409
+    except WorkOrderSubmissionConflict as exc:
+        return {"error": str(exc)}, 409
     except (TypeError, ValueError) as exc:
         return {"error": str(exc)}, 400
     return {"order": order.to_dict()}, 201
