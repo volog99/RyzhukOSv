@@ -760,3 +760,9 @@ Verifica: 314 test mirati e cinque controlli di sintassi JavaScript.
 La prova dello script controlla letture fallite, risposta incompleta,
 conferma conservata e assenza di un nuovo invio. La verifica in Chromium
 e con tecnologie assistive resta aperta.
+
+Mentre un salvataggio delle consegne attende risposta, lo stesso pannello
+non invia un'altra azione, neppure da un modulo diverso. Non la mette in
+coda: dopo la risposta bisogna avviarla esplicitamente. La prova dello
+script controlla entrambi i moduli. Passati 314 test mirati e cinque
+controlli di sintassi; nessun nuovo collaudo grafico.

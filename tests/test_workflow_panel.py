@@ -84,7 +84,10 @@ const handler = html.slice(html.indexOf("  for (const form of box.querySelectorA
 const button = {};
 const form = {dataset: {woPath: '/order', woOk: 'Incarico registrato.'},
   querySelectorAll: () => [button], isConnected: true};
-const box = {querySelectorAll: () => [form], isConnected: true};
+const otherButton = {};
+const otherForm = {dataset: {woPath: '/wo-2/finish-saved', woFinish: '3'},
+  querySelectorAll: () => [otherButton], isConnected: true};
+const box = {querySelectorAll: () => [form, otherForm], isConnected: true};
 const feedback = {focus() {}};
 let title = 'Guida';
 let sequence = 0;
@@ -102,6 +105,7 @@ const submit = () => form.onsubmit({preventDefault() {}});
 (async () => {
   const first = submit();
   await submit();
+  await otherForm.onsubmit({preventDefault() {}});
   assert.equal(calls.length, 1);
   assert.equal(calls[0].path, '/api/operating/handoffs/order');
   calls[0].resolve({status: 0, data: {}});
@@ -135,6 +139,12 @@ const submit = () => form.onsubmit({preventDefault() {}});
   calls[5].resolve({status: 201, data: {proposalId: 'consegna-salvata'}});
   await proposedAgain;
   assert.equal(updates.at(-1), 'Proposta registrata.');
+  const explicitAction = otherForm.onsubmit({preventDefault() {}});
+  assert.equal(calls.length, 7);
+  assert.equal(calls[6].path, '/api/operating/handoffs/wo-2/finish-saved');
+  assert.equal(calls[6].values.position, 3);
+  calls[6].resolve({status: 200, data: {}});
+  await explicitAction;
 })().catch(err => { console.error(err); process.exitCode = 1; });
 """, text=True, check=True, timeout=10)
 

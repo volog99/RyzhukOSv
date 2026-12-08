@@ -3368,6 +3368,7 @@ async function dogfoodingPanel(esito = '', draft = null) {
 }
 
 const workOrderDraftSubmissions = new Map();
+const workOrderPanelSaves = new WeakSet();
 
 function chiaveInvioOperativo(path, values) {
   const snapshot = JSON.stringify(values);
@@ -3577,7 +3578,7 @@ async function consegneOperative(box, esito = '') {
   for (const form of box.querySelectorAll('form[data-wo-path]')) {
     form.onsubmit = async ev => {
       ev.preventDefault();
-      if (form.dataset.woSaving === "true") return;
+      if (workOrderPanelSaves.has(box)) return;
       const values = form.dataset.woFinish
         ? {position: Number(form.dataset.woFinish)}
         : Object.fromEntries(new FormData(form, ev.submitter || undefined));
@@ -3601,18 +3602,18 @@ async function consegneOperative(box, esito = '') {
       }
       const preservesRetry = creating || proposing;
       if (preservesRetry) values.submissionId = chiaveInvioOperativo(path, values);
-      form.dataset.woSaving = 'true';
+      workOrderPanelSaves.add(box);
       const buttons = [...form.querySelectorAll('button[type="submit"]:not(:disabled)')];
       buttons.forEach(b => b.disabled = true);
       feedback.textContent = 'Salvataggio…';
-      const result = await assistantFetch('POST', base + path, values);
+      const result = await assistantFetch('POST', base + path, values)
+        .finally(() => workOrderPanelSaves.delete(box));
       const saved = result.status >= 200 && result.status < 300
         && (!creating || !!result.data?.order?.id)
         && (!proposing || !!result.data?.proposalId);
       if (preservesRetry && saved && workOrderDraftSubmissions.get(path)?.key === values.submissionId) {
         workOrderDraftSubmissions.delete(path);
       }
-      delete form.dataset.woSaving;
       if (!box.isConnected || !form.isConnected) return;
       if (saved) {
         const label = form.dataset.woOk || (values.azione === 'accetta'
