@@ -23,6 +23,7 @@ from .evaluation_score import EvaluationScore, calculate
 from .execution_plane import ExecutionPlane
 from .memory_fabric import MemoryFabric, MemoryRecord
 from .model_escalation import ModelEscalationController, RecoveryPlan
+from .model_gateway import CatalogEntry
 from .observability_fabric import ObservabilityFabric, TraceEvent
 from .output_budget_guard import OutputBudgetGuard
 from .recovery_controller import RecoveryController
@@ -98,6 +99,7 @@ class GovernedAgentRuntime:
     def prepare(
         self, work_order_id: str, *, model_alias: str = "", role: str = "",
         include_context: bool = True,
+        preview_models: tuple[CatalogEntry, ...] = (),
     ) -> PreparedWork:
         order = self.work_orders.get(work_order_id)
         if not order.assigned_agent:
@@ -107,7 +109,9 @@ class GovernedAgentRuntime:
         route_reason = ""
         if model_alias:
             try:
-                decision = self.route_model(order, alias=model_alias, role=role or "worker")
+                decision = self.route_model(
+                    order, alias=model_alias, role=role or "worker", preview_models=preview_models,
+                )
             except ContractValidationError as error:
                 route_allowed = False
                 route_reason = str(error)
@@ -253,7 +257,8 @@ class GovernedAgentRuntime:
         return child
 
     def route_model(
-        self, order: WorkOrder, *, alias: str = "", role: str = "worker"
+        self, order: WorkOrder, *, alias: str = "", role: str = "worker",
+        preview_models: tuple[CatalogEntry, ...] = (),
     ) -> ModelRouteDecision:
         if self.model_router is None or self.cost_store is None:
             raise RuntimeError("model routing requires gateway and cost_store")
@@ -286,7 +291,12 @@ class GovernedAgentRuntime:
             mission_spent_usd=self._recorded_task_spend(order.id),
             reason=order.objective + "; adaptive: " + plan.reason,
         )
-        decision = self.model_router.choose(request, store=self.cost_store)
+        router = self.model_router
+        if preview_models and order.data_classification in {
+            DataClassification.PUBLIC, DataClassification.INTERNAL,
+        }:
+            router = CostModelRouter(router.gateway.with_preview_models(preview_models), self.bus)
+        decision = router.choose(request, store=self.cost_store)
         self._trace(
             order,
             "model.route",

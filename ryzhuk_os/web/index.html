@@ -3478,7 +3478,9 @@ async function consegneOperative(box, esito = '') {
       ? 'Nessun servizio locale isolato verificato. Nessun ripiego online.'
       : (reason || 'Nessun modello verificabile per questo incarico.');
     result.textContent = status === 200 && data?.routeAllowed
-      ? 'Candidato da catalogo: ' + data.modelId + '. Disponibilità del servizio non ancora verificata.'
+      ? data.localInventory
+        ? 'Candidato rilevato sul computer: ' + data.modelId + '. Isolamento ed esecuzione non verificati.'
+        : 'Candidato da catalogo: ' + data.modelId + '. Disponibilità del servizio non ancora verificata.'
       : blocked;
   };
   for (const form of box.querySelectorAll('form[data-wo-path]')) {

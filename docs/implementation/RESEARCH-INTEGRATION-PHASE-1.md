@@ -309,3 +309,20 @@ bozza con risposta persa in ambiente simulato. Il collaudo visivo
 resta separato. Principio di riferimento:
 [richieste con chiavi di ripetizione](https://docs.stripe.com/api/idempotent_requests).
 Nessun file copiato e nessuna dipendenza aggiunta.
+
+## I candidati locali vengono dall'inventario, non da una lista finta
+
+Per gli incarichi pubblici o interni, l'anteprima consulta la lista modelli
+di Ollama sullo stesso computer, senza inviare obiettivi o richieste di
+generazione. Valuta solo tag presenti nell'inventario, con un profilo
+abilitato e adatto al ruolo, rispettando il contesto dichiarato.
+Non usa proxy o reindirizzamenti. La presenza nell'inventario non attesta
+l'isolamento: l'anteprima degli incarichi riservati non usa questo
+elenco e resta bloccata senza una verifica distinta.
+
+149 prove locali passate, incluso il percorso HTTP con inventario
+fittizio e il rifiuto dei profili disabilitati o indicati come remoti.
+Sintassi dei cinque script verificata. Non è stato provato un servizio
+Ollama del proprietario e non è stata effettuata generazione. Riferimento:
+[API di inventario Ollama](https://docs.ollama.com/api/tags).
+Nessuna nuova dipendenza.

@@ -194,6 +194,28 @@ class HandoffHttpTests(unittest.TestCase):
         self.assertEqual(allowed["context"], {})
         self.assertEqual(self.runtime.work_orders.get(order["id"]).state, "assigned")
 
+    def test_preview_uses_inventory_only_for_a_non_confidential_order(self):
+        internal_order = self.create(riservatezza="internal")
+        private_order = self.create()
+        entries = (
+            CatalogEntry("Ollama", "Demo", "ollama/fake", ("economy-fast",), 20000,
+                         "free", free=True),
+        )
+        with patch.object(server.local_team, "preview_catalog", return_value=entries) as probe:
+            args = {"modelAlias": "economy-fast", "previewOnly": True}
+            code, internal = self.request("POST",
+                f"/api/operating/work-orders/{internal_order['id']}/prepare", args)
+            self.assertEqual(code, 200, internal)
+            self.assertTrue(internal["routeAllowed"])
+            self.assertTrue(internal["localInventory"])
+            self.assertEqual(internal["context"], {})
+            code, private = self.request("POST",
+                f"/api/operating/work-orders/{private_order['id']}/prepare", args)
+            self.assertEqual(code, 200, private)
+            self.assertFalse(private["routeAllowed"])
+            self.assertFalse(private["localInventory"])
+            probe.assert_called_once_with()
+
     def test_invalid_budget_or_classification_is_rejected(self):
         payload = {"titolo": "Guida", "obiettivo": "Prova", "agente": self.writer["id"]}
         for extra in ({"budgetUsd": "NaN"}, {"budgetUsd": -1}, {"budgetUsd": True},

@@ -15,6 +15,7 @@ Non duplica niente di gia' esistente:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -23,8 +24,70 @@ import httpx
 
 from . import embeddings, local_model_profile, model_routing
 from .contracts.common import ContractValidationError
+from .model_gateway import CatalogEntry
 
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
+
+def preview_catalog(
+    dest_dir: Path | str = local_model_profile.DEFAULT_ARCHIVE_DIR,
+) -> tuple[CatalogEntry, ...]:
+    """Inventory only: uses a fixed loopback URL and never sends an incarico."""
+    try:
+        profiles = local_model_profile.list_profiles(dest_dir)
+        eligible = {
+            p["ollama_tag"]: p for p in profiles
+            if isinstance(p, dict) and isinstance(p.get("ollama_tag"), str)
+            and p.get("enabled", True)
+            and (p.get("quality") or {}).get("status") != "disabled"
+        }
+        if not eligible:
+            return ()
+        response = httpx.get(
+            DEFAULT_BASE_URL + "/api/tags", timeout=1.5,
+            follow_redirects=False, trust_env=False,
+        )
+        response.raise_for_status()
+        installed = response.json().get("models") or []
+    except (OSError, httpx.HTTPError, AttributeError, ValueError):
+        return ()
+
+    capability_by_role = {
+        "general": {"balanced-general", "economy-fast"},
+        "code": {"coding-strong"},
+        "review": {"independent-review"},
+        "router": {"economy-fast"},
+    }
+    entries = []
+    for row in installed[:64] if isinstance(installed, list) else ():
+        if not isinstance(row, dict):
+            continue
+        tag = row.get("name")
+        if not isinstance(tag, str) or not re.fullmatch(r"[A-Za-z0-9._:/-]{1,160}", tag):
+            continue
+        if tag.lower().endswith(("-cloud", ":cloud")) or row.get("remote_model") or row.get("remote_host"):
+            continue
+        if tag not in eligible or type(row.get("size")) is not int or row["size"] <= 0:
+            continue
+        profile = eligible[tag]
+        roles = profile.get("roles")
+        assigned = roles.get("assigned", ()) if isinstance(roles, dict) else ()
+        aliases = {
+            alias
+            for role in assigned if isinstance(role, str)
+            for alias in capability_by_role.get(role, ())
+        } if isinstance(assigned, (list, tuple)) else set()
+        if not aliases:
+            continue
+        try:
+            window = int(local_model_profile.resolve_request_params(profile)["parameters"]["num_ctx"])
+            entries.append(CatalogEntry(
+                "Ollama", tag, "ollama/" + tag,
+                tuple(sorted(aliases)), window, "free", free=True,
+            ))
+        except (ContractValidationError, TypeError, ValueError, OverflowError):
+            continue
+    return tuple(entries)
+
 
 # RFC-011 §3.3 (fonti verificate il 2026-09-28, ADR-096): squadra iniziale per
 # i modelli gia' installati sul PC del proprietario. `roles` = {ruolo: priorita'},

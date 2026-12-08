@@ -720,11 +720,18 @@ def _operating_work_order_prepare(match, body, _query):
         order = GOVERNED_RUNTIME.work_orders.get(match.group(1))
         if not _operating_owned_agent(order.assigned_agent):
             return {"error": "Incarico non trovato."}, 404
+        preview_only = body.get("previewOnly") is True
+        local_models = ()
+        if preview_only and order.data_classification in {
+            DataClassification.PUBLIC, DataClassification.INTERNAL,
+        }:
+            local_models = local_team.preview_catalog()
         prepared = GOVERNED_RUNTIME.prepare(
             match.group(1),
             model_alias=str(body.get("modelAlias", "")).strip(),
             role=str(body.get("role", "")).strip(),
-            include_context=body.get("previewOnly") is not True,
+            include_context=not preview_only,
+            preview_models=local_models,
         )
         return {
             "workOrderId": prepared.work_order_id,
@@ -733,6 +740,7 @@ def _operating_work_order_prepare(match, body, _query):
             "modelId": prepared.model_id,
             "routeAllowed": prepared.route_allowed,
             "routeReason": prepared.route_reason,
+            "localInventory": any(e.model_id == prepared.model_id for e in local_models),
         }
     except (RuntimeError, TypeError, ValueError) as exc:
         return {"error": str(exc)}, 400

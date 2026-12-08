@@ -1,6 +1,7 @@
 """Private routing and budget checks without model/provider calls."""
 
 import unittest
+from ryzhuk_os import local_team
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from dataclasses import replace
@@ -143,3 +144,29 @@ class GovernedModelLimitsTests(unittest.TestCase):
                 outcome = runtime.recover("wo", cycle, unexpected, failure_class=failure)
                 self.assertEqual(outcome.status, "stop")
                 self.assertEqual(outcome.attempts, 0)
+
+    def test_inventory_accepts_only_enabled_existing_local_model_profiles(self):
+        profiles = [
+            {"ollama_tag": "good:latest", "roles": {"assigned": ["general", "code"]},
+             "generation": {"num_ctx": 4000}},
+            {"ollama_tag": "cloud:latest", "roles": {"assigned": ["general"]}},
+            {"ollama_tag": "disabled:latest", "enabled": False, "roles": {"assigned": ["general"]}},
+        ]
+        rows = [
+            {"name": "good:latest", "size": 20},
+            {"name": "cloud:latest", "size": 20, "remote_host": "proxy.invalid"},
+            {"name": "disabled:latest", "size": 20},
+            {"name": "missing-profile", "size": 20},
+        ]
+        with patch.object(local_team.local_model_profile, "list_profiles", return_value=profiles),              patch.object(local_team.httpx, "get") as get:
+            get.return_value.json.return_value = {"models": rows}
+            found = local_team.preview_catalog()
+            get.assert_called_once_with(
+                "http://127.0.0.1:11434/api/tags", timeout=1.5,
+                follow_redirects=False, trust_env=False,
+            )
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].model_id, "ollama/good:latest")
+        self.assertIn("coding-strong", found[0].capabilities)
+        preview = Gateway(environ={}).with_preview_models(found)
+        self.assertFalse(preview.offline_verified("Ollama"))

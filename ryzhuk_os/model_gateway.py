@@ -646,6 +646,20 @@ class Gateway:
                 seen.add(entry.model_id)
         return tuple(ordered)
 
+    def with_preview_models(self, entries: Sequence[CatalogEntry]) -> "Gateway":
+        """Build one request-local catalog; inventory never grants isolation."""
+        current = {entry.model_id for entry in self._roster}
+        extras = []
+        for entry in entries:
+            if entry.model_id not in current and entry.provider == "Ollama":
+                extras.append(entry)
+                current.add(entry.model_id)
+        return Gateway(
+            providers=tuple(self._providers.values()), roster=(*self._roster, *extras),
+            environ=self._environ, breakers=self._breakers,
+            offline_providers=self._offline_providers,
+        )
+
     def sync_openrouter_catalog(
         self,
         payload: Mapping[str, object],
