@@ -57,9 +57,7 @@ def probe_ollama(
     open_url = opener or urllib.request.urlopen
     try:
         with open_url(url + "/api/tags", timeout=timeout) as response:
-            payload = json.loads(
-                response.read().decode("utf-8", errors="replace") or "{}"
-            )
+            payload = json.loads(response.read().decode("utf-8", errors="replace") or "{}")
         count = len(payload.get("models") or []) if isinstance(payload, dict) else 0
         result = (True, f"Ollama risponde su {url}: {count} modelli installati.")
     except (OSError, ValueError, urllib.error.URLError):
@@ -117,17 +115,12 @@ def health_report(
     mode = assistant_adapter.governor_mode(store)
     emergency = assistant_adapter.emergency_indicators(store, compute_control)
     blocked = any(bool(indicator["active"]) for indicator in emergency.values())
-    base = assistant_adapter.core_health_checks(
-        store, mode, store.tools.summary(), blocked
-    )
+    base = assistant_adapter.core_health_checks(store, mode, store.tools.summary(), blocked)
     checks = [
-        HealthCheck(c.component, c.status, c.detail or _core_details(c, mode.value))
-        for c in base
+        HealthCheck(c.component, c.status, c.detail or _core_details(c, mode.value)) for c in base
     ]
     reachable, sentence = (ollama or probe_ollama)()
-    checks.append(
-        HealthCheck("ollama", "healthy" if reachable else "degraded", sentence)
-    )
+    checks.append(HealthCheck("ollama", "healthy" if reachable else "degraded", sentence))
     if scheduler is not None:
         running = bool(getattr(scheduler, "running", False))
         checks.append(
@@ -144,8 +137,9 @@ def health_report(
     if terminals is not None:
         sessions = terminals.list_sessions()
         alive = sum(1 for s in sessions if s.get("alive"))
-        checks.append(HealthCheck("terminale", "healthy", f"{alive} sessioni attive su {
-                    len(sessions)}."))
+        checks.append(
+            HealthCheck("terminale", "healthy", f"{alive} sessioni attive su {len(sessions)}.")
+        )
     report = summarize(checks)
     report["items"] = [
         {
@@ -165,9 +159,7 @@ def health_report(
 def _iso(timestamp: float | None) -> str | None:
     if not timestamp:
         return None
-    return dt.datetime.fromtimestamp(timestamp, tz=dt.timezone.utc).isoformat(
-        timespec="seconds"
-    )
+    return dt.datetime.fromtimestamp(timestamp, tz=dt.timezone.utc).isoformat(timespec="seconds")
 
 
 def _entry(
@@ -240,11 +232,7 @@ def errors_report(
                 "salute-" + str(row.get("component")),
                 "grave" if status == "unavailable" else "degradato",
                 "salute",
-                (
-                    f"{label} non disponibile"
-                    if status == "unavailable"
-                    else f"{label} degradato"
-                ),
+                (f"{label} non disponibile" if status == "unavailable" else f"{label} degradato"),
                 cause=str(row.get("detail") or ""),
                 suggestion=ollama_hint if row.get("component") == "ollama" else "",
             )
@@ -301,9 +289,7 @@ def active_model(store: Any) -> dict[str, Any]:
             " WHERE model != '' AND model != 'sconosciuto'"
             " ORDER BY created_at DESC, rowid DESC LIMIT 1"
         )
-    except (
-        Exception
-    ):  # noqa: BLE001 - un registro illeggibile non deve rompere la plancia
+    except Exception:  # noqa: BLE001 - un registro illeggibile non deve rompere la plancia
         row = None
     if not row:
         return empty

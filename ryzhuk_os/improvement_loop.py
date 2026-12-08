@@ -14,7 +14,7 @@ class EvaluationEvidence:
     outcome: str
     failures: tuple[str, ...] = ()
     strengths: tuple[str, ...] = ()
-    metrics: dict[str, float] = None
+    metrics: dict[str, float] | None = None
 
     def to_dict(self):
         return asdict(self)

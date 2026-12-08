@@ -12,12 +12,11 @@ def test_changed_host_key_quarantines_and_config_round_trips_unknown_lines():
     first = registry.trust(RemoteHostProfile("h", "host"), "key-a")
     assert first.state == "trusted"
     assert registry.trust(first, "key-b").state == "quarantined"
-    source = "# comment\nInclude conf.d/*\nHost app\n    ProxyJump jump\n    UnknownDirective keep\n"
-    rendered = SshConfig(source).preview_option("app", "Port", "2222")
-    assert (
-        "# comment\nInclude conf.d/*\n" in rendered
-        and "UnknownDirective keep\n" in rendered
+    source = (
+        "# comment\nInclude conf.d/*\nHost app\n    ProxyJump jump\n    UnknownDirective keep\n"
     )
+    rendered = SshConfig(source).preview_option("app", "Port", "2222")
+    assert "# comment\nInclude conf.d/*\n" in rendered and "UnknownDirective keep\n" in rendered
 
 
 def test_stale_perception_node_cannot_be_clicked_after_spa_mutation():

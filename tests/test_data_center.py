@@ -39,9 +39,7 @@ class TestDataCenterHttp(ServerCase):
         self.assertIn("vaultIntegrity", body)
 
     def test_the_capture_route(self):
-        status, body = self.call(
-            "POST", "/api/data/capture", {"event_id": "e1", "text": "x"}
-        )
+        status, body = self.call("POST", "/api/data/capture", {"event_id": "e1", "text": "x"})
         self.assertEqual(status, 200)
         self.assertTrue(body["integrity"])
 

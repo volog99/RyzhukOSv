@@ -80,9 +80,7 @@ class TestExportToOllama(unittest.TestCase):
                     "ggufHash": "a" * 64,
                 }
 
-            result = lab.export_to_ollama(
-                "e1", "ryzhuk-smoke:0.1", exporter=fake_exporter
-            )
+            result = lab.export_to_ollama("e1", "ryzhuk-smoke:0.1", exporter=fake_exporter)
             self.assertEqual(result["ollamaName"], "ryzhuk-smoke:0.1")
             artifact = lab.control_plane.registry.artifact("ollama-ryzhuk-smoke:0.1")
             self.assertIsNotNone(artifact)
@@ -90,9 +88,7 @@ class TestExportToOllama(unittest.TestCase):
             self.assertIn("base", artifact.provenance)
             self.assertIn("r1", artifact.provenance)
             self.assertIn("ds", artifact.provenance)
-            self.assertEqual(
-                lab.control_plane.registry.slot("candidate").artifact_id, artifact.id
-            )
+            self.assertEqual(lab.control_plane.registry.slot("candidate").artifact_id, artifact.id)
 
 
 class TestEvaluateCandidate(unittest.TestCase):
@@ -145,9 +141,9 @@ class TestPromotionRequiresOwnerToken(unittest.TestCase):
                 expires_at="9999-01-01T00:00:00Z",
             )
             with self.assertRaises(ContractValidationError):
-                PromotionManager(
-                    lab.control_plane.registry, now="2000-01-01T00:00:00Z"
-                ).promote(bad_token, candidate_id)
+                PromotionManager(lab.control_plane.registry, now="2000-01-01T00:00:00Z").promote(
+                    bad_token, candidate_id
+                )
             # rimane Candidate: nessuna promozione a Stable senza token valido
             self.assertEqual(lab.control_plane.registry.slot("stable").artifact_id, "")
 

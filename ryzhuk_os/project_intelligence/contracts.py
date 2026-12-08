@@ -64,9 +64,7 @@ class EvidenceRef:
         if len(self.content_hash) != 64 or any(
             c not in "0123456789abcdef" for c in self.content_hash.lower()
         ):
-            raise ProjectIntelligenceError(
-                "PI_VALIDATION", "evidence hash must be sha256"
-            )
+            raise ProjectIntelligenceError("PI_VALIDATION", "evidence hash must be sha256")
         require_text("kind", self.kind)
 
     def to_dict(self) -> dict:
@@ -98,9 +96,7 @@ class KnowledgeEntity:
         ):
             require_text(name, value)
         if self.revision < 1:
-            raise ProjectIntelligenceError(
-                "PI_VALIDATION", "entity revision must be positive"
-            )
+            raise ProjectIntelligenceError("PI_VALIDATION", "entity revision must be positive")
 
     def to_dict(self) -> dict:
         return {
@@ -133,9 +129,7 @@ class KnowledgeRelation:
         ):
             require_text(name, value)
         if self.source_id == self.target_id:
-            raise ProjectIntelligenceError(
-                "PI_VALIDATION", "a relation cannot point to itself"
-            )
+            raise ProjectIntelligenceError("PI_VALIDATION", "a relation cannot point to itself")
 
     def to_dict(self) -> dict:
         return {
@@ -177,13 +171,9 @@ class KnowledgeClaim:
                 "PI_VALIDATION", "claim confidence must be between 0 and 1"
             )
         if self.status == "verified" and not self.evidence:
-            raise ProjectIntelligenceError(
-                "PI_VALIDATION", "verified claims require evidence"
-            )
+            raise ProjectIntelligenceError("PI_VALIDATION", "verified claims require evidence")
         if self.revision < 1:
-            raise ProjectIntelligenceError(
-                "PI_VALIDATION", "claim revision must be positive"
-            )
+            raise ProjectIntelligenceError("PI_VALIDATION", "claim revision must be positive")
 
     def to_dict(self) -> dict:
         return {

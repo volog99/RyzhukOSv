@@ -65,9 +65,7 @@ def wrap(parts: list[str], cwd: str, strict: bool = False) -> list[str] | None:
     """
     if not available():
         if strict:
-            raise SandboxUnavailable(
-                "Docker is unavailable and strict isolation is required"
-            )
+            raise SandboxUnavailable("Docker is unavailable and strict isolation is required")
         return None
     return [
         "docker",

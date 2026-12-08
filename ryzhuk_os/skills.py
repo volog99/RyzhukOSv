@@ -49,9 +49,7 @@ def _split_requires(value: str) -> list[str]:
 def missing_dependencies(skill: dict, root: Path = ROOT) -> list[str]:
     """Le skill richieste che non sono installate: vuoto significa installabile."""
     installed = {installed["name"] for installed in list_skills(root)}
-    return [
-        required for required in skill.get("requires", []) if required not in installed
-    ]
+    return [required for required in skill.get("requires", []) if required not in installed]
 
 
 def list_skills(root: Path = ROOT) -> list[dict]:
@@ -113,9 +111,7 @@ def _safe(name: str) -> str:
     return re.sub(r"[^\w\-]+", "-", (name or "").strip()).strip("-")
 
 
-def save_skill(
-    name: str, description: str, body: str, root: Path = ROOT, requires=()
-) -> dict:
+def save_skill(name: str, description: str, body: str, root: Path = ROOT, requires=()) -> dict:
     """Scrive (o sostituisce) una skill. Il nome diventa la cartella."""
     name = _safe(name)
     if not name:

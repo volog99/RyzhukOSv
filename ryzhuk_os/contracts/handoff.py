@@ -53,16 +53,12 @@ class Handoff:
         if self.from_office == self.to_office:
             raise ContractValidationError("a handoff must cross two different offices")
         if not self.evidence:
-            raise ContractValidationError(
-                "a handoff needs at least one evidence reference"
-            )
+            raise ContractValidationError("a handoff needs at least one evidence reference")
         if (
             self.status in (HandoffStatus.ACCEPTED, HandoffStatus.COMPLETED)
             and not self.received_evidence
         ):
-            raise ContractValidationError(
-                "an accepted handoff needs the received evidence"
-            )
+            raise ContractValidationError("an accepted handoff needs the received evidence")
         if self.status is HandoffStatus.REJECTED and not self.note.strip():
             raise ContractValidationError("a rejected handoff needs a reason")
         if self.revision < 0:

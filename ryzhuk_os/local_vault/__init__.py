@@ -60,14 +60,10 @@ class LocalAccessVault:
             or parsed.hostname is None
             or not parsed.hostname.isascii()
         ):
-            raise ContractValidationError(
-                "credential requires an exact HTTPS ASCII origin"
-            )
+            raise ContractValidationError("credential requires an exact HTTPS ASCII origin")
 
 
 def api_egress(value: TaintedValue) -> str:
     if not value.api_safe():
-        raise ContractValidationError(
-            "local-only or credential data cannot cross API egress"
-        )
+        raise ContractValidationError("local-only or credential data cannot cross API egress")
     return value.value

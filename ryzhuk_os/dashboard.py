@@ -73,11 +73,7 @@ def model_roster(
     from ryzhuk_os import providers as _providers
 
     raw = installed if installed is not None else _providers.installed_models_detailed()
-    caps = (
-        capabilities
-        if capabilities is not None
-        else local_catalog_sync.load_capabilities()
-    )
+    caps = capabilities if capabilities is not None else local_catalog_sync.load_capabilities()
     local_entries = local_catalog_sync.local_catalog_entries(raw, caps, vram_gb)
     return [catalog_entry_dict(entry) for entry in (*ROSTER, *local_entries)]
 
@@ -153,9 +149,7 @@ def staffing(agents: list[dict], credentials: list[dict] | None = None) -> list[
                 ),
                 "",
             )
-            pronto = bool(agent_id) and (
-                provider.lower() == "ollama" or bool(credential_id)
-            )
+            pronto = bool(agent_id) and (provider.lower() == "ollama" or bool(credential_id))
             roles.append(
                 {
                     "role": role,
@@ -186,9 +180,7 @@ def ready_count(rows: list[dict]) -> dict:
     Un ruolo coperto ma senza chiave non e' pronto: dire il contrario sarebbe
     una bugia comoda.
     """
-    return {
-        row["office"]: sum(1 for role in row["roles"] if role["ready"]) for row in rows
-    }
+    return {row["office"]: sum(1 for role in row["roles"] if role["ready"]) for row in rows}
 
 
 def credential_for_provider(credentials: list[dict], provider: str) -> str:
@@ -330,9 +322,7 @@ def parse_office_draft(text: str) -> dict | None:
         return None
     if not isinstance(data, dict):
         return None
-    return {
-        field: data.get(field, "") for field in OFFICE_DRAFT_FIELDS if field in data
-    }
+    return {field: data.get(field, "") for field in OFFICE_DRAFT_FIELDS if field in data}
 
 
 def validate_office_draft(draft: dict) -> tuple[str, ...]:

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
 from .dynamic_workflow import DynamicPlan, DynamicWorkflow, WorkflowAction, WorkflowSignal
-from .mirofish_tool import MiroFishTool, MiroFishError
+from .mirofish_tool import MiroFishError, MiroFishTool
 
 
 @dataclass(frozen=True)
@@ -116,18 +116,12 @@ class MiroFishWorkflowBridge:
         min_confidence: float | None = None,
         agent_selector: Callable[[str], str] | None = None,
     ) -> DynamicPlan:
-        threshold = (
-            self.policy.min_confidence
-            if min_confidence is None
-            else min_confidence
-        )
+        threshold = self.policy.min_confidence if min_confidence is None else min_confidence
         if not 0.0 <= threshold <= 1.0:
             raise ValueError("min_confidence must be between 0 and 1")
 
         action = (
-            WorkflowAction.CONTINUE
-            if evidence.confidence >= threshold
-            else WorkflowAction.REVIEW
+            WorkflowAction.CONTINUE if evidence.confidence >= threshold else WorkflowAction.REVIEW
         )
         reason = (
             f"MiroFish evidence confidence={evidence.confidence:.3f}; "

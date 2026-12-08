@@ -122,9 +122,7 @@ class TestStaffing(unittest.TestCase):
             "model": "gpt-6-astra",
             "credentialId": "k1",
         }
-        rows = staffing(
-            [agent], [{"id": "k1", "provider": "OpenAI", "label": "mia chiave"}]
-        )
+        rows = staffing([agent], [{"id": "k1", "provider": "OpenAI", "label": "mia chiave"}])
         slot = next(r for r in rows[0]["roles"] if r["role"] == role)
         self.assertEqual(slot["agentId"], "a1")
         self.assertEqual(slot["provider"], "OpenAI")
@@ -255,16 +253,12 @@ class TestValidateOfficeDraft(unittest.TestCase):
     def test_the_reviewer_must_be_among_the_roles(self):
         draft = _valid_draft()
         draft["reviewer"] = "Sconosciuto"
-        self.assertIn(
-            "il reviewer deve essere fra i ruoli", validate_office_draft(draft)
-        )
+        self.assertIn("il reviewer deve essere fra i ruoli", validate_office_draft(draft))
 
     def test_lead_and_reviewer_must_differ(self):
         draft = _valid_draft()
         draft["reviewer"] = "Legal Lead"
-        self.assertIn(
-            "lead e reviewer devono essere ruoli diversi", validate_office_draft(draft)
-        )
+        self.assertIn("lead e reviewer devono essere ruoli diversi", validate_office_draft(draft))
 
     def test_duplicate_roles_are_reported(self):
         draft = _valid_draft()

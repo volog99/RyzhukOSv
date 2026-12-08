@@ -49,18 +49,14 @@ class ModelLabService:
         self.evaluations: dict[str, dict] = {}
         self.governed_pipeline = GovernedModelPipeline(self.control_plane.registry)
 
-    def register_dataset(
-        self, dataset_id: str, *, approved: bool, revoked: bool = False
-    ) -> dict:
+    def register_dataset(self, dataset_id: str, *, approved: bool, revoked: bool = False) -> dict:
         self.dataset_policy[dataset_id] = {"approved": approved, "revoked": revoked}
         return {"id": dataset_id, **self.dataset_policy[dataset_id]}
 
     def preflight(self, recipe: TrainingRecipe) -> dict:
         artifact = self.control_plane.registry.artifact(recipe.base_artifact_id)
         if artifact is None:
-            raise ContractValidationError(
-                "unknown base artifact: " + recipe.base_artifact_id
-            )
+            raise ContractValidationError("unknown base artifact: " + recipe.base_artifact_id)
         if recipe.kind == "qlora" and is_qwen3_5_family(
             artifact.id,
             recipe.base_artifact_id,
@@ -73,21 +69,11 @@ class ModelLabService:
         if recipe.kind in {"sft", "lora", "qlora", "dpo", "reward"}:
             policy = self.dataset_policy.get(recipe.dataset_id, {})
             if not policy.get("approved") or policy.get("revoked"):
-                raise ContractValidationError(
-                    "dataset is not approved for new derivations"
-                )
+                raise ContractValidationError("dataset is not approved for new derivations")
             if artifact.kind in {"gguf", "quantized"}:
-                raise ContractValidationError(
-                    "quantized-only artifact cannot be used for training"
-                )
-        if (
-            recipe.kind == "merge"
-            and recipe.tokenizer_id
-            and recipe.tokenizer_id != artifact.id
-        ):
-            raise ContractValidationError(
-                "merge rejects a tokenizer incompatible with its base"
-            )
+                raise ContractValidationError("quantized-only artifact cannot be used for training")
+        if recipe.kind == "merge" and recipe.tokenizer_id and recipe.tokenizer_id != artifact.id:
+            raise ContractValidationError("merge rejects a tokenizer incompatible with its base")
         return {
             "recipe": recipe.to_dict(),
             "fingerprint": recipe.fingerprint(),
@@ -100,9 +86,7 @@ class ModelLabService:
         self.recipes[recipe.id] = recipe
         return recipe.to_dict()
 
-    def run(
-        self, recipe_id: str, experiment_id: str, idempotency_key: str, seed: int = 0
-    ) -> dict:
+    def run(self, recipe_id: str, experiment_id: str, idempotency_key: str, seed: int = 0) -> dict:
         if idempotency_key in self._by_key:
             return self.experiments[self._by_key[idempotency_key]].to_dict()
         recipe = self.recipes.get(recipe_id)
@@ -120,9 +104,7 @@ class ModelLabService:
         idempotency_key: str,
         seed: int,
     ) -> dict:
-        run = ExperimentRun(
-            experiment_id, recipe.id, idempotency_key, status="running", seed=seed
-        )
+        run = ExperimentRun(experiment_id, recipe.id, idempotency_key, status="running", seed=seed)
         artifact_id = f"experiment-{experiment_id}"
         artifact = ModelArtifact(
             id=artifact_id,
@@ -174,9 +156,7 @@ class ModelLabService:
                 state=LeaseState.RUNNING,
             )
 
-        run = ExperimentRun(
-            experiment_id, recipe.id, idempotency_key, status="running", seed=seed
-        )
+        run = ExperimentRun(experiment_id, recipe.id, idempotency_key, status="running", seed=seed)
         # visibile a GET /api/model-lab/state durante il run
         self.experiments[experiment_id] = run
 
@@ -189,9 +169,7 @@ class ModelLabService:
                 live, metrics={**live.metrics, "progress": progress}
             )
 
-        executor = self.local_executor or LocalGpuExecutor(
-            control_service=self.control_service
-        )
+        executor = self.local_executor or LocalGpuExecutor(control_service=self.control_service)
         result = executor.run(
             recipe_path=recipe_path,
             output_dir=output_dir,
@@ -205,20 +183,14 @@ class ModelLabService:
         artifact_id = f"experiment-{experiment_id}"
         status = result["status"]
         if status == "completed":
-            adapter_path = Path(
-                str(result.get("adapter_path") or output_dir / "adapter")
-            )
+            adapter_path = Path(str(result.get("adapter_path") or output_dir / "adapter"))
             artifact_hash = (
-                _hash_tree(adapter_path)
-                if adapter_path.exists()
-                else recipe.fingerprint()
+                _hash_tree(adapter_path) if adapter_path.exists() else recipe.fingerprint()
             )
             artifact = ModelArtifact(
                 id=artifact_id,
                 hash=artifact_hash,
-                kind=(
-                    "lora" if recipe.kind in {"sft", "lora", "qlora"} else "checkpoint"
-                ),
+                kind=("lora" if recipe.kind in {"sft", "lora", "qlora"} else "checkpoint"),
                 base_id=recipe.base_artifact_id,
                 path=str(adapter_path),
                 provenance=(
@@ -291,9 +263,7 @@ class ModelLabService:
             raise ContractValidationError("experiment not completed: " + experiment_id)
         adapter_path = str(experiment.metrics.get("adapterPath") or "")
         if not adapter_path or not Path(adapter_path).exists():
-            raise ContractValidationError(
-                "adapter not found for experiment: " + experiment_id
-            )
+            raise ContractValidationError("adapter not found for experiment: " + experiment_id)
         recipe = self.recipes.get(experiment.recipe_id)
         recipe_params = recipe.parameters if recipe else {}
         resolved_base = (
@@ -302,9 +272,7 @@ class ModelLabService:
             or str(recipe_params.get("baseModel") or "")
         )
         if not resolved_base:
-            raise ContractValidationError(
-                "baseModelId missing: pass it or set it in the recipe"
-            )
+            raise ContractValidationError("baseModelId missing: pass it or set it in the recipe")
         output_dir = self.runs_dir / experiment_id / "export"
         result = exporter(
             resolved_base,
@@ -385,7 +353,7 @@ class ModelLabService:
             comparator=comparator,
         )
         passed = bool(report.get("passed", report.get("candidateWins", False)))
-        evidence = f"golden:{candidate_id}:{ sha256( json.dumps( report, sort_keys=True).encode()).hexdigest()}"
+        evidence = f"golden:{candidate_id}:{sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()}"
         return {
             "candidateId": candidate_id,
             "passed": passed,
@@ -393,9 +361,7 @@ class ModelLabService:
             "report": report,
         }
 
-    def transition_probe(
-        self, from_id: str, to_id: str, before: dict, after: dict
-    ) -> dict:
+    def transition_probe(self, from_id: str, to_id: str, before: dict, after: dict) -> dict:
         brief = build_brief(from_id, to_id, before, after)
         return {
             "summary": summarize(brief),
@@ -441,9 +407,7 @@ class ModelLabService:
             "base": self.control_plane.state(),
             "recipes": [r.to_dict() for r in self.recipes.values()],
             "experiments": [x.to_dict() for x in self.experiments.values()],
-            "datasets": [
-                {"id": key, **value} for key, value in self.dataset_policy.items()
-            ],
+            "datasets": [{"id": key, **value} for key, value in self.dataset_policy.items()],
             "evaluations": list(self.evaluations.values()),
             "runtimes": {
                 "fixture": "available",
@@ -457,9 +421,7 @@ class ModelLabService:
 def _hash_tree(path: Path) -> str:
     """Deterministic SHA-256 of a file or adapter directory."""
     digest = sha256()
-    files = (
-        [path] if path.is_file() else sorted(p for p in path.rglob("*") if p.is_file())
-    )
+    files = [path] if path.is_file() else sorted(p for p in path.rglob("*") if p.is_file())
     for item in files:
         relative = item.name if path.is_file() else str(item.relative_to(path))
         digest.update(relative.encode("utf-8"))

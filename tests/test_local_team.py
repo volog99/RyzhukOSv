@@ -37,9 +37,7 @@ ALL_TAGS = {entry["ollama_tag"] for entry in local_team.INITIAL_TEAM}
 class TestInitialTeamProfiles(unittest.TestCase):
     def test_creates_one_profile_per_role_for_each_installed_model(self):
         dest = _dest()
-        created = local_team.sync_initial_team_profiles(
-            dest_dir=dest, installed_tags=ALL_TAGS
-        )
+        created = local_team.sync_initial_team_profiles(dest_dir=dest, installed_tags=ALL_TAGS)
         self.assertEqual(len(created), len(local_team.INITIAL_TEAM))
         coder = local_model_profile.get_profile("qwen2.5-coder-7b", dest)
         self.assertEqual(coder["roles"]["assigned"], ["code"])
@@ -60,9 +58,7 @@ class TestInitialTeamProfiles(unittest.TestCase):
         )
         self.assertEqual(len(created), 1)
         self.assertIsNone(local_model_profile.get_profile("qwen3.5-9b", dest))
-        self.assertIsNotNone(
-            local_model_profile.get_profile("qwen3-embedding-0.6b", dest)
-        )
+        self.assertIsNotNone(local_model_profile.get_profile("qwen3-embedding-0.6b", dest))
 
     def test_idempotent_second_run_touches_nothing(self):
         dest = _dest()
@@ -74,9 +70,7 @@ class TestInitialTeamProfiles(unittest.TestCase):
             dest_dir=dest,
         )
         edited = local_model_profile.get_profile("qwen3.5-9b", dest)
-        again = local_team.sync_initial_team_profiles(
-            dest_dir=dest, installed_tags=ALL_TAGS
-        )
+        again = local_team.sync_initial_team_profiles(dest_dir=dest, installed_tags=ALL_TAGS)
         self.assertEqual(again, [])  # nessun profilo ri-creato o sovrascritto
         self.assertEqual(local_model_profile.get_profile("qwen3.5-9b", dest), edited)
 
@@ -87,9 +81,7 @@ class TestInitialTeamProfiles(unittest.TestCase):
 class TestChooseForRole(unittest.TestCase):
     def setUp(self):
         self.dest = _dest()
-        local_team.sync_initial_team_profiles(
-            dest_dir=self.dest, installed_tags=ALL_TAGS
-        )
+        local_team.sync_initial_team_profiles(dest_dir=self.dest, installed_tags=ALL_TAGS)
 
     def test_code_task_picks_highest_priority_code_role_model(self):
         choice = local_team.choose_for_role("code", dest_dir=self.dest)
@@ -109,17 +101,13 @@ class TestChooseForRole(unittest.TestCase):
 
     def test_disabled_model_is_skipped_for_its_role(self):
         coder = local_model_profile.get_profile("qwen2.5-coder-7b", self.dest)
-        local_model_profile.save_profile(
-            {**coder, "enabled": False}, dest_dir=self.dest
-        )
+        local_model_profile.save_profile({**coder, "enabled": False}, dest_dir=self.dest)
         choice = local_team.choose_for_role("code", dest_dir=self.dest)
         self.assertNotEqual(choice.ollama_tag, "qwen2.5-coder:7b")
 
     def test_no_local_candidate_uses_profile_fallback_chain(self):
         dest = _dest()
-        local_team.sync_initial_team_profiles(
-            dest_dir=dest, installed_tags={"qwen3.5:2b"}
-        )
+        local_team.sync_initial_team_profiles(dest_dir=dest, installed_tags={"qwen3.5:2b"})
         profile = local_model_profile.get_profile("qwen3.5-2b", dest)
         local_model_profile.save_profile(
             {
@@ -199,13 +187,9 @@ class TestVramBudget(unittest.TestCase):
         settings = {"vram_total_gb": 8, "vram_margin_gb": 0.5}
         loaded = [{"name": "gemma4:12b", "size_vram": 7 * 1024**3, "expires_at": "z"}]
         with mock.patch.object(local_team, "httpx"):
-            local_team.ensure_vram_budget(
-                4.7, server_settings=settings, loaded=loaded, store=store
-            )
+            local_team.ensure_vram_budget(4.7, server_settings=settings, loaded=loaded, store=store)
         entries = store.ledger.read(limit=5)
-        self.assertTrue(
-            any(e.get("action") == "local_team.vram_unload" for e in entries)
-        )
+        self.assertTrue(any(e.get("action") == "local_team.vram_unload" for e in entries))
 
 
 # ---------------------------------------------------- requisito 4: embedding vero
@@ -222,9 +206,7 @@ class TestRealEmbedding(unittest.TestCase):
         )
         store = _store()
         self.addCleanup(store.close)
-        result = local_team.configure_embedder(
-            store, dest_dir=dest, base_url="http://x:11434"
-        )
+        result = local_team.configure_embedder(store, dest_dir=dest, base_url="http://x:11434")
         self.assertEqual(
             result,
             {
@@ -330,9 +312,7 @@ class TestVramGuardInstalled(unittest.TestCase):
     def _install(self, loaded, profile, allowed=True):
         patches = [
             mock.patch.object(local_team, "_ollama_ps", return_value=loaded),
-            mock.patch.object(
-                local_team.local_model_profile, "get_profile", return_value=profile
-            ),
+            mock.patch.object(local_team.local_model_profile, "get_profile", return_value=profile),
             mock.patch.object(
                 local_team.local_model_profile, "get_server_settings", return_value={}
             ),
@@ -357,9 +337,7 @@ class TestVramGuardInstalled(unittest.TestCase):
         self.assertEqual(ensure.call_args.args[0], 7.6)
 
     def test_an_already_loaded_model_is_not_checked_again(self):
-        ensure = self._install(
-            [{"name": "qwen3.5:9b"}], {"limits": {"vram_max_gb": 6.6}}
-        )
+        ensure = self._install([{"name": "qwen3.5:9b"}], {"limits": {"vram_max_gb": 6.6}})
         providers_module.BEFORE_OLLAMA_CALL("qwen3.5:9b")
         ensure.assert_not_called()
 
@@ -371,9 +349,7 @@ class TestVramGuardInstalled(unittest.TestCase):
     def test_ollama_call_goes_through_the_guard(self):
         seen = []
         providers_module.BEFORE_OLLAMA_CALL = seen.append
-        with mock.patch.object(
-            providers_module, "_open", side_effect=RuntimeError("stop")
-        ):
+        with mock.patch.object(providers_module, "_open", side_effect=RuntimeError("stop")):
             with self.assertRaises(RuntimeError):
                 providers_module._ollama(
                     {"model": "qwen3.5:9b"},
@@ -405,9 +381,7 @@ class TestLocalTeamOnlyAtRealStartup(unittest.TestCase):
             mock.patch.object(server.local_team, "sync_initial_team_profiles") as sync,
             mock.patch.object(server.local_team, "configure_embedder") as emb,
             mock.patch.object(server.local_team, "install_vram_guard") as guard,
-            mock.patch.object(
-                server.providers, "installed_models_detailed", return_value=[]
-            ),
+            mock.patch.object(server.providers, "installed_models_detailed", return_value=[]),
         ):
             server._start_local_team()
         sync.assert_called_once()

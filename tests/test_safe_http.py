@@ -26,9 +26,7 @@ def test_rechecks_redirect_destination(monkeypatch):
     monkeypatch.setattr(
         safe_http.socket,
         "getaddrinfo",
-        lambda host, port, **kwargs: [
-            (0, 0, 0, "", ("93.184.216.34", port))
-        ],
+        lambda host, port, **kwargs: [(0, 0, 0, "", ("93.184.216.34", port))],
     )
 
     class FakeResponse:
@@ -74,15 +72,24 @@ def test_sandbox_mode_fails_closed(monkeypatch, tmp_path):
 
 
 def test_post_rejects_redirect(monkeypatch):
-    monkeypatch.setattr(safe_http.socket, "getaddrinfo", lambda host, port, **kwargs: [(0, 0, 0, "", ("93.184.216.34", port))])
+    monkeypatch.setattr(
+        safe_http.socket,
+        "getaddrinfo",
+        lambda host, port, **kwargs: [(0, 0, 0, "", ("93.184.216.34", port))],
+    )
 
     class FakeResponse:
         is_redirect = True
 
     class FakeClient:
-        def __enter__(self): return self
-        def __exit__(self, *args): return False
-        def post(self, *args, **kwargs): return FakeResponse()
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, *args, **kwargs):
+            return FakeResponse()
 
     monkeypatch.setattr(safe_http.httpx, "Client", lambda **kwargs: FakeClient())
     with pytest.raises(safe_http.UnsafeUrl):

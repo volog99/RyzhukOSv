@@ -28,11 +28,7 @@ class MemoryRecord:
     def __post_init__(self):
         if self.level not in LEVELS:
             raise ValueError("invalid memory level")
-        if (
-            not self.memory_id.strip()
-            or not self.scope_id.strip()
-            or not self.content.strip()
-        ):
+        if not self.memory_id.strip() or not self.scope_id.strip() or not self.content.strip():
             raise ValueError("memory identity/content required")
         if not 0 <= self.confidence <= 1:
             raise ValueError("confidence must be 0..1")
@@ -85,9 +81,7 @@ class MemoryFabric:
         if new_level not in LEVELS:
             raise ValueError("invalid memory level")
         r = self._items[memory_id]
-        promoted = MemoryRecord(
-            **{**asdict(r), "level": new_level, "revision": r.revision + 1}
-        )
+        promoted = MemoryRecord(**{**asdict(r), "level": new_level, "revision": r.revision + 1})
         return self.put(promoted)
 
     def digest(self, memory_id: str) -> str:

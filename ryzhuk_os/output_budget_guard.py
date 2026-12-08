@@ -8,6 +8,7 @@ remaining-work signals are explicit so callers do not guess from model output.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from .token_budget import TokenBudget
 
@@ -52,7 +53,7 @@ class OutputBudgetGuard:
         allowed = min(requested, self.hard_cap, target)
         return OutputBudgetDecision(requested, allowed, reason)
 
-    def apply(self, budget: TokenBudget, **signals: object) -> TokenBudget:
+    def apply(self, budget: TokenBudget, **signals: Any) -> TokenBudget:
         decision = self.constrain(budget, **signals)
         return TokenBudget(
             input_tokens=budget.input_tokens,

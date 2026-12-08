@@ -12,16 +12,14 @@ import re
 import unittest
 from pathlib import Path
 
-PAGE = (
-    Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "index.html"
-).read_text(encoding="utf-8")
+PAGE = (Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "index.html").read_text(
+    encoding="utf-8"
+)
 
 
 def _calcolo_panel() -> str:
     """Il corpo di `calcoloPanel`, dal `async function` alla chiusura."""
-    return PAGE.split("async function calcoloPanel()", 1)[1].split(
-        "\nasync function ", 1
-    )[0]
+    return PAGE.split("async function calcoloPanel()", 1)[1].split("\nasync function ", 1)[0]
 
 
 class TestComputeControlCenter(unittest.TestCase):

@@ -171,9 +171,7 @@ def compose_identity(agent: dict) -> str:
         parts.append(
             "Se ti viene chiesto qualcosa fuori da queste capacita', dillo invece di improvvisare."
         )
-    instructions = templates.render(
-        (agent.get("instructions") or "").strip(), {"AGENT_NAME": name}
-    )
+    instructions = templates.render((agent.get("instructions") or "").strip(), {"AGENT_NAME": name})
     if instructions:
         parts.append(instructions)
     return "\n".join(parts)
@@ -191,8 +189,7 @@ def compose_room_context(room: dict, members: list[dict], speaker: dict) -> str:
         lines.append(
             "Partecipano anche: "
             + "; ".join(
-                f"{m['name']}" + (f" ({m['role']})" if m.get("role") else "")
-                for m in others
+                f"{m['name']}" + (f" ({m['role']})" if m.get("role") else "") for m in others
             )
             + "."
         )
@@ -224,18 +221,13 @@ def addressed_to(text: str, members: list[dict], speaker: dict | None) -> dict |
     for name in MENTION.findall(text or ""):
         wanted = name.strip("'-").lower()
         for member in members:
-            if member["name"].lower() == wanted and (
-                not speaker or member["id"] != speaker["id"]
-            ):
+            if member["name"].lower() == wanted and (not speaker or member["id"] != speaker["id"]):
                 return member
     return None
 
 
 def is_done(text: str) -> bool:
-    return any(
-        line.strip().upper().rstrip(".!") == DONE_MARK
-        for line in (text or "").splitlines()
-    )
+    return any(line.strip().upper().rstrip(".!") == DONE_MARK for line in (text or "").splitlines())
 
 
 def _utcnow() -> dt.datetime:
@@ -349,9 +341,7 @@ class Hub:
         if not allowed:
             return {"error": why}
         thread = "agent:" + agent_id
-        message = self.store.add_message(
-            thread, "user", "Operatore", templates.render(text)
-        )
+        message = self.store.add_message(thread, "user", "Operatore", templates.render(text))
         if attach:
             message["attachments"] = attach(message["id"])
         self.publish({"kind": "message", "message": message})
@@ -417,14 +407,10 @@ class Hub:
                     }
                 )
             elif row["role"] == "tool":
-                messages.append(
-                    {"role": "user", "content": "Esito dei comandi:\n" + row["text"]}
-                )
+                messages.append({"role": "user", "content": "Esito dei comandi:\n" + row["text"]})
         if not messages:
             messages = [{"role": "user", "content": ""}]
-        last_question = next(
-            (m["content"] for m in reversed(messages) if m["role"] == "user"), ""
-        )
+        last_question = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
         system = compose_identity(agent)
         remembered = memory_for(self.store, agent, last_question)
         if remembered:
@@ -461,13 +447,9 @@ class Hub:
         for item in attached:
             if (item.get("mime") or "").startswith("image/") and item.get("path"):
                 try:
-                    data = base64.b64encode(Path(item["path"]).read_bytes()).decode(
-                        "ascii"
-                    )
+                    data = base64.b64encode(Path(item["path"]).read_bytes()).decode("ascii")
                 except OSError as error:
-                    blocks.append(
-                        {"text": f"\n[allegato illeggibile: {item['name']} — {error}]"}
-                    )
+                    blocks.append({"text": f"\n[allegato illeggibile: {item['name']} — {error}]"})
                     continue
                 blocks.append(
                     {
@@ -479,13 +461,9 @@ class Hub:
                     }
                 )
             elif item.get("text"):
-                blocks.append(
-                    {"text": f"\n\n--- allegato: {item['name']} ---\n" + item["text"]}
-                )
+                blocks.append({"text": f"\n\n--- allegato: {item['name']} ---\n" + item["text"]})
             else:
-                blocks.append(
-                    {"text": f"\n[allegato non leggibile come testo: {item['name']}]"}
-                )
+                blocks.append({"text": f"\n[allegato non leggibile come testo: {item['name']}]"})
         return blocks
 
     def _resolve_behavior(
@@ -504,9 +482,7 @@ class Hub:
         except behavior_profile.ProfileValidationError:
             return "", None
         context: dict[str, dict | None] = {"global": global_profile}
-        assistant_id = str(
-            (agent.get("params") or {}).get("behaviorProfile") or ""
-        ).strip()
+        assistant_id = str((agent.get("params") or {}).get("behaviorProfile") or "").strip()
         if assistant_id:
             try:
                 context["assistant"] = behavior_profiles.get_profile(assistant_id)
@@ -541,9 +517,7 @@ class Hub:
             return ""
         if (old_provider, old_model) == (new_provider, new_model):
             return ""
-        if not cost_governor.is_more_costly(
-            old_provider, old_model, new_provider, new_model
-        ):
+        if not cost_governor.is_more_costly(old_provider, old_model, new_provider, new_model):
             return ""
         result = cost_governor.estimate(
             self.store,
@@ -573,9 +547,7 @@ class Hub:
         _, resolved = self._resolve_behavior(agent, mission_thread)
         if resolved is not None:
             is_paid = pricing.rates(provider, model) is not None
-            nominal_cost, _ = pricing.cost(
-                {"tokensIn": 800, "tokensOut": 400}, provider, model
-            )
+            nominal_cost, _ = pricing.cost({"tokensIn": 800, "tokensOut": 400}, provider, model)
             decision, reason = behavior_profiles.check_governor_override(
                 resolved, is_paid, nominal_cost
             )
@@ -655,9 +627,7 @@ class Hub:
                 secret,
                 COMPACT_SYSTEM,
                 [{"role": "user", "content": [{"text": body}]}],
-                lambda text, channel="text": (
-                    collected.append(text) if channel == "text" else None
-                ),
+                lambda text, channel="text": collected.append(text) if channel == "text" else None,
             )
         except ProviderError as error:
             self.publish({"kind": "compactFailed", "thread": thread, "why": str(error)})
@@ -666,9 +636,7 @@ class Hub:
         if not summary:
             return None
 
-        spent, source = pricing.cost(
-            usage, writer.get("provider") or "", writer.get("model") or ""
-        )
+        spent, source = pricing.cost(usage, writer.get("provider") or "", writer.get("model") or "")
         price_window = pricing.calendar_window_for(
             writer.get("provider") or "", writer.get("model") or "", _utcnow()
         )
@@ -757,9 +725,7 @@ class Hub:
                     pool.map(lambda i: tools.execute(agent, [commands[i]])[0], pending),
                 ):
                     executed[i] = result
-        ordered = [
-            refused[i] if i in refused else executed[i] for i in range(len(commands))
-        ]
+        ordered = [refused[i] if i in refused else executed[i] for i in range(len(commands))]
         return tools.report(ordered)
 
     def run_terminal(self, agent: dict, commands: list[str]) -> str:
@@ -804,9 +770,7 @@ class Hub:
         self._terminals[agent["id"]] = session
         return session
 
-    def edit_code(
-        self, agent: dict, operations: list[dict], sandbox_required: bool = False
-    ) -> str:
+    def edit_code(self, agent: dict, operations: list[dict], sandbox_required: bool = False) -> str:
         """Le operazioni sul sorgente: leggere, proporre, provare, applicare.
 
         Leggere e proporre non cambiano niente, quindi passano con il permesso
@@ -820,11 +784,7 @@ class Hub:
         lines = []
         for operation in operations:
             action = (operation.get("azione") or "").strip()
-            detail = (
-                action
-                + " "
-                + str(operation.get("file") or operation.get("proposta") or "")
-            )
+            detail = action + " " + str(operation.get("file") or operation.get("proposta") or "")
             try:
                 self.gate.check(agent, "codice", detail.strip())
             except gates.Denied as denied:
@@ -859,11 +819,8 @@ class Hub:
             )
         if action == "piano":
             plan = self.store.add_plan(agent["id"], operation.get("testo") or "")
-            return f"piano {
-                plan['id']} registrato e approvato. Ora puoi proporre le modifiche."
-        if action in ("proponi", "applica") and not self.store.latest_approved_plan(
-            agent["id"]
-        ):
+            return f"piano {plan['id']} registrato e approvato. Ora puoi proporre le modifiche."
+        if action in ("proponi", "applica") and not self.store.latest_approved_plan(agent["id"]):
             return (
                 "bloccato: scrivi prima un piano e fallo approvare —"
                 ' {"azione": "piano", "testo": "cosa farai e perche\'"}'
@@ -886,11 +843,7 @@ class Hub:
             )
         if action == "prova":
             passed, output = editor.run_tests()
-            return (
-                ("i test passano" if passed else "i test NON passano")
-                + "\n"
-                + output[-1500:]
-            )
+            return ("i test passano" if passed else "i test NON passano") + "\n" + output[-1500:]
         if action == "diagnostica":
             return editor.diagnostics()
         if action == "applica":
@@ -923,17 +876,11 @@ class Hub:
 
     def use_tools(self, agent: dict, calls: list[dict]) -> str:
         """Chiama gli strumenti chiesti e riporta cosa hanno risposto."""
-        available = {
-            name: [t["name"] for t in tools]
-            for name, tools in self.connectors_of(agent)
-        }
+        available = {name: [t["name"] for t in tools] for name, tools in self.connectors_of(agent)}
         lines = []
         for call in calls:
             server = str(
-                call.get("connettore")
-                or call.get("connector")
-                or call.get("server")
-                or ""
+                call.get("connettore") or call.get("connector") or call.get("server") or ""
             ).strip()
             tool = str(call.get("strumento") or call.get("tool") or "").strip()
             arguments = call.get("argomenti") or call.get("arguments") or {}
@@ -947,9 +894,7 @@ class Hub:
                 )
                 continue
             if tool not in available[server]:
-                lines.append(
-                    f"→ {head}\n[RIFIUTATO] «{tool}» non e' fra gli strumenti di {server}"
-                )
+                lines.append(f"→ {head}\n[RIFIUTATO] «{tool}» non e' fra gli strumenti di {server}")
                 continue
             row = self.store.server(server)
             try:
@@ -959,9 +904,7 @@ class Hub:
                 continue
             connector = connectors.get({**row, "env": self.store.server_env(row["id"])})
             try:
-                result = connector.call(
-                    tool, arguments if isinstance(arguments, dict) else {}
-                )
+                result = connector.call(tool, arguments if isinstance(arguments, dict) else {})
             except connectors.ConnectorError as error:
                 lines.append(f"→ {head}\n[errore] {error}")
                 continue
@@ -974,9 +917,7 @@ class Hub:
 
     def _desktop_enabled(self, agent: dict) -> bool:
         """Vero quando almeno uno dei poteri del computer e' disponibile."""
-        return any(
-            self.gate.enabled(agent, key) for key in ("schermo", "mouse", "tastiera")
-        )
+        return any(self.gate.enabled(agent, key) for key in ("schermo", "mouse", "tastiera"))
 
     def run_desktop(self, agent: dict, actions: list[dict], images: list) -> str:
         """Le azioni sul desktop passano dal Gate; le schermate finiscono in `images`."""
@@ -1085,9 +1026,7 @@ class Hub:
                 alerts.notify(
                     self.publish,
                     "riserva",
-                    f"{
-                        agent['name']} non ha risposto: risponde {
-                        backup['name']}",
+                    f"{agent['name']} non ha risposto: risponde {backup['name']}",
                     "attenzione",
                     str(permissions.setting(self.store, "avvisi_webhook") or ""),
                     str(permissions.setting(self.store, "avvisi_ntfy") or ""),
@@ -1206,9 +1145,7 @@ class Hub:
         )
         return {"ok": True}
 
-    def room_turn(
-        self, room_id: str, agent_ids: list[str] | None = None, rounds: int = 1
-    ) -> dict:
+    def room_turn(self, room_id: str, agent_ids: list[str] | None = None, rounds: int = 1) -> dict:
         """Makes the room talk: the named agents, in order, for a number of rounds."""
         room = self.store.room(room_id)
         if not room:
@@ -1232,9 +1169,7 @@ class Hub:
         ]
         if not members:
             return {"error": "nessun membro ha il permesso di parlare"}
-        ceiling = int(
-            permissions.setting(self.store, "max_giri_stanza") or AUTO_MAX_TURNS
-        )
+        ceiling = int(permissions.setting(self.store, "max_giri_stanza") or AUTO_MAX_TURNS)
         rounds = max(1, min(int(rounds or 1), ceiling))
         self._room_runs[room_id] = True
         threading.Thread(
@@ -1274,9 +1209,7 @@ class Hub:
                     if not self._room_runs.get(room_id):
                         return
                     fresh = self.store.agent(member["id"]) or member
-                    self._start(
-                        "room:" + room_id, fresh, self._room_turn_body, wait=True
-                    )
+                    self._start("room:" + room_id, fresh, self._room_turn_body, wait=True)
         self._room_runs.pop(room_id, None)
         self.publish({"kind": "roomIdle", "roomId": room_id})
 
@@ -1301,11 +1234,7 @@ class Hub:
                 return
             chosen = addressed_to(text, members, last)
             if chosen is None:
-                start = (
-                    (members.index(last) + 1)
-                    if last is not None and last in members
-                    else 0
-                )
+                start = (members.index(last) + 1) if last is not None and last in members else 0
                 chosen = members[start % len(members)]
             last = chosen
             fresh = self.store.agent(chosen["id"]) or chosen
@@ -1327,11 +1256,7 @@ class Hub:
             for row in transcript
             if row["role"] in ("user", "agent", "summary", "tool")
         ]
-        system = (
-            compose_identity(agent)
-            + "\n\n"
-            + compose_room_context(room, members, agent)
-        )
+        system = compose_identity(agent) + "\n\n" + compose_room_context(room, members, agent)
         remembered = memory_for(self.store, agent, lines[-1] if lines else "")
         if remembered:
             system += "\n\n" + remembered
@@ -1352,19 +1277,13 @@ class Hub:
         # Gli allegati dell'ultimo messaggio dell'operatore arrivano a chi
         # parla, come in chat privata: solo l'ultimo, perche' rimandare ogni
         # volta tutte le immagini della stanza costerebbe a ogni turno.
-        last_user = next(
-            (row for row in reversed(transcript) if row["role"] == "user"), None
-        )
+        last_user = next((row for row in reversed(transcript) if row["role"] == "user"), None)
         if last_user:
             extra = self._with_attachments(last_user, "")[1:]
             if extra:
-                content.append(
-                    {"text": "Allegati dell'ultimo messaggio dell'operatore:"}
-                )
+                content.append({"text": "Allegati dell'ultimo messaggio dell'operatore:"})
                 content += extra
-        content.append(
-            {"text": f"Tocca a te, {agent['name']}. Scrivi il tuo intervento."}
-        )
+        content.append({"text": f"Tocca a te, {agent['name']}. Scrivi il tuo intervento."})
         self._call(job, agent, system, [{"role": "user", "content": content}])
 
     # -- engine --------------------------------------------------------
@@ -1482,17 +1401,11 @@ class Hub:
         if self.gate.enabled(agent, "codice"):
             system = system + "\n\n" + selfedit.PROTOCOL
         if self.gate.enabled(agent, "terminale"):
-            system = (
-                system + "\n\n" + terminal.PROTOCOL.format(max=terminal.MAX_PER_REPLY)
-            )
+            system = system + "\n\n" + terminal.PROTOCOL.format(max=terminal.MAX_PER_REPLY)
         if self.gate.enabled(agent, "compiti"):
             system = system + "\n\n" + tasks.PROTOCOL
         if self._desktop_enabled(agent):
-            system = (
-                system
-                + "\n\n"
-                + desktop.PROTOCOL.replace("{max}", str(desktop.MAX_ACTIONS))
-            )
+            system = system + "\n\n" + desktop.PROTOCOL.replace("{max}", str(desktop.MAX_ACTIONS))
         todos_text = todos.open_text(self.store, agent["id"])
         if todos_text:
             system = system + "\n\n" + todos_text
@@ -1520,9 +1433,7 @@ class Hub:
                     system = system + "\n\n" + skills_context
         if messages:
             mention_text = providers.text_of(messages[-1].get("content"))
-            mention_context = mentions.resolve(
-                mention_text, self._project_root(), self.code_index
-            )
+            mention_context = mentions.resolve(mention_text, self._project_root(), self.code_index)
             if mention_context:
                 system = system + "\n\n" + mention_context
             path_rules_text = rules.path_rules(mention_text, self._project_root())
@@ -1562,9 +1473,7 @@ class Hub:
         conversation = list(messages)
         usage: dict = {}
         text = ""
-        rounds_allowed = int(
-            permissions.setting(self.store, "max_riprese") or tools.MAX_ROUNDS
-        )
+        rounds_allowed = int(permissions.setting(self.store, "max_riprese") or tools.MAX_ROUNDS)
         trace_id = job.id
         question = providers.text_of(messages[-1].get("content")) if messages else ""
         self.store.add_span(
@@ -1576,13 +1485,9 @@ class Hub:
             input=question[:500],
             thread=job.thread,
         )
-        behavior_label, resolved_behavior = self._resolve_behavior(
-            agent, mission_thread=job.thread
-        )
+        behavior_label, resolved_behavior = self._resolve_behavior(agent, mission_thread=job.thread)
         if resolved_behavior is not None:
-            extra_instructions = behavior_profiles.prompt_instructions(
-                resolved_behavior
-            )
+            extra_instructions = behavior_profiles.prompt_instructions(resolved_behavior)
             if extra_instructions:
                 system = system + "\n\n" + extra_instructions
         denial = self._governor_check(agent, mission_thread=job.thread)
@@ -1659,9 +1564,7 @@ class Hub:
             edits = selfedit.parse(text) if self.gate.enabled(agent, "codice") else []
             actions = desktop.parse(text) if self._desktop_enabled(agent) else []
             todo_ops = todos.parse(text)
-            term_commands = (
-                terminal.parse(text) if self.gate.enabled(agent, "terminale") else []
-            )
+            term_commands = terminal.parse(text) if self.gate.enabled(agent, "terminale") else []
             if not (commands or calls or edits or actions or todo_ops or term_commands):
                 break
             pieces = []
@@ -1703,9 +1606,7 @@ class Hub:
                         "codice",
                         agent,
                         job.thread,
-                        lambda: self.edit_code(
-                            agent, edits, sandbox_required=sandbox_needed
-                        ),
+                        lambda: self.edit_code(agent, edits, sandbox_required=sandbox_needed),
                     )
                 )
             if actions:
@@ -1784,12 +1685,8 @@ class Hub:
             return
         biller = agent
         if usage.get("riserva"):
-            biller = next(
-                (a for a in self.store.agents() if a["name"] == usage["riserva"]), agent
-            )
-        spent, source = pricing.cost(
-            usage, biller.get("provider") or "", biller.get("model") or ""
-        )
+            biller = next((a for a in self.store.agents() if a["name"] == usage["riserva"]), agent)
+        spent, source = pricing.cost(usage, biller.get("provider") or "", biller.get("model") or "")
         price_window = pricing.calendar_window_for(
             biller.get("provider") or "", biller.get("model") or "", _utcnow()
         )
@@ -1808,9 +1705,7 @@ class Hub:
                 cost_usd=spent,
                 result="ok",
             )
-            behavior_audit_json = contracts.canonical_json(
-                contracts.encode_contract(audit_entry)
-            )
+            behavior_audit_json = contracts.canonical_json(contracts.encode_contract(audit_entry))
         message = self.store.add_message(
             job.thread,
             "agent",
@@ -1830,9 +1725,7 @@ class Hub:
             behavior_audit=behavior_audit_json,
             price_window=price_window,
             escalated=bool(usage.get("riserva")),
-            reason=(
-                "riserva: " + str(usage.get("riserva")) if usage.get("riserva") else ""
-            ),
+            reason=("riserva: " + str(usage.get("riserva")) if usage.get("riserva") else ""),
         )
         message["trace"] = job.trace[-4000:]
         self.publish({"kind": "message", "message": message})
@@ -1855,9 +1748,7 @@ class Hub:
         except Exception as error:  # noqa: BLE001
             lines = [f"[coda non aggiornata] {error}"]
         if lines:
-            self.publish(
-                {"kind": "tasks", "tasks": self.store.tasks(), "why": lines[:8]}
-            )
+            self.publish({"kind": "tasks", "tasks": self.store.tasks(), "why": lines[:8]})
 
     def _remember(self, agent: dict, text: str) -> None:
         """Applies the memory the agent asked for, and says so out loud."""

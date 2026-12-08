@@ -8,6 +8,7 @@ started by this manager.
 
 from __future__ import annotations
 
+import builtins
 from dataclasses import asdict, dataclass, field
 from enum import Enum
 from typing import Any, Callable
@@ -46,9 +47,7 @@ class ConnectorManifest:
         if self.endpoint:
             parsed = urlparse(self.endpoint)
             if parsed.scheme not in {"https", "stdio"}:
-                raise ConnectorGovernanceError(
-                    "connector endpoint must use HTTPS or stdio"
-                )
+                raise ConnectorGovernanceError("connector endpoint must use HTTPS or stdio")
             if parsed.scheme == "https" and not parsed.netloc:
                 raise ConnectorGovernanceError("HTTPS connector endpoint is invalid")
             if parsed.scheme == "stdio" and not parsed.path:
@@ -79,9 +78,7 @@ class ConnectorAdmission:
 class ConnectorGovernance:
     """Persistent metadata/state; never starts or executes a connector."""
 
-    def __init__(
-        self, *, audit: Callable[[dict[str, Any]], None] | None = None
-    ) -> None:
+    def __init__(self, *, audit: Callable[[dict[str, Any]], None] | None = None) -> None:
         self._items: dict[str, ManagedConnector] = {}
         self._audit = audit
 
@@ -96,20 +93,14 @@ class ConnectorGovernance:
         try:
             return self._items[connector_id]
         except KeyError as exc:
-            raise ConnectorGovernanceError(
-                "unknown connector: " + connector_id
-            ) from exc
+            raise ConnectorGovernanceError("unknown connector: " + connector_id) from exc
 
-    def verify(
-        self, connector_id: str, *, security_ok: bool, license_ok: bool
-    ) -> ManagedConnector:
+    def verify(self, connector_id: str, *, security_ok: bool, license_ok: bool) -> ManagedConnector:
         item = self.get(connector_id)
         item.security_verified = bool(security_ok)
         item.license_verified = bool(license_ok)
         item.state = (
-            ConnectorState.QUARANTINED
-            if security_ok and license_ok
-            else ConnectorState.REJECTED
+            ConnectorState.QUARANTINED if security_ok and license_ok else ConnectorState.REJECTED
         )
         self._record(item, "verify")
         return item
@@ -117,9 +108,7 @@ class ConnectorGovernance:
     def approve(self, connector_id: str, *, actor: str) -> ManagedConnector:
         item = self.get(connector_id)
         if not item.security_verified or not item.license_verified:
-            raise ConnectorGovernanceError(
-                "connector must pass security and license verification"
-            )
+            raise ConnectorGovernanceError("connector must pass security and license verification")
         if not actor.strip():
             raise ConnectorGovernanceError("approval actor is required")
         item.state = ConnectorState.APPROVED
@@ -150,15 +139,10 @@ class ConnectorGovernance:
     ) -> ConnectorAdmission:
         item = self.get(connector_id)
         if item.state != ConnectorState.APPROVED:
-            return ConnectorAdmission(connector_id, False, f"connector state: {
-                    item.state.value}")
+            return ConnectorAdmission(connector_id, False, f"connector state: {item.state.value}")
         if not set(capabilities).issubset(set(item.manifest.capabilities)):
-            return ConnectorAdmission(
-                connector_id, False, "requested capability is not declared"
-            )
-        if production and any(
-            x in {"write", "deploy", "delete", "admin"} for x in capabilities
-        ):
+            return ConnectorAdmission(connector_id, False, "requested capability is not declared")
+        if production and any(x in {"write", "deploy", "delete", "admin"} for x in capabilities):
             return ConnectorAdmission(
                 connector_id, False, "production connector admission is read-only"
             )
@@ -167,7 +151,7 @@ class ConnectorGovernance:
     def list(self) -> tuple[ManagedConnector, ...]:
         return tuple(self._items.values())
 
-    def snapshot(self) -> list[dict[str, Any]]:
+    def snapshot(self) -> builtins.list[dict[str, Any]]:
         return [
             {
                 "manifest": asdict(i.manifest),
@@ -180,7 +164,7 @@ class ConnectorGovernance:
             for i in self._items.values()
         ]
 
-    def restore(self, snapshot: list[dict[str, Any]]) -> None:
+    def restore(self, snapshot: builtins.list[dict[str, Any]]) -> None:
         self._items.clear()
         for raw in snapshot or []:
             m = dict(raw.get("manifest") or {})
@@ -188,9 +172,7 @@ class ConnectorGovernance:
             m["permissions"] = tuple(m.get("permissions") or ())
             item = ManagedConnector(
                 manifest=ConnectorManifest(**m),
-                state=ConnectorState(
-                    raw.get("state", ConnectorState.QUARANTINED.value)
-                ),
+                state=ConnectorState(raw.get("state", ConnectorState.QUARANTINED.value)),
                 security_verified=bool(raw.get("security_verified")),
                 license_verified=bool(raw.get("license_verified")),
                 approved_by=str(raw.get("approved_by") or ""),

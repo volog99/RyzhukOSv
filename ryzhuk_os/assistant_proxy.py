@@ -103,9 +103,7 @@ if sys.platform == "win32":
     def _decrypt_dpapi(raw: bytes) -> str:
         """Decifra `raw` con CryptUnprotectData (DPAPI, ambito utente corrente)."""
         buf_in = ctypes.create_string_buffer(raw, len(raw))
-        blob_in = _DataBlob(
-            len(raw), ctypes.cast(buf_in, ctypes.POINTER(ctypes.c_char))
-        )
+        blob_in = _DataBlob(len(raw), ctypes.cast(buf_in, ctypes.POINTER(ctypes.c_char)))
         blob_out = _DataBlob()
         crypt32 = ctypes.windll.crypt32
         kernel32 = ctypes.windll.kernel32
@@ -113,15 +111,9 @@ if sys.platform == "win32":
             ctypes.byref(blob_in), None, None, None, None, 0, ctypes.byref(blob_out)
         )
         if not ok:
-            raise AssistantNotConfigured(
-                "owner.token non decifrabile (DPAPI CurrentUser)"
-            )
+            raise AssistantNotConfigured("owner.token non decifrabile (DPAPI CurrentUser)")
         try:
-            return (
-                ctypes.string_at(blob_out.pbData, blob_out.cbData)
-                .decode("utf-8")
-                .strip()
-            )
+            return ctypes.string_at(blob_out.pbData, blob_out.cbData).decode("utf-8").strip()
         finally:
             kernel32.LocalFree(blob_out.pbData)
 
@@ -133,9 +125,7 @@ if sys.platform == "win32":
         suo come nel resto del modulo."""
         data = plain.encode("utf-8")
         buf_in = ctypes.create_string_buffer(data, len(data))
-        blob_in = _DataBlob(
-            len(data), ctypes.cast(buf_in, ctypes.POINTER(ctypes.c_char))
-        )
+        blob_in = _DataBlob(len(data), ctypes.cast(buf_in, ctypes.POINTER(ctypes.c_char)))
         blob_out = _DataBlob()
         crypt32 = ctypes.windll.crypt32
         kernel32 = ctypes.windll.kernel32
@@ -154,16 +144,12 @@ else:
     def _decrypt_dpapi(
         raw: bytes,
     ) -> str:  # pragma: no cover - mai chiamata fuori Windows
-        raise AssistantNotConfigured(
-            "la decifratura DPAPI e' disponibile solo su Windows"
-        )
+        raise AssistantNotConfigured("la decifratura DPAPI e' disponibile solo su Windows")
 
     def _encrypt_dpapi(
         plain: str,
     ) -> bytes:  # pragma: no cover - mai chiamata fuori Windows
-        raise AssistantNotConfigured(
-            "la cifratura DPAPI e' disponibile solo su Windows"
-        )
+        raise AssistantNotConfigured("la cifratura DPAPI e' disponibile solo su Windows")
 
 
 def owner_token() -> str:
@@ -173,9 +159,7 @@ def owner_token() -> str:
     """
     data_dir = _data_dir()
     if data_dir is None:
-        raise AssistantNotConfigured(
-            "nessuna cartella dati dell'assistente configurata"
-        )
+        raise AssistantNotConfigured("nessuna cartella dati dell'assistente configurata")
     token_file = data_dir / TOKEN_FILENAME
     if not token_file.is_file():
         raise AssistantNotConfigured("owner.token non trovato")
@@ -360,6 +344,5 @@ def open_event_stream(sub_path: str = "events") -> EventStream:
     if response.status_code != 200:
         response.close()
         client.close()
-        raise AssistantOffline(f"stream rifiutato con status {
-                response.status_code}")
+        raise AssistantOffline(f"stream rifiutato con status {response.status_code}")
     return EventStream(client, response)

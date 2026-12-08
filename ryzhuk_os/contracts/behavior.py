@@ -67,9 +67,7 @@ class ResolvedProfile:
 
     def __post_init__(self) -> None:
         if not self.parameters:
-            raise ContractValidationError(
-                "un profilo risolto senza parametri non serve a niente"
-            )
+            raise ContractValidationError("un profilo risolto senza parametri non serve a niente")
 
     def to_dict(self) -> dict:
         return {

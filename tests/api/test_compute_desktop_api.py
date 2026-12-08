@@ -34,9 +34,7 @@ class TestComputeDesktopApi(ServerCase):
         status, body = self.call("GET", "/api/compute/profiles")
         self.assertEqual(status, 200)
         kinds = {row["kind"] for row in body["profiles"]}
-        self.assertEqual(
-            kinds, {"quiet", "balanced", "coding", "inference", "training", "maximum"}
-        )
+        self.assertEqual(kinds, {"quiet", "balanced", "coding", "inference", "training", "maximum"})
 
     def test_terminal_sessions_route_is_available(self):
         status, body = self.call("GET", "/api/terminal-sessions")
@@ -72,9 +70,7 @@ class TestComputeControlApi(ServerCase):
         self.assertTrue(body["killSwitch"]["active"])
         self.assertEqual(body["holder"], "human")
 
-        status, body = self.call(
-            "POST", "/api/compute/kill-switch/release", {"confirm": True}
-        )
+        status, body = self.call("POST", "/api/compute/kill-switch/release", {"confirm": True})
         self.assertEqual(status, 200)
         self.assertFalse(body["active"])
 
@@ -82,9 +78,7 @@ class TestComputeControlApi(ServerCase):
         self.assertFalse(body["killSwitch"]["active"])
 
     def test_kill_switch_is_audited(self):
-        self.call(
-            "POST", "/api/compute/kill-switch", {"confirm": True, "reason": "audit"}
-        )
+        self.call("POST", "/api/compute/kill-switch", {"confirm": True, "reason": "audit"})
         try:
             status, body = self.call("GET", "/api/ledger?limit=20")
             self.assertEqual(status, 200)
@@ -135,23 +129,17 @@ class TestComputeWatchdogApi(ServerCase):
         self.assertEqual(status, 200)
         self.assertIn("watchdog", body)
         self.assertIn("lastSweep", body)
-        self.assertTrue(
-            body["persistent"], "il server ha uno store: le lease devono persistere"
-        )
+        self.assertTrue(body["persistent"], "il server ha uno store: le lease devono persistere")
 
     def test_watchdog_tick_is_reported(self):
-        status, body = self.call(
-            "POST", "/api/compute/watchdog/tick", {"elapsedHours": 1.5}
-        )
+        status, body = self.call("POST", "/api/compute/watchdog/tick", {"elapsedHours": 1.5})
 
         self.assertEqual(status, 200)
         self.assertIn("terminated", body)
         self.assertIn("suspended", body)
 
     def test_watchdog_tick_rejects_non_numeric(self):
-        status, body = self.call(
-            "POST", "/api/compute/watchdog/tick", {"elapsedHours": "molto"}
-        )
+        status, body = self.call("POST", "/api/compute/watchdog/tick", {"elapsedHours": "molto"})
 
         self.assertEqual(status, 400)
         self.assertIn("error", body)
@@ -174,9 +162,7 @@ class TestComputeWatchdogApi(ServerCase):
         status, body = self.call("POST", "/api/compute/leases", {})
         self.assertEqual(status, 400)
 
-        status, body = self.call(
-            "POST", "/api/compute/leases", {"leaseId": "l-x", "budgetUsd": 0}
-        )
+        status, body = self.call("POST", "/api/compute/leases", {"leaseId": "l-x", "budgetUsd": 0})
         self.assertEqual(status, 400)
         self.assertIn("budget", body["error"])
 

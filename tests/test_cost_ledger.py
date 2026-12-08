@@ -94,9 +94,7 @@ class TestAppendOnly(unittest.TestCase):
         )
         row_id = store._rows("SELECT id FROM cost_ledger")[0]["id"]
         with self.assertRaises(sqlite3.IntegrityError):
-            store._db.execute(
-                "UPDATE cost_ledger SET actual_cost = '99' WHERE id = ?", (row_id,)
-            )
+            store._db.execute("UPDATE cost_ledger SET actual_cost = '99' WHERE id = ?", (row_id,))
 
     def test_delete_is_rejected(self):
         store = _store()

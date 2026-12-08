@@ -176,7 +176,7 @@ class NativeEditor:
         state.mkdir(mode=0o700, exist_ok=True)
         if not state.is_dir():
             raise NativeEditError("archivio modifiche non valido")
-        if os.name != "nt" and stat.S_IMODE(state.stat().st_mode) & 0o077:
+        if sys.platform != "win32" and stat.S_IMODE(state.stat().st_mode) & 0o077:
             raise NativeEditError("archivio modifiche accessibile ad altri utenti")
         return state
 
@@ -212,14 +212,14 @@ class NativeEditor:
     def _atomic(path: Path, data: bytes, mode: int = 0o600) -> None:
         fd, temp = tempfile.mkstemp(prefix=".rz-edit-", dir=str(path.parent))
         try:
-            if os.name != "nt":
+            if sys.platform != "win32":
                 os.fchmod(fd, mode)
             with os.fdopen(fd, "wb") as output:
                 output.write(data)
                 output.flush()
                 os.fsync(output.fileno())
             os.replace(temp, path)
-            if os.name != "nt":
+            if sys.platform != "win32":
                 directory_fd = os.open(path.parent, os.O_RDONLY)
                 try:
                     os.fsync(directory_fd)
@@ -264,7 +264,7 @@ class NativeEditor:
             )
             if old is not None:
                 with (state / (transaction_id + ".backup")).open("xb") as file:
-                    if os.name != "nt":
+                    if sys.platform != "win32":
                         os.fchmod(file.fileno(), 0o600)
                     file.write(old)
                     file.flush()

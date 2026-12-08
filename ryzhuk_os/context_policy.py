@@ -40,18 +40,12 @@ class ContextPolicy:
         if not agent_id.strip() or not project_id.strip() or not task_id.strip():
             raise ValueError("agent_id, project_id and task_id are required")
         if allow_transcript:
-            raise PermissionError(
-                "full conversation transcripts are forbidden by policy"
-            )
-        refs = tuple(dict.fromkeys(str(x) for x in context_refs if str(x).strip()))[
+            raise PermissionError("full conversation transcripts are forbidden by policy")
+        refs = tuple(dict.fromkeys(str(x) for x in context_refs if str(x).strip()))[: self.max_refs]
+        artifacts = tuple(dict.fromkeys(str(x) for x in artifact_refs if str(x).strip()))[
             : self.max_refs
         ]
-        artifacts = tuple(
-            dict.fromkeys(str(x) for x in artifact_refs if str(x).strip())
-        )[: self.max_refs]
         budget = self.default_max_tokens if max_tokens is None else int(max_tokens)
         if budget < 1:
             raise ValueError("max_tokens must be positive")
-        return ContextGrant(
-            agent_id, project_id, task_id, refs, artifacts, budget, False
-        )
+        return ContextGrant(agent_id, project_id, task_id, refs, artifacts, budget, False)

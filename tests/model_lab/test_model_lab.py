@@ -39,8 +39,6 @@ def test_remote_resume_idempotency_never_duplicates_experiment_or_artifact():
 
 
 def test_transition_probe_reports_measured_delta_not_self_description():
-    report = ready_lab().transition_probe(
-        "old", "new", {"tool": 1, "memory": 4}, {"tool": 2}
-    )
+    report = ready_lab().transition_probe("old", "new", {"tool": 1, "memory": 4}, {"tool": 2})
     assert report["gains"] == {"tool": 1}
     assert report["uncertainty"] == {"memory": 4}

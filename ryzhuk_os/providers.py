@@ -237,16 +237,13 @@ def text_of(content) -> str:
         if block.get("text"):
             parts.append(block["text"])
         elif block.get("image"):
-            parts.append(f"[immagine allegata: {
-                    block['image'].get('name') or 'senza nome'}]")
+            parts.append(f"[immagine allegata: {block['image'].get('name') or 'senza nome'}]")
     return "".join(parts)
 
 
 def has_images(messages: list[dict]) -> bool:
     return any(
-        block.get("image")
-        for message in messages
-        for block in blocks_of(message.get("content"))
+        block.get("image") for message in messages for block in blocks_of(message.get("content"))
     )
 
 
@@ -309,9 +306,7 @@ def _open(url: str, payload: dict, headers: dict):
         )
     except httpx.HTTPError as error:
         client.close()
-        raise ProviderError(
-            f"{url} non raggiungibile: {error}", retryable=True
-        ) from None
+        raise ProviderError(f"{url} non raggiungibile: {error}", retryable=True) from None
     if response.status_code >= 400:
         detail = "".join(response.iter_text())[:400]
         response.close()
@@ -338,9 +333,7 @@ def _anthropic(
 ) -> dict:
     if not secret:
         raise ProviderError("nessuna chiave collegata a questo agente")
-    cache = _worth_caching(system, messages) and (agent.get("params") or {}).get(
-        "cache", True
-    )
+    cache = _worth_caching(system, messages) and (agent.get("params") or {}).get("cache", True)
     payload = {
         "model": agent.get("model") or "claude-sonnet-5",
         "max_tokens": int((agent.get("params") or {}).get("maxTokens", 4096)),
@@ -450,9 +443,7 @@ def _openai_content(message: dict):
             parts.append(
                 {
                     "type": "image_url",
-                    "image_url": {
-                        "url": f"data:{mime};base64,{block['image'].get('data') or ''}"
-                    },
+                    "image_url": {"url": f"data:{mime};base64,{block['image'].get('data') or ''}"},
                 }
             )
         elif block.get("text"):
@@ -460,9 +451,7 @@ def _openai_content(message: dict):
     return parts
 
 
-def _accumulate_openai_tool_call_deltas(
-    acc: dict[int, dict], deltas: list[dict]
-) -> None:
+def _accumulate_openai_tool_call_deltas(acc: dict[int, dict], deltas: list[dict]) -> None:
     """Un `tool_calls` di uno choice-delta OpenAI: ogni pezzo arriva a frammenti
     (`index` li lega fra loro), `arguments` si accumula carattere per
     carattere, `id`/`name`/`type` arrivano di solito una sola volta ma si
@@ -546,9 +535,7 @@ def _safe_tool_name_maps(
     return to_safe, {v: k for k, v in to_safe.items()}
 
 
-def _rename_tools(
-    tools: list[dict] | None, to_safe: dict[str, str]
-) -> list[dict] | None:
+def _rename_tools(tools: list[dict] | None, to_safe: dict[str, str]) -> list[dict] | None:
     if not tools:
         return tools
     renamed = []
@@ -575,9 +562,7 @@ def _rename_message_tool_calls(message: dict, to_safe: dict[str, str]) -> dict:
     return out
 
 
-def _restore_tool_call_names(
-    calls: list[dict], to_original: dict[str, str]
-) -> list[dict]:
+def _restore_tool_call_names(calls: list[dict], to_original: dict[str, str]) -> list[dict]:
     if not to_original:
         return calls
     restored = []
@@ -705,9 +690,7 @@ def _openai_compat(
                 if reasoning:
                     on_chunk(reasoning, "trace")
                 if delta.get("tool_calls"):
-                    _accumulate_openai_tool_call_deltas(
-                        tool_calls_acc, delta["tool_calls"]
-                    )
+                    _accumulate_openai_tool_call_deltas(tool_calls_acc, delta["tool_calls"])
     details = usage.get("prompt_tokens_details") or {}
     result = {
         "tokensIn": usage.get("prompt_tokens", 0),
@@ -715,9 +698,7 @@ def _openai_compat(
         # DeepSeek mette in cache da solo e dichiara quanto ha riusato;
         # OpenRouter usa il nome della convenzione OpenAI. Nessuno dei due
         # chiede di essere istruito: basta leggere il consuntivo.
-        "cacheRead": (
-            usage.get("prompt_cache_hit_tokens") or details.get("cached_tokens") or 0
-        ),
+        "cacheRead": (usage.get("prompt_cache_hit_tokens") or details.get("cached_tokens") or 0),
     }
     if isinstance(usage.get("cost"), (int, float)):  # OpenRouter dichiara il costo
         result["costUsd"] = float(usage["cost"])
@@ -747,8 +728,7 @@ def _normalize_ollama_tool_calls(raw: list[dict]) -> list[dict]:
             arguments_text = json.dumps(arguments, ensure_ascii=False)
         calls.append(
             {
-                "id": str(call.get("id") or "").strip()
-                or "call_" + uuid.uuid4().hex[:24],
+                "id": str(call.get("id") or "").strip() or "call_" + uuid.uuid4().hex[:24],
                 "type": "function",
                 "function": {
                     "name": function.get("name") or "",
@@ -778,9 +758,7 @@ def _ollama(
 ) -> dict:
     base = agent.get("baseUrl") or DEFAULT_BASE["ollama"]
     url = base.rstrip("/") + "/api/chat"
-    full = (
-        [{"role": "system", "content": system}] if system else []
-    ) + _ollama_messages(messages)
+    full = ([{"role": "system", "content": system}] if system else []) + _ollama_messages(messages)
     model = agent.get("model") or ""
     if BEFORE_OLLAMA_CALL is not None:
         BEFORE_OLLAMA_CALL(model)
@@ -867,8 +845,7 @@ def _litellm(
     model = agent.get("model") or ""
     name = model if "/" in model else f"{provider}/{model}"
     full = ([{"role": "system", "content": system}] if system else []) + [
-        {"role": m.get("role") or "user", "content": text_of(m.get("content"))}
-        for m in messages
+        {"role": m.get("role") or "user", "content": text_of(m.get("content"))} for m in messages
     ]
     kwargs = {"model": name, "messages": full, "stream": True}
     if secret:
@@ -953,9 +930,7 @@ def _terminal(
     params = agent.get("params") or {}
     command = params.get("command") or ""
     if not command:
-        raise ProviderError(
-            "questo agente non ha un comando: impostalo in `params.command`"
-        )
+        raise ProviderError("questo agente non ha un comando: impostalo in `params.command`")
     prompt = _flatten(system, messages)
     if isinstance(command, str):
         # Windows keeps its own quoting rules (and the command later goes
@@ -1035,8 +1010,7 @@ def _terminal(
             watchdog.cancel()
 
     if expired.is_set():
-        raise ProviderError(f"il comando non ha finito entro {
-                int(limit)}s: fermato")
+        raise ProviderError(f"il comando non ha finito entro {int(limit)}s: fermato")
     if code not in (0, None) and not cancelled():
         raise ProviderError(stderr_text[:400] or f"il comando e' uscito con {code}")
     return usage
@@ -1184,9 +1158,7 @@ def run(
     """Sends one exchange to one agent. Raises ProviderError with a readable why."""
     kind = agent.get("kind") or "api"
     if tools and kind != "api":
-        raise ProviderError(
-            f"strumenti non supportati: l'agente '{kind}' non e' un provider API"
-        )
+        raise ProviderError(f"strumenti non supportati: l'agente '{kind}' non e' un provider API")
     if kind == "terminal":
         return _terminal(agent, secret, system, messages, on_chunk, cancelled, register)
     if kind == "browser":
@@ -1200,21 +1172,15 @@ def run(
     if provider == "anthropic":
         return _anthropic(agent, secret, system, messages, on_chunk, cancelled)
     if provider == "ollama":
-        return _ollama(
-            agent, secret, system, messages, on_chunk, cancelled, tools=tools
-        )
+        return _ollama(agent, secret, system, messages, on_chunk, cancelled, tools=tools)
     if provider in LITELLM_PROVIDERS:
         return _litellm(agent, secret, system, messages, on_chunk, cancelled)
-    return _openai_compat(
-        agent, secret, system, messages, on_chunk, cancelled, tools=tools
-    )
+    return _openai_compat(agent, secret, system, messages, on_chunk, cancelled, tools=tools)
 
 
 def installed_models(base: str = "") -> list[str]:
     """The models Ollama actually has on this machine. Empty when it is off."""
-    return [
-        str(m.get("name")) for m in installed_models_detailed(base) if m.get("name")
-    ]
+    return [str(m.get("name")) for m in installed_models_detailed(base) if m.get("name")]
 
 
 def installed_models_detailed(base: str = "") -> list[dict]:
@@ -1316,15 +1282,11 @@ def models_menu(store) -> list[str]:
                 parts.append(note)
             rated = elo.get((provider, model))
             if rated:
-                parts.append(f"elo {
-                        rated['rating']:.0f} su {
-                        rated['matches']} incontri")
+                parts.append(f"elo {rated['rating']:.0f} su {rated['matches']} incontri")
             models.append("[" + " | ".join(parts) + "]")
         lines.append(
             f"- {provider}: chiavi "
-            + ", ".join(
-                f"id {k['id']} ({k['label']}, termina in {k['hint']})" for k in keys
-            )
+            + ", ".join(f"id {k['id']} ({k['label']}, termina in {k['hint']})" for k in keys)
             + (
                 " · modelli: " + ", ".join(models)
                 if models
@@ -1333,10 +1295,7 @@ def models_menu(store) -> list[str]:
         )
     local = installed_models()
     if local:
-        lines.append(
-            "- ollama (in locale, nessuna chiave): modelli installati "
-            + ", ".join(local)
-        )
+        lines.append("- ollama (in locale, nessuna chiave): modelli installati " + ", ".join(local))
     return lines
 
 
@@ -1367,9 +1326,7 @@ def probe(agent: dict, secret: str) -> tuple[bool, str]:
             return False, "Playwright non installato (pip install playwright)"
         params = agent.get("params") or {}
         missing = [
-            k
-            for k in ("url", "inputSelector", "replySelector", "profileDir")
-            if not params.get(k)
+            k for k in ("url", "inputSelector", "replySelector", "profileDir") if not params.get(k)
         ]
         return (
             not missing,

@@ -62,9 +62,7 @@ class ConnectorRuntime:
         if request.operation in forbidden and request.operation not in declared:
             raise ConnectorRuntimeError("operation is not declared by connector")
         if self.production and request.operation in forbidden:
-            raise ConnectorRuntimeError(
-                "production connector writes are denied by default"
-            )
+            raise ConnectorRuntimeError("production connector writes are denied by default")
         adapter = self._adapters.get(request.connector_id)
         if adapter is None:
             raise ConnectorRuntimeError("no runtime adapter registered")

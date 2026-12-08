@@ -18,9 +18,7 @@ _DEFAULT_EXCLUSIONS = (
     "build",
     ".ryzhuk",
 )
-_SECRET = re.compile(
-    r"(?i)(?:api[_-]?key|password|secret|token)\s*[:=]\s*['\"]?[^\s'\"]{8,}"
-)
+_SECRET = re.compile(r"(?i)(?:api[_-]?key|password|secret|token)\s*[:=]\s*['\"]?[^\s'\"]{8,}")
 
 
 @dataclass(frozen=True)
@@ -37,9 +35,7 @@ def safe_relative_path(root: Path, candidate: Path) -> str:
         resolved = candidate.resolve(strict=True)
         return resolved.relative_to(resolved_root).as_posix()
     except (OSError, ValueError) as exc:
-        raise ProjectIntelligenceError(
-            "PI_FORBIDDEN", "path escapes project root"
-        ) from exc
+        raise ProjectIntelligenceError("PI_FORBIDDEN", "path escapes project root") from exc
 
 
 class ProjectScanner:
@@ -56,11 +52,7 @@ class ProjectScanner:
             try:
                 relative = safe_relative_path(root, candidate)
             except ProjectIntelligenceError:
-                found.append(
-                    InventoryEntry(
-                        str(candidate), 0, "excluded", "symlink escapes root"
-                    )
-                )
+                found.append(InventoryEntry(str(candidate), 0, "excluded", "symlink escapes root"))
                 continue
             if self._excluded(relative, patterns):
                 found.append(InventoryEntry(relative, 0, "excluded", "ignore policy"))
@@ -69,9 +61,7 @@ class ProjectScanner:
                 size = candidate.stat().st_size
                 if size > self.max_file_bytes:
                     found.append(
-                        InventoryEntry(
-                            relative, size, "excluded", "file exceeds size limit"
-                        )
+                        InventoryEntry(relative, size, "excluded", "file exceeds size limit")
                     )
                     continue
                 raw = candidate.read_bytes()
@@ -81,9 +71,7 @@ class ProjectScanner:
             if b"\x00" in raw:
                 found.append(InventoryEntry(relative, size, "excluded", "binary file"))
             elif _SECRET.search(raw.decode("utf-8", "replace")):
-                found.append(
-                    InventoryEntry(relative, size, "excluded", "potential secret")
-                )
+                found.append(InventoryEntry(relative, size, "excluded", "potential secret"))
             else:
                 found.append(InventoryEntry(relative, size, "included"))
         return tuple(found)
@@ -95,9 +83,7 @@ class ProjectScanner:
             if path.is_file():
                 out.extend(
                     line.strip().rstrip("/")
-                    for line in path.read_text(
-                        encoding="utf-8", errors="replace"
-                    ).splitlines()
+                    for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
                     if line.strip() and not line.startswith("#")
                 )
         return tuple(out)

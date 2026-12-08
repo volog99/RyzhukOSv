@@ -54,18 +54,14 @@ class TestVoiceRuntime(unittest.TestCase):
 
     def test_silent_mode_does_not_listen(self):
         listened = []
-        rt = _runtime(
-            listen=lambda: listened.append(1) or {"text": "x", "utteranceId": "u1"}
-        )
+        rt = _runtime(listen=lambda: listened.append(1) or {"text": "x", "utteranceId": "u1"})
         rt.mute()
         self.assertIsNone(rt.step())
         self.assertEqual(listened, [])
 
     def test_start_speaks_the_greeting(self):
         spoken = []
-        rt = _runtime(
-            listen=lambda: {"error": "stop"}, speak=spoken.append, greeting="Buongiorno"
-        )
+        rt = _runtime(listen=lambda: {"error": "stop"}, speak=spoken.append, greeting="Buongiorno")
         rt.start()
         rt.stop()
         rt._thread.join(timeout=2)

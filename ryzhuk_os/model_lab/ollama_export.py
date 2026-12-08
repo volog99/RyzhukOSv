@@ -75,9 +75,7 @@ def convert_to_gguf(
     script = llama_cpp_dir / "convert_hf_to_gguf.py"
     if not script.exists():
         raise ContractValidationError(
-            "llama.cpp non clonato in "
-            + str(llama_cpp_dir)
-            + " (convert_hf_to_gguf.py assente)"
+            "llama.cpp non clonato in " + str(llama_cpp_dir) + " (convert_hf_to_gguf.py assente)"
         )
     gguf_path = Path(gguf_path)
     gguf_path.parent.mkdir(parents=True, exist_ok=True)
@@ -101,9 +99,7 @@ def convert_to_gguf(
     return gguf_path
 
 
-def write_modelfile(
-    gguf_path: Path, modelfile_path: Path, *, template: str = ""
-) -> Path:
+def write_modelfile(gguf_path: Path, modelfile_path: Path, *, template: str = "") -> Path:
     modelfile_path = Path(modelfile_path)
     modelfile_path.parent.mkdir(parents=True, exist_ok=True)
     lines = [f"FROM {gguf_path}"]

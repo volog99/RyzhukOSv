@@ -45,9 +45,7 @@ def test_broker_respects_token_budget():
     repository = repo()
     bus = AgentMessageBus(repository)
     engine = WorkOrderEngine(repository, bus)
-    order = engine.create(
-        project_id="p1", title="A", objective="A very long objective " * 50
-    )
+    order = engine.create(project_id="p1", title="A", objective="A very long objective " * 50)
     broker = ContextBroker(repository, bus)
     result = broker.request(
         ContextRequest(
@@ -61,12 +59,13 @@ def test_broker_respects_token_budget():
     assert result.estimated_tokens <= 10
 
 
-def test_repository_index_source(repository, bus, tmp_path):
+def test_repository_index_source(tmp_path):
     from ryzhuk_os.repo_index import RepoIndex
 
-    (tmp_path / "agent.py").write_text(
-        "class ContextAgent:\n    pass\n", encoding="utf-8"
-    )
+    repository = repo()
+    bus = AgentMessageBus(repository)
+
+    (tmp_path / "agent.py").write_text("class ContextAgent:\n    pass\n", encoding="utf-8")
     index = RepoIndex(tmp_path)
     index.build()
     broker = ContextBroker(repository, bus, repo_index=index)

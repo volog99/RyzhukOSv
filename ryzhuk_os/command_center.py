@@ -41,9 +41,7 @@ class CommandCenter:
             return CommandResult(status="ambiguous", detail="comando non riconosciuto")
         action, target = parsed
         if not target:
-            return CommandResult(
-                status="ambiguous", action=action, detail="manca l'oggetto"
-            )
+            return CommandResult(status="ambiguous", action=action, detail="manca l'oggetto")
         try:
             self.broker.check(action)
         except Exception:  # noqa: BLE001 — il broker può alzare Denied/ScopeError

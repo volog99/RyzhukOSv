@@ -45,15 +45,11 @@ class ConnectorGovernanceTests(unittest.TestCase):
     def test_production_is_read_only(self):
         m = ConnectorGovernance()
         m.discover(
-            manifest(
-                capabilities=("read", "write", "network"), permissions=("read", "write")
-            )
+            manifest(capabilities=("read", "write", "network"), permissions=("read", "write"))
         )
         m.verify("github", security_ok=True, license_ok=True)
         m.approve("github", actor="owner")
-        self.assertFalse(
-            m.admit("github", capabilities=("write",), production=True).admitted
-        )
+        self.assertFalse(m.admit("github", capabilities=("write",), production=True).admitted)
 
     def test_update_returns_to_quarantine(self):
         m = ConnectorGovernance()
@@ -75,9 +71,7 @@ class ConnectorGovernanceTests(unittest.TestCase):
 
     def test_invalid_endpoint_rejected(self):
         with self.assertRaises(ConnectorGovernanceError):
-            ConnectorGovernance().discover(
-                manifest(endpoint="http://127.0.0.1:8080/mcp")
-            )
+            ConnectorGovernance().discover(manifest(endpoint="http://127.0.0.1:8080/mcp"))
 
 
 if __name__ == "__main__":

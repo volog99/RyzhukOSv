@@ -46,9 +46,7 @@ class TestContextBuildRoutes(ServerCase):
             self.assertIn(field, run)
 
     def test_preview_does_not_create_a_run(self):
-        status, body = self.call(
-            "POST", "/api/context/preview", {"query": "domanda di prova"}
-        )
+        status, body = self.call("POST", "/api/context/preview", {"query": "domanda di prova"})
         self.assertEqual(status, 200)
         self.assertNotIn("id", body["run"])
 
@@ -72,12 +70,8 @@ class TestContextBuildRoutes(ServerCase):
     def test_two_builds_with_the_same_query_have_the_same_relevant_data(self):
         _, first = self.call("POST", "/api/context/build", {"query": "stessa domanda"})
         _, second = self.call("POST", "/api/context/build", {"query": "stessa domanda"})
-        self.assertEqual(
-            first["run"]["relevant_files"], second["run"]["relevant_files"]
-        )
-        self.assertEqual(
-            first["run"]["relevant_memories"], second["run"]["relevant_memories"]
-        )
+        self.assertEqual(first["run"]["relevant_files"], second["run"]["relevant_files"])
+        self.assertEqual(first["run"]["relevant_memories"], second["run"]["relevant_memories"])
 
 
 if __name__ == "__main__":

@@ -142,13 +142,9 @@ class TestAssistantProxy(unittest.TestCase):
         received = _FakeAssistant.received[-1]
         self.assertEqual(received["method"], "GET")
         self.assertEqual(received["path"], "/v1/assistant/status")
-        self.assertEqual(
-            received["headers"]["Authorization"], "Bearer segreto-di-prova"
-        )
+        self.assertEqual(received["headers"]["Authorization"], "Bearer segreto-di-prova")
         self.assertEqual(received["headers"]["X-Ryzhuk-Origin-Type"], "owner_command")
-        self.assertEqual(
-            received["headers"]["X-Ryzhuk-Origin-Channel"], "ryzhuk_os_panel_token"
-        )
+        self.assertEqual(received["headers"]["X-Ryzhuk-Origin-Channel"], "ryzhuk_os_panel_token")
 
     def test_forward_sends_the_body_on_post(self):
         assistant_proxy.forward("POST", "start", payload=b'{"reason": "test"}')

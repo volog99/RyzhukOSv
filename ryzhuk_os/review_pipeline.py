@@ -144,9 +144,7 @@ class ReviewPipeline:
         if decision.reviewer_role != request.reviewer_role:
             raise ContractValidationError("unexpected reviewer role")
         if artifact.approval_state is not ApprovalState.DRAFT:
-            raise ContractValidationError(
-                "only draft artifacts can enter independent review"
-            )
+            raise ContractValidationError("only draft artifacts can enter independent review")
         if not (decision.evidence_refs or request.evidence_refs):
             raise ContractValidationError("review decision needs evidence references")
 
@@ -170,13 +168,9 @@ class ReviewPipeline:
         if order.status is not WorkOrderStatus.INDEPENDENT_REVIEW:
             raise ContractValidationError("order is not awaiting independent review")
         status = (
-            WorkOrderStatus.INTEGRATION_REVIEW
-            if decision.approved
-            else WorkOrderStatus.REJECTED
+            WorkOrderStatus.INTEGRATION_REVIEW if decision.approved else WorkOrderStatus.REJECTED
         )
-        return replace(
-            order, status=status, revision=order.revision + 1, updated_at=utc_now()
-        )
+        return replace(order, status=status, revision=order.revision + 1, updated_at=utc_now())
 
     def publish_result(
         self,

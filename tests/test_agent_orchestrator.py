@@ -11,7 +11,11 @@ from ryzhuk_os.agent_orchestrator import (
 
 def test_prompt_architect_builds_compact_contract():
     spec = AgentSpec(
-        "code", "Code Specialist", ("coding",), preferred_context_tokens=1000, max_context_tokens=3000
+        "code",
+        "Code Specialist",
+        ("coding",),
+        preferred_context_tokens=1000,
+        max_context_tokens=3000,
     )
     from ryzhuk_os.work_orders import WorkOrder
 
@@ -24,7 +28,10 @@ def test_prompt_architect_builds_compact_contract():
         max_context_tokens=2000,
     )
     package = PromptArchitect().build(
-        agent=spec, order=order, context="Only the parser module is relevant.", context_refs=("repo://parser",)
+        agent=spec,
+        order=order,
+        context="Only the parser module is relevant.",
+        context_refs=("repo://parser",),
     )
     quality = PromptArchitect().critique(package)
     assert isinstance(package, PromptPackage)
@@ -37,9 +44,7 @@ def test_context_budget_never_exceeds_agent_or_order_cap():
     spec = AgentSpec("a", "A", ("x",), preferred_context_tokens=2000, max_context_tokens=5000)
     from ryzhuk_os.work_orders import WorkOrder
 
-    order = WorkOrder(
-        id="wo", title="t", objective="o", project_id="p", max_context_tokens=3000
-    )
+    order = WorkOrder(id="wo", title="t", objective="o", project_id="p", max_context_tokens=3000)
     policy = ContextBudgetPolicy()
     assert policy.allocate(agent=spec, order=order, requested_tokens=9000) == 3000
     assert policy.escalation(2000, 3000, confidence=0.2) == 3000

@@ -149,9 +149,7 @@ class TestLocalGpuExecutorOrchestration(unittest.TestCase):
         import time
 
         control = FakeControl()
-        env_patch = mock.patch.dict(
-            os.environ, {"FAKE_STEPS": "40", "FAKE_STEP_DELAY": "0.3"}
-        )
+        env_patch = mock.patch.dict(os.environ, {"FAKE_STEPS": "40", "FAKE_STEP_DELAY": "0.3"})
         env_patch.start()
         self.addCleanup(env_patch.stop)
         executor = LocalGpuExecutor(
@@ -185,9 +183,7 @@ class TestLocalGpuExecutorOrchestration(unittest.TestCase):
         import threading
         import time
 
-        env_patch = mock.patch.dict(
-            os.environ, {"FAKE_STEPS": "6", "FAKE_STEP_DELAY": "0.3"}
-        )
+        env_patch = mock.patch.dict(os.environ, {"FAKE_STEPS": "6", "FAKE_STEP_DELAY": "0.3"})
         env_patch.start()
         self.addCleanup(env_patch.stop)
 
@@ -203,9 +199,7 @@ class TestLocalGpuExecutorOrchestration(unittest.TestCase):
         lab.save_recipe(make_recipe(parameters={"resumeFrom": "e4"}))
         second = lab.run("r", "e5", "key5")
         self.assertEqual(second["status"], "completed")
-        resumed_entries = [
-            p for p in second["metrics"]["progress"] if p.get("stage") == "resumed"
-        ]
+        resumed_entries = [p for p in second["metrics"]["progress"] if p.get("stage") == "resumed"]
         self.assertEqual(len(resumed_entries), 1)
         self.assertGreater(resumed_entries[0]["fromStep"], 0)
 

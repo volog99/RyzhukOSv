@@ -28,9 +28,7 @@ GOOD_FACTORS = {
 
 
 def _ledger_has_ref(store, ref: str) -> bool:
-    return any(
-        f"[{ref}]" in (row.get("detail") or "") for row in store.ledger.read(500)
-    )
+    return any(f"[{ref}]" in (row.get("detail") or "") for row in store.ledger.read(500))
 
 
 class _FreshQueueMixin:
@@ -117,9 +115,7 @@ class TestCurateCandidates(_FreshQueueMixin, ServerCase):
 class TestCurateExistingScope(_FreshQueueMixin, ServerCase):
     def test_curate_on_an_existing_level_scope_processes_every_active_memory(self):
         self.server_module._ensure_admin()
-        self.call(
-            "POST", "/api/memory/office/riscope", {"text": "prima nota", "title": "A"}
-        )
+        self.call("POST", "/api/memory/office/riscope", {"text": "prima nota", "title": "A"})
         self.call(
             "POST",
             "/api/memory/office/riscope",
@@ -129,9 +125,7 @@ class TestCurateExistingScope(_FreshQueueMixin, ServerCase):
             "POST", "/api/memory/curate", {"level": "office", "scopeId": "riscope"}
         )
         self.assertEqual(status, 200)
-        processed = (
-            len(body["saved"]) + len(body["queued"]) + len(body["discardedDuplicates"])
-        )
+        processed = len(body["saved"]) + len(body["queued"]) + len(body["discardedDuplicates"])
         self.assertEqual(processed, 2)
         target_ids = {e["targetId"] for e in body["queued"]}
         self.assertTrue(target_ids)
@@ -144,11 +138,7 @@ class TestReviewQueueMasking(_FreshQueueMixin, ServerCase):
         self.call(
             "POST",
             "/api/memory/curate",
-            {
-                "candidates": [
-                    {"level": "office", "scopeId": "segreti", "text": secret_text}
-                ]
-            },
+            {"candidates": [{"level": "office", "scopeId": "segreti", "text": secret_text}]},
         )
         status, body = self.call("GET", "/api/memory/review-queue?status=sensitive")
         self.assertEqual(status, 200)

@@ -21,16 +21,12 @@ class TestLoadCapabilities(unittest.TestCase):
             self.assertFalse(path.exists())
             caps = load_capabilities(path)
             self.assertTrue(path.exists())
-            self.assertEqual(
-                caps["qwen3.5:9b"], DEFAULT_LOCAL_CAPABILITIES["qwen3.5:9b"]
-            )
+            self.assertEqual(caps["qwen3.5:9b"], DEFAULT_LOCAL_CAPABILITIES["qwen3.5:9b"])
 
     def test_reads_existing_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "local_models.json"
-            path.write_text(
-                json.dumps({"mio-modello": ["coding-light"]}), encoding="utf-8"
-            )
+            path.write_text(json.dumps({"mio-modello": ["coding-light"]}), encoding="utf-8")
             caps = load_capabilities(path)
             self.assertEqual(caps["mio-modello"], ("coding-light",))
 

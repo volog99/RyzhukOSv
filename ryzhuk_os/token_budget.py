@@ -17,9 +17,7 @@ class TokenBudget:
 class TokenBudgeter:
     """Calculates a bounded context/output budget from task size and priority."""
 
-    def __init__(
-        self, *, hard_context_cap: int = 12000, hard_output_cap: int = 8000
-    ) -> None:
+    def __init__(self, *, hard_context_cap: int = 12000, hard_output_cap: int = 8000) -> None:
         if hard_context_cap < 256 or hard_output_cap < 128:
             raise ValueError("token caps are too small")
         self.hard_context_cap = hard_context_cap
@@ -34,17 +32,13 @@ class TokenBudgeter:
         estimated_output_tokens: int = 400,
     ) -> TokenBudget:
         requested = max_context_tokens or 1000
-        priority_factor = {"low": 0.65, "normal": 1.0, "high": 1.25, "urgent": 1.5}.get(
-            priority
-        )
+        priority_factor = {"low": 0.65, "normal": 1.0, "high": 1.25, "urgent": 1.5}.get(priority)
         if priority_factor is None:
             raise ValueError("unknown priority: " + priority)
         objective_tokens = max(1, (len(objective) + 3) // 4)
         context = min(
             self.hard_context_cap,
-            max(
-                256, int(min(requested, 4000 + objective_tokens * 4) * priority_factor)
-            ),
+            max(256, int(min(requested, 4000 + objective_tokens * 4) * priority_factor)),
         )
         output = min(
             self.hard_output_cap,

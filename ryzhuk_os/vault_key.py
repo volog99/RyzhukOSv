@@ -139,9 +139,7 @@ def dpapi(data: bytes, unprotect: bool) -> bytes | None:
 
         source = BLOB(
             len(data),
-            ctypes.cast(
-                ctypes.create_string_buffer(data), ctypes.POINTER(ctypes.c_char)
-            ),
+            ctypes.cast(ctypes.create_string_buffer(data), ctypes.POINTER(ctypes.c_char)),
         )
         result = BLOB()
         call = crypt.CryptUnprotectData if unprotect else crypt.CryptProtectData
@@ -170,11 +168,7 @@ def _user_config_dir() -> Path:
     `XDG_CONFIG_HOME` RELATIVA viene ignorata (OS-7): potrebbe risolversi
     dentro la cartella di lavoro corrente, cioe' dentro il repository."""
     if sys.platform.startswith("win"):
-        base = (
-            os.environ.get("LOCALAPPDATA")
-            or os.environ.get("APPDATA")
-            or str(Path.home())
-        )
+        base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or str(Path.home())
         return Path(base) / "RyzhukOS"
     if sys.platform == "darwin":
         return Path.home() / "Library" / "Application Support" / "RyzhukOS"
@@ -380,8 +374,7 @@ def _read_key_file(path: Path, *, dpapi_func: DpapiFunc) -> bytes:
     if raw.startswith(b"raw:"):
         return raw[len(b"raw:") :]
     raise VaultKeyError(
-        "formato della chiave di riserva del vault non riconosciuto (file corrotto?): "
-        + str(path)
+        "formato della chiave di riserva del vault non riconosciuto (file corrotto?): " + str(path)
     )
 
 
@@ -413,8 +406,7 @@ def ensure_vault_key(
             old_raw = legacy_path.read_bytes().strip()
             if not old_raw:
                 raise VaultKeyError(
-                    "la vecchia chiave di riserva del vault e' vuota: "
-                    + str(legacy_path)
+                    "la vecchia chiave di riserva del vault e' vuota: " + str(legacy_path)
                 )
             payload = _payload_for(old_raw, dpapi_func=dpapi_func)
             if not _atomic_write_new(path, payload):
@@ -457,9 +449,7 @@ def seal(
         import base64
 
         return "dpapi:" + base64.b64encode(protected).decode("ascii")
-    key = ensure_vault_key(
-        key_path=key_path, legacy_path=legacy_path, dpapi_func=dpapi_func
-    )
+    key = ensure_vault_key(key_path=key_path, legacy_path=legacy_path, dpapi_func=dpapi_func)
     from cryptography.fernet import Fernet
 
     return "fernet:" + Fernet(key).encrypt(raw).decode("ascii")
@@ -486,17 +476,11 @@ def unseal(
             )
         return result.decode("utf-8")
     if stored.startswith("fernet:"):
-        key = ensure_vault_key(
-            key_path=key_path, legacy_path=legacy_path, dpapi_func=dpapi_func
-        )
+        key = ensure_vault_key(key_path=key_path, legacy_path=legacy_path, dpapi_func=dpapi_func)
         from cryptography.fernet import Fernet, InvalidToken
 
         try:
-            return (
-                Fernet(key)
-                .decrypt(stored[len("fernet:") :].encode("ascii"))
-                .decode("utf-8")
-            )
+            return Fernet(key).decrypt(stored[len("fernet:") :].encode("ascii")).decode("utf-8")
         except InvalidToken as exc:
             raise VaultKeyError(
                 "impossibile decifrare il segreto del vault: dato corrotto o chiave di riserva "

@@ -32,9 +32,7 @@ class IntegrationCatalogTests(unittest.TestCase):
 
     def test_privileged_integrations_are_not_implicitly_enabled(self):
         privileged = integrations(IntegrationLevel.PRIVILEGED)
-        self.assertTrue(
-            any(item.level is IntegrationLevel.PRIVILEGED for item in privileged)
-        )
+        self.assertTrue(any(item.level is IntegrationLevel.PRIVILEGED for item in privileged))
 
 
 if __name__ == "__main__":

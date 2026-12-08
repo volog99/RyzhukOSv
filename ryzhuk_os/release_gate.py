@@ -63,9 +63,7 @@ class ReleaseGate:
             review_approved,
         )
 
-    def record(
-        self, decision: ReleaseDecision, *, actor: str = "system"
-    ) -> ReleaseDecision:
+    def record(self, decision: ReleaseDecision, *, actor: str = "system") -> ReleaseDecision:
         if self.ledger is not None:
             self.ledger.write(
                 "release-gate",

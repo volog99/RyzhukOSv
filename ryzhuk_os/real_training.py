@@ -49,9 +49,7 @@ class RealLoRAAdapter:
     ):
         from peft import LoraConfig, get_peft_model
 
-        config = LoraConfig(
-            r=r, lora_alpha=alpha, target_modules=list(target_modules), bias="none"
-        )
+        config = LoraConfig(r=r, lora_alpha=alpha, target_modules=list(target_modules), bias="none")
         return get_peft_model(base_model, config)
 
     def trainable_params(self, peft_model) -> int:

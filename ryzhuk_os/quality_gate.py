@@ -39,14 +39,11 @@ def evaluate(
     if not evidence.authorized:
         return QualityGateResult(GateDecision.REJECT, "authorization failure")
     if not evidence.schema_valid:
-        return QualityGateResult(
-            GateDecision.REJECT, "structured output schema validation failed"
-        )
+        return QualityGateResult(GateDecision.REJECT, "structured output schema validation failed")
     if evidence.contradictions > 0:
         return QualityGateResult(GateDecision.ESCALATE, "contradictory evidence")
     if (
-        risk_level.lower()
-        in {"high", "critical", "destructive", "monetary", "security"}
+        risk_level.lower() in {"high", "critical", "destructive", "monetary", "security"}
         and not evidence.verified
     ):
         return QualityGateResult(
@@ -55,9 +52,5 @@ def evaluate(
     if score is None or score < quality_threshold:
         return QualityGateResult(GateDecision.ESCALATE, "quality threshold not met")
     if not evidence.verified and evidence.evidence_count == 0:
-        return QualityGateResult(
-            GateDecision.VERIFY, "result lacks independent evidence"
-        )
-    return QualityGateResult(
-        GateDecision.ACCEPT, "quality and evidence requirements met"
-    )
+        return QualityGateResult(GateDecision.VERIFY, "result lacks independent evidence")
+    return QualityGateResult(GateDecision.ACCEPT, "quality and evidence requirements met")

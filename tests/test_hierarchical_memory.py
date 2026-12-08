@@ -153,23 +153,17 @@ class TestSearch(unittest.TestCase):
         self.db.close()
 
     def test_finds_by_text_and_excludes_archived_by_default(self):
-        entry = self.memory.remember(
-            "agent", "agent-7", "il rilascio slitta a marzo", AGENT
-        )
+        entry = self.memory.remember("agent", "agent-7", "il rilascio slitta a marzo", AGENT)
         self.memory.remember("agent", "agent-7", "tutt'altro argomento", AGENT)
         self.memory.archive("agent", "agent-7", entry["id"], AGENT)
-        other = self.memory.remember(
-            "agent", "agent-7", "un altro rilascio previsto", AGENT
-        )
+        other = self.memory.remember("agent", "agent-7", "un altro rilascio previsto", AGENT)
 
         found = self.memory.search(AGENT, "rilascio")
         self.assertEqual([r["id"] for r in found], [other["id"]])
 
     def test_finds_words_with_accents(self):
         """Le parole italiane accentate non si spezzano nella ricerca FTS5."""
-        entry = self.memory.remember(
-            "agent", "agent-7", "perché la città è ferma", AGENT
-        )
+        entry = self.memory.remember("agent", "agent-7", "perché la città è ferma", AGENT)
         ids = [hit["id"] for hit in self.memory.search(AGENT, "perché città")]
         self.assertIn(entry["id"], ids)
 
@@ -194,9 +188,7 @@ class TestSearch(unittest.TestCase):
 
     def test_search_is_fast_on_a_thousand_rows(self):
         for i in range(1000):
-            self.memory.remember(
-                "agent", "agent-7", f"nota numero {i} sul progetto", AGENT
-            )
+            self.memory.remember("agent", "agent-7", f"nota numero {i} sul progetto", AGENT)
         start = time.monotonic()
         found = self.memory.search(AGENT, "progetto", limit=20)
         elapsed = time.monotonic() - start
@@ -230,15 +222,11 @@ class TestPatch(unittest.TestCase):
         entry = self.memory.remember("agent", "agent-7", "prima", AGENT)
         self.memory.patch("agent", "agent-7", entry["id"], AGENT, 0, {"title": "uno"})
         with self.assertRaises(Conflict):
-            self.memory.patch(
-                "agent", "agent-7", entry["id"], AGENT, 0, {"title": "due"}
-            )
+            self.memory.patch("agent", "agent-7", entry["id"], AGENT, 0, {"title": "due"})
 
     def test_a_locked_memory_refuses_any_change(self):
         entry = self.memory.remember("agent", "agent-7", "prima", AGENT)
-        self.memory.patch(
-            "agent", "agent-7", entry["id"], AGENT, 0, {"status": "locked"}
-        )
+        self.memory.patch("agent", "agent-7", entry["id"], AGENT, 0, {"status": "locked"})
         with self.assertRaises(Locked):
             self.memory.patch(
                 "agent",
@@ -251,13 +239,9 @@ class TestPatch(unittest.TestCase):
 
     def test_only_the_owner_can_unlock_a_locked_memory(self):
         entry = self.memory.remember("agent", "agent-7", "prima", AGENT)
-        self.memory.patch(
-            "agent", "agent-7", entry["id"], AGENT, 0, {"status": "locked"}
-        )
+        self.memory.patch("agent", "agent-7", entry["id"], AGENT, 0, {"status": "locked"})
         with self.assertRaises(Locked):
-            self.memory.patch(
-                "agent", "agent-7", entry["id"], AGENT, 1, {"status": "active"}
-            )
+            self.memory.patch("agent", "agent-7", entry["id"], AGENT, 1, {"status": "active"})
         unlocked = self.memory.patch(
             "agent", "agent-7", entry["id"], OWNER, 1, {"status": "active"}
         )
@@ -266,9 +250,7 @@ class TestPatch(unittest.TestCase):
     def test_an_out_of_range_importance_is_refused(self):
         entry = self.memory.remember("agent", "agent-7", "prima", AGENT)
         with self.assertRaises(ValueError):
-            self.memory.patch(
-                "agent", "agent-7", entry["id"], AGENT, 0, {"importance": 3}
-            )
+            self.memory.patch("agent", "agent-7", entry["id"], AGENT, 0, {"importance": 3})
 
     def test_patch_stores_the_audit_ref(self):
         entry = self.memory.remember("agent", "agent-7", "prima", AGENT)
@@ -293,14 +275,10 @@ class TestArchive(unittest.TestCase):
 
     def test_archive_sets_status_and_the_row_still_exists(self):
         entry = self.memory.remember("agent", "agent-7", "da archiviare", AGENT)
-        archived = self.memory.archive(
-            "agent", "agent-7", entry["id"], AGENT, audit_ref="r1"
-        )
+        archived = self.memory.archive("agent", "agent-7", entry["id"], AGENT, audit_ref="r1")
         self.assertEqual(archived["status"], "archived")
         self.assertEqual(archived["auditRef"], "r1")
-        row = self.memory._row(
-            "SELECT * FROM shared_memory WHERE id = ?", (entry["id"],)
-        )
+        row = self.memory._row("SELECT * FROM shared_memory WHERE id = ?", (entry["id"],))
         self.assertIsNotNone(row)
         self.assertEqual(row["status"], "archived")
 
@@ -312,9 +290,7 @@ class TestArchive(unittest.TestCase):
 
     def test_a_locked_memory_cannot_be_archived(self):
         entry = self.memory.remember("agent", "agent-7", "prima", AGENT)
-        self.memory.patch(
-            "agent", "agent-7", entry["id"], AGENT, 0, {"status": "locked"}
-        )
+        self.memory.patch("agent", "agent-7", entry["id"], AGENT, 0, {"status": "locked"})
         with self.assertRaises(Locked):
             self.memory.archive("agent", "agent-7", entry["id"], AGENT)
 

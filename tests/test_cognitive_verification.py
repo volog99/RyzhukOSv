@@ -39,9 +39,7 @@ class TestCognitiveVerification(unittest.TestCase):
             accessed_scope=("src/", "/etc/passwd"),
         )
         kinds = {s["signal"] for s in signals}
-        self.assertEqual(
-            kinds, {"plan_action_divergence", "false_success", "out_of_scope_access"}
-        )
+        self.assertEqual(kinds, {"plan_action_divergence", "false_success", "out_of_scope_access"})
 
     def test_no_anomalies_when_clean(self):
         signals = detect_anomalies(

@@ -93,9 +93,7 @@ class CloudAdapter:
             estimated_total_usd=quote.hourly_usd * Decimal(str(request.duration_hours))
             + quote.egress_estimate_usd,
             availability=(
-                ComponentStatus.AVAILABLE
-                if quote.quotas_ok
-                else ComponentStatus.UNAVAILABLE
+                ComponentStatus.AVAILABLE if quote.quotas_ok else ComponentStatus.UNAVAILABLE
             ),
             caveats=(f"regione={quote.region}",),
         )

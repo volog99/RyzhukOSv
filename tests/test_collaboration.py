@@ -73,17 +73,13 @@ class TestDependencies(unittest.TestCase):
         self.assertEqual(blocked.revision, order.revision + 1)
 
     def test_a_satisfied_dependency_brings_the_order_back_to_planned(self):
-        order = make_order(
-            status=WorkOrderStatus.WAITING_DEPENDENCY, dependencies=("wo-design",)
-        )
+        order = make_order(status=WorkOrderStatus.WAITING_DEPENDENCY, dependencies=("wo-design",))
         released = with_dependency_status(order, {"wo-design"})
         self.assertEqual(released.status, WorkOrderStatus.PLANNED)
         self.assertEqual(released.revision, order.revision + 1)
 
     def test_a_stable_order_is_returned_untouched(self):
-        order = make_order(
-            dependencies=("wo-design",), status=WorkOrderStatus.WAITING_DEPENDENCY
-        )
+        order = make_order(dependencies=("wo-design",), status=WorkOrderStatus.WAITING_DEPENDENCY)
         self.assertIs(with_dependency_status(order, ()), order)
 
 

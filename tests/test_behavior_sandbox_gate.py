@@ -12,10 +12,10 @@ di ricerca (nessuno strumento di ricerca web/esterna esiste nel repository, e
 """
 
 from __future__ import annotations
-import unittest
 
 import sys
 import tempfile
+import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -32,9 +32,7 @@ class TestSandboxRequiredGatesApply(HubCase):
         super().setUp()
         self.store.set_setting("cap.codice", permissions.ON)
         self._root = Path(tempfile.mkdtemp())
-        (self._root / "mini.py").write_text(
-            "def saluta():\n    return 'ciao'\n", encoding="utf-8"
-        )
+        (self._root / "mini.py").write_text("def saluta():\n    return 'ciao'\n", encoding="utf-8")
         self._original_root = selfedit.ROOT
         selfedit.ROOT = self._root
         self.addCleanup(self._restore_root)
@@ -64,9 +62,7 @@ class TestSandboxRequiredGatesApply(HubCase):
             [{"azione": "applica", "proposta": "non-esiste"}],
             sandbox_required=False,
         )
-        self.assertNotIn(
-            "bloccato: il profilo comportamento richiede la sandbox", report
-        )
+        self.assertNotIn("bloccato: il profilo comportamento richiede la sandbox", report)
 
     def test_apply_proceeds_once_the_sandbox_is_confirmed(self):
         agent = self._agent_with_approved_plan()
@@ -81,21 +77,15 @@ class TestSandboxRequiredGatesApply(HubCase):
             ],
             sandbox_required=True,
         )
-        self.assertNotIn(
-            "bloccato: il profilo comportamento richiede la sandbox", report
-        )
+        self.assertNotIn("bloccato: il profilo comportamento richiede la sandbox", report)
 
     def test_the_default_is_not_to_require_a_sandbox(self):
         """Nessun call site esistente diverso da `Hub._call` passa
         `sandbox_required`: il default resta permissivo, a comportamento
         invariato per tutto cio' che chiamava `edit_code` prima di T-008b."""
         agent = self._agent_with_approved_plan()
-        report = self.hub.edit_code(
-            agent, [{"azione": "applica", "proposta": "non-esiste"}]
-        )
-        self.assertNotIn(
-            "bloccato: il profilo comportamento richiede la sandbox", report
-        )
+        report = self.hub.edit_code(agent, [{"azione": "applica", "proposta": "non-esiste"}])
+        self.assertNotIn("bloccato: il profilo comportamento richiede la sandbox", report)
 
 
 if __name__ == "__main__":

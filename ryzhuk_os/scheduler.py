@@ -11,11 +11,13 @@ from enum import Enum
 
 from .work_orders import TERMINAL_STATES, WorkOrder, WorkOrderEngine
 
+
 class ScheduleState(str, Enum):
     BLOCKED = "blocked"
     RUNNABLE = "runnable"
     ACTIVE = "active"
     TERMINAL = "terminal"
+
 
 @dataclass(frozen=True)
 class ScheduleItem:
@@ -23,6 +25,7 @@ class ScheduleItem:
     state: ScheduleState
     dependencies: tuple[str, ...] = ()
     reason: str = ""
+
 
 @dataclass(frozen=True)
 class ScheduleBatch:
@@ -32,6 +35,7 @@ class ScheduleBatch:
     @property
     def runnable(self) -> tuple[str, ...]:
         return tuple(x.work_order_id for x in self.items if x.state is ScheduleState.RUNNABLE)
+
 
 class DependencyScheduler:
     """Computes a deterministic runnable frontier from durable work orders."""
@@ -62,12 +66,18 @@ class DependencyScheduler:
         orders = self.work_orders.list(project_id)
         items = tuple(self._classify(order) for order in orders)
         capacity = max(0, self.max_parallel - len(self._active))
-        chosen = {x.work_order_id for x in items if x.state is ScheduleState.RUNNABLE} 
+        chosen = {x.work_order_id for x in items if x.state is ScheduleState.RUNNABLE}
         if len(chosen) > capacity:
             chosen = set(sorted(chosen)[:capacity])
         bounded = tuple(
-            item if item.state is not ScheduleState.RUNNABLE or item.work_order_id in chosen
-            else ScheduleItem(item.work_order_id, ScheduleState.BLOCKED, item.dependencies, "scheduler capacity reached")
+            item
+            if item.state is not ScheduleState.RUNNABLE or item.work_order_id in chosen
+            else ScheduleItem(
+                item.work_order_id,
+                ScheduleState.BLOCKED,
+                item.dependencies,
+                "scheduler capacity reached",
+            )
             for item in items
         )
         return ScheduleBatch(bounded, capacity)
@@ -81,9 +91,19 @@ class DependencyScheduler:
         if order.state in TERMINAL_STATES:
             return ScheduleItem(order.id, ScheduleState.TERMINAL, order.dependencies, order.state)
         if order.id in self._active:
-            return ScheduleItem(order.id, ScheduleState.ACTIVE, order.dependencies, "already leased")
+            return ScheduleItem(
+                order.id, ScheduleState.ACTIVE, order.dependencies, "already leased"
+            )
         if self.is_runnable(order):
-            return ScheduleItem(order.id, ScheduleState.RUNNABLE, order.dependencies, "dependencies satisfied")
-        return ScheduleItem(order.id, ScheduleState.BLOCKED, order.dependencies, "waiting for dependencies or assignment")
+            return ScheduleItem(
+                order.id, ScheduleState.RUNNABLE, order.dependencies, "dependencies satisfied"
+            )
+        return ScheduleItem(
+            order.id,
+            ScheduleState.BLOCKED,
+            order.dependencies,
+            "waiting for dependencies or assignment",
+        )
+
 
 __all__ = ["DependencyScheduler", "ScheduleBatch", "ScheduleItem", "ScheduleState"]

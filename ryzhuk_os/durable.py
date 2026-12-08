@@ -73,9 +73,7 @@ def is_transient(error: BaseException) -> bool:
 
 # ------------------------------------------------------- macchina a stati
 
-NORMATIVE_ORDER: tuple[str, ...] = tuple(status.value for status in WorkOrderStatus)[
-    :16
-]
+NORMATIVE_ORDER: tuple[str, ...] = tuple(status.value for status in WorkOrderStatus)[:16]
 
 TERMINAL_STATUSES: frozenset[str] = frozenset(
     {
@@ -91,15 +89,9 @@ TERMINAL_STATUSES: frozenset[str] = frozenset(
 # uno stato alla volta; gli stati alternativi entrano e rientrano solo dai punti
 # previsti. Gli stati terminali non hanno uscite.
 TRANSITIONS: dict[str, frozenset[str]] = {
-    "draft": frozenset(
-        {"clarified", "waiting_input", "rejected", "cancelled", "quarantined"}
-    ),
-    "clarified": frozenset(
-        {"scoped", "waiting_input", "rejected", "cancelled", "quarantined"}
-    ),
-    "scoped": frozenset(
-        {"risk_assessed", "waiting_input", "rejected", "cancelled", "quarantined"}
-    ),
+    "draft": frozenset({"clarified", "waiting_input", "rejected", "cancelled", "quarantined"}),
+    "clarified": frozenset({"scoped", "waiting_input", "rejected", "cancelled", "quarantined"}),
+    "scoped": frozenset({"risk_assessed", "waiting_input", "rejected", "cancelled", "quarantined"}),
     "risk_assessed": frozenset({"planned", "rejected", "cancelled", "quarantined"}),
     "planned": frozenset(
         {"approved", "waiting_dependency", "rejected", "cancelled", "quarantined"}
@@ -116,15 +108,9 @@ TRANSITIONS: dict[str, frozenset[str]] = {
             "quarantined",
         }
     ),
-    "self_checked": frozenset(
-        {"independent_review", "failed", "cancelled", "quarantined"}
-    ),
-    "independent_review": frozenset(
-        {"integration_review", "failed", "cancelled", "quarantined"}
-    ),
-    "integration_review": frozenset(
-        {"release_candidate", "failed", "cancelled", "quarantined"}
-    ),
+    "self_checked": frozenset({"independent_review", "failed", "cancelled", "quarantined"}),
+    "independent_review": frozenset({"integration_review", "failed", "cancelled", "quarantined"}),
+    "integration_review": frozenset({"release_candidate", "failed", "cancelled", "quarantined"}),
     "release_candidate": frozenset(
         {"human_approval", "rolled_back", "rejected", "cancelled", "quarantined"}
     ),
@@ -162,9 +148,7 @@ def allowed_targets(current: WorkOrderStatus | str) -> frozenset[str]:
     return TRANSITIONS[normalize_status(current)]
 
 
-def can_transition(
-    current: WorkOrderStatus | str, target: WorkOrderStatus | str
-) -> bool:
+def can_transition(current: WorkOrderStatus | str, target: WorkOrderStatus | str) -> bool:
     return normalize_status(target) in allowed_targets(current)
 
 
@@ -466,9 +450,7 @@ class WorkflowStore:
             return None
         return WorkflowTransition.from_dict(json.loads(row["payload"]))
 
-    def transition_by_idempotency(
-        self, idempotency_key: str
-    ) -> WorkflowTransition | None:
+    def transition_by_idempotency(self, idempotency_key: str) -> WorkflowTransition | None:
         row = self._db.execute(
             "SELECT payload FROM workflow_transitions WHERE idempotency_key=?",
             (idempotency_key,),
@@ -605,9 +587,7 @@ class WorkflowStore:
             if not row or row["status"] != "dequeued":
                 return None
             now = utc_now()
-            self._db.execute(
-                "UPDATE workflow_queue SET heartbeat_at=? WHERE id=?", (now, item_id)
-            )
+            self._db.execute("UPDATE workflow_queue SET heartbeat_at=? WHERE id=?", (now, item_id))
             self._db.commit()
         return QueueItem(
             id=row["id"],
@@ -792,9 +772,7 @@ class WorkflowEngine:
         self.repository = repository  # ContractRepository opzionale per il WorkOrder
         self._undo_handlers: dict[str, Callable[[], None]] = {}
 
-    def register_compensation(
-        self, operation_id: str, undo: Callable[[], None]
-    ) -> None:
+    def register_compensation(self, operation_id: str, undo: Callable[[], None]) -> None:
         """Associa a un'operazione la sua azione di annullamento."""
         self._undo_handlers[operation_id] = undo
 
@@ -846,17 +824,11 @@ class WorkflowEngine:
         )
         return new_order
 
-    def _check_policy(
-        self, order: WorkOrder, transition: WorkflowTransition, target: str
-    ) -> None:
+    def _check_policy(self, order: WorkOrder, transition: WorkflowTransition, target: str) -> None:
         if target == WorkOrderStatus.RELEASED.value:
             if not order.reviews:
                 raise PolicyError("release requires an independent review")
-            missing = [
-                item
-                for item in order.required_evidence
-                if item not in transition.evidence
-            ]
+            missing = [item for item in order.required_evidence if item not in transition.evidence]
             if missing:
                 raise PolicyError("release is missing evidence: " + ", ".join(missing))
         if target in REASON_REQUIRED and not transition.reason.strip():
@@ -869,9 +841,7 @@ class WorkflowEngine:
         for record in self.store.pending_compensations(order.id):
             undo = self._undo_handlers.get(record.operation_id)
             if undo is None:
-                raise PolicyError(
-                    "no undo handler for operation " + record.operation_id
-                )
+                raise PolicyError("no undo handler for operation " + record.operation_id)
             undo()
             self.store.mark_compensation(record.id, CompensationState.COMPLETED)
         transition = WorkflowTransition(

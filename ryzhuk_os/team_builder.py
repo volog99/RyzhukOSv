@@ -38,26 +38,18 @@ class DynamicTeamBuilder:
         found = []
         for role, words in self.KEYWORDS.items():
             if any(word in text for word in words):
-                found.append(
-                    RoleRequirement(role, role, True, "objective matches " + role)
-                )
+                found.append(RoleRequirement(role, role, True, "objective matches " + role))
         if not found:
             found = [
-                RoleRequirement(
-                    "lead-engineer", "implementation", True, "general implementation"
-                )
+                RoleRequirement("lead-engineer", "implementation", True, "general implementation")
             ]
-        if risk in {"high", "critical"} and not any(
-            item.role == "security" for item in found
-        ):
+        if risk in {"high", "critical"} and not any(item.role == "security" for item in found):
             found.append(
                 RoleRequirement(
                     "security", "security-review", True, "risk requires security review"
                 )
             )
-        if risk in {"medium", "high", "critical"} and not any(
-            item.role == "qa" for item in found
-        ):
+        if risk in {"medium", "high", "critical"} and not any(item.role == "qa" for item in found):
             found.append(
                 RoleRequirement(
                     "qa", "verification", True, "risk requires independent verification"

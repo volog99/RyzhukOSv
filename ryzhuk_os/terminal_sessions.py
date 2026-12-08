@@ -235,9 +235,7 @@ class TerminalSessionManager:
         self._sessions: dict[str, TerminalSession] = {}
         self._lock = threading.Lock()
 
-    def create(
-        self, profile: str, *, cwd: str = "", cols: int = 80, rows: int = 24
-    ) -> str:
+    def create(self, profile: str, *, cwd: str = "", cols: int = 80, rows: int = 24) -> str:
         session = TerminalSession(profile, cwd=cwd, max_transcript=self.max_transcript)
         session.start(cols=cols, rows=rows)
         session_id = uuid.uuid4().hex

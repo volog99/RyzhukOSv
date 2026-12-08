@@ -40,18 +40,14 @@ def _clamp(value: float) -> float:
     return max(0.0, min(1.0, float(value)))
 
 
-def calculate(
-    rows: list[dict], *, weights: ScoreWeights = ScoreWeights()
-) -> EvaluationScore:
+def calculate(rows: list[dict], *, weights: ScoreWeights = ScoreWeights()) -> EvaluationScore:
     if not rows:
         return EvaluationScore(0.0, None, 0.0, 0.0, 0.0, 0)
 
     answered = [row for row in rows if row.get("answered")]
     graded = [row for row in answered if isinstance(row.get("score"), (int, float))]
     quality = (
-        (sum(float(row["score"]) for row in graded) / (10.0 * len(graded)))
-        if graded
-        else None
+        (sum(float(row["score"]) for row in graded) / (10.0 * len(graded))) if graded else None
     )
     reliability = len(answered) / len(rows)
 
@@ -75,8 +71,7 @@ def calculate(
     ]
     available_weight = sum(weight for weight, value in components if value is not None)
     composite = (
-        sum(weight * value for weight, value in components if value is not None)
-        / available_weight
+        sum(weight * value for weight, value in components if value is not None) / available_weight
     )
     return EvaluationScore(
         round(composite, 4),

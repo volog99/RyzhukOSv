@@ -66,18 +66,14 @@ class DurableExecutionCoordinator:
             revision=revision,
         )
         self.workflow_store.checkpoint(cp)
-        self._audit(
-            "checkpoint", work_order_id, {"position": position, "status": status}
-        )
+        self._audit("checkpoint", work_order_id, {"position": position, "status": status})
         return RecoveryCheckpoint(work_order_id, status, position, dict(payload))
 
     def latest(self, work_order_id: str) -> RecoveryCheckpoint | None:
         cp = self.workflow_store.latest_checkpoint(work_order_id)
         if cp is None:
             return None
-        return RecoveryCheckpoint(
-            cp.work_order_id, cp.status, cp.position, dict(cp.payload)
-        )
+        return RecoveryCheckpoint(cp.work_order_id, cp.status, cp.position, dict(cp.payload))
 
     def execute(
         self,
@@ -88,9 +84,7 @@ class DurableExecutionCoordinator:
     ):
         latest = self.latest(work_order_id)
         if latest is None:
-            self.checkpoint(
-                work_order_id, "execution_started", {"workOrderId": work_order_id}
-            )
+            self.checkpoint(work_order_id, "execution_started", {"workOrderId": work_order_id})
         elif latest.status == "execution_succeeded":
             payload = latest.payload.get("cycle")
             if isinstance(payload, dict) and isinstance(payload.get("proposal"), dict):
@@ -152,11 +146,7 @@ class DurableExecutionCoordinator:
         }
         self.checkpoint(
             work_order_id,
-            (
-                "execution_succeeded"
-                if cycle.status == "succeeded"
-                else "execution_finished"
-            ),
+            ("execution_succeeded" if cycle.status == "succeeded" else "execution_finished"),
             payload,
         )
         return cycle
@@ -174,9 +164,7 @@ class DurableExecutionCoordinator:
 
     def _audit(self, event: str, work_order_id: str, payload: dict[str, Any]) -> None:
         if self.audit:
-            self.audit(
-                {"event": "durable." + event, "workOrderId": work_order_id, **payload}
-            )
+            self.audit({"event": "durable." + event, "workOrderId": work_order_id, **payload})
 
     def register_compensation(
         self,
@@ -195,9 +183,7 @@ class DurableExecutionCoordinator:
         )
         self.workflow_store.save_compensation(record)
         self.engine.register_compensation(operation_id, undo)
-        self._audit(
-            "compensation_registered", work_order_id, {"operationId": operation_id}
-        )
+        self._audit("compensation_registered", work_order_id, {"operationId": operation_id})
 
     def compensate(self, order: Any):
         self.checkpoint(order.id, "compensating", {"workOrderId": order.id})

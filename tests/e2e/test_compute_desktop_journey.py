@@ -85,9 +85,7 @@ class TestComputeDesktopJourney(unittest.TestCase):
         # qui si simula l'approvazione esplicita del proprietario)
         from ryzhuk_os.contracts.compute import ApprovalReceipt
 
-        receipt = ApprovalReceipt(
-            id="r1", subject_id=req.id, owner_id=req.owner_id, approved=True
-        )
+        receipt = ApprovalReceipt(id="r1", subject_id=req.id, owner_id=req.owner_id, approved=True)
         self.assertTrue(receipt.approved)
 
         # provision -> lease
@@ -116,9 +114,7 @@ class TestComputeDesktopJourney(unittest.TestCase):
 
     def test_watchdog_terminates_on_budget_without_client(self):
         cost = CostTracker(hourly_usd=Decimal("5.00"), elapsed_hours=10.0)
-        watchdog = Watchdog(
-            budget_usd=Decimal("10.00"), deadline=float("inf"), idle_timeout=600.0
-        )
+        watchdog = Watchdog(budget_usd=Decimal("10.00"), deadline=float("inf"), idle_timeout=600.0)
         self.assertEqual(watchdog.check(cost), LeaseState.TERMINATION_UNCONFIRMED)
 
 
@@ -154,9 +150,7 @@ class TestReviewFocusCoverage(unittest.TestCase):
             VmBackend,
         )
 
-        backend = VmBackend(
-            HypervisorKind.HYPERV, _probe=lambda: ComponentStatus.UNAVAILABLE
-        )
+        backend = VmBackend(HypervisorKind.HYPERV, _probe=lambda: ComponentStatus.UNAVAILABLE)
         self.assertEqual(backend.availability(), ComponentStatus.UNAVAILABLE)
         with self.assertRaises(BackendUnavailable):
             backend.provision("ubuntu-24.04")

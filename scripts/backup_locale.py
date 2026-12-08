@@ -100,9 +100,7 @@ def salva(destinazione: Path | None = None, dati: Path | None = None) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Salva i dati di lavoro in locale.")
-    parser.add_argument(
-        "--dove", default="", help="cartella di destinazione (opzionale)"
-    )
+    parser.add_argument("--dove", default="", help="cartella di destinazione (opzionale)")
     argomenti = parser.parse_args()
     meta = salva(Path(argomenti.dove) if argomenti.dove else None)
     peso = sum(item.stat().st_size for item in meta.rglob("*") if item.is_file())

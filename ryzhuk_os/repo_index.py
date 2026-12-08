@@ -64,17 +64,13 @@ class RepoIndex:
         return len(self._files)
 
     def files(self, prefix: str = "") -> tuple[RepoFile, ...]:
-        return tuple(
-            self._files[p] for p in sorted(self._files) if p.startswith(prefix)
-        )
+        return tuple(self._files[p] for p in sorted(self._files) if p.startswith(prefix))
 
     def read(self, path: str) -> str | None:
         return self._contents.get(path)
 
     def search(self, query: str, limit: int = 20) -> list[RepoMatch]:
-        terms = [
-            t.lower() for t in re.findall(r"[A-Za-z0-9_./-]+", query) if len(t) >= 2
-        ]
+        terms = [t.lower() for t in re.findall(r"[A-Za-z0-9_./-]+", query) if len(t) >= 2]
         if not terms:
             return []
         matches: list[RepoMatch] = []

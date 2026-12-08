@@ -46,9 +46,7 @@ class ResultReusePlanner:
         if not text:
             return ReuseAssessment("", 0.0, "no reusable result material")
         fraction = 0.75 if len(parts) >= 2 else 0.55
-        return ReuseAssessment(
-            text, fraction, "existing result contains reusable material"
-        )
+        return ReuseAssessment(text, fraction, "existing result contains reusable material")
 
     def plan(
         self,
@@ -79,11 +77,7 @@ class ResultReusePlanner:
                 saved,
                 "partial result is reusable; repair/continue before escalation",
             )
-        if (
-            can_escalate
-            and budget_remaining_usd is not None
-            and budget_remaining_usd > 0
-        ):
+        if can_escalate and budget_remaining_usd is not None and budget_remaining_usd > 0:
             return RecoveryPlan(
                 "escalate",
                 objective,
@@ -124,9 +118,7 @@ class ModelEscalationController:
                 "stop", objective, "", 0, f"{failure_class} failure cannot be bypassed"
             )
         if escalation_count >= self.max_escalations:
-            return RecoveryPlan(
-                "stop", objective, "", 0, "maximum escalation count reached"
-            )
+            return RecoveryPlan("stop", objective, "", 0, "maximum escalation count reached")
         return ResultReusePlanner().plan(
             objective=objective,
             result=result,

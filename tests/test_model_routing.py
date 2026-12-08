@@ -36,17 +36,13 @@ class TestRouteRequest(unittest.TestCase):
 
 class TestRouting(unittest.TestCase):
     def test_prefer_free_picks_the_free_router_for_economy(self):
-        decision = route(
-            RouteRequest(alias="economy-fast", role="Triage"), ready=ALL_READY
-        )
+        decision = route(RouteRequest(alias="economy-fast", role="Triage"), ready=ALL_READY)
         self.assertTrue(decision.free)
         self.assertEqual(decision.chosen_id, "openrouter/free")
 
     def test_paid_only_skips_the_free_router(self):
         decision = route(
-            RouteRequest(
-                alias="economy-fast", role="Triage", free_policy=FreePolicy.PAID_ONLY
-            ),
+            RouteRequest(alias="economy-fast", role="Triage", free_policy=FreePolicy.PAID_ONLY),
             ready=ALL_READY,
         )
         self.assertFalse(decision.free)
@@ -78,9 +74,7 @@ class TestRouting(unittest.TestCase):
 
     def test_economic_order_uses_the_cheapest_tier_first(self):
         decision = route(
-            RouteRequest(
-                alias="coding-strong", role="Backend", free_policy=FreePolicy.PAID_ONLY
-            ),
+            RouteRequest(alias="coding-strong", role="Backend", free_policy=FreePolicy.PAID_ONLY),
             ready=ALL_READY,
         )
         self.assertEqual(decision.cost_tier, "standard")
@@ -88,9 +82,7 @@ class TestRouting(unittest.TestCase):
 
     def test_a_tight_budget_falls_back_to_the_free_router(self):
         decision = route(
-            RouteRequest(
-                alias="economy-fast", role="Triage", budget_usd=Decimal("0.05")
-            ),
+            RouteRequest(alias="economy-fast", role="Triage", budget_usd=Decimal("0.05")),
             ready=ALL_READY,
         )
         self.assertTrue(decision.free)
@@ -139,9 +131,7 @@ class TestRouting(unittest.TestCase):
 
     def test_an_unready_provider_is_skipped(self):
         decision = route(
-            RouteRequest(
-                alias="coding-strong", role="Backend", free_policy=FreePolicy.PAID_ONLY
-            ),
+            RouteRequest(alias="coding-strong", role="Backend", free_policy=FreePolicy.PAID_ONLY),
             ready=("Anthropic", "DeepSeek", "OpenRouter"),
         )
         self.assertEqual(decision.chosen_id, "claude-sonnet-5")
@@ -182,9 +172,7 @@ class TestPricingNominal(unittest.TestCase):
 
     def test_every_free_model_in_the_roster_has_zero_price(self):
         free_entries = [entry for entry in ROSTER if entry.free]
-        self.assertGreater(
-            len(free_entries), 1, "il pool gratuito non e' piu' solo il router"
-        )
+        self.assertGreater(len(free_entries), 1, "il pool gratuito non e' piu' solo il router")
         for entry in free_entries:
             with self.subTest(model_id=entry.model_id):
                 self.assertEqual(price_per_1k(entry), Decimal("0"))
@@ -198,8 +186,7 @@ class TestPricingNominal(unittest.TestCase):
 class TestZdr(unittest.TestCase):
     def _gateway_with_zdr(self, model_id: str) -> Gateway:
         roster = tuple(
-            replace(entry, zdr=True) if entry.model_id == model_id else entry
-            for entry in ROSTER
+            replace(entry, zdr=True) if entry.model_id == model_id else entry for entry in ROSTER
         )
         return Gateway(roster=roster)
 
@@ -222,9 +209,7 @@ class TestZdr(unittest.TestCase):
         self.assertFalse(decision.free)
 
     def test_zdr_is_not_required_by_default(self):
-        decision = route(
-            RouteRequest(alias="economy-fast", role="Triage"), ready=ALL_READY
-        )
+        decision = route(RouteRequest(alias="economy-fast", role="Triage"), ready=ALL_READY)
         self.assertEqual(decision.chosen_id, "openrouter/free")
 
 

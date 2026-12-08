@@ -23,9 +23,7 @@ class TestZeroBudget(unittest.TestCase):
     def test_never_returns_a_paid_model(self):
         gateway = _gateway_with_local()
         decision = route(
-            RouteRequest(
-                alias="balanced-general", role="Backend", cost_mode=CostMode.ZERO_BUDGET
-            ),
+            RouteRequest(alias="balanced-general", role="Backend", cost_mode=CostMode.ZERO_BUDGET),
             gateway=gateway,
             ready=ALL_READY,
         )
@@ -69,9 +67,7 @@ class TestPremiumIsUnchanged(unittest.TestCase):
     def test_premium_matches_the_pre_existing_decision(self):
         gateway = _gateway_with_local()
         decision = route(
-            RouteRequest(
-                alias="economy-fast", role="Triage", cost_mode=CostMode.PREMIUM
-            ),
+            RouteRequest(alias="economy-fast", role="Triage", cost_mode=CostMode.PREMIUM),
             gateway=gateway,
             ready=ALL_READY,
         )
@@ -80,9 +76,7 @@ class TestPremiumIsUnchanged(unittest.TestCase):
     def test_premium_does_not_prefer_the_local_model(self):
         gateway = _gateway_with_local()
         decision = route(
-            RouteRequest(
-                alias="balanced-general", role="Backend", cost_mode=CostMode.PREMIUM
-            ),
+            RouteRequest(alias="balanced-general", role="Backend", cost_mode=CostMode.PREMIUM),
             gateway=gateway,
             ready=ALL_READY,
         )

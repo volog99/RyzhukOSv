@@ -45,7 +45,9 @@ class WorkspaceIndex:
         data = (
             snapshot.__dict__
             if hasattr(snapshot, "__dict__")
-            else snapshot if isinstance(snapshot, dict) else {}
+            else snapshot
+            if isinstance(snapshot, dict)
+            else {}
         )
         result: dict[str, list[Any]] = {}
         for key, value in data.items():

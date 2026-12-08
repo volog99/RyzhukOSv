@@ -144,16 +144,11 @@ class HierarchicalMemory:
         default della colonna, nessuna colonna esistente si tocca."""
         with self._lock:
             existing = {
-                row[1]
-                for row in self._db.execute(
-                    "PRAGMA table_info(shared_memory)"
-                ).fetchall()
+                row[1] for row in self._db.execute("PRAGMA table_info(shared_memory)").fetchall()
             }
             for name, decl in _NEW_COLUMNS:
                 if name not in existing:
-                    self._db.execute(
-                        f"ALTER TABLE shared_memory ADD COLUMN {name} {decl}"
-                    )
+                    self._db.execute(f"ALTER TABLE shared_memory ADD COLUMN {name} {decl}")
             self._db.commit()
 
     def _init_fts(self) -> None:
@@ -298,9 +293,7 @@ class HierarchicalMemory:
         assert row is not None  # appena inserita: non puo' mancare
         return self._public(row)
 
-    def update(
-        self, memory_id: str, text: str, actor: dict, base_revision: int
-    ) -> dict:
+    def update(self, memory_id: str, text: str, actor: dict, base_revision: int) -> dict:
         """Aggiorna solo il testo, con controllo ottimistico: revisione di
         base o conflitto. Firma invariata (nessun chiamante esistente si
         rompe); per il PATCH completo di RFC-009 SS3.1 vedi `patch`."""
@@ -308,9 +301,7 @@ class HierarchicalMemory:
         if row is None:
             raise KeyError(memory_id)
         if not can_write(actor, row["level"], row["scope_id"]):
-            raise AccessDenied(
-                "scrittura negata su " + row["level"] + "/" + row["scope_id"]
-            )
+            raise AccessDenied("scrittura negata su " + row["level"] + "/" + row["scope_id"])
         if row["revision"] != base_revision:
             raise Conflict("revisione divergente: " + str(row["revision"]))
         if row.get("status") == "locked":
@@ -353,9 +344,7 @@ class HierarchicalMemory:
         if row is None:
             raise KeyError(memory_id)
         if not can_write(actor, row["level"], row["scope_id"]):
-            raise AccessDenied(
-                "scrittura negata su " + row["level"] + "/" + row["scope_id"]
-            )
+            raise AccessDenied("scrittura negata su " + row["level"] + "/" + row["scope_id"])
         if row["revision"] != base_revision:
             raise Conflict("revisione divergente: " + str(row["revision"]))
 
@@ -366,9 +355,7 @@ class HierarchicalMemory:
             if not (unlocking and actor.get("role") in OWNER_ROLES):
                 raise Locked("ricordo bloccato: " + memory_id)
 
-        new_sensitivity = self._validate_sensitivity(
-            changes.get("sensitivity", row["sensitivity"])
-        )
+        new_sensitivity = self._validate_sensitivity(changes.get("sensitivity", row["sensitivity"]))
         new_importance = (
             self._validate_unit_interval(changes["importance"], "importance")
             if "importance" in changes
@@ -410,8 +397,7 @@ class HierarchicalMemory:
 
         with self._lock:
             self._db.execute(
-                f"UPDATE shared_memory SET {
-                    ', '.join(set_clauses)} WHERE id = ?",
+                f"UPDATE shared_memory SET {', '.join(set_clauses)} WHERE id = ?",
                 tuple(args),
             )
             self._db.commit()
@@ -441,9 +427,7 @@ class HierarchicalMemory:
         if row is None:
             raise KeyError(memory_id)
         if not can_write(actor, row["level"], row["scope_id"]):
-            raise AccessDenied(
-                "scrittura negata su " + row["level"] + "/" + row["scope_id"]
-            )
+            raise AccessDenied("scrittura negata su " + row["level"] + "/" + row["scope_id"])
         if row["status"] == "locked":
             raise Locked("ricordo bloccato: " + memory_id)
         set_clauses = [
@@ -458,8 +442,7 @@ class HierarchicalMemory:
         args.append(memory_id)
         with self._lock:
             self._db.execute(
-                f"UPDATE shared_memory SET {
-                    ', '.join(set_clauses)} WHERE id = ?",
+                f"UPDATE shared_memory SET {', '.join(set_clauses)} WHERE id = ?",
                 tuple(args),
             )
             self._db.commit()
@@ -558,10 +541,7 @@ class HierarchicalMemory:
                 continue
             scored.append((_overlap_score(query_words, row["text"], row["title"]), row))
         scored.sort(key=lambda pair: pair[0], reverse=True)
-        return [
-            dict(self._public(row), score=round(score, 4))
-            for score, row in scored[:limit]
-        ]
+        return [dict(self._public(row), score=round(score, 4)) for score, row in scored[:limit]]
 
     def purge_expired(self) -> int:
         """Cancella i ricordi temporanei scaduti. Ritorna quanti ne ha tolti."""

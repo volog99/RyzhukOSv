@@ -98,9 +98,7 @@ class TestMigrationWithoutLoss(unittest.TestCase):
         preamble_3, entries_3 = parse_catalog(rendered_2)
         # stringhe diverse solo se serve
         self.assertEqual(rendered_1 == rendered_2, False)
-        self.assertEqual(
-            [e.to_dict() for e in entries_2], [e.to_dict() for e in entries_3]
-        )
+        self.assertEqual([e.to_dict() for e in entries_2], [e.to_dict() for e in entries_3])
 
     def test_migrate_on_the_real_project_catalog_loses_no_ids_or_solution_text(self):
         """Documenta dove sta il catalogo reale (RyzhukOS non lo tocca: vive
@@ -187,9 +185,7 @@ class TestFailureCatalogLifecycle(unittest.TestCase):
             self.catalog.update("ERR-999", {"status": "solved"})
 
     def test_search_filters_by_status_and_text(self):
-        self.assertEqual(
-            [e.id for e in self.catalog.search(status="open")], ["ERR-002"]
-        )
+        self.assertEqual([e.id for e in self.catalog.search(status="open")], ["ERR-002"])
         self.assertEqual([e.id for e in self.catalog.search(q="gateway")], ["ERR-001"])
 
     def test_writes_are_atomic_no_partial_file_left_on_disk(self):

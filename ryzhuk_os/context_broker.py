@@ -127,11 +127,7 @@ class ContextBroker:
                 cached.estimated_tokens,
             )
 
-        allowed = (
-            set(request.allowed_sources)
-            if request.allowed_sources
-            else set(self._sources)
-        )
+        allowed = set(request.allowed_sources) if request.allowed_sources else set(self._sources)
         items: list[ContextItem] = []
         for name in allowed:
             source = self._sources.get(name)
@@ -242,7 +238,11 @@ class _WorkOrderSource:
                     ContextItem(
                         ref="work-order://" + order.id,
                         source=self.name,
-                        text=(f"Task { order.id}: { order.title}. Objective: { order.objective}. " f"State: { order.state}. Agent: { order.assigned_agent or 'unassigned'}. " f"Acceptance: { ', '.join( order.acceptance_criteria) or 'none'}."),
+                        text=(
+                            f"Task {order.id}: {order.title}. Objective: {order.objective}. "
+                            f"State: {order.state}. Agent: {order.assigned_agent or 'unassigned'}. "
+                            f"Acceptance: {', '.join(order.acceptance_criteria) or 'none'}."
+                        ),
                     )
                 )
         for ref in request.context_refs:
@@ -255,7 +255,7 @@ class _WorkOrderSource:
                         ContextItem(
                             ref=ref,
                             source=self.name,
-                            text=f"{ order.title}: { order.objective} (state={ order.state}).",
+                            text=f"{order.title}: {order.objective} (state={order.state}).",
                         )
                     )
         return items
@@ -287,9 +287,7 @@ class _MemoryIndexSource:
 
     def search(self, request: ContextRequest) -> list[ContextItem]:
         return [
-            ContextItem(
-                ref=match.ref, source=self.name, text=match.text, relevance=match.score
-            )
+            ContextItem(ref=match.ref, source=self.name, text=match.text, relevance=match.score)
             for match in self.index.search(
                 project_id=request.project_id, query=request.need, limit=20
             )

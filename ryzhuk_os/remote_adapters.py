@@ -43,11 +43,7 @@ class SSHRemoteAdapter:
     """Paramiko adapter with mandatory known_hosts verification."""
 
     def __init__(self, config: SSHConfig) -> None:
-        if (
-            not config.host.strip()
-            or not config.user.strip()
-            or not config.known_hosts.strip()
-        ):
+        if not config.host.strip() or not config.user.strip() or not config.known_hosts.strip():
             raise RemoteAdapterError("SSH host, user and known_hosts are required")
         try:
             import paramiko
@@ -122,8 +118,7 @@ class RunPodAdapter:
             self.endpoint,
             data=body,
             method="POST",
-            headers={"Authorization": f"Bearer {
-                    self.token}", "Content-Type": "application/json"},
+            headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"},
         )
         try:
             with urllib.request.urlopen(

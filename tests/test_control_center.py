@@ -65,9 +65,7 @@ class _FakeRepository:
     def list(self, contract_type, project_id=""):
         items = list(self._by_type.get(contract_type, {}).values())
         if project_id:
-            items = [
-                item for item in items if getattr(item, "project_id", "") == project_id
-            ]
+            items = [item for item in items if getattr(item, "project_id", "") == project_id]
         return items
 
     def events(self):
@@ -95,14 +93,10 @@ class TestControlCenter(unittest.TestCase):
 
     def test_models_and_costs_come_from_artifacts(self):
         self.repo.save(
-            new_artifact(
-                "art-1", model_id="claude-sonnet-5", provider="Anthropic", cost="0.37"
-            )
+            new_artifact("art-1", model_id="claude-sonnet-5", provider="Anthropic", cost="0.37")
         )
         self.repo.save(
-            new_artifact(
-                "art-2", model_id="gpt-6-astra", provider="OpenAI", cost="1.10"
-            )
+            new_artifact("art-2", model_id="gpt-6-astra", provider="OpenAI", cost="1.10")
         )
         self.assertEqual(self.center.models_used(), ("claude-sonnet-5", "gpt-6-astra"))
         self.assertEqual(self.center.providers_used(), ("Anthropic", "OpenAI"))
@@ -137,9 +131,7 @@ class TestControlCenter(unittest.TestCase):
 
     def test_artifact_breakdown_lists_models_costs_evidence_and_provenance(self):
         self.repo.save(
-            new_artifact(
-                "art-1", model_id="claude-sonnet-5", provider="Anthropic", cost="0.37"
-            )
+            new_artifact("art-1", model_id="claude-sonnet-5", provider="Anthropic", cost="0.37")
         )
         breakdown = self.center.artifact_breakdown()
         self.assertEqual(len(breakdown), 1)

@@ -33,9 +33,7 @@ class TestHandoffContract(unittest.TestCase):
         self.assertEqual(handoff.status, HandoffStatus.PROPOSED)
 
     def test_accepted_round_trip_keeps_received_evidence(self):
-        handoff = make_handoff(
-            status=HandoffStatus.ACCEPTED, received_evidence=("design-spec@1",)
-        )
+        handoff = make_handoff(status=HandoffStatus.ACCEPTED, received_evidence=("design-spec@1",))
         self.assertEqual(decode_contract(encode_contract(handoff)), handoff)
 
     def test_a_handoff_must_cross_two_offices(self):

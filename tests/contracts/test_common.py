@@ -27,9 +27,7 @@ class TestCommonContracts(unittest.TestCase):
 
     def test_unknown_contract_type_is_rejected(self):
         with self.assertRaises(UnknownContractType):
-            decode_contract(
-                {"contractType": "unknown", "schemaVersion": "1.0", "data": {}}
-            )
+            decode_contract({"contractType": "unknown", "schemaVersion": "1.0", "data": {}})
 
     def test_unknown_version_is_rejected(self):
         @dataclass(frozen=True)

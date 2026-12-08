@@ -26,9 +26,7 @@ def require_decision(action: str, decision: DecisionRecord | None) -> None:
         raise ValueError("decision record required for significant action: " + action)
 
 
-def plan_action_divergence(
-    plan: tuple[str, ...], actions: tuple[str, ...]
-) -> tuple[str, ...]:
+def plan_action_divergence(plan: tuple[str, ...], actions: tuple[str, ...]) -> tuple[str, ...]:
     """Le azioni nel piano non eseguite, e le azioni eseguite fuori piano."""
     planned = set(plan)
     actual = set(actions)

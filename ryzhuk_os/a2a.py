@@ -21,8 +21,7 @@ def agent_card(agent: dict, base_url: str) -> dict:
         "url": base_url.rstrip("/") + "/api/a2a/rpc",
         "capabilities": {"streaming": False},
         "skills": [
-            {"id": c, "name": c, "description": ""}
-            for c in (agent.get("capabilities") or [])
+            {"id": c, "name": c, "description": ""} for c in (agent.get("capabilities") or [])
         ],
     }
 

@@ -7,9 +7,9 @@ import pytest
 
 from ryzhuk_os.agent_message_bus import AgentMessageBus
 from ryzhuk_os.contract_store import ContractRepository
+from ryzhuk_os.dynamic_workflow import DynamicWorkflow, WorkflowAction, WorkflowSignal
 from ryzhuk_os.graph_engineering import GraphEngineer, GraphError
 from ryzhuk_os.work_orders import WorkOrderEngine
-from ryzhuk_os.dynamic_workflow import DynamicWorkflow, WorkflowAction, WorkflowSignal
 
 
 def make_orders():
