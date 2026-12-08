@@ -526,3 +526,16 @@ Nessun codice esterno riutilizzato.
 Verifica locale: 276 test mirati passati e cinque controlli di sintassi
 JavaScript. La prova dello script simula un salvataggio, una rilettura
 fallita e il ripristino senza un secondo invio; non è un test grafico.
+
+## Interruzione di un processo durante il salvataggio
+
+Il collaudo esegue un agente fittizio in un processo separato che
+si arresta durante la scrittura SQLite, senza chiudere l'archivio
+in modo ordinato. Aprendo lo stesso archivio da un altro processo,
+un risultato già ricevuto viene registrato senza eseguire di nuovo
+l'incarico. Se manca la ricevuta, l'esito resta incerto e il sistema
+non ripete l'azione. In entrambi i casi il finto agente lascia una
+sola traccia. Non sono stati usati modelli o servizi a pagamento.
+
+Verifica locale: 277 test mirati passati, compresi entrambi i casi
+di interruzione. Il registro contiene 63 contratti e 308 rotte coerenti.

@@ -1,5 +1,7 @@
 """Restart and replay behavior of the real governed execution path."""
 
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -110,6 +112,64 @@ class GovernedResumeTests(unittest.TestCase):
             self.assertEqual(resumed.result, {"completed": True, "costUsd": 0.0})
             self.assertEqual(runtime.work_orders.get(order.id).state, "completed")
         self.assertEqual(self.calls, ["review"])
+
+    def test_process_crash_does_not_repeat_an_external_effect(self):
+        # The child leaves without a Python finally/close, during the SQLite write.
+        # The fake effect is observable independently from the work database.
+        worker = """
+import os
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+from ryzhuk_os.governed_runtime import GovernedAgentRuntime
+from ryzhuk_os.store import Store
+
+path, order, log, interrupted_status = sys.argv[1:]
+store = Store(Path(path))
+runtime = GovernedAgentRuntime(
+    store.contracts, authorize=lambda _request: True, workflow_store=store.workflow_store
+)
+
+class Adapter:
+    def execute(self, request):
+        with Path(log).open("a", encoding="utf-8") as file:
+            print(request.agent_id, file=file)
+        return {"completed": True, "costUsd": 0.0}
+
+insert = store.workflow_store._insert_checkpoint
+
+def interrupt(checkpoint):
+    if checkpoint.status == interrupted_status:
+        os._exit(73)
+    return insert(checkpoint)
+
+with patch.object(store.workflow_store, "_insert_checkpoint", side_effect=interrupt):
+    runtime.execute(order, Adapter())
+"""
+        for status in ("execution_returned", "execution_succeeded"):
+            with self.subTest(interruption=status):
+                log = self.path.with_name(status + ".txt")
+                with self.connect() as runtime:
+                    order = self.create(runtime)
+                crashed = subprocess.run(
+                    [sys.executable, "-c", worker, str(self.path), order.id, str(log), status],
+                    cwd=Path(__file__).resolve().parents[1], capture_output=True, timeout=15,
+                )
+                self.assertEqual(crashed.returncode, 73, crashed.stderr.decode(errors="replace"))
+                self.assertEqual(log.read_text(encoding="utf-8").splitlines(), ["review"])
+                with self.connect() as runtime:
+                    self.assertEqual(runtime.work_orders.get(order.id).state, "in_progress")
+                    if status == "execution_returned":
+                        self.assertEqual(runtime.durable.latest(order.id).status, "execution_running")
+                        with self.assertRaisesRegex(WorkOrderClaimError, "esito.*non è confermato"):
+                            runtime.execute(order.id, self.adapter)
+                    else:
+                        self.assertEqual(runtime.durable.latest(order.id).status, "execution_returned")
+                        resumed = runtime.execute(order.id, self.adapter)
+                        self.assertEqual(resumed.result, {"completed": True, "costUsd": 0.0})
+                        self.assertEqual(runtime.work_orders.get(order.id).state, "completed")
+                self.assertEqual(self.calls, [])
 
     def test_reassignment_prevents_old_executor_from_reserving(self):
         with self.connect() as runtime:
