@@ -15,7 +15,6 @@ from .model_routing import RouteRequest
 from .skill_catalog import get_skill, resolve_skill_ids
 from .work_orders import WorkOrder
 
-
 SKILL_MODEL_ALIASES: tuple[tuple[str, str], ...] = (
     ("security-review", "security-adversarial"),
     ("code-review", "independent-review"),

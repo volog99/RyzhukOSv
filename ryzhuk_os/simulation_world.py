@@ -8,9 +8,7 @@ repository access, secrets, or source documents are available here.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Any, Mapping, Protocol
-
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Mapping, Protocol
 
 if TYPE_CHECKING:
     from .local_simulation_runtime import LocalSimulation, SimulationAgent, SimulationEventStore

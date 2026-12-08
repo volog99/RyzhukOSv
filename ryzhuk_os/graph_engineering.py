@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterable
 
-from .work_orders import WorkOrder, WorkOrderEngine
+from .work_orders import WorkOrderEngine
 
 
 class GraphError(ValueError):

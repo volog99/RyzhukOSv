@@ -1,9 +1,11 @@
 """Model-backed local knowledge extraction with strict structured validation."""
 
 from __future__ import annotations
+
 import hashlib
 import json
 from typing import Any, Protocol
+
 from .agent_orchestrator import PromptPackage
 from .knowledge_extraction import ExtractionInput, ExtractionResult
 from .knowledge_memory import KnowledgeEntity, KnowledgeRelation

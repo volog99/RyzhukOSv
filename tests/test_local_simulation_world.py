@@ -1,10 +1,10 @@
 from ryzhuk_os.knowledge_memory import LocalKnowledgeMemory
-from ryzhuk_os.mirofish_native import RyzhukSimulationDatasetBuilder
 from ryzhuk_os.local_simulation_runtime import (
     DeterministicSimulationEngine,
     SimulationAgent,
     SimulationEventStore,
 )
+from ryzhuk_os.mirofish_native import RyzhukSimulationDatasetBuilder
 from ryzhuk_os.simulation_world import SimulationPolicy
 
 

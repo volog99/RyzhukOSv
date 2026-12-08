@@ -1,9 +1,9 @@
 from ryzhuk_os.agent_world_simulation import DeterministicActionPolicy, LocalAgentWorldSimulator
-from ryzhuk_os.knowledge_memory import LocalKnowledgeMemory, KnowledgeEntity
+from ryzhuk_os.knowledge_memory import KnowledgeEntity, LocalKnowledgeMemory
 from ryzhuk_os.local_simulation_runtime import (
+    DeterministicSimulationEngine,
     SimulationAgent,
     SimulationEventStore,
-    DeterministicSimulationEngine,
 )
 from ryzhuk_os.mirofish_native import RyzhukSimulationDatasetBuilder
 

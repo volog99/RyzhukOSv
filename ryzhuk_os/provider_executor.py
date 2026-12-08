@@ -17,9 +17,10 @@ from dataclasses import dataclass, replace
 from typing import Mapping
 
 from .agent_orchestrator import PromptPackage
-from .model_routing import RoutingDecision
 from .execution_engine import AgentExecutionResult
-from .terminal import Terminal, parse as parse_terminal_commands
+from .model_routing import RoutingDecision
+from .terminal import Terminal
+from .terminal import parse as parse_terminal_commands
 
 
 class ProviderExecutionError(RuntimeError):

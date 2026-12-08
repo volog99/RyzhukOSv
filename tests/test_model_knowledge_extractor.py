@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+
 from ryzhuk_os.knowledge_extraction import ExtractionInput
 from ryzhuk_os.model_gateway import Gateway
 from ryzhuk_os.model_knowledge_extractor import ModelKnowledgeExtractor

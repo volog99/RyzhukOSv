@@ -4276,7 +4276,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.assertEqual(len(grafo["edges"]), 1)
             # registro per nodo dell'esecuzione (evento dal server)
             self.page.evaluate(
-                f"wfLiveNode({runId:'r1', nodeId:{_json.dumps(primo)}, status:'fatto', text:'esito del passo'} )"
+                f"wfLiveNode({{runId:'r1', nodeId:{_json.dumps(primo)}, status:'fatto', text:'esito del passo'}} )"
             )
             self.assertIn("esito del passo", self.page.inner_text("#wfRighe"))
             # eliminare un flusso salvato chiede conferma nell'app

@@ -1,12 +1,13 @@
 """Governed model compute/release bridge."""
 
-from .release_gate import ReleaseDecision, ReleaseGate
-from .model_registry import ModelRegistry
-from .model_attestation import attest_artifact
-from .contracts.model_management import ModelArtifact, RemoteComputeLease
-from .contracts.common import ContractValidationError
-from .compute_router import ComputeRouter
 from dataclasses import dataclass
+
+from .compute_router import ComputeRouter
+from .contracts.common import ContractValidationError
+from .contracts.model_management import ModelArtifact, RemoteComputeLease
+from .model_attestation import attest_artifact
+from .model_registry import ModelRegistry
+from .release_gate import ReleaseDecision, ReleaseGate
 
 
 @dataclass(frozen=True)

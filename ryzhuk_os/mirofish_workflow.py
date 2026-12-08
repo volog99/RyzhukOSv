@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
 from .dynamic_workflow import DynamicPlan, DynamicWorkflow, WorkflowAction, WorkflowSignal
-from .mirofish_tool import MiroFishTool, MiroFishError
+from .mirofish_tool import MiroFishError, MiroFishTool
 
 
 @dataclass(frozen=True)

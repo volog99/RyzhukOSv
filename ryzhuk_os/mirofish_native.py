@@ -1,8 +1,10 @@
 """Ryzhuk-native simulation dataset boundary."""
 
 from __future__ import annotations
+
 from dataclasses import dataclass
 from typing import Any, Mapping
+
 from .knowledge_memory import LocalKnowledgeMemory
 
 

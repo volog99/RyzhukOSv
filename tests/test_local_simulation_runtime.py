@@ -1,10 +1,10 @@
-from ryzhuk_os.knowledge_memory import LocalKnowledgeMemory, KnowledgeEntity
-from ryzhuk_os.mirofish_native import RyzhukSimulationDatasetBuilder
+from ryzhuk_os.knowledge_memory import KnowledgeEntity, LocalKnowledgeMemory
 from ryzhuk_os.local_simulation_runtime import (
     DeterministicSimulationEngine,
     SimulationAgent,
     SimulationEventStore,
 )
+from ryzhuk_os.mirofish_native import RyzhukSimulationDatasetBuilder
 
 
 def test_local_runtime_consumes_derived_dataset_and_records_events():

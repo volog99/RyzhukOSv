@@ -1,9 +1,11 @@
 """Deterministic, model-agnostic knowledge extraction contracts."""
 
 from __future__ import annotations
-from dataclasses import dataclass
+
 import hashlib
+from dataclasses import dataclass
 from typing import Protocol
+
 from .knowledge_memory import KnowledgeEntity, KnowledgeRelation, LocalKnowledgeMemory
 
 

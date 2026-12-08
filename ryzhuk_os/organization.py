@@ -1,6 +1,7 @@
 """Hierarchical Director -> department Lead -> specialist coordination."""
 
 from __future__ import annotations
+
 import json
 
 DIRECTOR_SETTING = "organization.director_agent_id"

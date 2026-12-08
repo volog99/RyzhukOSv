@@ -55,7 +55,9 @@ def _digest(text: str) -> str:
 
 def _changes(base: list[str], revision: list[str]) -> list[tuple[int, int, list[str]]]:
     matcher = difflib.SequenceMatcher(None, base, revision, autojunk=False)
-    return [(i, j, revision[k:l]) for tag, i, j, k, l in matcher.get_opcodes() if tag != "equal"]
+    return [
+        (i, j, revision[k:end]) for tag, i, j, k, end in matcher.get_opcodes() if tag != "equal"
+    ]
 
 
 def _overlap(left: tuple[int, int, list[str]], right: tuple[int, int, list[str]]) -> bool:

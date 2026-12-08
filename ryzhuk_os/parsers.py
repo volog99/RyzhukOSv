@@ -15,7 +15,6 @@ from pathlib import Path
 
 from . import safe_http
 
-
 TEXT_EXTENSIONS = {
     ".txt",
     ".md",

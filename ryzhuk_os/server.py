@@ -10,9 +10,6 @@ binds the loopback address only: this is a console for the machine it runs on.
 """
 
 from __future__ import annotations
-from .operating_spine import RyzhukOperatingSpine
-from .governed_runtime import GovernedAgentRuntime
-from .execution_plane import ExecutionRequest
 
 import base64
 import binascii
@@ -107,9 +104,10 @@ from .contracts.code_memory import CodePieceUsage
 from .contracts.common import ContractValidationError, utc_now
 from .contracts.work_order import DataClassification, Office, RiskLevel
 from .data_center import SERVICE as data_center
+from .execution_plane import ExecutionRequest
 from .failure_memory import lookup_before_fix as _lookup_before_fix
+from .governed_runtime import GovernedAgentRuntime
 from .hub import Hub
-from .organization import OrganizationCoordinator
 from .marketplace_discovery import (
     GitHubRepositoryDiscovery,
     MarketplaceDiscoveryError,
@@ -121,6 +119,8 @@ from .model_gateway import Gateway
 from .model_lab import ModelLabService
 from .model_lab.contracts import TrainingRecipe
 from .model_management import SERVICE as model_service
+from .operating_spine import RyzhukOperatingSpine
+from .organization import OrganizationCoordinator
 from .performance import inventory as performance_inventory
 from .project_intelligence import ProjectIntelligenceService
 from .project_intelligence.contracts import ProjectIntelligenceError

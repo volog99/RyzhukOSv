@@ -1,6 +1,6 @@
 from ryzhuk_os.agent_orchestrator import PromptPackage
 from ryzhuk_os.model_routing import RoutingDecision
-from ryzhuk_os.provider_executor import ProviderExecutor, ProviderExecutionError
+from ryzhuk_os.provider_executor import ProviderExecutionError, ProviderExecutor
 
 
 def package() -> PromptPackage:

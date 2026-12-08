@@ -16,7 +16,6 @@ import json
 import time
 from dataclasses import asdict, dataclass, field
 from enum import Enum
-from typing import Mapping
 
 
 class CheckpointKind(str, Enum):

@@ -1,9 +1,12 @@
 """Local knowledge/memory boundary for Ryzhuk-native simulations."""
 
 from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-import hashlib, json, sqlite3
 from pathlib import Path
 from typing import Any, Mapping
 
