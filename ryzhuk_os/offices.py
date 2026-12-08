@@ -55,18 +55,14 @@ class OfficeProfile:
             ("acceptance_criteria", self.acceptance_criteria),
             ("evidence", self.evidence),
         ):
-            if not values or not all(
-                isinstance(item, str) and item.strip() for item in values
-            ):
+            if not values or not all(isinstance(item, str) and item.strip() for item in values):
                 raise ContractValidationError("office profile needs " + label)
         if len(set(self.roles)) != len(self.roles):
             raise ContractValidationError("office roles must be unique")
         if self.lead not in self.roles:
             raise ContractValidationError("the lead must be one of the office roles")
         if self.reviewer not in self.roles:
-            raise ContractValidationError(
-                "the reviewer must be one of the office roles"
-            )
+            raise ContractValidationError("the reviewer must be one of the office roles")
         if self.lead == self.reviewer:
             raise ContractValidationError("the lead and the reviewer must differ")
 
@@ -426,9 +422,7 @@ def profile_for(office: Office) -> OfficeProfile:
     try:
         return OFFICE_PROFILES[office]
     except KeyError as error:
-        raise ContractValidationError(
-            "no profile for office: " + str(office)
-        ) from error
+        raise ContractValidationError("no profile for office: " + str(office)) from error
 
 
 def specialists_for(order: WorkOrder, requested: Sequence[str] = ()) -> tuple[str, ...]:
@@ -441,8 +435,7 @@ def specialists_for(order: WorkOrder, requested: Sequence[str] = ()) -> tuple[st
     profile = profile_for(order.owning_office)
     if order.responsible_role == profile.reviewer:
         raise ContractValidationError(
-            "the responsible role must not be the independent reviewer: "
-            + profile.reviewer
+            "the responsible role must not be the independent reviewer: " + profile.reviewer
         )
     adding: list[str] = []
     if order.responsible_role:

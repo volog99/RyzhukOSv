@@ -20,9 +20,7 @@ DATASET_PATH = REPO_ROOT / "data" / "datasets" / "ryzhuk_smoke.jsonl"
 
 def main() -> int:
     lab = ModelLabService(runs_dir=REPO_ROOT / "data" / "model_lab" / "runs")
-    lab.control_plane.create_candidate(
-        "qwen2.5-0.5b-instruct", "base-hash-qwen05b", "base"
-    )
+    lab.control_plane.create_candidate("qwen2.5-0.5b-instruct", "base-hash-qwen05b", "base")
     lab.register_dataset("ryzhuk-smoke", approved=True)
 
     recipe = TrainingRecipe(

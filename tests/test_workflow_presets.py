@@ -48,27 +48,15 @@ class TestTypedNodeValidation(unittest.TestCase):
 
     def test_a_negative_retry_is_refused(self):
         with self.assertRaises(InvalidGraph):
-            validate(
-                _graph(
-                    nodes=[{"id": "a", "type": "agent", "agentId": "x", "retry": -1}]
-                )
-            )
+            validate(_graph(nodes=[{"id": "a", "type": "agent", "agentId": "x", "retry": -1}]))
 
     def test_a_non_integer_retry_is_refused(self):
         with self.assertRaises(InvalidGraph):
-            validate(
-                _graph(
-                    nodes=[{"id": "a", "type": "agent", "agentId": "x", "retry": "due"}]
-                )
-            )
+            validate(_graph(nodes=[{"id": "a", "type": "agent", "agentId": "x", "retry": "due"}]))
 
     def test_a_negative_timeout_is_refused(self):
         with self.assertRaises(InvalidGraph):
-            validate(
-                _graph(
-                    nodes=[{"id": "a", "type": "agent", "agentId": "x", "timeout": -5}]
-                )
-            )
+            validate(_graph(nodes=[{"id": "a", "type": "agent", "agentId": "x", "timeout": -5}]))
 
     def test_a_negative_budget_is_refused(self):
         with self.assertRaises(InvalidGraph):
@@ -102,18 +90,12 @@ class _ScriptedHub:
         if step.get("hold"):
             cancel = threading.Event()
             self._busy[thread] = cancel
-            (
-                cancel.wait(step["hold"])
-                if not step.get("deaf")
-                else time.sleep(step["hold"])
-            )
+            (cancel.wait(step["hold"]) if not step.get("deaf") else time.sleep(step["hold"]))
             self._busy.pop(thread, None)
         if step.get("raise"):
             raise RuntimeError(step["raise"])
         if step.get("error"):
-            self.store.add_message(
-                thread, "error", "Dora", step["error"], agent_id=agent_id
-            )
+            self.store.add_message(thread, "error", "Dora", step["error"], agent_id=agent_id)
             return {"agentId": agent_id, "text": "vecchia risposta"}
         self.store.add_message(
             thread,
@@ -182,9 +164,7 @@ class TestWorkflowExecutionControls(unittest.TestCase):
         self.assertEqual(done["costUsd"], 0.01)
         self.assertIn("ms", done)
         retried = [
-            e
-            for e in self.events
-            if e.get("status") == "in corso" and e.get("attempt") == 2
+            e for e in self.events if e.get("status") == "in corso" and e.get("attempt") == 2
         ]
         self.assertEqual(len(retried), 1)
         self.assertIn("tentativo 2 di 3", retried[0]["text"])
@@ -201,12 +181,8 @@ class TestWorkflowExecutionControls(unittest.TestCase):
         self.assertEqual(result["state"], "errore")
         self.assertEqual(result["reason"], "ancora no")
         last = result["log"][-1]
-        self.assertEqual(
-            (last["node"], last["error"], last["attempt"]), ("n0", "ancora no", 3)
-        )
-        self.assertEqual(
-            [r["failed"] for r in result["log"][:-1]], ["no", "RuntimeError: boom"]
-        )
+        self.assertEqual((last["node"], last["error"], last["attempt"]), ("n0", "ancora no", 3))
+        self.assertEqual([r["failed"] for r in result["log"][:-1]], ["no", "RuntimeError: boom"])
 
     def test_a_timeout_stops_the_node_as_failed_and_cancels_the_work(self):
         self.hub.plan[self.agent] = [{"hold": 5}]

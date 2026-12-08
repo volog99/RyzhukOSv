@@ -192,9 +192,7 @@ def _history_path(profile_id: str, revision: int, dest_dir: Path) -> Path:
     return _history_dir(profile_id, dest_dir) / f"{revision:06d}.json"
 
 
-def get_profile(
-    profile_id: str, dest_dir: Path | str = DEFAULT_ARCHIVE_DIR
-) -> dict | None:
+def get_profile(profile_id: str, dest_dir: Path | str = DEFAULT_ARCHIVE_DIR) -> dict | None:
     path = _profile_path(profile_id, Path(dest_dir))
     if not path.exists():
         return None
@@ -222,9 +220,7 @@ def profile_id_for_tag(ollama_tag: str) -> str:
     return _slug(ollama_tag)
 
 
-def history_revisions(
-    profile_id: str, dest_dir: Path | str = DEFAULT_ARCHIVE_DIR
-) -> list[int]:
+def history_revisions(profile_id: str, dest_dir: Path | str = DEFAULT_ARCHIVE_DIR) -> list[int]:
     """Le revisioni disponibili per un profilo (requisito 1, "storico
     revisioni"): quelle salvate come snapshot piu' la revisione attuale.
     Ordinate crescenti; vuota se il profilo non esiste."""
@@ -379,9 +375,7 @@ def rollback_profile(
     current = get_profile(profile_id, dest_dir)
     if current is None:
         raise ProfileError(f"profilo sconosciuto: {profile_id}")
-    target_revision = (
-        to_revision if to_revision is not None else int(current["revision"]) - 1
-    )
+    target_revision = to_revision if to_revision is not None else int(current["revision"]) - 1
     if target_revision < 1:
         raise ProfileError("non c'e' una revisione precedente a cui tornare")
     restored = get_profile_revision(profile_id, target_revision, dest_dir)

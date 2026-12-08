@@ -40,9 +40,7 @@ class TestProfiles(unittest.TestCase):
     def test_unknown_profile_falls_back_to_default(self):
         # Il fallback equivale alla shell di sistema (qualsiasi sia la sua
         # forma).
-        self.assertEqual(
-            profile_argv("definitely-not-a-shell"), terminal_default_shell()
-        )
+        self.assertEqual(profile_argv("definitely-not-a-shell"), terminal_default_shell())
 
 
 class TestRedaction(unittest.TestCase):
@@ -69,9 +67,7 @@ class TestTerminalSessionManager(unittest.TestCase):
         self.assertIsNotNone(session)
         self.assertEqual(session.profile, "powershell")
 
-    @unittest.skipUnless(
-        _HAS_CMD_EXE, "cmd.exe non presente su questa macchina (profilo Windows)"
-    )
+    @unittest.skipUnless(_HAS_CMD_EXE, "cmd.exe non presente su questa macchina (profilo Windows)")
     def test_session_persists_across_reconnect(self):
         mgr = self._manager()
         sid = mgr.create("cmd")

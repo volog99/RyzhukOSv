@@ -56,9 +56,7 @@ _TERMINAL_LEASE = {
 
 LEASE_TRANSITIONS: dict[LeaseState, frozenset[LeaseState]] = {
     LeaseState.DRAFT: frozenset({LeaseState.QUOTED, LeaseState.FAILED}),
-    LeaseState.QUOTED: frozenset(
-        {LeaseState.APPROVED, LeaseState.ARCHIVED, LeaseState.FAILED}
-    ),
+    LeaseState.QUOTED: frozenset({LeaseState.APPROVED, LeaseState.ARCHIVED, LeaseState.FAILED}),
     LeaseState.APPROVED: frozenset(
         {LeaseState.PROVISIONING, LeaseState.ARCHIVED, LeaseState.FAILED}
     ),
@@ -93,9 +91,7 @@ LEASE_TRANSITIONS: dict[LeaseState, frozenset[LeaseState]] = {
     LeaseState.ARCHIVED: frozenset(),
     LeaseState.TERMINATED: frozenset(),
     LeaseState.FAILED: frozenset(),
-    LeaseState.TERMINATION_UNCONFIRMED: frozenset(
-        {LeaseState.TERMINATED, LeaseState.FAILED}
-    ),
+    LeaseState.TERMINATION_UNCONFIRMED: frozenset({LeaseState.TERMINATED, LeaseState.FAILED}),
 }
 
 
@@ -224,9 +220,7 @@ class ComputeRequest:
             region=str(data.get("region", "")),
             models=tuple(data.get("models", ())),
             policy=dict(data.get("policy", {})),
-            status=ComponentStatus(
-                str(data.get("status", ComponentStatus.UNKNOWN.value))
-            ),
+            status=ComponentStatus(str(data.get("status", ComponentStatus.UNKNOWN.value))),
             created_at=str(data.get("createdAt", utc_now())),
             schema_version=str(data.get("schemaVersion", "1.0")),
         )

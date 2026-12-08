@@ -140,15 +140,9 @@ def route(
             if not entry.free or entry.model_id not in request.specific_free:
                 return False
         if entry.model_id == "openrouter/free":
-            if (
-                policy is FreePolicy.FREE_ROUTER_LOW_RISK
-                and request.risk is not RiskLevel.LOW
-            ):
+            if policy is FreePolicy.FREE_ROUTER_LOW_RISK and request.risk is not RiskLevel.LOW:
                 return False
-        if (
-            request.max_price_per_1k is not None
-            and price_per_1k(entry) > request.max_price_per_1k
-        ):
+        if request.max_price_per_1k is not None and price_per_1k(entry) > request.max_price_per_1k:
             return False
         if request.budget_usd is not None and price_per_1k(entry) > request.budget_usd:
             return False

@@ -168,9 +168,7 @@ class LspClient:
             event = threading.Event()
             self._pending[request_id] = event
             self._results[request_id] = {}
-            self._send(
-                {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}
-            )
+            self._send({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
         if not event.wait(timeout):
             return None
         with self._lock:

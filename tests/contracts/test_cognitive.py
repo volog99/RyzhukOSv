@@ -16,9 +16,7 @@ from ryzhuk_os.contracts.common import ContractValidationError
 
 class TestCognitiveContracts(unittest.TestCase):
     def test_evidence_reference_round_trips(self):
-        evidence = EvidenceReference(
-            id="e1", kind="test", ref="tests/test_x.py", label="verified"
-        )
+        evidence = EvidenceReference(id="e1", kind="test", ref="tests/test_x.py", label="verified")
         self.assertEqual(decode_contract(encode_contract(evidence)), evidence)
 
     def test_an_unknown_truth_label_is_rejected(self):
@@ -26,9 +24,7 @@ class TestCognitiveContracts(unittest.TestCase):
             EvidenceReference(id="e1", kind="test", ref="r", label="magico")
 
     def test_a_verification_round_trips(self):
-        verification = Verification(
-            id="v1", verifier="critic", verdict="ok", evidence_refs=("e1",)
-        )
+        verification = Verification(id="v1", verifier="critic", verdict="ok", evidence_refs=("e1",))
         self.assertEqual(decode_contract(encode_contract(verification)), verification)
 
     def test_an_unknown_verifier_is_rejected(self):

@@ -78,6 +78,7 @@ def post(
             raise UnsafeUrl("redirect non consentito per POST")
         return response
 
+
 def get(
     url: str,
     *,

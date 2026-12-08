@@ -20,9 +20,7 @@ MAX_DEPTH = 6  # cartelle risalite per ogni percorso citato
 TOTAL_LIMIT = 4000  # caratteri di regole per-percorso per turno
 
 MENTION_FILE_RE = re.compile(r"@file:(\S+)")
-FILE_RE = re.compile(
-    r"[\w./-]+\.(?:py|html|md|txt|cmd|js|ts|jsx|tsx|go|rs|rb|java|sh)\b"
-)
+FILE_RE = re.compile(r"[\w./-]+\.(?:py|html|md|txt|cmd|js|ts|jsx|tsx|go|rs|rb|java|sh)\b")
 DIR_RE = re.compile(r"(?<!\w)[\w-]+(?:/[\w-]+)+(?![\w.])")
 
 

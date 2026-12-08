@@ -144,9 +144,7 @@ def test_gate_rifiuta_punteggio_sotto_soglia(tmp_path):
     kwargs["evaluation"] = _evaluation(0.5)
     token = _token_for(content_hash)
     with pytest.raises(db.GateError, match="golden"):
-        db.export_bundle(
-            **kwargs, approval_token=token, now=now, out_path=tmp_path / "x.json"
-        )
+        db.export_bundle(**kwargs, approval_token=token, now=now, out_path=tmp_path / "x.json")
     assert not (tmp_path / "x.json").exists()
 
 
@@ -164,9 +162,7 @@ def test_gate_rifiuta_costo_sopra_il_tetto(tmp_path):
     kwargs["costs"] = over_ceiling
     token = _token_for(content_hash)
     with pytest.raises(db.GateError, match="costs|tetto"):
-        db.export_bundle(
-            **kwargs, approval_token=token, now=now, out_path=tmp_path / "x.json"
-        )
+        db.export_bundle(**kwargs, approval_token=token, now=now, out_path=tmp_path / "x.json")
     assert not (tmp_path / "x.json").exists()
 
 
@@ -176,9 +172,7 @@ def test_gate_rifiuta_segreto_nel_prompt(tmp_path):
     # hash sbagliato di proposito: comunque deve fermarsi prima
     token = _token_for(content_hash)
     with pytest.raises(db.GateError, match="secrets|segreto"):
-        db.export_bundle(
-            **kwargs, approval_token=token, now=now, out_path=tmp_path / "x.json"
-        )
+        db.export_bundle(**kwargs, approval_token=token, now=now, out_path=tmp_path / "x.json")
     assert not (tmp_path / "x.json").exists()
 
 
@@ -186,21 +180,15 @@ def test_gate_rifiuta_token_di_approvazione_per_un_altro_hash(tmp_path):
     content_hash, now, kwargs = _content_hash(tmp_path)
     token = _token_for(content_hash, valid=False)
     with pytest.raises(db.GateError, match="approval|token"):
-        db.export_bundle(
-            **kwargs, approval_token=token, now=now, out_path=tmp_path / "x.json"
-        )
+        db.export_bundle(**kwargs, approval_token=token, now=now, out_path=tmp_path / "x.json")
     assert not (tmp_path / "x.json").exists()
 
 
 def test_gate_rifiuta_token_scaduto(tmp_path):
     content_hash, now, kwargs = _content_hash(tmp_path)
-    token = ApprovalToken(
-        id="t", artifact_hash=content_hash, expires_at="2020-01-01T00:00:00Z"
-    )
+    token = ApprovalToken(id="t", artifact_hash=content_hash, expires_at="2020-01-01T00:00:00Z")
     with pytest.raises(db.GateError, match="approval|token"):
-        db.export_bundle(
-            **kwargs, approval_token=token, now=now, out_path=tmp_path / "x.json"
-        )
+        db.export_bundle(**kwargs, approval_token=token, now=now, out_path=tmp_path / "x.json")
 
 
 def test_modifica_dopo_la_firma_viene_rilevata(tmp_path):
@@ -210,16 +198,12 @@ def test_modifica_dopo_la_firma_viene_rilevata(tmp_path):
         **kwargs, approval_token=token, now=now, out_path=tmp_path / "a.json"
     )
     _, public_key = db.ensure_keypair(kwargs["vault_path"])
-    assert db.verify_content_hash_signature(
-        bundle["content_hash"], bundle["signature"], public_key
-    )
+    assert db.verify_content_hash_signature(bundle["content_hash"], bundle["signature"], public_key)
     tampered = dict(bundle)
     tampered["division"] = "altra-divisione"
     tampered_hash = db.compute_content_hash(tampered)
     assert tampered_hash != bundle["content_hash"]
-    assert not db.verify_content_hash_signature(
-        tampered_hash, bundle["signature"], public_key
-    )
+    assert not db.verify_content_hash_signature(tampered_hash, bundle["signature"], public_key)
 
 
 def test_approvazione_per_unaltra_divisione_viene_rifiutata(tmp_path):
@@ -338,9 +322,7 @@ def test_content_hash_stabile_con_costi_piccoli(tmp_path):
 
 def test_scan_for_secrets_rileva_openai_e_stripe():
     bundle = {
-        "intake": {
-            "instructions": "chiave: sk-proj-abcdefghijklmnopqrstuvwxyz0123456789"
-        },
+        "intake": {"instructions": "chiave: sk-proj-abcdefghijklmnopqrstuvwxyz0123456789"},
         "roles": [{"system_prompt": "usa sk_live_ABCDEFGHIJ1234567890"}],
     }
     findings = db.scan_for_secrets(bundle)
@@ -388,9 +370,7 @@ def test_check_limits_rifiuta_oltre_50_casi_golden():
 def test_check_limits_rifiuta_system_prompt_troppo_lungo():
     bundle = {
         "golden": [],
-        "roles": [
-            {"role": "pm", "system_prompt": "x" * (db.MAX_SYSTEM_PROMPT_CHARS + 1)}
-        ],
+        "roles": [{"role": "pm", "system_prompt": "x" * (db.MAX_SYSTEM_PROMPT_CHARS + 1)}],
         "intake": {"instructions": "ok"},
     }
     problems = db.check_limits(bundle)
@@ -450,9 +430,7 @@ def test_ensure_keypair_nuovo_vault_non_contiene_la_chiave_in_chiaro(tmp_path):
     )
 
 
-def test_ensure_keypair_migra_un_vault_sigillato_col_vecchio_meccanismo(
-    tmp_path, monkeypatch
-):
+def test_ensure_keypair_migra_un_vault_sigillato_col_vecchio_meccanismo(tmp_path, monkeypatch):
     """Un vault sigillato con il vecchio meccanismo condiviso
     (`ryzhuk_os.store`, chiave di riserva dentro `data/`) viene letto lo
     stesso, e riscritto col meccanismo nuovo: la chiave privata non cambia,
@@ -464,9 +442,7 @@ def test_ensure_keypair_migra_un_vault_sigillato_col_vecchio_meccanismo(
     # in questo test) cosi' com'era prima di T-010-OS.
     monkeypatch.setattr(_store, "_dpapi", lambda data, unprotect: None)
     monkeypatch.setattr(_store, "_fernet_key", None, raising=False)
-    monkeypatch.setattr(
-        _store, "FERNET_KEY_FILE", tmp_path / "fernet.key", raising=False
-    )
+    monkeypatch.setattr(_store, "FERNET_KEY_FILE", tmp_path / "fernet.key", raising=False)
 
     private_key = Ed25519PrivateKey.generate()
     pem = private_key.private_bytes(
@@ -478,9 +454,7 @@ def test_ensure_keypair_migra_un_vault_sigillato_col_vecchio_meccanismo(
     assert old_sealed.startswith("fernet:")
 
     vault_path = tmp_path / "vault.json"
-    vault_path.write_text(
-        json.dumps({"private_key_pem_sealed": old_sealed}), encoding="utf-8"
-    )
+    vault_path.write_text(json.dumps({"private_key_pem_sealed": old_sealed}), encoding="utf-8")
 
     loaded_private, loaded_public = db.ensure_keypair(vault_path)
     assert loaded_private.private_bytes(
@@ -521,9 +495,9 @@ def test_ensure_keypair_dato_corrotto_da_errore_esplicito_non_vault_vuoto(tmp_pa
     with pytest.raises(db.ContractValidationError):
         db.ensure_keypair(vault_path)
     # Non ha silenziosamente scritto un vault nuovo sopra quello illeggibile.
-    assert json.loads(vault_path.read_text(encoding="utf-8"))[
-        "private_key_pem_sealed"
-    ] == ("formato-mai-visto:xyz")
+    assert json.loads(vault_path.read_text(encoding="utf-8"))["private_key_pem_sealed"] == (
+        "formato-mai-visto:xyz"
+    )
 
 
 def test_export_senza_token_non_firma_mai(tmp_path):
@@ -531,9 +505,7 @@ def test_export_senza_token_non_firma_mai(tmp_path):
     # anche se chiamata senza token, nessuna firma e nessun file.
     _content_hash_value, now, kwargs = _content_hash(tmp_path)
     with pytest.raises(db.GateError, match="approvazione"):
-        db.export_bundle(
-            **kwargs, approval_token=None, now=now, out_path=tmp_path / "x.json"
-        )  # type: ignore[arg-type]
+        db.export_bundle(**kwargs, approval_token=None, now=now, out_path=tmp_path / "x.json")  # type: ignore[arg-type]
     assert not (tmp_path / "x.json").exists()
 
 

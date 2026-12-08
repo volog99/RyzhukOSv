@@ -80,11 +80,7 @@ class SkillToolPolicy:
         return RouteRequest(
             alias=plan.model_alias,
             role=agent.role,
-            budget_usd=(
-                Decimal(str(order.budget_usd))
-                if order.budget_usd
-                else None
-            ),
+            budget_usd=(Decimal(str(order.budget_usd)) if order.budget_usd else None),
             purpose="agent-execution",
         )
 

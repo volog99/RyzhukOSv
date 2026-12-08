@@ -70,9 +70,7 @@ def _parse_image(path: Path) -> str:
         import pytesseract
         from PIL import Image
     except ImportError as error:
-        raise RuntimeError(
-            "manca pytesseract e Pillow: pip install pytesseract pillow"
-        ) from error
+        raise RuntimeError("manca pytesseract e Pillow: pip install pytesseract pillow") from error
     return pytesseract.image_to_string(Image.open(path))
 
 

@@ -223,9 +223,7 @@ class Run:
         }
         if self.judge and answered:
             try:
-                verdict = grade(
-                    job.text or "", self.criteria, self.judge, self.hub, self.thread
-                )
+                verdict = grade(job.text or "", self.criteria, self.judge, self.hub, self.thread)
                 result["score"] = verdict["score"]
                 result["comment"] = verdict["comment"]
                 result["judge"] = self.judge["name"]
@@ -254,9 +252,7 @@ class Run:
                         }
                     )
                 self.store.update_evaluation(self.id, self.details)
-                self.publish(
-                    {"kind": "evaluation", "evaluation": self.store.evaluation(self.id)}
-                )
+                self.publish({"kind": "evaluation", "evaluation": self.store.evaluation(self.id)})
         state = "finita" if self.running else "interrotta"
         self.store.update_evaluation(self.id, self.details, state)
         final = self.store.evaluation(self.id)

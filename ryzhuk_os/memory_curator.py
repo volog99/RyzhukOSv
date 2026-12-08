@@ -144,9 +144,7 @@ def _has_negation(text: str) -> bool:
     return bool(_words(text) & NEGATIONS)
 
 
-def _candidate_hash(
-    text: str, exact_duplicate_hashes: Callable[[list[str]], set[str]]
-) -> str:
+def _candidate_hash(text: str, exact_duplicate_hashes: Callable[[list[str]], set[str]]) -> str:
     """L'hash che `quality.exact_duplicate_hashes` assegnerebbe a `text`,
     senza importare la funzione di hash privata: duplicando il testo con se
     stesso si ottiene sempre esattamente `{hash(text)}`."""
@@ -243,9 +241,7 @@ class CuratorSources:
 # -- pipeline di curatela -----------------------------------------------------
 
 
-def _classify(
-    candidate: dict, existing: Sequence[dict], sources: CuratorSources
-) -> dict:
+def _classify(candidate: dict, existing: Sequence[dict], sources: CuratorSources) -> dict:
     """Classifica un solo candidato. Ritorna un `dict` con almeno `outcome`
     (`saved` | `queue` | `discard_duplicate` | `locked_skip` | `error`) e i
     campi necessari a quell'esito. Non scrive niente: le scritture (save/coda)
@@ -310,9 +306,7 @@ def _classify(
             "duplicate_of": exact["id"],
         }
 
-    compare_pool = (
-        [target] if target is not None else [r for r in active if r["id"] != target_id]
-    )
+    compare_pool = [target] if target is not None else [r for r in active if r["id"] != target_id]
 
     contradiction = find_contradiction(text, compare_pool)
     if contradiction is not None:
@@ -384,9 +378,7 @@ def _classify(
     }
 
 
-def _write_new(
-    candidate: dict, actor: dict, sources: CuratorSources, audit_ref: str
-) -> dict:
+def _write_new(candidate: dict, actor: dict, sources: CuratorSources, audit_ref: str) -> dict:
     return sources.remember(
         candidate["level"],
         candidate["scope_id"],
@@ -453,13 +445,9 @@ def curate_candidates(
         if outcome == "error":
             errors.append({"reason": result["reason"], "candidate": candidate})
         elif outcome == "discard_duplicate":
-            discarded.append(
-                {"reason": result["reason"], "duplicateOf": result["duplicate_of"]}
-            )
+            discarded.append({"reason": result["reason"], "duplicateOf": result["duplicate_of"]})
         elif outcome == "locked_skip":
-            locked_skipped.append(
-                {"reason": result["reason"], "targetId": result["target"]["id"]}
-            )
+            locked_skipped.append({"reason": result["reason"], "targetId": result["target"]["id"]})
         elif outcome == "queue":
             entry = queue.add(
                 status=result["status"],
@@ -635,9 +623,7 @@ class ReviewQueue:
     def _get_row(self, entry_id: str) -> dict | None:
         conn = self._connect()
         try:
-            row = conn.execute(
-                "SELECT * FROM review_queue WHERE id = ?", (entry_id,)
-            ).fetchone()
+            row = conn.execute("SELECT * FROM review_queue WHERE id = ?", (entry_id,)).fetchone()
             return dict(row) if row is not None else None
         finally:
             conn.close()
@@ -673,9 +659,7 @@ class ReviewQueue:
             candidate = dict(candidate)
             candidate["text"] = _MASK
             candidate.pop("quality_factors", None)
-        resolution = (
-            json.loads(row["resolution_json"]) if row.get("resolution_json") else None
-        )
+        resolution = json.loads(row["resolution_json"]) if row.get("resolution_json") else None
         return {
             "id": row["id"],
             "status": row["status"],
@@ -708,9 +692,7 @@ class ReviewQueue:
         puo' decidere: `is_owner=False` viene rifiutato PRIMA di ogni lettura
         o scrittura, cosi' resta testabile senza passare per l'HTTP."""
         if not is_owner:
-            raise DecisionDenied(
-                "solo il proprietario puo' decidere sulla coda di revisione"
-            )
+            raise DecisionDenied("solo il proprietario puo' decidere sulla coda di revisione")
         if action not in DECISION_ACTIONS:
             raise ValueError("azione sconosciuta: " + action)
         row = self._get_row(entry_id)
@@ -727,9 +709,7 @@ class ReviewQueue:
             new_status = "rejected"
         elif action == "archive":
             if not row["target_id"]:
-                raise ValueError(
-                    "nessun ricordo di riferimento da archiviare per questa voce"
-                )
+                raise ValueError("nessun ricordo di riferimento da archiviare per questa voce")
             resolution = sources.archive(
                 row["level"],
                 row["scope_id"],

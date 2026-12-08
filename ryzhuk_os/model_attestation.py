@@ -41,6 +41,4 @@ def attest_artifact(
         raise ContractValidationError("remote artifact requires a compute lease id")
     if execution not in {"local", "remote"}:
         raise ContractValidationError("unknown artifact execution mode")
-    return ArtifactAttestation(
-        artifact.id, digest, artifact.provenance, execution, lease_id
-    )
+    return ArtifactAttestation(artifact.id, digest, artifact.provenance, execution, lease_id)

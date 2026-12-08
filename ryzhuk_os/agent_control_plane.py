@@ -36,9 +36,7 @@ class AgentControlPlane:
             lease = self.lifecycle.get(agent_id)
             state = self.gate.allows(self._agent_view(agent_id, lease), capability)
             if state == "off":
-                return AgentAdmission(
-                    agent_id, False, f"capability non autorizzata: {capability}"
-                )
+                return AgentAdmission(agent_id, False, f"capability non autorizzata: {capability}")
         return AgentAdmission(agent_id, True)
 
     def assign(self, work_order_id: str, agent_id: str, *, capability: str = "") -> Any:
@@ -49,9 +47,7 @@ class AgentControlPlane:
         self.lifecycle.claim(agent_id, work_order_id)
         return order
 
-    def complete(
-        self, work_order_id: str, agent_id: str, *, status: str = "completed"
-    ) -> Any:
+    def complete(self, work_order_id: str, agent_id: str, *, status: str = "completed") -> Any:
         order = self.work_orders.transition(work_order_id, status)
         self.lifecycle.release(agent_id, work_order_id)
         return order

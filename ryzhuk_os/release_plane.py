@@ -67,9 +67,7 @@ class ReleasePlane:
         request.validate()
         r = ReleaseRecord(
             "rel_"
-            + hashlib.sha256(
-                (request.artifact_id + request.version).encode()
-            ).hexdigest()[:16],
+            + hashlib.sha256((request.artifact_id + request.version).encode()).hexdigest()[:16],
             request,
         )
         if not self.verify_artifact(request.artifact_id, request.checksum):

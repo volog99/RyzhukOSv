@@ -86,9 +86,7 @@ class Gate:
         if limit <= 0:
             return False, ""
         spent = self.store.spent_today()
-        self.budget.check(
-            self.publish, spent, limit, self.alert_url(), self.alert_ntfy()
-        )
+        self.budget.check(self.publish, spent, limit, self.alert_url(), self.alert_ntfy())
         if spent < limit:
             return False, ""
         return True, (f"tetto di spesa raggiunto: {spent:.2f}$ su {limit:.2f}$ previsti per oggi")

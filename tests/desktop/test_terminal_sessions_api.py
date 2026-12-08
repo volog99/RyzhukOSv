@@ -24,9 +24,7 @@ class TestTerminalSessionsHttp(ServerCase):
             "Terminal",
             side_effect=server.terminal_sessions.terminal.TerminalError("no pty"),
         ):
-            status, body = self.call(
-                "POST", "/api/terminal-sessions", {"profile": "cmd"}
-            )
+            status, body = self.call("POST", "/api/terminal-sessions", {"profile": "cmd"})
         self.assertIn(status, (200, 503))
 
 

@@ -14,9 +14,7 @@ NOW = "2029-01-01T00:00:00Z"
 PAST = "2000-01-01T00:00:00Z"
 
 
-def _lease(
-    operations=("train",), allow_terminate=False, expires_at=FUTURE, budget="10"
-):
+def _lease(operations=("train",), allow_terminate=False, expires_at=FUTURE, budget="10"):
     return RemoteComputeLease(
         id="l1",
         provider="runpod",
@@ -51,9 +49,7 @@ class TestRemoteExecutor(unittest.TestCase):
 
     def test_terminate_requires_an_explicit_capability(self):
         executor = RemoteExecutor(now=NOW)
-        self.assertEqual(
-            executor.terminate(_lease(allow_terminate=True))["status"], "terminated"
-        )
+        self.assertEqual(executor.terminate(_lease(allow_terminate=True))["status"], "terminated")
 
     def test_the_cost_ceiling_is_enforced(self):
         executor = RemoteExecutor(now=NOW)

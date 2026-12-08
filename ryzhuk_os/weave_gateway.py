@@ -4,6 +4,7 @@ This module is a file-transaction adapter, not a second agent scheduler or
 state store. It is for a trusted workspace, not an adversarial multi-tenant FS.
 The owning runtime must enforce capability leases and remote-provider egress.
 """
+
 from __future__ import annotations
 
 import difflib
@@ -119,12 +120,14 @@ def _writer_lock(root: Path):
     try:
         if os.name == "nt":
             import msvcrt
+
             if os.fstat(fd).st_size < 1:
                 os.write(fd, b"\x00")
             os.lseek(fd, 0, os.SEEK_SET)
             msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
         else:
             import fcntl
+
             fcntl.flock(fd, fcntl.LOCK_EX)
         yield
     finally:
@@ -133,6 +136,7 @@ def _writer_lock(root: Path):
             msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
         else:
             import fcntl
+
             fcntl.flock(fd, fcntl.LOCK_UN)
         os.close(fd)
 
@@ -162,7 +166,10 @@ class WeaveGateway:
     def apply(self, proposal: FileProposal, *, owner_approved: bool = False) -> IntegrationReceipt:
         if not owner_approved:
             raise PermissionError("an independent integration approval is required")
-        if len(proposal.base_text.encode("utf-8")) > 2_000_000 or len(proposal.proposed_text.encode("utf-8")) > 2_000_000:
+        if (
+            len(proposal.base_text.encode("utf-8")) > 2_000_000
+            or len(proposal.proposed_text.encode("utf-8")) > 2_000_000
+        ):
             raise ValueError("file exceeds MVP text size")
         with _writer_lock(self.root):
             target = self._target(proposal.path)
@@ -173,7 +180,16 @@ class WeaveGateway:
             before = _digest(current)
             new_text = merge_disjoint(proposal.base_text, current, proposal.proposed_text)
             if new_text == current:
-                return IntegrationReceipt(proposal.proposal_id, proposal.agent_id, proposal.work_order_id, proposal.path, "unchanged", before, before, "already integrated")
+                return IntegrationReceipt(
+                    proposal.proposal_id,
+                    proposal.agent_id,
+                    proposal.work_order_id,
+                    proposal.path,
+                    "unchanged",
+                    before,
+                    before,
+                    "already integrated",
+                )
             # Preserve file mode; never write directly over the canonical path.
             fd, tmp = tempfile.mkstemp(prefix=".weave-staging-", dir=target.parent)
             try:
@@ -192,4 +208,12 @@ class WeaveGateway:
             finally:
                 if os.path.exists(tmp):
                     os.unlink(tmp)
-            return IntegrationReceipt(proposal.proposal_id, proposal.agent_id, proposal.work_order_id, proposal.path, "applied", before, _digest(new_text))
+            return IntegrationReceipt(
+                proposal.proposal_id,
+                proposal.agent_id,
+                proposal.work_order_id,
+                proposal.path,
+                "applied",
+                before,
+                _digest(new_text),
+            )

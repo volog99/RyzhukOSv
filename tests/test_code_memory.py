@@ -74,9 +74,7 @@ def piece_yaml(piece_id: str, name: str, type_: str = "module", **overrides) -> 
     return "\n".join(f"{k}: {_yaml_scalar_dump(v)}" for k, v in fields.items()) + "\n"
 
 
-def make_piece(
-    piece_id: str, name: str, type_: str = "module", **overrides
-) -> CodePiece:
+def make_piece(piece_id: str, name: str, type_: str = "module", **overrides) -> CodePiece:
     fields = {**DEFAULTS, **overrides}
     return CodePiece(piece_id=piece_id, name=name, type=type_, **fields)
 
@@ -148,9 +146,7 @@ class TestCodeMemoryValidation(unittest.TestCase):
             )
 
     def test_piece_from_yaml_text_round_trip(self):
-        text = piece_yaml(
-            "rzcm.web.function.x.v1", "X", "function", language="typescript"
-        )
+        text = piece_yaml("rzcm.web.function.x.v1", "X", "function", language="typescript")
         piece = piece_from_yaml_text(text)
         self.assertEqual(piece.language, "typescript")
         self.assertEqual(piece.type, "function")
@@ -165,9 +161,7 @@ class TestCodeMemoryStore(unittest.TestCase):
         self.root = Path(self.tmp) / "pieces"
         self.root.mkdir(parents=True, exist_ok=True)
 
-    def _write(
-        self, piece_id: str, name: str, type_: str = "module", **overrides
-    ) -> None:
+    def _write(self, piece_id: str, name: str, type_: str = "module", **overrides) -> None:
         folder = self.root / piece_id
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "piece.yml").write_text(
@@ -274,9 +268,7 @@ class TestCodeMemoryStore(unittest.TestCase):
         updated = self.store.code_memory.record_usage(usage)
         self.assertEqual(updated["usage_count"], 1)
         self.assertEqual(updated["success_count"], 1)
-        self.assertEqual(
-            len(self.store.code_memory.usage_history("rzcm.web.function.a.v1")), 1
-        )
+        self.assertEqual(len(self.store.code_memory.usage_history("rzcm.web.function.a.v1")), 1)
 
     def test_seven_queries(self):
         self._write(
@@ -356,8 +348,7 @@ class TestCodeMemoryStore(unittest.TestCase):
         )
         self.assertTrue(
             any(
-                c["pieceId"] == "rzcm.web.component.form.v1"
-                for c in cm.find_customer_safe_assets()
+                c["pieceId"] == "rzcm.web.component.form.v1" for c in cm.find_customer_safe_assets()
             )
         )
 
@@ -371,9 +362,7 @@ class TestCodeMemoryStore(unittest.TestCase):
             )
         self.store.code_memory.reindex(self.root)
         started = time.time()
-        results = self.store.code_memory.search(
-            {"type": "function"}, "normalizzazione dati"
-        )
+        results = self.store.code_memory.search({"type": "function"}, "normalizzazione dati")
         elapsed = time.time() - started
         self.assertLess(elapsed, 1.0)
         self.assertLessEqual(len(results), 5)

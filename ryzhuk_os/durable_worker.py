@@ -45,9 +45,7 @@ class DurableWorker:
                 raise
 
     def heartbeat(self, *, now: float, health: str = "healthy", detail: str = ""):
-        return self.lifecycle.heartbeat(
-            self.agent_id, now=now, health=health, detail=detail
-        )
+        return self.lifecycle.heartbeat(self.agent_id, now=now, health=health, detail=detail)
 
     def tick(
         self,

@@ -85,8 +85,7 @@ def _strip_secrets(state: dict) -> dict:
     out: dict = {}
     for key, value in state.items():
         if any(
-            marker in key.lower()
-            for marker in ("secret", "password", "token", "credential", "key")
+            marker in key.lower() for marker in ("secret", "password", "token", "credential", "key")
         ):
             continue
         out[key] = value

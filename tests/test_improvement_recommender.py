@@ -11,9 +11,7 @@ class TestImprovementRecommender(unittest.TestCase):
     def test_recommends_the_minimum_effective_intervention(self):
         # possibile sia prompt che adapter: il prompt vince (più in alto nella
         # scala)
-        self.assertEqual(
-            recommend("risposte sbagliate", ("prompt", "adapter")), "prompt"
-        )
+        self.assertEqual(recommend("risposte sbagliate", ("prompt", "adapter")), "prompt")
 
     def test_a_tool_fix_beats_everything(self):
         self.assertEqual(

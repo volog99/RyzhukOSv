@@ -70,8 +70,7 @@ class SimulationActionPolicy(Protocol):
         agent: SimulationAgentState,
         observation: SimulationObservation,
         allowed_actions: tuple[str, ...],
-    ) -> tuple[SimulationActionProposal, ...]:
-        ...
+    ) -> tuple[SimulationActionProposal, ...]: ...
 
 
 class DeterministicActionPolicy:
@@ -141,10 +140,7 @@ class LocalAgentWorldSimulator:
         if len(set(allowed_actions)) != len(allowed_actions):
             raise ValueError("allowed actions must be unique")
 
-        states = tuple(
-            SimulationAgentState(a.agent_id, a.role, dict(a.traits))
-            for a in agents
-        )
+        states = tuple(SimulationAgentState(a.agent_id, a.role, dict(a.traits)) for a in agents)
         current = world
         accepted = rejected = event_count = 0
 
@@ -157,20 +153,22 @@ class LocalAgentWorldSimulator:
                 capacity = self.max_events_per_round - round_events
                 for proposal in proposals[:capacity]:
                     result = self._apply(proposal, allowed_actions)
-                    self.events.append(SimulationEvent(
-                        event_id=f"{simulation.simulation_id}:{round_number}:{proposal.action_id}",
-                        simulation_id=simulation.simulation_id,
-                        agent_id=proposal.agent_id,
-                        event_type="action_applied" if result.accepted else "action_rejected",
-                        payload={
-                            "round": round_number,
-                            "action_type": proposal.action_type,
-                            "target": proposal.target,
-                            "reason": result.reason,
-                            "state_patch": dict(result.state_patch),
-                        },
-                        created_at=f"{round_number:08d}:{round_events:08d}",
-                    ))
+                    self.events.append(
+                        SimulationEvent(
+                            event_id=f"{simulation.simulation_id}:{round_number}:{proposal.action_id}",
+                            simulation_id=simulation.simulation_id,
+                            agent_id=proposal.agent_id,
+                            event_type="action_applied" if result.accepted else "action_rejected",
+                            payload={
+                                "round": round_number,
+                                "action_type": proposal.action_type,
+                                "target": proposal.target,
+                                "reason": result.reason,
+                                "state_patch": dict(result.state_patch),
+                            },
+                            created_at=f"{round_number:08d}:{round_events:08d}",
+                        )
+                    )
                     event_count += 1
                     round_events += 1
                     if result.accepted:
@@ -178,16 +176,22 @@ class LocalAgentWorldSimulator:
                         patched = dict(current.state)
                         patched.update(result.state_patch)
                         current = SimulationWorld(
-                            current.world_id, current.project_id, current.graph_id,
-                            patched, round_number,
+                            current.world_id,
+                            current.project_id,
+                            current.graph_id,
+                            patched,
+                            round_number,
                         )
                     else:
                         rejected += 1
                 if round_events >= self.max_events_per_round:
                     break
             current = SimulationWorld(
-                current.world_id, current.project_id, current.graph_id,
-                dict(current.state), round_number,
+                current.world_id,
+                current.project_id,
+                current.graph_id,
+                dict(current.state),
+                round_number,
             )
 
         confidence = 0.0 if event_count == 0 else min(1.0, accepted / event_count)

@@ -21,9 +21,7 @@ class TestHealth(unittest.TestCase):
             HealthCheck("x", "magico")
 
     def test_summarize_groups_components_by_status(self):
-        summary = summarize(
-            [HealthCheck("voice", "healthy"), HealthCheck("gpu", "unavailable")]
-        )
+        summary = summarize([HealthCheck("voice", "healthy"), HealthCheck("gpu", "unavailable")])
         self.assertEqual(summary["status"], "unavailable")
         self.assertEqual(summary["components"]["unavailable"], ["gpu"])
 

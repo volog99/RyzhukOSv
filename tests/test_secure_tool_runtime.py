@@ -42,14 +42,10 @@ class TestSecureToolRuntime(unittest.TestCase):
         )
         self.assertEqual(prepared.tool_id, "tool.demo")
         with self.assertRaises(ToolRuntimeError):
-            self.runtime.prepare_execution(
-                lease.lease_id, agent_id="other", worktree=self.worktree
-            )
+            self.runtime.prepare_execution(lease.lease_id, agent_id="other", worktree=self.worktree)
         self.now = 1006
         with self.assertRaises(ToolRuntimeError):
-            self.runtime.prepare_execution(
-                lease.lease_id, agent_id="a1", worktree=self.worktree
-            )
+            self.runtime.prepare_execution(lease.lease_id, agent_id="a1", worktree=self.worktree)
 
     def test_undeclared_capability_is_rejected(self):
         self.runtime.register(self.manifest())

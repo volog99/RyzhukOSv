@@ -10,9 +10,7 @@ class TestWeightLab(unittest.TestCase):
     def setUp(self):
         self.registry = ModelRegistry()
         self.registry.register(ModelArtifact(id="base", hash="h0"))
-        self.registry.register(
-            ModelArtifact(id="adapter", hash="h1", kind="lora", base_id="base")
-        )
+        self.registry.register(ModelArtifact(id="adapter", hash="h1", kind="lora", base_id="base"))
         self.lab = WeightLab(self.registry)
 
     def test_checksum_is_deterministic_and_varies_with_data(self):

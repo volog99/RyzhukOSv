@@ -28,9 +28,7 @@ class ModelComputePlan:
 
 
 class GovernedModelPipeline:
-    def __init__(
-        self, registry: ModelRegistry, *, release_gate: ReleaseGate | None = None
-    ) -> None:
+    def __init__(self, registry: ModelRegistry, *, release_gate: ReleaseGate | None = None) -> None:
         self.registry = registry
         self.release_gate = release_gate or ReleaseGate()
 
@@ -90,11 +88,7 @@ class GovernedModelPipeline:
         )
         self.release_gate.record(decision, actor="model-pipeline")
         if not decision.allowed:
-            raise ContractValidationError(
-                "release blocked: " + "; ".join(decision.reasons)
-            )
+            raise ContractValidationError("release blocked: " + "; ".join(decision.reasons))
         if not owner_approved:
-            raise ContractValidationError(
-                "owner approval is required for model promotion"
-            )
+            raise ContractValidationError("owner approval is required for model promotion")
         return self.registry.promote(owner_approved=True)

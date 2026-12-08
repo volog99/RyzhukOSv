@@ -60,15 +60,9 @@ class ComputeBroker:
                 continue
         return offers
 
-    def select(
-        self, request: ComputeRequest, offers: list[ComputeOffer]
-    ) -> ComputeOffer:
+    def select(self, request: ComputeRequest, offers: list[ComputeOffer]) -> ComputeOffer:
         """Sceglie l'offerta valida più economica entro il budget richiesto."""
-        eligible = [
-            offer
-            for offer in offers
-            if offer.estimated_total_usd <= request.max_cost_usd
-        ]
+        eligible = [offer for offer in offers if offer.estimated_total_usd <= request.max_cost_usd]
         if not eligible:
             raise BrokerError(f"nessuna offerta entro il budget di {request.max_cost_usd}")
         return min(eligible, key=lambda offer: offer.estimated_total_usd)

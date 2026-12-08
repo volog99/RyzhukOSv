@@ -108,9 +108,7 @@ class WatchedLease:
 
         return {
             "id": self.lease_id,
-            "state": (
-                lease.state.value if lease is not None else LeaseState.FAILED.value
-            ),
+            "state": (lease.state.value if lease is not None else LeaseState.FAILED.value),
             "provider": lease.provider if lease is not None else "",
             "budgetUsd": money(self.watchdog.budget_usd),
             "estimatedUsd": money(self.cost.estimated_total_usd),
@@ -145,9 +143,7 @@ class WatchdogScheduler:
             return
         self._stop.clear()
         self._started_at = time.time()
-        self._thread = threading.Thread(
-            target=self._loop, name="compute-watchdog", daemon=True
-        )
+        self._thread = threading.Thread(target=self._loop, name="compute-watchdog", daemon=True)
         self._thread.start()
 
     def stop(self, timeout: float = 2.0) -> None:
@@ -178,9 +174,7 @@ class WatchdogScheduler:
         try:
             result = self._sweep_fn(elapsed_hours)
             self._last_error = ""
-        except (
-            Exception
-        ) as error:  # noqa: BLE001 - un tick rotto non uccide il watchdog
+        except Exception as error:  # noqa: BLE001 - un tick rotto non uccide il watchdog
             self._last_error = str(error)
             return {"terminated": [], "suspended": []}
         self._ticks += 1
@@ -268,9 +262,7 @@ class ControlService:
             return
         with self._lock:
             for row in saved or ():
-                lease = (
-                    self._leases.get(row["id"]) if self._leases is not None else None
-                )
+                lease = self._leases.get(row["id"]) if self._leases is not None else None
                 if lease is None:
                     continue
                 self._watched[row["id"]] = WatchedLease(
@@ -484,9 +476,7 @@ class ControlService:
         revoked: list[str] = []
         for watched in list(self._watched.values()):
             state = self._lease_state(watched.lease_id)
-            if state in _LIVE_STATES and self._apply(
-                watched.lease_id, LeaseState.SUSPENDED
-            ):
+            if state in _LIVE_STATES and self._apply(watched.lease_id, LeaseState.SUSPENDED):
                 revoked.append(watched.lease_id)
         self._emergency_stop()
         return {

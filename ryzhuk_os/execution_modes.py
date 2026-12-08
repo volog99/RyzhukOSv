@@ -49,11 +49,7 @@ class ExecutionProfile:
 
     @classmethod
     def from_env(cls) -> "ExecutionProfile":
-        raw = (
-            os.getenv("RYZHUKOS_EXECUTION_MODE", ExecutionMode.LOCAL_API.value)
-            .strip()
-            .lower()
-        )
+        raw = os.getenv("RYZHUKOS_EXECUTION_MODE", ExecutionMode.LOCAL_API.value).strip().lower()
         try:
             mode = ExecutionMode(raw)
         except ValueError as exc:

@@ -194,10 +194,7 @@ def _png(width: int, height: int, rgb: bytes) -> bytes:
         raw += rgb[y * stride : (y + 1) * stride]
     idat = zlib.compress(bytes(raw), 6)
     return (
-        b"\x89PNG\r\n\x1a\n"
-        + _chunk(b"IHDR", ihdr)
-        + _chunk(b"IDAT", idat)
-        + _chunk(b"IEND", b"")
+        b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
     )
 
 
@@ -302,9 +299,7 @@ def _send(*inputs: INPUT) -> None:
     array = (INPUT * len(inputs))(*inputs)
     sent = ctypes.windll.user32.SendInput(len(inputs), array, ctypes.sizeof(INPUT))
     if sent != len(inputs):
-        raise DesktopError(
-            "SendInput ha consegnato %d eventi su %d" % (sent, len(inputs))
-        )
+        raise DesktopError("SendInput ha consegnato %d eventi su %d" % (sent, len(inputs)))
 
 
 def _mouse_input(dx: int, dy: int, flags: int, wheel: int = 0) -> INPUT:
@@ -550,9 +545,7 @@ def _capture_win(region: tuple[int, int, int, int] | None, max_edge: int) -> dic
     try:
         gdi32.SelectObject(memdc, bmp)
         gdi32.SetStretchBltMode(memdc, 4)  # HALFTONE: scalatura migliore
-        if not gdi32.StretchBlt(
-            memdc, 0, 0, tw, th, srcdc, src_x, src_y, src_w, src_h, SRCCOPY
-        ):
+        if not gdi32.StretchBlt(memdc, 0, 0, tw, th, srcdc, src_x, src_y, src_w, src_h, SRCCOPY):
             raise DesktopError("StretchBlt non e' riuscito")
         buf = ctypes.create_string_buffer(tw * th * 4)
         bmi = BITMAPINFOHEADER()
@@ -562,9 +555,7 @@ def _capture_win(region: tuple[int, int, int, int] | None, max_edge: int) -> dic
         bmi.biPlanes = 1
         bmi.biBitCount = 32
         bmi.biCompression = 0
-        if not gdi32.GetDIBits(
-            memdc, bmp, 0, th, buf, ctypes.byref(bmi), DIB_RGB_COLORS
-        ):
+        if not gdi32.GetDIBits(memdc, bmp, 0, th, buf, ctypes.byref(bmi), DIB_RGB_COLORS):
             raise DesktopError("GetDIBits non e' riuscito")
         rgb = _bgra_to_rgb(buf.raw, tw, th)
     finally:
@@ -640,9 +631,7 @@ def _capture_powershell(max_edge: int) -> dict | None:
             pass
 
 
-def screenshot(
-    region: tuple[int, int, int, int] | None = None, max_edge: int = MAX_EDGE
-) -> dict:
+def screenshot(region: tuple[int, int, int, int] | None = None, max_edge: int = MAX_EDGE) -> dict:
     """Cattura lo schermo (o un rettangolo) e lo restituisce come PNG.
 
     `region` e' ``(x, y, larghezza, altezza)`` in pixel dello schermo vero.
@@ -667,9 +656,7 @@ def screenshot(
             raise DesktopError("cattura non riuscita: %s" % error) from None
         fallback = _capture_powershell(max_edge)
         if fallback is None:
-            raise DesktopError(
-                "cattura dello schermo non riuscita: %s" % error
-            ) from None
+            raise DesktopError("cattura dello schermo non riuscita: %s" % error) from None
         return fallback
 
 
@@ -978,9 +965,7 @@ def execute(agent: dict, gate, actions: list[dict], images: list | None = None) 
                         " (scala %.3f)" % (shot["width"], shot["height"], shot["scale"])
                     )
                 else:
-                    lines.append(
-                        "→ schermo/screenshot\n[schermata non inviabile a questo modello]"
-                    )
+                    lines.append("→ schermo/screenshot\n[schermata non inviabile a questo modello]")
             except DesktopError as error:
                 lines.append("→ schermo/screenshot\n[errore] %s" % error)
             continue

@@ -51,13 +51,21 @@ def test_store_rejects_non_monotonic_checkpoint_sequence():
     store = InMemoryCheckpointStore()
     runtime = LongRunningRuntime(store)
     runtime.save(
-        mission_id="m", work_order_id="w", sequence=1,
-        kind=CheckpointKind.START, objective="o", state="working"
+        mission_id="m",
+        work_order_id="w",
+        sequence=1,
+        kind=CheckpointKind.START,
+        objective="o",
+        state="working",
     )
     try:
         runtime.save(
-            mission_id="m", work_order_id="w", sequence=1,
-            kind=CheckpointKind.PROGRESS, objective="o", state="working"
+            mission_id="m",
+            work_order_id="w",
+            sequence=1,
+            kind=CheckpointKind.PROGRESS,
+            objective="o",
+            state="working",
         )
     except ValueError:
         pass

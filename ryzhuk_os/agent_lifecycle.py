@@ -113,9 +113,7 @@ class AgentLifecycle:
             raise ContractValidationError("agent already has work: " + agent_id)
         if agent.state is AgentState.DEGRADED:
             raise ContractValidationError("degraded agent cannot receive new work")
-        updated = replace(
-            agent, state=AgentState.BUSY, current_work_order_id=work_order_id
-        )
+        updated = replace(agent, state=AgentState.BUSY, current_work_order_id=work_order_id)
         self._agents[agent_id] = updated
         return updated
 
@@ -157,8 +155,7 @@ class AgentLifecycle:
 
     def list(self, *, now: float | None = None) -> tuple[dict, ...]:
         return tuple(
-            a.to_dict(now)
-            for a in sorted(self._agents.values(), key=lambda x: x.agent_id)
+            a.to_dict(now) for a in sorted(self._agents.values(), key=lambda x: x.agent_id)
         )
 
     def health(self, *, now: float) -> dict:
@@ -230,13 +227,8 @@ class OrchestratedAgentLifecycle(AgentLifecycle):
         if not reason.strip():
             raise ValueError("reason is required")
         old = self.orchestration_state(agent_id)
-        if (
-            old is OrchestrationState.DISABLED
-            and target is not OrchestrationState.DISABLED
-        ):
-            raise ValueError(
-                "disabled agent cannot be reactivated; create a replacement"
-            )
+        if old is OrchestrationState.DISABLED and target is not OrchestrationState.DISABLED:
+            raise ValueError("disabled agent cannot be reactivated; create a replacement")
         event = OrchestrationEvent(
             agent_id,
             old,
@@ -254,33 +246,23 @@ class OrchestratedAgentLifecycle(AgentLifecycle):
         reason: str = "required by mission",
     ) -> OrchestrationEvent:
         self.register_orchestration(agent_id)
-        return self.transition_orchestration(
-            agent_id, OrchestrationState.ACTIVE, reason
-        )
+        return self.transition_orchestration(agent_id, OrchestrationState.ACTIVE, reason)
 
     def pause(self, agent_id: str, reason: str) -> OrchestrationEvent:
-        return self.transition_orchestration(
-            agent_id, OrchestrationState.PAUSED, reason
-        )
+        return self.transition_orchestration(agent_id, OrchestrationState.PAUSED, reason)
 
     def resume(
         self,
         agent_id: str,
         reason: str = "mission resumed",
     ) -> OrchestrationEvent:
-        return self.transition_orchestration(
-            agent_id, OrchestrationState.ACTIVE, reason
-        )
+        return self.transition_orchestration(agent_id, OrchestrationState.ACTIVE, reason)
 
     def block(self, agent_id: str, reason: str) -> OrchestrationEvent:
-        return self.transition_orchestration(
-            agent_id, OrchestrationState.BLOCKED, reason
-        )
+        return self.transition_orchestration(agent_id, OrchestrationState.BLOCKED, reason)
 
     def disable(self, agent_id: str, reason: str) -> OrchestrationEvent:
-        return self.transition_orchestration(
-            agent_id, OrchestrationState.DISABLED, reason
-        )
+        return self.transition_orchestration(agent_id, OrchestrationState.DISABLED, reason)
 
     def orchestration_history(self) -> tuple[OrchestrationEvent, ...]:
         return tuple(self._orchestration_history)

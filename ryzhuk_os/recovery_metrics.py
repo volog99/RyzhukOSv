@@ -19,8 +19,7 @@ class RecoveryMetrics:
             attempts=self.attempts + 1,
             reuse_attempts=self.reuse_attempts + 1,
             escalation_attempts=self.escalation_attempts,
-            estimated_saved_input_tokens=self.estimated_saved_input_tokens
-            + max(0, saved_tokens),
+            estimated_saved_input_tokens=self.estimated_saved_input_tokens + max(0, saved_tokens),
             estimated_regenerated_input_tokens=self.estimated_regenerated_input_tokens,
             actual_cost_usd=self.actual_cost_usd,
         )

@@ -102,9 +102,7 @@ def pytest_function_files(root: str | Path = "tests") -> tuple[str, ...]:
 
 
 def build_checks(python: str = sys.executable) -> tuple[Check, ...]:
-    stack_file = (
-        HANG_DUMP_DIR / time.strftime("browser-hang-%Y%m%d-%H%M%S.txt")
-    ).as_posix()
+    stack_file = (HANG_DUMP_DIR / time.strftime("browser-hang-%Y%m%d-%H%M%S.txt")).as_posix()
     return (
         Check("ruff", (python, "-m", "ruff", "check", "ryzhuk_os", "scripts", "tests")),
         Check(

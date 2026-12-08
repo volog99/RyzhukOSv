@@ -1,6 +1,10 @@
 from ryzhuk_os.agent_world_simulation import DeterministicActionPolicy, LocalAgentWorldSimulator
 from ryzhuk_os.knowledge_memory import LocalKnowledgeMemory, KnowledgeEntity
-from ryzhuk_os.local_simulation_runtime import SimulationAgent, SimulationEventStore, DeterministicSimulationEngine
+from ryzhuk_os.local_simulation_runtime import (
+    SimulationAgent,
+    SimulationEventStore,
+    DeterministicSimulationEngine,
+)
 from ryzhuk_os.mirofish_native import RyzhukSimulationDatasetBuilder
 
 
@@ -19,9 +23,11 @@ def test_agent_world_runs_bounded_actions_and_produces_evidence():
     world = LocalAgentWorldSimulator(events, max_events_per_round=2)
     initial = world.create_world(dataset, initial_state={"signal": "x"})
     final, evidence = world.run(
-        simulation, initial,
+        simulation,
+        initial,
         agents=(SimulationAgent("a1", "analyst"), SimulationAgent("a2", "observer")),
-        allowed_actions=("observe",), policy=DeterministicActionPolicy(),
+        allowed_actions=("observe",),
+        policy=DeterministicActionPolicy(),
     )
     assert final.round_number == 2
     assert evidence.event_count == 4
@@ -38,8 +44,11 @@ def test_agent_world_does_not_export_source_content():
     simulator = LocalAgentWorldSimulator()
     world = simulator.create_world(dataset)
     _, evidence = simulator.run(
-        sim, world, agents=(SimulationAgent("a1", "analyst"),),
-        allowed_actions=("observe",), policy=DeterministicActionPolicy(),
+        sim,
+        world,
+        agents=(SimulationAgent("a1", "analyst"),),
+        allowed_actions=("observe",),
+        policy=DeterministicActionPolicy(),
     )
     assert evidence.outcome["world_state"]["entity_count"] == 1
 
@@ -51,8 +60,11 @@ def test_agent_world_rejects_empty_action_allowlist():
     world = simulator.create_world(dataset)
     try:
         simulator.run(
-            simulation, world, agents=(SimulationAgent("a1", "analyst"),),
-            allowed_actions=(), policy=DeterministicActionPolicy(),
+            simulation,
+            world,
+            agents=(SimulationAgent("a1", "analyst"),),
+            allowed_actions=(),
+            policy=DeterministicActionPolicy(),
         )
     except ValueError:
         pass

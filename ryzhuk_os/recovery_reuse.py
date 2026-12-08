@@ -52,9 +52,7 @@ def checkpoint_to_result(
             missing=tuple(str(x) for x in raw.get("missing", ())),
             contradictions=tuple(str(x) for x in raw.get("contradictions", ())),
             source_refs=tuple(str(x) for x in raw.get("sourceRefs", ())),
-            expires_at=(
-                float(raw["expiresAt"]) if raw.get("expiresAt") is not None else None
-            ),
+            expires_at=(float(raw["expiresAt"]) if raw.get("expiresAt") is not None else None),
         )
     except (KeyError, TypeError, ValueError):
         return None

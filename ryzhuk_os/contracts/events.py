@@ -141,9 +141,7 @@ class EventEnvelope:
         errore esplicito invece di inventare un valore.
         """
         if not self.dataschema.strip():
-            raise ContractValidationError(
-                "dataschema is required by rz.event.envelope 1.1"
-            )
+            raise ContractValidationError("dataschema is required by rz.event.envelope 1.1")
         payload = {
             "specversion": self.specversion,
             "id": self.id,

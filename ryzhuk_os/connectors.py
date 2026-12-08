@@ -81,9 +81,7 @@ def text_of(result: dict) -> str:
 class Connector:
     """Un server MCP acceso, con i suoi strumenti."""
 
-    def __init__(
-        self, name: str, command: str, env: dict | None = None, cwd: str = ""
-    ) -> None:
+    def __init__(self, name: str, command: str, env: dict | None = None, cwd: str = "") -> None:
         self.name = name
         self.command = command
         self.env = dict(env or {})
@@ -265,9 +263,7 @@ class Connector:
     def call(self, tool: str, arguments: dict) -> dict:
         """Chiama uno strumento e riporta cosa ha risposto."""
         self.open()
-        result = self.request(
-            "tools/call", {"name": tool, "arguments": arguments or {}}
-        )
+        result = self.request("tools/call", {"name": tool, "arguments": arguments or {}})
         body = text_of(result)
         return {
             "text": body[:OUTPUT_LIMIT],
@@ -330,9 +326,7 @@ class HttpConnector:
         try:
             message = json.loads(response.text)
         except json.JSONDecodeError:
-            raise ConnectorError(
-                f"{self.name} ha risposto con testo non JSON"
-            ) from None
+            raise ConnectorError(f"{self.name} ha risposto con testo non JSON") from None
         if "error" in message:
             problem = message.get("error") or {}
             raise ConnectorError(f"{problem.get('code')}: {problem.get('message')}")
@@ -391,9 +385,7 @@ class HttpConnector:
 
     def call(self, tool: str, arguments: dict) -> dict:
         self.open()
-        result = self._request(
-            "tools/call", {"name": tool, "arguments": arguments or {}}
-        )
+        result = self._request("tools/call", {"name": tool, "arguments": arguments or {}})
         body = text_of(result)
         return {
             "text": body[:OUTPUT_LIMIT],

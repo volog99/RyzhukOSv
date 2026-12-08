@@ -54,9 +54,7 @@ class WorkflowGraph:
 
     def dependents_of(self, work_order_id: str) -> tuple[str, ...]:
         return tuple(
-            node.work_order_id
-            for node in self.nodes
-            if work_order_id in node.dependencies
+            node.work_order_id for node in self.nodes if work_order_id in node.dependencies
         )
 
     def topological_layers(self) -> tuple[GraphLayer, ...]:
@@ -119,9 +117,7 @@ class GraphEngineer:
         return graph
 
     @staticmethod
-    def validate_dependencies(
-        dependencies: Iterable[str], *, self_id: str = ""
-    ) -> tuple[str, ...]:
+    def validate_dependencies(dependencies: Iterable[str], *, self_id: str = "") -> tuple[str, ...]:
         values = tuple(dict.fromkeys(value for value in dependencies if value))
         if self_id and self_id in values:
             raise GraphError("a work order cannot depend on itself")

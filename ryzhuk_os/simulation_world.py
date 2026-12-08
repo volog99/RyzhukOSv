@@ -4,6 +4,7 @@ The simulation layer consumes only a derived SimulationDataset. Agents observe a
 bounded world snapshot and choose from explicit action proposals. No tools,
 repository access, secrets, or source documents are available here.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
@@ -14,7 +15,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .local_simulation_runtime import LocalSimulation, SimulationAgent, SimulationEventStore
     from .mirofish_native import SimulationDataset
-
 
 
 @dataclass(frozen=True)
@@ -132,7 +132,7 @@ class SimulationWorldEngine:
     def __init__(
         self,
         *,
-        events: 'SimulationEventStore | None' = None,
+        events: "SimulationEventStore | None" = None,
         policy: SimulationPolicy | None = None,
         selector: SimulationActionSelector | None = None,
     ) -> None:
@@ -141,7 +141,7 @@ class SimulationWorldEngine:
         self.selector = selector or DeterministicActionSelector()
 
     def create_world(
-        self, dataset: 'SimulationDataset', *, initial_state: Mapping[str, Any] | None = None
+        self, dataset: "SimulationDataset", *, initial_state: Mapping[str, Any] | None = None
     ) -> SimulationWorld:
         return SimulationWorld(
             world_id=f"{dataset.project_id}:{dataset.graph_id}:world",
@@ -153,20 +153,20 @@ class SimulationWorldEngine:
 
     def run(
         self,
-        simulation: 'LocalSimulation',
+        simulation: "LocalSimulation",
         world: SimulationWorld,
         *,
-        agents: tuple['SimulationAgent', ...],
-    ) -> tuple['LocalSimulation', SimulationWorld, SimulationEvidence]:
+        agents: tuple["SimulationAgent", ...],
+    ) -> tuple["LocalSimulation", SimulationWorld, SimulationEvidence]:
         from .local_simulation_runtime import SimulationEvent, _now
+
         if len(agents) > self.policy.max_agents:
             raise ValueError("agent count exceeds simulation policy")
         if not agents:
             raise ValueError("at least one simulation agent is required")
         ordered = tuple(sorted(agents, key=lambda a: a.agent_id))
         states = {
-            a.agent_id: SimulationAgentState(a.agent_id, a.role, dict(a.traits))
-            for a in ordered
+            a.agent_id: SimulationAgentState(a.agent_id, a.role, dict(a.traits)) for a in ordered
         }
         if simulation.project_id != world.project_id or simulation.graph_id != world.graph_id:
             raise ValueError("simulation and world identifiers do not match")
@@ -220,7 +220,9 @@ class SimulationWorldEngine:
                     if result.accepted and proposal.action_type != "observe":
                         current = replace(current, state=dict(current.state))
                         if proposal.action_type == "set_state":
-                            key_events.append(f"{proposal.agent_id}:{proposal.parameters.get('key')}")
+                            key_events.append(
+                                f"{proposal.agent_id}:{proposal.parameters.get('key')}"
+                            )
             if round_events == 0:
                 raise ValueError("simulation round produced no events")
 
@@ -232,18 +234,26 @@ class SimulationWorldEngine:
         self, world: SimulationWorld, proposal: SimulationActionProposal
     ) -> tuple[SimulationActionResult, SimulationWorld]:
         if proposal.action_type not in self.policy.allowed_actions:
-            return SimulationActionResult(proposal.action_id, False, "action type not allowed"), world
+            return SimulationActionResult(
+                proposal.action_id, False, "action type not allowed"
+            ), world
         if proposal.action_type == "observe":
             return SimulationActionResult(proposal.action_id, True, "observation recorded"), world
         if proposal.action_type == "set_state":
             key = proposal.parameters.get("key")
             if not isinstance(key, str) or not key.strip():
-                return SimulationActionResult(proposal.action_id, False, "state key is required"), world
+                return SimulationActionResult(
+                    proposal.action_id, False, "state key is required"
+                ), world
             if len(key) > 128:
-                return SimulationActionResult(proposal.action_id, False, "state key exceeds bound"), world
+                return SimulationActionResult(
+                    proposal.action_id, False, "state key exceeds bound"
+                ), world
             updated = dict(world.state)
             updated[key] = proposal.parameters.get("value")
-            return SimulationActionResult(proposal.action_id, True, "state updated"), replace(world, state=updated)
+            return SimulationActionResult(proposal.action_id, True, "state updated"), replace(
+                world, state=updated
+            )
         return SimulationActionResult(proposal.action_id, False, "unsupported action"), world
 
     @staticmethod

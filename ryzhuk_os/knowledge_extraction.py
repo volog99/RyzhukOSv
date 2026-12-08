@@ -1,9 +1,11 @@
 """Deterministic, model-agnostic knowledge extraction contracts."""
+
 from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 from typing import Protocol
 from .knowledge_memory import KnowledgeEntity, KnowledgeRelation, LocalKnowledgeMemory
+
 
 @dataclass(frozen=True)
 class ExtractionInput:
@@ -12,6 +14,7 @@ class ExtractionInput:
     project_id: str
     episode_id: str
 
+
 @dataclass(frozen=True)
 class ExtractionResult:
     entities: tuple[KnowledgeEntity, ...] = ()
@@ -19,18 +22,23 @@ class ExtractionResult:
     facts: tuple[str, ...] = ()
     source_sha256: str = ""
 
+
 class KnowledgeExtractor(Protocol):
     def extract(self, source: ExtractionInput) -> ExtractionResult: ...
 
+
 class DeterministicKnowledgeExtractor:
     """Safe baseline: no model and no external network."""
+
     def extract(self, source: ExtractionInput) -> ExtractionResult:
         return ExtractionResult(
             source_sha256=hashlib.sha256(source.content.encode("utf-8")).hexdigest()
         )
 
+
 class KnowledgeIngestionPipeline:
     """Persist provenance and validated derived knowledge locally."""
+
     def __init__(self, memory: LocalKnowledgeMemory, extractor: KnowledgeExtractor) -> None:
         self.memory = memory
         self.extractor = extractor
@@ -49,7 +57,11 @@ class KnowledgeIngestionPipeline:
             self.memory.upsert_relation(relation)
         return result
 
+
 __all__ = [
-    "DeterministicKnowledgeExtractor", "ExtractionInput", "ExtractionResult",
-    "KnowledgeExtractor", "KnowledgeIngestionPipeline",
+    "DeterministicKnowledgeExtractor",
+    "ExtractionInput",
+    "ExtractionResult",
+    "KnowledgeExtractor",
+    "KnowledgeIngestionPipeline",
 ]

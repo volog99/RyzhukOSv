@@ -103,8 +103,7 @@ class RemoteTrainingService:
                     **asdict(job),
                     "status": str(result.get("status", "submitted")),
                     "artifact_id": artifact_id or str(result.get("artifact_id", "")),
-                    "artifact_sha256": artifact_sha256
-                    or str(result.get("artifact_sha256", "")),
+                    "artifact_sha256": artifact_sha256 or str(result.get("artifact_sha256", "")),
                 }
             )
             if job.status == "completed":
@@ -113,18 +112,14 @@ class RemoteTrainingService:
             self._emit("submitted", job)
             return job
         except Exception as exc:
-            job = RemoteTrainingJob(
-                **{**asdict(job), "status": "failed", "error": str(exc)}
-            )
+            job = RemoteTrainingJob(**{**asdict(job), "status": "failed", "error": str(exc)})
             self.jobs[job.job_id] = job
             self._emit("failed", job)
             raise
 
     def _finalize(self, job: RemoteTrainingJob, lease: RemoteComputeLease) -> None:
         if not job.artifact_id or not job.artifact_sha256:
-            raise RemoteTrainingError(
-                "completed remote job must return artifact_id and SHA-256"
-            )
+            raise RemoteTrainingError("completed remote job must return artifact_id and SHA-256")
         artifact = ModelArtifact(
             id=job.artifact_id,
             hash=job.artifact_sha256,
@@ -149,6 +144,4 @@ class RemoteTrainingService:
 
     def _emit(self, event: str, job: RemoteTrainingJob, **extra: Any) -> None:
         if self.audit:
-            self.audit(
-                {"event": "remote_training." + event, "job": job.to_dict(), **extra}
-            )
+            self.audit({"event": "remote_training." + event, "job": job.to_dict(), **extra})

@@ -66,12 +66,8 @@ class SetsCase(unittest.TestCase):
             ):
                 directory.mkdir()
                 (directory / "code.jsonl").write_bytes(data)
-            self.assertEqual(
-                role_eval.eval_set_id("code", lf), role_eval.eval_set_id("code", crlf)
-            )
-            self.assertEqual(
-                role_eval.eval_set_id("code", lf), role_eval.eval_set_id("code")
-            )
+            self.assertEqual(role_eval.eval_set_id("code", lf), role_eval.eval_set_id("code", crlf))
+            self.assertEqual(role_eval.eval_set_id("code", lf), role_eval.eval_set_id("code"))
             self.assertNotEqual(
                 role_eval.eval_set_id("code", lf), role_eval.eval_set_id("code", other)
             )
@@ -83,17 +79,11 @@ class SetsCase(unittest.TestCase):
         team_roles = {r for entry in local_team.INITIAL_TEAM for r in entry["roles"]}
         for row in rows:
             truth = row["truth"]
-            self.assertEqual(
-                row["must_include_any_of_each"], [truth["value"]], row["id"]
-            )
+            self.assertEqual(row["must_include_any_of_each"], [truth["value"]], row["id"])
             if truth["kind"] == "alias":
-                self.assertEqual(
-                    local_team.ROLE_FALLBACK_ALIAS[truth["role"]], truth["value"]
-                )
+                self.assertEqual(local_team.ROLE_FALLBACK_ALIAS[truth["role"]], truth["value"])
             else:
-                valid = (
-                    team_roles | set(local_team.ROLE_FALLBACK_ALIAS) | {"local_setter"}
-                )
+                valid = team_roles | set(local_team.ROLE_FALLBACK_ALIAS) | {"local_setter"}
                 self.assertIn(truth["value"], valid)
 
     def test_embedding_set_uses_real_doc_sentences(self):
@@ -104,9 +94,7 @@ class SetsCase(unittest.TestCase):
         for doc in docs:
             source = ROOT / doc["source"]
             self.assertTrue(source.is_file(), doc["source"])
-            self.assertIn(
-                doc["text"], _norm(source.read_text(encoding="utf-8")), doc["id"]
-            )
+            self.assertIn(doc["text"], _norm(source.read_text(encoding="utf-8")), doc["id"])
 
     def test_vision_is_schema_only_and_declared_blocked(self):
         jsonschema.Draft202012Validator.check_schema(role_eval.vision_schema())
@@ -119,9 +107,7 @@ class SetsCase(unittest.TestCase):
                 "vision",
                 dest_dir=Path(tmp) / "profiles",
                 reports_dir=Path(tmp) / "reports",
-                ask=lambda *a, **k: self.fail(
-                    "vision bloccata: nessuna chiamata a ask"
-                ),
+                ask=lambda *a, **k: self.fail("vision bloccata: nessuna chiamata a ask"),
             )
         self.assertEqual(report["status"], "blocked_need_context")
         self.assertIsNone(report["average"])
@@ -171,9 +157,7 @@ class ScoringCase(unittest.TestCase):
 
     def test_empty_ask_scores_zero(self):
         for role in ("code", "router"):
-            self.assertEqual(
-                self._run(role, ask=lambda *a, **k: "")["average"], 0.0, role
-            )
+            self.assertEqual(self._run(role, ask=lambda *a, **k: "")["average"], 0.0, role)
 
     def test_partial_ask_scores_expected_fraction(self):
         rows = role_eval.load_set("code")
@@ -196,9 +180,7 @@ class ScoringCase(unittest.TestCase):
         path = Path(report["reportPath"])
         self.assertTrue(path.is_file())
         self.assertEqual(
-            role_eval.latest_report_path(
-                "qwen2-5-coder-7b", "router", self.tmp / "reports"
-            ),
+            role_eval.latest_report_path("qwen2-5-coder-7b", "router", self.tmp / "reports"),
             path,
         )
         self.assertEqual(role_eval.read_report(path)["average"], 1.0)
@@ -238,24 +220,18 @@ class ScoringCase(unittest.TestCase):
     def test_recall_dead_embedder_scores_zero(self):
         table, queries = self._oracle_embedder()
         dead = {q["query"] for q in queries}
-        report = self._run(
-            "embedding", embedder=lambda t: None if t in dead else table[t]
-        )
+        report = self._run("embedding", embedder=lambda t: None if t in dead else table[t])
         self.assertEqual(report["average"], 0.0)
 
     def test_recall_partial_and_k_matters(self):
         table, queries = self._oracle_embedder()
         # meta delle query senza vettore
         half = {q["query"] for q in queries[::2]}
-        report = self._run(
-            "embedding", embedder=lambda t: None if t in half else table[t]
-        )
+        report = self._run("embedding", embedder=lambda t: None if t in half else table[t])
         found = sum(1 for q in queries if q["query"] not in half)
         # q18 ha 2 rilevanti, entrambi nei primi k con l'oracolo: frazione pura
         # = trovate/tot
-        self.assertAlmostEqual(
-            report["average"], round(found / len(queries), 4), places=4
-        )
+        self.assertAlmostEqual(report["average"], round(found / len(queries), 4), places=4)
 
     def test_recall_at_k_uses_k(self):
         rows = [
@@ -267,9 +243,7 @@ class ScoringCase(unittest.TestCase):
         result = role_eval.evaluate_embedding("m", rows, lambda t: vec[t])
         self.assertEqual(result["average"], 0.0)  # a e' piu' vicino, k=1
         rows[2]["k"] = 2
-        self.assertEqual(
-            role_eval.evaluate_embedding("m", rows, lambda t: vec[t])["average"], 1.0
-        )
+        self.assertEqual(role_eval.evaluate_embedding("m", rows, lambda t: vec[t])["average"], 1.0)
 
     def test_default_embedder_is_deterministic_and_offline(self):
         from ryzhuk_os import embeddings
@@ -305,9 +279,7 @@ class ScoringCase(unittest.TestCase):
                 "must_include_any_of_each": ["testata", "menu"],
             },
         ]
-        (sets / "vision.jsonl").write_text(
-            "\n".join(json.dumps(r) for r in rows), encoding="utf-8"
-        )
+        (sets / "vision.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
         for row in rows:
             jsonschema.validate(row, role_eval.vision_schema())
 

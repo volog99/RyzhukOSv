@@ -103,9 +103,7 @@ class TestCatalogModelResolution(ModelsChatCase):
 
     def test_ollama_catalog_model_needs_no_key(self):
         store = self.server_module.STORE
-        agent, resolved_by = assistant_adapter.find_agent_for_chat(
-            store, "ollama/qwen3.5:9b", ""
-        )
+        agent, resolved_by = assistant_adapter.find_agent_for_chat(store, "ollama/qwen3.5:9b", "")
         self.assertEqual(resolved_by, "catalog")
         self.assertEqual(agent["provider"], "ollama")
         self.assertEqual(agent["model"], "qwen3.5:9b")
@@ -124,12 +122,8 @@ class TestCatalogModelResolution(ModelsChatCase):
         # Un id di agente reale (uuid4().hex) non contiene mai '/': nessuna
         # ambiguita' col ramo "catalog".
         store = self.server_module.STORE
-        agent = store.add_agent(
-            name="Locale", kind="api", provider="ollama", model="llama3"
-        )
-        found, resolved_by = assistant_adapter.find_agent_for_chat(
-            store, agent["id"], ""
-        )
+        agent = store.add_agent(name="Locale", kind="api", provider="ollama", model="llama3")
+        found, resolved_by = assistant_adapter.find_agent_for_chat(store, agent["id"], "")
         self.assertEqual(resolved_by, "agent")
         self.assertEqual(found["id"], agent["id"])
 
@@ -188,9 +182,7 @@ class TestMissionRoleToTeamRole(ModelsChatCase):
 
     def test_default_map_translates_executor_to_code(self):
         store = self.server_module.STORE
-        choice = local_team.choose_for_mission_role(
-            "executor", store=store, dest_dir=self.dest
-        )
+        choice = local_team.choose_for_mission_role("executor", store=store, dest_dir=self.dest)
         self.assertIsNotNone(choice)
         self.assertEqual(choice.source, "local_profile")
         # priorita' piu' alta sul ruolo "code"
@@ -214,9 +206,7 @@ class TestMissionRoleToTeamRole(ModelsChatCase):
         )
 
     def test_map_is_data_default_without_store(self):
-        self.assertEqual(
-            local_team.mission_role_map(None), local_team.DEFAULT_MISSION_ROLE_MAP
-        )
+        self.assertEqual(local_team.mission_role_map(None), local_team.DEFAULT_MISSION_ROLE_MAP)
 
 
 class TestMissionRoleMapIsData(ModelsChatCase):
@@ -231,9 +221,7 @@ class TestMissionRoleMapIsData(ModelsChatCase):
         # Router: priorita' piu' alta e' qwen3.5:2b, diverso da
         # "code"/"general".
         store.set_setting("mappa_ruoli_missione", {"executor": "router"})
-        choice = local_team.choose_for_mission_role(
-            "executor", store=store, dest_dir=self.dest
-        )
+        choice = local_team.choose_for_mission_role("executor", store=store, dest_dir=self.dest)
         self.assertEqual(choice.ollama_tag, "qwen3.5:2b")
         # Tolta la manopola, si torna subito al default.
         store.delete_setting("mappa_ruoli_missione")
@@ -245,13 +233,9 @@ class TestMissionRoleMapIsData(ModelsChatCase):
     def test_malformed_map_falls_back_to_default(self):
         store = self.server_module.STORE
         store.set_setting("mappa_ruoli_missione", "non-e-un-dizionario")
-        self.assertEqual(
-            local_team.mission_role_map(store), local_team.DEFAULT_MISSION_ROLE_MAP
-        )
+        self.assertEqual(local_team.mission_role_map(store), local_team.DEFAULT_MISSION_ROLE_MAP)
         store.set_setting("mappa_ruoli_missione", {})
-        self.assertEqual(
-            local_team.mission_role_map(store), local_team.DEFAULT_MISSION_ROLE_MAP
-        )
+        self.assertEqual(local_team.mission_role_map(store), local_team.DEFAULT_MISSION_ROLE_MAP)
 
 
 class TestFindAgentForChatPriority(ModelsChatCase):
@@ -275,9 +259,7 @@ class TestFindAgentForChatPriority(ModelsChatCase):
         )
         self.addCleanup(store.delete_agent, configured["id"])
         with mock.patch.object(local_model_profile, "DEFAULT_ARCHIVE_DIR", self.dest):
-            agent, resolved_by = assistant_adapter.find_agent_for_chat(
-                store, "", "executor"
-            )
+            agent, resolved_by = assistant_adapter.find_agent_for_chat(store, "", "executor")
         self.assertEqual(resolved_by, "agent")
         self.assertEqual(agent["id"], configured["id"])
 
@@ -285,9 +267,7 @@ class TestFindAgentForChatPriority(ModelsChatCase):
         store = self.server_module.STORE
         _clear_agents_with_role(store, "executor")
         with mock.patch.object(local_model_profile, "DEFAULT_ARCHIVE_DIR", self.dest):
-            agent, resolved_by = assistant_adapter.find_agent_for_chat(
-                store, "", "executor"
-            )
+            agent, resolved_by = assistant_adapter.find_agent_for_chat(store, "", "executor")
         self.assertEqual(resolved_by, "team_role")
         self.assertEqual(agent["provider"], "ollama")
         self.assertEqual(agent["model"], "qwen3.5:9b")
@@ -395,9 +375,7 @@ class TestRoleAgentUsableOnlyWithKey(ModelsChatCase):
             role="executor",
             params={"priority": 10},
         )
-        self.store.add_credential(
-            "deepseek", "chiave di prova", "sk-prova-mai-usata-000000000000"
-        )
+        self.store.add_credential("deepseek", "chiave di prova", "sk-prova-mai-usata-000000000000")
         agent, _ = self._resolve()
         self.assertEqual(agent["id"], paid["id"])
 

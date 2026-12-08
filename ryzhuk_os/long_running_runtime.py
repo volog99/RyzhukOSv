@@ -76,9 +76,7 @@ class Checkpoint:
             "state": self.state,
             "completed": self.completed,
             "next_actions": self.next_actions,
-            "durable_facts": [
-                asdict(fact) for fact in self.durable_facts if fact.valid()
-            ],
+            "durable_facts": [asdict(fact) for fact in self.durable_facts if fact.valid()],
             "artifact_refs": self.artifact_refs,
             "context_refs": self.context_refs,
             "blockers": self.blockers,
@@ -89,7 +87,9 @@ class Checkpoint:
 
     def with_hash(self) -> "Checkpoint":
         payload = json.dumps(self.compact(), sort_keys=True, separators=(",", ":"))
-        return Checkpoint(**{**asdict(self), "state_hash": hashlib.sha256(payload.encode()).hexdigest()})
+        return Checkpoint(
+            **{**asdict(self), "state_hash": hashlib.sha256(payload.encode()).hexdigest()}
+        )
 
 
 @dataclass(frozen=True)
@@ -169,10 +169,7 @@ class LongRunningRuntime:
         self.checkpoint_summary_chars = checkpoint_summary_chars
 
     def should_checkpoint(self, step: int, kind: CheckpointKind | None = None) -> bool:
-        return (
-            step > 0
-            and step % self.checkpoint_every_steps == 0
-        ) or kind in {
+        return (step > 0 and step % self.checkpoint_every_steps == 0) or kind in {
             CheckpointKind.HANDOFF,
             CheckpointKind.BLOCKED,
             CheckpointKind.REVIEW,
@@ -219,10 +216,12 @@ class LongRunningRuntime:
         packet = self.store.resume(mission_id, work_order_id)
         if packet is None:
             return ""
-        facts = "\n".join(
-            f"- {fact.key}: {fact.value} [{fact.source_ref}]"
-            for fact in packet.durable_facts
-        ) or "- none"
+        facts = (
+            "\n".join(
+                f"- {fact.key}: {fact.value} [{fact.source_ref}]" for fact in packet.durable_facts
+            )
+            or "- none"
+        )
         return (
             "RESUME PACKET — do not reconstruct the old conversation.\n"
             f"Mission: {packet.mission_id}\n"

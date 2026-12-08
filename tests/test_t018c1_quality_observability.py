@@ -118,9 +118,7 @@ class TestEvalTypeHttp(ServerCase):
         status, coding_only = self.call("GET", "/api/evaluations?eval_type=coding")
         self.assertEqual(status, 200)
         self.assertTrue(coding_only["evaluations"])
-        self.assertTrue(
-            all(e["evalType"] == "coding" for e in coding_only["evaluations"])
-        )
+        self.assertTrue(all(e["evalType"] == "coding" for e in coding_only["evaluations"]))
         status, all_evs = self.call("GET", "/api/evaluations")
         self.assertEqual(status, 200)
         self.assertTrue(
@@ -135,9 +133,7 @@ class TestPromoteHttp(ServerCase):
     logica di `_model_promote`/`_governor_propose`."""
 
     def test_unknown_artifact_type_is_refused(self):
-        status, body = self.call(
-            "POST", "/api/evaluations/promote", {"artifactType": "boh"}
-        )
+        status, body = self.call("POST", "/api/evaluations/promote", {"artifactType": "boh"})
         self.assertEqual(status, 400)
         self.assertIn("artifactType", body.get("error", ""))
 
@@ -200,9 +196,7 @@ class TestOtelEventKind(unittest.TestCase):
         try:
             store.add_span(trace_id="tr1", span_id="tr1", kind="traccia", name="Dora")
             store.add_span(trace_id="tr1", parent_id="tr1", kind="modello", name="Dora")
-            store.add_span(
-                trace_id="tr1", parent_id="tr1", kind="strumenti", name="strumenti"
-            )
+            store.add_span(trace_id="tr1", parent_id="tr1", kind="strumenti", name="strumenti")
             payload = telemetry.build_otlp(store, 50)
             spans = payload["resourceSpans"][0]["scopeSpans"][0]["spans"]
             self.assertTrue(spans)
@@ -224,9 +218,7 @@ class TestObservabilityEventsHttp(ServerCase):
     def _seed(self):
         store = self.server_module.STORE
         trace_id = "ev-tr-" + uuid.uuid4().hex[:8]
-        store.add_span(
-            trace_id=trace_id, kind="traccia", name="Dora", event_kind="other"
-        )
+        store.add_span(trace_id=trace_id, kind="traccia", name="Dora", event_kind="other")
         store.add_span(
             trace_id=trace_id,
             kind="modello",

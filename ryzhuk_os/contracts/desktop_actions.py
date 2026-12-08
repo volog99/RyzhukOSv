@@ -206,9 +206,7 @@ class DesktopAction:
             evidence_before=dict(data.get("evidenceBefore", {})),
             evidence_after=dict(data.get("evidenceAfter", {})),
             compensation=tuple(data.get("compensation", ())),
-            status=DesktopActionStatus(
-                str(data.get("status", DesktopActionStatus.DRAFT.value))
-            ),
+            status=DesktopActionStatus(str(data.get("status", DesktopActionStatus.DRAFT.value))),
             created_at=str(data.get("createdAt", utc_now())),
             schema_version=str(data.get("schemaVersion", "1.0")),
         )

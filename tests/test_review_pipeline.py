@@ -82,15 +82,11 @@ class TestReviewPipeline(unittest.TestCase):
         self.assertEqual(pending[0].type, "review_request")
 
     def test_approved_artifact_becomes_reviewed(self):
-        updated = self.pipeline.apply_artifact(
-            self.request, self.artifact, self.decision()
-        )
+        updated = self.pipeline.apply_artifact(self.request, self.artifact, self.decision())
         self.assertEqual(updated.approval_state, ApprovalState.REVIEWED)
 
     def test_rejected_artifact_is_rejected(self):
-        updated = self.pipeline.apply_artifact(
-            self.request, self.artifact, self.decision(False)
-        )
+        updated = self.pipeline.apply_artifact(self.request, self.artifact, self.decision(False))
         self.assertEqual(updated.approval_state, ApprovalState.REJECTED)
 
     def test_wrong_artifact_is_blocked(self):

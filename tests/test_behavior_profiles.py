@@ -125,9 +125,7 @@ class TestSeedIfEmpty(unittest.TestCase):
 
     def test_the_default_source_lists_all_seven_predefined_ids(self):
         data = json.loads(bp.DEFAULT_SOURCE_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(
-            {entry["profile_id"] for entry in data}, set(bp.PREDEFINED_PROFILE_IDS)
-        )
+        self.assertEqual({entry["profile_id"] for entry in data}, set(bp.PREDEFINED_PROFILE_IDS))
 
 
 class TestSaveProfileSemVer(unittest.TestCase):
@@ -189,12 +187,8 @@ class TestResolveProfilePrecedence(unittest.TestCase):
         for field, global_value, task_value, expected in cases:
             with self.subTest(field=field):
                 global_profile = _profile(**{field: global_value})
-                task_profile = _profile(
-                    profile_id="task", scope="task", **{field: task_value}
-                )
-                resolved = bp.resolve_profile(
-                    {"global": global_profile, "task": task_profile}
-                )
+                task_profile = _profile(profile_id="task", scope="task", **{field: task_value})
+                resolved = bp.resolve_profile({"global": global_profile, "task": task_profile})
                 self.assertEqual(resolved.parameters[field], expected)
                 self.assertEqual(resolved.origins[field], "global")
 
@@ -211,12 +205,8 @@ class TestResolveProfilePrecedence(unittest.TestCase):
         for field, global_value, task_value in cases:
             with self.subTest(field=field):
                 global_profile = _profile(**{field: global_value})
-                task_profile = _profile(
-                    profile_id="task", scope="task", **{field: task_value}
-                )
-                resolved = bp.resolve_profile(
-                    {"global": global_profile, "task": task_profile}
-                )
+                task_profile = _profile(profile_id="task", scope="task", **{field: task_value})
+                resolved = bp.resolve_profile({"global": global_profile, "task": task_profile})
                 self.assertEqual(resolved.parameters[field], task_value)
                 self.assertEqual(resolved.origins[field], "task")
 
@@ -258,59 +248,39 @@ class TestGovernorEffect(unittest.TestCase):
 
     def test_forbidden_denies_a_paid_call_outright(self):
         resolved = bp.resolve_profile({"global": _profile(paid_api_policy="forbidden")})
-        decision, reason = bp.check_governor_override(
-            resolved, is_paid=True, estimated_cost=0.01
-        )
+        decision, reason = bp.check_governor_override(resolved, is_paid=True, estimated_cost=0.01)
         self.assertEqual(decision, "deny")
         self.assertIn("forbidden", reason)
 
     def test_budget_limited_denies_above_the_cap(self):
         resolved = bp.resolve_profile(
-            {
-                "global": _profile(
-                    paid_api_policy="budget_limited", max_estimated_cost=0.10
-                )
-            }
+            {"global": _profile(paid_api_policy="budget_limited", max_estimated_cost=0.10)}
         )
-        decision, _ = bp.check_governor_override(
-            resolved, is_paid=True, estimated_cost=1.0
-        )
+        decision, _ = bp.check_governor_override(resolved, is_paid=True, estimated_cost=1.0)
         self.assertEqual(decision, "deny")
 
     def test_budget_limited_allows_under_the_cap(self):
         resolved = bp.resolve_profile(
-            {
-                "global": _profile(
-                    paid_api_policy="budget_limited", max_estimated_cost=1.0
-                )
-            }
+            {"global": _profile(paid_api_policy="budget_limited", max_estimated_cost=1.0)}
         )
-        decision, _ = bp.check_governor_override(
-            resolved, is_paid=True, estimated_cost=0.10
-        )
+        decision, _ = bp.check_governor_override(resolved, is_paid=True, estimated_cost=0.10)
         self.assertEqual(decision, "")
 
     def test_ask_policy_asks_even_within_budget(self):
         resolved = bp.resolve_profile({"global": _profile(paid_api_policy="ask")})
-        decision, _ = bp.check_governor_override(
-            resolved, is_paid=True, estimated_cost=0.001
-        )
+        decision, _ = bp.check_governor_override(resolved, is_paid=True, estimated_cost=0.001)
         self.assertEqual(decision, "ask")
 
     def test_confirmation_mode_always_asks_even_when_the_policy_allows(self):
         resolved = bp.resolve_profile(
             {"global": _profile(paid_api_policy="allowed", confirmation_mode="always")}
         )
-        decision, _ = bp.check_governor_override(
-            resolved, is_paid=True, estimated_cost=0.001
-        )
+        decision, _ = bp.check_governor_override(resolved, is_paid=True, estimated_cost=0.001)
         self.assertEqual(decision, "ask")
 
     def test_a_free_model_is_never_constrained_by_the_profile(self):
         resolved = bp.resolve_profile({"global": _profile(paid_api_policy="forbidden")})
-        decision, reason = bp.check_governor_override(
-            resolved, is_paid=False, estimated_cost=0.0
-        )
+        decision, reason = bp.check_governor_override(resolved, is_paid=False, estimated_cost=0.0)
         self.assertEqual((decision, reason), ("", ""))
 
 
@@ -329,11 +299,7 @@ class TestRouterEffect(unittest.TestCase):
 class TestOtherEffects(unittest.TestCase):
     def test_prompt_instructions_reflect_testing_and_documentation(self):
         resolved = bp.resolve_profile(
-            {
-                "global": _profile(
-                    testing_level="exhaustive", documentation_level="contract_first"
-                )
-            }
+            {"global": _profile(testing_level="exhaustive", documentation_level="contract_first")}
         )
         text = bp.prompt_instructions(resolved)
         self.assertIn("esaustivi", text)
@@ -354,9 +320,7 @@ class TestOtherEffects(unittest.TestCase):
             }
         )
         limits = bp.tool_search_limits(resolved)
-        self.assertEqual(
-            limits, {"maxSources": 7, "sources": "web_general", "depth": "deep"}
-        )
+        self.assertEqual(limits, {"maxSources": 7, "sources": "web_general", "depth": "deep"})
 
     def test_sandbox_required_effective_reads_the_resolved_value(self):
         resolved = bp.resolve_profile({"global": _profile(sandbox_required=True)})

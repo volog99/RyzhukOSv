@@ -26,9 +26,7 @@ class TestAgentLifecycle(unittest.TestCase):
         self.assertEqual(self.registry.get("agent-1").state, AgentState.READY)
 
     def test_degraded_agent_cannot_claim(self):
-        self.registry.heartbeat(
-            "agent-1", now=105, health="degraded", detail="provider slow"
-        )
+        self.registry.heartbeat("agent-1", now=105, health="degraded", detail="provider slow")
         with self.assertRaisesRegex(ContractValidationError, "degraded"):
             self.registry.claim("agent-1", "wo-1", now=106)
 

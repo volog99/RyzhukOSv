@@ -39,9 +39,7 @@ def test_dependencies_block_assignment_until_complete():
     bus = AgentMessageBus(repository)
     engine = WorkOrderEngine(repository, bus)
     first = engine.create(project_id="p1", title="A", objective="A")
-    second = engine.create(
-        project_id="p1", title="B", objective="B", dependencies=(first.id,)
-    )
+    second = engine.create(project_id="p1", title="B", objective="B", dependencies=(first.id,))
     with pytest.raises(WorkOrderError):
         engine.assign(second.id, "agent-b")
     engine.start(first.id)

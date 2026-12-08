@@ -30,9 +30,7 @@ def test_director_creates_dependency_graph_before_assignment():
         project_id="p1",
         objective="Build feature",
         proposals=(
-            WorkProposal(
-                "design", "Design", "Design the feature", assigned_agent="architect"
-            ),
+            WorkProposal("design", "Design", "Design the feature", assigned_agent="architect"),
             WorkProposal(
                 "code",
                 "Code",

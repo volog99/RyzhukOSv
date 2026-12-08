@@ -33,17 +33,13 @@ def test_recovery_controller_reuses_before_escalation():
 
         def execute(self, *_args, **_kwargs):
             self.calls.append("execute")
-            return SimpleNamespace(
-                score=0.9, proposal=SimpleNamespace(context={}, model_id="m")
-            )
+            return SimpleNamespace(score=0.9, proposal=SimpleNamespace(context={}, model_id="m"))
 
         def provider_for_model(self, _):
             return "provider"
 
     runtime = Runtime()
-    cycle = SimpleNamespace(
-        score=0.2, proposal=SimpleNamespace(context={}, model_id="m")
-    )
+    cycle = SimpleNamespace(score=0.2, proposal=SimpleNamespace(context={}, model_id="m"))
     out = RecoveryController(runtime, max_attempts=3).recover(
         "parent",
         cycle,
@@ -60,9 +56,7 @@ def test_recovery_controller_escalates_after_one_insufficient_reuse():
     class Runtime:
         def __init__(self):
             self.metrics = RecoveryMetrics()
-            self.work_orders = SimpleNamespace(
-                get=lambda item: SimpleNamespace(id=item)
-            )
+            self.work_orders = SimpleNamespace(get=lambda item: SimpleNamespace(id=item))
             self.calls = []
 
         def recovery_metric(self, _):
@@ -103,9 +97,7 @@ def test_recovery_controller_escalates_after_one_insufficient_reuse():
             )
 
     runtime = Runtime()
-    cycle = SimpleNamespace(
-        score=0.2, proposal=SimpleNamespace(context={}, model_id="m1")
-    )
+    cycle = SimpleNamespace(score=0.2, proposal=SimpleNamespace(context={}, model_id="m1"))
     out = RecoveryController(runtime, max_attempts=2).recover(
         "parent",
         cycle,

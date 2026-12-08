@@ -76,9 +76,7 @@ def embed(text: str, dim: int = DIM) -> list[float] | None:
                 _status["ok"] = True
                 _status["reason"] = ""
                 return vector
-        except (
-            Exception
-        ) as error:  # noqa: BLE001 - si ripiega sul locale, mai in silenzio
+        except Exception as error:  # noqa: BLE001 - si ripiega sul locale, mai in silenzio
             _status["ok"] = False
             _status["reason"] = (
                 f"{_status['provider']} non risponde ({error}): ripiego sul vettore deterministico"
@@ -131,9 +129,7 @@ def openai_embedder(
     return embed
 
 
-def ollama_embedder(
-    base_url: str = "http://127.0.0.1:11434", model: str = "nomic-embed-text"
-):
+def ollama_embedder(base_url: str = "http://127.0.0.1:11434", model: str = "nomic-embed-text"):
     """Un modello di embedding locale, via Ollama (`/api/embed`)."""
     url = base_url.rstrip("/") + "/api/embed"
 
@@ -170,9 +166,7 @@ def configure(store) -> None:
         )
     elif provider == "ollama":
         set_embedder(
-            ollama_embedder(
-                base or "http://127.0.0.1:11434", model or "nomic-embed-text"
-            ),
+            ollama_embedder(base or "http://127.0.0.1:11434", model or "nomic-embed-text"),
             provider="ollama",
         )
     else:

@@ -71,9 +71,7 @@ class GovernedAgentRuntime:
         self.observability = observability or ObservabilityFabric()
         self.memory = memory or MemoryFabric(audit=self._audit)
         self.cost_store = cost_store
-        self.model_router = (
-            CostModelRouter(gateway, self.bus) if gateway is not None else None
-        )
+        self.model_router = CostModelRouter(gateway, self.bus) if gateway is not None else None
         self.execution = ExecutionPlane(authorize=authorize, audit=self._audit)
         self.agent_loop = AgentExecutionLoop(
             self.execution,
@@ -93,9 +91,7 @@ class GovernedAgentRuntime:
             else None
         )
 
-    def prepare(
-        self, work_order_id: str, *, model_alias: str = "", role: str = ""
-    ) -> PreparedWork:
+    def prepare(self, work_order_id: str, *, model_alias: str = "", role: str = "") -> PreparedWork:
         order = self.work_orders.get(work_order_id)
         if not order.assigned_agent:
             raise ValueError("work order must be assigned before preparation")
@@ -148,9 +144,7 @@ class GovernedAgentRuntime:
                     self.work_orders.fail(work_order_id)
                 except Exception:
                     pass
-            self._trace(
-                order, "execute.exception", "failed", {"error": type(exc).__name__}
-            )
+            self._trace(order, "execute.exception", "failed", {"error": type(exc).__name__})
             raise
         self._trace(
             order,
@@ -212,9 +206,7 @@ class GovernedAgentRuntime:
             raise ValueError("continuation requires a reuse recovery plan")
         order = self.work_orders.get(work_order_id)
         budget = (
-            float(budget_remaining_usd)
-            if budget_remaining_usd is not None
-            else order.budget_usd
+            float(budget_remaining_usd) if budget_remaining_usd is not None else order.budget_usd
         )
         child = self.work_orders.create(
             project_id=order.project_id,
@@ -347,11 +339,7 @@ class GovernedAgentRuntime:
         *,
         base_metrics: RecoveryMetrics | None = None,
     ) -> RecoveryMetrics:
-        current = (
-            base_metrics
-            if base_metrics is not None
-            else self.recovery_metric(work_order_id)
-        )
+        current = base_metrics if base_metrics is not None else self.recovery_metric(work_order_id)
         updated = current.after_reuse(plan.estimated_saved_input_tokens)
         self.recovery_metrics[work_order_id] = updated
         order = self.work_orders.get(work_order_id)
@@ -375,11 +363,7 @@ class GovernedAgentRuntime:
         *,
         base_metrics: RecoveryMetrics | None = None,
     ) -> RecoveryMetrics:
-        current = (
-            base_metrics
-            if base_metrics is not None
-            else self.recovery_metric(work_order_id)
-        )
+        current = base_metrics if base_metrics is not None else self.recovery_metric(work_order_id)
         updated = current.after_escalation(float(estimated_cost_usd))
         self.recovery_metrics[work_order_id] = updated
         order = self.work_orders.get(work_order_id)
@@ -551,9 +535,7 @@ class GovernedAgentRuntime:
             )
         )
 
-    def _trace(
-        self, order: WorkOrder, action: str, status: str, metadata: dict[str, Any]
-    ) -> None:
+    def _trace(self, order: WorkOrder, action: str, status: str, metadata: dict[str, Any]) -> None:
         self.observability.emit(
             TraceEvent(
                 kind="work_order",
@@ -574,11 +556,7 @@ class GovernedAgentRuntime:
         )
         self.observability.emit(
             TraceEvent(
-                kind=(
-                    "error"
-                    if "error" in str(event.get("event", "")).lower()
-                    else "agent"
-                ),
+                kind=("error" if "error" in str(event.get("event", "")).lower() else "agent"),
                 correlation_id=correlation_id,
                 component="governed-runtime",
                 action=str(event.get("event") or "event"),

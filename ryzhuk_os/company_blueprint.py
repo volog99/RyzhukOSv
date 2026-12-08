@@ -116,12 +116,8 @@ WEB_ROLES: Final = (
         "Performance/Core Web Vitals Specialist",
         "indice_codice",
     ),
-    _role(
-        "web", "accessibility_specialist", "Accessibility Specialist", "indice_codice"
-    ),
-    _role(
-        "web", "migration_specialist", "Migration Specialist", "indice_codice", "codice"
-    ),
+    _role("web", "accessibility_specialist", "Accessibility Specialist", "indice_codice"),
+    _role("web", "migration_specialist", "Migration Specialist", "indice_codice", "codice"),
     _role(
         "web",
         "independent_code_reviewer",
@@ -132,15 +128,11 @@ WEB_ROLES: Final = (
 )
 
 DESIGN_ROLES: Final = (
-    _role(
-        "design", "creative_design_director", "Creative/Design Director", "conoscenza"
-    ),
+    _role("design", "creative_design_director", "Creative/Design Director", "conoscenza"),
     _role("design", "ux_researcher", "UX Researcher", "conoscenza"),
     _role("design", "information_architect", "Information Architect", "conoscenza"),
     _role("design", "product_designer", "Product Designer", "conoscenza"),
-    _role(
-        "design", "design_system_engineer", "Design System Engineer", "indice_codice"
-    ),
+    _role("design", "design_system_engineer", "Design System Engineer", "indice_codice"),
     _role("design", "visual_brand_designer", "Visual/Brand Designer", "conoscenza"),
     _role("design", "motion_designer", "Motion Designer", "conoscenza"),
     _role(
@@ -198,9 +190,7 @@ STRATEGY_ROLES: Final = (
         "Growth Experiment Designer",
         "conoscenza",
     ),
-    _role(
-        "strategy", "privacy_consent_analyst", "Privacy/Consent Analyst", "conoscenza"
-    ),
+    _role("strategy", "privacy_consent_analyst", "Privacy/Consent Analyst", "conoscenza"),
     _role(
         "strategy",
         "independent_strategy_reviewer",
@@ -218,9 +208,7 @@ CONTENT_ROLES: Final = (
     _role("content", "technical_writer", "Technical Writer", "conoscenza"),
     _role("content", "editor", "Editor", "conoscenza"),
     _role("content", "fact_checker", "Fact Checker", "conoscenza"),
-    _role(
-        "content", "localization_specialist", "Localization Specialist", "conoscenza"
-    ),
+    _role("content", "localization_specialist", "Localization Specialist", "conoscenza"),
     _role(
         "content",
         "independent_editorial_reviewer",

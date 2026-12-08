@@ -45,8 +45,7 @@ class CloudBridgeConfig:
     @classmethod
     def from_env(cls) -> "CloudBridgeConfig":
         return cls(
-            enabled=os.getenv("RYZHUKOS_CLOUD_ENABLED", "").lower()
-            in {"1", "true", "yes"},
+            enabled=os.getenv("RYZHUKOS_CLOUD_ENABLED", "").lower() in {"1", "true", "yes"},
             postgres_dsn=os.getenv("RYZHUKOS_POSTGRES_DSN", ""),
             redis_url=os.getenv("RYZHUKOS_REDIS_URL", ""),
             vault_addr=os.getenv("RYZHUKOS_VAULT_ADDR", ""),
@@ -75,9 +74,7 @@ def mint_identity(
     name: str, namespace: str, ttl: float, now: float | None = None
 ) -> WorkloadIdentity:
     if not name.strip() or not namespace.strip():
-        raise CloudConfigurationError(
-            "workload identity name and namespace are required"
-        )
+        raise CloudConfigurationError("workload identity name and namespace are required")
     now = time.monotonic() if now is None else now
     return WorkloadIdentity(name, namespace, secrets.token_urlsafe(32), now + ttl)
 
@@ -169,9 +166,7 @@ class VaultCloudStore:
         return str(value) if value is not None else None
 
     def write(self, path: str, secret: str) -> None:
-        self._request(
-            "POST", f"/v1/secret/data/{path.lstrip('/')}", {"data": {"value": secret}}
-        )
+        self._request("POST", f"/v1/secret/data/{path.lstrip('/')}", {"data": {"value": secret}})
 
 
 class LiteLLMCloudGateway:
@@ -180,9 +175,7 @@ class LiteLLMCloudGateway:
             raise CloudConfigurationError("LiteLLM URL is not configured")
         self.base_url = base_url.rstrip("/")
 
-    def chat(
-        self, model: str, messages: list[dict[str, str]], token: str
-    ) -> dict[str, Any]:
+    def chat(self, model: str, messages: list[dict[str, str]], token: str) -> dict[str, Any]:
         if not token.strip():
             raise CloudConfigurationError("LiteLLM token is required")
         body = json.dumps({"model": model, "messages": messages}).encode()

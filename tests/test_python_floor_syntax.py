@@ -54,7 +54,10 @@ class PythonFloorSyntaxTest(unittest.TestCase):
                 problems.append(f"{rel}:{exc.lineno}: {exc.msg}")
                 continue
             if sys.version_info >= (3, 12):
-                problems.extend(f"{rel}:{line}: f-string su piu' righe (PEP 701, richiede 3.12)" for line in _multiline_fstrings(source))
+                problems.extend(
+                    f"{rel}:{line}: f-string su piu' righe (PEP 701, richiede 3.12)"
+                    for line in _multiline_fstrings(source)
+                )
         self.assertEqual(problems, [], "\n".join(problems))
 
 

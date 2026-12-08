@@ -43,8 +43,7 @@ class _Store:
 
 def _snapshot(directory: Path) -> dict[str, bytes]:
     return {
-        str(p.relative_to(directory)): p.read_bytes()
-        for p in sorted(directory.rglob("*.json"))
+        str(p.relative_to(directory)): p.read_bytes() for p in sorted(directory.rglob("*.json"))
     }
 
 
@@ -146,21 +145,15 @@ class PromotionCase(unittest.TestCase):
         self.assertEqual(saved["revision"], before["revision"] + 1)
         self.assertEqual(lmp.get_profile(PID, self.profiles), saved)
         # audit: registro firmato + evento
-        self.assertEqual(
-            self.store.ledger.entries[-1]["action"], "local_model_profile.saved"
-        )
+        self.assertEqual(self.store.ledger.entries[-1]["action"], "local_model_profile.saved")
         self.assertEqual(self.store.ledger.entries[-1]["actor"], "proprietario")
-        self.assertIn(
-            "approvato dal proprietario", self.store.ledger.entries[-1]["why"]
-        )
+        self.assertIn("approvato dal proprietario", self.store.ledger.entries[-1]["why"])
         self.assertEqual(len(self.store.contracts.events), 1)
         # ritorno indietro: ripristina bit per bit lo stato precedente
         restored = lmp.rollback_profile(PID, self.profiles, store=self.store)
         self.assertEqual(restored, before)
         self.assertEqual((self.profiles / f"{PID}.json").read_bytes(), before_bytes)
-        self.assertEqual(
-            lmp.get_profile(PID, self.profiles)["quality"]["status"], "candidate"
-        )
+        self.assertEqual(lmp.get_profile(PID, self.profiles)["quality"]["status"], "candidate")
 
     # altri rifiuti di validita' del report
     def test_rejects_wrong_role_report(self):
@@ -169,9 +162,7 @@ class PromotionCase(unittest.TestCase):
     def test_rejects_role_not_assigned(self):
         path = self._report()
         with self.assertRaises(role_eval.PromotionError):
-            role_eval.promote_to_stable(
-                PID, "vision", path, True, dest_dir=self.profiles
-            )
+            role_eval.promote_to_stable(PID, "vision", path, True, dest_dir=self.profiles)
 
     def test_rejects_blocked_report(self):
         current = lmp.get_profile(PID, self.profiles)
@@ -237,9 +228,7 @@ class PromotionCase(unittest.TestCase):
     # criterio 5: regola inversa
     def test_stable_below_threshold_goes_to_recovery(self):
         self._promote(self._report())
-        self.assertEqual(
-            lmp.get_profile(PID, self.profiles)["quality"]["status"], "stable"
-        )
+        self.assertEqual(lmp.get_profile(PID, self.profiles)["quality"]["status"], "stable")
         bad = role_eval.run_role_eval(
             PID,
             "code",
@@ -283,12 +272,8 @@ class PromotionCase(unittest.TestCase):
             dest_dir=self.profiles,
             reports_dir=self.reports,
         )
-        self.assertIsNone(
-            role_eval.register_evaluation(bad_router, dest_dir=self.profiles)
-        )
-        self.assertEqual(
-            lmp.get_profile(PID, self.profiles)["quality"]["status"], "stable"
-        )
+        self.assertIsNone(role_eval.register_evaluation(bad_router, dest_dir=self.profiles))
+        self.assertEqual(lmp.get_profile(PID, self.profiles)["quality"]["status"], "stable")
 
 
 if __name__ == "__main__":

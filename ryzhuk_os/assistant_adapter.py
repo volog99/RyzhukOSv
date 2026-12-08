@@ -53,9 +53,7 @@ PEER_TOKEN_FILE = ROOT / "data" / "assistant_peer_token.txt"
 # file vero vive nel repository del sito (`schemas/contracts/README.md` dice
 # dove); questa copia esiste perche' il processo non deve dipendere da un
 # percorso fuori dal proprio albero per validare a runtime.
-EVENT_ENVELOPE_SCHEMA_PATH = (
-    ROOT / "schemas" / "contracts" / "event-envelope.schema.json"
-)
+EVENT_ENVELOPE_SCHEMA_PATH = ROOT / "schemas" / "contracts" / "event-envelope.schema.json"
 
 
 def _load_event_envelope_schema() -> dict:
@@ -257,17 +255,13 @@ def _governance_state(store: Any) -> GovernanceState:
     ledger_ok = True
     try:
         ledger_ok = bool(store.ledger.verify().get("ok"))
-    except (
-        Exception
-    ):  # noqa: BLE001 - un registro illeggibile e' un degrado, non un crash
+    except Exception:  # noqa: BLE001 - un registro illeggibile e' un degrado, non un crash
         ledger_ok = False
     telemetry_ok = bool(store.recent_messages(1))
     # il verificatore (selfedit.run_tests) e' codice in-process, sempre
     # presente
     verifier_ok = True
-    return GovernanceState(
-        telemetry_ok=telemetry_ok, ledger_ok=ledger_ok, verifier_ok=verifier_ok
-    )
+    return GovernanceState(telemetry_ok=telemetry_ok, ledger_ok=ledger_ok, verifier_ok=verifier_ok)
 
 
 def governor_mode(store: Any) -> GovernorMode:
@@ -292,20 +286,12 @@ def core_health_checks(
     """I controlli di salute di base di Ryzhuk OS, gia' misurabili da registri
     locali. Un solo punto: li usano sia `state_summary` sia `GET /api/health`."""
     return [
-        HealthCheck(
-            "registro_firmato", "healthy" if _last_ledger_ok(store) else "degraded"
-        ),
+        HealthCheck("registro_firmato", "healthy" if _last_ledger_ok(store) else "degraded"),
         HealthCheck(
             "governor",
-            (
-                "healthy"
-                if mode in (GovernorMode.AUTONOMOUS, GovernorMode.SANDBOX)
-                else "degraded"
-            ),
+            ("healthy" if mode in (GovernorMode.AUTONOMOUS, GovernorMode.SANDBOX) else "degraded"),
         ),
-        HealthCheck(
-            "tool", "degraded" if tool_summary.get("breakerOpen") else "healthy"
-        ),
+        HealthCheck("tool", "degraded" if tool_summary.get("breakerOpen") else "healthy"),
         HealthCheck("emergenza", "unavailable" if blocked else "healthy"),
     ]
 
@@ -345,9 +331,7 @@ def state_summary(store: Any, version: str, compute_control: Any) -> dict:
         },
         "workflows": {"count": len(workflows)},
         "models": {
-            "agentsConfigured": len(
-                {(a.get("provider"), a.get("model")) for a in store.agents()}
-            ),
+            "agentsConfigured": len({(a.get("provider"), a.get("model")) for a in store.agents()}),
         },
         "tools": tool_summary,
         "tasks": {"active": active_tasks, "total": len(tasks)},
@@ -388,9 +372,7 @@ def build_graph(store: Any, version: str) -> dict:
         fields.setdefault("mock", False)
         nodes.append(fields)
 
-    def add_edge(
-        edge_id: str, edge_type: str, source: str, target: str, **fields: Any
-    ) -> None:
+    def add_edge(edge_id: str, edge_type: str, source: str, target: str, **fields: Any) -> None:
         fields.setdefault("mock", False)
         edges.append(
             {
@@ -415,11 +397,7 @@ def build_graph(store: Any, version: str) -> dict:
         type="governor",
         label="Governor (" + mode.value + ")",
         owner="ryzhuk_os",
-        status=(
-            "running"
-            if mode in (GovernorMode.AUTONOMOUS, GovernorMode.SANDBOX)
-            else "idle"
-        ),
+        status=("running" if mode in (GovernorMode.AUTONOMOUS, GovernorMode.SANDBOX) else "idle"),
     )
     add_edge("ryzhuk_os->governor", "controls", "ryzhuk_os", "governor")
 
@@ -462,9 +440,7 @@ def build_graph(store: Any, version: str) -> dict:
         if provider and model and (provider, model) not in seen_models:
             seen_models.add((provider, model))
             model_id = "model:" + provider + ":" + model
-            add_node(
-                id=model_id, type="model", label=model, owner="ryzhuk_os", status="idle"
-            )
+            add_node(id=model_id, type="model", label=model, owner="ryzhuk_os", status="idle")
         if provider and model:
             add_edge(
                 agent_id + "->model",
@@ -556,9 +532,7 @@ def create_task(store: Any, office: str, title: str, detail: str = "") -> dict:
     che lega poi il task all'ufficio nel grafo (`_office_tag`)."""
     from . import dashboard  # importazione tardiva: evita un giro con server.py
 
-    profile = next(
-        (item for item in dashboard.offices() if item["office"] == office), None
-    )
+    profile = next((item for item in dashboard.offices() if item["office"] == office), None)
     if profile is None:
         raise ContractValidationError("ufficio sconosciuto: " + office)
     tagged_detail = "[" + office + "] " + detail if detail else "[" + office + "]"
@@ -578,9 +552,7 @@ def create_task(store: Any, office: str, title: str, detail: str = "") -> dict:
     return task
 
 
-def queue_task_for_approval(
-    inbox_enqueue: Any, office: str, title: str, detail: str
-) -> dict:
+def queue_task_for_approval(inbox_enqueue: Any, office: str, title: str, detail: str) -> dict:
     """`self_initiative` su /tasks: una voce dell'Owner Inbox, non l'esecuzione.
 
     `inbox_enqueue` e' `cognitive_service.SERVICE.enqueue` (o compatibile):
@@ -803,9 +775,7 @@ class PermissionSyncResult:
     blocked: list[str]
 
 
-def sync_assistant_permissions(
-    store, requested: dict[str, Any]
-) -> PermissionSyncResult:
+def sync_assistant_permissions(store, requested: dict[str, Any]) -> PermissionSyncResult:
     """Applica la matrice dell'Assistant a `permissions.py` per l'agente
     `ryzhuk-assistant` (RFC-008 §5). Il chiamante (la rotta HTTP) ha gia'
     rifiutato (400) le chiavi fuori da `ASSISTANT_PERMISSIONS` prima di
@@ -900,26 +870,18 @@ def validate_event_envelope(data: dict) -> None:
     `ai.*` senza `data.cost`, che lo schema invece impone)."""
     if not isinstance(data, dict):
         raise ContractValidationError("l'evento deve essere un oggetto JSON")
-    errors = sorted(
-        _ENVELOPE_VALIDATOR.iter_errors(data), key=lambda error: list(error.path)
-    )
+    errors = sorted(_ENVELOPE_VALIDATOR.iter_errors(data), key=lambda error: list(error.path))
     if errors:
         detail = "; ".join(
-            (".".join(str(part) for part in error.path) or "<root>")
-            + ": "
-            + error.message
+            (".".join(str(part) for part in error.path) or "<root>") + ": " + error.message
             for error in errors
         )
-        raise ContractValidationError(
-            "evento non conforme a rz.event.envelope 1.1: " + detail
-        )
+        raise ContractValidationError("evento non conforme a rz.event.envelope 1.1: " + detail)
     # Regola di questa rotta soltanto, non dello schema generico (che ammette
     # anche source=ryzhukai.net/api e source=ryzhuk-os): qui scrive solo
     # l'Assistant.
     if data.get("source") != "ryzhuk-assistant":
-        raise ContractValidationError(
-            'source deve essere "ryzhuk-assistant" per questa rotta'
-        )
+        raise ContractValidationError('source deve essere "ryzhuk-assistant" per questa rotta')
 
 
 def annotate_audit(store: Any, envelope: dict) -> dict:
@@ -1166,9 +1128,7 @@ def _extract_system(messages: list[dict]) -> tuple[str, list[dict]]:
     perche' `providers.run` lo vuole come parametro a parte (`system: str`,
     lo stesso su ogni provider)."""
     system_parts = [
-        providers.text_of(m.get("content"))
-        for m in messages
-        if (m.get("role") or "") == "system"
+        providers.text_of(m.get("content")) for m in messages if (m.get("role") or "") == "system"
     ]
     rest = [m for m in messages if (m.get("role") or "") != "system"]
     return "\n\n".join(part for part in system_parts if part), rest
@@ -1278,8 +1238,7 @@ def chat_via_models(
         "usage": {
             "promptTokens": int(usage.get("tokensIn") or 0),
             "completionTokens": int(usage.get("tokensOut") or 0),
-            "totalTokens": int(usage.get("tokensIn") or 0)
-            + int(usage.get("tokensOut") or 0),
+            "totalTokens": int(usage.get("tokensIn") or 0) + int(usage.get("tokensOut") or 0),
         },
         # Nessun cambio EUR/USD reale in Ryzhuk OS (`pricing.py` lavora solo in
         # USD): la stessa cifra e' gia' esposta come EUR altrove nel progetto

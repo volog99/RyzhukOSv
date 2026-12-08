@@ -27,9 +27,7 @@ RECIPE_KINDS = frozenset(
         "convert",
     )
 )
-EXPERIMENT_STATUSES = frozenset(
-    ("planned", "running", "completed", "failed", "cancelled")
-)
+EXPERIMENT_STATUSES = frozenset(("planned", "running", "completed", "failed", "cancelled"))
 RECIPE_EXECUTORS = frozenset(("fixture", "local_gpu", "remote_gpu"))
 
 _QWEN3_5_PATTERN = re.compile(r"qwen[\s._-]?3[\s._-]?5", re.IGNORECASE)

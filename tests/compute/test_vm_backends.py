@@ -21,9 +21,7 @@ from ryzhuk_os.contracts.compute import ComponentStatus
 class TestUnavailableBackendIsExplicit(unittest.TestCase):
     def test_unavailable_backend_is_explicit(self):
         # Hydpervisor assente (es. Windows Home senza Hyper-V) → UNAVAILABLE.
-        backend = VmBackend(
-            HypervisorKind.HYPERV, _probe=hyperv_probe(exists=lambda c: False)
-        )
+        backend = VmBackend(HypervisorKind.HYPERV, _probe=hyperv_probe(exists=lambda c: False))
         self.assertEqual(backend.availability(), ComponentStatus.UNAVAILABLE)
         with self.assertRaises(BackendUnavailable):
             backend.provision("ubuntu-24.04")  # mai un finto successo
@@ -46,9 +44,7 @@ class TestUnavailableBackendIsExplicit(unittest.TestCase):
 
 class TestProxmox(unittest.TestCase):
     def test_unreachable_proxmox_is_unavailable(self):
-        backend = VmBackend(
-            HypervisorKind.PROXMOX, _probe=proxmox_probe(reachable=lambda: False)
-        )
+        backend = VmBackend(HypervisorKind.PROXMOX, _probe=proxmox_probe(reachable=lambda: False))
         self.assertEqual(backend.availability(), ComponentStatus.UNAVAILABLE)
 
     def test_proxmox_cluster_healthy(self):
@@ -65,9 +61,7 @@ class TestProxmox(unittest.TestCase):
 
 class TestLifecycle(unittest.TestCase):
     def test_pause_resume_terminate(self):
-        backend = VmBackend(
-            HypervisorKind.QEMU, _probe=lambda: ComponentStatus.AVAILABLE
-        )
+        backend = VmBackend(HypervisorKind.QEMU, _probe=lambda: ComponentStatus.AVAILABLE)
         vm_id = backend.provision("ubuntu-24.04")
         self.assertEqual(backend.pause(vm_id), vm_id)
         self.assertEqual(backend.resume(vm_id), vm_id)

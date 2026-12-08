@@ -38,9 +38,7 @@ class DocumentTransactionEngine:
     ) -> DocumentRevision:
         current = self.current(document_id)
         if current.revision != expected_revision:
-            raise ProjectIntelligenceError(
-                "PI_STALE_REVISION", "document revision is stale"
-            )
+            raise ProjectIntelligenceError("PI_STALE_REVISION", "document revision is stale")
         if not updates or any(
             not key or not isinstance(value, str) for key, value in updates.items()
         ):

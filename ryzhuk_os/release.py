@@ -59,11 +59,7 @@ def release_ready(
         ReleaseCheck(
             "no-failures",
             not failures,
-            (
-                "nessun errore aperto"
-                if not failures
-                else "errori aperti: " + ", ".join(failures)
-            ),
+            ("nessun errore aperto" if not failures else "errori aperti: " + ", ".join(failures)),
         ),
         ReleaseCheck(
             "kill-switch",
@@ -86,11 +82,7 @@ def release_ready(
         ReleaseCheck(
             "version",
             bool(_VERSION.match(version.strip())),
-            (
-                "versione " + version
-                if _VERSION.match(version.strip())
-                else "versione non valida"
-            ),
+            ("versione " + version if _VERSION.match(version.strip()) else "versione non valida"),
         ),
     )
     return ReleaseDecision(ready=all(check.passed for check in checks), checks=checks)

@@ -43,11 +43,7 @@ class SSHRemoteAdapter:
     """Paramiko adapter with mandatory known_hosts verification."""
 
     def __init__(self, config: SSHConfig) -> None:
-        if (
-            not config.host.strip()
-            or not config.user.strip()
-            or not config.known_hosts.strip()
-        ):
+        if not config.host.strip() or not config.user.strip() or not config.known_hosts.strip():
             raise RemoteAdapterError("SSH host, user and known_hosts are required")
         try:
             import paramiko

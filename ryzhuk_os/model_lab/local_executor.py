@@ -111,10 +111,7 @@ class LocalGpuExecutor:
             if self._kill_switch_active():
                 stopped_reason = "kill switch attivo"
                 break
-            if (
-                max_duration_seconds is not None
-                and (time.time() - started) > max_duration_seconds
-            ):
+            if max_duration_seconds is not None and (time.time() - started) > max_duration_seconds:
                 stopped_reason = "durata massima superata"
                 break
             try:
@@ -142,9 +139,7 @@ class LocalGpuExecutor:
                 "checkpoint_valid": checkpoint_valid,
                 "adapter_path": "",
                 "final_loss": (
-                    progress[-1]["loss"]
-                    if progress and "loss" in progress[-1]
-                    else None
+                    progress[-1]["loss"] if progress and "loss" in progress[-1] else None
                 ),
                 "vram_peak_gb": _max_vram(progress),
             }
@@ -172,19 +167,13 @@ class LocalGpuExecutor:
                 "checkpoint_valid": _checkpoint_valid(output_dir),
                 "adapter_path": "",
                 "final_loss": (
-                    progress[-1]["loss"]
-                    if progress and "loss" in progress[-1]
-                    else None
+                    progress[-1]["loss"] if progress and "loss" in progress[-1] else None
                 ),
                 "vram_peak_gb": _max_vram(progress),
             }
 
         completion = next(
-            (
-                entry
-                for entry in reversed(progress)
-                if entry.get("stage") == "completed"
-            ),
+            (entry for entry in reversed(progress) if entry.get("stage") == "completed"),
             {},
         )
         return {
@@ -206,9 +195,7 @@ class LocalGpuExecutor:
             return False
         try:
             return bool(checker())
-        except (
-            Exception
-        ):  # noqa: BLE001 - un controllo rotto non deve bloccare la sorveglianza
+        except Exception:  # noqa: BLE001 - un controllo rotto non deve bloccare la sorveglianza
             return False
 
     def _terminate(self, process: subprocess.Popen) -> None:

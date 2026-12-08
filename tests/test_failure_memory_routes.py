@@ -106,21 +106,15 @@ class TestFailuresCrudCycle(FailureMemoryRouteCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(patched["status"], "solved")
-        self.assertEqual(
-            patched["solution"], "rilascio esplicito della lease nel finally"
-        )
+        self.assertEqual(patched["solution"], "rilascio esplicito della lease nel finally")
 
-        status, occurred = self.call(
-            "POST", f"/api/failures/{entry['id']}/occurrence", {}
-        )
+        status, occurred = self.call("POST", f"/api/failures/{entry['id']}/occurrence", {})
         self.assertEqual(status, 200)
         self.assertEqual(occurred["status"], "recurring")  # era solved, si ripresenta
         self.assertEqual(occurred["occurrences"], 2)
 
     def test_patch_on_unknown_field_is_rejected(self):
-        status, body = self.call(
-            "PATCH", "/api/failures/ERR-001", {"symptoms": "cambiato"}
-        )
+        status, body = self.call("PATCH", "/api/failures/ERR-001", {"symptoms": "cambiato"})
         self.assertEqual(status, 400)
 
     def test_search_by_status_and_query(self):
@@ -169,9 +163,7 @@ class TestFailuresWritePermission(FailureMemoryRouteCase):
             token=False,
         )
         session = login["token"]
-        agent = self.server_module.STORE.add_agent(
-            name="Osservatore", provider="anthropic"
-        )
+        agent = self.server_module.STORE.add_agent(name="Osservatore", provider="anthropic")
         status, body = self.call(
             "POST",
             "/api/failures",
@@ -182,9 +174,7 @@ class TestFailuresWritePermission(FailureMemoryRouteCase):
         self.assertEqual(body["symptoms"], "prova consentita")
 
     def test_the_owner_never_needs_an_agent_id(self):
-        status, body = self.call(
-            "POST", "/api/failures", {"symptoms": "prova proprietario"}
-        )
+        status, body = self.call("POST", "/api/failures", {"symptoms": "prova proprietario"})
         self.assertEqual(status, 200)
 
 
@@ -229,9 +219,7 @@ class TestLookupBeforeFix(FailureMemoryRouteCase):
         nasce ogni proposta di correzione in Ryzhuk OS."""
         project_root = Path(tempfile.mkdtemp())
         (project_root / "modulo.py").write_text("valore = 1\n", encoding="utf-8")
-        editor = self.server_module.selfedit.Editor(
-            self.server_module.STORE, root=project_root
-        )
+        editor = self.server_module.selfedit.Editor(self.server_module.STORE, root=project_root)
         proposal = editor.propose(
             {"id": "agente-test", "name": "Agente"},
             "modulo.py",
@@ -242,19 +230,14 @@ class TestLookupBeforeFix(FailureMemoryRouteCase):
         self.assertIn("failureMemory", proposal)
         self.assertTrue(proposal["failureMemory"]["searchedBeforeFix"])
         self.assertTrue(
-            any(
-                m["id"] == "ERR-001"
-                for m in proposal["failureMemory"]["catalogMatches"]
-            )
+            any(m["id"] == "ERR-001" for m in proposal["failureMemory"]["catalogMatches"])
         )
 
     def test_selfedit_propose_survives_a_broken_failure_lookup(self):
         """Un errore nella ricerca del catalogo non blocca mai la proposta."""
         project_root = Path(tempfile.mkdtemp())
         (project_root / "modulo.py").write_text("valore = 1\n", encoding="utf-8")
-        editor = self.server_module.selfedit.Editor(
-            self.server_module.STORE, root=project_root
-        )
+        editor = self.server_module.selfedit.Editor(self.server_module.STORE, root=project_root)
         with mock.patch.object(
             self.server_module.selfedit.failure_memory,
             "lookup_before_fix",

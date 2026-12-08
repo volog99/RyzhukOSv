@@ -88,9 +88,7 @@ class ProviderExecutor:
         if endpoints:
             self.endpoints.update(endpoints)
 
-    def execute(
-        self, *, prompt: PromptPackage, routing: RoutingDecision
-    ) -> AgentExecutionResult:
+    def execute(self, *, prompt: PromptPackage, routing: RoutingDecision) -> AgentExecutionResult:
         response = self._request(prompt, routing)
         total = response.input_tokens + response.output_tokens
         tool_rounds = 0
@@ -144,9 +142,7 @@ class ProviderExecutor:
         finally:
             terminal.close()
 
-    def _request(
-        self, prompt: PromptPackage, routing: RoutingDecision
-    ) -> ProviderResponse:
+    def _request(self, prompt: PromptPackage, routing: RoutingDecision) -> ProviderResponse:
         provider = routing.provider
         if provider == "Anthropic":
             return self._anthropic(prompt, routing)
@@ -164,9 +160,7 @@ class ProviderExecutor:
             return ""
         key = self.environ.get(env_name, "").strip()
         if not key:
-            raise ProviderExecutionError(
-                f"{provider} is selected but {env_name} is not configured"
-            )
+            raise ProviderExecutionError(f"{provider} is selected but {env_name} is not configured")
         return key
 
     def _post(self, url: str, payload: dict, headers: dict[str, str]) -> dict:
@@ -184,13 +178,9 @@ class ProviderExecutor:
                 raw = response.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", "replace")[:4000]
-            raise ProviderExecutionError(
-                f"provider HTTP {error.code}: {detail}"
-            ) from error
+            raise ProviderExecutionError(f"provider HTTP {error.code}: {detail}") from error
         except (urllib.error.URLError, TimeoutError, OSError) as error:
-            raise ProviderExecutionError(
-                "provider connection failed: " + str(error)
-            ) from error
+            raise ProviderExecutionError("provider connection failed: " + str(error)) from error
         try:
             data = json.loads(raw)
         except json.JSONDecodeError as error:
@@ -230,9 +220,7 @@ class ProviderExecutor:
             actual_model_id=str(data.get("model") or routing.chosen_id),
         )
 
-    def _anthropic(
-        self, prompt: PromptPackage, routing: RoutingDecision
-    ) -> ProviderResponse:
+    def _anthropic(self, prompt: PromptPackage, routing: RoutingDecision) -> ProviderResponse:
         endpoint = "https://api.anthropic.com/v1/messages"
         key = self._api_key("Anthropic")
         payload = {

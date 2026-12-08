@@ -93,16 +93,15 @@ def test_google_is_explicitly_not_silently_degraded():
 
 
 def test_authorized_terminal_loop_is_bounded_and_feeds_results():
-    executor = ProviderExecutor(
-        environ={"OPENAI_API_KEY": "secret"}, max_tool_rounds=2
-    )
+    executor = ProviderExecutor(environ={"OPENAI_API_KEY": "secret"}, max_tool_rounds=2)
     calls = []
 
     def fake_post(url, payload, headers):
         calls.append(payload["messages"][-1]["content"])
         if len(calls) == 1:
-            text = ("I need to inspect the project.\\n\\n" + "```"
-                    + "terminal\\npytest -q\\n" + "```")
+            text = (
+                "I need to inspect the project.\\n\\n" + "```" + "terminal\\npytest -q\\n" + "```"
+            )
         else:
             text = "Tests inspected successfully; final result is ready."
         return {
@@ -114,6 +113,7 @@ def test_authorized_terminal_loop_is_bounded_and_feeds_results():
     executor._post = fake_post
     executor._run_terminal = lambda commands: "$ pytest -q\\n2 passed"
     from dataclasses import replace
+
     p = replace(
         package(),
         task_prompt=(

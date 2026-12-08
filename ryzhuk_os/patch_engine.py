@@ -22,9 +22,7 @@ class PatchEngine:
     def __init__(self, root: str | Path):
         self.root = Path(root).resolve()
 
-    def validate_paths(
-        self, patch: str, allowed_paths: tuple[str, ...] = ()
-    ) -> tuple[str, ...]:
+    def validate_paths(self, patch: str, allowed_paths: tuple[str, ...] = ()) -> tuple[str, ...]:
         paths = tuple(dict.fromkeys(self._paths(patch)))
         allowed = set(allowed_paths)
         for path in paths:
@@ -40,14 +38,10 @@ class PatchEngine:
         if not paths:
             return PatchResult("rejected", reason="no files in patch")
         additions = sum(
-            1
-            for line in patch.splitlines()
-            if line.startswith("+") and not line.startswith("+++")
+            1 for line in patch.splitlines() if line.startswith("+") and not line.startswith("+++")
         )
         deletions = sum(
-            1
-            for line in patch.splitlines()
-            if line.startswith("-") and not line.startswith("---")
+            1 for line in patch.splitlines() if line.startswith("-") and not line.startswith("---")
         )
         return PatchResult("validated", paths, additions, deletions)
 
@@ -92,18 +86,12 @@ class PatchEngine:
                         h[1:] + "\n"
                         if old_start < 0:
                             raise ValueError("invalid hunk")
-                        if (
-                            cursor >= len(original)
-                            or original[cursor].rstrip("\n") != h[1:]
-                        ):
+                        if cursor >= len(original) or original[cursor].rstrip("\n") != h[1:]:
                             raise ValueError("patch context mismatch")
                         output.append(original[cursor])
                         cursor += 1
                     elif h.startswith("-"):
-                        if (
-                            cursor >= len(original)
-                            or original[cursor].rstrip("\n") != h[1:]
-                        ):
+                        if cursor >= len(original) or original[cursor].rstrip("\n") != h[1:]:
                             raise ValueError("patch deletion mismatch")
                         cursor += 1
                     elif h.startswith("+"):
