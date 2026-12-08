@@ -143,7 +143,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const html = fs.readFileSync(process.argv[2], 'utf8');
-const handler = html.slice(html.indexOf("  for (const form of root.querySelectorAll('form[data-df-create]"),
+const handler = html.slice(html.indexOf("  const forms = [...root.querySelectorAll('form[data-df-create]"),
   html.indexOf('\nconst workOrderDraftSubmissions'));
 const button = {};
 const form = {dataset: {dfChange: 'modifica-1', dfRevision: '14'},
@@ -175,5 +175,81 @@ const send = () => form.onsubmit({preventDefault() {}});
   assert.equal(feedback.textContent, 'Rileggi lo stato');
   await send();
   assert.equal(calls.length, 1);
+})().catch(err => { console.error(err); process.exitCode = 1; });
+""", text=True, check=True, timeout=10)
+
+    def test_change_step_and_read_retry_preserve_unsent_proposal_without_sending_it(self):
+        html = Path(__file__).resolve().parents[1] / "ryzhuk_os" / "web" / "index.html"
+        subprocess.run(["node", "-", str(html)], input=r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const code = html.slice(html.indexOf('async function dogfoodingPanel'),
+  html.indexOf('const workOrderDraftSubmissions'));
+const result = {status: 200, data: {viewer: {username: 'autore'}, changes: [
+  {author: 'autore', id: 'm1', revision: 3, stage: 'proposed'},
+]}};
+let nodes, sheet, proposal, step;
+const gets = [result, {status: 503, data: {}}, result, result];
+const posts = [];
+function form(create) {
+  const button = {};
+  return {button, dataset: {dfChange: 'm1', dfRevision: '3'},
+    hasAttribute: () => create,
+    elements: create ? {branch: {value: ''}, description: {value: ''}} : {},
+    querySelectorAll: selector => selector.endsWith(':not(:disabled)') && button.disabled ? [] : [button]};
+}
+function openModal(markup) {
+  if (markup.includes('dfLoading')) {
+    nodes = {dfLoading: {}, dfRiprovaLettura: {hidden: true}};
+  } else {
+    proposal = form(true);
+    step = form(false);
+    sheet = {querySelector: () => proposal, querySelectorAll: () => [proposal, step]};
+    nodes = {sheet, dfEsito: {focus() {}}, dfRicarica: {hidden: true}};
+  }
+}
+const panel = vm.runInNewContext(code + '\ndogfoodingPanel', {
+  openModal, $: id => nodes[id], esc: String, pannelloAncoraVisibile: () => true,
+  motivoLetturaPannello: (_res, fallback) => fallback,
+  FormData: class {
+    constructor(form) { this.form = form; }
+    *[Symbol.iterator]() {
+      if (this.form.hasAttribute()) {
+        for (const [key, input] of Object.entries(this.form.elements)) yield [key, input.value];
+      } else {
+        yield ['action', 'branch'];
+      }
+    }
+  },
+  assistantFetch: async (method, path, body) => method === 'GET' ? gets.shift() :
+    new Promise(resolve => posts.push({path, body, resolve})),
+});
+const ev = {preventDefault() {}};
+(async () => {
+  await panel();
+  proposal.elements.branch.value = 'bozza';
+  proposal.elements.description.value = 'Testo da non perdere';
+  const save = step.onsubmit(ev);
+  assert.equal(proposal.button.disabled, true);
+  assert.equal(nodes.dfRicarica.disabled, true);
+  await proposal.onsubmit(ev);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].path, '/api/dogfood/step');
+  assert.equal(posts[0].body.revision, 3);
+  posts[0].resolve({status: 200});
+  await save;
+  assert.equal(nodes.dfRiprovaLettura.hidden, false);
+  await nodes.dfRiprovaLettura.onclick();
+  assert.equal(proposal.elements.branch.value, 'bozza');
+  assert.equal(proposal.elements.description.value, 'Testo da non perdere');
+  assert.equal(posts.length, 1);
+  const create = proposal.onsubmit(ev);
+  assert.equal(posts[1].path, '/api/dogfood/create');
+  assert.equal(posts[1].body.description, 'Testo da non perdere');
+  posts[1].resolve({status: 201});
+  await create;
+  assert.equal(proposal.elements.description.value, '');
 })().catch(err => { console.error(err); process.exitCode = 1; });
 """, text=True, check=True, timeout=10)

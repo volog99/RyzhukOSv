@@ -3229,14 +3229,20 @@ async function sicurezzaDlp() {
     : '<div style="font-size:11px;color:var(--ok)">✓ nessun blocco: il payload pu&ograve; uscire.</div>';
 }
 
-async function dogfoodingPanel(esito = '') {
-  openModal('<h3>Verifica dei cambiamenti</h3><div id="dfLoading" role="status">Caricamento…</div>');
+async function dogfoodingPanel(esito = '', draft = null) {
+  openModal('<h3>Verifica dei cambiamenti</h3><div id="dfLoading" role="status">Caricamento…</div>'
+    + '<button id="dfRiprovaLettura" type="button" class="ghost" hidden>Riprova la lettura</button>');
   const loading = $('dfLoading');
   const response = await assistantFetch('GET', '/api/dogfood');
   if (!pannelloAncoraVisibile(loading)) return;
   if (response.status !== 200 || !Array.isArray(response.data?.changes)) {
     loading.textContent = motivoLetturaPannello(response,
-      'Impossibile leggere i cambiamenti. Chiudi e riapri la scheda per riprovare.');
+      'Impossibile leggere i cambiamenti.');
+    if (response.status !== 401 && response.status !== 403) {
+      const retry = $('dfRiprovaLettura');
+      retry.hidden = false;
+      retry.onclick = () => dogfoodingPanel(esito, draft);
+    }
     return;
   }
   const {changes, viewer} = response.data;
@@ -3291,12 +3297,23 @@ async function dogfoodingPanel(esito = '') {
   const root = $('sheet');
   const feedback = $('dfEsito');
   const reload = $('dfRicarica');
-  reload.onclick = () => dogfoodingPanel();
+  const proposal = root.querySelector('form[data-df-create]');
+  const proposalDraft = () => ({
+    branch: proposal.elements.branch.value,
+    description: proposal.elements.description.value,
+  });
+  if (draft) {
+    proposal.elements.branch.value = draft.branch;
+    proposal.elements.description.value = draft.description;
+  }
+  reload.onclick = () => dogfoodingPanel('', proposalDraft());
   if (esito) feedback.focus();
-  for (const form of root.querySelectorAll('form[data-df-create],form[data-df-change]')) {
+  const forms = [...root.querySelectorAll('form[data-df-create],form[data-df-change]')];
+  let saving = false;
+  for (const form of forms) {
     form.onsubmit = async ev => {
       ev.preventDefault();
-      if (form.dataset.dfSaving === 'true' || form.dataset.dfConflict === 'true') return;
+      if (saving || form.dataset.dfConflict === 'true') return;
       const values = Object.fromEntries(new FormData(form, ev.submitter || undefined));
       let request;
       if (form.hasAttribute('data-df-create')) {
@@ -3322,24 +3339,28 @@ async function dogfoodingPanel(esito = '') {
         }
         request = ['step', payload];
       }
-      const buttons = [...form.querySelectorAll('button[type="submit"]')];
-      form.dataset.dfSaving = 'true';
+      const buttons = forms.flatMap(f => [...f.querySelectorAll('button[type="submit"]:not(:disabled)')]);
+      saving = true;
+      reload.disabled = true;
       buttons.forEach(b => b.disabled = true);
       feedback.textContent = 'Salvataggio…';
       const result = await assistantFetch('POST', '/api/dogfood/' + request[0], request[1]);
       if (!pannelloAncoraVisibile(feedback)) return;
-      delete form.dataset.dfSaving;
       if (result.status >= 200 && result.status < 300) {
-        await dogfoodingPanel('Passaggio registrato.');
+        const current = proposalDraft();
+        const unchanged = current.branch === values.branch && current.description === values.description;
+        await dogfoodingPanel('Passaggio registrato.', request[0] === 'create' && unchanged ? null : current);
       } else {
-        feedback.textContent = result.status ? (result.data.error || 'Salvataggio non riuscito.')
-          : 'Nessuna risposta dal server. Ricarica e verifica lo stato prima di riprovare.';
+        saving = false;
+        reload.disabled = false;
+        feedback.textContent = result.status ? (result.data?.error || 'Salvataggio non riuscito.')
+          : 'Nessuna risposta dal server. Rileggi le schede e verifica lo stato prima di riprovare.';
         feedback.focus();
-        if (result.status === 409) {
+        buttons.forEach(b => b.disabled = false);
+        if (result.status === 409 || !result.status) {
           form.dataset.dfConflict = 'true';
+          form.querySelectorAll('button[type="submit"]').forEach(b => b.disabled = true);
           reload.hidden = false;
-        } else {
-          buttons.forEach(b => b.disabled = false);
         }
       }
     };

@@ -510,3 +510,19 @@ Verifica locale: 275 test mirati passati. Le prove HTTP controllano
 l'accesso con due identità e verificano che dati del risultato e prove
 grezze non arrivino nel riepilogo, senza togliere la lettura completa
 al proprietario. Registro delle rotte: 308 su 308.
+
+## La verifica non cancella una proposta ancora da inviare
+
+Se registri un passaggio su un'altra scheda, il testo di una nuova
+proposta rimane nei campi anche se la prima rilettura fallisce.
+La rilettura non invia la bozza. In caso di conflitto o risposta
+mancante, occorre rileggere lo stato prima di tentare un nuovo invio.
+La bozza resta solo in questo pannello aperto, non nel database o dopo
+la chiusura della pagina.
+Riferimento di progettazione: [GOV.UK Design System: conservare i valori
+inseriti in caso di errore](https://design-system.service.gov.uk/components/error-message/).
+Nessun codice esterno riutilizzato.
+
+Verifica locale: 276 test mirati passati e cinque controlli di sintassi
+JavaScript. La prova dello script simula un salvataggio, una rilettura
+fallita e il ripristino senza un secondo invio; non è un test grafico.
