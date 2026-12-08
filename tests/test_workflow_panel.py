@@ -92,8 +92,9 @@ const calls = [];
 const updates = [];
 vm.runInNewContext(key + handler.slice(0, handler.lastIndexOf('}')), {
   box, feedback, base: '/api/operating/handoffs',
+  orderById: new Map([['wo-1', {revision: 4}]]),
   crypto: { getRandomValues: arr => arr.fill(++sequence) },
-  FormData: class { *[Symbol.iterator]() { yield ['titolo', title]; } },
+  FormData: class { *[Symbol.iterator]() { yield ['titolo', title]; yield ['incarico', 'wo-1']; } },
   assistantFetch: (method, path, values) => new Promise(resolve => calls.push({path, values, resolve})),
   consegneOperative: async (_box, label) => updates.push(label),
 });
@@ -125,6 +126,7 @@ const submit = () => form.onsubmit({preventDefault() {}});
   form.dataset.woOk = 'Proposta registrata.';
   const proposal = submit();
   assert.equal(calls[4].path, '/api/operating/handoffs');
+  assert.equal(calls[4].values.expectedRevision, 4);
   assert.notEqual(calls[3].values.submissionId, calls[4].values.submissionId);
   calls[4].resolve({status: 0, data: {}});
   await proposal;

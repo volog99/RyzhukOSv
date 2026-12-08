@@ -590,3 +590,20 @@ JavaScript. La prova dello script controlla l'ordine selezionato,
 le risposte di ricerca vecchie, il testo già scritto e l'assenza di
 invio automatico. La prova HTTP salva la proposta e la rilegge senza
 esporre il testo. Non sostituisce il collaudo grafico.
+
+## Una proposta vale per l'incarico letto nel pannello
+
+La proposta porta la revisione visualizzata insieme all'assegnatario.
+Se nel frattempo l'incarico è cambiato o è partito, il server non
+pubblica una consegna riferita al nuovo stato. L'operatore deve
+riaprire il pannello e verificare. In caso di risposta persa, ripetere
+lo stesso invio è ancora sicuro anche dopo accettazione: recupera la
+ricevuta originale. La stessa chiave con una revisione diversa non
+può essere usata per riaprire o sostituire la proposta. I client
+precedenti possono omettere il campo; il loro controllo usa la
+revisione letta dal server all'inizio della richiesta.
+
+Verifica: 285 test mirati passati, sintassi dei cinque script e
+registro di 308 rotte controllati. Le prove HTTP coprono scheda
+superata, formati non validi, uso della versione corrente, doppio
+invio e riapertura dello stesso archivio.

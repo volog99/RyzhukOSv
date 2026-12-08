@@ -503,7 +503,7 @@ class LeadAgent:
 
     def send_from_panel(
         self, packet: CommunicationPacket, *, operator_id: str,
-        expected_revision: int, submission_id: str = "",
+        expected_revision: int, submission_id: str = "", require_original_revision: bool = False,
     ) -> str:
         """Record one proposal for the same browser request and order."""
         repository = self.work_orders.repository
@@ -525,14 +525,19 @@ class LeadAgent:
                 )
                 if previous is not None:
                     # A receipt is not a new handoff and never updates its revision.
-                    if previous != replace(
-                        message, objective=previous.objective,
-                        work_order_revision=previous.work_order_revision,
+                    if (
+                        (require_original_revision and previous.work_order_revision != expected_revision)
+                        or previous != replace(
+                            message, objective=previous.objective,
+                            work_order_revision=previous.work_order_revision,
+                        )
                     ):
                         raise HandoffSubmissionConflict("L’invio è già legato a un’altra consegna.")
                     return previous.message_id
             if order.revision != expected_revision or order.state != "assigned":
-                raise HandoffSubmissionConflict("L’incarico è cambiato o è già stato avviato.")
+                raise HandoffSubmissionConflict(
+                    "L’incarico è cambiato o è già stato avviato. Riapri il pannello e verifica lo stato."
+                )
             if packet.recipient == order.assigned_agent:
                 raise ValueError("Scegli un agente diverso da quello già assegnato.")
             repository.append_event(self.bus.message_event(message, operator_id=operator_id))

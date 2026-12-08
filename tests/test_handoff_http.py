@@ -284,12 +284,36 @@ class HandoffHttpTests(unittest.TestCase):
         self.assertEqual(self.request("POST", path, payload)[0], 201)
         self.assertEqual(len(self.runtime.bus.pending(self.writer["id"])), 1)
 
+    def test_new_proposal_cannot_replace_the_revision_seen_in_the_panel(self):
+        order = self.create()
+        other = self.store.add_agent(name="Altro autore", owner=self.admin["id"])
+        self.runtime.work_orders.assign(order["id"], other["id"])
+        latest = self.runtime.work_orders.get(order["id"])
+        self.assertNotEqual(latest.revision, order["revision"])
+        payload = {
+            "incarico": order["id"], "destinatario": self.review["id"],
+            "riepilogo": "Prima versione", "riferimento": "guida.md",
+            "prossimo passo": "Controlla l’esempio", "submissionId": "8" * 32,
+            "expectedRevision": order["revision"],
+        }
+        for invalid in (None, True, 0, "1"):
+            self.assertEqual(self.request("POST", BASE, {**payload, "expectedRevision": invalid})[0], 400)
+        status, response = self.request("POST", BASE, payload)
+        self.assertEqual(status, 409, response)
+        self.assertIn("Riapri il pannello", response["error"])
+        self.assertEqual(self.runtime.bus.handoffs_for(order["id"]), [])
+        status, response = self.request("POST", BASE, {**payload, "expectedRevision": latest.revision})
+        self.assertEqual(status, 201, response)
+        message = self.runtime.bus.message(response["proposalId"])
+        self.assertEqual(message.work_order_revision, latest.revision)
+
     def test_retrying_a_proposal_after_acceptance_never_reopens_it(self):
         order = self.create()
         payload = {
             "incarico": order["id"], "destinatario": self.review["id"],
             "riepilogo": "Prima versione", "riferimento": "guida.md",
             "prossimo passo": "Controlla l’esempio", "submissionId": "7" * 32,
+            "expectedRevision": order["revision"],
         }
         seen = []
         self.addCleanup(self.runtime.bus.subscribe(seen.append))
@@ -308,6 +332,10 @@ class HandoffHttpTests(unittest.TestCase):
         other_runtime = GovernedAgentRuntime(other_store.contracts)
         with patch.multiple(server, STORE=other_store, GOVERNED_RUNTIME=other_runtime):
             self.assertEqual(self.request("POST", BASE, payload), first)
+            current = other_runtime.work_orders.get(order["id"])
+            self.assertEqual(self.request(
+                "POST", BASE, {**payload, "expectedRevision": current.revision},
+            )[0], 409)
             self.assertEqual(self.request("POST", BASE, {**payload, "riferimento": "altro.md"})[0], 409)
             self.assertEqual(self.request("POST", BASE, payload, token="test-operator-token")[0], 403)
         self.assertEqual(other_runtime.bus.status(proposal_id), "accepted")

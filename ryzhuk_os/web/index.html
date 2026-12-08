@@ -3575,6 +3575,15 @@ async function consegneOperative(box, esito = '') {
       const path = form.dataset.woPath;
       const creating = path === '/order';
       const proposing = path === '';
+      if (proposing) {
+        const revision = orderById.get(values.incarico)?.revision;
+        if (!Number.isSafeInteger(revision) || revision < 1) {
+          feedback.textContent = 'Riapri il pannello per rileggere l’incarico prima di inviare.';
+          feedback.focus();
+          return;
+        }
+        values.expectedRevision = revision;
+      }
       const preservesRetry = creating || proposing;
       if (preservesRetry) values.submissionId = chiaveInvioOperativo(path, values);
       form.dataset.woSaving = 'true';

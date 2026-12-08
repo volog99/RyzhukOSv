@@ -685,9 +685,15 @@ def _operating_handoff_create_order(_match, body, _query):
 def _operating_handoff_propose(_match, body, _query):
     if not is_admin():
         return {"error": "Solo il proprietario può gestire le consegne."}, 403
+    if not isinstance(body, dict):
+        return {"error": "Richiesta non valida."}, 400
     try:
         orders = GOVERNED_RUNTIME.work_orders
         order = orders.get(_operating_text(body, "incarico", 80))
+        explicit_revision = "expectedRevision" in body
+        revision = body.get("expectedRevision", order.revision)
+        if type(revision) is not int or revision < 1:
+            return {"error": "Versione dell’incarico non valida."}, 400
         sender = _operating_owned_agent(order.assigned_agent)
         recipient = _operating_owned_agent(_operating_text(body, "destinatario", 80))
         if not sender or not recipient or not recipient["enabled"]:
@@ -706,7 +712,8 @@ def _operating_handoff_propose(_match, body, _query):
             summary=_operating_text(body, "riepilogo", 240),
             requested_action=_operating_text(body, "prossimo passo", 500),
             artifact_refs=(_operating_text(body, "riferimento", 400),),
-        ), operator_id=current_user_id(), expected_revision=order.revision, submission_id=nonce)
+        ), operator_id=current_user_id(), expected_revision=revision, submission_id=nonce,
+            require_original_revision=explicit_revision)
     except HandoffSubmissionConflict as exc:
         return {"error": str(exc)}, 409
     except ValueError as exc:
