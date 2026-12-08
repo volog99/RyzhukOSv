@@ -60,15 +60,9 @@ class ToolManifest:
         require_text("signature", self.signature)
         if not self.inputs or not self.outputs:
             raise ContractValidationError("a tool manifest needs inputs and outputs")
-        unknown = [
-            item
-            for item in self.required_capabilities
-            if item not in CAPABILITY_ALIASES
-        ]
+        unknown = [item for item in self.required_capabilities if item not in CAPABILITY_ALIASES]
         if unknown:
-            raise ContractValidationError(
-                "unknown required capability: " + ", ".join(unknown)
-            )
+            raise ContractValidationError("unknown required capability: " + ", ".join(unknown))
         if self.timeout_seconds <= 0:
             raise ContractValidationError("timeout_seconds must be positive")
         if self.rate_limit_per_minute < 0:
@@ -106,9 +100,7 @@ class CapabilityRegistry:
         """Un aggiornamento torna in quarantena finche non viene riverificato."""
         if manifest.name not in self._manifests:
             raise ContractValidationError("unknown tool: " + manifest.name)
-        self._manifests[manifest.name] = replace(
-            manifest, tool_class=ToolClass.QUARANTINE
-        )
+        self._manifests[manifest.name] = replace(manifest, tool_class=ToolClass.QUARANTINE)
         self.log("update-quarantine", manifest.name, manifest.version)
 
     def quarantine(self, name: str, reason: str) -> None:
@@ -140,9 +132,7 @@ class CapabilityRegistry:
         """Lo stato salvabile del breaker: stato, fallimenti e tempo che resta."""
         return self._breakers.snapshot(name)
 
-    def restore_breaker(
-        self, name: str, state: str, failures: int, seconds_left: float
-    ) -> None:
+    def restore_breaker(self, name: str, state: str, failures: int, seconds_left: float) -> None:
         """Rimette un breaker salvato, ancorando il tempo che resta a adesso."""
         self._breakers.restore(name, state, failures, seconds_left)
 
@@ -199,9 +189,7 @@ class CapabilityRegistry:
                 "a tool with an open circuit breaker cannot be leased: " + name
             )
         if manifest.tool_class is ToolClass.QUARANTINE:
-            raise ContractValidationError(
-                "a quarantined tool cannot be leased: " + name
-            )
+            raise ContractValidationError("a quarantined tool cannot be leased: " + name)
         return CapabilityLease(
             id=lease_id,
             subject=subject,
@@ -217,9 +205,7 @@ class CapabilityRegistry:
 
     def log(self, action: str, tool: str, detail: str = "") -> None:
         """Registrazione completa ma priva di segreti: solo metadati."""
-        self._audit.append(
-            {"at": utc_now(), "action": action, "tool": tool, "detail": detail}
-        )
+        self._audit.append({"at": utc_now(), "action": action, "tool": tool, "detail": detail})
 
     def audit(self) -> tuple[dict, ...]:
         return tuple(self._audit)

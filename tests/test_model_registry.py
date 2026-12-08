@@ -6,9 +6,7 @@ from ryzhuk_os.model_registry import ModelRegistry
 
 
 def _artifact(artifact_id, hash_=None, base_id=""):
-    return ModelArtifact(
-        id=artifact_id, hash=hash_ or ("h-" + artifact_id), base_id=base_id
-    )
+    return ModelArtifact(id=artifact_id, hash=hash_ or ("h-" + artifact_id), base_id=base_id)
 
 
 class TestModelRegistry(unittest.TestCase):

@@ -42,7 +42,7 @@ class TraceEvent:
 class ObservabilityFabric:
     def __init__(self, max_events: int = 5000):
         self.max_events = max(1, max_events)
-        self._events = []
+        self._events: list[Any] = []
 
     def emit(self, event: TraceEvent) -> None:
         self._events.append(event)

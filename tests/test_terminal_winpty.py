@@ -16,8 +16,7 @@ def _fake_winpty(accepts: type) -> tuple[types.ModuleType, list]:
     class FakeProc:
         def write(self, data):
             if not isinstance(data, accepts):
-                raise TypeError(f"argument 'to_write': {
-                        type(data).__name__!r} object")
+                raise TypeError(f"argument 'to_write': {type(data).__name__!r} object")
             received.append(data)
 
     class FakePtyProcess:

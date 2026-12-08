@@ -60,9 +60,7 @@ class Collector:
 
     def collect(self, text: str, **links) -> dict:
         result = self.gateway.classify(text)
-        metadata_only = result["metadata_only"] or (
-            self.kind == "voice" and not self.raw_audio
-        )
+        metadata_only = result["metadata_only"] or (self.kind == "voice" and not self.raw_audio)
         return {
             "kind": self.kind,
             "metadata_only": metadata_only,

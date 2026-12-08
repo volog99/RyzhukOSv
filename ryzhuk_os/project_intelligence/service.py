@@ -35,9 +35,7 @@ class ProjectIntelligenceService:
     ) -> dict:
         resolved = Path(root).resolve(strict=True)
         if not resolved.is_dir():
-            raise ProjectIntelligenceError(
-                "PI_FORBIDDEN", "project root must be a directory"
-            )
+            raise ProjectIntelligenceError("PI_FORBIDDEN", "project root must be a directory")
         self._projects[project_id] = {
             "id": project_id,
             "root": str(resolved),
@@ -81,13 +79,8 @@ class ProjectIntelligenceService:
 
     def link(self, relation: KnowledgeRelation) -> dict:
         self._project(relation.project_id)
-        if (
-            relation.source_id not in self._entities
-            or relation.target_id not in self._entities
-        ):
-            raise ProjectIntelligenceError(
-                "PI_VALIDATION", "relations require known entities"
-            )
+        if relation.source_id not in self._entities or relation.target_id not in self._entities:
+            raise ProjectIntelligenceError("PI_VALIDATION", "relations require known entities")
         if any(
             (r.project_id, r.source_id, r.target_id, r.relation, r.branch)
             == (
@@ -99,9 +92,7 @@ class ProjectIntelligenceService:
             )
             for r in self._relations.values()
         ):
-            raise ProjectIntelligenceError(
-                "PI_CONFLICT", "duplicate knowledge relation"
-            )
+            raise ProjectIntelligenceError("PI_CONFLICT", "duplicate knowledge relation")
         self._relations[relation.relation_id] = relation
         return relation.to_dict()
 
@@ -120,10 +111,7 @@ class ProjectIntelligenceService:
             entity.entity_id
             for entity in self._entities.values()
             if entity.project_id == change.project_id
-            and any(
-                path in str(entity.metadata) or path == entity.label
-                for path in change.paths
-            )
+            and any(path in str(entity.metadata) or path == entity.label for path in change.paths)
         )
         self._invalidations[change.change_id] = tuple(affected)
         return {
@@ -137,9 +125,7 @@ class ProjectIntelligenceService:
     ) -> dict:
         self._project(project_id)
         if budget_tokens <= 0:
-            raise ProjectIntelligenceError(
-                "PI_VALIDATION", "context budget must be positive"
-            )
+            raise ProjectIntelligenceError("PI_VALIDATION", "context budget must be positive")
         candidates = [
             claim
             for claim in self._claims.values()
@@ -192,7 +178,5 @@ class ProjectIntelligenceService:
     def _project(self, project_id: str) -> dict:
         project = self._projects.get(project_id)
         if project is None:
-            raise ProjectIntelligenceError(
-                "PI_VALIDATION", "unknown project: " + project_id
-            )
+            raise ProjectIntelligenceError("PI_VALIDATION", "unknown project: " + project_id)
         return project

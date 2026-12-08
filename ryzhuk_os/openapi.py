@@ -34,18 +34,12 @@ def parse(spec: dict) -> list[dict]:
                             "required": bool(p.get("required")),
                         }
                     )
-            slug = (
-                path.strip("/").replace("/", "_").replace("{", "").replace("}", "")
-            ) or "root"
+            slug = (path.strip("/").replace("/", "_").replace("{", "").replace("}", "")) or "root"
             out.append(
                 {
                     "name": operation.get("operationId") or f"{method}_{slug}",
                     "description": (
-                        (
-                            operation.get("summary")
-                            or operation.get("description")
-                            or ""
-                        ).strip()
+                        (operation.get("summary") or operation.get("description") or "").strip()
                     ),
                     "method": method.upper(),
                     "path": path,

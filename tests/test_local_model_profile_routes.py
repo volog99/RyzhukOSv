@@ -35,9 +35,7 @@ class _FakeStream:
     """Un flusso Ollama finto (stessa forma di `test_local_model_profile.py`):
     una riga di contenuto, poi 'done' con i conteggi token."""
 
-    def __init__(
-        self, content: str = "ok", prompt_eval_count: int = 12, eval_count: int = 3
-    ):
+    def __init__(self, content: str = "ok", prompt_eval_count: int = 12, eval_count: int = 3):
         self._lines = [
             json.dumps({"message": {"content": content}}),
             json.dumps(
@@ -68,9 +66,7 @@ class LocalModelProfileRoutesCase(ServerCase):
         self._orig_settings = lmp.DEFAULT_SERVER_SETTINGS_PATH
         tmp = Path(tempfile.mkdtemp())
         lmp.DEFAULT_ARCHIVE_DIR = tmp / "local_models"
-        lmp.DEFAULT_SERVER_SETTINGS_PATH = (
-            tmp / "local_models" / "_server_settings.json"
-        )
+        lmp.DEFAULT_SERVER_SETTINGS_PATH = tmp / "local_models" / "_server_settings.json"
         self.server_module = server_module
         self.addCleanup(self._restore)
 
@@ -239,9 +235,7 @@ class TestRollbackBitPerBit(LocalModelProfileRoutesCase):
             "PUT",
             "/api/local-model-profiles/qwen3-5-9b",
             {
-                **_minimal_profile(
-                    license="MIT", generation={"temperature": 0.9, "num_ctx": 4096}
-                ),
+                **_minimal_profile(license="MIT", generation={"temperature": 0.9, "num_ctx": 4096}),
                 "revision": 1,
             },
         )
@@ -266,9 +260,7 @@ class TestRollbackBitPerBit(LocalModelProfileRoutesCase):
         self.assertEqual(status, 404, body)
 
     def test_profilo_sconosciuto_404(self):
-        status, body = self.call(
-            "POST", "/api/local-model-profiles/mai-esistito/rollback", {}
-        )
+        status, body = self.call("POST", "/api/local-model-profiles/mai-esistito/rollback", {})
         self.assertEqual(status, 404, body)
 
 
@@ -300,17 +292,13 @@ class TestProvaRapida(LocalModelProfileRoutesCase):
             fake_open.side_effect = providers.ProviderError(
                 "http://localhost:11434/api/chat non raggiungibile", retryable=True
             )
-            status, body = self.call(
-                "POST", "/api/local-model-profiles/qwen3-5-9b/quick-test", {}
-            )
+            status, body = self.call("POST", "/api/local-model-profiles/qwen3-5-9b/quick-test", {})
         self.assertEqual(status, 503, body)
         self.assertIn("error", body)
 
     def test_profilo_sconosciuto_503_senza_chiamare_ollama(self):
         with mock.patch.object(providers, "_open") as fake_open:
-            status, body = self.call(
-                "POST", "/api/local-model-profiles/non-esiste/quick-test", {}
-            )
+            status, body = self.call("POST", "/api/local-model-profiles/non-esiste/quick-test", {})
         self.assertEqual(status, 503, body)
         fake_open.assert_not_called()
 
@@ -345,10 +333,7 @@ class TestImpostazioniServer(LocalModelProfileRoutesCase):
         self.assertTrue(body["registered"])
         rows = self.server_module.STORE.ledger.read(20)
         self.assertTrue(
-            any(
-                r.get("action") == "ollama_server_settings.apply_requested"
-                for r in rows
-            )
+            any(r.get("action") == "ollama_server_settings.apply_requested" for r in rows)
         )
 
 

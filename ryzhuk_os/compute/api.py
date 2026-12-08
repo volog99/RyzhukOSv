@@ -30,9 +30,7 @@ def broker(store: Any = None) -> ComputeBroker:
     return _BROKER
 
 
-def desktop_executor(
-    gate, *, arbiter: HumanArbiter | None = None
-) -> DesktopActionExecutor:
+def desktop_executor(gate, *, arbiter: HumanArbiter | None = None) -> DesktopActionExecutor:
     """L'executor reale delle azioni desktop, legato al gate di policy esistente."""
     executor = DesktopActionExecutor(gate=gate, arbiter=arbiter or HumanArbiter())
     return executor

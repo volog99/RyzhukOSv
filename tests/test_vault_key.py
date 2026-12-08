@@ -122,9 +122,7 @@ def test_migrazione_da_vecchia_posizione_conserva_la_chiave_e_non_la_cancella(tm
     assert legacy_path.exists()
 
 
-def test_migrazione_non_verificata_lascia_intatta_la_vecchia_copia(
-    tmp_path, monkeypatch
-):
+def test_migrazione_non_verificata_lascia_intatta_la_vecchia_copia(tmp_path, monkeypatch):
     """Se la rilettura dopo la scrittura non tornasse la stessa chiave, la
     vecchia copia NON viene rimossa e l'errore e' esplicito."""
     data_dir = tmp_path / "data"
@@ -147,9 +145,7 @@ def test_migrazione_non_verificata_lascia_intatta_la_vecchia_copia(
     monkeypatch.setattr(vault_key, "_read_key_file", flaky_read)
 
     with pytest.raises(vault_key.VaultKeyError):
-        vault_key.ensure_vault_key(
-            key_path=new_path, legacy_path=legacy_path, dpapi_func=no_dpapi
-        )
+        vault_key.ensure_vault_key(key_path=new_path, legacy_path=legacy_path, dpapi_func=no_dpapi)
 
     assert legacy_path.exists()  # mai rimossa: la verifica e' fallita
 
@@ -171,9 +167,7 @@ def test_unseal_dpapi_profilo_diverso_da_errore_esplicito():
     """Un blob DPAPI sigillato per un altro utente Windows non decifra: la
     funzione lo segnala, non finge un vault vuoto."""
     fake_dpapi = _fake_dpapi_factory()
-    other_user_blob = "dpapi:" + base64.b64encode(b"\x07WIN-USER-B:qualcosa").decode(
-        "ascii"
-    )
+    other_user_blob = "dpapi:" + base64.b64encode(b"\x07WIN-USER-B:qualcosa").decode("ascii")
 
     with pytest.raises(vault_key.VaultKeyError):
         vault_key.unseal(other_user_blob, dpapi_func=fake_dpapi)
@@ -187,13 +181,8 @@ def test_seal_unseal_round_trip_con_dpapi():
 
 
 def test_protection_label_riflette_dpapi_o_ripiego():
-    assert (
-        vault_key.protection_label(dpapi_func=lambda d, u: None) != "DPAPI di Windows"
-    )
-    assert (
-        vault_key.protection_label(dpapi_func=_fake_dpapi_factory())
-        == "DPAPI di Windows"
-    )
+    assert vault_key.protection_label(dpapi_func=lambda d, u: None) != "DPAPI di Windows"
+    assert vault_key.protection_label(dpapi_func=_fake_dpapi_factory()) == "DPAPI di Windows"
 
 
 def test_default_key_path_fuori_da_data(tmp_path, monkeypatch):
@@ -242,7 +231,7 @@ def test_ensure_vault_key_sotto_concorrenza_di_thread_nessun_vault_illeggibile(
         for t in threads:
             t.join()
 
-    assert not errors, f"{ len(errors)} prove hanno sollevato un errore: { errors[ :3]}"
+    assert not errors, f"{len(errors)} prove hanno sollevato un errore: {errors[:3]}"
     # ogni giro produce UNA chiave condivisa fra i 2 thread
     assert len(set(keys)) <= 200
 
@@ -262,9 +251,7 @@ def test_scrittura_atomica_permessi_0600_subito(tmp_path):
     assert dir_mode == 0o700
 
 
-def test_errore_fra_temporaneo_e_replace_lascia_loriginale_leggibile(
-    tmp_path, monkeypatch
-):
+def test_errore_fra_temporaneo_e_replace_lascia_loriginale_leggibile(tmp_path, monkeypatch):
     path = tmp_path / "cfg" / "target.bin"
     vault_key.atomic_write_bytes(path, b"contenuto-originale")
     assert path.read_bytes() == b"contenuto-originale"
@@ -296,9 +283,7 @@ def test_win32_dpapi_fallita_solleva_errore_mai_raw(tmp_path, monkeypatch):
 
     assert not key_path.exists()
     leftovers = list(tmp_path.glob("**/*"))
-    assert not any(
-        p.is_file() and p.read_bytes().startswith(b"raw:") for p in leftovers
-    )
+    assert not any(p.is_file() and p.read_bytes().startswith(b"raw:") for p in leftovers)
 
 
 def test_win32_seal_con_dpapi_fallita_non_scrive_raw(tmp_path, monkeypatch):
@@ -312,6 +297,4 @@ def test_win32_seal_con_dpapi_fallita_non_scrive_raw(tmp_path, monkeypatch):
         vault_key.seal("segreto", key_path=key_path, dpapi_func=no_dpapi)
 
     leftovers = list(tmp_path.glob("**/*"))
-    assert not any(
-        p.is_file() and p.read_bytes().startswith(b"raw:") for p in leftovers
-    )
+    assert not any(p.is_file() and p.read_bytes().startswith(b"raw:") for p in leftovers)

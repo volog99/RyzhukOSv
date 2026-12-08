@@ -135,19 +135,13 @@ class SettingsTest(Fixture):
         self.assertIs(s["enabled"], False)
         self.assertEqual(s["max_experiment_minutes"], 20)
         self.assertIsNone(s["gpu_window"])
-        self.assertEqual(
-            s["param_grid"], {"num_ctx": [4096, 8192, 12288], "think": [False, True]}
-        )
-        self.assertEqual(
-            (s["min_gain"], s["max_duration_ratio"], s["stale_days"]), (0.03, 2.0, 7)
-        )
+        self.assertEqual(s["param_grid"], {"num_ctx": [4096, 8192, 12288], "think": [False, True]})
+        self.assertEqual((s["min_gain"], s["max_duration_ratio"], s["stale_days"]), (0.03, 2.0, 7))
         self.assertEqual(team_dev.validate_settings(s), [])
 
     def test_save_validates_and_records(self):
         saved = self.settings(gpu_window={"start": "22:00", "end": "06:00"})
-        self.assertEqual(
-            team_dev.get_settings(self.data)["gpu_window"], saved["gpu_window"]
-        )
+        self.assertEqual(team_dev.get_settings(self.data)["gpu_window"], saved["gpu_window"])
         self.assertEqual(self.ledger[-1]["action"], "team_dev.settings_saved")
         before = (self.data / "settings.json").read_bytes()
         for bad in (
@@ -188,9 +182,7 @@ class ObserveTest(Fixture):
         self.assertEqual(entry["flags"], ["weak"])
         self.assertLess(entry["gap"], 0)
         self.assertEqual(entry["latest"]["profileRevision"], 1)
-        self.assertEqual(
-            obs["attention"], [{"role": "code", "profileId": PID, "flags": ["weak"]}]
-        )
+        self.assertEqual(obs["attention"], [{"role": "code", "profileId": PID, "flags": ["weak"]}])
 
     def test_healthy_role_has_no_flags(self):
         self.evaluate(make_ask(1.0, 1.0))
@@ -201,9 +193,7 @@ class ObserveTest(Fixture):
         self.assertEqual(self.flags(), ["no_evaluation"])
         self.evaluate(make_ask(1.0, 1.0))
         later = datetime.now(timezone.utc) + timedelta(days=8)
-        self.assertEqual(
-            self.observe(now=later)["roles"][0]["profiles"][0]["flags"], ["stale"]
-        )
+        self.assertEqual(self.observe(now=later)["roles"][0]["profiles"][0]["flags"], ["stale"])
         self.save_profile(generation={"num_ctx": 4096})
         self.assertEqual(self.flags(), ["revision_mismatch"])
         sets = Path(tempfile.mkdtemp())
@@ -215,17 +205,13 @@ class ObserveTest(Fixture):
         self.assertIn("eval_set_mismatch", obs["roles"][0]["profiles"][0]["flags"])
 
     def test_min_score_zero_is_never_weak_and_other_roles_not_evaluable(self):
-        self.save_profile(
-            quality={"min_score": 0}, roles={"assigned": ["code", "general"]}
-        )
+        self.save_profile(quality={"min_score": 0}, roles={"assigned": ["code", "general"]})
         self.evaluate(make_ask(0.0, 0.0))
         self.assertEqual(self.flags("code"), [])
         self.assertEqual(self.flags("general"), ["not_evaluable"])
 
     def test_observe_never_calls_ollama(self):
-        with mock.patch.object(
-            role_eval, "default_ask", side_effect=AssertionError("rete")
-        ):
+        with mock.patch.object(role_eval, "default_ask", side_effect=AssertionError("rete")):
             with mock.patch.object(httpx, "post", side_effect=AssertionError("rete")):
                 self.observe()
                 self.propose()
@@ -236,9 +222,7 @@ class ProposeTest(Fixture):
         created = self.weak_proposals()
         # 3 ctx x 2 think - la combinazione corrente
         self.assertEqual(len(created), 5)
-        combos = {
-            json.dumps(p["candidate"]["overrides"], sort_keys=True) for p in created
-        }
+        combos = {json.dumps(p["candidate"]["overrides"], sort_keys=True) for p in created}
         self.assertEqual(
             combos,
             {
@@ -263,16 +247,12 @@ class ProposeTest(Fixture):
             self.assertFalse(Path(p["baseline"]["reportPath"]).is_absolute())
         again = self.propose()
         self.assertEqual(again["created"], [])
-        self.assertEqual(
-            {p["id"] for p in again["existing"]}, {p["id"] for p in created}
-        )
+        self.assertEqual({p["id"] for p in again["existing"]}, {p["id"] for p in created})
         self.assertEqual(len(team_dev.list_proposals(self.data)), 5)
 
     def test_id_depends_on_revision_and_combination(self):
         a = self.weak_proposals()
-        self.save_profile(
-            generation={"num_ctx": 8192, "num_predict": 512}
-        )  # revisione 2
+        self.save_profile(generation={"num_ctx": 8192, "num_predict": 512})  # revisione 2
         self.evaluate(make_ask(0.5, 0.5))
         b = self.propose()["created"]
         self.assertTrue({p["id"] for p in a}.isdisjoint({p["id"] for p in b}))
@@ -305,18 +285,14 @@ class ExperimentTest(Fixture):
         with self.assertRaises(team_dev.TeamDevError) as ctx:
             self.experiment(proposal["id"], make_ask(0.5, 0.9))
         self.assertIn("disattivato", str(ctx.exception))
-        self.assertEqual(
-            team_dev.get_proposal(proposal["id"], self.data)["status"], "proposed"
-        )
+        self.assertEqual(team_dev.get_proposal(proposal["id"], self.data)["status"], "proposed")
         self.assertEqual(self.profile_bytes(), before)
 
     def test_refused_outside_gpu_window(self):
         proposal = self.weak_proposals()[0]
         self.settings(gpu_window={"start": "22:00", "end": "06:00"})
         with self.assertRaises(team_dev.TeamDevError) as ctx:
-            self.experiment(
-                proposal["id"], make_ask(0.5, 0.9), local_now=datetime(2026, 9, 30, 12)
-            )
+            self.experiment(proposal["id"], make_ask(0.5, 0.9), local_now=datetime(2026, 9, 30, 12))
         self.assertIn("finestra GPU", str(ctx.exception))
         done = self.experiment(
             proposal["id"], make_ask(0.5, 0.9), local_now=datetime(2026, 9, 30, 23)
@@ -334,9 +310,7 @@ class ExperimentTest(Fixture):
         self.assertGreater(c["delta"], 0.3)
         self.assertEqual(c["errors"], 0)
         self.assertTrue(c["improved"])
-        self.assertAlmostEqual(
-            c["candidateAverage"] - c["baselineAverage"], c["delta"], places=4
-        )
+        self.assertAlmostEqual(c["candidateAverage"] - c["baselineAverage"], c["delta"], places=4)
         self.assertEqual(team_dev.validate_proposal(done), [])
         self.assertEqual(self.profile_bytes(), before)  # nessun effetto sul profilo
         self.assertEqual(len(ask.calls), 2 * len(ROWS))  # stesso set, due volte
@@ -345,14 +319,12 @@ class ExperimentTest(Fixture):
         # observe
         self.assertFalse(Path(c["reports"]["baseline"]).is_absolute())
         self.assertEqual(
-            role_eval.read_report(
-                role_eval.latest_report_path(PID, "code", self.reports)
-            )["average"],
+            role_eval.read_report(role_eval.latest_report_path(PID, "code", self.reports))[
+                "average"
+            ],
             0.5,
         )
-        cand = role_eval.read_report(
-            self.data / "experiments" / c["reports"]["candidate"]
-        )
+        cand = role_eval.read_report(self.data / "experiments" / c["reports"]["candidate"])
         self.assertEqual(
             cand["appliedParameters"]["paramOverrides"], done["candidate"]["overrides"]
         )
@@ -392,13 +364,9 @@ class ExperimentTest(Fixture):
         team_dev.begin_experiment(first["id"], dest_dir=self.dest, data_dir=self.data)
         try:
             with self.assertRaises(team_dev.TeamDevError) as ctx:
-                team_dev.begin_experiment(
-                    second["id"], dest_dir=self.dest, data_dir=self.data
-                )
+                team_dev.begin_experiment(second["id"], dest_dir=self.dest, data_dir=self.data)
             self.assertEqual(ctx.exception.kind, "busy")
-            self.assertEqual(
-                team_dev.get_proposal(second["id"], self.data)["status"], "proposed"
-            )
+            self.assertEqual(team_dev.get_proposal(second["id"], self.data)["status"], "proposed")
         finally:
             team_dev.execute_experiment(
                 first["id"],
@@ -416,9 +384,7 @@ class ExperimentTest(Fixture):
         before = self.profile_bytes()
         # ogni lettura dell'orologio avanza di 30 s
         ticks = iter(range(0, 10_000, 30))
-        done = self.experiment(
-            proposal["id"], make_ask(0.5, 0.9), clock=lambda: next(ticks)
-        )
+        done = self.experiment(proposal["id"], make_ask(0.5, 0.9), clock=lambda: next(ticks))
         self.assertEqual(done["status"], "failed")
         self.assertIn("tempo massimo", done["reason"])
         self.assertNotIn("comparison", done)
@@ -451,17 +417,13 @@ class BlockedOverrideTest(Fixture):
     def test_incomplete_candidate_blocks_combination_until_new_revision(self):
         created = self.weak_proposals()
         self.settings()
-        target = next(
-            p for p in created if p["candidate"]["overrides"] == {"think": True}
-        )
+        target = next(p for p in created if p["candidate"]["overrides"] == {"think": True})
         done = self.experiment(target["id"], make_ask(0.5, 0.9, cand_fail=len(ROWS)))
         self.assertEqual(done["status"], "failed")
         self.assertIn("incomplete", done["reason"])
         blocked = team_dev.load_blocked_overrides(self.data)
         self.assertEqual([b["proposalId"] for b in blocked], [target["id"]])
-        raw = json.loads(
-            (self.data / team_dev.BLOCKED_FILE).read_text(encoding="utf-8")
-        )
+        raw = json.loads((self.data / team_dev.BLOCKED_FILE).read_text(encoding="utf-8"))
         self.assertEqual(raw["schema_version"], "1.0")
         self.assertNotIn(str(self.data), json.dumps(raw))
         # same revision: the combination is skipped, not re-created or listed
@@ -476,12 +438,8 @@ class BlockedOverrideTest(Fixture):
         self.save_profile(generation={"num_ctx": 8192, "num_predict": 512})
         self.evaluate(make_ask(0.5, 0.5))
         after = self.propose()
-        self.assertFalse(
-            [s for s in after["skipped"] if s["reason"] == "blocked_override"]
-        )
-        self.assertIn(
-            {"think": True}, [p["candidate"]["overrides"] for p in after["created"]]
-        )
+        self.assertFalse([s for s in after["skipped"] if s["reason"] == "blocked_override"])
+        self.assertIn({"think": True}, [p["candidate"]["overrides"] for p in after["created"]])
 
     def test_failing_baseline_does_not_block(self):
         proposal = self.weak_proposals()[0]
@@ -499,9 +457,7 @@ class BlockedOverrideTest(Fixture):
         path = self.data / team_dev.BLOCKED_FILE
         path.write_text("{not json", encoding="utf-8")
         self.assertEqual(team_dev.load_blocked_overrides(self.data), [])
-        path.write_text(
-            json.dumps({"blocked": [{"proposalId": 1}, "x"]}), encoding="utf-8"
-        )
+        path.write_text(json.dumps({"blocked": [{"proposalId": 1}, "x"]}), encoding="utf-8")
         self.assertEqual(team_dev.load_blocked_overrides(self.data), [])
         self.assertEqual(len(self.weak_proposals()), 5)
 
@@ -512,19 +468,13 @@ class ApplyUndoTest(Fixture):
         before = self.profile_bytes()
         for value in (False, None, "true", 1, "yes"):
             with self.assertRaises(team_dev.TeamDevError) as ctx:
-                team_dev.apply_proposal(
-                    done["id"], value, dest_dir=self.dest, data_dir=self.data
-                )
+                team_dev.apply_proposal(done["id"], value, dest_dir=self.dest, data_dir=self.data)
             self.assertEqual(ctx.exception.kind, "forbidden")
         self.assertEqual(self.profile_bytes(), before)
-        self.assertEqual(
-            team_dev.get_proposal(done["id"], self.data)["status"], "experimented"
-        )
+        self.assertEqual(team_dev.get_proposal(done["id"], self.data)["status"], "experimented")
 
     def test_apply_bumps_revision_keeps_quality_and_undo_restores_bytes(self):
-        self.save_profile(
-            quality={"min_score": 0.8, "status": "stable", "eval_set_id": "x"}
-        )
+        self.save_profile(quality={"min_score": 0.8, "status": "stable", "eval_set_id": "x"})
         done = self.experimented()
         before = self.profile_bytes()
         quality = lmp.get_profile(PID, self.dest)["quality"]
@@ -544,9 +494,7 @@ class ApplyUndoTest(Fixture):
         self.assertEqual(profile["quality"]["status"], "stable")
         for name, value in done["candidate"]["overrides"].items():
             self.assertEqual(profile["generation"][name], value)
-        self.assertTrue(
-            any(e["action"] == "local_model_profile.saved" for e in self.ledger)
-        )
+        self.assertTrue(any(e["action"] == "local_model_profile.saved" for e in self.ledger))
         self.assertEqual(applied["history"][-1]["actor"], "owner-1")
 
         undone = team_dev.undo_proposal(
@@ -560,9 +508,7 @@ class ApplyUndoTest(Fixture):
         self.evaluate(make_ask(0.5, 0.5))
         proposal = self.propose()["created"][0]
         done = self.experiment(proposal["id"], make_ask(0.5, 0.9))
-        team_dev.apply_proposal(
-            done["id"], True, dest_dir=self.dest, data_dir=self.data
-        )
+        team_dev.apply_proposal(done["id"], True, dest_dir=self.dest, data_dir=self.data)
         self.assertEqual(lmp.get_profile(PID, self.dest)["limits"]["keep_alive"], "30m")
 
     def test_apply_refused_when_base_changed(self):
@@ -571,9 +517,7 @@ class ApplyUndoTest(Fixture):
         self.save_profile(generation={"num_ctx": 2048})
         before = self.profile_bytes()
         with self.assertRaises(team_dev.TeamDevError) as ctx:
-            team_dev.apply_proposal(
-                done["id"], True, dest_dir=self.dest, data_dir=self.data
-            )
+            team_dev.apply_proposal(done["id"], True, dest_dir=self.dest, data_dir=self.data)
         self.assertEqual(ctx.exception.kind, "conflict")
         self.assertIn("base cambiata", str(ctx.exception))
         self.assertEqual(self.profile_bytes(), before)
@@ -581,28 +525,20 @@ class ApplyUndoTest(Fixture):
     def test_apply_refused_unless_experimented_and_improved(self):
         proposal = self.weak_proposals()[0]
         with self.assertRaises(team_dev.TeamDevError):
-            team_dev.apply_proposal(
-                proposal["id"], True, dest_dir=self.dest, data_dir=self.data
-            )
+            team_dev.apply_proposal(proposal["id"], True, dest_dir=self.dest, data_dir=self.data)
         self.settings()
         done = self.experiment(proposal["id"], make_ask(0.6, 0.3))
         self.assertFalse(done["comparison"]["improved"])
         with self.assertRaises(team_dev.TeamDevError) as ctx:
-            team_dev.apply_proposal(
-                done["id"], True, dest_dir=self.dest, data_dir=self.data
-            )
+            team_dev.apply_proposal(done["id"], True, dest_dir=self.dest, data_dir=self.data)
         self.assertIn("miglioramento", str(ctx.exception))
         self.assertEqual(lmp.get_profile(PID, self.dest)["revision"], 1)
 
     def test_apply_twice_and_undo_after_later_change(self):
         done = self.experimented()
-        team_dev.apply_proposal(
-            done["id"], True, dest_dir=self.dest, data_dir=self.data
-        )
+        team_dev.apply_proposal(done["id"], True, dest_dir=self.dest, data_dir=self.data)
         with self.assertRaises(team_dev.TeamDevError):
-            team_dev.apply_proposal(
-                done["id"], True, dest_dir=self.dest, data_dir=self.data
-            )
+            team_dev.apply_proposal(done["id"], True, dest_dir=self.dest, data_dir=self.data)
         self.save_profile(limits={"timeout_s": 60})  # modifica successiva
         with self.assertRaises(team_dev.TeamDevError) as ctx:
             team_dev.undo_proposal(done["id"], dest_dir=self.dest, data_dir=self.data)
@@ -612,14 +548,10 @@ class ApplyUndoTest(Fixture):
         done = self.experimented()
         with self.assertRaises(team_dev.TeamDevError):
             team_dev.undo_proposal(done["id"], dest_dir=self.dest, data_dir=self.data)
-        rejected = team_dev.reject_proposal(
-            done["id"], data_dir=self.data, store=self.store
-        )
+        rejected = team_dev.reject_proposal(done["id"], data_dir=self.data, store=self.store)
         self.assertEqual(rejected["status"], "rejected")
         with self.assertRaises(team_dev.TeamDevError):
-            team_dev.apply_proposal(
-                done["id"], True, dest_dir=self.dest, data_dir=self.data
-            )
+            team_dev.apply_proposal(done["id"], True, dest_dir=self.dest, data_dir=self.data)
         with self.assertRaises(team_dev.TeamDevError) as ctx:
             team_dev.get_proposal("tp-000000000000", self.data)
         self.assertEqual(ctx.exception.kind, "not_found")
@@ -656,9 +588,7 @@ class RoleEvalOverridesTest(Fixture):
         n = len(ROWS)
         first, last = payloads[0], payloads[-1]
         self.assertEqual(first["options"]["num_ctx"], 4096)
-        self.assertEqual(
-            (first["options"]["temperature"], first["options"]["seed"]), (0, 42)
-        )
+        self.assertEqual((first["options"]["temperature"], first["options"]["seed"]), (0, 42))
         self.assertIs(first["think"], True)
         self.assertEqual(first["keep_alive"], "1m")
         self.assertEqual(last["options"]["num_ctx"], 8192)
@@ -700,9 +630,7 @@ class RoleEvalOverridesTest(Fixture):
         def narrow(model, question, *, base_url):
             return _correct(question)
 
-        report = role_eval.run_role_eval(
-            PID, "code", ask=narrow, dest_dir=self.dest, write=False
-        )
+        report = role_eval.run_role_eval(PID, "code", ask=narrow, dest_dir=self.dest, write=False)
         self.assertEqual(report["average"], 1.0)
 
 
@@ -727,19 +655,11 @@ class EffectiveParamsTest(Fixture):
     def test_fingerprint_ignores_quality_but_not_generation_limits_or_tag(self):
         base = lmp.get_profile(PID, self.dest)
         fp = team_dev.params_fingerprint(base)
-        self.assertEqual(
-            fp, team_dev.params_fingerprint({**base, "quality": {"min_score": 0.1}})
-        )
+        self.assertEqual(fp, team_dev.params_fingerprint({**base, "quality": {"min_score": 0.1}}))
         self.assertEqual(fp, team_dev.params_fingerprint({**base, "enabled": False}))
-        self.assertNotEqual(
-            fp, team_dev.params_fingerprint({**base, "generation": {"num_ctx": 1}})
-        )
-        self.assertNotEqual(
-            fp, team_dev.params_fingerprint({**base, "limits": {"timeout_s": 5}})
-        )
-        self.assertNotEqual(
-            fp, team_dev.params_fingerprint({**base, "ollama_tag": "other:1b"})
-        )
+        self.assertNotEqual(fp, team_dev.params_fingerprint({**base, "generation": {"num_ctx": 1}}))
+        self.assertNotEqual(fp, team_dev.params_fingerprint({**base, "limits": {"timeout_s": 5}}))
+        self.assertNotEqual(fp, team_dev.params_fingerprint({**base, "ollama_tag": "other:1b"}))
 
     def test_effective_params_unchanged_by_revision_and_snapshot(self):
         self.quality_only_revision()  # revision 2
@@ -793,25 +713,17 @@ class EffectiveParamsTest(Fixture):
     def test_blocked_survives_quality_only_revision_and_real_change_unblocks(self):
         created = self.weak_proposals()
         self.settings()
-        target = next(
-            p for p in created if p["candidate"]["overrides"] == {"think": True}
-        )
+        target = next(p for p in created if p["candidate"]["overrides"] == {"think": True})
         self.experiment(target["id"], make_ask(0.5, 0.9, cand_fail=len(ROWS)))
         self.quality_only_revision()
         self.evaluate(make_ask(0.5, 0.5))
-        skipped = [
-            s for s in self.propose()["skipped"] if s["reason"] == "blocked_override"
-        ]
+        skipped = [s for s in self.propose()["skipped"] if s["reason"] == "blocked_override"]
         self.assertEqual(len(skipped), 1)
         self.save_profile(generation={"num_ctx": 4096})
         self.evaluate(make_ask(0.5, 0.5))
         after = self.propose()
-        self.assertFalse(
-            [s for s in after["skipped"] if s["reason"] == "blocked_override"]
-        )
-        self.assertIn(
-            {"think": True}, [p["candidate"]["overrides"] for p in after["created"]]
-        )
+        self.assertFalse([s for s in after["skipped"] if s["reason"] == "blocked_override"])
+        self.assertIn({"think": True}, [p["candidate"]["overrides"] for p in after["created"]])
 
     def test_experiment_and_apply_accepted_after_quality_only_revision(self):
         proposal = self.weak_proposals()[0]
@@ -821,9 +733,7 @@ class EffectiveParamsTest(Fixture):
         done = self.experiment(proposal["id"], make_ask(0.5, 0.9))
         self.assertEqual(done["status"], "experimented")
         self.quality_only_revision()
-        applied = team_dev.apply_proposal(
-            done["id"], True, dest_dir=self.dest, data_dir=self.data
-        )
+        applied = team_dev.apply_proposal(done["id"], True, dest_dir=self.dest, data_dir=self.data)
         self.assertEqual(applied["status"], "applied")
 
     def test_experiment_and_apply_refused_after_real_change(self):
@@ -838,31 +748,23 @@ class EffectiveParamsTest(Fixture):
         done = self.experimented()
         self.save_profile(limits={"timeout_s": 60})
         with self.assertRaises(team_dev.TeamDevError) as ctx:
-            team_dev.apply_proposal(
-                done["id"], True, dest_dir=self.dest, data_dir=self.data
-            )
+            team_dev.apply_proposal(done["id"], True, dest_dir=self.dest, data_dir=self.data)
         self.assertIn("base cambiata", str(ctx.exception))
 
     def test_old_proposals_without_fingerprint_fall_back_to_revision(self):
         proposal = self.weak_proposals()[0]
         self.strip_fingerprint(proposal["id"])
         self.settings()
-        done = self.experiment(
-            proposal["id"], make_ask(0.5, 0.9)
-        )  # same revision: accepted
+        done = self.experiment(proposal["id"], make_ask(0.5, 0.9))  # same revision: accepted
         self.assertEqual(done["status"], "experimented")
         self.quality_only_revision()  # old format: revision differs -> conservative refusal
         with self.assertRaises(team_dev.TeamDevError) as ctx:
-            team_dev.apply_proposal(
-                done["id"], True, dest_dir=self.dest, data_dir=self.data
-            )
+            team_dev.apply_proposal(done["id"], True, dest_dir=self.dest, data_dir=self.data)
         self.assertIn("base cambiata", str(ctx.exception))
 
     def test_undo_refused_after_quality_only_change(self):
         done = self.experimented()
-        team_dev.apply_proposal(
-            done["id"], True, dest_dir=self.dest, data_dir=self.data
-        )
+        team_dev.apply_proposal(done["id"], True, dest_dir=self.dest, data_dir=self.data)
         self.quality_only_revision()
         with self.assertRaises(team_dev.TeamDevError) as ctx:
             team_dev.undo_proposal(done["id"], dest_dir=self.dest, data_dir=self.data)
@@ -873,8 +775,7 @@ class EffectiveParamsTest(Fixture):
 
         schema = json.loads(
             (
-                Path(__file__).resolve().parents[1]
-                / "schemas/contracts/team-proposal.schema.json"
+                Path(__file__).resolve().parents[1] / "schemas/contracts/team-proposal.schema.json"
             ).read_text(encoding="utf-8")
         )
         proposal = self.weak_proposals()[0]

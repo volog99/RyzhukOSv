@@ -81,9 +81,7 @@ _RULES: dict[str, list[tuple[str, re.Pattern]]] = {
         ),
         (
             "classe",
-            re.compile(
-                r"^\s*(?:public|private|protected|final|\s)*class\s+(\w+)", re.M
-            ),
+            re.compile(r"^\s*(?:public|private|protected|final|\s)*class\s+(\w+)", re.M),
         ),
     ],
 }
@@ -221,14 +219,10 @@ class CodeIndex:
             return []
         by_word = self._keyword(query, 20)
         if mode == "parole":
-            return [
-                self._public(record, round(score, 4)) for record, score in by_word[:k]
-            ]
+            return [self._public(record, round(score, 4)) for record, score in by_word[:k]]
         by_vector = self._semantic(query, 20)
         if mode == "vettore":
-            return [
-                self._public(record, round(score, 4)) for record, score in by_vector[:k]
-            ]
+            return [self._public(record, round(score, 4)) for record, score in by_vector[:k]]
         word_max = max((h[1] for h in by_word), default=0)
         vector_max = max((h[1] for h in by_vector), default=0)
         merged: dict[str, tuple[dict, float]] = {}
@@ -237,9 +231,7 @@ class CodeIndex:
         for record, score in by_vector:
             norm = (score / vector_max) if vector_max else 0
             entry = merged.get(record["path"])
-            merged[record["path"]] = (
-                (entry[0], entry[1] + norm) if entry else (record, norm)
-            )
+            merged[record["path"]] = (entry[0], entry[1] + norm) if entry else (record, norm)
         ranked = sorted(merged.values(), key=lambda pair: -pair[1])
         return [self._public(record, round(score, 4)) for record, score in ranked[:k]]
 

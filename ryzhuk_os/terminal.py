@@ -129,8 +129,7 @@ class _PosixPty:
     def __init__(self, argv, cwd, cols, rows):
         import pty
 
-        # type: ignore[attr-defined, unused-ignore]
-        self.master, self.slave = pty.openpty()
+        self.master, self.slave = pty.openpty()  # type: ignore[attr-defined, unused-ignore]
         self._set_winsize(cols, rows)
         self.proc = subprocess.Popen(
             argv,
@@ -162,8 +161,7 @@ class _PosixPty:
         try:
             fcntl.ioctl(  # type: ignore[attr-defined, unused-ignore]
                 self.master,
-                termios.TIOCSWINSZ,
-                # type: ignore[attr-defined, unused-ignore]
+                termios.TIOCSWINSZ,  # type: ignore[attr-defined, unused-ignore]
                 struct.pack("HHHH", rows, cols, 0, 0),
             )
         except Exception:

@@ -38,9 +38,7 @@ class TestInventoryUnknownNotZero(unittest.TestCase):
 
 class TestBenchmarks(unittest.TestCase):
     def test_run_is_repeatable_and_versioned(self):
-        result = run_benchmark(
-            "bench-cpu", "1.0", "somma", lambda: sum(range(100)), iterations=3
-        )
+        result = run_benchmark("bench-cpu", "1.0", "somma", lambda: sum(range(100)), iterations=3)
         self.assertEqual(result.benchmark_id, "bench-cpu")
         self.assertEqual(result.version, "1.0")
         self.assertEqual(result.iterations, 3)
@@ -53,9 +51,7 @@ class TestBenchmarks(unittest.TestCase):
         self.assertNotEqual(a.version, b.version)
 
     def test_params_digest_is_deterministic_and_order_independent(self):
-        self.assertEqual(
-            params_digest({"a": 1, "b": 2}), params_digest({"b": 2, "a": 1})
-        )
+        self.assertEqual(params_digest({"a": 1, "b": 2}), params_digest({"b": 2, "a": 1}))
         self.assertNotEqual(params_digest({"a": 1}), params_digest({"a": 2}))
 
     def test_suite_runs_multiple_benchmarks(self):

@@ -32,6 +32,7 @@ import re
 import shlex
 import subprocess
 import sys
+from typing import cast
 
 from . import sandbox
 from .terminal_input_adapter import InvalidTerminalCommand, validate_terminal_command
@@ -276,7 +277,8 @@ def run(command: str, cwd: str, timeout: float = TIMEOUT, sandboxed: bool = Fals
     parts = split_command(command)
     argv = parts
     if sandboxed:
-        argv = sandbox.wrap(parts, cwd, strict=True) if sandboxed else parts
+        # strict=True: la variante senza Docker non e' ammessa qui.
+        argv = cast(list[str], sandbox.wrap(parts, cwd, strict=True))
     try:
         done = subprocess.run(
             argv,

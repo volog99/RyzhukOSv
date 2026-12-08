@@ -164,16 +164,12 @@ def validate(graph: dict) -> None:
             raise InvalidGraph(f"il nodo {node['id']} non ha un agente")
         if node["type"] == "room" and not node.get("roomId"):
             raise InvalidGraph(f"il nodo {node['id']} non ha una stanza")
-        if "retry" in node and (
-            not isinstance(node["retry"], int) or node["retry"] < 0
-        ):
-            raise InvalidGraph(f"retry del nodo {
-                    node['id']} deve essere un intero non negativo")
+        if "retry" in node and (not isinstance(node["retry"], int) or node["retry"] < 0):
+            raise InvalidGraph(f"retry del nodo {node['id']} deve essere un intero non negativo")
         if "timeout" in node and (
             not isinstance(node["timeout"], (int, float)) or node["timeout"] < 0
         ):
-            raise InvalidGraph(f"timeout del nodo {
-                    node['id']} deve essere un numero non negativo")
+            raise InvalidGraph(f"timeout del nodo {node['id']} deve essere un numero non negativo")
     for edge in edges:
         if not isinstance(edge, dict) or not edge.get("from") or not edge.get("to"):
             raise InvalidGraph("ogni arco deve avere from e to")
@@ -208,9 +204,7 @@ class Run:
         self.log: list[dict] = []
         # spesa (USD) delle risposte registrate da questa esecuzione
         self.spent = 0.0
-        self.reason = (
-            ""  # perche' l'esecuzione si e' fermata, quando non e' finita bene
-        )
+        self.reason = ""  # perche' l'esecuzione si e' fermata, quando non e' finita bene
 
     # -- controlli esterni ------------------------------------------------
 
@@ -236,11 +230,7 @@ class Run:
         return self.nodes.get(out[0]["to"]) if out else None
 
     def _start_node(self) -> dict:
-        starts = [
-            n
-            for n in self.graph["nodes"]
-            if not any(e["to"] == n["id"] for e in self.edges)
-        ]
+        starts = [n for n in self.graph["nodes"] if not any(e["to"] == n["id"] for e in self.edges)]
         return starts[0]
 
     # -- esecuzione -------------------------------------------------------
@@ -262,9 +252,7 @@ class Run:
         """Lo stato di un filo prima di una chiamata, per riconoscere cosa e' nuovo dopo."""
         try:
             rows = self.store.messages(thread, 20)
-        except (
-            Exception
-        ):  # noqa: BLE001 - senza filo non si misura, ma non si ferma il flusso
+        except Exception:  # noqa: BLE001 - senza filo non si misura, ma non si ferma il flusso
             rows = []
         return {
             "ids": {r["id"] for r in rows},
@@ -276,11 +264,7 @@ class Run:
             rows = self.store.messages(thread, 600)
         except Exception:  # noqa: BLE001
             return []
-        return [
-            r
-            for r in rows
-            if r["id"] not in snap["ids"] and r["createdAt"] >= snap["since"]
-        ]
+        return [r for r in rows if r["id"] not in snap["ids"] and r["createdAt"] >= snap["since"]]
 
     def _cancel(self, node: dict, thread: str) -> None:
         """Chiede al motore di fermare il lavoro di un nodo scaduto, se sa farlo."""
@@ -296,23 +280,17 @@ class Run:
                 for job in running():
                     if job.get("thread") == thread:
                         stop(job["id"])
-        except (
-            Exception
-        ):  # noqa: BLE001 - l'annullamento e' un tentativo, non una garanzia
+        except Exception:  # noqa: BLE001 - l'annullamento e' un tentativo, non una garanzia
             pass
 
     def _budget_reason(self) -> str:
         """Il motivo per cui il budget del flusso non permette altro lavoro, o ''."""
         budget = self.graph.get("budget")
         if isinstance(budget, (int, float)) and budget > 0 and self.spent >= budget:
-            return f"budget superato: spesi ${
-                self.spent:.4f} su ${
-                float(budget):.4f}"
+            return f"budget superato: spesi ${self.spent:.4f} su ${float(budget):.4f}"
         return ""
 
-    def _attempt(
-        self, node: dict, thread: str, call, timeout: float, guarded: bool
-    ) -> dict:
+    def _attempt(self, node: dict, thread: str, call, timeout: float, guarded: bool) -> dict:
         """Un tentativo: esito, motivo dell'errore, durata e costo delle risposte nuove."""
         snap = self._snapshot(thread)
         started = time.monotonic()
@@ -321,9 +299,7 @@ class Run:
         def work() -> None:
             try:
                 box["value"] = call()
-            except (
-                Exception
-            ) as error:  # noqa: BLE001 - un tentativo che cade si puo' ripetere
+            except Exception as error:  # noqa: BLE001 - un tentativo che cade si puo' ripetere
                 box["exc"] = error
 
         orphan = False
@@ -410,8 +386,7 @@ class Run:
                         "budget": reason,
                         "ok": False,
                     }
-                self._emit("in corso", f"tentativo {attempt} di {
-                        retries + 1}", attempt=attempt)
+                self._emit("in corso", f"tentativo {attempt} di {retries + 1}", attempt=attempt)
             last = self._attempt(node, thread, call, timeout, guarded)
             self.spent += last["cost"]
             last["attempt"] = attempt
@@ -479,17 +454,13 @@ class Run:
                 if out.get("budget"):
                     self.state = "budget superato"
                     self.reason = out["budget"]
-                    self.log.append(
-                        {"node": node["id"], "budget": out["budget"], **figures}
-                    )
+                    self.log.append({"node": node["id"], "budget": out["budget"], **figures})
                     self._emit("interrotto", out["budget"], **figures)
                     break
                 if not out["ok"]:
                     guarded = bool(node.get("retry") or node.get("timeout"))
                     self.last = out["reason"]
-                    self.log.append(
-                        {"node": node["id"], "error": out["reason"], **figures}
-                    )
+                    self.log.append({"node": node["id"], "error": out["reason"], **figures})
                     self._emit("errore", out["reason"], **figures)
                     if guarded:
                         self.state = "errore"

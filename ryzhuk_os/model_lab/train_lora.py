@@ -76,9 +76,7 @@ def main(argv: list[str]) -> int:
     parameters = recipe.get("parameters", {})
     base_model = parameters.get("baseModel", DEFAULT_BASE_MODEL)
     steps = int(parameters.get("steps", DEFAULT_STEPS))
-    checkpoint_every = max(
-        1, int(parameters.get("checkpointEvery", DEFAULT_CHECKPOINT_EVERY))
-    )
+    checkpoint_every = max(1, int(parameters.get("checkpointEvery", DEFAULT_CHECKPOINT_EVERY)))
     dataset_path = Path(parameters["datasetPath"])
 
     import torch
@@ -120,21 +118,15 @@ def main(argv: list[str]) -> int:
     )
     if resume_step is not None:
         base = _load_base(base_model, device, quantized, torch)
-        model = PeftModel.from_pretrained(
-            base, str(checkpoint_dir / "adapter"), is_trainable=True
-        )
+        model = PeftModel.from_pretrained(base, str(checkpoint_dir / "adapter"), is_trainable=True)
         start_step = resume_step
         log({"stage": "resumed", "fromStep": start_step})
     else:
-        model = get_peft_model(
-            _load_base(base_model, device, quantized, torch), lora_config
-        )
+        model = get_peft_model(_load_base(base_model, device, quantized, torch), lora_config)
         start_step = 0
 
     data = load_dataset(dataset_path)
-    optimizer = torch.optim.AdamW(
-        [p for p in model.parameters() if p.requires_grad], lr=2e-4
-    )
+    optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=2e-4)
     model.train()
 
     for step in range(start_step, steps):
@@ -151,11 +143,7 @@ def main(argv: list[str]) -> int:
         outputs.loss.backward()
         optimizer.step()
         optimizer.zero_grad()
-        vram_gb = (
-            round(torch.cuda.max_memory_allocated() / 1e9, 3)
-            if device == "cuda"
-            else 0.0
-        )
+        vram_gb = round(torch.cuda.max_memory_allocated() / 1e9, 3) if device == "cuda" else 0.0
         progress = {
             "step": step,
             "loss": round(outputs.loss.item(), 4),

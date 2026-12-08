@@ -184,9 +184,7 @@ class CompensationRecord:
             work_order_id=str(data.get("workOrderId", "")),
             operation_id=str(data.get("operationId", "")),
             undo_action=str(data.get("undoAction", "")),
-            state=CompensationState(
-                str(data.get("state", CompensationState.PENDING.value))
-            ),
+            state=CompensationState(str(data.get("state", CompensationState.PENDING.value))),
             idempotency_key=str(data.get("idempotencyKey", "")),
             revision=int(data.get("revision", 0)),
             created_at=str(data.get("createdAt", utc_now())),

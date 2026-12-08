@@ -1,12 +1,13 @@
 """Governed model compute/release bridge."""
 
-from .release_gate import ReleaseDecision, ReleaseGate
-from .model_registry import ModelRegistry
-from .model_attestation import attest_artifact
-from .contracts.model_management import ModelArtifact, RemoteComputeLease
-from .contracts.common import ContractValidationError
-from .compute_router import ComputeRouter
 from dataclasses import dataclass
+
+from .compute_router import ComputeRouter
+from .contracts.common import ContractValidationError
+from .contracts.model_management import ModelArtifact, RemoteComputeLease
+from .model_attestation import attest_artifact
+from .model_registry import ModelRegistry
+from .release_gate import ReleaseDecision, ReleaseGate
 
 
 @dataclass(frozen=True)
@@ -28,9 +29,7 @@ class ModelComputePlan:
 
 
 class GovernedModelPipeline:
-    def __init__(
-        self, registry: ModelRegistry, *, release_gate: ReleaseGate | None = None
-    ) -> None:
+    def __init__(self, registry: ModelRegistry, *, release_gate: ReleaseGate | None = None) -> None:
         self.registry = registry
         self.release_gate = release_gate or ReleaseGate()
 
@@ -90,11 +89,7 @@ class GovernedModelPipeline:
         )
         self.release_gate.record(decision, actor="model-pipeline")
         if not decision.allowed:
-            raise ContractValidationError(
-                "release blocked: " + "; ".join(decision.reasons)
-            )
+            raise ContractValidationError("release blocked: " + "; ".join(decision.reasons))
         if not owner_approved:
-            raise ContractValidationError(
-                "owner approval is required for model promotion"
-            )
+            raise ContractValidationError("owner approval is required for model promotion")
         return self.registry.promote(owner_approved=True)

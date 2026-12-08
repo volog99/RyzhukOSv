@@ -72,9 +72,7 @@ status, body = call("POST", "/api/compute/kill-switch", {})
 check("kill switch richiede conferma", status == 400, str(status))
 
 # 5. Kill switch: attivazione, effetto e audit.
-status, body = call(
-    "POST", "/api/compute/kill-switch", {"confirm": True, "reason": "verifica"}
-)
+status, body = call("POST", "/api/compute/kill-switch", {"confirm": True, "reason": "verifica"})
 check("kill switch attivato", status == 200 and body["active"] is True, str(body))
 status, ctl = call("GET", "/api/compute/control-state")
 check("holder diventa umano", ctl["holder"] == "human", ctl["holder"])
@@ -107,9 +105,7 @@ check(
 # 9. Superficie frontend registrata.
 status, body = call("GET", "/api/surfaces")
 ids = {
-    surface["id"]
-    for section in body.get("sections", [])
-    for surface in section.get("surfaces", [])
+    surface["id"] for section in body.get("sections", []) for surface in section.get("surfaces", [])
 }
 check("superficie org/calcolo esposta", "org/calcolo" in ids, str(sorted(ids)))
 

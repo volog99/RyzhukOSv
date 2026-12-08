@@ -27,9 +27,7 @@ class ModelRegistry:
         """Registra un artefatto; stesso id con hash diverso è rifiutato."""
         existing = self._artifacts.get(artifact.id)
         if existing is not None and existing.hash != artifact.hash:
-            raise ContractValidationError(
-                "artifact id already registered with a different hash"
-            )
+            raise ContractValidationError("artifact id already registered with a different hash")
         self._artifacts[artifact.id] = artifact
         return artifact
 
@@ -66,9 +64,7 @@ class ModelRegistry:
             raise ContractValidationError("unknown artifact: " + artifact_id)
         for other, other_artifact in self._slots.items():
             if other != slot_id and artifact_id and other_artifact == artifact_id:
-                raise ContractValidationError(
-                    f"artifact {artifact_id} is already in slot {other}"
-                )
+                raise ContractValidationError(f"artifact {artifact_id} is already in slot {other}")
         self._slots[slot_id] = artifact_id
         return self.slot(slot_id)
 

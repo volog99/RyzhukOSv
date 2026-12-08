@@ -22,17 +22,13 @@ class TestFeedback(unittest.TestCase):
 
     def test_revision_chain_follows_parent(self):
         self.store.add(Feedback(id="f1", label="correct", target_ref="agent:a"))
-        self.store.add(
-            Feedback(id="f2", label="wrong", target_ref="agent:a", parent_id="f1")
-        )
+        self.store.add(Feedback(id="f2", label="wrong", target_ref="agent:a", parent_id="f1"))
         chain = self.store.chain("f2")
         self.assertEqual([f.id for f in chain], ["f2", "f1"])
 
     def test_ab_choice_records_the_preferred_version(self):
         self.store.add(
-            Feedback(
-                id="f1", label="ab_choice", target_ref="answer", preferred="versione_b"
-            )
+            Feedback(id="f1", label="ab_choice", target_ref="answer", preferred="versione_b")
         )
         self.assertEqual(self.store.chain("f1")[0].preferred, "versione_b")
 

@@ -43,6 +43,4 @@ def json_value(value: Any) -> Any:
 
 
 def canonical_json(value: Any) -> str:
-    return json.dumps(
-        json_value(value), ensure_ascii=False, separators=(",", ":"), sort_keys=True
-    )
+    return json.dumps(json_value(value), ensure_ascii=False, separators=(",", ":"), sort_keys=True)

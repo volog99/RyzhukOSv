@@ -38,12 +38,8 @@ class TestGatewayKeys(unittest.TestCase):
     def test_health_never_exposes_the_key(self):
         secret = "sk-chiave-segreta-1234567890"
         gateway = Gateway(environ={"OPENAI_API_KEY": secret})
-        self.assertEqual(
-            leaked_secrets(gateway.health(), {"OPENAI_API_KEY": secret}), ()
-        )
-        self.assertEqual(
-            leaked_secrets(gateway.descriptors(), {"OPENAI_API_KEY": secret}), ()
-        )
+        self.assertEqual(leaked_secrets(gateway.health(), {"OPENAI_API_KEY": secret}), ())
+        self.assertEqual(leaked_secrets(gateway.descriptors(), {"OPENAI_API_KEY": secret}), ())
 
 
 class TestCatalog(unittest.TestCase):
@@ -82,9 +78,7 @@ class TestCatalog(unittest.TestCase):
         gateway = Gateway(environ={})
         selectable = [entry.model_id for entry in gateway.selectable()]
         self.assertNotIn("gemini-3.1-pro-preview", selectable)
-        with_opt_in = [
-            entry.model_id for entry in gateway.selectable(preview_opt_in=True)
-        ]
+        with_opt_in = [entry.model_id for entry in gateway.selectable(preview_opt_in=True)]
         self.assertIn("gemini-3.1-pro-preview", with_opt_in)
 
     def test_deprecated_and_unknown_stay_out_of_selection(self):
@@ -108,9 +102,7 @@ class TestCatalog(unittest.TestCase):
                 lifecycle=ModelLifecycle.UNKNOWN,
             ),
         )
-        selectable = {
-            entry.model_id for entry in Gateway(roster=roster, environ={}).selectable()
-        }
+        selectable = {entry.model_id for entry in Gateway(roster=roster, environ={}).selectable()}
         self.assertNotIn("gpt-vecchio", selectable)
         self.assertNotIn("gpt-ignoto", selectable)
 
@@ -168,9 +160,7 @@ class TestOpenRouterFreePool(unittest.TestCase):
                 self.assertEqual(entry.cost_tier, "free")
 
     def test_the_free_coding_replacements_cover_the_coding_alias(self):
-        coding = [
-            entry.model_id for entry in Gateway(environ={}).candidates("coding-strong")
-        ]
+        coding = [entry.model_id for entry in Gateway(environ={}).candidates("coding-strong")]
         self.assertIn("poolside/laguna-s-2.1:free", coding)
         self.assertIn("cohere/north-mini-code:free", coding)
 

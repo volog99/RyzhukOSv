@@ -57,7 +57,7 @@ class AgentWorkspace:
             and e.data.get("agentId") == self.agent_id
             and (not project_id or e.data.get("projectId") == project_id)
         ][-20:]
-        artifacts = []
+        artifacts: list[Any] = []
         for order in mine:
             artifacts.extend(order.artifact_refs)
         return AgentWorkspaceSnapshot(

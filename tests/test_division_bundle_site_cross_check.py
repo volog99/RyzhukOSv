@@ -34,9 +34,7 @@ def _pnpm_available() -> bool:
     return shutil.which("pnpm") is not None and SITE_ROOT.exists()
 
 
-@pytest.mark.skipif(
-    not SITE_SCHEMA.exists(), reason="repository del sito non disponibile"
-)
+@pytest.mark.skipif(not SITE_SCHEMA.exists(), reason="repository del sito non disponibile")
 def test_schema_division_bundle_identico_a_quello_del_sito():
     """Il Gate valida col proprio schema: deve essere lo stesso JSON del sito
     (fonte primaria), non solo compatibile - altrimenti i due potrebbero
@@ -46,15 +44,11 @@ def test_schema_division_bundle_identico_a_quello_del_sito():
     assert os_schema == site_schema
 
 
-@pytest.mark.skipif(
-    not _pnpm_available(), reason="pnpm o repository del sito non disponibili"
-)
+@pytest.mark.skipif(not _pnpm_available(), reason="pnpm o repository del sito non disponibili")
 def test_firma_di_ryzhuk_os_verificata_dal_sito(tmp_path):
     golden = tmp_path / "golden.jsonl"
     golden.write_text(
-        json.dumps(
-            {"id": "g1", "role": "pm", "input": "ciao", "checks": [["ciao", "salve"]]}
-        ),
+        json.dumps({"id": "g1", "role": "pm", "input": "ciao", "checks": [["ciao", "salve"]]}),
         encoding="utf-8",
     )
     ref = {
@@ -68,9 +62,7 @@ def test_firma_di_ryzhuk_os_verificata_dal_sito(tmp_path):
         origin_id="office-sviluppo-web",
         os_version="0.9.0",
         os_commit="deadbeef",
-        roles=db.roles_from_office(
-            Office.WEB, {"pm": ref, "generator": ref, "critic": ref}
-        ),
+        roles=db.roles_from_office(Office.WEB, {"pm": ref, "generator": ref, "critic": ref}),
         intake_instructions="Chiedi tipo di sito.",
         golden_path=golden,
         evaluation={
@@ -144,23 +136,17 @@ def _verify_with_site(bundle_path: Path, pub_path: Path) -> dict:
         timeout=120,
         shell=True,
     )
-    assert result.returncode == 0, f"stdout={
-        result.stdout!r} stderr={
-        result.stderr!r}"
+    assert result.returncode == 0, f"stdout={result.stdout!r} stderr={result.stderr!r}"
     return json.loads(result.stdout.strip().splitlines()[-1])
 
 
-@pytest.mark.skipif(
-    not _pnpm_available(), reason="pnpm o repository del sito non disponibili"
-)
+@pytest.mark.skipif(not _pnpm_available(), reason="pnpm o repository del sito non disponibili")
 def test_firma_con_costi_piccoli_verificata_dal_sito(tmp_path):
     """Vettore T-030: costi con `p90`/`median` sotto 1e-4 - la canonicalizzazione
     dei numeri deve produrre lo stesso hash del sito anche in questo caso."""
     golden = tmp_path / "golden.jsonl"
     golden.write_text(
-        json.dumps(
-            {"id": "g1", "role": "pm", "input": "ciao", "checks": [["ciao", "salve"]]}
-        ),
+        json.dumps({"id": "g1", "role": "pm", "input": "ciao", "checks": [["ciao", "salve"]]}),
         encoding="utf-8",
     )
     ref = {
@@ -175,9 +161,7 @@ def test_firma_con_costi_piccoli_verificata_dal_sito(tmp_path):
         origin_id="office-sviluppo-web",
         os_version="0.9.0",
         os_commit="deadbeef",
-        roles=db.roles_from_office(
-            Office.WEB, {"pm": ref, "generator": ref, "critic": ref}
-        ),
+        roles=db.roles_from_office(Office.WEB, {"pm": ref, "generator": ref, "critic": ref}),
         intake_instructions="Chiedi tipo di sito.",
         golden_path=golden,
         evaluation={

@@ -47,9 +47,7 @@ class WorkspaceIsolation:
         with self._lock:
             holder = self._locked_workspaces.get(workspace)
             if holder is not None and holder != agent_id:
-                raise WorkspaceConflictError(
-                    f"workspace {workspace} già in uso da {holder}"
-                )
+                raise WorkspaceConflictError(f"workspace {workspace} già in uso da {holder}")
             self._locked_workspaces[workspace] = agent_id
             return True
 

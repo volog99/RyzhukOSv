@@ -139,6 +139,4 @@ class ExecutionPlane:
 
     def _emit(self, rec: ExecutionRecord, event: str) -> None:
         if self._audit:
-            self._audit(
-                {"event": "execution_plane." + event, "execution": rec.to_dict()}
-            )
+            self._audit({"event": "execution_plane." + event, "execution": rec.to_dict()})

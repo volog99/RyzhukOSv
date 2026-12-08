@@ -30,8 +30,7 @@ class TestBuiltinCatalog(unittest.TestCase):
             self.assertTrue(record.inputs)
             self.assertTrue(record.outputs)
             self.assertTrue(record.required_capabilities)
-            self.assertTrue(record.description, f"senza descrizione: {
-                    record.name}")
+            self.assertTrue(record.description, f"senza descrizione: {record.name}")
             self.assertNotEqual(record.tool_class, "quarantine")
 
     def test_names_are_unique(self):
@@ -58,9 +57,7 @@ class TestToolCatalog(unittest.TestCase):
         self.assertEqual(len(again.status()), len(rows))
 
     def test_a_registered_manifest_starts_quarantined(self):
-        record = self.catalog.register(
-            {"name": "mio-tool", "inputs": ["a"], "outputs": ["b"]}
-        )
+        record = self.catalog.register({"name": "mio-tool", "inputs": ["a"], "outputs": ["b"]})
         self.assertEqual(record.tool_class, "quarantine")
         self.assertIn(
             "mio-tool",
@@ -79,9 +76,7 @@ class TestToolCatalog(unittest.TestCase):
         self.assertEqual(promoted.tool_class, "office-pack")
         row = next(item for item in self.catalog.status() if item["name"] == "fs-read")
         self.assertEqual(row["toolClass"], "office-pack")
-        quarantined = self.catalog.set_class(
-            "fs-read", "quarantine", "sorgente non verificato"
-        )
+        quarantined = self.catalog.set_class("fs-read", "quarantine", "sorgente non verificato")
         self.assertEqual(quarantined.tool_class, "quarantine")
         row = next(item for item in self.catalog.status() if item["name"] == "fs-read")
         self.assertEqual(row["toolClass"], "quarantine")
@@ -107,9 +102,7 @@ class TestToolCatalog(unittest.TestCase):
         saved = self.store.contracts.get("tool-manifest", "shell-run")
         self.assertIsInstance(saved, ToolManifestRecord)
         self.assertEqual(saved.revision, 1)
-        expected = next(
-            record for record in builtin_records() if record.name == "shell-run"
-        )
+        expected = next(record for record in builtin_records() if record.name == "shell-run")
         self.assertEqual(saved.description, expected.description)
 
     def test_summary_counts_quarantine_and_consent(self):
@@ -134,9 +127,7 @@ class TestBreakerPersistence(unittest.TestCase):
         self.clock = FakeClock()
         self.catalog = ToolCatalog(
             self.store.contracts,
-            CapabilityRegistry(
-                clock=self.clock, failure_threshold=2, recovery_timeout=10.0
-            ),
+            CapabilityRegistry(clock=self.clock, failure_threshold=2, recovery_timeout=10.0),
         )
         self.catalog.status()  # semina il catalogo di base
 
@@ -169,13 +160,9 @@ class TestBreakerPersistence(unittest.TestCase):
         self.store.close()
         riaperto = Store(self.path)
         try:
-            catalogo = ToolCatalog(
-                riaperto.contracts, CapabilityRegistry(clock=FakeClock())
-            )
+            catalogo = ToolCatalog(riaperto.contracts, CapabilityRegistry(clock=FakeClock()))
             row = next(item for item in catalogo.status() if item["name"] == "fs-read")
-            self.assertTrue(
-                row["breakerOpen"], "il breaker deve restare aperto dopo il riavvio"
-            )
+            self.assertTrue(row["breakerOpen"], "il breaker deve restare aperto dopo il riavvio")
             self.assertEqual(row["breakerState"], "open")
         finally:
             riaperto.close()
@@ -184,15 +171,11 @@ class TestBreakerPersistence(unittest.TestCase):
         self._open_the_breaker()
         self.clock.now = 11.0
         self.assertEqual(self.catalog.call("fs-read", lambda: "ok"), "ok")
-        self.assertEqual(
-            self.store.contracts.get("breaker-state", "fs-read").state, "closed"
-        )
+        self.assertEqual(self.store.contracts.get("breaker-state", "fs-read").state, "closed")
         self.store.close()
         riaperto = Store(self.path)
         try:
-            catalogo = ToolCatalog(
-                riaperto.contracts, CapabilityRegistry(clock=FakeClock())
-            )
+            catalogo = ToolCatalog(riaperto.contracts, CapabilityRegistry(clock=FakeClock()))
             row = next(item for item in catalogo.status() if item["name"] == "fs-read")
             self.assertFalse(row["breakerOpen"])
             self.assertEqual(row["breakerFailures"], 0)
@@ -200,15 +183,11 @@ class TestBreakerPersistence(unittest.TestCase):
             riaperto.close()
 
     def test_a_half_open_state_is_restored_as_half_open(self):
-        self.store.contracts.save(
-            BreakerStateRecord(id="fs-read", state="half_open", failures=1)
-        )
+        self.store.contracts.save(BreakerStateRecord(id="fs-read", state="half_open", failures=1))
         self.store.close()
         riaperto = Store(self.path)
         try:
-            catalogo = ToolCatalog(
-                riaperto.contracts, CapabilityRegistry(clock=FakeClock())
-            )
+            catalogo = ToolCatalog(riaperto.contracts, CapabilityRegistry(clock=FakeClock()))
             row = next(item for item in catalogo.status() if item["name"] == "fs-read")
             self.assertEqual(row["breakerState"], "half_open")
             self.assertFalse(row["breakerOpen"])
@@ -251,15 +230,11 @@ class TestBreakerPersistence(unittest.TestCase):
     def test_resetting_the_breaker_is_saved_too(self):
         self._open_the_breaker()
         self.catalog.reset_breaker("fs-read")
-        self.assertEqual(
-            self.store.contracts.get("breaker-state", "fs-read").state, "closed"
-        )
+        self.assertEqual(self.store.contracts.get("breaker-state", "fs-read").state, "closed")
         self.store.close()
         riaperto = Store(self.path)
         try:
-            catalogo = ToolCatalog(
-                riaperto.contracts, CapabilityRegistry(clock=FakeClock())
-            )
+            catalogo = ToolCatalog(riaperto.contracts, CapabilityRegistry(clock=FakeClock()))
             row = next(item for item in catalogo.status() if item["name"] == "fs-read")
             self.assertFalse(row["breakerOpen"])
             self.assertEqual(row["breakerFailures"], 0)

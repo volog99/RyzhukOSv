@@ -36,9 +36,7 @@ class TestZeroBudget(unittest.TestCase):
         store.set_setting("modalita_costi", "zero_budget")
         result = cost_governor.estimate(
             store,
-            cost_governor.GovernorRequest(
-                provider="deepseek", model="deepseek-v4-pro", when=PEAK
-            ),
+            cost_governor.GovernorRequest(provider="deepseek", model="deepseek-v4-pro", when=PEAK),
         )
         self.assertEqual(result.decision, "deny")
         self.assertIn("zero_budget", result.reason)
@@ -48,9 +46,7 @@ class TestZeroBudget(unittest.TestCase):
         store.set_setting("modalita_costi", "zero_budget")
         result = cost_governor.estimate(
             store,
-            cost_governor.GovernorRequest(
-                provider="ollama", model="qwen3.5:9b", when=PEAK
-            ),
+            cost_governor.GovernorRequest(provider="ollama", model="qwen3.5:9b", when=PEAK),
         )
         self.assertEqual(result.decision, "allow")
 
@@ -168,9 +164,7 @@ class TestMissedSavingInTheEstimate(unittest.TestCase):
                 estimated_tokens_out=0,
             ),
         )
-        self.assertAlmostEqual(
-            float(result.saving), float(result.now_cost) * 0.5, places=4
-        )
+        self.assertAlmostEqual(float(result.saving), float(result.now_cost) * 0.5, places=4)
 
     def test_off_peak_estimate_has_no_saving(self):
         store = _store()

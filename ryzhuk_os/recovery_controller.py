@@ -69,13 +69,9 @@ class RecoveryController:
                 )
             gate = self._quality_gate(current)
             if gate.decision == GateDecision.ACCEPT:
-                return RecoveryOutcome(
-                    "completed", current, attempt + 1, metrics, gate.reason
-                )
+                return RecoveryOutcome("completed", current, attempt + 1, metrics, gate.reason)
             if gate.decision == GateDecision.REJECT:
-                return RecoveryOutcome(
-                    "rejected", current, attempt + 1, metrics, gate.reason
-                )
+                return RecoveryOutcome("rejected", current, attempt + 1, metrics, gate.reason)
 
             # Reuse is the first recovery action. After one insufficient reuse
             # attempt, route escalation instead of regenerating the same
@@ -99,16 +95,12 @@ class RecoveryController:
                         plan,
                         budget_remaining_usd=budget_remaining_usd,
                     )
-                    current = self.runtime.execute(
-                        child.id, adapter_factory(child.id, current)
-                    )
+                    current = self.runtime.execute(child.id, adapter_factory(child.id, current))
                     work_order_id = child.id
                     reuse_attempted = True
                     continue
                 if plan.action != "escalate":
-                    return RecoveryOutcome(
-                        plan.action, current, attempt + 1, metrics, plan.reason
-                    )
+                    return RecoveryOutcome(plan.action, current, attempt + 1, metrics, plan.reason)
 
             order = self.runtime.work_orders.get(work_order_id)
             model = current.proposal.model_id
@@ -142,9 +134,7 @@ class RecoveryController:
             metrics = self.runtime.record_escalation_attempt(
                 work_order_id, decision.estimated_cost_usd, base_metrics=metrics
             )
-            current = self.runtime.execute(
-                work_order_id, adapter_factory(work_order_id, current)
-            )
+            current = self.runtime.execute(work_order_id, adapter_factory(work_order_id, current))
             escalation_count += 1
 
         return RecoveryOutcome(

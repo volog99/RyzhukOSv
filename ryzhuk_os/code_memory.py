@@ -358,9 +358,7 @@ class CodeMemory:
                     time.time(),
                 ),
             )
-            self._db.execute(
-                "DELETE FROM code_memory_fts WHERE piece_id = ?", (piece.piece_id,)
-            )
+            self._db.execute("DELETE FROM code_memory_fts WHERE piece_id = ?", (piece.piece_id,))
             text = " ".join(
                 filter(
                     None,
@@ -410,12 +408,8 @@ class CodeMemory:
     def _delete(self, piece_id: str) -> None:
         with self._lock:
             self._db.execute("DELETE FROM code_memory WHERE piece_id = ?", (piece_id,))
-            self._db.execute(
-                "DELETE FROM code_memory_fts WHERE piece_id = ?", (piece_id,)
-            )
-            self._db.execute(
-                "DELETE FROM code_memory_embeddings WHERE piece_id = ?", (piece_id,)
-            )
+            self._db.execute("DELETE FROM code_memory_fts WHERE piece_id = ?", (piece_id,))
+            self._db.execute("DELETE FROM code_memory_embeddings WHERE piece_id = ?", (piece_id,))
             self._db.commit()
 
     def get(self, piece_id: str) -> dict | None:
@@ -437,9 +431,7 @@ class CodeMemory:
 
     def all_pieces(self) -> list[dict]:
         with self._lock:
-            rows = self._db.execute(
-                "SELECT piece_id, path, data FROM code_memory"
-            ).fetchall()
+            rows = self._db.execute("SELECT piece_id, path, data FROM code_memory").fetchall()
         return [self._public(r) for r in rows]
 
     # -- reindex (requisito 2 di RFC-006, idempotente) --------------------
@@ -660,9 +652,7 @@ class CodeMemory:
             )
         ]
         if stack:
-            candidates = [
-                p for p in candidates if stack in (p["language"], p["framework"])
-            ]
+            candidates = [p for p in candidates if stack in (p["language"], p["framework"])]
         ranked = sorted(candidates, key=lambda p: -rank_piece(p, filters))
         return [self._candidate_card(p, filters) for p in ranked[:MAX_RESULTS]]
 
@@ -699,15 +689,12 @@ class CodeMemory:
             candidates = [
                 p
                 for p in candidates
-                if feature_type
-                in (p.get("domain_tags") or []) + (p.get("facet_tags") or [])
+                if feature_type in (p.get("domain_tags") or []) + (p.get("facet_tags") or [])
             ]
         ranked = sorted(candidates, key=lambda p: -rank_piece(p, filters))
         return [self._candidate_card(p, filters) for p in ranked[:MAX_RESULTS]]
 
-    def find_adapter(
-        self, provider: str = "", runtime: str = "", status: str = ""
-    ) -> list[dict]:
+    def find_adapter(self, provider: str = "", runtime: str = "", status: str = "") -> list[dict]:
         filters: dict = {"type": "adapter"}
         if runtime:
             filters["runtime"] = runtime
@@ -718,8 +705,7 @@ class CodeMemory:
             candidates = [
                 p
                 for p in candidates
-                if provider
-                in (p.get("search_keys") or []) + (p.get("domain_tags") or [])
+                if provider in (p.get("search_keys") or []) + (p.get("domain_tags") or [])
             ]
         ranked = sorted(candidates, key=lambda p: -rank_piece(p, filters))
         return [self._candidate_card(p, filters) for p in ranked[:MAX_RESULTS]]
@@ -737,9 +723,7 @@ class CodeMemory:
         filters: dict = {"type": "error_fix"}
         candidates = self._metadata_filter(filters)
         if stack:
-            candidates = [
-                p for p in candidates if stack in (p["language"], p["framework"])
-            ]
+            candidates = [p for p in candidates if stack in (p["language"], p["framework"])]
         by_id = {p["piece_id"]: p for p in candidates}
         ordered_ids = self._fts(error_signature, set(by_id))
         ranked = sorted(
@@ -768,9 +752,7 @@ class CodeMemory:
                 )
         return cards[:MAX_RESULTS]
 
-    def find_customer_safe_assets(
-        self, use_case: str = "", stack: str = ""
-    ) -> list[dict]:
+    def find_customer_safe_assets(self, use_case: str = "", stack: str = "") -> list[dict]:
         candidates = [
             p
             for p in self.all_pieces()
@@ -778,14 +760,10 @@ class CodeMemory:
         ]
         if use_case:
             candidates = [
-                p
-                for p in candidates
-                if use_case in (p.get("customer_use_case_tags") or [])
+                p for p in candidates if use_case in (p.get("customer_use_case_tags") or [])
             ]
         if stack:
-            candidates = [
-                p for p in candidates if stack in (p["language"], p["framework"])
-            ]
+            candidates = [p for p in candidates if stack in (p["language"], p["framework"])]
         filters = {"client_export_allowed": True}
         ranked = sorted(candidates, key=lambda p: -rank_piece(p, filters))
         return [self._candidate_card(p, filters) for p in ranked[:MAX_RESULTS]]
@@ -800,9 +778,7 @@ class CodeMemory:
         if new_status not in STATUSES:
             raise ContractValidationError(f"stato sconosciuto: {new_status}")
         if new_status not in ALLOWED_TRANSITIONS.get(current, ()):
-            raise ContractValidationError(
-                f"transizione non ammessa: {current} -> {new_status}"
-            )
+            raise ContractValidationError(f"transizione non ammessa: {current} -> {new_status}")
         updated = CodePiece.from_dict({**_to_camel(piece), "status": new_status})
         self._upsert(updated, piece.get("path", ""))
         return self.get(piece_id) or {}
@@ -832,9 +808,7 @@ class CodeMemory:
         if usage.reuse_again == "yes":
             camel["successCount"] = int(piece["success_count"]) + 1
         if usage.bugs:
-            camel["knownFailures"] = list(piece.get("known_failures") or []) + [
-                usage.bugs[:200]
-            ]
+            camel["knownFailures"] = list(piece.get("known_failures") or []) + [usage.bugs[:200]]
         updated = CodePiece.from_dict(camel)
         self._upsert(updated, piece.get("path", ""))
         return self.get(usage.piece_id) or {}

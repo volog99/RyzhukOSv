@@ -29,9 +29,7 @@ class WeightLab:
     def __init__(self, registry: ModelRegistry) -> None:
         self.registry = registry
 
-    def _produce(
-        self, base_id: str, artifact_id: str, kind: str, data: str
-    ) -> ModelArtifact:
+    def _produce(self, base_id: str, artifact_id: str, kind: str, data: str) -> ModelArtifact:
         if self.registry.artifact(base_id) is None:
             raise ContractValidationError("unknown base artifact: " + base_id)
         artifact = ModelArtifact(

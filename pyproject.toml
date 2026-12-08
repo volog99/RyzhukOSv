@@ -29,7 +29,7 @@ term = ["pywinpty>=2.0; platform_system == 'Windows'"]
 lsp = ["jedi-language-server>=0.41"]
 qt = ["PySide6>=6.6"]
 train = ["bitsandbytes>=0.50", "accelerate>=0.30", "sentencepiece>=0.2"]
-dev = ["pytest", "ruff", "mypy", "coverage", "tomli>=2; python_version < '3.11'"]
+dev = ["pytest", "ruff==0.16.8", "mypy", "coverage", "tomli>=2; python_version < '3.11'"]
 
 [project.scripts]
 ryzhuk-os = "ryzhuk_os.cli:main"

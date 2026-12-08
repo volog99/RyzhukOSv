@@ -2,17 +2,13 @@ from ryzhuk_os.adaptive_router import AdaptiveRouter
 
 
 def test_adaptive_router_prefers_code_capability():
-    p = AdaptiveRouter().plan(
-        objective="implement and test repository code", priority="normal"
-    )
+    p = AdaptiveRouter().plan(objective="implement and test repository code", priority="normal")
     assert p.alias == "coding-strong"
     assert p.estimated_output_tokens == 1200
 
 
 def test_adaptive_router_escalates_security():
-    p = AdaptiveRouter().plan(
-        objective="security audit for vulnerabilities", priority="high"
-    )
+    p = AdaptiveRouter().plan(objective="security audit for vulnerabilities", priority="high")
     assert p.alias == "security-adversarial"
     assert p.reason
 

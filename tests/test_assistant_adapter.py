@@ -30,9 +30,7 @@ from ryzhuk_os.governor_control import GovernanceState, GovernorMode, mode_for
 from ryzhuk_os.owner_inbox import InboxItem
 from ryzhuk_os.store import Store
 
-SCHEMA_ROOT = (
-    Path(__file__).resolve().parents[2] / "ryzhukai.net" / "docs" / "contracts" / "data"
-)
+SCHEMA_ROOT = Path(__file__).resolve().parents[2] / "ryzhukai.net" / "docs" / "contracts" / "data"
 
 
 def _load_schema(name: str) -> dict | None:
@@ -81,8 +79,7 @@ class TestMirrorToAssistantFolder(unittest.TestCase):
 
     def setUp(self) -> None:
         self._env_backup = {
-            key: os.environ.get(key)
-            for key in ("RYZHUK_ASSISTANT_DATA", "LOCALAPPDATA")
+            key: os.environ.get(key) for key in ("RYZHUK_ASSISTANT_DATA", "LOCALAPPDATA")
         }
 
     def tearDown(self) -> None:
@@ -135,9 +132,7 @@ class TestVerifyBearer(unittest.TestCase):
     def test_the_session_style_token_is_never_accepted_here(self):
         # Anche se qualcuno passasse il token del pannello come Bearer, non
         # deve mai coincidere per caso con quello peer (confronto letterale).
-        self.assertFalse(
-            assistant_adapter.verify_bearer("Bearer token-di-sessione-del-pannello")
-        )
+        self.assertFalse(assistant_adapter.verify_bearer("Bearer token-di-sessione-del-pannello"))
 
 
 class TestOrigin(unittest.TestCase):
@@ -242,9 +237,7 @@ class TestEmergencyIndicators(unittest.TestCase):
         store = _FakeStore()
         store.security = _FakeSecurity()
         self.assertTrue(
-            assistant_adapter.writes_blocked(
-                store, _FakeComputeControl(kill_active=True)
-            )
+            assistant_adapter.writes_blocked(store, _FakeComputeControl(kill_active=True))
         )
 
     def test_the_two_unqueryable_checks_are_reported_as_null_with_a_reason_never_invented(
@@ -252,9 +245,7 @@ class TestEmergencyIndicators(unittest.TestCase):
     ):
         store = _FakeStore()
         store.security = _FakeSecurity()
-        indicators = assistant_adapter.emergency_indicators(
-            store, _FakeComputeControl()
-        )
+        indicators = assistant_adapter.emergency_indicators(store, _FakeComputeControl())
         for key in ("actionExecutorEmergencyStop", "emergencyModuleWriteBlock"):
             self.assertIsNone(indicators[key]["active"])
             self.assertTrue(indicators[key]["reason"])
@@ -332,9 +323,7 @@ class TestGovernorMode(unittest.TestCase):
 
     def test_is_autonomous_when_every_signal_is_healthy(self):
         store = _FakeStore(ledger_ok=True, messages=[{"ms": 12}])
-        self.assertEqual(
-            assistant_adapter.governor_mode(store), GovernorMode.AUTONOMOUS
-        )
+        self.assertEqual(assistant_adapter.governor_mode(store), GovernorMode.AUTONOMOUS)
 
     def test_matches_mode_for_directly(self):
         state = GovernanceState(telemetry_ok=True, ledger_ok=True, verifier_ok=True)
@@ -366,12 +355,8 @@ class TestStateSummary(unittest.TestCase):
             _FakeComputeControl(kill_active=True),
         )
         self.assertTrue(summary["emergency"]["writesBlocked"])
-        self.assertTrue(
-            summary["emergency"]["indicators"]["computeKillSwitch"]["active"]
-        )
-        self.assertFalse(
-            summary["emergency"]["indicators"]["securityKillSwitch"]["active"]
-        )
+        self.assertTrue(summary["emergency"]["indicators"]["computeKillSwitch"]["active"])
+        self.assertFalse(summary["emergency"]["indicators"]["securityKillSwitch"]["active"])
 
     def test_governor_mode_by_class_reports_all_five_classes_from_real_signals(self):
         summary = assistant_adapter.state_summary(
@@ -395,9 +380,7 @@ class TestStateSummary(unittest.TestCase):
             "9.9.9",
             _FakeComputeControl(),
         )
-        self.assertTrue(
-            all(mode == "observer" for mode in summary["governorModeByClass"].values())
-        )
+        self.assertTrue(all(mode == "observer" for mode in summary["governorModeByClass"].values()))
 
     def test_governor_signals_are_reported_not_only_the_derived_mode(self):
         summary = assistant_adapter.state_summary(
@@ -443,9 +426,7 @@ class TestBuildGraphWithRealStore(unittest.TestCase):
             self.assertIn(edge["target"], ids)
 
     def test_graph_includes_a_real_agent_and_its_model(self):
-        self.store.add_agent(
-            name="Programmatore", provider="anthropic", model="claude-opus-5"
-        )
+        self.store.add_agent(name="Programmatore", provider="anthropic", model="claude-opus-5")
         graph = assistant_adapter.build_graph(self.store, "9.9.9")
         node_types = {node["type"] for node in graph["nodes"]}
         self.assertIn("agent", node_types)
@@ -465,9 +446,7 @@ class TestBuildGraphWithRealStore(unittest.TestCase):
         NODE_SCHEMA is not None, "schema del sito non disponibile in questo checkout"
     )
     def test_every_node_validates_against_the_real_json_schema(self):
-        self.store.add_agent(
-            name="Programmatore", provider="anthropic", model="claude-opus-5"
-        )
+        self.store.add_agent(name="Programmatore", provider="anthropic", model="claude-opus-5")
         assistant_adapter.create_task(self.store, "web", "Un compito reale")
         graph = assistant_adapter.build_graph(self.store, "9.9.9")
         for node in graph["nodes"]:
@@ -477,9 +456,7 @@ class TestBuildGraphWithRealStore(unittest.TestCase):
         EDGE_SCHEMA is not None, "schema del sito non disponibile in questo checkout"
     )
     def test_every_edge_validates_against_the_real_json_schema(self):
-        self.store.add_agent(
-            name="Programmatore", provider="anthropic", model="claude-opus-5"
-        )
+        self.store.add_agent(name="Programmatore", provider="anthropic", model="claude-opus-5")
         graph = assistant_adapter.build_graph(self.store, "9.9.9")
         for edge in graph["edges"]:
             jsonschema.validate(edge, EDGE_SCHEMA)
@@ -553,9 +530,7 @@ class TestCreateProposal(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        (self.root / "notes.txt").write_text(
-            "prima riga\nseconda riga\n", encoding="utf-8"
-        )
+        (self.root / "notes.txt").write_text("prima riga\nseconda riga\n", encoding="utf-8")
         self.store = Store(path=self.root / "data" / "hub.sqlite3")
         self.editor = selfedit.Editor(self.store, root=self.root)
 
@@ -911,30 +886,20 @@ class TestAssistantAgentLevels(unittest.TestCase):
         # (`assistant_agent`/`assistant_levels`), non in scrittura. "comandi"
         # e' OFF di default a livello generale, quindi l'EFFETTIVO resta OFF
         # anche se l'override memorizzato e' ON.
-        applied = permissions.set_assistant_levels(
-            self.store, {"comandi": permissions.ON}
-        )
+        applied = permissions.set_assistant_levels(self.store, {"comandi": permissions.ON})
         self.assertEqual(applied["comandi"], permissions.OFF)
         # Il generale non e' toccato: un altro agente vero lo vedrebbe
         # invariato.
-        self.assertEqual(
-            permissions.global_state(self.store, "comandi"), permissions.OFF
-        )
+        self.assertEqual(permissions.global_state(self.store, "comandi"), permissions.OFF)
         # Se il proprietario alza poi il generale, l'override gia' scritto si
         # applica SUBITO, senza una nuova `set_assistant_levels` (B2: min fra
         # memorizzato e generale di OGGI, sempre ricalcolato in lettura).
         self.store.set_setting("cap.comandi", permissions.ON)
-        self.assertEqual(
-            permissions.assistant_levels(self.store)["comandi"], permissions.ON
-        )
-        self.assertEqual(
-            permissions.global_state(self.store, "comandi"), permissions.ON
-        )
+        self.assertEqual(permissions.assistant_levels(self.store)["comandi"], permissions.ON)
+        self.assertEqual(permissions.global_state(self.store, "comandi"), permissions.ON)
 
     def test_an_unknown_capability_key_is_ignored(self):
-        applied = permissions.set_assistant_levels(
-            self.store, {"non_esiste": permissions.ON}
-        )
+        applied = permissions.set_assistant_levels(self.store, {"non_esiste": permissions.ON})
         self.assertNotIn("non_esiste", applied)
 
     def test_a_non_state_value_removes_the_override(self):
@@ -960,9 +925,7 @@ class TestSyncAssistantPermissions(unittest.TestCase):
     def test_a_mapped_permission_turns_on_its_capability(self):
         # "memoria" e' gia' ON di default (permissions.py): il tetto lo
         # consente, quindi la richiesta della matrice passa per intero.
-        result = assistant_adapter.sync_assistant_permissions(
-            self.store, {"memory_read": "on"}
-        )
+        result = assistant_adapter.sync_assistant_permissions(self.store, {"memory_read": "on"})
         self.assertEqual(result.applied["memoria"], permissions.ON)
         # gia' ON: nessun cambiamento da scrivere
         self.assertEqual(result.diff, {})
@@ -985,9 +948,7 @@ class TestSyncAssistantPermissions(unittest.TestCase):
         # il proprietario lo tiene acceso, spegnere e poi riaccendere nella
         # matrice torna davvero acceso.
         self.store.set_setting("cap.comandi", permissions.ON)
-        assistant_adapter.sync_assistant_permissions(
-            self.store, {"execute_commands": "off"}
-        )
+        assistant_adapter.sync_assistant_permissions(self.store, {"execute_commands": "off"})
         result = assistant_adapter.sync_assistant_permissions(
             self.store, {"execute_commands": "on"}
         )
@@ -1007,16 +968,10 @@ class TestSyncAssistantPermissions(unittest.TestCase):
         # `sync_assistant_permissions` serve per riflettere un generale
         # abbassato - `assistant_levels` lo ricalcola ogni volta che e' letto.
         self.store.set_setting("cap.comandi", permissions.ON)
-        assistant_adapter.sync_assistant_permissions(
-            self.store, {"execute_commands": "on"}
-        )
-        self.assertEqual(
-            permissions.assistant_levels(self.store)["comandi"], permissions.ON
-        )
+        assistant_adapter.sync_assistant_permissions(self.store, {"execute_commands": "on"})
+        self.assertEqual(permissions.assistant_levels(self.store)["comandi"], permissions.ON)
         self.store.set_setting("cap.comandi", permissions.OFF)
-        self.assertEqual(
-            permissions.assistant_levels(self.store)["comandi"], permissions.OFF
-        )
+        self.assertEqual(permissions.assistant_levels(self.store)["comandi"], permissions.OFF)
 
     def test_lowering_the_request_lowers_the_agent_immediately(self):
         self.store.set_setting("cap.comandi", permissions.ON)
@@ -1054,18 +1009,14 @@ class TestSyncAssistantPermissions(unittest.TestCase):
     ):
         # Spegnere e riaccendere l'ombrello toglie solo il tetto: non
         # ripristina da solo le capacita' che non erano state richieste.
-        assistant_adapter.sync_assistant_permissions(
-            self.store, {"ryzhuk_os_control": "off"}
-        )
+        assistant_adapter.sync_assistant_permissions(self.store, {"ryzhuk_os_control": "off"})
         result = assistant_adapter.sync_assistant_permissions(
             self.store, {"ryzhuk_os_control": "on"}
         )
         self.assertEqual(result.applied["rispondere"], permissions.OFF)
 
     def test_governor_manage_is_never_granted(self):
-        result = assistant_adapter.sync_assistant_permissions(
-            self.store, {"governor_manage": "on"}
-        )
+        result = assistant_adapter.sync_assistant_permissions(self.store, {"governor_manage": "on"})
         self.assertEqual(result.blocked, ["governor_manage"])
         self.assertNotIn("governor_manage", result.applied)
         # Nessuna capacita' del Governor esiste comunque in permissions.py: la
@@ -1075,9 +1026,7 @@ class TestSyncAssistantPermissions(unittest.TestCase):
     def test_a_permission_without_an_equivalent_capability_is_accepted_but_unmapped(
         self,
     ):
-        result = assistant_adapter.sync_assistant_permissions(
-            self.store, {"read_files": "on"}
-        )
+        result = assistant_adapter.sync_assistant_permissions(self.store, {"read_files": "on"})
         self.assertEqual(result.unmapped, ["read_files"])
         self.assertEqual(result.diff, {})
 
@@ -1094,9 +1043,7 @@ class TestRelevantEvents(unittest.TestCase):
         self.assertTrue(assistant_adapter.is_relevant_event({"kind": "workflowDone"}))
 
     def test_unrelated_events_are_not_relevant(self):
-        self.assertFalse(
-            assistant_adapter.is_relevant_event({"kind": "terminalOutput"})
-        )
+        self.assertFalse(assistant_adapter.is_relevant_event({"kind": "terminalOutput"}))
         self.assertFalse(assistant_adapter.is_relevant_event({}))
 
 

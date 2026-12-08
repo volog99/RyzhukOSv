@@ -98,26 +98,20 @@ def run_comparison(
     """Valuta base e candidato sugli stessi 20 golden e scrive il report JSON."""
     golden = load_golden(golden_path)
     base_result = evaluate_model(base_model, golden, base_url=base_url, ask=ask)
-    candidate_result = evaluate_model(
-        candidate_model, golden, base_url=base_url, ask=ask
-    )
+    candidate_result = evaluate_model(candidate_model, golden, base_url=base_url, ask=ask)
     promotable = candidate_result["average"] > base_result["average"]
     report = {
         "goldenPath": str(golden_path),
         "baseModel": base_result,
         "candidateModel": candidate_result,
         "status": "promotable" if promotable else "rejected",
-        "reason": (
-            "" if promotable else "media del candidato non supera la media del base"
-        ),
+        "reason": ("" if promotable else "media del candidato non supera la media del base"),
         "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     report_dir = Path(report_dir)
     report_dir.mkdir(parents=True, exist_ok=True)
     safe_name = candidate_model.replace(":", "_").replace("/", "_")
     report_path = report_dir / f"{safe_name}-{int(time.time())}.json"
-    report_path.write_text(
-        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     report["reportPath"] = str(report_path)
     return report

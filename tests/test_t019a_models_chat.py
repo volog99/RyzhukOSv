@@ -192,9 +192,7 @@ class TestOllamaToolCallRoundTrip(ModelsChatCase):
         self.assertTrue(calls[0]["id"])
         # Le arguments sono sempre una stringa JSON (forma OpenAI), anche se
         # Ollama le manda come oggetto.
-        self.assertEqual(
-            json.loads(calls[0]["function"]["arguments"]), {"city": "Roma"}
-        )
+        self.assertEqual(json.loads(calls[0]["function"]["arguments"]), {"city": "Roma"})
         self.assertEqual(body["usage"]["promptTokens"], 12)
         self.assertEqual(body["usage"]["completionTokens"], 5)
 
@@ -244,9 +242,7 @@ class TestOpenAICompatToolCallRoundTrip(ModelsChatCase):
                     "choices": [
                         {
                             "delta": {
-                                "tool_calls": [
-                                    {"index": 0, "function": {"arguments": '{"city":'}}
-                                ]
+                                "tool_calls": [{"index": 0, "function": {"arguments": '{"city":'}}]
                             }
                         }
                     ]
@@ -255,9 +251,7 @@ class TestOpenAICompatToolCallRoundTrip(ModelsChatCase):
                     "choices": [
                         {
                             "delta": {
-                                "tool_calls": [
-                                    {"index": 0, "function": {"arguments": ' "Roma"}'}}
-                                ]
+                                "tool_calls": [{"index": 0, "function": {"arguments": ' "Roma"}'}}]
                             },
                             "finish_reason": "tool_calls",
                         }
@@ -293,9 +287,7 @@ class TestOpenAICompatToolCallRoundTrip(ModelsChatCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0]["id"], "call_abc123")
         self.assertEqual(calls[0]["function"]["name"], "get_weather")
-        self.assertEqual(
-            json.loads(calls[0]["function"]["arguments"]), {"city": "Roma"}
-        )
+        self.assertEqual(json.loads(calls[0]["function"]["arguments"]), {"city": "Roma"})
         self.assertEqual(fake.payload["tools"], [WEATHER_TOOL])
 
         # Requisito 1: nessuna chiave nella risposta.
@@ -370,9 +362,7 @@ class TestSecondTurnKeepsToolCycle(ModelsChatCase):
         self.assertEqual(status, 200, body)
         self.assertEqual(body["message"]["content"], "A Roma e' sereno.")
         sent = fake.payload["messages"]
-        self.assertEqual(
-            [m["role"] for m in sent], ["system", "user", "assistant", "tool"]
-        )
+        self.assertEqual([m["role"] for m in sent], ["system", "user", "assistant", "tool"])
         self.assertEqual(sent[2]["content"], "")
         # Ollama vuole arguments come oggetto e la risposta con tool_name.
         self.assertEqual(
@@ -418,9 +408,7 @@ class TestSecondTurnKeepsToolCycle(ModelsChatCase):
         )
         self.assertEqual(status, 200, body)
         sent = fake.payload["messages"]
-        self.assertEqual(
-            [m["role"] for m in sent], ["system", "user", "assistant", "tool"]
-        )
+        self.assertEqual([m["role"] for m in sent], ["system", "user", "assistant", "tool"])
         self.assertEqual(
             sent[2]["tool_calls"],
             [
@@ -526,9 +514,7 @@ class TestToolNamesSafeForStrictProviders(ModelsChatCase):
         sent = fake.payload["messages"]
         self.assertEqual(sent[1]["tool_calls"][0]["function"]["name"], "fs_write")
         self.assertEqual(sent[2]["name"], "fs_write")
-        self.assertEqual(
-            body["message"]["tool_calls"][0]["function"]["name"], "fs.read"
-        )
+        self.assertEqual(body["message"]["tool_calls"][0]["function"]["name"], "fs.read")
 
 
 class TestMissionBudgetCap(ModelsChatCase):
@@ -612,9 +598,7 @@ class TestModelsChatValidationAndAuth(ModelsChatCase):
         self.assertEqual(body["capability"], "missioni")
 
     def test_missing_mission_id_is_400(self):
-        status, body = self.chat(
-            {"messages": [{"role": "user", "content": "ciao"}], "model": "x"}
-        )
+        status, body = self.chat({"messages": [{"role": "user", "content": "ciao"}], "model": "x"})
         self.assertEqual(status, 400)
 
     def test_missing_messages_is_400(self):

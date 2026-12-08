@@ -91,8 +91,7 @@ def find_sensitive(text: str) -> str:
 
 def _choice(name: str, value: str, allowed: tuple[str, ...]) -> str:
     if value not in allowed:
-        raise ContractValidationError(f"{name} sconosciuto: {
-                value!r} (ammessi: {allowed})")
+        raise ContractValidationError(f"{name} sconosciuto: {value!r} (ammessi: {allowed})")
     return value
 
 
@@ -167,8 +166,7 @@ class CodePiece:
         require_text("name", self.name)
         if not self.ID_PATTERN.match(self.piece_id):
             raise ContractValidationError(
-                "piece_id fuori formato rzcm.<area>.<type>.<name>.v<major>: "
-                + self.piece_id
+                "piece_id fuori formato rzcm.<area>.<type>.<name>.v<major>: " + self.piece_id
             )
         _choice("type", self.type, TYPES)
         _choice("asset_level", self.asset_level, ASSET_LEVELS)

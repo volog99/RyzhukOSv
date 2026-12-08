@@ -32,9 +32,7 @@ ALL_READY = ("OpenAI", "Anthropic", "Google", "DeepSeek", "OpenRouter")
 class TestModelsRouteParity(ServerCase):
     def test_route_matches_a_direct_call_with_the_same_inputs(self):
         direct = route(
-            RouteRequest(
-                alias="economy-fast", role="Triage", free_policy=FreePolicy.PAID_ONLY
-            ),
+            RouteRequest(alias="economy-fast", role="Triage", free_policy=FreePolicy.PAID_ONLY),
             ready=ALL_READY,
         )
         status, body = self.call(
@@ -56,9 +54,7 @@ class TestModelsRouteParity(ServerCase):
         )
         gateway = Gateway(environ={})
         entry = next(
-            e
-            for e in gateway.candidates("economy-fast")
-            if e.model_id == direct.chosen_id
+            e for e in gateway.candidates("economy-fast") if e.model_id == direct.chosen_id
         )
         self.assertEqual(body["expectedCost"], str(price_per_1k(entry)))
 

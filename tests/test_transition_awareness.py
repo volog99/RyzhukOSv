@@ -18,9 +18,7 @@ class TestTransitionAwareness(unittest.TestCase):
         self.assertEqual(brief.losses, {"italiano": -0.1})
 
     def test_unmeasured_benchmarks_are_reported_as_uncertainty(self):
-        brief = build_brief(
-            "s", "c", {"italiano": 0.8, "coding": 0.7}, {"italiano": 0.9}
-        )
+        brief = build_brief("s", "c", {"italiano": 0.8, "coding": 0.7}, {"italiano": 0.9})
         self.assertEqual(brief.uncertainty, {"coding": 0.7})
 
     def test_an_incompatible_transition_is_flagged(self):
@@ -34,9 +32,7 @@ class TestTransitionAwareness(unittest.TestCase):
         self.assertEqual(event.to_artifact_id, "c")
 
     def test_the_summary_mentions_gains_losses_and_uncertainty(self):
-        brief = build_brief(
-            "s", "c", {"italiano": 0.8, "coding": 0.7}, {"italiano": 0.9}
-        )
+        brief = build_brief("s", "c", {"italiano": 0.8, "coding": 0.7}, {"italiano": 0.9})
         text = summarize(brief)
         self.assertIn("guadagni", text)
         self.assertIn("incertezza", text)

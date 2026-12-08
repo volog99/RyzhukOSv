@@ -92,9 +92,7 @@ class TestConsentAndLease(unittest.TestCase):
         )
         self.assertTrue(self.registry.requires_consent("http-get"))
         self.registry.register(
-            manifest(
-                "deploy", side_effects=("publish",), tool_class=ToolClass.CORE_TRUSTED
-            )
+            manifest("deploy", side_effects=("publish",), tool_class=ToolClass.CORE_TRUSTED)
         )
         self.assertTrue(self.registry.requires_consent("deploy"))
         self.registry.register(

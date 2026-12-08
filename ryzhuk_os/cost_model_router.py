@@ -251,9 +251,7 @@ class CostModelRouter:
 
     _last_warning_id = ""
 
-    def _warn(
-        self, request: ModelRouteRequest, entry, cost: Decimal, reason: str
-    ) -> None:
+    def _warn(self, request: ModelRouteRequest, entry, cost: Decimal, reason: str) -> None:
         self._last_warning_id = ""
         if self.bus is None:
             return

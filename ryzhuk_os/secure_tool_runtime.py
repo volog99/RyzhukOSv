@@ -79,9 +79,7 @@ class SecureToolRuntime:
         self._tools: dict[str, ToolRecord] = {}
         self._leases: dict[str, ToolLease] = {}
 
-    def register(
-        self, manifest: ToolManifest, *, content: str | bytes | None = None
-    ) -> ToolRecord:
+    def register(self, manifest: ToolManifest, *, content: str | bytes | None = None) -> ToolRecord:
         manifest.validate()
         if content is not None:
             digest = checksum(content)
@@ -128,17 +126,14 @@ class SecureToolRuntime:
         declared = set(record.manifest.capabilities)
         if not requested.issubset(declared):
             raise ToolRuntimeError("lease requests undeclared capabilities")
-        lease_id = hashlib.sha256(f"{tool_id}:{agent_id}:{
-                self._clock()}".encode()).hexdigest()[:24]
+        lease_id = hashlib.sha256(f"{tool_id}:{agent_id}:{self._clock()}".encode()).hexdigest()[:24]
         lease = ToolLease(
             lease_id, tool_id, agent_id, tuple(sorted(requested)), self._clock() + ttl
         )
         self._leases[lease_id] = lease
         return lease
 
-    def prepare_execution(
-        self, lease_id: str, *, agent_id: str, worktree: Any
-    ) -> ToolExecution:
+    def prepare_execution(self, lease_id: str, *, agent_id: str, worktree: Any) -> ToolExecution:
         lease = self._leases.get(lease_id)
         if lease is None or not lease.active(self._clock()):
             raise ToolRuntimeError("lease missing or expired")

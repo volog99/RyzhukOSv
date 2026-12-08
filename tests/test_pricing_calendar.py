@@ -7,15 +7,9 @@ from pathlib import Path
 
 from ryzhuk_os import pricing
 
-PEAK_WEEKDAY = dt.datetime(
-    2026, 9, 28, 2, 0, tzinfo=dt.timezone.utc
-)  # lunedi, 02:00 UTC
-OFF_PEAK_WEEKDAY = dt.datetime(
-    2026, 9, 28, 12, 0, tzinfo=dt.timezone.utc
-)  # lunedi, 12:00 UTC
-PEAK_WEEKEND = dt.datetime(
-    2026, 9, 26, 2, 0, tzinfo=dt.timezone.utc
-)  # sabato: mai picco
+PEAK_WEEKDAY = dt.datetime(2026, 9, 28, 2, 0, tzinfo=dt.timezone.utc)  # lunedi, 02:00 UTC
+OFF_PEAK_WEEKDAY = dt.datetime(2026, 9, 28, 12, 0, tzinfo=dt.timezone.utc)  # lunedi, 12:00 UTC
+PEAK_WEEKEND = dt.datetime(2026, 9, 26, 2, 0, tzinfo=dt.timezone.utc)  # sabato: mai picco
 
 
 class CalendarPatchMixin:
@@ -68,9 +62,7 @@ class TestCalendarAbsent(CalendarPatchMixin, unittest.TestCase):
         self.assertEqual(
             (peak["in"], peak["out"], round(peak["cacheRead"], 3)), (0.30, 1.20, 0.006)
         )
-        self.assertEqual(
-            (off["in"], off["out"], round(off["cacheRead"], 3)), (0.15, 0.60, 0.003)
-        )
+        self.assertEqual((off["in"], off["out"], round(off["cacheRead"], 3)), (0.15, 0.60, 0.003))
 
     def test_unknown_model_is_still_none(self):
         self.assertIsNone(pricing.rates("deepseek", "deepseek-v5-ultra", PEAK_WEEKDAY))
@@ -106,9 +98,7 @@ class TestCalendarPresent(CalendarPatchMixin, unittest.TestCase):
         self.assertEqual(
             (peak["in"], peak["out"], round(peak["cacheRead"], 3)), (0.30, 1.20, 0.006)
         )
-        self.assertEqual(
-            (off["in"], off["out"], round(off["cacheRead"], 3)), (0.15, 0.60, 0.003)
-        )
+        self.assertEqual((off["in"], off["out"], round(off["cacheRead"], 3)), (0.15, 0.60, 0.003))
 
     def test_calendar_window_for_reports_the_window(self):
         self.assertEqual(
@@ -116,9 +106,7 @@ class TestCalendarPresent(CalendarPatchMixin, unittest.TestCase):
             "peak",
         )
         self.assertEqual(
-            pricing.calendar_window_for(
-                "deepseek", "deepseek-v4-pro", OFF_PEAK_WEEKDAY
-            ),
+            pricing.calendar_window_for("deepseek", "deepseek-v4-pro", OFF_PEAK_WEEKDAY),
             "off_peak",
         )
 
@@ -133,9 +121,7 @@ class TestMissedSaving(CalendarPatchMixin, unittest.TestCase):
             "deepseek-v4-pro",
             PEAK_WEEKDAY,
         )[0]
-        missed = pricing.missed_saving(
-            "deepseek", "deepseek-v4-pro", PEAK_WEEKDAY, actual
-        )
+        missed = pricing.missed_saving("deepseek", "deepseek-v4-pro", PEAK_WEEKDAY, actual)
         self.assertAlmostEqual(missed, actual * 0.5, places=6)
 
     def test_off_peak_has_nothing_missed(self):
@@ -146,9 +132,7 @@ class TestMissedSaving(CalendarPatchMixin, unittest.TestCase):
             OFF_PEAK_WEEKDAY,
         )[0]
         self.assertEqual(
-            pricing.missed_saving(
-                "deepseek", "deepseek-v4-pro", OFF_PEAK_WEEKDAY, actual
-            ),
+            pricing.missed_saving("deepseek", "deepseek-v4-pro", OFF_PEAK_WEEKDAY, actual),
             0.0,
         )
 

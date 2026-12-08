@@ -36,9 +36,7 @@ class TestEventVaultPersistence(unittest.TestCase):
             vault = EventVault(path=path)
             vault.append({"event_id": "e1", "text": "pubblico"})
             restored = EventVault.load(path)
-            self.assertEqual(
-                restored.events(), [{"event_id": "e1", "text": "pubblico"}]
-            )
+            self.assertEqual(restored.events(), [{"event_id": "e1", "text": "pubblico"}])
 
     def test_the_chain_survives_restart(self):
         with tempfile.TemporaryDirectory() as tmp:

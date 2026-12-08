@@ -29,9 +29,7 @@ class MiroFishConfig:
     max_rounds: int = 40
 
     @classmethod
-    def from_environment(
-        cls, environ: Mapping[str, str] | None = None
-    ) -> "MiroFishConfig":
+    def from_environment(cls, environ: Mapping[str, str] | None = None) -> "MiroFishConfig":
         env = dict(environ if environ is not None else os.environ)
         rounds = int(env.get("RYZHUK_MIROFISH_MAX_ROUNDS", "40"))
         if rounds < 1:
@@ -95,9 +93,7 @@ class MiroFishTool:
     ) -> Mapping[str, Any]:
         rounds = self.config.max_rounds if max_rounds is None else max_rounds
         if rounds < 1 or rounds > self.config.max_rounds:
-            raise ValueError(
-                f"max_rounds must be between 1 and {self.config.max_rounds}"
-            )
+            raise ValueError(f"max_rounds must be between 1 and {self.config.max_rounds}")
         if platform not in {"twitter", "reddit", "parallel"}:
             raise ValueError("platform must be twitter, reddit or parallel")
         return self._post(
@@ -170,13 +166,9 @@ class MiroFishTool:
                 raw = response.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", "replace")[:4000]
-            raise MiroFishError(
-                f"MiroFish HTTP {error.code}: {detail}"
-            ) from error
+            raise MiroFishError(f"MiroFish HTTP {error.code}: {detail}") from error
         except (urllib.error.URLError, TimeoutError, OSError) as error:
-            raise MiroFishError(
-                "MiroFish connection failed: " + str(error)
-            ) from error
+            raise MiroFishError("MiroFish connection failed: " + str(error)) from error
         try:
             parsed = json.loads(raw)
         except json.JSONDecodeError as error:

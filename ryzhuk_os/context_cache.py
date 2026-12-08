@@ -61,9 +61,7 @@ class SemanticContextCache:
         self, key: str, answer: str, refs: tuple[str, ...], estimated_tokens: int
     ) -> ContextCacheEntry:
         now = time()
-        item = ContextCacheEntry(
-            key, answer, refs, estimated_tokens, now, now + self.ttl_seconds
-        )
+        item = ContextCacheEntry(key, answer, refs, estimated_tokens, now, now + self.ttl_seconds)
         self._items[key] = item
         if len(self._items) > self.max_entries:
             oldest = min(self._items.values(), key=lambda x: x.created_at)

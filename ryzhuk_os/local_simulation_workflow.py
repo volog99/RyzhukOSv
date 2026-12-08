@@ -3,6 +3,7 @@
 The bridge is evidence-only: simulations can recommend CONTINUE or REVIEW, but
 DynamicWorkflow remains the only component allowed to mutate workflow state.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -86,7 +87,9 @@ class LocalSimulationWorkflowBridge:
         threshold = self.policy.min_confidence if min_confidence is None else min_confidence
         if not 0.0 <= threshold <= 1.0:
             raise ValueError("min_confidence must be between 0 and 1")
-        action = WorkflowAction.CONTINUE if evidence.confidence >= threshold else WorkflowAction.REVIEW
+        action = (
+            WorkflowAction.CONTINUE if evidence.confidence >= threshold else WorkflowAction.REVIEW
+        )
         signal = WorkflowSignal(
             work_order_id=work_order_id,
             action=action,

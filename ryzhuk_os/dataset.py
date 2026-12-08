@@ -129,9 +129,7 @@ def tool_traces(store) -> list[dict]:
                 (row for row in reversed(history[:index]) if row["role"] == "agent"),
                 None,
             )
-            concluded = next(
-                (row for row in history[index + 1 :] if row["role"] == "agent"), None
-            )
+            concluded = next((row for row in history[index + 1 :] if row["role"] == "agent"), None)
             if not (asked and called and concluded):
                 continue
             agent = agents.get(message.get("agentId") or "")
@@ -161,11 +159,7 @@ def preferences(store) -> list[dict]:
     agents = {row["id"]: row for row in store.agents()}
 
     applied = [p for p in store.proposals(500) if p["state"] == "applicata"]
-    undone = [
-        p
-        for p in store.proposals(500)
-        if p["state"] in ("annullata", "scaduta", "ritirata")
-    ]
+    undone = [p for p in store.proposals(500) if p["state"] in ("annullata", "scaduta", "ritirata")]
     for good in applied:
         bad = next((p for p in undone if p["path"] == good["path"]), None)
         if not bad:
@@ -188,9 +182,7 @@ def preferences(store) -> list[dict]:
             for row in store.messages(comparison["thread"], 100)
             if row["role"] == "agent" and row["text"]
         ]
-        winner = next(
-            (r for r in answers if r.get("agentId") == comparison["winnerId"]), None
-        )
+        winner = next((r for r in answers if r.get("agentId") == comparison["winnerId"]), None)
         losers = [r for r in answers if r.get("agentId") != comparison["winnerId"]]
         if not winner or not losers:
             continue
@@ -220,11 +212,7 @@ def preferences(store) -> list[dict]:
                 None,
             )
             fixed = next(
-                (
-                    row
-                    for row in history[index + 1 :]
-                    if row["role"] == "agent" and row["text"]
-                ),
+                (row for row in history[index + 1 :] if row["role"] == "agent" and row["text"]),
                 None,
             )
             if not (asked and fixed):
@@ -404,8 +392,6 @@ def conversation_export(store, thread: str = "", fmt: str = "json") -> str:
         writer = csv.DictWriter(out, fieldnames=EXPORT_FIELDS)
         writer.writeheader()
         for r in cleaned:
-            writer.writerow(
-                {k: r.get(k) if r.get(k) is not None else "" for k in EXPORT_FIELDS}
-            )
+            writer.writerow({k: r.get(k) if r.get(k) is not None else "" for k in EXPORT_FIELDS})
         return out.getvalue()
     return json.dumps(cleaned, ensure_ascii=False, indent=2)

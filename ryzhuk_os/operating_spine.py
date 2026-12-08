@@ -45,15 +45,9 @@ class RyzhukOperatingSpine:
         def audit(event):
             return obs.emit(
                 TraceEvent(
-                    kind=(
-                        "error"
-                        if "error" in str(event.get("event", "")).lower()
-                        else "agent"
-                    ),
+                    kind=("error" if "error" in str(event.get("event", "")).lower() else "agent"),
                     correlation_id=str(
-                        event.get("correlation_id")
-                        or event.get("job", {}).get("jobId")
-                        or "system"
+                        event.get("correlation_id") or event.get("job", {}).get("jobId") or "system"
                     ),
                     component="ryzhukos",
                     action=str(event.get("event", "event")),
@@ -68,9 +62,7 @@ class RyzhukOperatingSpine:
             memory=memory_fabric,
             connectors=connectors,
             execution=ExecutionPlane(authorize=authorize, audit=audit),
-            connector_runtime=ConnectorRuntime(
-                connectors, production=production, audit=audit
-            ),
+            connector_runtime=ConnectorRuntime(connectors, production=production, audit=audit),
             improvement=ImprovementLoop(approve=approve, audit=audit),
             release=ReleasePlane(audit=audit),
             production=production,

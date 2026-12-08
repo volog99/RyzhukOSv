@@ -48,9 +48,7 @@ class FakeProvider:
         cancelled=lambda: False,
         register=lambda _p: None,
     ):
-        self.calls.append(
-            {"provider": agent.get("provider"), "model": agent.get("model")}
-        )
+        self.calls.append({"provider": agent.get("provider"), "model": agent.get("model")})
         if self.fail:
             raise ProviderError(self.fail)
         on_chunk(self.reply(agent, messages))
@@ -85,9 +83,7 @@ class RouterCase(unittest.TestCase):
         providers.installed_models = lambda base="": list(names)
 
     def _credential(self, provider="deepseek") -> str:
-        return self.store.add_credential(
-            provider, "principale", "sk-segretissima12345"
-        )["id"]
+        return self.store.add_credential(provider, "principale", "sk-segretissima12345")["id"]
 
     def _router_agent(self) -> dict:
         return self.store.add_agent(
@@ -128,9 +124,7 @@ class TestMenuIncludesLocal(RouterCase):
         self._credential("openrouter")
         prompt = router.compose_router_prompt(self.store, CostMode.ZERO_BUDGET)
         self.assertIn("openrouter/free", prompt)
-        self.assertNotIn(
-            "anthropic/claude-sonnet-5", prompt
-        )  # a pagamento via OpenRouter
+        self.assertNotIn("anthropic/claude-sonnet-5", prompt)  # a pagamento via OpenRouter
 
 
 class TestValidTargetZeroBudget(RouterCase):
@@ -234,9 +228,7 @@ class TestRouteEndToEnd(RouterCase):
         self._credential("deepseek")
         self.with_local_models("qwen3.5:9b")  # installato, ma non deve vincere
         self.install(FakeProvider(reply=lambda agent, m: "non so decidere"))
-        result = router.route(
-            self.store, self.hub, "fai qualcosa", self._router_agent()
-        )
+        result = router.route(self.store, self.hub, "fai qualcosa", self._router_agent())
         self.assertEqual(result["provider"], "deepseek")
         self.assertEqual(result["model"], "deepseek-v4-pro")
         self.assertIn("scelta prudente", result["reason"])
@@ -254,9 +246,7 @@ class TestRouteEndToEnd(RouterCase):
             )
 
         fake = self.install(FakeProvider(reply=reply))
-        result = router.route(
-            self.store, self.hub, "un compito qualsiasi", self._router_agent()
-        )
+        result = router.route(self.store, self.hub, "un compito qualsiasi", self._router_agent())
         # Nessuna chiamata e' mai arrivata a un modello a pagamento: ne' la
         # classificazione (bloccata dal Governor, zero_budget) ne' l'inoltro
         # (mai raggiunto). Un errore esplicito, non un blocco silenzioso.
@@ -270,12 +260,8 @@ class TestAutoAgentUsesThePolicy(RouterCase):
     def test_auto_agent_resolves_to_the_local_model(self):
         self.with_local_models("qwen3.5:9b")
         fake = self.install(FakeProvider())
-        agent = self.store.add_agent(
-            name="Automatico", kind="api", provider="", model="auto"
-        )
-        job = self.hub.ask(
-            agent, "", [{"role": "user", "content": [{"text": "ciao"}]}], "t1"
-        )
+        agent = self.store.add_agent(name="Automatico", kind="api", provider="", model="auto")
+        job = self.hub.ask(agent, "", [{"role": "user", "content": [{"text": "ciao"}]}], "t1")
         self.assertEqual(fake.calls[0]["provider"], "ollama")
         self.assertEqual(fake.calls[0]["model"], "qwen3.5:9b")
         self.assertEqual(job.text, "[Automatico] ok")

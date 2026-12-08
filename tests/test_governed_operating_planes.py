@@ -28,11 +28,7 @@ class GovernedPlaneTests(unittest.TestCase):
 
     def test_memory_is_ranked_and_scoped(self):
         m = MemoryFabric()
-        m.put(
-            MemoryRecord(
-                "m1", "task", "t", "release gate evidence", "test", confidence=0.9
-            )
-        )
+        m.put(MemoryRecord("m1", "task", "t", "release gate evidence", "test", confidence=0.9))
         self.assertEqual(m.search("release", scope_id="t")[0].memory_id, "m1")
 
     def test_observability_correlates(self):

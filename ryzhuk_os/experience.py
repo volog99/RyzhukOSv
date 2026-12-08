@@ -115,9 +115,7 @@ class ExperienceStore:
     def mark_training_eligible(self, record_id: str) -> ExperienceRecord:
         record = self._require(record_id)
         if record.state != "verified":
-            raise ContractValidationError(
-                "only a verified record can be training eligible"
-            )
+            raise ContractValidationError("only a verified record can be training eligible")
         return self._set(record_id, replace(record, state="training_eligible"))
 
     def revoke(self, record_id: str) -> ExperienceRecord:

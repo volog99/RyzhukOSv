@@ -56,9 +56,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="python -m scripts.run_browser_suite",
         description="Run the browser unittest suite; dump all thread stacks if it hangs.",
     )
-    parser.add_argument(
-        "--suite", default=DEFAULT_SUITE, help="dotted test module name"
-    )
+    parser.add_argument("--suite", default=DEFAULT_SUITE, help="dotted test module name")
     parser.add_argument(
         "--dump-file",
         type=Path,

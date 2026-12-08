@@ -292,9 +292,7 @@ class Knowledge:
         def fine(hit: dict) -> float:
             chunk_words = re.findall(r"[a-z0-9]+", (hit.get("text") or "").lower())
             coverage = sum(1 for w in wanted if w in set(chunk_words)) / len(wanted)
-            frequency = sum(chunk_words.count(w) for w in wanted) / max(
-                len(chunk_words), 1
-            )
+            frequency = sum(chunk_words.count(w) for w in wanted) / max(len(chunk_words), 1)
             return coverage + frequency
 
         return sorted(hits, key=fine, reverse=True)[:k]

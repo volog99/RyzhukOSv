@@ -116,9 +116,7 @@ class TestRetryPolicy(unittest.TestCase):
             return "done"
 
         sleeps: list[float] = []
-        result = retry(
-            flaky, RetryPolicy(max_attempts=3, jitter=0.0), sleep=sleeps.append
-        )
+        result = retry(flaky, RetryPolicy(max_attempts=3, jitter=0.0), sleep=sleeps.append)
         self.assertEqual(result, "done")
         self.assertEqual(len(attempts), 3)
         self.assertEqual(len(sleeps), 2)
@@ -131,9 +129,7 @@ class TestRetryPolicy(unittest.TestCase):
             raise PolicyError("not allowed")
 
         with self.assertRaises(PolicyError):
-            retry(
-                forbidden, RetryPolicy(max_attempts=5, jitter=0.0), sleep=lambda _: None
-            )
+            retry(forbidden, RetryPolicy(max_attempts=5, jitter=0.0), sleep=lambda _: None)
         self.assertEqual(len(attempts), 1)
 
     def test_exhausted_retries_raise_the_last_transient_error(self):
@@ -231,9 +227,7 @@ class TestWorkflowStore(unittest.TestCase):
         self.store.close()
         reopened = Store(self.path)
         self.addCleanup(reopened.close)
-        self.assertEqual(
-            reopened.workflow_store.latest_checkpoint("wo-1").status, "running"
-        )
+        self.assertEqual(reopened.workflow_store.latest_checkpoint("wo-1").status, "running")
 
     def test_a_transition_is_deduplicated_by_idempotency_key(self):
         store = self.store.workflow_store
@@ -300,14 +294,10 @@ class TestWorkflowEngine(unittest.TestCase):
             self.engine.apply(order, transition(order.id, "running"))
 
     def test_release_requires_review_and_all_evidence(self):
-        order = replace(
-            make_order(status=WorkOrderStatus.HUMAN_APPROVAL), reviews=("review@1",)
-        )
+        order = replace(make_order(status=WorkOrderStatus.HUMAN_APPROVAL), reviews=("review@1",))
         with self.assertRaises(PolicyError):
             self.engine.apply(order, transition(order.id, "released"))
-        released = self.engine.apply(
-            order, transition(order.id, "released", evidence=("test@1",))
-        )
+        released = self.engine.apply(order, transition(order.id, "released", evidence=("test@1",)))
         self.assertEqual(released.status, WorkOrderStatus.RELEASED)
 
     def test_a_terminal_transition_needs_a_reason(self):
@@ -352,9 +342,7 @@ class TestWorkflowEngine(unittest.TestCase):
     def test_replay_rebuilds_the_status_deterministically(self):
         order = self._advance(make_order(), ("clarified", "scoped", "risk_assessed"))
         self.assertEqual(order.status, WorkOrderStatus.RISK_ASSESSED)
-        self.assertEqual(
-            replay(self.store.workflow_store, order.id, "draft"), "risk_assessed"
-        )
+        self.assertEqual(replay(self.store.workflow_store, order.id, "draft"), "risk_assessed")
 
     def test_a_transition_emits_a_domain_event(self):
         order = self.engine.apply(make_order(), transition("wo-durable", "clarified"))
@@ -391,9 +379,7 @@ class TestCrashRecovery(unittest.TestCase):
             self.assertEqual(restored.status, WorkOrderStatus.RUNNING)
             resumed = engine2.apply(restored, transition(order.id, "self_checked"))
             self.assertEqual(resumed.status, WorkOrderStatus.SELF_CHECKED)
-            self.assertEqual(
-                replay(reopened.workflow_store, order.id, "draft"), "self_checked"
-            )
+            self.assertEqual(replay(reopened.workflow_store, order.id, "draft"), "self_checked")
         finally:
             reopened.close()
 

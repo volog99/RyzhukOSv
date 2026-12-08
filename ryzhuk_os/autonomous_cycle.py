@@ -145,9 +145,7 @@ class AutonomousWorkCycle:
                     continue
 
                 if not self.policy.require_review:
-                    events.append(
-                        CycleEvent(record.work_order_id, "accepted", 1)
-                    )
+                    events.append(CycleEvent(record.work_order_id, "accepted", 1))
                     continue
 
                 if self.reviewer is None:
@@ -197,16 +195,12 @@ class AutonomousWorkCycle:
                         "Address every independent review finding.",
                         *self.work_orders.get(record.work_order_id).acceptance_criteria,
                     ),
-                    assigned_agent=self.work_orders.get(
-                        record.work_order_id
-                    ).assigned_agent,
+                    assigned_agent=self.work_orders.get(record.work_order_id).assigned_agent,
                     priority=self.work_orders.get(record.work_order_id).priority,
                     max_context_tokens=self.work_orders.get(
                         record.work_order_id
                     ).max_context_tokens,
-                    budget_usd=self.work_orders.get(
-                        record.work_order_id
-                    ).budget_usd,
+                    budget_usd=self.work_orders.get(record.work_order_id).budget_usd,
                 )
                 corrections += 1
                 events.append(

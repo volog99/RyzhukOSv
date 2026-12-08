@@ -28,8 +28,7 @@ class RecoverySavingsReport:
     @property
     def has_measured_savings(self) -> bool:
         return (
-            self.measured_input_tokens_saved is not None
-            or self.measured_cost_usd_saved is not None
+            self.measured_input_tokens_saved is not None or self.measured_cost_usd_saved is not None
         )
 
 
@@ -57,14 +56,10 @@ def build_report(
         estimated_input_tokens_avoided_per_reuse=per_reuse,
         actual_cost_usd=max(0.0, metrics.actual_cost_usd),
         measured_input_tokens_saved=(
-            None
-            if measured_input_tokens_saved is None
-            else max(0, measured_input_tokens_saved)
+            None if measured_input_tokens_saved is None else max(0, measured_input_tokens_saved)
         ),
         measured_cost_usd_saved=(
-            None
-            if measured_cost_usd_saved is None
-            else max(0.0, measured_cost_usd_saved)
+            None if measured_cost_usd_saved is None else max(0.0, measured_cost_usd_saved)
         ),
         quality_success_rate=quality_rate,
     )

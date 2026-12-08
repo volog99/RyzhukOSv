@@ -45,9 +45,7 @@ def _brief(requirements: dict) -> str:
     if requirements["constraints"]:
         lines.append("Vincoli: " + ", ".join(requirements["constraints"]))
     if requirements["acceptanceCriteria"]:
-        lines.append(
-            "Criteri di accettazione: " + ", ".join(requirements["acceptanceCriteria"])
-        )
+        lines.append("Criteri di accettazione: " + ", ".join(requirements["acceptanceCriteria"]))
     lines.append("Rischio: " + requirements["riskLevel"])
     lines.append("Classificazione dati: " + requirements["dataClassification"])
     return chr(10).join(lines)

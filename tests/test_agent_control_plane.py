@@ -43,17 +43,13 @@ class FakeBus:
 def test_admission_requires_live_agent():
     lifecycle = FakeLifecycle()
     lifecycle.can_accept = lambda _: False
-    plane = AgentControlPlane(
-        lifecycle=lifecycle, work_orders=FakeOrders(), bus=FakeBus()
-    )
+    plane = AgentControlPlane(lifecycle=lifecycle, work_orders=FakeOrders(), bus=FakeBus())
     assert plane.admit("a1").accepted is False
 
 
 def test_assign_claims_after_work_order_assignment():
     lifecycle = FakeLifecycle()
-    plane = AgentControlPlane(
-        lifecycle=lifecycle, work_orders=FakeOrders(), bus=FakeBus()
-    )
+    plane = AgentControlPlane(lifecycle=lifecycle, work_orders=FakeOrders(), bus=FakeBus())
     result = plane.assign("wo1", "a1")
     assert result["state"] == "assigned"
     assert ("claim", "a1", "wo1") in lifecycle.calls

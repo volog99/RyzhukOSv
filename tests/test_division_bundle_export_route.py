@@ -26,10 +26,7 @@ from ryzhuk_os.contracts.common import utc_now  # noqa: E402
 
 def _iso_offset(seconds: float) -> str:
     return (
-        (
-            datetime.datetime.now(datetime.timezone.utc)
-            + datetime.timedelta(seconds=seconds)
-        )
+        (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=seconds))
         .isoformat()
         .replace("+00:00", "Z")
     )
@@ -199,26 +196,20 @@ class TestDivisionBundleExportRoute(ServerCase):
 
     def test_origine_sconosciuta_404(self):
         payload, division = _body(self.fake_root, origin="ufficio-inesistente-xyz")
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/export", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/export", payload)
         self.assertEqual(status, 404)
         self.assertIn("ufficio-inesistente-xyz", body_resp["error"])
 
     def test_token_di_approvazione_per_un_altro_hash_422_con_motivi(self):
         payload, division = _body(self.fake_root)
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/export", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/export", payload)
         self.assertEqual(status, 422)
         self.assertIn("approval", body_resp["error"])
 
     def test_body_incompleto_400(self):
         payload, division = _body(self.fake_root)
         del payload["goldenPath"]
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/export", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/export", payload)
         self.assertEqual(status, 400)
 
     # ----------------------------------------------------------- OS-5
@@ -226,18 +217,14 @@ class TestDivisionBundleExportRoute(ServerCase):
     def test_now_troppo_distante_dallorologio_400(self):
         payload, division = _body(self.fake_root)
         payload["now"] = _iso_offset(-3600)  # un'ora nel passato
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/export", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/export", payload)
         self.assertEqual(status, 400)
         self.assertIn("now", body_resp["error"])
 
     def test_expires_at_oltre_24_ore_400(self):
         payload, division = _body(self.fake_root)
         payload["approvalToken"]["expiresAt"] = _iso_offset(25 * 3600)
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/export", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/export", payload)
         self.assertEqual(status, 400)
         self.assertIn("expiresAt", body_resp["error"])
 
@@ -245,9 +232,7 @@ class TestDivisionBundleExportRoute(ServerCase):
         payload, division = _body(self.fake_root)
         # scaduto un minuto fa
         payload["approvalToken"]["expiresAt"] = _iso_offset(-60)
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/export", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/export", payload)
         self.assertEqual(status, 422, body_resp)
         self.assertIn("scadut", body_resp["error"])
 
@@ -256,9 +241,7 @@ class TestDivisionBundleExportRoute(ServerCase):
         payload = self._signed_payload(division)
         # ignorato dalla rotta
         payload["approvalToken"]["id"] = "qualcun-altro"
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/export", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/export", payload)
         self.assertEqual(status, 200, body_resp)
         self.assertEqual(body_resp["approvedBy"], "admin")
         self.assertEqual(body_resp["bundle"]["approved_by"], "admin")
@@ -268,18 +251,14 @@ class TestDivisionBundleExportRoute(ServerCase):
     def test_golden_path_fuori_da_root_400(self):
         payload, division = _body(self.fake_root)
         payload["goldenPath"] = "/etc/passwd"
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/export", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/export", payload)
         self.assertEqual(status, 400)
         self.assertIn("goldenPath", body_resp["error"])
 
     def test_golden_path_con_attraversamento_400(self):
         payload, division = _body(self.fake_root)
         payload["goldenPath"] = "../../../../etc/passwd"
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/export", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/export", payload)
         self.assertEqual(status, 400)
 
     # ----------------------------------------------------------- OS-6
@@ -302,12 +281,7 @@ class TestDivisionBundleExportRoute(ServerCase):
             self.server_module.division_bundle.register_bundle = original_register
 
         self.assertEqual(status, 500, body_resp)
-        out_path = (
-            self.fake_root
-            / "data"
-            / "division_bundle_exports"
-            / f"{division}@1.0.0.json"
-        )
+        out_path = self.fake_root / "data" / "division_bundle_exports" / f"{division}@1.0.0.json"
         self.assertFalse(
             out_path.exists(),
             "il file esportato non deve sopravvivere a una registrazione fallita",
@@ -316,18 +290,14 @@ class TestDivisionBundleExportRoute(ServerCase):
     def test_export_riuscito_firmato_scrittura_atomica_e_nel_registro(self):
         division = "sviluppo-web-t010-ok"
         payload = self._signed_payload(division)
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/export", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/export", payload)
         self.assertEqual(status, 200, body_resp)
         self.assertTrue(all(c["ok"] for c in body_resp["gate"].values()))
 
         ref = body_resp["auditRef"]
         rows = self.server_module.STORE.ledger.read(50)
         matching = [row for row in rows if f"[{ref}]" in (row.get("detail") or "")]
-        self.assertTrue(
-            matching, "l'esportazione riuscita deve finire nel registro firmato"
-        )
+        self.assertTrue(matching, "l'esportazione riuscita deve finire nel registro firmato")
         # OS-6: attore reale, non "operatore"
         self.assertIn("utente=admin", matching[0]["detail"])
 
@@ -357,16 +327,12 @@ class TestDivisionBundlePreviewRoute(TestDivisionBundleExportRoute):
     def test_corpo_non_valido_400(self):
         payload, division = _body(self.fake_root)
         del payload["goldenPath"]
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/preview", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/preview", payload)
         self.assertEqual(status, 400)
 
     def test_origine_sconosciuta_404(self):
         payload, division = _body(self.fake_root, origin="ufficio-inesistente-xyz")
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/preview", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/preview", payload)
         self.assertEqual(status, 404)
         self.assertIn("ufficio-inesistente-xyz", body_resp["error"])
 
@@ -382,11 +348,7 @@ class TestDivisionBundlePreviewRoute(TestDivisionBundleExportRoute):
         self.assertIsNone(preview_resp["checks"]["approval"]["ok"])
         self.assertTrue(preview_resp["readyToApprove"], preview_resp)
         self.assertTrue(
-            all(
-                c["ok"]
-                for name, c in preview_resp["checks"].items()
-                if name != "approval"
-            )
+            all(c["ok"] for name, c in preview_resp["checks"].items() if name != "approval")
         )
 
         # Nessun file ne' cartella di esportazione creati dall'anteprima.
@@ -424,9 +386,7 @@ class TestDivisionBundlePreviewRoute(TestDivisionBundleExportRoute):
             },
         )
         del payload["approvalToken"]
-        status, body_resp = self.call(
-            "POST", f"/api/division-bundles/{division}/preview", payload
-        )
+        status, body_resp = self.call("POST", f"/api/division-bundles/{division}/preview", payload)
         self.assertEqual(status, 200, body_resp)
         self.assertFalse(body_resp["checks"]["golden"]["ok"])
         self.assertFalse(body_resp["readyToApprove"])

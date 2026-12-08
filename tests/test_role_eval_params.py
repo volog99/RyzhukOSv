@@ -63,9 +63,7 @@ class ParamsCase(unittest.TestCase):
             )
 
     def test_payload_carries_profile_parameters(self):
-        self._save(
-            {"num_ctx": 6144, "think": False}, {"keep_alive": "10m", "timeout_s": 77}
-        )
+        self._save({"num_ctx": 6144, "think": False}, {"keep_alive": "10m", "timeout_s": 77})
         calls: list[dict] = []
 
         def post(url, *, json, timeout):
@@ -89,9 +87,7 @@ class ParamsCase(unittest.TestCase):
         self.assertEqual(applied["per_question_timeout_s"], 77)
         self.assertEqual(role_eval.validate_report(report), [])
         # il profilo non e' stato toccato
-        self.assertNotEqual(
-            lmp.get_profile(PID, self.profiles)["generation"].get("temperature"), 0
-        )
+        self.assertNotEqual(lmp.get_profile(PID, self.profiles)["generation"].get("temperature"), 0)
 
     def test_profile_without_think_omits_it(self):
         self._save({"num_ctx": 4096})
@@ -100,19 +96,13 @@ class ParamsCase(unittest.TestCase):
         ):
             fields = role_eval.eval_fields(TAG, self.profiles)
         self.assertNotIn("think", fields)
-        self.assertEqual(
-            fields["options"], {"num_ctx": 4096, "temperature": 0, "seed": 42}
-        )
+        self.assertEqual(fields["options"], {"num_ctx": 4096, "temperature": 0, "seed": 42})
 
     def test_timeout_parameter_and_default(self):
         self._save()
         self.assertEqual(role_eval.question_timeout({"limits": {}}), 300.0)
-        self.assertEqual(
-            role_eval.question_timeout({"limits": {"timeout_s": 90}}), 90.0
-        )
-        self.assertEqual(
-            role_eval.question_timeout({"limits": {"timeout_s": 90}}, 12), 12.0
-        )
+        self.assertEqual(role_eval.question_timeout({"limits": {"timeout_s": 90}}), 90.0)
+        self.assertEqual(role_eval.question_timeout({"limits": {"timeout_s": 90}}, 12), 12.0)
 
     def test_one_timeout_is_recorded_not_fatal(self):
         self._save()
@@ -180,9 +170,7 @@ class ParamsCase(unittest.TestCase):
 
         report = self._run(post)
         self.assertEqual(report["errors"], 0)
-        self.assertTrue(
-            all(d["emptyResponse"] and d["score"] == 0 for d in report["details"])
-        )
+        self.assertTrue(all(d["emptyResponse"] and d["score"] == 0 for d in report["details"]))
 
     def test_thinking_is_not_scored(self):
         self._save()
@@ -198,9 +186,7 @@ class ParamsCase(unittest.TestCase):
 
     def test_embedding_applied_parameters_only_model(self):
         self._save()
-        report = self._run(
-            mock.Mock(), role="embedding", embedder=lambda text: [1.0, 0.0]
-        )
+        report = self._run(mock.Mock(), role="embedding", embedder=lambda text: [1.0, 0.0])
         self.assertEqual(report["appliedParameters"], {"model": TAG})
 
 

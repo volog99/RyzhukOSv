@@ -15,7 +15,6 @@ from .model_routing import RouteRequest
 from .skill_catalog import get_skill, resolve_skill_ids
 from .work_orders import WorkOrder
 
-
 SKILL_MODEL_ALIASES: tuple[tuple[str, str], ...] = (
     ("security-review", "security-adversarial"),
     ("code-review", "independent-review"),
@@ -80,11 +79,7 @@ class SkillToolPolicy:
         return RouteRequest(
             alias=plan.model_alias,
             role=agent.role,
-            budget_usd=(
-                Decimal(str(order.budget_usd))
-                if order.budget_usd
-                else None
-            ),
+            budget_usd=(Decimal(str(order.budget_usd)) if order.budget_usd else None),
             purpose="agent-execution",
         )
 

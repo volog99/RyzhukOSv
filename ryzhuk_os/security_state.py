@@ -57,9 +57,7 @@ class SecurityState:
 
     def active(self) -> list[dict]:
         self._refresh()
-        return [
-            {"scope": scope, "target": target} for scope, target in self._kill.active()
-        ]
+        return [{"scope": scope, "target": target} for scope, target in self._kill.active()]
 
     def load(self) -> KillSwitchState:
         """Riallinea il kill switch in memoria con lo stato salvato."""

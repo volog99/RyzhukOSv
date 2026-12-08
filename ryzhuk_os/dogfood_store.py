@@ -53,9 +53,7 @@ def _to_domain(record: DogfoodChangeRecord) -> DogfoodChange:
     )
 
 
-def _to_record(
-    change: DogfoodChange, previous: DogfoodChangeRecord | None
-) -> DogfoodChangeRecord:
+def _to_record(change: DogfoodChange, previous: DogfoodChangeRecord | None) -> DogfoodChangeRecord:
     return DogfoodChangeRecord(
         id=change.id,
         project=change.project,
@@ -80,9 +78,7 @@ class DogfoodStore:
         self._contracts = contracts
 
     def changes(self) -> list[DogfoodChangeRecord]:
-        return sorted(
-            self._contracts.list(CHANGE_TYPE), key=lambda item: item.created_at
-        )
+        return sorted(self._contracts.list(CHANGE_TYPE), key=lambda item: item.created_at)
 
     def get(self, change_id: str) -> DogfoodChangeRecord | None:
         return self._contracts.get(CHANGE_TYPE, change_id)
@@ -137,9 +133,7 @@ class DogfoodStore:
         self, change: DogfoodChange, previous: DogfoodChangeRecord | None
     ) -> DogfoodChangeRecord:
         record = _to_record(change, previous)
-        self._contracts.save(
-            record, expected_revision=previous.revision if previous else 0
-        )
+        self._contracts.save(record, expected_revision=previous.revision if previous else 0)
         saved = self.get(change.id)
         if saved is None:
             raise ContractValidationError("cambiamento non salvato: " + change.id)
@@ -153,9 +147,7 @@ class DogfoodStore:
         return {
             "change": record.to_dict(),
             "nextSteps": list(_next_steps(ChangeStage(record.stage))),
-            "regression": (
-                regressed(_to_domain(record), {}) if record.variant_metrics else False
-            ),
+            "regression": (regressed(_to_domain(record), {}) if record.variant_metrics else False),
         }
 
 

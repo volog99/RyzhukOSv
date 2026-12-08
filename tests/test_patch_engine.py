@@ -14,9 +14,7 @@ PATCH = """--- a/app.py
 
 
 def test_dry_run_and_apply(tmp_path: Path):
-    (tmp_path / "app.py").write_text(
-        'print("old")\nprint("remove")\n', encoding="utf-8"
-    )
+    (tmp_path / "app.py").write_text('print("old")\nprint("remove")\n', encoding="utf-8")
     engine = PatchEngine(tmp_path)
     result = engine.dry_run(PATCH, ("app.py",))
     assert result.status == "validated"

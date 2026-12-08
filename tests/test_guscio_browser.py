@@ -273,9 +273,7 @@ STATI_466 = {
     ),
     "progetto/codice": _s466_senza_dati(("iniziale", "Scrivi e premi Invio")),
     "progetto/conoscenza": _s466_pagina(["/api/knowledge"], None, "Nessun documento"),
-    "progetto/proposte": _s466_pagina(
-        ["/api/panel"], None, "Nessuna proposta di modifica"
-    ),
+    "progetto/proposte": _s466_pagina(["/api/panel"], None, "Nessuna proposta di modifica"),
     "progetto/materiale": _s466_pagina(
         ["/api/dataset", "/api/panel"], None, "Non hai ancora esportato"
     ),
@@ -285,9 +283,7 @@ STATI_466 = {
         "Nessun dataset salvato",
     ),
     "qualita/confronto": _s466_senza_dati(
-        Nota(
-            "e' il modulo di invio: la sua lista compare solo dopo aver chiesto qualcosa"
-        )
+        Nota("e' il modulo di invio: la sua lista compare solo dopo aver chiesto qualcosa")
     ),
     "qualita/arena": _s466_pagina(
         ["/api/arena", "/api/metrics", "/api/panel"], None, "Nessuna prova ancora"
@@ -316,12 +312,8 @@ STATI_466 = {
     ),
     "org/uffici": _s466_pagina(["/api/offices/staffing"], _S466_CARICA, None),
     "org/modelliai": _s466_pagina(["/api/models/roster"], _S466_CARICA, None),
-    "org/modellab": _s466_pagina(
-        ["/api/model-lab/state"], _S466_CARICA, "Nessuna ricetta salvata"
-    ),
-    "org/governor": _s466_pagina(
-        ["/api/contracts/improvement-proposal"], _S466_CARICA, None
-    ),
+    "org/modellab": _s466_pagina(["/api/model-lab/state"], _S466_CARICA, "Nessuna ricetta salvata"),
+    "org/governor": _s466_pagina(["/api/contracts/improvement-proposal"], _S466_CARICA, None),
     "org/durabile": _s466_pagina(
         ["/api/contracts/work-order"], _S466_CARICA, "Nessun ordine di lavoro"
     ),
@@ -343,9 +335,7 @@ STATI_466 = {
         ["/api/remote-agency/state"], _S466_CARICA, "Nessun host configurato"
     ),
     "org/strumenti": _s466_pagina(["/api/tools"], _S466_CARICA, None),
-    "org/sicurezza": _s466_pagina(
-        ["/api/security"], _S466_CARICA, "Nessun freno tirato"
-    ),
+    "org/sicurezza": _s466_pagina(["/api/security"], _S466_CARICA, "Nessun freno tirato"),
     "org/dogfooding": _s466_pagina(["/api/dogfood"], _S466_CARICA, None),
     "org/selfmgmt": _s466_pagina(["/api/model/state"], None, "Nessun artefatto"),
     "org/cognitive": _s466_pagina(["/api/cognitive/state"], None, "nessuna"),
@@ -409,9 +399,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
 
         cls._lmp_archive_dir = Path(cls.token_dir) / "local_models_guscio"
         lmp.DEFAULT_ARCHIVE_DIR = cls._lmp_archive_dir
-        lmp.DEFAULT_SERVER_SETTINGS_PATH = (
-            cls._lmp_archive_dir / "_server_settings.json"
-        )
+        lmp.DEFAULT_SERVER_SETTINGS_PATH = cls._lmp_archive_dir / "_server_settings.json"
 
         cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server_module.Handler)
         cls.httpd.daemon_threads = True
@@ -433,9 +421,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         cls.page.on("pageerror", lambda exc: cls.page_errors.append(str(exc)))
         cls.page.on(
             "console",
-            lambda msg: (
-                cls.console_errors.append(msg.text) if msg.type == "error" else None
-            ),
+            lambda msg: cls.console_errors.append(msg.text) if msg.type == "error" else None,
         )
 
     @classmethod
@@ -615,18 +601,14 @@ class TestGuscioNelBrowser(unittest.TestCase):
             sblocca.set()
             self.page.unroute("**/api/servers", rallenta)
         self.assertTrue(
-            self.page.evaluate(
-                "document.getElementById('modal').classList.contains('hidden')"
-            ),
+            self.page.evaluate("document.getElementById('modal').classList.contains('hidden')"),
             "un openModal in ritardo di un pannello lasciato non deve coprire assistente/pannello",
         )
         # Input dell'utente senza cliccare nulla che possa cambiare pagina.
         self.page.keyboard.press("Shift")
         self.page.evaluate("openModal('<h3>aperto dall utente</h3>')")
         self.assertFalse(
-            self.page.evaluate(
-                "document.getElementById('modal').classList.contains('hidden')"
-            ),
+            self.page.evaluate("document.getElementById('modal').classList.contains('hidden')"),
             "dopo un input dell'utente openModal deve mostrare il modale",
         )
         self.page.evaluate("closeModal()")
@@ -680,22 +662,16 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.click("#nuovoBtn")
         self.page.wait_for_selector("#nuovoDrop [data-nuovo='0']", timeout=2000)
         self.page.click("#nuovoDrop [data-nuovo='0']")
-        self.page.wait_for_function(
-            "location.hash === '#/squadra/agenti'", timeout=2000
-        )
+        self.page.wait_for_function("location.hash === '#/squadra/agenti'", timeout=2000)
         self.assertTrue(
-            self.page.evaluate(
-                "document.getElementById('modal').classList.contains('hidden')"
-            )
+            self.page.evaluate("document.getElementById('modal').classList.contains('hidden')")
         )
         self.page.wait_for_selector("#nName", timeout=2000)
 
     def test_B5_editor_dei_file_senza_errori(self):
         folder = tempfile.mkdtemp()
         (Path(folder) / "prova.txt").write_text("ciao\n", encoding="utf-8")
-        self.call(
-            "POST", "/api/settings", {"key": "cartella_progetto", "value": folder}
-        )
+        self.call("POST", "/api/settings", {"key": "cartella_progetto", "value": folder})
         self._apri()
         self.page.evaluate("vai('progetto', 'file')")
         self.page.wait_for_selector("[data-file]", timeout=8000)
@@ -713,9 +689,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         )
         self.page.fill("#cmdQ", "tracce")
         self.page.keyboard.press("Enter")
-        self.page.wait_for_function(
-            "location.hash === '#/qualita/tracce'", timeout=15000
-        )
+        self.page.wait_for_function("location.hash === '#/qualita/tracce'", timeout=15000)
         # i 30 nomi di oggi, uno per uno, come primo risultato (attese di 15 s:
         # sotto il carico del gate completo una pagina puo' metterci piu' di 5
         # s).
@@ -732,9 +706,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             )
             self.page.keyboard.press("Enter")
             try:
-                self.page.wait_for_function(
-                    f"location.hash === '#/{sez}/{pag}'", timeout=15000
-                )
+                self.page.wait_for_function(f"location.hash === '#/{sez}/{pag}'", timeout=15000)
             except Exception as error:  # diagnosi: quale nome, dove siamo finiti
                 raise AssertionError(
                     f"ricerca {nome!r}: atteso #/{sez}/{pag}, hash="
@@ -803,9 +775,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 "Plancia",
             )
             self.page.click("#menuVoci a[data-vai='org/uffici']")
-            self.page.wait_for_function(
-                "location.hash === '#/org/uffici'", timeout=3000
-            )
+            self.page.wait_for_function("location.hash === '#/org/uffici'", timeout=3000)
             self.assertEqual(
                 self.page.evaluate(
                     "document.querySelector('#menuVoci a[aria-current=page] .lbl').textContent"
@@ -821,9 +791,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             )
             # il logo porta alla Plancia
             self.page.click("#menuLogo")
-            self.page.wait_for_function(
-                "location.hash === '#/plancia/oggi'", timeout=3000
-            )
+            self.page.wait_for_function("location.hash === '#/plancia/oggi'", timeout=3000)
         finally:
             self._ripulisci_vista()
 
@@ -843,28 +811,20 @@ class TestGuscioNelBrowser(unittest.TestCase):
             )
             # la sezione corrente e' aperta da sola, le altre chiuse
             self.assertEqual(
-                self.page.get_attribute(
-                    "#menuVoci [data-sez='plancia']", "aria-expanded"
-                ),
+                self.page.get_attribute("#menuVoci [data-sez='plancia']", "aria-expanded"),
                 "true",
             )
             self.assertEqual(
-                self.page.get_attribute(
-                    "#menuVoci [data-sez='qualita']", "aria-expanded"
-                ),
+                self.page.get_attribute("#menuVoci [data-sez='qualita']", "aria-expanded"),
                 "false",
             )
             self.page.click("#menuVoci [data-sez='qualita']")
             self.assertEqual(
-                self.page.get_attribute(
-                    "#menuVoci [data-sez='qualita']", "aria-expanded"
-                ),
+                self.page.get_attribute("#menuVoci [data-sez='qualita']", "aria-expanded"),
                 "true",
             )
             self.page.click("#menuVoci a[data-vai='qualita/tracce']")
-            self.page.wait_for_function(
-                "location.hash === '#/qualita/tracce'", timeout=3000
-            )
+            self.page.wait_for_function("location.hash === '#/qualita/tracce'", timeout=3000)
             self.assertEqual(
                 self.page.evaluate(
                     "document.querySelector('#menuVoci a.menu-pag[aria-current=page]').textContent"
@@ -875,17 +835,13 @@ class TestGuscioNelBrowser(unittest.TestCase):
             # sola
             self.page.evaluate("vai('progetto', 'file')")
             self.assertEqual(
-                self.page.get_attribute(
-                    "#menuVoci [data-sez='progetto']", "aria-expanded"
-                ),
+                self.page.get_attribute("#menuVoci [data-sez='progetto']", "aria-expanded"),
                 "true",
             )
             # la scelta sopravvive al ricaricamento
             self._apri()
             self.assertEqual(self.page.locator("#menuVoci .sez-gruppo").count(), 10)
-            self.assertEqual(
-                self.page.get_attribute("#vistaFull", "aria-pressed"), "true"
-            )
+            self.assertEqual(self.page.get_attribute("#vistaFull", "aria-pressed"), "true")
             self.page.click("#vistaEss")
             self.assertEqual(
                 self.page.evaluate("localStorage.getItem('hub.menu.vista')"),
@@ -907,9 +863,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             " return s.apply(this, arguments); };"
         )
         try:
-            self.page.goto(
-                self.url + "?_=" + str(time.time_ns()), wait_until="domcontentloaded"
-            )
+            self.page.goto(self.url + "?_=" + str(time.time_ns()), wait_until="domcontentloaded")
             self.page.wait_for_function(
                 "document.getElementById('menuVoci') && SEZIONI.length === 10"
                 " && document.getElementById('menuVoci').children.length > 0",
@@ -925,9 +879,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.__class__.page = self.context.new_page()
             vecchia.close()
             self.__class__.page.on("dialog", _dismiss_dialog)
-            self.__class__.page.on(
-                "pageerror", lambda exc: self.page_errors.append(str(exc))
-            )
+            self.__class__.page.on("pageerror", lambda exc: self.page_errors.append(str(exc)))
 
     def test_B33_testata_e_barra_senza_emoji_con_posizione_aggiornata(self):
         self._apri()
@@ -939,12 +891,8 @@ class TestGuscioNelBrowser(unittest.TestCase):
         )
         import re
 
-        emoji = re.findall(
-            "[\U0001f000-\U0001faff\u2600-\u27bf\u2b50\u2b55\u231a-\u23ff]", testo
-        )
-        self.assertEqual(
-            emoji, [], "il guscio non deve avere emoji: usare SVG a tratto"
-        )
+        emoji = re.findall("[\U0001f000-\U0001faff\u2600-\u27bf\u2b50\u2b55\u231a-\u23ff]", testo)
+        self.assertEqual(emoji, [], "il guscio non deve avere emoji: usare SVG a tratto")
         self.assertEqual(self.page.locator("#permBtn svg").count(), 1)
         for ident in ("permConta", "alertConta"):
             self.assertEqual(self.page.locator(f"#{ident}").count(), 1)
@@ -1006,9 +954,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertIn("attivo", self.page.inner_text("#menuStatoOs"))
         self.page.route(
             "**/api/assistant/v1/status",
-            lambda route: route.fulfill(
-                status=200, content_type="application/json", body="{}"
-            ),
+            lambda route: route.fulfill(status=200, content_type="application/json", body="{}"),
         )
         try:
             self._apri()
@@ -1074,9 +1020,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 riquadri.sort(key=lambda r: r[1])
                 self.assertLessEqual(riquadri[-1][2], 1366, vista)
                 for prima, dopo in zip(riquadri, riquadri[1:]):
-                    self.assertLessEqual(prima[2], dopo[1] + 0.5, f"{vista}: {
-                            prima[0]} copre {
-                            dopo[0]}")
+                    self.assertLessEqual(
+                        prima[2], dopo[1] + 0.5, f"{vista}: {prima[0]} copre {dopo[0]}"
+                    )
                 tagliati = self.page.evaluate(
                     "['.topbar .cmd', '.topbar .modello-chip', '.topbar .freno', '.crumb-top',"
                     " '.menu-piede', '.menu-vista', '#menuVoci', '.stato']"
@@ -1116,14 +1062,10 @@ class TestGuscioNelBrowser(unittest.TestCase):
               return s && s.scrollWidth > s.clientWidth && getComputedStyle(s).overflowX !== 'visible';
             }
             """)
-        self.assertTrue(
-            tablist_scrollable, "le schede Organizzazione devono essere scorribili"
-        )
+        self.assertTrue(tablist_scrollable, "le schede Organizzazione devono essere scorribili")
         self.page.evaluate("document.querySelector('.schede').scrollLeft = 9999")
         self.page.get_by_role("tab", name="DATA CENTER").click()
-        self.page.wait_for_function(
-            "location.hash === '#/org/datacenter'", timeout=2000
-        )
+        self.page.wait_for_function("location.hash === '#/org/datacenter'", timeout=2000)
 
     def test_B10_assistant_panel_shows_offline_when_unreachable(self):
         """T-014/AS-2: nessun `RYZHUK_ASSISTANT_DATA` in questo processo di
@@ -1167,9 +1109,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
                     " && !!document.querySelector(\"[data-ws-sh='s1']\")"
                     " && document.getElementById('wsTabTerm').getAttribute('aria-selected') === 'true'"
                 )
-                self.assertTrue(
-                    stesso, f"il terminale e' cambiato andando su {sezione}/{pagina}"
-                )
+                self.assertTrue(stesso, f"il terminale e' cambiato andando su {sezione}/{pagina}")
             # Il pannello non sta nell'area pagina.
             fuori = self.page.evaluate(
                 "!document.getElementById('paginaCorpo').contains(document.getElementById('workspace'))"
@@ -1205,9 +1145,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             )
             self.assertAlmostEqual(alt, 40, delta=1)
             self.assertTrue(self.page.is_visible("#wsEspandi"))
-            self.assertIn(
-                "spazio di lavoro", self.page.inner_text("#workspace").lower()
-            )
+            self.assertIn("spazio di lavoro", self.page.inner_text("#workspace").lower())
             self._apri()
             self.page.wait_for_selector("#workspace.ridotto")
             self.page.click("#wsEspandi")
@@ -1219,9 +1157,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             )
             self._apri()
             self.page.wait_for_selector("#workspace:not(.ridotto)")
-            self.assertEqual(
-                self.page.get_attribute("#wsTabLog", "aria-selected"), "true"
-            )
+            self.assertEqual(self.page.get_attribute("#wsTabLog", "aria-selected"), "true")
         finally:
             self.page.evaluate("localStorage.removeItem('hub.workspace')")
 
@@ -1311,9 +1247,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             )
             # Il pannello si apre sulla scheda Log.
             self.page.click("[data-err='workspace']")
-            self.assertEqual(
-                self.page.get_attribute("#wsTabLog", "aria-selected"), "true"
-            )
+            self.assertEqual(self.page.get_attribute("#wsTabLog", "aria-selected"), "true")
             # Stato vuoto.
             self.page.unroute("**/api/errors")
             self.page.route(
@@ -1337,9 +1271,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.wait_for_selector("[data-err='riprova']", timeout=8000)
             self.page.unroute("**/api/errors")
             self.page.click("[data-err='riprova']")
-            self.page.wait_for_selector(
-                ".err-vuoto[data-stato='empty'], .err-voce", timeout=8000
-            )
+            self.page.wait_for_selector(".err-vuoto[data-stato='empty'], .err-voce", timeout=8000)
         finally:
             self.page.unroute_all()
             self.page.evaluate("localStorage.removeItem('hub.workspace')")
@@ -1459,9 +1391,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.evaluate("vai('plancia', 'oggi')")
             self.page.wait_for_selector(".pln-tile", timeout=8000)
             self._plancia_dati(missioni, attese, 1.5, 5)
-            self.page.wait_for_selector(
-                "text=Governor: Governor in osservazione.", timeout=8000
-            )
+            self.page.wait_for_selector("text=Governor: Governor in osservazione.", timeout=8000)
             testo = self.page.inner_text("#paginaPropria")
             self.assertIn("Una missione sta lavorando per te.", testo)
             self.assertIn("1 decisione ti aspetta", testo)
@@ -1475,18 +1405,14 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.assertIn("Interrotta", testo)
             self.assertIn("Completata", testo)
             self.assertIn("Direttore chiede: Eseguire un comando", testo)
-            self.assertNotIn(
-                "VRAM", testo, "senza una fonte reale il riquadro VRAM non si disegna"
-            )
+            self.assertNotIn("VRAM", testo, "senza una fonte reale il riquadro VRAM non si disegna")
             self.assertNotIn("Avvisi recenti", testo)
             # Nessun numero dimostrativo: le cifre della tavola non compaiono.
             for finto in ("13 / 15", "€ 1,84", "M-0142", "6,1 / 8,0"):
                 self.assertNotIn(finto, testo)
             # Il riquadro Salute e' un vero collegamento al pannello errori.
             self.assertEqual(
-                self.page.get_attribute(
-                    "a.pln-tile[data-vai='plancia/errori']", "href"
-                ),
+                self.page.get_attribute("a.pln-tile[data-vai='plancia/errori']", "href"),
                 "#/plancia/errori",
             )
             # Le azioni rapide restano tutte.
@@ -1497,9 +1423,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 "Costi",
                 "Chiavi",
             ):
-                self.assertTrue(
-                    self.page.is_visible(f".pln-rapide >> text={etichetta}"), etichetta
-                )
+                self.assertTrue(self.page.is_visible(f".pln-rapide >> text={etichetta}"), etichetta)
             # Le azioni esistenti funzionano: permetti, nega, ferma (con
             # conferma), riprendi.
             self.page.click("[data-plc-yes='w1']")
@@ -1529,14 +1453,10 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 ),
                 chiamate,
             )
-            self.assertTrue(
-                any(u.endswith("/api/missions/aaaa1111bbbb/stop") for u in urls), urls
-            )
+            self.assertTrue(any(u.endswith("/api/missions/aaaa1111bbbb/stop") for u in urls), urls)
             # Il clic sul riquadro Salute porta al pannello errori.
             self.page.click("a.pln-tile[data-vai='plancia/errori']")
-            self.page.wait_for_function(
-                "location.hash === '#/plancia/errori'", timeout=3000
-            )
+            self.page.wait_for_function("location.hash === '#/plancia/errori'", timeout=3000)
             # Stato vuoto: nessuna missione, nessuna decisione, nessuna spesa.
             self.page.evaluate("vai('plancia', 'oggi')")
             self._plancia_dati([], [], 0, 0)
@@ -1556,9 +1476,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.wait_for_selector(
                 "text=Non riesco a leggere lo stato dei componenti", timeout=8000
             )
-            self.assertTrue(
-                self.page.is_visible("a.pln-tile[data-vai='plancia/errori']")
-            )
+            self.assertTrue(self.page.is_visible("a.pln-tile[data-vai='plancia/errori']"))
         finally:
             self.page.unroute_all()
             self.page.evaluate("localStorage.removeItem('hub.workspace')")
@@ -1657,9 +1575,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         richieste = []
 
         def risposta(route, corpo, status=200):
-            route.fulfill(
-                status=status, content_type="application/json", body=json.dumps(corpo)
-            )
+            route.fulfill(status=status, content_type="application/json", body=json.dumps(corpo))
 
         def gestore(route):
             req = route.request
@@ -1688,9 +1604,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 stato["state"] = "online"
                 if stato.get("autonomy_mode") == "emergency_stop":
                     stato["autonomy_mode"] = "supervised"
-            risposta(
-                route, {"decision": {"decision": "allow", "reason": "ok"}, "result": {}}
-            )
+            risposta(route, {"decision": {"decision": "allow", "reason": "ok"}, "result": {}})
 
         self.page.route("**/api/assistant/v1/**", gestore)
         self.addCleanup(lambda: self.page.unroute("**/api/assistant/v1/**", gestore))
@@ -1719,15 +1633,11 @@ class TestGuscioNelBrowser(unittest.TestCase):
         for scheda in ids:
             self.page.click(f"{colonna} [data-asst-scheda='{scheda}']")
             self.assertEqual(
-                self.page.get_attribute(
-                    f"{colonna} [data-asst-scheda='{scheda}']", "aria-current"
-                ),
+                self.page.get_attribute(f"{colonna} [data-asst-scheda='{scheda}']", "aria-current"),
                 "page",
                 f"la scheda {scheda} deve risultare attiva",
             )
-            self.assertEqual(
-                self.page.locator(f"{colonna} [aria-current='page']").count(), 1
-            )
+            self.assertEqual(self.page.locator(f"{colonna} [aria-current='page']").count(), 1)
             self.page.wait_for_function(
                 "document.getElementById('asstContenuto').innerText.trim().length > 0",
                 timeout=8000,
@@ -1756,13 +1666,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self._apri()
         self.page.on("dialog", lambda d: dialoghi.append(d.message))
         self.page.evaluate("vai('assistente', 'pannello')")
-        self.page.wait_for_selector(
-            "#asstBarra [data-asst-azione='emergency_stop']", timeout=8000
-        )
+        self.page.wait_for_selector("#asstBarra [data-asst-azione='emergency_stop']", timeout=8000)
         self.page.wait_for_selector("#asstContenuto .riquadro", timeout=8000)
-        self.assertEqual(
-            self.page.locator("#asstContenuto [data-asst-azione]").count(), 0
-        )
+        self.assertEqual(self.page.locator("#asstContenuto [data-asst-azione]").count(), 0)
         # T-106b: endpoint e commit non fanno parte di AssistantStatusDto: la
         # barra non li mostra
         self.assertNotIn("127.0.0.1:8802", self.page.inner_text("#asstBarra"))
@@ -1780,13 +1686,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
             "document.getElementById('asstStatoBarra').innerText.includes('arresto di emergenza')",
             timeout=8000,
         )
-        self.assertEqual(
-            richieste, [("PATCH", "/config", {"autonomy_mode": "emergency_stop"})]
-        )
+        self.assertEqual(richieste, [("PATCH", "/config", {"autonomy_mode": "emergency_stop"})])
         self.assertEqual(dialoghi, [], "nessun confirm/alert del browser")
-        self.page.wait_for_selector(
-            "#asstBarra [data-asst-azione='resume']", timeout=4000
-        )
+        self.page.wait_for_selector("#asstBarra [data-asst-azione='resume']", timeout=4000)
         self.assertIn("Riprendi da arresto", self.page.inner_text("#asstBarra"))
         self.page.click("#asstBarra [data-asst-azione='resume']")
         self.page.wait_for_function(
@@ -1811,9 +1713,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             modi, ["locked", "manual", "supervised", "mission", "sandbox", "safe_mode"]
         )
         self.assertEqual(
-            self.page.get_attribute(
-                "#asstBarra [data-asst-modo='supervised']", "aria-pressed"
-            ),
+            self.page.get_attribute("#asstBarra [data-asst-modo='supervised']", "aria-pressed"),
             "true",
         )
         self.assertEqual(
@@ -1826,14 +1726,10 @@ class TestGuscioNelBrowser(unittest.TestCase):
             "document.querySelector(\"#asstBarra [data-asst-modo='manual']\").getAttribute('aria-pressed') === 'true'",
             timeout=8000,
         )
-        self.assertEqual(
-            richieste[-1], ("PATCH", "/config", {"autonomy_mode": "manual"})
-        )
+        self.assertEqual(richieste[-1], ("PATCH", "/config", {"autonomy_mode": "manual"}))
         self.page.wait_for_selector("#asstEsito .chip", timeout=4000)
         self.page.click("#asstBarra [data-asst-azione='pause']")
-        self.page.wait_for_selector(
-            "#asstBarra [data-asst-azione='resume']", timeout=8000
-        )
+        self.page.wait_for_selector("#asstBarra [data-asst-azione='resume']", timeout=8000)
         self.assertEqual(richieste[-1], ("POST", "/pause", {}))
         self.assertIn("in pausa", self.page.inner_text("#asstStatoBarra"))
         # sede (T-106b): solo i campi di AssistantStatusDto; niente percorso,
@@ -1860,12 +1756,8 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertEqual(self.page.locator("[data-asst-salva-percorso]").count(), 0)
         # riquadro Neural Core con il grafo reale e niente auto-miglioramento
         # inventato
-        self.assertEqual(
-            self.page.locator("#asstContenuto .asst-nc svg circle").count() >= 3, True
-        )
-        self.assertIn(
-            "3 nodi · 2 relazioni", self.page.inner_text("#asstContenuto .asst-nc")
-        )
+        self.assertEqual(self.page.locator("#asstContenuto .asst-nc svg circle").count() >= 3, True)
+        self.assertIn("3 nodi · 2 relazioni", self.page.inner_text("#asstContenuto .asst-nc"))
         self.assertNotIn("Auto-miglioramento", self.page.inner_text("#asstContenuto"))
         self.page.click("[data-asst-vai='neuralcore']")
         self.assertEqual(
@@ -1994,9 +1886,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
 
     def _mocka_memoria(self, ricordi=None, coda=None):
         """Restituisce l'elenco delle richieste mutanti: (metodo, percorso+query, corpo)."""
-        ricordi = json.loads(
-            json.dumps(self._RICORDI_FINTI if ricordi is None else ricordi)
-        )
+        ricordi = json.loads(json.dumps(self._RICORDI_FINTI if ricordi is None else ricordi))
         coda = json.loads(json.dumps(self._CODA_FINTA if coda is None else coda))
         mutanti = []
 
@@ -2078,9 +1968,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             timeout=4000,
         )
         # clic sul nodo: scheda con i metadati veri (nessun campo inventato)
-        self.page.click(
-            "#memVista svg .mem-nodo[data-mem-nodo='m-uno'] circle:nth-of-type(2)"
-        )
+        self.page.click("#memVista svg .mem-nodo[data-mem-nodo='m-uno'] circle:nth-of-type(2)")
         self.page.wait_for_selector("#memHScheda", timeout=4000)
         scheda = self.page.inner_text("#memScheda")
         self.assertIn("Decisione di prova", scheda)
@@ -2113,9 +2001,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self._apri_scheda_assistant("memory")
         self.page.on("dialog", lambda d: dialoghi.append(d.message))
         self.page.wait_for_selector("#memVista svg .mem-nodo", timeout=8000)
-        self.page.click(
-            "#memVista svg .mem-nodo[data-mem-nodo='m-uno'] circle:nth-of-type(2)"
-        )
+        self.page.click("#memVista svg .mem-nodo[data-mem-nodo='m-uno'] circle:nth-of-type(2)")
         self.page.wait_for_selector("#memDArchivia", timeout=4000)
         self.assertIn("pericolosa", self.page.get_attribute("#memDArchivia", "class"))
         self.page.click("#memDArchivia")
@@ -2148,15 +2034,11 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertIn("segreto rilevato nel testo", testo)
         # «Archivia» esiste solo dove la voce ha un ricordo di riferimento
         self.assertEqual(
-            self.page.locator(
-                "[data-mem-decidi='q-uno'][data-mem-azione='archive']"
-            ).count(),
+            self.page.locator("[data-mem-decidi='q-uno'][data-mem-azione='archive']").count(),
             0,
         )
         self.assertEqual(
-            self.page.locator(
-                "[data-mem-decidi='q-due'][data-mem-azione='archive']"
-            ).count(),
+            self.page.locator("[data-mem-decidi='q-due'][data-mem-azione='archive']").count(),
             1,
         )
         self.page.click("[data-mem-decidi='q-uno'][data-mem-azione='approve']")
@@ -2168,12 +2050,8 @@ class TestGuscioNelBrowser(unittest.TestCase):
             state="detached",
             timeout=4000,
         )
-        self.assertEqual(
-            mutanti, [("POST", "/review-queue/q-uno/decide", {"action": "approve"})]
-        )
-        self.assertIn(
-            "Deciso da operatore (approve)", self.page.inner_text("#memCodaLista")
-        )
+        self.assertEqual(mutanti, [("POST", "/review-queue/q-uno/decide", {"action": "approve"})])
+        self.assertIn("Deciso da operatore (approve)", self.page.inner_text("#memCodaLista"))
         self.assertIn("1 da decidere", self.page.inner_text("#memHCoda >> xpath=.."))
 
     def test_B11h_memoria_stati_vuoto_e_senza_permesso(self):
@@ -2183,9 +2061,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         def gestore(route):
             percorso = route.request.url.split("/api/memory", 1)[1].split("?")[0]
             if percorso == "/search":
-                route.fulfill(
-                    status=200, content_type="application/json", body='{"results": []}'
-                )
+                route.fulfill(status=200, content_type="application/json", body='{"results": []}')
             else:
                 route.fulfill(
                     status=403,
@@ -2256,22 +2132,16 @@ class TestGuscioNelBrowser(unittest.TestCase):
             if percorso.startswith("/events") or percorso.startswith("/graph/events"):
                 route.abort()
             elif req.method == "GET" and percorso == "/graph":
-                route.fulfill(
-                    status=200, content_type="application/json", body=json.dumps(grafo)
-                )
+                route.fulfill(status=200, content_type="application/json", body=json.dumps(grafo))
             elif req.method == "GET" and percorso.startswith("/nodes/"):
-                nodo = next(
-                    n for n in grafo["nodes"] if n["id"] == percorso[len("/nodes/") :]
-                )
+                nodo = next(n for n in grafo["nodes"] if n["id"] == percorso[len("/nodes/") :])
                 nodo = dict(
                     nodo,
                     risk_level="high",
                     config_ref="cfg/permissions",
                     metrics={"richieste": 4},
                 )
-                route.fulfill(
-                    status=200, content_type="application/json", body=json.dumps(nodo)
-                )
+                route.fulfill(status=200, content_type="application/json", body=json.dumps(nodo))
             elif req.method == "POST":
                 azioni.append((req.method, percorso))
                 route.fulfill(
@@ -2293,9 +2163,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector("#neuralGrafoBox canvas", timeout=8000)
         self.assertEqual(self.page.evaluate("neuralCy.nodes('.nc-mock').length"), 1)
         self.assertEqual(
-            self.page.evaluate(
-                "neuralCy.nodes('.nc-mock').first().style('border-style')"
-            ),
+            self.page.evaluate("neuralCy.nodes('.nc-mock').first().style('border-style')"),
             "dashed",
         )
         self.assertIn(
@@ -2316,14 +2184,10 @@ class TestGuscioNelBrowser(unittest.TestCase):
         )
         self.assertIn("non espone azioni", self.page.inner_text("#neuralDettaglio"))
         self.page.click("#neuralListaBox button[data-nc-nodo='permission:write_files']")
-        self.page.wait_for_selector(
-            "#neuralDettaglio [data-nc-azione='enable']", timeout=4000
-        )
+        self.page.wait_for_selector("#neuralDettaglio [data-nc-azione='enable']", timeout=4000)
         self.assertIn("richieste", self.page.inner_text("#neuralDettaglio"))
         self.assertIn("cfg/permissions", self.page.inner_text("#neuralDettaglio"))
-        self.assertEqual(
-            self.page.locator("#neuralDettaglio [data-nc-azione='test']").count(), 0
-        )
+        self.assertEqual(self.page.locator("#neuralDettaglio [data-nc-azione='test']").count(), 0)
         self.page.click("#neuralDettaglio [data-nc-azione='enable']")
         self.page.wait_for_selector("#ncConfermaAzione", timeout=4000)
         self.assertEqual(azioni, [])
@@ -2332,9 +2196,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             if azioni:
                 break
             self.page.wait_for_timeout(100)
-        self.assertEqual(
-            azioni, [("POST", "/nodes/permission:write_files/actions/enable")]
-        )
+        self.assertEqual(azioni, [("POST", "/nodes/permission:write_files/actions/enable")])
 
     # -- T-106c: Approvazioni, Permessi, Snapshot, Strumenti/MCP, Registro modelli ----
 
@@ -2346,9 +2208,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
 
         def gestore(route):
             req = route.request
-            percorso = urllib.parse.unquote(
-                req.url.split("/api/assistant/v1", 1)[1].split("?")[0]
-            )
+            percorso = urllib.parse.unquote(req.url.split("/api/assistant/v1", 1)[1].split("?")[0])
             if percorso.startswith("/events") or percorso.startswith("/graph/events"):
                 route.abort()
                 return
@@ -2450,31 +2310,19 @@ class TestGuscioNelBrowser(unittest.TestCase):
         ):
             self.assertIn(atteso, testo)
         self.assertIn("scaduta", self.page.inner_text("[data-appr='ap-2']"))
-        self.assertTrue(
-            self.page.is_disabled("[data-appr='ap-2'] [data-as-az='approve']")
-        )
-        self.assertNotIn(
-            "in arrivo", self.page.inner_text("[data-asst-scheda='approvals']")
-        )
-        self.assertEqual(
-            self.page.inner_text("[data-asst-scheda='approvals'] .asst-conta"), "2"
-        )
+        self.assertTrue(self.page.is_disabled("[data-appr='ap-2'] [data-as-az='approve']"))
+        self.assertNotIn("in arrivo", self.page.inner_text("[data-asst-scheda='approvals']"))
+        self.assertEqual(self.page.inner_text("[data-asst-scheda='approvals'] .asst-conta"), "2")
         self._cattura_scheda("approvazioni")
         self.page.click("[data-appr='ap-1'] [data-as-az='approve']")
         self.page.wait_for_selector("#asConfSi", timeout=4000)
         self.assertEqual(mutanti, [], "nulla parte prima della conferma")
         self.assertIn("Passare il modello a stable", self.page.inner_text("#sheet"))
         self.page.click("#asConfSi")
-        self.page.wait_for_selector(
-            "[data-appr='ap-1']", state="detached", timeout=4000
-        )
-        self.assertEqual(
-            mutanti, [("POST", "/approvals/ap-1/approve", {"current_hash": "h-uno"})]
-        )
+        self.page.wait_for_selector("[data-appr='ap-1']", state="detached", timeout=4000)
+        self.assertEqual(mutanti, [("POST", "/approvals/ap-1/approve", {"current_hash": "h-uno"})])
         self.assertIn("Approvata", self.page.inner_text("#asEsito"))
-        self.assertEqual(
-            self.page.inner_text("[data-asst-scheda='approvals'] .asst-conta"), "1"
-        )
+        self.assertEqual(self.page.inner_text("[data-asst-scheda='approvals'] .asst-conta"), "1")
         self.page.click("[data-appr='ap-2'] [data-as-az='deny']")
         self.page.wait_for_function(
             "document.getElementById('asstContenuto').innerText.includes('Nessuna approvazione in attesa')",
@@ -2482,9 +2330,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         )
         self.assertEqual(mutanti[-1], ("POST", "/approvals/ap-2/deny", None))
         self.assertIn("Richiesta negata", self.page.inner_text("#asEsito"))
-        self.assertEqual(
-            self.page.locator("[data-asst-scheda='approvals'] .asst-conta").count(), 0
-        )
+        self.assertEqual(self.page.locator("[data-asst-scheda='approvals'] .asst-conta").count(), 0)
 
     def test_B11k_permessi_modifica_con_riepilogo_e_decisione(self):
         """T-106c: ogni modifica ai permessi mostra la differenza nel modale e
@@ -2648,9 +2494,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector("[data-snap='snap-1']", timeout=8000)
         self.assertEqual(self.page.locator("[data-snap]").count(), 2)
         self.assertIn("automatico", self.page.inner_text("[data-snap='snap-2']"))
-        self.assertNotIn(
-            "in arrivo", self.page.inner_text("[data-asst-scheda='snapshots']")
-        )
+        self.assertNotIn("in arrivo", self.page.inner_text("[data-asst-scheda='snapshots']"))
         self._cattura_scheda("snapshot")
         self.page.click("#asSnapCrea")
         self.page.wait_for_selector("[data-snap='snap-3']", timeout=4000)
@@ -2755,12 +2599,8 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self._apri_scheda_assistant("tools")
         self.page.wait_for_selector("[data-tool='shell.run']", timeout=8000)
         self.page.wait_for_selector("[data-mcp='fsmcp']", timeout=8000)
-        self.assertNotIn(
-            "in arrivo", self.page.inner_text("[data-asst-scheda='tools']")
-        )
-        self.assertIn(
-            "rischio critico", self.page.inner_text("[data-tool='shell.run']")
-        )
+        self.assertNotIn("in arrivo", self.page.inner_text("[data-asst-scheda='tools']"))
+        self.assertIn("rischio critico", self.page.inner_text("[data-tool='shell.run']"))
         self.assertIn("non consentito", self.page.inner_text("[data-tool='shell.run']"))
         self.assertIn("timeout", self.page.inner_text("[data-mcp='fsmcp']"))
         self._cattura_scheda("strumenti")
@@ -2788,9 +2628,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.click("#asToolEsporta")
         percorso_file = scarico.value.path()
         self.assertEqual(scarico.value.suggested_filename, "ryzhuk-strumenti.json")
-        self.assertEqual(
-            json.loads(Path(percorso_file).read_text(encoding="utf-8")), strumenti
-        )
+        self.assertEqual(json.loads(Path(percorso_file).read_text(encoding="utf-8")), strumenti)
         # importa
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp) / "strumenti.json"
@@ -2820,9 +2658,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.click("#asMcpNuovo")
         self.page.wait_for_selector("#asMcpId", timeout=4000)
         self.assertEqual(
-            self.page.locator(
-                "#sheet .campo-percorso[data-kind='file'] [data-sfoglia]"
-            ).count(),
+            self.page.locator("#sheet .campo-percorso[data-kind='file'] [data-sfoglia]").count(),
             1,
         )
         self.page.click("#asModSi")
@@ -2855,9 +2691,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             )
         )
         self.page.click("#asConfSi")
-        self.page.wait_for_selector(
-            "[data-mcp='nuovo']", state="detached", timeout=4000
-        )
+        self.page.wait_for_selector("[data-mcp='nuovo']", state="detached", timeout=4000)
         self.assertEqual(mutanti[-1], ("DELETE", "/mcp/servers/nuovo", None))
 
     def test_B11n_registro_modelli_affianca_l_instradamento(self):
@@ -2935,9 +2769,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         mutanti = self._mocka_schede(rotte)
         self._apri_scheda_assistant("models")
         self.page.wait_for_selector("#rtrBtn", timeout=8000)
-        self.assertNotIn(
-            "in arrivo", self.page.inner_text("[data-asst-scheda='models']")
-        )
+        self.assertNotIn("in arrivo", self.page.inner_text("[data-asst-scheda='models']"))
         self.page.click("#asModVistaReg")
         self.page.wait_for_selector("[data-model='qwen3.5:9b']", timeout=4000)
         self.assertIn("primario", self.page.inner_text("[data-model='qwen3.5:9b']"))
@@ -2960,9 +2792,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             "document.querySelector(\"[data-model='qwen3.5:9b']\").innerText.includes('0.2')",
             timeout=4000,
         )
-        self.assertEqual(
-            mutanti[1], ("PATCH", "/models/qwen3.5:9b", {"temperature": 0.2})
-        )
+        self.assertEqual(mutanti[1], ("PATCH", "/models/qwen3.5:9b", {"temperature": 0.2}))
         self.page.click("[data-model='qwen3.5:9b'] [data-as-az='mod-modifica']")
         self.page.select_option("#asModStato", "stable")
         self.page.click("#asModSi")
@@ -2970,16 +2800,12 @@ class TestGuscioNelBrowser(unittest.TestCase):
             "document.getElementById('asEsito').innerText.includes('in attesa di approvazione')",
             timeout=4000,
         )
-        self.assertEqual(
-            mutanti[2], ("PATCH", "/models/qwen3.5:9b", {"status": "stable"})
-        )
+        self.assertEqual(mutanti[2], ("PATCH", "/models/qwen3.5:9b", {"status": "stable"}))
         # scopri e registra
         self.page.click("#asModScopri")
         self.page.click("#asModSi")
         self.page.wait_for_selector("#asScoperti", timeout=4000)
-        self.assertEqual(
-            mutanti[3], ("POST", "/models/discover", {"provider": "ollama"})
-        )
+        self.assertEqual(mutanti[3], ("POST", "/models/discover", {"provider": "ollama"}))
         self.page.click("#asScoperti [data-as-az='mod-registra']")
         self.page.select_option("#asRgRuolo", "coder")
         self.page.click("#asModSi")
@@ -3000,9 +2826,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             )
         )
         self.page.click("#asConfSi")
-        self.page.wait_for_selector(
-            "[data-model='llama3:8b']", state="detached", timeout=4000
-        )
+        self.page.wait_for_selector("[data-model='llama3:8b']", state="detached", timeout=4000)
         self.assertEqual(mutanti[5], ("DELETE", "/models/llama3:8b", None))
         # torna all'instradamento: la sezione T-018a resta
         self.page.click("#asModVistaRoute")
@@ -3045,9 +2869,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             timeout=4000,
         )
         self.assertEqual(self.page.locator("#asSnapCrea").count(), 1)
-        self.assertTrue(
-            self.page.is_disabled("#asSnapCrea"), "senza elenco non si crea nulla"
-        )
+        self.assertTrue(self.page.is_disabled("#asSnapCrea"), "senza elenco non si crea nulla")
         self.page.click("[data-asst-scheda='tools']")
         self.page.wait_for_function(
             "document.getElementById('asstContenuto').innerText.includes('Nessuno strumento registrato')",
@@ -3258,9 +3080,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         # parallelo: non si puo' assumere che l'ultima richiesta registrata sia
         # la nostra, va cercata per percorso.
         richieste = [
-            r
-            for r in _FakeAssistantService.received
-            if r["path"] == "/v1/assistant/models/route"
+            r for r in _FakeAssistantService.received if r["path"] == "/v1/assistant/models/route"
         ]
         self.assertTrue(richieste, "nessuna richiesta registrata su /models/route")
         self.assertEqual(json.loads(richieste[-1]["body"])["role"], "coder")
@@ -3286,9 +3106,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             "document.getElementById('rtrRuolo').value = 'governor_advisor';"
             " document.getElementById('rtrBtn').click();"
         )
-        self.page.wait_for_selector(
-            "text=nessun modello idoneo per governor_advisor", timeout=8000
-        )
+        self.page.wait_for_selector("text=nessun modello idoneo per governor_advisor", timeout=8000)
         testo = self.page.inner_text("#asstContenuto")
         self.assertNotIn("undefined", testo)
         self.assertNotIn("local-coder-7b", testo)
@@ -3318,14 +3136,10 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.assertIn("4000", testo)
         self.assertNotIn("undefined", testo)
         richieste = [
-            r
-            for r in _FakeAssistantService.received
-            if r["path"] == "/v1/assistant/context/build"
+            r for r in _FakeAssistantService.received if r["path"] == "/v1/assistant/context/build"
         ]
         self.assertTrue(richieste, "nessuna richiesta registrata su /context/build")
-        self.assertEqual(
-            json.loads(richieste[-1]["body"])["query"], "come funziona il router?"
-        )
+        self.assertEqual(json.loads(richieste[-1]["body"])["query"], "come funziona il router?")
 
     def test_B19_anteprima_contesto_503_mostra_lo_stato_dedicato(self):
         """Ryzhuk OS irraggiungibile lato Adapter (423/offline): 503 esplicito
@@ -3370,9 +3184,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector("#memQuery", timeout=8000)
         # T-106b: la vista predefinita e' il grafo; queste prove leggono testi
         # e campi, quindi passano all'Elenco (il grafo ha le sue prove).
-        self.page.wait_for_function(
-            "assistantMemRicercaStato !== 'loading'", timeout=8000
-        )
+        self.page.wait_for_function("assistantMemRicercaStato !== 'loading'", timeout=8000)
         self.page.click("#memVistaElenco")
 
     def test_B20_memory_ricerca_mostra_i_risultati(self):
@@ -3472,8 +3284,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector("#memCodaStato", timeout=8000)
         self.page.select_option("#memCodaStato", "sensitive")
         self.page.wait_for_function(
-            f"document.getElementById('memCodaLista').innerText.includes({
-                marker!r})", timeout=8000
+            f"document.getElementById('memCodaLista').innerText.includes({marker!r})", timeout=8000
         )
         testo_coda = self.page.inner_text("#memCodaLista")
         self.assertIn("sensitive", testo_coda)
@@ -3494,9 +3305,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         # ha inizializzato lo Store (puo' differire quando i test girano
         # insieme ad altri moduli che importano ryzhuk_os.server per primi):
         # qui conta solo che la decisione sia stata registrata, non chi sia.
-        self.assertRegex(
-            self.page.inner_text("#memCodaLista"), r"Deciso da \S+ \(approve\)"
-        )
+        self.assertRegex(self.page.inner_text("#memCodaLista"), r"Deciso da \S+ \(approve\)")
         # Effetto reale: l'approvazione ha scritto un ricordo vero e cercabile,
         # con il testo in chiaro (mai piu' mascherato fuori dalla coda).
         cerca_status, cerca_data = self.call(
@@ -3532,9 +3341,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.addCleanup(lambda: path.unlink(missing_ok=True))
         return str(path)
 
-    def _compila_form_bundle(
-        self, division: str, golden_path: str, *, mean_score: float = 0.9
-    ):
+    def _compila_form_bundle(self, division: str, golden_path: str, *, mean_score: float = 0.9):
         self.page.fill("#bnDivision", division)
         self.page.select_option("#bnOrigin", "web")
         self.page.fill("#bnVersion", "1.0.0")
@@ -3640,9 +3447,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         )
         self.page.click("#bnApprove")
         self.page.wait_for_selector("text=Anteprima scaduta", timeout=8000)
-        self.assertFalse(
-            out_path.exists(), "l'export non deve partire con un'anteprima scaduta"
-        )
+        self.assertFalse(out_path.exists(), "l'export non deve partire con un'anteprima scaduta")
 
     # -- Modelli locali (T-041a, RFC-011 SS3.1-SS3.4) ------------------------
 
@@ -3998,9 +3803,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             ),
             ["interna"],
         )
-        self.page.wait_for_function(
-            "!document.getElementById('pcUsa').disabled", timeout=5000
-        )
+        self.page.wait_for_function("!document.getElementById('pcUsa').disabled", timeout=5000)
         self.page.click("#pcUsa")
         self.page.wait_for_selector("#pcVelo", state="detached", timeout=5000)
         self.assertEqual(self.page.input_value("#tCampo"), str(base / "beta"))
@@ -4010,9 +3813,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         )
         stato = self.page.inner_text("#tProva .cp-stato")
         self.assertIn("esiste", stato)
-        self.assertEqual(
-            self.page.get_attribute("#tProva .cp-stato", "data-stato"), "ok"
-        )
+        self.assertEqual(self.page.get_attribute("#tProva .cp-stato", "data-stato"), "ok")
         self.assertIsNone(self.page.get_attribute("#tCampo", "aria-invalid"))
 
     def test_T103_clic_e_invio_entra_nella_cartella_e_invio_nel_campo_conferma(self):
@@ -4027,9 +3828,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector(
             "#pcRighe .pc-stato", timeout=5000
         )  # vuota: nessuna sottocartella
-        self.page.wait_for_function(
-            "!document.getElementById('pcUsa').disabled", timeout=5000
-        )
+        self.page.wait_for_function("!document.getElementById('pcUsa').disabled", timeout=5000)
         self.page.focus("#pcPercorso")
         self.page.keyboard.press("Enter")  # Invio nel campo: conferma
         self.page.wait_for_selector("#pcVelo", state="detached", timeout=5000)
@@ -4059,9 +3858,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.fill("#pcNuovaNome", "gamma")
         self.page.keyboard.press("Enter")
         self.page.wait_for_selector("#pcRighe .pc-riga:has-text('gamma')", timeout=5000)
-        self.assertTrue(
-            (base / "gamma").is_dir(), "la cartella deve esistere davvero su disco"
-        )
+        self.assertTrue((base / "gamma").is_dir(), "la cartella deve esistere davvero su disco")
         self._attendi_percorso(base / "gamma")
         # una seconda volta: il server risponde 409 e il modale lo dice, senza
         # finestre native
@@ -4096,18 +3893,14 @@ class TestGuscioNelBrowser(unittest.TestCase):
         )
         self.assertEqual(nomi, ["alfa", "beta", "modello.gguf"])
         self.page.click("#pcVelo [data-pc=nascoste]")
-        self.page.wait_for_selector(
-            "#pcRighe .pc-riga:has-text('.segreta')", timeout=5000
-        )
+        self.page.wait_for_selector("#pcRighe .pc-riga:has-text('.segreta')", timeout=5000)
         self.assertEqual(
             self.page.get_attribute("#pcVelo [data-pc=nascoste]", "aria-pressed"),
             "true",
         )
         self.page.click("#pcRighe .pc-riga:has-text('modello.gguf')")
         self._attendi_percorso(base / "modello.gguf")
-        self.page.wait_for_function(
-            "!document.getElementById('pcUsa').disabled", timeout=5000
-        )
+        self.page.wait_for_function("!document.getElementById('pcUsa').disabled", timeout=5000)
         self.page.click("#pcUsa")
         self.page.wait_for_selector("#pcVelo", state="detached", timeout=5000)
         self.assertEqual(self.page.input_value("#tCampo"), str(base / "modello.gguf"))
@@ -4157,12 +3950,8 @@ class TestGuscioNelBrowser(unittest.TestCase):
                     arg=stato,
                     timeout=5000,
                 )
-                self.assertTrue(
-                    self.page.inner_text("#tProva .cp-stato").startswith(simbolo)
-                )
-        self.assertEqual(
-            self.page.get_attribute("#tProva .campo-percorso", "data-stato"), "warn"
-        )
+                self.assertTrue(self.page.inner_text("#tProva .cp-stato").startswith(simbolo))
+        self.assertEqual(self.page.get_attribute("#tProva .campo-percorso", "data-stato"), "warn")
         self.page.fill("#tCampo", "relativa/non-va")
         self.page.wait_for_function(
             "document.getElementById('tCampo').getAttribute('aria-invalid') === 'true'",
@@ -4187,9 +3976,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             campo = self.page.locator(f".campo-percorso:has(#set_{chiave})")
             self.assertEqual(campo.get_attribute("data-kind"), kind)
             self.assertEqual(campo.locator("[data-sfoglia]").count(), 1)
-            self.assertEqual(
-                self.page.get_attribute(f"#set_{chiave}", "data-txt"), chiave
-            )
+            self.assertEqual(self.page.get_attribute(f"#set_{chiave}", "data-txt"), chiave)
         # le chiavi sono quelle vere delle impostazioni
         _stato, permessi = self.call("GET", "/api/panel")
         chiavi = {r["key"] for r in permessi["settings"]}
@@ -4211,13 +3998,12 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.wait_for_selector("#pcVelo [role=dialog]", timeout=5000)
         self.page.wait_for_selector("#pcRighe[aria-busy=false]", timeout=5000)
         self.page.fill("#pcPercorso", str(base / "con spazio"))
-        self.page.wait_for_function(
-            "!document.getElementById('pcUsa').disabled", timeout=5000
-        )
+        self.page.wait_for_function("!document.getElementById('pcUsa').disabled", timeout=5000)
         self.page.click("#pcUsa")
         self.page.wait_for_selector("#pcVelo", state="detached", timeout=5000)
-        self.assertEqual(self.page.input_value("#svCmd"), f'npx server "{
-                base / "con spazio"}" --fine')
+        self.assertEqual(
+            self.page.input_value("#svCmd"), f'npx server "{base / "con spazio"}" --fine'
+        )
 
     def test_T101b_la_sessione_del_terminale_sopravvive_al_ricaricamento(self):
         """T-101b: «+» crea una sessione nel server, ricaricare la pagina la
@@ -4227,9 +4013,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         try:
             self.page.click("#wsNuova")
             self.page.wait_for_selector("[data-ws-sh='s1']", timeout=8000)
-            self.page.wait_for_selector(
-                ".ws-termbox .xterm-helper-textarea", state="attached"
-            )
+            self.page.wait_for_selector(".ws-termbox .xterm-helper-textarea", state="attached")
             self.page.focus(".ws-termbox .xterm-helper-textarea")
             self.page.keyboard.type("echo ciao")
             self.page.keyboard.press("Enter")
@@ -4274,9 +4058,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         self.page.evaluate("localStorage.removeItem('hub.workspace')")
         try:
             self.page.click("#wsNuova")
-            self.page.wait_for_selector(
-                ".ws-termbox .xterm-helper-textarea", state="attached"
-            )
+            self.page.wait_for_selector(".ws-termbox .xterm-helper-textarea", state="attached")
             self.page.focus(".ws-termbox .xterm-helper-textarea")
             self.page.keyboard.type("exit")
             self.page.keyboard.press("Enter")
@@ -4285,9 +4067,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             _stato, prima = self.call("GET", "/api/terminal-sessions")
             vecchia = prima["sessions"][0]["id"]
             self.page.click("[data-ws-riapri]")
-            self.page.wait_for_selector(
-                "[data-ws-riapri]", state="detached", timeout=10000
-            )
+            self.page.wait_for_selector("[data-ws-riapri]", state="detached", timeout=10000)
             self.page.wait_for_function(
                 "document.querySelectorAll('[data-ws-sh]').length === 1", timeout=10000
             )
@@ -4312,12 +4092,8 @@ class TestGuscioNelBrowser(unittest.TestCase):
     def test_T105_file_md_si_apre_senza_errori_js(self):
         """Progetto > File: un .md apre l'editor CodeMirror senza «lang is not iterable»."""
         folder = tempfile.mkdtemp()
-        (Path(folder) / "nota.md").write_text(
-            "# Titolo\n\ntesto **grassetto**\n", encoding="utf-8"
-        )
-        self.call(
-            "POST", "/api/settings", {"key": "cartella_progetto", "value": folder}
-        )
+        (Path(folder) / "nota.md").write_text("# Titolo\n\ntesto **grassetto**\n", encoding="utf-8")
+        self.call("POST", "/api/settings", {"key": "cartella_progetto", "value": folder})
         self._apri()
         prima = len(self.page_errors)
         self.page.evaluate("vai('progetto', 'file')")
@@ -4400,9 +4176,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.page.wait_for_selector("[data-nuova-missione]", timeout=8000)
             self.page.click("[data-nuova-missione]")
             self.page.wait_for_selector(".pg-miss", timeout=8000)
-            self.assertEqual(
-                self.page.locator(".pg-miss > section, .pg-miss > aside").count(), 3
-            )
+            self.assertEqual(self.page.locator(".pg-miss > section, .pg-miss > aside").count(), 3)
             self.assertEqual(self.page.locator("button.primary:visible").count(), 1)
             self.page.fill("#mGoal", "Sistema la home")
             self.page.fill("#mAgents", "3")
@@ -4458,9 +4232,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         def stato(route):
             risposta = route.fetch()
             dati = risposta.json()
-            dati["agents"] = [
-                {"id": "agT105", "name": "Analista", "enabled": True, "ready": True}
-            ]
+            dati["agents"] = [{"id": "agT105", "name": "Analista", "enabled": True, "ready": True}]
             route.fulfill(response=risposta, body=_json.dumps(dati))
 
         self._apri()
@@ -4477,9 +4249,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 "Proprietà del nodo",
                 "Esecuzione",
             ):
-                self.assertTrue(
-                    self.page.locator(f"[aria-label='{parte}']").count() >= 1, parte
-                )
+                self.assertTrue(self.page.locator(f"[aria-label='{parte}']").count() >= 1, parte)
             self.assertIn("da sistemare", self.page.inner_text("#wfValido"))
             self.page.fill("#wfName", nome)
             self.page.click("[data-wfadd='agent']")
@@ -4505,16 +4275,14 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.assertEqual(grafo["nodes"][0]["text"], "riassumi il progetto")
             self.assertEqual(len(grafo["edges"]), 1)
             # registro per nodo dell'esecuzione (evento dal server)
-            self.page.evaluate(f"wfLiveNode({
-                    runId:'r1', nodeId:{
-                        _json.dumps(primo)}, status:'fatto', text:'esito del passo'} )")
+            self.page.evaluate(
+                f"wfLiveNode({{runId:'r1', nodeId:{_json.dumps(primo)}, status:'fatto', text:'esito del passo'}} )"
+            )
             self.assertIn("esito del passo", self.page.inner_text("#wfRighe"))
             # eliminare un flusso salvato chiede conferma nell'app
             self.page.click("#wfIndietro")
             self.page.wait_for_selector("[data-wfdel]", timeout=8000)
-            self.page.locator(
-                f"[data-wfcard='{salvato[0]['id']}'] [data-wfdel]"
-            ).click()
+            self.page.locator(f"[data-wfcard='{salvato[0]['id']}'] [data-wfdel]").click()
             self.page.wait_for_selector("[data-wfdelsi]", timeout=5000)
             self.page.click("[data-wfdelsi]")
             for _ in range(50):
@@ -4575,9 +4343,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         stato = {"settings_ok": True, "rev": 3}
 
         def json_ok(route, corpo, status=200):
-            route.fulfill(
-                status=status, content_type="application/json", body=_json.dumps(corpo)
-            )
+            route.fulfill(status=status, content_type="application/json", body=_json.dumps(corpo))
 
         def profili(route):
             req, url = route.request, route.request.url
@@ -4688,17 +4454,13 @@ class TestGuscioNelBrowser(unittest.TestCase):
         def stato(route):
             risposta = route.fetch()
             dati = risposta.json()
-            dati["agents"] = [
-                {"id": "agT105b", "name": "Analista", "enabled": True, "ready": True}
-            ]
+            dati["agents"] = [{"id": "agT105b", "name": "Analista", "enabled": True, "ready": True}]
             route.fulfill(response=risposta, body=_json.dumps(dati))
 
         # Il test precedente lascia in localStorage la sua pagina («squadra/modelli»): al caricamento
         # l'app la riapre e il suo pannello, che carica in ritardo, coprirebbe l'editor. Si riparte
         # da una pagina che non carica nulla.
-        self.page.evaluate(
-            "try { localStorage.setItem('hub.nav', 'plancia/oggi'); } catch (e) {}"
-        )
+        self.page.evaluate("try { localStorage.setItem('hub.nav', 'plancia/oggi'); } catch (e) {}")
         self._apri()
         self.page.route("**/api/state", stato)
         nome = f"Preset T105b {uuid_module.uuid4().hex[:6]}"
@@ -4711,9 +4473,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.assertGreaterEqual(self.page.locator("[data-wfusa]").count(), 4)
             # flusso vuoto: «Usa» parte senza chiedere conferma
             self.page.click("[data-wfusa='programmazione']")
-            self.assertEqual(
-                self.page.locator("#wfPresetConf [data-wfusasi]").count(), 0
-            )
+            self.assertEqual(self.page.locator("#wfPresetConf [data-wfusasi]").count(), 0)
             self.assertEqual(
                 self.page.evaluate("wf.nodes.map(n => n.id).join()"),
                 "capisci,implementa,verifica",
@@ -4737,9 +4497,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             # salvataggio
             self.page.fill("#wfF_retry", "-1")
             self.page.press("#wfF_retry", "Tab")
-            self.assertEqual(
-                self.page.get_attribute("#wfF_retry", "aria-invalid"), "true"
-            )
+            self.assertEqual(self.page.get_attribute("#wfF_retry", "aria-invalid"), "true")
             self.assertEqual(self.page.evaluate("wf.nodes[1].retry"), 2)
             self.assertIn("da sistemare", self.page.inner_text("#wfValido"))
             self.page.fill("#wfName", nome)
@@ -4749,15 +4507,11 @@ class TestGuscioNelBrowser(unittest.TestCase):
             self.assertFalse([f for f in lista["workflows"] if f["name"] == nome])
             self.page.fill("#wfF_retry", "2")
             self.page.press("#wfF_retry", "Tab")
-            self.assertEqual(
-                self.page.get_attribute("#wfF_retry", "aria-invalid"), "false"
-            )
+            self.assertEqual(self.page.get_attribute("#wfF_retry", "aria-invalid"), "false")
             # budget del flusso, con la stessa validazione
             self.page.fill("#wfBudget", "-3")
             self.page.press("#wfBudget", "Tab")
-            self.assertEqual(
-                self.page.get_attribute("#wfBudget", "aria-invalid"), "true"
-            )
+            self.assertEqual(self.page.get_attribute("#wfBudget", "aria-invalid"), "true")
             self.page.fill("#wfBudget", "1.5")
             self.page.press("#wfBudget", "Tab")
             self.assertEqual(self.page.evaluate("wf.budget"), 1.5)
@@ -4819,13 +4573,9 @@ class TestGuscioNelBrowser(unittest.TestCase):
         status, corpo = self.call("GET", "/api/surfaces")
         self.assertEqual(status, 200, corpo)
         superfici = [
-            (sup["id"], sup["title"])
-            for sez in corpo["sections"]
-            for sup in sez["surfaces"]
+            (sup["id"], sup["title"]) for sez in corpo["sections"] for sup in sez["surfaces"]
         ]
-        self.assertGreaterEqual(
-            len(superfici), 52, "il proprietario deve vedere tutte le pagine"
-        )
+        self.assertGreaterEqual(len(superfici), 52, "il proprietario deve vedere tutte le pagine")
         difetti: list[str] = []
         try:
             for larghezza, altezza in ((1366, 768), (1920, 1080)):
@@ -4841,9 +4591,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
                     else:
                         if self.page.is_visible("#wsEspandi"):
                             self.page.click("#wsEspandi")
-                        self.page.wait_for_selector(
-                            "#workspace:not(.ridotto)", timeout=8000
-                        )
+                        self.page.wait_for_selector("#workspace:not(.ridotto)", timeout=8000)
                     for pid, titolo in superfici:
                         sez, pag = pid.split("/")
                         dove = f"{larghezza}x{altezza} spazio {spazio} {pid}"
@@ -4874,9 +4622,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
     def _s466_titoli(self) -> dict[str, str]:
         status, corpo = self.call("GET", "/api/surfaces")
         self.assertEqual(status, 200, corpo)
-        return {
-            s["id"]: s["title"] for sez in corpo["sections"] for s in sez["surfaces"]
-        }
+        return {s["id"]: s["title"] for sez in corpo["sections"] for s in sez["surfaces"]}
 
     @staticmethod
     def _s466_svuota(valore):
@@ -4952,9 +4698,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
         # non e' un difetto dell'app e non deve sporcare il controllo di
         # sessione.
         self.page_errors[prima:] = [
-            e
-            for e in self.page_errors[prima:]
-            if "Access is denied for this document" not in e
+            e for e in self.page_errors[prima:] if "Access is denied for this document" not in e
         ]
         self._s466_rilascia(tenute)
         self.page.unroute_all(behavior="wait")
@@ -5021,22 +4765,16 @@ class TestGuscioNelBrowser(unittest.TestCase):
                 self.page.wait_for_timeout(500)
                 testo = self.page.inner_text(contenitore)
                 self.assertRegex(testo, "(?i)" + voce, f"{dove}: {testo!r}")
-                self.assertEqual(
-                    len(tenute) > 0, True, f"{dove}: nessuna richiesta trattenuta"
-                )
+                self.assertEqual(len(tenute) > 0, True, f"{dove}: nessuna richiesta trattenuta")
                 self.assertEqual(self.page_errors[errori_prima:], [])
                 self._s466_rilascia(tenute)
                 self.page.evaluate(_JS_QUIETE)
                 testo = self._s466_controlla_pagina(pid, dove, errori_prima)
-                self.assertGreater(
-                    len(testo.strip()), 20, f"{dove}: dopo il caricamento e' vuota"
-                )
+                self.assertGreater(len(testo.strip()), 20, f"{dove}: dopo il caricamento e' vuota")
                 return
             self.page.evaluate(_JS_QUIETE)
             testo = self._s466_controlla_pagina(pid, dove, errori_prima)
-            self.assertGreater(
-                len(testo.strip()), 20, f"{dove}: pagina vuota {testo!r}"
-            )
+            self.assertGreater(len(testo.strip()), 20, f"{dove}: pagina vuota {testo!r}")
             if stato == "vuoto":
                 if voce[1]:
                     self.assertRegex(testo, voce[1], f"{dove}: manca lo stato vuoto")
@@ -5048,18 +4786,13 @@ class TestGuscioNelBrowser(unittest.TestCase):
             if stato == "offline":
                 # Step 466-fix: l'errore di rete non apre MAI un dialog nativo; il
                 # motivo sta nella pagina o nella regione di avviso #avvisi.
-                self.assertEqual(messaggi, [], f"{dove}: dialog nativo aperto {
-                        messaggi!r}")
+                self.assertEqual(messaggi, [], f"{dove}: dialog nativo aperto {messaggi!r}")
                 testo = testo + "\n" + self.page.inner_text("#avvisi")
-                self.assertRegex(testo, atteso, f"{dove}: il motivo non e' mostrato ({
-                        atteso!r})")
+                self.assertRegex(testo, atteso, f"{dove}: il motivo non e' mostrato ({atteso!r})")
             else:
                 self.assertTrue(
-                    re.search(atteso, testo)
-                    or any(re.search(atteso, m) for m in messaggi),
-                    f"{dove}: il motivo non e' mostrato ({
-                        atteso!r}); avvisi {
-                        messaggi!r}",
+                    re.search(atteso, testo) or any(re.search(atteso, m) for m in messaggi),
+                    f"{dove}: il motivo non e' mostrato ({atteso!r}); avvisi {messaggi!r}",
                 )
             self.assertNotIn("undefined", testo, dove)
         finally:
@@ -5084,9 +4817,7 @@ class TestGuscioNelBrowser(unittest.TestCase):
             lambda r: r.fulfill(
                 status=403,
                 content_type="application/json",
-                body=json.dumps(
-                    {"error": "solo il proprietario puo' esportare un bundle"}
-                ),
+                body=json.dumps({"error": "solo il proprietario puo' esportare un bundle"}),
             ),
         )
         try:

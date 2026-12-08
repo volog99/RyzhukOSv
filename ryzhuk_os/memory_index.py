@@ -54,13 +54,8 @@ class MemoryIndex:
             status_bonus = 0.1 if piece.status in {"tested", "approved"} else 0.0
             matches.append(
                 MemoryMatch(
-                    ref=f"memory://{
-                        piece.piece_id}",
-                    text=f"{
-                        piece.name} [{
-                        piece.type}] status={
-                        piece.status}; use={
-                            piece.when_to_use or 'unspecified'}",
+                    ref=f"memory://{piece.piece_id}",
+                    text=f"{piece.name} [{piece.type}] status={piece.status}; use={piece.when_to_use or 'unspecified'}",
                     score=min(1.0, score + status_bonus),
                 )
             )

@@ -10,7 +10,7 @@ def test_score_rewards_quality_and_reliability():
         ]
     )
     assert result.quality == 0.85
-    assert result.reliability == 2 / 3
+    assert result.reliability == round(2 / 3, 4)  # il punteggio arrotonda a 4 decimali
     assert 0 < result.composite < 1
 
 

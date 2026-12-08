@@ -39,16 +39,12 @@ from ryzhuk_os.offices import profile_for
 from ryzhuk_os.promotion import ApprovalToken
 
 ROOT = Path(__file__).resolve().parents[1]
-SCHEMA_PATH = (
-    Path(__file__).resolve().parent / "schemas" / "division-bundle.schema.json"
-)
+SCHEMA_PATH = Path(__file__).resolve().parent / "schemas" / "division-bundle.schema.json"
 DEFAULT_CEILINGS_PATH = ROOT / "data" / "pricing" / "unit_ceilings.json"
 # Segnaposto versionato (DA VERIFICARE) usato solo se il proprietario non ha
 # ancora scritto i suoi valori in data/ (cartella non versionata): cosi' una
 # installazione nuova, la CI e i test hanno sempre gli stessi tetti espliciti.
-PACKAGED_CEILINGS_PATH = (
-    Path(__file__).resolve().parent / "schemas" / "unit_ceilings.default.json"
-)
+PACKAGED_CEILINGS_PATH = Path(__file__).resolve().parent / "schemas" / "unit_ceilings.default.json"
 VAULT_PATH = ROOT / "data" / "division_bundle_vault.json"
 GOLDEN_SCORE_THRESHOLD = 0.8
 ROLES = ("pm", "generator", "critic")
@@ -66,12 +62,8 @@ MAX_INTAKE_CHARS = 20000
 # pubblicato `docs/contracts/data/secret-patterns.json`, e' quella la fonte;
 # altrimenti si usa la copia locale con lo stesso contenuto.
 SITE_ROOT = ROOT.parent / "www.Ryzhuk Ai.net" / "ryzhukai_github" / "ryzhukai.net"
-SITE_SECRET_PATTERNS_PATH = (
-    SITE_ROOT / "docs" / "contracts" / "data" / "secret-patterns.json"
-)
-LOCAL_SECRET_PATTERNS_PATH = (
-    Path(__file__).resolve().parent / "schemas" / "secret-patterns.json"
-)
+SITE_SECRET_PATTERNS_PATH = SITE_ROOT / "docs" / "contracts" / "data" / "secret-patterns.json"
+LOCAL_SECRET_PATTERNS_PATH = Path(__file__).resolve().parent / "schemas" / "secret-patterns.json"
 
 # Token >= 32 caratteri: soglia di entropia (bit/carattere) sopra la quale un
 # token alfanumerico opaco (non riconosciuto da un pattern noto) e' trattato
@@ -116,11 +108,7 @@ class GateReport:
     checks: dict[str, dict]
 
     def reasons(self) -> list[str]:
-        return [
-            f"{name}: {c['detail']}"
-            for name, c in self.checks.items()
-            if c["ok"] is False
-        ]
+        return [f"{name}: {c['detail']}" for name, c in self.checks.items() if c["ok"] is False]
 
 
 # ------------------------------------------------------------- composizione
@@ -163,9 +151,7 @@ def roles_from_office(
     return roles
 
 
-def roles_from_agent(
-    agent: dict, model_map: dict[str, dict[str, str]] | None = None
-) -> list[dict]:
+def roles_from_agent(agent: dict, model_map: dict[str, dict[str, str]] | None = None) -> list[dict]:
     """Un blocco `roles[]` da un singolo agente (fallback quando non c'e' un ufficio).
 
     L'agente non distingue modelli per livello di complessita': in assenza di
@@ -382,17 +368,12 @@ def ensure_keypair(
             sealed = data.get("private_key_pem_sealed", "")
             if not sealed:
                 raise ContractValidationError(
-                    "il vault del bundle non contiene una chiave sigillata: "
-                    + str(path)
+                    "il vault del bundle non contiene una chiave sigillata: " + str(path)
                 )
             pem = _read_vault_pem(sealed, path)
-            loaded = serialization.load_pem_private_key(
-                pem.encode("utf-8"), password=None
-            )
+            loaded = serialization.load_pem_private_key(pem.encode("utf-8"), password=None)
             if not isinstance(loaded, Ed25519PrivateKey):
-                raise ContractValidationError(
-                    "la chiave nel vault del bundle non e' Ed25519"
-                )
+                raise ContractValidationError("la chiave nel vault del bundle non e' Ed25519")
             return loaded, loaded.public_key()
         private_key = Ed25519PrivateKey.generate()
         pem = private_key.private_bytes(
@@ -418,8 +399,7 @@ def _read_vault_pem(sealed: str, path: Path) -> str:
             # non decifrabile (DPAPI di un altro utente, dato corrotto): mai
             # un vault vuoto silenzioso, l'errore resta esplicito.
             raise ContractValidationError(
-                "impossibile leggere la chiave privata del bundle dal vault: "
-                + str(error)
+                "impossibile leggere la chiave privata del bundle dal vault: " + str(error)
             ) from error
         # Vecchio formato: sigillato con la chiave di riserva CONDIVISA di
         # ryzhuk_os.store (che, senza DPAPI, vive in data/fernet.key - accanto
@@ -468,9 +448,7 @@ def score_golden_case(answer: str, checks: list[list[str]]) -> float:
     if not checks:
         return 1.0
     text = (answer or "").lower()
-    hit = sum(
-        1 for group in checks if any(str(alt).strip().lower() in text for alt in group)
-    )
+    hit = sum(1 for group in checks if any(str(alt).strip().lower() in text for alt in group))
     return hit / len(checks)
 
 
@@ -528,9 +506,7 @@ def _scan_text_for_secrets(text: str, path: str, findings: list[str]) -> None:
     if joined != text:
         for name, pattern in SECRET_PATTERNS:
             if pattern.search(joined) and not pattern.search(text):
-                findings.append(
-                    f"{path}: corrisponde a {name} (segreto spezzato su piu' righe)"
-                )
+                findings.append(f"{path}: corrisponde a {name} (segreto spezzato su piu' righe)")
 
     for token in dict.fromkeys(ENTROPY_TOKEN_RE.findall(text)):
         has_letter = any(c.isalpha() for c in token)
@@ -549,9 +525,7 @@ def _scan_text_for_secrets(text: str, path: str, findings: list[str]) -> None:
             continue
         for name, pattern in SECRET_PATTERNS:
             if pattern.search(decoded):
-                findings.append(
-                    f"{path}: segreto in base64 (corrisponde a {name} decodificato)"
-                )
+                findings.append(f"{path}: segreto in base64 (corrisponde a {name} decodificato)")
 
 
 def _scan_value_for_secrets(value: Any, path: str, findings: list[str]) -> None:
@@ -578,30 +552,26 @@ def check_limits(bundle: dict) -> list[str]:
     problems: list[str] = []
     golden = bundle.get("golden") or []
     if len(golden) > MAX_GOLDEN_CASES:
-        problems.append(f"golden: {
-                len(golden)} casi supera il massimo di {MAX_GOLDEN_CASES}")
+        problems.append(f"golden: {len(golden)} casi supera il massimo di {MAX_GOLDEN_CASES}")
     for role in bundle.get("roles") or []:
         prompt = role.get("system_prompt") or ""
         if len(prompt) > MAX_SYSTEM_PROMPT_CHARS:
             problems.append(
-                f"roles[{
-                    role.get('role')}].system_prompt: {
-                    len(prompt)} caratteri supera "
+                f"roles[{role.get('role')}].system_prompt: {len(prompt)} caratteri supera "
                 f"il massimo di {MAX_SYSTEM_PROMPT_CHARS}"
             )
     for index, case in enumerate(golden):
         input_text = case.get("input") or ""
         if len(input_text) > MAX_GOLDEN_INPUT_CHARS:
             problems.append(
-                f"golden[{index}].input: {
-                    len(input_text)} caratteri supera il massimo di "
+                f"golden[{index}].input: {len(input_text)} caratteri supera il massimo di "
                 f"{MAX_GOLDEN_INPUT_CHARS}"
             )
     intake_text = (bundle.get("intake") or {}).get("instructions") or ""
     if len(intake_text) > MAX_INTAKE_CHARS:
         problems.append(
-            f"intake.instructions: {
-                len(intake_text)} caratteri supera il massimo di " f"{MAX_INTAKE_CHARS}"
+            f"intake.instructions: {len(intake_text)} caratteri supera il massimo di "
+            f"{MAX_INTAKE_CHARS}"
         )
     return problems
 
@@ -614,9 +584,7 @@ def load_unit_ceilings(path: str | Path | None = None) -> dict:
     else:
         ceilings_path = PACKAGED_CEILINGS_PATH
     if not ceilings_path.exists():
-        raise ContractValidationError(
-            "tetti di costo per unita' mancanti: " + str(ceilings_path)
-        )
+        raise ContractValidationError("tetti di costo per unita' mancanti: " + str(ceilings_path))
     data = json.loads(ceilings_path.read_text(encoding="utf-8"))
     return data.get("ceilings", {})
 
@@ -691,14 +659,11 @@ def run_gate(
             cost_problems.append(f"nessun tetto configurato per il driver '{driver}'")
             continue
         if float(entry.get("p90", 0.0)) > float(ceiling):
-            cost_problems.append(f"driver '{driver}': p90 {
-                    entry['p90']} supera il tetto {ceiling}")
+            cost_problems.append(f"driver '{driver}': p90 {entry['p90']} supera il tetto {ceiling}")
     checks["costs"] = {
         "ok": not cost_problems,
         "detail": (
-            "; ".join(cost_problems)
-            if cost_problems
-            else "tutti i driver entro il tetto p90"
+            "; ".join(cost_problems) if cost_problems else "tutti i driver entro il tetto p90"
         ),
     }
 
@@ -711,11 +676,7 @@ def run_gate(
     limit_problems = check_limits(bundle)
     checks["limits"] = {
         "ok": not limit_problems,
-        "detail": (
-            "; ".join(limit_problems)
-            if limit_problems
-            else "entro i limiti dello schema"
-        ),
+        "detail": ("; ".join(limit_problems) if limit_problems else "entro i limiti dello schema"),
     }
 
     content_hash = compute_content_hash(bundle)
@@ -739,9 +700,7 @@ def run_gate(
             ),
         }
 
-    return GateReport(
-        passed=all(c["ok"] is not False for c in checks.values()), checks=checks
-    )
+    return GateReport(passed=all(c["ok"] is not False for c in checks.values()), checks=checks)
 
 
 # ------------------------------------------------------------- export end-to-end
@@ -777,9 +736,7 @@ def export_bundle(
     l'orologio due volte.
     """
     if approval_token is None:
-        raise GateError(
-            "Gate rifiutato: approvazione del proprietario assente o non valida"
-        )
+        raise GateError("Gate rifiutato: approvazione del proprietario assente o non valida")
     now = now or utc_now()
     created_at = created_at or now
     bundle = compose_bundle(
@@ -815,9 +772,7 @@ def export_bundle(
     # Difesa in profondita': `passed` ammette `ok: None` (anteprima senza
     # token); l'esportazione firma solo con un'approvazione valida ESPLICITA.
     if report.checks.get("approval", {}).get("ok") is not True:
-        raise GateError(
-            "Gate rifiutato: approvazione del proprietario assente o non valida"
-        )
+        raise GateError("Gate rifiutato: approvazione del proprietario assente o non valida")
 
     content_hash = compute_content_hash(bundle)
     private_key, _public_key = ensure_keypair(vault_path)

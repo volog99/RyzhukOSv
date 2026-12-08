@@ -72,9 +72,7 @@ class TestDlp(unittest.TestCase):
         self.assertTrue(dlp(payload, {"MY_KEY": "sk-live-1234567890abcdef"}))
 
     def test_a_clean_payload_passes(self):
-        self.assertEqual(
-            dlp({"prompt": "scrivi una pagina"}, {"MY_KEY": "sk-abcdefghijkl"}), ()
-        )
+        self.assertEqual(dlp({"prompt": "scrivi una pagina"}, {"MY_KEY": "sk-abcdefghijkl"}), ())
 
 
 class TestAuthorization(unittest.TestCase):

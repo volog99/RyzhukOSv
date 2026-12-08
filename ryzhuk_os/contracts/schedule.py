@@ -89,9 +89,7 @@ class ScheduledJob:
             model=str(data.get("model", "")),
             max_estimated_cost=Decimal(str(data.get("maxEstimatedCost", "0"))),
             estimated_cost_now=Decimal(str(data.get("estimatedCostNow", "0"))),
-            estimated_cost_scheduled=Decimal(
-                str(data.get("estimatedCostScheduled", "0"))
-            ),
+            estimated_cost_scheduled=Decimal(str(data.get("estimatedCostScheduled", "0"))),
             estimated_savings=Decimal(str(data.get("estimatedSavings", "0"))),
             requires_confirmation=bool(data.get("requiresConfirmation", False)),
             user_timezone=str(data.get("userTimezone", "Europe/Rome")),

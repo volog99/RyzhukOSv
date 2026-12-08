@@ -156,9 +156,7 @@ def _mission_action(mission: dict, action: str, body: dict) -> tuple[int, dict]:
         if status not in ("planned", "running"):
             return 409, {"error": "la missione non e' in corso"}
         mission["status"] = "paused"
-        mission["pause_reason"] = (
-            body.get("note") or ""
-        ).strip() or "richiesta del proprietario"
+        mission["pause_reason"] = (body.get("note") or "").strip() or "richiesta del proprietario"
         return 200, {"ok": True}
     if action == "resume":
         if status != "paused":
@@ -500,13 +498,9 @@ class TestAssistantProxyRoutes(ServerCase):
         self.assertEqual(body["state"], "online")
         received = _FakeAssistantService.received[-1]
         self.assertEqual(received["path"], "/v1/assistant/status")
-        self.assertEqual(
-            received["headers"]["Authorization"], "Bearer segreto-di-prova"
-        )
+        self.assertEqual(received["headers"]["Authorization"], "Bearer segreto-di-prova")
         self.assertEqual(received["headers"]["X-Ryzhuk-Origin-Type"], "owner_command")
-        self.assertEqual(
-            received["headers"]["X-Ryzhuk-Origin-Channel"], "ryzhuk_os_panel_token"
-        )
+        self.assertEqual(received["headers"]["X-Ryzhuk-Origin-Channel"], "ryzhuk_os_panel_token")
 
     def test_a_patch_body_reaches_the_assistant(self):
         self._configure_owner_token()
@@ -564,9 +558,7 @@ class TestAssistantProxyRoutes(ServerCase):
         self._start_fake_assistant()
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         try:
-            conn.request(
-                "GET", f"/api/assistant/v1/events?token={self.server_module.TOKEN}"
-            )
+            conn.request("GET", f"/api/assistant/v1/events?token={self.server_module.TOKEN}")
             response = conn.getresponse()
             self.assertEqual(response.status, 200)
             self.assertIn("text/event-stream", response.getheader("Content-Type", ""))

@@ -56,9 +56,7 @@ def assert_safe_branch(branch: str) -> None:
     """Un cambiamento non puo' vivere su un branch protetto."""
     cleaned = (branch or "").strip()
     if cleaned.lower() in PROTECTED_BRANCHES:
-        raise ContractValidationError(
-            "changes must use a dedicated branch, not " + cleaned
-        )
+        raise ContractValidationError("changes must use a dedicated branch, not " + cleaned)
 
 
 def new_change(
@@ -111,9 +109,7 @@ def promote_to_staging(change: DogfoodChange) -> DogfoodChange:
     return replace(change, stage=ChangeStage.STAGED, revision=change.revision + 1)
 
 
-def record_metrics(
-    change: DogfoodChange, baseline: dict, variant: dict
-) -> DogfoodChange:
+def record_metrics(change: DogfoodChange, baseline: dict, variant: dict) -> DogfoodChange:
     """Le metriche si registrano su staging: prima e dopo, mai sul branch protetto."""
     if change.stage is not ChangeStage.STAGED:
         raise ContractValidationError("metrics are measured in staging only")

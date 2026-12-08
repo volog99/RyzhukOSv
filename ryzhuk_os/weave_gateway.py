@@ -4,11 +4,13 @@ This module is a file-transaction adapter, not a second agent scheduler or
 state store. It is for a trusted workspace, not an adversarial multi-tenant FS.
 The owning runtime must enforce capability leases and remote-provider egress.
 """
+
 from __future__ import annotations
 
 import difflib
 import hashlib
 import os
+import sys
 import tempfile
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -54,7 +56,9 @@ def _digest(text: str) -> str:
 
 def _changes(base: list[str], revision: list[str]) -> list[tuple[int, int, list[str]]]:
     matcher = difflib.SequenceMatcher(None, base, revision, autojunk=False)
-    return [(i, j, revision[k:l]) for tag, i, j, k, l in matcher.get_opcodes() if tag != "equal"]
+    return [
+        (i, j, revision[k:end]) for tag, i, j, k, end in matcher.get_opcodes() if tag != "equal"
+    ]
 
 
 def _overlap(left: tuple[int, int, list[str]], right: tuple[int, int, list[str]]) -> bool:
@@ -117,22 +121,25 @@ def _writer_lock(root: Path):
     flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(path, flags, 0o600)
     try:
-        if os.name == "nt":
+        if sys.platform == "win32":
             import msvcrt
+
             if os.fstat(fd).st_size < 1:
                 os.write(fd, b"\x00")
             os.lseek(fd, 0, os.SEEK_SET)
             msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
         else:
             import fcntl
+
             fcntl.flock(fd, fcntl.LOCK_EX)
         yield
     finally:
-        if os.name == "nt":
+        if sys.platform == "win32":
             os.lseek(fd, 0, os.SEEK_SET)
             msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
         else:
             import fcntl
+
             fcntl.flock(fd, fcntl.LOCK_UN)
         os.close(fd)
 
@@ -162,7 +169,10 @@ class WeaveGateway:
     def apply(self, proposal: FileProposal, *, owner_approved: bool = False) -> IntegrationReceipt:
         if not owner_approved:
             raise PermissionError("an independent integration approval is required")
-        if len(proposal.base_text.encode("utf-8")) > 2_000_000 or len(proposal.proposed_text.encode("utf-8")) > 2_000_000:
+        if (
+            len(proposal.base_text.encode("utf-8")) > 2_000_000
+            or len(proposal.proposed_text.encode("utf-8")) > 2_000_000
+        ):
             raise ValueError("file exceeds MVP text size")
         with _writer_lock(self.root):
             target = self._target(proposal.path)
@@ -173,7 +183,16 @@ class WeaveGateway:
             before = _digest(current)
             new_text = merge_disjoint(proposal.base_text, current, proposal.proposed_text)
             if new_text == current:
-                return IntegrationReceipt(proposal.proposal_id, proposal.agent_id, proposal.work_order_id, proposal.path, "unchanged", before, before, "already integrated")
+                return IntegrationReceipt(
+                    proposal.proposal_id,
+                    proposal.agent_id,
+                    proposal.work_order_id,
+                    proposal.path,
+                    "unchanged",
+                    before,
+                    before,
+                    "already integrated",
+                )
             # Preserve file mode; never write directly over the canonical path.
             fd, tmp = tempfile.mkstemp(prefix=".weave-staging-", dir=target.parent)
             try:
@@ -183,7 +202,7 @@ class WeaveGateway:
                     os.fsync(stream.fileno())
                 os.chmod(tmp, target.stat().st_mode)
                 os.replace(tmp, target)
-                if os.name != "nt":
+                if sys.platform != "win32":
                     parent_fd = os.open(target.parent, os.O_RDONLY)
                     try:
                         os.fsync(parent_fd)
@@ -192,4 +211,12 @@ class WeaveGateway:
             finally:
                 if os.path.exists(tmp):
                     os.unlink(tmp)
-            return IntegrationReceipt(proposal.proposal_id, proposal.agent_id, proposal.work_order_id, proposal.path, "applied", before, _digest(new_text))
+            return IntegrationReceipt(
+                proposal.proposal_id,
+                proposal.agent_id,
+                proposal.work_order_id,
+                proposal.path,
+                "applied",
+                before,
+                _digest(new_text),
+            )

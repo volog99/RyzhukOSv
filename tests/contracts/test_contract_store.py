@@ -42,12 +42,7 @@ class TestContractStore(unittest.TestCase):
         restored = self.store.contracts.get("work-order", "wo-store-1")
         self.assertEqual(restored.revision, 1)
         self.assertEqual(
-            [
-                item.id
-                for item in self.store.contracts.list(
-                    "work-order", project_id="project-1"
-                )
-            ],
+            [item.id for item in self.store.contracts.list("work-order", project_id="project-1")],
             ["wo-store-1"],
         )
 
@@ -100,13 +95,8 @@ class TestContractStore(unittest.TestCase):
         self.assertEqual(restored.evidence, ("design-spec@1",))
         self.assertEqual(restored.status, HandoffStatus.PROPOSED)
         self.assertEqual(
-            [
-                item.id
-                for item in self.store.contracts.list("handoff", project_id="project-1")
-            ],
+            [item.id for item in self.store.contracts.list("handoff", project_id="project-1")],
             ["handoff-store-1"],
         )
         emitted = self.store.contracts.events(correlation_id="corr-store-1")
-        self.assertEqual(
-            [event.event_type for event in emitted], ["ryzhukos.handoff.saved.v1"]
-        )
+        self.assertEqual([event.event_type for event in emitted], ["ryzhukos.handoff.saved.v1"])

@@ -60,9 +60,7 @@ class PricingCalendarRow:
             model=str(data.get("model", "")),
             input_usd_per_million=Decimal(str(data.get("inUsdPerMillion", "0"))),
             output_usd_per_million=Decimal(str(data.get("outUsdPerMillion", "0"))),
-            cache_read_usd_per_million=Decimal(
-                str(data.get("cacheReadUsdPerMillion", "0"))
-            ),
+            cache_read_usd_per_million=Decimal(str(data.get("cacheReadUsdPerMillion", "0"))),
             off_peak_multiplier=Decimal(str(data.get("offPeakMultiplier", "1"))),
             verified_at=str(data.get("verifiedAt", "")),
             stale=bool(data.get("stale", False)),
@@ -99,9 +97,7 @@ class CostLedgerEntry:
         require_text("provider", self.provider)
         require_text("model", self.model)
         if self.result_quality not in RESULT_QUALITIES:
-            raise ContractValidationError(
-                "result_quality sconosciuto: " + self.result_quality
-            )
+            raise ContractValidationError("result_quality sconosciuto: " + self.result_quality)
         if self.actual_cost < 0 or self.estimated_cost < 0:
             raise ContractValidationError("i costi non possono essere negativi")
 

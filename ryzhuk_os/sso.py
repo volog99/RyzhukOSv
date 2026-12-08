@@ -193,8 +193,5 @@ def verify_id_token(
 def username_from_claims(claims: dict) -> str:
     """Un identificativo stabile: username preferito, poi email, poi sub."""
     return (
-        claims.get("preferred_username")
-        or claims.get("email")
-        or claims.get("sub")
-        or ""
+        claims.get("preferred_username") or claims.get("email") or claims.get("sub") or ""
     ).strip()

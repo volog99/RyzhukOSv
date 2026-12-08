@@ -16,14 +16,10 @@ class ValidationResult:
     errors: tuple[str, ...] = ()
 
 
-def validate(
-    value: Any, schema: dict[str, Any], *, max_bytes: int = 1_000_000
-) -> ValidationResult:
+def validate(value: Any, schema: dict[str, Any], *, max_bytes: int = 1_000_000) -> ValidationResult:
     try:
         Draft202012Validator.check_schema(schema)
-        encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode(
-            "utf-8"
-        )
+        encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     except Exception as exc:
         return ValidationResult(
             False, errors=(f"serialization/schema error: {type(exc).__name__}",)

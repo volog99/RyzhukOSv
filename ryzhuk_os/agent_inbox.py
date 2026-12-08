@@ -23,9 +23,7 @@ class AgentInbox:
             raise ValueError("agent_id is required")
         self.bus, self.agent_id = bus, agent_id
 
-    def list(
-        self, *, project_id="", task_id="", message_types=(), limit=50
-    ) -> InboxView:
+    def list(self, *, project_id="", task_id="", message_types=(), limit=50) -> InboxView:
         messages = self.bus.pending(
             self.agent_id,
             project_id=project_id,

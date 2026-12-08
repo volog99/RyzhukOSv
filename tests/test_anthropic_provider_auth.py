@@ -2,6 +2,7 @@
 
 No API request or billable operation is performed by these tests.
 """
+
 import pytest
 
 from ryzhuk_os.provider_executor import ProviderExecutionError, ProviderExecutor

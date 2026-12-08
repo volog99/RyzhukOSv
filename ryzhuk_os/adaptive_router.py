@@ -32,10 +32,7 @@ class AdaptiveRouter:
         if preferred_alias:
             alias = preferred_alias
             reason = "explicit capability requested"
-        elif any(
-            k in text
-            for k in ("security", "vulnerability", "audit", "threat", "attack")
-        ):
+        elif any(k in text for k in ("security", "vulnerability", "audit", "threat", "attack")):
             alias = "security-adversarial"
             reason = "security-sensitive objective"
         elif any(
@@ -81,7 +78,11 @@ class AdaptiveRouter:
         output = (
             800
             if priority == "low"
-            else 1200 if priority == "normal" else 1800 if priority == "high" else 2400
+            else 1200
+            if priority == "normal"
+            else 1800
+            if priority == "high"
+            else 2400
         )
         if context_tokens > 8000:
             output = min(4000, output + 400)

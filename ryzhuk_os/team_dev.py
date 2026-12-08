@@ -101,16 +101,14 @@ def _load_schema(path: Path) -> dict:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
-        raise TeamDevError(f"schema illeggibile in { path.name}: {error}") from None
+        raise TeamDevError(f"schema illeggibile in {path.name}: {error}") from None
 
 
 def _errors(data: dict, schema: dict) -> list[str]:
     validator = jsonschema.Draft202012Validator(schema)
     return [
         ("/".join(str(p) for p in e.path) or "(radice)") + ": " + e.message
-        for e in sorted(
-            validator.iter_errors(data), key=lambda e: [str(p) for p in e.path]
-        )
+        for e in sorted(validator.iter_errors(data), key=lambda e: [str(p) for p in e.path])
     ]
 
 
@@ -168,9 +166,7 @@ def get_settings(data_dir: Path | str | None = None) -> dict:
         stored = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise TeamDevError(f"impostazioni illeggibili: {error}") from None
-    filled = local_model_profile._apply_defaults(
-        _load_schema(SETTINGS_SCHEMA_PATH), stored
-    )
+    filled = local_model_profile._apply_defaults(_load_schema(SETTINGS_SCHEMA_PATH), stored)
     errors = validate_settings(filled)
     if errors:
         raise TeamDevError("impostazioni non valide: " + "; ".join(errors))
@@ -186,21 +182,15 @@ def save_settings(
 ) -> dict:
     """Valida (schema + finestra), scrive e registra il cambio. Non valide: nulla e' scritto."""
     data = {k: v for k, v in data.items() if k not in ("updated_at", "why")}
-    filled = local_model_profile._apply_defaults(
-        _load_schema(SETTINGS_SCHEMA_PATH), data
-    )
+    filled = local_model_profile._apply_defaults(_load_schema(SETTINGS_SCHEMA_PATH), data)
     errors = validate_settings(filled)
     if errors:
         raise TeamDevError("impostazioni non valide: " + "; ".join(errors))
-    before = (
-        get_settings(data_dir) if (_dir(data_dir) / "settings.json").exists() else None
-    )
+    before = get_settings(data_dir) if (_dir(data_dir) / "settings.json").exists() else None
     saved = {**filled, "updated_at": utc_now()}
     _write_json(_dir(data_dir) / "settings.json", saved)
     changed = sorted(
-        k
-        for k in saved
-        if k != "updated_at" and (before is None or before.get(k) != saved[k])
+        k for k in saved if k != "updated_at" and (before is None or before.get(k) != saved[k])
     )
     _ledger(
         store,
@@ -268,13 +258,9 @@ def observe_team(
     """
     settings = settings or get_settings(data_dir)
     current = now or datetime.now(timezone.utc)
-    directory = (
-        dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
-    )
+    directory = dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
     profiles = local_model_profile.list_profiles(directory)
-    role_names = sorted(
-        {r for p in profiles for r in (p.get("roles") or {}).get("assigned", [])}
-    )
+    role_names = sorted({r for p in profiles for r in (p.get("roles") or {}).get("assigned", [])})
     roles_out: list[dict] = []
     attention: list[dict] = []
     for role in role_names:
@@ -342,9 +328,7 @@ def observe_team(
                 }
             )
             if flags and flags != ["not_evaluable"]:
-                attention.append(
-                    {"role": role, "profileId": profile["id"], "flags": flags}
-                )
+                attention.append({"role": role, "profileId": profile["id"], "flags": flags})
         roles_out.append({"role": role, "evaluable": evaluable, "profiles": entries})
     observation = {
         "schema_version": "1.0",
@@ -356,9 +340,7 @@ def observe_team(
     }
     problems = validate_observation(observation)
     if problems:  # difetto interno: mai restituire un'osservazione fuori contratto
-        raise TeamDevError(
-            "osservazione non conforme al contratto: " + "; ".join(problems)
-        )
+        raise TeamDevError("osservazione non conforme al contratto: " + "; ".join(problems))
     return observation
 
 
@@ -401,9 +383,7 @@ def load_blocked_overrides(data_dir: Path | str | None = None) -> list[dict]:
 
 def _block_override(proposal: dict, reason: str, data_dir: Path | str | None) -> None:
     """Remember that this combination cannot be evaluated for this profile revision."""
-    entries = [
-        e for e in load_blocked_overrides(data_dir) if e["proposalId"] != proposal["id"]
-    ]
+    entries = [e for e in load_blocked_overrides(data_dir) if e["proposalId"] != proposal["id"]]
     entries.append(
         {
             "proposalId": proposal["id"],
@@ -421,11 +401,9 @@ def _block_override(proposal: dict, reason: str, data_dir: Path | str | None) ->
 
 def _proposal_path(proposal_id: str, data_dir: Path | str | None) -> Path:
     if not (
-        isinstance(proposal_id, str)
-        and proposal_id.startswith("tp-")
-        and proposal_id[3:].isalnum()
+        isinstance(proposal_id, str) and proposal_id.startswith("tp-") and proposal_id[3:].isalnum()
     ):
-        raise TeamDevError(f"id proposta non valido: { proposal_id!r}", "not_found")
+        raise TeamDevError(f"id proposta non valido: {proposal_id!r}", "not_found")
     return _dir(data_dir) / "proposals" / f"{proposal_id}.json"
 
 
@@ -460,22 +438,14 @@ def effective_params_unchanged(
     `local_model_profile.get_profile_revision`). A missing snapshot counts as changed.
     """
     if isinstance(reference, int) and not isinstance(reference, bool):
-        directory = (
-            dest_dir
-            if dest_dir is not None
-            else local_model_profile.DEFAULT_ARCHIVE_DIR
-        )
-        reference = local_model_profile.get_profile_revision(
-            profile["id"], reference, directory
-        )
+        directory = dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
+        reference = local_model_profile.get_profile_revision(profile["id"], reference, directory)
     if not isinstance(reference, dict):
         return False
     return params_fingerprint(profile) == params_fingerprint(reference)
 
 
-def _report_revision_mismatch(
-    report: dict, profile: dict, directory: Path | str
-) -> bool:
+def _report_revision_mismatch(report: dict, profile: dict, directory: Path | str) -> bool:
     """A report is "of another revision" only if the effective parameters differ."""
     revision = report.get("profileRevision")
     if revision == int(profile["revision"]):
@@ -495,9 +465,7 @@ def _base_changed(proposal: dict, profile: dict) -> bool:
     return int(profile["revision"]) != int(baseline["revision"])
 
 
-def proposal_id_for(
-    profile_id: str, role: str, base_fingerprint: str, overrides: dict
-) -> str:
+def proposal_id_for(profile_id: str, role: str, base_fingerprint: str, overrides: dict) -> str:
     """Stable id: same combination + same effective base parameters = same proposal."""
     canonical = json.dumps(
         [profile_id, role, base_fingerprint, overrides],
@@ -507,9 +475,7 @@ def proposal_id_for(
     return "tp-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
 
 
-def _legacy_proposal_id(
-    profile_id: str, role: str, base_revision: int, overrides: dict
-) -> str:
+def _legacy_proposal_id(profile_id: str, role: str, base_revision: int, overrides: dict) -> str:
     """Id of the pre-T-045c format (revision number); only to honour old blocked entries."""
     canonical = json.dumps(
         [profile_id, role, int(base_revision), overrides],
@@ -558,9 +524,7 @@ def _save_proposal(proposal: dict, data_dir: Path | str | None) -> dict:
     return proposal
 
 
-def _transition(
-    proposal: dict, status: str, note: str = "", actor: str = "team_dev"
-) -> None:
+def _transition(proposal: dict, status: str, note: str = "", actor: str = "team_dev") -> None:
     proposal["status"] = status
     entry = {"at": utc_now(), "status": status}
     if note:
@@ -583,9 +547,7 @@ def _candidate_overrides(profile: dict, grid: dict) -> list[dict]:
         if key == "num_ctx" and limits.get("max_input_tokens"):
             values = [v for v in values if v <= int(limits["max_input_tokens"])]
         if key == "num_predict" and limits.get("max_output_tokens"):
-            values = [
-                v for v in values if v < 0 or v <= int(limits["max_output_tokens"])
-            ]
+            values = [v for v in values if v < 0 or v <= int(limits["max_output_tokens"])]
         if values:
             allowed[key] = values
     out: list[dict] = []
@@ -609,9 +571,7 @@ def _risks_for(overrides: dict, profile: dict) -> list[str]:
     ]
     ctx = overrides.get("num_ctx")
     if ctx is not None and ctx < int(effective.get("num_ctx") or 0):
-        risks.append(
-            f"num_ctx {ctx}: contesto ridotto, prompt lunghi possono venire troncati"
-        )
+        risks.append(f"num_ctx {ctx}: contesto ridotto, prompt lunghi possono venire troncati")
     if ctx is not None and ctx > int(effective.get("num_ctx") or 0):
         risks.append(f"num_ctx {ctx}: piu' VRAM per la cache (consumo non misurato)")
     if overrides.get("think") not in (None, False):
@@ -636,9 +596,7 @@ def propose_changes(
     Ritorna `{"created": [...], "existing": [...], "skipped": [{role, profileId, reason}]}`.
     """
     settings = settings or get_settings(data_dir)
-    directory = (
-        dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
-    )
+    directory = dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
     observation = observe_team(
         dest_dir=dest_dir,
         data_dir=data_dir,
@@ -653,9 +611,7 @@ def propose_changes(
     blocked_entries = load_blocked_overrides(data_dir)
     # entries with a fingerprint match by id (which embeds it); older ones by
     # (id, revision)
-    blocked_ids = {
-        e["proposalId"] for e in blocked_entries if e.get("paramsFingerprint")
-    }
+    blocked_ids = {e["proposalId"] for e in blocked_entries if e.get("paramsFingerprint")}
     blocked_legacy = {
         (e["proposalId"], e["baseRevision"])
         for e in blocked_entries
@@ -696,9 +652,7 @@ def propose_changes(
         )
         latest = entry["latest"] or {}
         limits = profile.get("limits") or {}
-        minutes = max(
-            1.0, math.ceil(2 * float(latest.get("durationSeconds") or 0) / 60)
-        )
+        minutes = max(1.0, math.ceil(2 * float(latest.get("durationSeconds") or 0) / 60))
         overrides_list = _candidate_overrides(profile, settings["param_grid"])
         if not overrides_list:
             skipped.append(
@@ -711,9 +665,7 @@ def propose_changes(
         for overrides in overrides_list:
             fingerprint = params_fingerprint(profile)
             proposal_id = proposal_id_for(profile_id, role, fingerprint, overrides)
-            legacy_id = _legacy_proposal_id(
-                profile_id, role, int(profile["revision"]), overrides
-            )
+            legacy_id = _legacy_proposal_id(profile_id, role, int(profile["revision"]), overrides)
             if (
                 proposal_id in blocked_ids
                 or (legacy_id, int(profile["revision"])) in blocked_legacy
@@ -776,12 +728,10 @@ def propose_changes(
 
 
 def _profile_of(proposal: dict, dest_dir: Path | str | None) -> dict:
-    directory = (
-        dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
-    )
+    directory = dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
     profile = local_model_profile.get_profile(proposal["profileId"], directory)
     if profile is None:
-        raise TeamDevError(f"profilo sconosciuto: { proposal['profileId']}", "not_found")
+        raise TeamDevError(f"profilo sconosciuto: {proposal['profileId']}", "not_found")
     return profile
 
 
@@ -811,7 +761,9 @@ def begin_experiment(
             f"fuori dalla finestra GPU {window['start']}-{window['end']}", "conflict"
         )
     if proposal["status"] not in ("proposed", "failed", "running"):
-        raise TeamDevError(f"la proposta e' in stato '{ proposal['status']}': non si puo' sperimentare", "conflict")
+        raise TeamDevError(
+            f"la proposta e' in stato '{proposal['status']}': non si puo' sperimentare", "conflict"
+        )
     profile = _profile_of(proposal, dest_dir)
     if _base_changed(proposal, profile):
         raise TeamDevError(
@@ -840,9 +792,7 @@ def begin_experiment(
     return proposal
 
 
-def _fail(
-    proposal: dict, reason: str, data_dir: Path | str | None, store: Any, actor: str
-) -> dict:
+def _fail(proposal: dict, reason: str, data_dir: Path | str | None, store: Any, actor: str) -> dict:
     proposal["reason"] = reason
     _transition(proposal, "failed", reason, actor)
     _save_proposal(proposal, data_dir)
@@ -876,9 +826,7 @@ def execute_experiment(
             deadline = clock() + float(settings["max_experiment_minutes"]) * 60
             timeout = role_eval.question_timeout(profile)
             directory = (
-                dest_dir
-                if dest_dir is not None
-                else local_model_profile.DEFAULT_ARCHIVE_DIR
+                dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
             )
             experiments = _dir(data_dir) / "experiments"
 
@@ -892,7 +840,9 @@ def execute_experiment(
             ) -> str:
                 remaining = deadline - clock()
                 if remaining <= 0:
-                    raise ExperimentTimeout(f"superato il tempo massimo di { settings['max_experiment_minutes']:g} minuti")
+                    raise ExperimentTimeout(
+                        f"superato il tempo massimo di {settings['max_experiment_minutes']:g} minuti"
+                    )
                 extra = {"param_overrides": param_overrides} if param_overrides else {}
                 if ask is not None:
                     return ask(model, question, base_url=base_url, **extra)
@@ -935,21 +885,15 @@ def execute_experiment(
             httpx.HTTPError,
             OSError,
         ) as error:
-            return _fail(
-                proposal, f"esperimento non riuscito: {error}", data_dir, store, actor
-            )
+            return _fail(proposal, f"esperimento non riuscito: {error}", data_dir, store, actor)
 
         for label, report in (("baseline", base_report), ("candidato", cand_report)):
             if report["status"] != "completed" or report["average"] is None:
-                reason = f"valutazione del {label} non completata ({ report['status']})"
-                if (
-                    label == "candidato"
-                ):  # baseline is fine: the override itself is the culprit
+                reason = f"valutazione del {label} non completata ({report['status']})"
+                if label == "candidato":  # baseline is fine: the override itself is the culprit
                     _block_override(proposal, reason, data_dir)
                 return _fail(proposal, reason, data_dir, store, actor)
-        base_avg, cand_avg = float(base_report["average"]), float(
-            cand_report["average"]
-        )
+        base_avg, cand_avg = float(base_report["average"]), float(cand_report["average"])
         delta = round(cand_avg - base_avg, 4)
         ratio = round(
             float(cand_report["durationSeconds"])
@@ -984,11 +928,11 @@ def execute_experiment(
         _transition(
             proposal,
             "experimented",
-            f"delta { delta:+.4f}, durata x{ ratio:.2f}, errori {errors}, migliorato: { comparison['improved']}",
+            f"delta {delta:+.4f}, durata x{ratio:.2f}, errori {errors}, migliorato: {comparison['improved']}",
             actor,
         )
         _save_proposal(proposal, data_dir)
-        _ledger(store, "team_dev.experiment_done", actor, f"{proposal_id}: delta { delta:+.4f}")
+        _ledger(store, "team_dev.experiment_done", actor, f"{proposal_id}: delta {delta:+.4f}")
         return proposal
     finally:
         _EXPERIMENT_LOCK.release()
@@ -1007,9 +951,7 @@ def _experiment_rel(report: dict, experiments: Path) -> str | None:
 def run_experiment(proposal_id: str, **kwargs: Any) -> dict:
     """`begin_experiment` + `execute_experiment` in modo sincrono (per prove e script)."""
     begin_keys = {"dest_dir", "data_dir", "settings", "local_now", "store", "actor"}
-    begin_experiment(
-        proposal_id, **{k: v for k, v in kwargs.items() if k in begin_keys}
-    )
+    begin_experiment(proposal_id, **{k: v for k, v in kwargs.items() if k in begin_keys})
     execute_kwargs = {k: v for k, v in kwargs.items() if k != "local_now"}
     return execute_experiment(proposal_id, **execute_kwargs)
 
@@ -1029,13 +971,11 @@ def apply_proposal(
     """Applica gli override al profilo (nuova revisione, `actor="team_dev"`). Non promuove:
     `quality` resta com'e'. Richiede `approved_by_owner is True` (identita' stretta)."""
     if approved_by_owner is not True:
-        raise TeamDevError(
-            "serve l'approvazione esplicita del proprietario", "forbidden"
-        )
+        raise TeamDevError("serve l'approvazione esplicita del proprietario", "forbidden")
     proposal = get_proposal(proposal_id, data_dir)
     if proposal["status"] != "experimented":
         raise TeamDevError(
-            f"la proposta e' in stato '{ proposal['status']}': si applica solo dopo l'esperimento",
+            f"la proposta e' in stato '{proposal['status']}': si applica solo dopo l'esperimento",
             "conflict",
         )
     comparison = proposal.get("comparison") or {}
@@ -1060,21 +1000,25 @@ def apply_proposal(
             updated.setdefault("limits", {})[name] = value
         else:
             raise TeamDevError(f"parametro non applicabile: {name!r}")
-    directory = (
-        dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
-    )
+    directory = dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
     try:
         saved = local_model_profile.save_profile(
             updated,
             dest_dir=directory,
             store=store,
             actor="team_dev",
-            why=(f"proposta {proposal_id} ({ proposal['role']}): " f"{ json.dumps( proposal['candidate']['overrides'], sort_keys=True)}, " f"delta { comparison['delta']:+.4f}, approvata dal proprietario"),
+            why=(
+                f"proposta {proposal_id} ({proposal['role']}): "
+                f"{json.dumps(proposal['candidate']['overrides'], sort_keys=True)}, "
+                f"delta {comparison['delta']:+.4f}, approvata dal proprietario"
+            ),
         )
     except local_model_profile.ProfileError as error:
         raise TeamDevError(f"profilo non valido dopo la modifica: {error}") from None
     proposal["appliedRevision"] = int(saved["revision"])
-    _transition(proposal, "applied", f"applicata come revisione { saved['revision']}", approved_by or "owner")
+    _transition(
+        proposal, "applied", f"applicata come revisione {saved['revision']}", approved_by or "owner"
+    )
     return _save_proposal(proposal, data_dir)
 
 
@@ -1091,16 +1035,16 @@ def undo_proposal(
     """
     proposal = get_proposal(proposal_id, data_dir)
     if proposal["status"] != "applied":
-        raise TeamDevError(f"la proposta e' in stato '{ proposal['status']}': niente da annullare", "conflict")
+        raise TeamDevError(
+            f"la proposta e' in stato '{proposal['status']}': niente da annullare", "conflict"
+        )
     profile = _profile_of(proposal, dest_dir)
     if int(profile["revision"]) != int(proposal["appliedRevision"]):
         raise TeamDevError(
             "il profilo e' cambiato dopo l'applicazione: annullare perderebbe modifiche successive",
             "conflict",
         )
-    directory = (
-        dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
-    )
+    directory = dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
     try:
         local_model_profile.rollback_profile(
             proposal["profileId"],
@@ -1111,9 +1055,7 @@ def undo_proposal(
             why=f"annullata la proposta {proposal_id}",
         )
     except local_model_profile.ProfileError as error:
-        raise TeamDevError(
-            f"ritorno indietro impossibile: {error}", "conflict"
-        ) from None
+        raise TeamDevError(f"ritorno indietro impossibile: {error}", "conflict") from None
     _transition(
         proposal,
         "rolled_back",
@@ -1132,7 +1074,9 @@ def reject_proposal(
 ) -> dict:
     proposal = get_proposal(proposal_id, data_dir)
     if proposal["status"] not in ("proposed", "experimented", "failed"):
-        raise TeamDevError(f"la proposta e' in stato '{ proposal['status']}': non si rifiuta", "conflict")
+        raise TeamDevError(
+            f"la proposta e' in stato '{proposal['status']}': non si rifiuta", "conflict"
+        )
     _transition(proposal, "rejected", "rifiutata", actor)
     _save_proposal(proposal, data_dir)
     _ledger(store, "team_dev.proposal_rejected", actor, proposal_id)

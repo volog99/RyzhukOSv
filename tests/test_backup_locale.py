@@ -57,9 +57,7 @@ class TestSalvataggio(unittest.TestCase):
         db = sqlite3.connect(copia)
         try:
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
-            self.assertEqual(
-                db.execute("SELECT nome FROM agenti").fetchone()[0], "anna"
-            )
+            self.assertEqual(db.execute("SELECT nome FROM agenti").fetchone()[0], "anna")
         finally:
             db.close()
 
@@ -80,9 +78,7 @@ class TestSalvataggio(unittest.TestCase):
             (self.destinazione / "allegati" / "nota.txt").read_text(encoding="utf-8"),
             "ciao",
         )
-        self.assertEqual(
-            (self.destinazione / "LEGGIMI.txt").read_text(encoding="utf-8"), LEGGIMI
-        )
+        self.assertEqual((self.destinazione / "LEGGIMI.txt").read_text(encoding="utf-8"), LEGGIMI)
 
     def test_the_originals_are_left_alone(self):
         salva(self.destinazione, self.dati)
@@ -110,9 +106,7 @@ class TestCopiaDatabase(unittest.TestCase):
     def test_an_unreadable_source_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(sqlite3.OperationalError):
-                copia_database(
-                    Path(tmp) / "non-esiste.sqlite3", Path(tmp) / "copia.sqlite3"
-                )
+                copia_database(Path(tmp) / "non-esiste.sqlite3", Path(tmp) / "copia.sqlite3")
 
     def test_a_file_that_is_not_a_database_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:

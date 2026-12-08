@@ -58,9 +58,7 @@ class TestGovernorPolicy(unittest.TestCase):
     def test_independent_review_from_g2_up(self):
         self.assertFalse(requires_independent_review(AutonomyClass.OBSERVATION))
         self.assertFalse(requires_independent_review(AutonomyClass.SAFE_OPTIMIZATION))
-        self.assertTrue(
-            requires_independent_review(AutonomyClass.REVERSIBLE_EXPERIMENT)
-        )
+        self.assertTrue(requires_independent_review(AutonomyClass.REVERSIBLE_EXPERIMENT))
         self.assertTrue(requires_independent_review(AutonomyClass.CRITICAL_ACTION))
 
     def test_author_and_verifier_must_differ(self):
@@ -73,9 +71,7 @@ class TestGovernorPolicy(unittest.TestCase):
     def test_budget_guard(self):
         budget = Budget(max_usd=Decimal("1.00"), max_tokens=1000, max_tool_calls=5)
         self.assertTrue(
-            within_budget(
-                budget, spent_usd=Decimal("0.50"), tokens_used=500, tool_calls=2
-            )
+            within_budget(budget, spent_usd=Decimal("0.50"), tokens_used=500, tool_calls=2)
         )
         self.assertFalse(within_budget(budget, spent_usd=Decimal("1.01")))
         self.assertFalse(within_budget(budget, tokens_used=1001))
@@ -98,9 +94,7 @@ class TestGovernorDecisions(unittest.TestCase):
 
     def test_safe_class_is_auto_authorized_and_saved(self):
         repository = _FakeRepository()
-        decision = Governor(repository).propose(
-            self.proposal(AutonomyClass.SAFE_OPTIMIZATION)
-        )
+        decision = Governor(repository).propose(self.proposal(AutonomyClass.SAFE_OPTIMIZATION))
         self.assertTrue(decision.auto_authorized)
         self.assertEqual(decision.required_approvals, ())
         self.assertEqual(decision.stage, ImprovementStage.PROPOSED)
@@ -108,9 +102,7 @@ class TestGovernorDecisions(unittest.TestCase):
 
     def test_critical_class_requires_human_approval(self):
         repository = _FakeRepository()
-        decision = Governor(repository).propose(
-            self.proposal(AutonomyClass.CRITICAL_ACTION)
-        )
+        decision = Governor(repository).propose(self.proposal(AutonomyClass.CRITICAL_ACTION))
         self.assertFalse(decision.auto_authorized)
         self.assertEqual(decision.required_approvals, ("human-approval",))
         self.assertIn("requires approval", decision.reason)
@@ -135,9 +127,7 @@ class TestGovernorDecisions(unittest.TestCase):
     def test_risk_follows_autonomy_class(self):
         self.assertEqual(risk_for(AutonomyClass.OBSERVATION), RiskLevel.LOW)
         self.assertEqual(risk_for(AutonomyClass.SAFE_OPTIMIZATION), RiskLevel.LOW)
-        self.assertEqual(
-            risk_for(AutonomyClass.REVERSIBLE_EXPERIMENT), RiskLevel.MEDIUM
-        )
+        self.assertEqual(risk_for(AutonomyClass.REVERSIBLE_EXPERIMENT), RiskLevel.MEDIUM)
         self.assertEqual(risk_for(AutonomyClass.CONTROLLED_CHANGE), RiskLevel.HIGH)
         self.assertEqual(risk_for(AutonomyClass.CRITICAL_ACTION), RiskLevel.CRITICAL)
 

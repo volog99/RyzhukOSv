@@ -20,9 +20,7 @@ SATISFIED_STATUSES = (WorkOrderStatus.VERIFIED, WorkOrderStatus.CLOSED)
 RELEASE_READY_STATUSES = (WorkOrderStatus.INTEGRATION_REVIEW,)
 
 
-def unsatisfied_dependencies(
-    order: WorkOrder, satisfied: Container[str]
-) -> tuple[str, ...]:
+def unsatisfied_dependencies(order: WorkOrder, satisfied: Container[str]) -> tuple[str, ...]:
     """Le dipendenze dell ordine che non risultano ancora soddisfatte."""
     return tuple(item for item in order.dependencies if item not in satisfied)
 
@@ -31,15 +29,11 @@ def dependencies_ready(order: WorkOrder, satisfied: Container[str]) -> bool:
     return not unsatisfied_dependencies(order, satisfied)
 
 
-def ready_orders(
-    orders: Iterable[WorkOrder], satisfied: Container[str]
-) -> tuple[WorkOrder, ...]:
+def ready_orders(orders: Iterable[WorkOrder], satisfied: Container[str]) -> tuple[WorkOrder, ...]:
     return tuple(order for order in orders if dependencies_ready(order, satisfied))
 
 
-def blocked_orders(
-    orders: Iterable[WorkOrder], satisfied: Container[str]
-) -> tuple[WorkOrder, ...]:
+def blocked_orders(orders: Iterable[WorkOrder], satisfied: Container[str]) -> tuple[WorkOrder, ...]:
     return tuple(order for order in orders if not dependencies_ready(order, satisfied))
 
 
@@ -120,9 +114,7 @@ def propose_handoff(
         raise ContractValidationError("a handoff must cross two different offices")
     target = profile_for(to_office)
     if to_role not in target.roles:
-        raise ContractValidationError(
-            "unknown role for office " + to_office.value + ": " + to_role
-        )
+        raise ContractValidationError("unknown role for office " + to_office.value + ": " + to_role)
     return Handoff(
         id=handoff_id,
         project_id=order.project_id,
@@ -138,22 +130,16 @@ def propose_handoff(
     )
 
 
-def accept_handoff(
-    handoff: Handoff, *, to_role: str, received_evidence: Sequence[str]
-) -> Handoff:
+def accept_handoff(handoff: Handoff, *, to_role: str, received_evidence: Sequence[str]) -> Handoff:
     """Solo il ruolo atteso accetta, e solo se ha ricevuto tutte le evidenze."""
     if handoff.status is not HandoffStatus.PROPOSED:
         raise ContractValidationError("only a proposed handoff can be accepted")
     if to_role != handoff.to_role:
-        raise ContractValidationError(
-            "the receiver must be the expected role: " + handoff.to_role
-        )
+        raise ContractValidationError("the receiver must be the expected role: " + handoff.to_role)
     received = set(received_evidence)
     missing = tuple(item for item in handoff.evidence if item not in received)
     if missing:
-        raise ContractValidationError(
-            "the handoff is incomplete: missing " + ", ".join(missing)
-        )
+        raise ContractValidationError("the handoff is incomplete: missing " + ", ".join(missing))
     return replace(
         handoff,
         status=HandoffStatus.ACCEPTED,
@@ -178,9 +164,7 @@ def complete_handoff(handoff: Handoff) -> Handoff:
 def reject_handoff(handoff: Handoff, reason: str) -> Handoff:
     """Si respinge con una motivazione: nessun silenzio sulle consegne incomplete."""
     if handoff.status not in (HandoffStatus.PROPOSED, HandoffStatus.ACCEPTED):
-        raise ContractValidationError(
-            "only a proposed or accepted handoff can be rejected"
-        )
+        raise ContractValidationError("only a proposed or accepted handoff can be rejected")
     if not (reason or "").strip():
         raise ContractValidationError("a rejected handoff needs a reason")
     return replace(
