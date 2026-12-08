@@ -3,7 +3,7 @@
 
   esito  stampa «unisci N/N verdi», «rilancia <run> <nome>» (un solo controllo rosso, tutti gli altri verdi)
          oppure «no <motivo>». Servono N controlli `quality (...)` finiti e verdi, N = CONTROLLI_ATTESI (8: matrice
-         di 4 versioni di Python per gli eventi push e pull_request); una PR in bozza non si unisce.
+         di 4 versioni di Python per gli eventi push e pull_request), con almeno 2 verdi per ogni nome distinto; una PR in bozza non si unisce.
   runs   stampa gli id dei run dei controlli, uno per riga.
 
 Ogni modifica a questo file o a `scripts/unisci-tappa.sh` ha una revisione indipendente prima dell'unione.
@@ -62,7 +62,13 @@ def esito(data: dict) -> str:
     red = [c for c, s in states if s == "ko"]
     green = [c for c, s in states if s == "ok" and name(c).startswith(PREFIX)]
     want = expected()
-    if not red and len(green) >= want:
+    # Ogni `quality (3.x)` deve avere almeno 2 controlli verdi (push e pull_request), per nome distinto: otto verdi
+    # tutti della stessa versione non bastano.
+    per_nome = {}
+    for c in green:
+        per_nome[name(c)] = per_nome.get(name(c), 0) + 1
+    complete = [n for n, k in per_nome.items() if k >= 2]
+    if not red and len(green) >= want and len(complete) >= want // 2:
         return f"unisci {len(green)}/{want} verdi"
     if len(red) == 1 and len(green) >= want - 1 and run_id(red[0]):
         return f"rilancia {run_id(red[0])} {name(red[0])}"
