@@ -6,13 +6,17 @@ They are stored through ContractRepository and communicate through AgentMessageB
 
 from __future__ import annotations
 
+import hmac
 import uuid
 from dataclasses import dataclass, replace
+from math import isfinite
 
-from .agent_message_bus import AgentMessage, AgentMessageBus
+from .agent_message_bus import ACCEPT_HANDOFF_EVENT, AgentMessage, AgentMessageBus
 from .contract_store import ContractRepository
 from .contracts.codec import register_contract
-from .contracts.common import ContractValidationError
+from .contracts.common import ContractConflict, ContractValidationError
+from .contracts.events import EventEnvelope
+from .contracts.work_order import DataClassification
 
 WORK_ORDER_STATES = (
     "draft",
@@ -45,6 +49,7 @@ class WorkOrder:
     correlation_id: str = ""
     revision: int = 0
     updated_at: str = ""
+    data_classification: DataClassification = DataClassification.INTERNAL
 
     CONTRACT_TYPE = "execution-work-order"
 
@@ -57,8 +62,10 @@ class WorkOrder:
             raise ContractValidationError("unknown work order state: " + self.state)
         if self.priority not in ("low", "normal", "high", "urgent"):
             raise ContractValidationError("unknown priority: " + self.priority)
-        if self.max_context_tokens < 0 or self.budget_usd < 0:
-            raise ContractValidationError("context budget and cost budget cannot be negative")
+        if self.max_context_tokens < 0 or not isfinite(self.budget_usd) or self.budget_usd < 0:
+            raise ContractValidationError("invalid context or cost budget")
+        if not isinstance(self.data_classification, DataClassification):
+            raise ContractValidationError("invalid data classification")
 
     @property
     def schema_version(self) -> str:
@@ -78,6 +85,7 @@ class WorkOrder:
             "priority": self.priority,
             "maxContextTokens": self.max_context_tokens,
             "budgetUsd": self.budget_usd,
+            "dataClassification": self.data_classification.value,
             "state": self.state,
             "correlationId": self.correlation_id,
             "revision": self.revision,
@@ -99,6 +107,7 @@ class WorkOrder:
             priority=str(data.get("priority", "normal")),
             max_context_tokens=int(data.get("maxContextTokens", 0)),
             budget_usd=float(data.get("budgetUsd", 0.0)),
+            data_classification=DataClassification(data.get("dataClassification", "internal")),
             state=str(data.get("state", "draft")),
             correlation_id=str(data.get("correlationId", "")),
             revision=int(data.get("revision", 0)),
@@ -111,6 +120,24 @@ register_contract(WorkOrder.CONTRACT_TYPE, "1.0", WorkOrder)
 
 class WorkOrderError(ValueError):
     pass
+
+
+class WorkOrderClaimError(WorkOrderError):
+    """The proposed worker no longer owns the same runnable revision."""
+
+
+_CREATION_RECEIPT = "ryzhukos.execution-work-order.creation-receipt.v1"
+
+
+class WorkOrderSubmissionConflict(WorkOrderError):
+    """The same submission was already used for a different order."""
+
+
+@dataclass(frozen=True)
+class WorkOrderSubmission:
+    order_id: str
+    operator_id: str
+    fingerprint: str
 
 
 class WorkOrderEngine:
@@ -138,9 +165,11 @@ class WorkOrderEngine:
         max_context_tokens: int = 0,
         budget_usd: float = 0.0,
         assigned_agent: str = "",
+        data_classification: DataClassification = DataClassification.INTERNAL,
+        submission: WorkOrderSubmission | None = None,
     ) -> WorkOrder:
         order = WorkOrder(
-            id="wo_" + uuid.uuid4().hex,
+            id=submission.order_id if submission else "wo_" + uuid.uuid4().hex,
             title=title.strip(),
             objective=objective.strip(),
             project_id=project_id.strip(),
@@ -150,13 +179,46 @@ class WorkOrderEngine:
             priority=priority,
             max_context_tokens=max_context_tokens,
             budget_usd=budget_usd,
+            data_classification=data_classification,
             assigned_agent=assigned_agent,
             state="ready",
         )
-        self.repository.save(order)
-        if assigned_agent:
-            self.assign(order.id, assigned_agent)
-        return self.get(order.id)
+        notice = None
+        with self.repository.transaction():
+            if submission:
+                existing = self.repository.get(WorkOrder.CONTRACT_TYPE, order.id)
+                if existing is not None:
+                    if existing.project_id == order.project_id and any(
+                        event.event_type == _CREATION_RECEIPT
+                        and event.actor_id == submission.operator_id
+                        and hmac.compare_digest(
+                            str(event.data.get("fingerprint", "")), submission.fingerprint
+                        )
+                        for event in self.repository.events(order.id)
+                    ):
+                        return existing
+                    raise WorkOrderSubmissionConflict("L’invio è già legato a un altro incarico.")
+            self.repository.save(order, expected_revision=0)
+            persisted = self.get(order.id)
+            if assigned_agent:
+                persisted, notice = self._record_assignment(persisted, assigned_agent)
+            if submission:
+                self.repository.append_event(
+                    EventEnvelope.new(
+                        _CREATION_RECEIPT,
+                        "ryzhukos://work-orders",
+                        order.id,
+                        {"fingerprint": submission.fingerprint},
+                        order.id,
+                        actor_type="owner",
+                        actor_id=submission.operator_id,
+                        visibility="owner",
+                        project=order.project_id,
+                    )
+                )
+        if notice is not None:
+            self.bus.notify(notice)
+        return persisted
 
     def get(self, work_order_id: str) -> WorkOrder:
         order = self.repository.get(WorkOrder.CONTRACT_TYPE, work_order_id)
@@ -170,19 +232,85 @@ class WorkOrderEngine:
         return self.repository.list(WorkOrder.CONTRACT_TYPE, project_id, state)
 
     def assign(self, work_order_id: str, agent_id: str) -> WorkOrder:
-        order = self.get(work_order_id)
+        with self.repository.transaction():
+            updated, notice = self._record_assignment(self.get(work_order_id), agent_id)
+        self.bus.notify(notice)
+        return updated
+
+    def _record_assignment(
+        self,
+        order: WorkOrder,
+        agent_id: str,
+    ) -> tuple[WorkOrder, AgentMessage]:
+        """Store the order and inbox event in the caller's one transaction."""
+        if self.bus.repository is not self.repository:
+            raise WorkOrderError("assignment requires a shared contract repository")
         if order.state not in {"ready", "assigned"}:
             raise WorkOrderError("only ready/assigned work orders can be assigned")
-        if not agent_id.strip():
+        recipient = agent_id.strip()
+        if not recipient:
             raise WorkOrderError("agent_id is required")
         self._assert_dependencies_complete(order)
-        updated = replace(order, assigned_agent=agent_id.strip(), state="assigned")
+        updated = replace(order, assigned_agent=recipient, state="assigned")
         self.repository.save(updated, expected_revision=order.revision)
-        self.bus.publish(
-            AgentMessage(
+        notice = AgentMessage(
+            type="task_assignment",
+            sender="ryzhuk-os",
+            recipient=recipient,
+            summary=order.title,
+            project_id=order.project_id,
+            task_id=order.id,
+            artifact_refs=order.artifact_refs,
+            requested_action=order.objective,
+            max_context_tokens=order.max_context_tokens,
+            priority=order.priority,
+            correlation_id=order.correlation_id or order.id,
+        )
+        self.repository.append_event(self.bus.message_event(notice))
+        return self.get(order.id), notice
+
+    def accept_handoff(
+        self, message_id: str, recipient: str, *, operator_id: str = ""
+    ) -> WorkOrder:
+        """Accept a transfer for a not-yet-started order; never grants new permissions."""
+        if self.bus.repository is not self.repository:
+            raise WorkOrderError("handoff requires a shared contract repository")
+        with self.repository.transaction():
+            message = self.bus.message(message_id)
+            if message is None or message.type != "handoff":
+                raise WorkOrderError("handoff not found")
+            if message.recipient != recipient or recipient == "*":
+                raise WorkOrderError("recipient is not authorized for this handoff")
+            order = self.get(message.task_id)
+            state = self.bus.status(message_id)
+            if state == "accepted":
+                if order.assigned_agent != recipient:
+                    raise WorkOrderError("handoff was accepted but assignment has changed")
+                return order
+            if state not in {"pending", "acknowledged"}:
+                raise WorkOrderError("handoff has already been rejected")
+            if not message.work_order_revision or order.revision != message.work_order_revision:
+                raise WorkOrderError("handoff proposal revision is no longer current")
+            if (
+                order.project_id != message.project_id
+                or not order.assigned_agent
+                or message.sender not in {"lead", order.assigned_agent}
+                or recipient == order.assigned_agent
+            ):
+                raise WorkOrderError("handoff does not match the current assignment")
+            if order.state != "assigned":
+                raise WorkOrderError("handoff requires an assigned order that has not started")
+            self._assert_dependencies_complete(order)
+            self.repository.save(replace(order, assigned_agent=recipient), order.revision)
+            self.repository.append_event(
+                self.bus.outcome_event(
+                    message_id, recipient, ACCEPT_HANDOFF_EVENT, operator_id=operator_id
+                )
+            )
+            notice = AgentMessage(
                 type="task_assignment",
                 sender="ryzhuk-os",
-                recipient=agent_id.strip(),
+                recipient=recipient,
                 summary=order.title,
                 project_id=order.project_id,
                 task_id=order.id,
@@ -191,12 +319,30 @@ class WorkOrderEngine:
                 max_context_tokens=order.max_context_tokens,
                 priority=order.priority,
                 correlation_id=order.correlation_id or order.id,
+                causation_id=message_id,
             )
-        )
-        return self.get(order.id)
+            self.repository.append_event(self.bus.message_event(notice))
+            updated = self.get(order.id)
+        self.bus.notify(notice)
+        return updated
 
-    def start(self, work_order_id: str) -> WorkOrder:
-        return self._transition(work_order_id, "in_progress", {"ready", "assigned"})
+    def start(self, work_order_id: str, *, expected: WorkOrder | None = None) -> WorkOrder:
+        if expected is None:
+            return self._transition(work_order_id, "in_progress", {"ready", "assigned"})
+        current = self.get(work_order_id)
+        if (
+            expected.id != current.id
+            or expected.revision != current.revision
+            or expected.assigned_agent != current.assigned_agent
+            or current.state not in {"ready", "assigned"}
+        ):
+            raise WorkOrderClaimError("work order is not runnable at the expected revision")
+        updated = replace(current, state="in_progress")
+        try:
+            revision = self.repository.save(updated, expected_revision=current.revision)
+        except ContractConflict as exc:
+            raise WorkOrderClaimError("work order changed before claim") from exc
+        return replace(updated, revision=revision)
 
     def block(self, work_order_id: str) -> WorkOrder:
         return self._transition(work_order_id, "blocked", {"assigned", "in_progress"})

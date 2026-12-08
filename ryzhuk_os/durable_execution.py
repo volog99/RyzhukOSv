@@ -14,9 +14,9 @@ from .durable import (
     TransientError,
     WorkflowEngine,
     WorkflowStore,
-    retry,
 )
 from .work_order_execution_bridge import WorkOrderExecutionBridge
+from .work_orders import WorkOrder, WorkOrderClaimError
 
 
 @dataclass(frozen=True)
@@ -81,49 +81,50 @@ class DurableExecutionCoordinator:
         adapter: Any,
         *,
         transient: bool = False,
+        expected: WorkOrder | None = None,
     ):
-        latest = self.latest(work_order_id)
-        if latest is None:
-            self.checkpoint(work_order_id, "execution_started", {"workOrderId": work_order_id})
-        elif latest.status == "execution_succeeded":
-            payload = latest.payload.get("cycle")
-            if isinstance(payload, dict) and isinstance(payload.get("proposal"), dict):
-                proposal = AgentProposal(**payload["proposal"])
-                return AgentCycle(
-                    cycle_id=str(payload.get("cycleId") or ""),
-                    proposal=proposal,
-                    stages=list(payload.get("stages") or []),
-                    execution_id=str(payload.get("executionId") or ""),
-                    result=dict(payload.get("result") or {}),
-                    score=payload.get("score"),
-                    status=str(payload.get("status") or "succeeded"),
-                    error=str(payload.get("error") or ""),
+        repository = self.bridge.work_orders.repository
+        try:
+            self.workflow_store.require_shared_storage(repository)
+        except ValueError as error:
+            raise WorkOrderClaimError("execution result storage is not shared") from error
+        order = expected if expected is not None else self.bridge.work_orders.get(work_order_id)
+        if order.id != work_order_id:
+            raise WorkOrderClaimError("execution reservation must match the work order")
+        try:
+            checkpoint, claimed = self.workflow_store.begin_work_execution(
+                work_order_id,
+                repository=repository,
+                claim=lambda: self.bridge.claim(order).revision,
+            )
+        except WorkOrderClaimError:
+            raise
+        except Exception as error:
+            raise WorkOrderClaimError("execution reservation could not be saved") from error
+        if not claimed:
+            if checkpoint.status == "execution_running":
+                self._audit("replay_blocked", work_order_id, {"position": checkpoint.position})
+                raise WorkOrderClaimError(
+                    "L'esito del tentativo precedente non è confermato: verifica prima di riprovare."
                 )
-            return latest.payload.get("cycle")
-        self.checkpoint(
+            cycle = self._decode_cycle(checkpoint)
+            if checkpoint.status == "execution_returned":
+                self._finish_returned(checkpoint, cycle)
+            return cycle
+        self._audit(
+            "checkpoint",
             work_order_id,
-            "execution_running",
-            {"resumedFrom": latest.position if latest else 0},
+            {"position": checkpoint.position, "status": checkpoint.status},
         )
 
-        def run():
-            try:
-                cycle = self.bridge.execute(work_order_id, adapter)
-            except TransientError:
-                raise
-            except Exception:
-                raise
-            return cycle
-
         try:
-            cycle = retry(run, self.retry_policy) if transient else run()
+            cycle = self.bridge.execute_claimed(work_order_id, checkpoint.revision, adapter)
         except TransientError as exc:
-            self.workflow_store.dead_letter_work_order(
-                work_order_id, str(exc), {"stage": "execution", "retryExhausted": True}
-            )
-            self.checkpoint(work_order_id, "dead_letter", {"reason": str(exc)})
-            self._audit("dead_letter", work_order_id, {"reason": str(exc)})
-            raise
+            # Even a transient transport error may happen after a side effect.
+            # Do not retry an adapter without a provider-level idempotency guarantee.
+            raise WorkOrderClaimError(
+                "Esito non confermato dopo un errore temporaneo: nessun riavvio automatico."
+            ) from exc
         except PermanentError as exc:
             self.checkpoint(
                 work_order_id,
@@ -144,12 +145,90 @@ class DurableExecutionCoordinator:
                 "proposal": asdict(cycle.proposal),
             },
         }
-        self.checkpoint(
-            work_order_id,
-            ("execution_succeeded" if cycle.status == "succeeded" else "execution_finished"),
-            payload,
-        )
+        try:
+            receipt = self.workflow_store.save_work_execution_receipt(checkpoint, payload)
+        except Exception as error:
+            raise WorkOrderClaimError(
+                "Esito non registrato: verifica il risultato prima di riprovare."
+            ) from error
+        self._finish_returned(receipt, cycle)
         return cycle
+
+    @staticmethod
+    def _decode_cycle(checkpoint: WorkflowCheckpoint) -> AgentCycle:
+        payload = checkpoint.payload.get("cycle")
+        if not isinstance(payload, dict) or not isinstance(payload.get("proposal"), dict):
+            raise WorkOrderClaimError(
+                "Risultato salvato non verificabile: non rieseguo l'incarico."
+            )
+        try:
+            proposal = AgentProposal(**payload["proposal"])
+            if proposal.work_order_id != checkpoint.work_order_id:
+                raise ValueError("the saved result belongs to another order")
+            if payload["status"] not in {"succeeded", "failed", "blocked"}:
+                raise ValueError("execution result has no final state")
+            return AgentCycle(
+                cycle_id=str(payload["cycleId"]),
+                proposal=proposal,
+                stages=list(payload.get("stages") or []),
+                execution_id=str(payload.get("executionId") or ""),
+                result=dict(payload.get("result") or {}),
+                score=payload.get("score"),
+                status=payload["status"],
+                error=str(payload.get("error") or ""),
+            )
+        except (ValueError, KeyError, TypeError) as error:
+            raise WorkOrderClaimError("Risultato salvato non verificabile.") from error
+
+    def finish_saved_execution(
+        self,
+        work_order_id: str,
+        expected_position: int,
+        *,
+        operator_id: str,
+    ) -> WorkflowCheckpoint:
+        """Reconcile a recorded result, never start or retry an execution."""
+        receipt = self.workflow_store.current_work_execution(work_order_id)
+        if (
+            receipt is not None
+            and receipt.status in {"execution_finished", "execution_succeeded"}
+            and receipt.payload.get("receiptPosition") == expected_position
+        ):
+            return receipt
+        if (
+            receipt is None
+            or receipt.status != "execution_returned"
+            or receipt.position != expected_position
+        ):
+            raise WorkOrderClaimError("Non c’è un risultato da registrare a questa revisione.")
+        return self._finish_returned(receipt, self._decode_cycle(receipt), operator_id=operator_id)
+
+    def _finish_returned(
+        self,
+        receipt: WorkflowCheckpoint,
+        cycle: AgentCycle,
+        *,
+        operator_id: str = "",
+    ) -> WorkflowCheckpoint:
+        try:
+            finished = self.workflow_store.record_work_execution_result(
+                receipt,
+                "execution_succeeded" if cycle.status == "succeeded" else "execution_finished",
+                repository=self.bridge.work_orders.repository,
+                finalize=lambda: self.bridge.finalize(cycle),
+                operator_id=operator_id,
+            )
+        except Exception as error:
+            # The worker already returned. Never start it again to repair a write.
+            raise WorkOrderClaimError(
+                "Risultato ricevuto ma non registrato sull’incarico."
+            ) from error
+        self._audit(
+            "checkpoint",
+            receipt.work_order_id,
+            {"position": finished.position, "status": finished.status},
+        )
+        return finished
 
     def recover(self, work_order_id: str) -> RecoveryCheckpoint | None:
         latest = self.latest(work_order_id)

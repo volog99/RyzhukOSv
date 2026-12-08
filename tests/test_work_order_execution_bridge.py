@@ -1,6 +1,11 @@
+import sqlite3
+import threading
 import unittest
 
+from ryzhuk_os.agent_message_bus import AgentMessageBus
+from ryzhuk_os.contract_store import ContractRepository
 from ryzhuk_os.work_order_execution_bridge import WorkOrderExecutionBridge
+from ryzhuk_os.work_orders import WorkOrderEngine
 
 
 class Adapter:
@@ -10,44 +15,26 @@ class Adapter:
 
 class WorkOrderBridgeTests(unittest.TestCase):
     def test_work_order_enters_governed_loop(self):
-        class Orders:
-            def __init__(self):
-                self.state = "assigned"
-
-            def get(self, _):
-                return type(
-                    "O",
-                    (),
-                    {
-                        "id": "wo_1",
-                        "assigned_agent": "a1",
-                        "objective": "do it",
-                        "budget_usd": 1,
-                        "acceptance_criteria": ("done",),
-                    },
-                )()
-
-            def start(self, _):
-                self.state = "in_progress"
-
-            def complete(self, _):
-                self.state = "completed"
-
-            def fail(self, _):
-                self.state = "failed"
-
-            def block(self, _):
-                self.state = "blocked"
-
         from ryzhuk_os.agent_execution import AgentExecutionLoop
         from ryzhuk_os.execution_plane import ExecutionPlane
 
-        orders = Orders()
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        repo = ContractRepository(db, threading.Lock())
+        orders = WorkOrderEngine(repo, AgentMessageBus(repo))
+        order = orders.create(
+            project_id="p",
+            title="Task",
+            objective="do it",
+            budget_usd=1,
+            acceptance_criteria=("done",),
+            assigned_agent="a1",
+        )
         loop = AgentExecutionLoop(ExecutionPlane())
         bridge = WorkOrderExecutionBridge(orders, loop)
-        cycle = bridge.execute("wo_1", Adapter())
+        cycle = bridge.execute(order.id, Adapter())
         self.assertEqual(cycle.status, "succeeded")
-        self.assertEqual(orders.state, "completed")
+        self.assertEqual(orders.get(order.id).state, "completed")
 
 
 if __name__ == "__main__":

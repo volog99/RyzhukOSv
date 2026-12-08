@@ -15,19 +15,22 @@ from .adaptive_router import AdaptiveRouter
 from .agent_execution import AgentCycle, AgentExecutionLoop
 from .agent_message_bus import AgentMessageBus
 from .context_broker import ContextBroker, ContextRequest
+from .contracts.common import ContractValidationError
+from .contracts.work_order import DataClassification
 from .cost_model_router import CostModelRouter, ModelRouteDecision, ModelRouteRequest
 from .durable_execution import DurableExecutionCoordinator
 from .evaluation_score import EvaluationScore, calculate
 from .execution_plane import ExecutionPlane
 from .memory_fabric import MemoryFabric, MemoryRecord
 from .model_escalation import ModelEscalationController, RecoveryPlan
+from .model_gateway import CatalogEntry
 from .observability_fabric import ObservabilityFabric, TraceEvent
 from .output_budget_guard import OutputBudgetGuard
 from .recovery_controller import RecoveryController
 from .recovery_metrics import RecoveryMetrics
 from .token_budget import TokenBudgeter
 from .work_order_execution_bridge import WorkOrderExecutionBridge
-from .work_orders import WorkOrder, WorkOrderEngine
+from .work_orders import WorkOrder, WorkOrderClaimError, WorkOrderEngine, WorkOrderError
 
 
 @dataclass(frozen=True)
@@ -38,6 +41,8 @@ class PreparedWork:
     model_id: str = ""
     route_allowed: bool = True
     route_reason: str = ""
+    route_decision: str = ""
+    estimated_cost_usd: str | None = None
 
 
 class GovernedAgentRuntime:
@@ -91,52 +96,83 @@ class GovernedAgentRuntime:
             else None
         )
 
-    def prepare(self, work_order_id: str, *, model_alias: str = "", role: str = "") -> PreparedWork:
+    def prepare(
+        self,
+        work_order_id: str,
+        *,
+        model_alias: str = "",
+        role: str = "",
+        include_context: bool = True,
+        preview_models: tuple[CatalogEntry, ...] = (),
+    ) -> PreparedWork:
         order = self.work_orders.get(work_order_id)
         if not order.assigned_agent:
             raise ValueError("work order must be assigned before preparation")
-        context = self._context_for_order(order)
         model_id = ""
         route_allowed = True
         route_reason = ""
-        if model_alias:
-            decision = self.route_model(order, alias=model_alias, role=role or "worker")
-            route_allowed = decision.allowed
-            route_reason = decision.governor_reason
-            if decision.allowed:
-                model_id = decision.chosen.chosen_id
-        self._trace(
-            order,
-            "prepare",
-            "ok" if route_allowed else "blocked",
-            {
-                "agentId": order.assigned_agent,
-                "modelId": model_id,
-                "routeReason": route_reason,
-            },
-        )
+        route_decision = ""
+        estimated_cost_usd = None
+        if model_alias or not include_context:
+            try:
+                decision = self.route_model(
+                    order,
+                    alias=model_alias,
+                    role=role or "worker",
+                    preview_only=not include_context,
+                    preview_models=preview_models,
+                )
+            except ContractValidationError as error:
+                route_allowed = False
+                route_decision = "deny"
+                route_reason = str(error)
+            else:
+                route_allowed = decision.allowed
+                route_reason = decision.governor_reason
+                route_decision = decision.governor_decision
+                if route_allowed or route_decision == "ask":
+                    estimated_cost_usd = str(decision.estimated_cost_usd)
+                if route_allowed:
+                    model_id = decision.chosen.chosen_id
+        if include_context:
+            self._trace(
+                order,
+                "prepare",
+                "ok" if route_allowed else "blocked",
+                {
+                    "agentId": order.assigned_agent,
+                    "modelId": model_id,
+                    "routeReason": route_reason,
+                },
+            )
         return PreparedWork(
             work_order_id=order.id,
             agent_id=order.assigned_agent,
-            context=context,
+            context=self._context_for_order(order) if include_context and route_allowed else {},
             model_id=model_id,
             route_allowed=route_allowed,
             route_reason=route_reason,
+            route_decision=route_decision,
+            estimated_cost_usd=estimated_cost_usd,
         )
 
     def execute(self, work_order_id: str, adapter: Any) -> AgentCycle:
         order = self.work_orders.get(work_order_id)
+        if order.data_classification in {
+            DataClassification.CONFIDENTIAL,
+            DataClassification.RESTRICTED,
+        }:
+            # Previewing a catalog entry cannot attest the injected adapter.
+            raise WorkOrderError("private execution requires an isolated, bound adapter")
         self._trace(order, "execute.requested", "ok", {"agentId": order.assigned_agent})
-        if self.durable is not None:
-            self.durable.checkpoint(
-                order.id, "execution_requested", {"agentId": order.assigned_agent}
-            )
         try:
             cycle = (
-                self.durable.execute(work_order_id, adapter)
+                self.durable.execute(work_order_id, adapter, expected=order)
                 if self.durable
                 else self.bridge.execute(work_order_id, adapter)
             )
+        except WorkOrderClaimError:
+            raise
         except Exception as exc:
             current = self.work_orders.get(work_order_id)
             if current.state in {"assigned", "in_progress", "blocked"}:
@@ -216,7 +252,8 @@ class GovernedAgentRuntime:
             acceptance_criteria=order.acceptance_criteria,
             priority=order.priority,
             max_context_tokens=order.max_context_tokens,
-            budget_usd=max(0.0, budget),
+            budget_usd=min(order.budget_usd, max(0.0, budget)),
+            data_classification=order.data_classification,
             assigned_agent=order.assigned_agent,
         )
         self._trace(
@@ -234,7 +271,13 @@ class GovernedAgentRuntime:
         return child
 
     def route_model(
-        self, order: WorkOrder, *, alias: str = "", role: str = "worker"
+        self,
+        order: WorkOrder,
+        *,
+        alias: str = "",
+        role: str = "worker",
+        preview_only: bool = False,
+        preview_models: tuple[CatalogEntry, ...] = (),
     ) -> ModelRouteDecision:
         if self.model_router is None or self.cost_store is None:
             raise RuntimeError("model routing requires gateway and cost_store")
@@ -260,12 +303,26 @@ class GovernedAgentRuntime:
             estimated_tokens_out=self.output_budget_guard.constrain(
                 budget, remaining_work_fraction=1.0
             ).allowed_tokens,
-            budget_usd=Decimal(str(order.budget_usd)) if order.budget_usd else None,
+            budget_usd=Decimal(str(order.budget_usd)),
+            data_classification=order.data_classification,
             max_context_tokens=budget.context_tokens,
             priority=order.priority,
+            mission_spent_usd=self._recorded_task_spend(order.id),
             reason=order.objective + "; adaptive: " + plan.reason,
         )
-        decision = self.model_router.choose(request, store=self.cost_store)
+        router = self.model_router
+        if preview_only:
+            gateway = router.gateway
+            if preview_models and order.data_classification in {
+                DataClassification.PUBLIC,
+                DataClassification.INTERNAL,
+            }:
+                gateway = gateway.with_preview_models(preview_models)
+            # An estimate must not populate the agent inbox.
+            router = CostModelRouter(gateway)
+        decision = router.choose(request, store=self.cost_store)
+        if preview_only:
+            return decision
         self._trace(
             order,
             "model.route",
@@ -419,10 +476,11 @@ class GovernedAgentRuntime:
             estimated_tokens_out=self.output_budget_guard.constrain(
                 budget, remaining_work_fraction=1.0
             ).allowed_tokens,
-            budget_usd=Decimal(str(order.budget_usd)) if order.budget_usd else None,
+            budget_usd=Decimal(str(order.budget_usd)),
+            data_classification=order.data_classification,
             max_context_tokens=budget.context_tokens,
             priority=order.priority,
-            mission_spent_usd=mission_spent_usd,
+            mission_spent_usd=max(mission_spent_usd, self._recorded_task_spend(order.id)),
             current_provider=current_provider,
             current_model=current_model,
             escalation_only=True,
@@ -443,6 +501,10 @@ class GovernedAgentRuntime:
             },
         )
         return decision
+
+    def _recorded_task_spend(self, work_order_id: str) -> float:
+        read_spend = getattr(self.cost_store, "mission_spent", None)
+        return float(read_spend(work_order_id)) if callable(read_spend) else 0.0
 
     def _context_for_order(self, order: WorkOrder) -> dict[str, Any]:
         budget = self.token_budgeter.plan(

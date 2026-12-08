@@ -15,16 +15,140 @@ Non duplica niente di gia' esistente:
 
 from __future__ import annotations
 
+import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 import httpx
 
 from . import embeddings, local_model_profile, model_routing
 from .contracts.common import ContractValidationError
+from .model_gateway import CatalogEntry
 
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
+_PREVIEW_MAX_BYTES = 256 * 1024
+_PREVIEW_TIMEOUT = 1.5
+
+
+def _preview_inventory() -> list[dict]:
+    """Read only a bounded, uncompressed listing from the loopback daemon."""
+    deadline = monotonic() + _PREVIEW_TIMEOUT
+    with httpx.stream(
+        "GET",
+        DEFAULT_BASE_URL + "/api/tags",
+        timeout=_PREVIEW_TIMEOUT,
+        follow_redirects=False,
+        trust_env=False,
+        headers={"Accept-Encoding": "identity"},
+    ) as response:
+        response.raise_for_status()
+        encoding = response.headers.get("content-encoding", "").lower().strip()
+        if encoding not in {"", "identity"}:
+            raise ValueError("Invalid local inventory")
+        length = response.headers.get("content-length")
+        if length is not None and not 0 <= int(length) <= _PREVIEW_MAX_BYTES:
+            raise ValueError("Invalid local inventory")
+        body = bytearray()
+        for block in response.iter_raw():
+            if len(body) + len(block) > _PREVIEW_MAX_BYTES or monotonic() > deadline:
+                raise ValueError("Invalid local inventory")
+            body.extend(block)
+    payload = json.loads(body)
+    if not isinstance(payload, dict) or not isinstance(payload.get("models"), list):
+        raise ValueError("Invalid local inventory")
+    return payload["models"]
+
+
+@dataclass(frozen=True)
+class LocalPreviewCatalog:
+    status: str
+    entries: tuple[CatalogEntry, ...] = ()
+
+
+def preview_catalog(
+    dest_dir: Path | str | None = None,
+) -> LocalPreviewCatalog:
+    """Inventory only: uses a fixed loopback URL and never sends an incarico."""
+    try:
+        archive = dest_dir if dest_dir is not None else local_model_profile.DEFAULT_ARCHIVE_DIR
+        profiles = local_model_profile.list_profiles(archive)
+        eligible = {
+            p["ollama_tag"]: p
+            for p in profiles
+            if isinstance(p, dict)
+            and isinstance(p.get("ollama_tag"), str)
+            and p.get("enabled", True)
+            and (p.get("quality") or {}).get("status") != "disabled"
+        }
+    except (OSError, AttributeError, RecursionError, ValueError):
+        return LocalPreviewCatalog("profiles_unreadable")
+    if not eligible:
+        return LocalPreviewCatalog("not_configured")
+    try:
+        installed = _preview_inventory()
+    except (OSError, httpx.HTTPError):
+        return LocalPreviewCatalog("unavailable")
+    except (RecursionError, ValueError):
+        return LocalPreviewCatalog("invalid")
+
+    capability_by_role = {
+        "general": {"balanced-general", "economy-fast"},
+        "code": {"coding-strong"},
+        "review": {"independent-review"},
+        "router": {"economy-fast"},
+    }
+    entries = []
+    for row in installed[:64]:
+        if not isinstance(row, dict):
+            continue
+        tag = row.get("name")
+        if not isinstance(tag, str) or not re.fullmatch(r"[A-Za-z0-9._:/-]{1,160}", tag):
+            continue
+        if (
+            tag.lower().endswith(("-cloud", ":cloud"))
+            or row.get("remote_model")
+            or row.get("remote_host")
+        ):
+            continue
+        if tag not in eligible or type(row.get("size")) is not int or row["size"] <= 0:
+            continue
+        profile = eligible[tag]
+        roles = profile.get("roles")
+        assigned = roles.get("assigned", ()) if isinstance(roles, dict) else ()
+        aliases = (
+            {
+                alias
+                for role in assigned
+                if isinstance(role, str)
+                for alias in capability_by_role.get(role, ())
+            }
+            if isinstance(assigned, (list, tuple))
+            else set()
+        )
+        if not aliases:
+            continue
+        try:
+            window = int(
+                local_model_profile.resolve_request_params(profile)["parameters"]["num_ctx"]
+            )
+            entries.append(
+                CatalogEntry(
+                    "Ollama",
+                    tag,
+                    "ollama/" + tag,
+                    tuple(sorted(aliases)),
+                    window,
+                    "free",
+                    free=True,
+                )
+            )
+        except (ContractValidationError, TypeError, ValueError, OverflowError):
+            continue
+    return LocalPreviewCatalog("listed" if entries else "no_eligible_model", tuple(entries))
+
 
 # RFC-011 §3.3 (fonti verificate il 2026-09-28, ADR-096): squadra iniziale per
 # i modelli gia' installati sul PC del proprietario. `roles` = {ruolo: priorita'},

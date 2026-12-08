@@ -10,6 +10,7 @@ from decimal import Decimal
 from typing import Any, Callable
 
 from .agent_execution import AgentCycle
+from .contracts.common import ContractValidationError
 from .model_escalation import RecoveryPlan
 from .no_progress_guard import NoProgressGuard
 from .quality_gate import GateDecision, QualityEvidence, evaluate
@@ -51,10 +52,24 @@ class RecoveryController:
     ) -> RecoveryOutcome:
         current = cycle
         metrics = self.runtime.recovery_metric(work_order_id)
+        if failure_class != "quality":
+            return RecoveryOutcome(
+                "stop", current, 0, metrics, "only quality failures permit recovery"
+            )
         reuse_attempted = False
         progress_guard = NoProgressGuard(max_unchanged=2)
 
         for attempt in range(self.max_attempts):
+            if current.status in {"blocked", "denied", "refused", "failed"} or any(
+                current.result.get(flag) for flag in ("refusal", "refused", "policyBlocked")
+            ):
+                return RecoveryOutcome(
+                    "stop",
+                    current,
+                    attempt,
+                    metrics,
+                    "a rejected or failed execution is not a quality retry",
+                )
             progress = progress_guard.observe(
                 {
                     "status": current.status,
@@ -121,12 +136,15 @@ class RecoveryController:
                     metrics,
                     "escalation requires a resolvable current provider and model",
                 )
-            decision = self.runtime.route_escalation(
-                order,
-                current_provider=provider,
-                current_model=model,
-                mission_spent_usd=metrics.actual_cost_usd,
-            )
+            try:
+                decision = self.runtime.route_escalation(
+                    order,
+                    current_provider=provider,
+                    current_model=model,
+                    mission_spent_usd=metrics.actual_cost_usd,
+                )
+            except ContractValidationError as error:
+                return RecoveryOutcome("blocked", current, attempt + 1, metrics, str(error))
             if not decision.allowed:
                 return RecoveryOutcome(
                     "blocked", current, attempt + 1, metrics, decision.governor_reason

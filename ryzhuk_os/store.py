@@ -126,6 +126,15 @@ CREATE TABLE IF NOT EXISTS messages (
     created_at  REAL NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS chat_submissions (
+    owner_id      TEXT NOT NULL,
+    submission_id TEXT NOT NULL,
+    target        TEXT NOT NULL,
+    fingerprint   TEXT NOT NULL,
+    state         TEXT NOT NULL,
+    PRIMARY KEY (owner_id, submission_id)
+);
+
 CREATE TABLE IF NOT EXISTS proposals (
     id          TEXT PRIMARY KEY,
     agent_id    TEXT DEFAULT '',
@@ -1524,6 +1533,38 @@ class Store:
         return self.room(room_id)
 
     # -- messages ------------------------------------------------------
+
+    def reserve_chat_submission(
+        self,
+        owner_id: str,
+        submission_id: str,
+        target: str,
+        fingerprint: str,
+    ) -> str:
+        """Reserve without holding the store lock during provider work."""
+        with self._lock, self._db:
+            result = self._db.execute(
+                "INSERT INTO chat_submissions VALUES (?, ?, ?, ?, 'pending') "
+                "ON CONFLICT(owner_id, submission_id) DO NOTHING",
+                (owner_id, submission_id, target, fingerprint),
+            )
+            if result.rowcount == 1:
+                return "new"
+            row = self._db.execute(
+                "SELECT target, fingerprint, state FROM chat_submissions "
+                "WHERE owner_id = ? AND submission_id = ?",
+                (owner_id, submission_id),
+            ).fetchone()
+            if row["target"] != target or row["fingerprint"] != fingerprint:
+                return "mismatch"
+            return row["state"]
+
+    def finish_chat_submission(self, owner_id: str, submission_id: str, *, accepted: bool) -> None:
+        self._write(
+            "UPDATE chat_submissions SET state = ? WHERE owner_id = ? "
+            "AND submission_id = ? AND state = 'pending'",
+            ("accepted" if accepted else "rejected", owner_id, submission_id),
+        )
 
     def add_message(
         self,
