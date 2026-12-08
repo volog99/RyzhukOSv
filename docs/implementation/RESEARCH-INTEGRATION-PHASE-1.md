@@ -672,6 +672,37 @@ il comando reale di avvio, in una copia isolata, ha servito
 la plancia su loopback. La configurazione Winsock è provata
 con un socket finto. Non è stato eseguito `Avvia.cmd` su Windows.
 
+## Stato per area e prove da ripetere
+
+Stato del codice al commit `dfe54c8`. Gli incrementi precedenti
+sopra descrivono verifiche storiche, non il collaudo di questo commit.
+
+| Area | Risultato verificato | Limite della prova |
+| --- | --- | --- |
+| Consegne | Ricevuta distinta dal passaggio. Rifiuto e accettazione provati via HTTP. Una vecchia scheda non cambia l'assegnazione; una seconda richiesta identica non duplica l'avviso. | La prova con browser aggiornato resta aperta. |
+| Ripresa | In una copia isolata, dopo l'arresto del processo un risultato già registrato si recupera senza richiamare l'agente finto; un esito incerto non riparte. | Non garantisce che una qualsiasi azione esterna possa essere ripetuta. |
+| Ciclo di lavoro | Ogni avanzamento è salvato con le relative prove; una scheda superata non sovrascrive quella corrente. | La prova registra misure dichiarate, non fa una misurazione reale né pubblica il risultato. |
+| Modelli | Anteprima HTTP con budget, disponibilità e casi riservati; nessuna chiamata a un modello e nessun ripiego online per i dati protetti. | Inventario finto. Generazione con Ollama reale e isolamento offline non provati. |
+| Pannello | Chat provata in Chromium su una revisione precedente. Nella bozza corrente, provati via HTTP i dati e in Node gli script di cronologia e consegna. | Non equivale al collaudo grafico corrente; resta anche l'avvio nativo su Windows. |
+| Memoria di progetto | Fonte, revisione, conflitti e ambito verificati in SQLite. I riferimenti nel contesto restano nel progetto esatto; il cambio di assegnatario si vede alla richiesta successiva. | Il pannello inserisce il riferimento nella bozza, non il testo della nota. Nessuna iniezione automatica nei modelli. |
+
+Il contesto temporaneo si riusa solo per lo stesso agente e la stessa
+richiesta, compresi riferimenti e limite di risposta. Per gli incarichi
+si legge prima la versione corrente. Una fonte temporaneamente
+indisponibile non viene ricordata come risposta valida. Non si aggiunge
+un archivio e non si modificano i permessi.
+
+Per ripetere la verifica di integrazione più vicina ai sei percorsi, senza
+browser e senza provider reali, dalla radice di una copia isolata:
+
+```text
+python -m unittest tests.test_handoff_http tests.test_handoff_integration tests.test_governed_execution_resume tests.test_workflow_panel tests.test_workflow_atomic_step tests.test_governed_model_limits tests.test_context_request_cache tests.test_memory_routes -v
+python -m scripts.verify_contract_registry
+```
+
+Su `dfe54c8` passano 77 prove di questo gruppo e il registro
+conferma 63 contratti e 308 rotte.
+
 ## Collaudi mancanti prima di integrare in main
 
 Registrare il commit effettivamente provato, sistema e versione di Python,
