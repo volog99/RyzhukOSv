@@ -1,5 +1,6 @@
 """Authenticated HTTP path used by the handoff panel; no provider calls."""
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import re
 import tempfile
@@ -23,7 +24,8 @@ class HandoffHttpTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.store = Store(Path(folder.name) / "handoffs.sqlite")
+        self.path = Path(folder.name) / "handoffs.sqlite"
+        self.store = Store(self.path)
         if hasattr(self.store, "close"):
             self.addCleanup(self.store.close)
         self.runtime = GovernedAgentRuntime(
@@ -76,6 +78,64 @@ class HandoffHttpTests(unittest.TestCase):
             "riepilogo": "Prima versione", "riferimento": "guida.md",
             "prossimo passo": "Controlla l’esempio",
         })
+
+    def test_chat_submission_is_not_delivered_again_during_or_after_first_call(self):
+        path = f"/api/agents/{self.writer['id']}/say"
+        key = "a" * 32
+        payload = {"text": "Prova di chat", "submissionId": key}
+        entered = threading.Event()
+        release = threading.Event()
+        delivered = []
+
+        def say(agent_id, text, _attach):
+            delivered.append((agent_id, text))
+            entered.set()
+            if not release.wait(5):
+                raise AssertionError("test response not released")
+            return {"jobId": "test-job"}
+
+        with patch.object(server.HUB, "say_to_agent", side_effect=say):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                original = pool.submit(self.request, "POST", path, payload)
+                try:
+                    self.assertTrue(entered.wait(4))
+                    self.assertEqual(self.request("POST", path, payload), (202, {"submission": "pending"}))
+                    self.assertEqual(self.request("POST", path, {**payload, "text": "different"})[0], 409)
+                    self.assertEqual(self.request("POST", path, payload, token="test-operator-token")[0], 404)
+                finally:
+                    release.set()
+                code, result = original.result(5)
+                self.assertEqual((code, result["submission"]), (200, "accepted"))
+            code, result = self.request("POST", path, payload)
+            self.assertEqual((code, result), (200, {"submission": "accepted", "duplicate": True}))
+        self.assertEqual(delivered, [(self.writer["id"], "Prova di chat")])
+
+    def test_room_turn_and_director_are_linked_to_same_submission(self):
+        room = self.store.add_room("Prova", "", "manual", self.admin["id"])
+        room_path = f"/api/rooms/{room['id']}/say"
+        body = {"text": "Prova", "submissionId": "b" * 32, "thenTurn": True, "rounds": 2}
+        with patch.object(server.ORGANIZATION, "room_lead", return_value=None),              patch.object(server.HUB, "room_say", return_value={"ok": True}) as say,              patch.object(server.HUB, "room_turn") as turn,              patch.object(server.ORGANIZATION, "director_chat", return_value={"ok": True}) as director:
+            self.assertEqual(self.request("POST", room_path, body)[0], 200)
+            self.assertEqual(self.request("POST", room_path, body)[0], 200)
+            self.assertEqual(self.request("POST", "/api/director/say", body)[0], 409)
+            new = {**body, "submissionId": "c" * 32}
+            self.assertEqual(self.request("POST", "/api/director/say", new)[0], 200)
+            self.assertEqual(self.request("POST", "/api/director/say", new)[0], 200)
+            say.assert_called_once()
+            turn.assert_called_once()
+            director.assert_called_once()
+
+    def test_uncertain_submission_after_reopen_is_not_replayed(self):
+        path = f"/api/agents/{self.writer['id']}/say"
+        payload = {"text": "Esito sconosciuto", "submissionId": "d" * 32}
+        with patch.object(self.store, "finish_chat_submission", side_effect=RuntimeError("test interruption")),              patch.object(server.HUB, "say_to_agent", return_value={"ok": True}) as say:
+            self.assertEqual(self.request("POST", path, payload)[0], 500)
+            say.assert_called_once()
+        reopened = Store(self.path)
+        self.addCleanup(reopened.close)
+        with patch.object(server, "STORE", reopened), patch.object(server.HUB, "say_to_agent") as say:
+            self.assertEqual(self.request("POST", path, payload), (202, {"submission": "pending"}))
+            say.assert_not_called()
 
     def test_create_decline_then_accept_and_verify_owner_audit(self):
         order = self.create()

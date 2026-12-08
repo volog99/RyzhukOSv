@@ -1356,6 +1356,7 @@ h2.as-h{font-family:var(--display);font-size:16px;margin:0;text-transform:none;l
     <div class="scroll" id="thread"></div>
     <div class="composer">
       <div class="chips" id="allegatiPronti"></div>
+      <p class="mem-nota" id="chatSendStatus" role="status" hidden></p>
       <textarea id="msg" placeholder="Scrivi e premi Ctrl+Invio"></textarea>
       <div id="mentionBox"></div>
       <div class="row">
@@ -6790,6 +6791,7 @@ function roomForm() {
 async function select(kind, id) {
   if (paginaCorrente && paginaCorrente !== 'conv/chat') vai('conv', 'chat');
   selected = {kind, id};
+  mostraStatoInvio("");
   localStorage.setItem('hub.sel', JSON.stringify(selected));
   if (kind === 'director') {
     const res = await api('GET', '/api/director/messages');
@@ -6847,6 +6849,31 @@ $('msg').addEventListener('drop', async (ev) => {
 });
 
 let sendingMessage = false;
+const chatSubmissions = new Map();
+const attachmentIdentities = new WeakMap();
+let attachmentSequence = 0;
+
+function mostraStatoInvio(message) {
+  const panel = $('chatSendStatus');
+  panel.textContent = message;
+  panel.hidden = !message;
+}
+
+function chatSubmissionId(path, payload) {
+  const previous = chatSubmissions.get(path);
+  const files = payload.attachments.map(file => {
+    if (!attachmentIdentities.has(file)) attachmentIdentities.set(file, ++attachmentSequence);
+    return attachmentIdentities.get(file);
+  });
+  const options = JSON.stringify([payload.thenTurn, payload.rounds, files]);
+  if (previous && previous.text === payload.text && previous.options === options) {
+    return previous.id;
+  }
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const id = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  chatSubmissions.set(path, {id, text: payload.text, options});
+  return id;
+}
 
 async function send() {
   const box = $('msg');
@@ -6871,11 +6898,26 @@ async function send() {
     return;
   }
 
+  payload.submissionId = chatSubmissionId(path, payload);
   sendingMessage = true;
+  mostraStatoInvio('Invio in corso…');
   try {
-    const response = await api('POST', path, payload);
-    if (!response || response.error || response.offline) return;
-    if (threadId() === targetThread && box.value === draft) box.value = '';
+    const {status, data} = await assistantFetch('POST', path, payload);
+    const sameThread = threadId() === targetThread;
+    if (data?.submission !== 'accepted') {
+      if (data?.submission === 'rejected') chatSubmissions.delete(path);
+      if (sameThread) {
+        mostraStatoInvio(data?.submission === 'pending'
+          ? 'Tentativo già registrato, consegna non confermata. Controlla la cronologia.'
+          : data?.error && status
+            ? data.error
+            : 'Risposta non ricevuta. Puoi riprovare lo stesso invio senza duplicarlo, finché questa pagina resta aperta.');
+      }
+      return;
+    }
+    chatSubmissions.delete(path);
+    if (sameThread) mostraStatoInvio('');
+    if (sameThread && box.value === draft) box.value = '';
     allegati = allegati.filter(item => !attachments.includes(item));
     renderAllegati();
   } finally {

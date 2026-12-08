@@ -287,3 +287,25 @@ connessione, rifiuto della revisione superata e ripartenza sicura
 dopo un guasto di scrittura avvenuto **prima** dell'esecuzione.
 Nessuna nuova dipendenza.
 Verificati inoltre 6 test diretti di worker e regole di ripresa.
+
+## Chat: conferma persa senza un secondo invio
+
+La chat può ripetere lo stesso invio se manca la risposta del server,
+senza avviare un secondo turno. La chiave resta uguale finché la pagina
+è aperta e non cambiano destinatario, testo, allegati o opzioni. Il server
+riconosce la richiesta per account e destinazione, anche dopo aver
+riaperto il database; non salva una copia del testo nella ricevuta.
+Vale per conversazioni con un agente, stanze e Direttore.
+
+La bozza sparisce soltanto quando il server conferma l'accettazione.
+Se l'invio era stato prenotato ma non si sa come sia finito, la chat
+invita a controllare la cronologia: non rilancia il lavoro e non lo
+dichiara consegnato. Il meccanismo non promette di recuperare una
+bozza dopo aver chiuso o ricaricato la pagina.
+
+Verificati invii concorrenti e duplicati su HTTP, riapertura dello
+stesso archivio, unico avvio del turno in stanza e JavaScript della
+bozza con risposta persa in ambiente simulato. Il collaudo visivo
+resta separato. Principio di riferimento:
+[richieste con chiavi di ripetizione](https://docs.stripe.com/api/idempotent_requests).
+Nessun file copiato e nessuna dipendenza aggiunta.

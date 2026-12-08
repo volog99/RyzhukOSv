@@ -17,6 +17,7 @@ from .execution_plane import ExecutionRequest
 import base64
 import binascii
 import contextlib
+import hmac
 import json
 import os
 import queue
@@ -1143,15 +1144,51 @@ def _director_messages(_match, _body, _query):
     return {"messages": STORE.messages("director:" + director["id"], 100), "configured": True}
 
 
+def _accept_chat_submission(target: str, body: dict, deliver: Callable[[], dict]):
+    """Give a repeated browser submission a receipt, not another model call."""
+    if "submissionId" not in body:
+        result = deliver()
+        return (result, 400) if result.get("error") else result
+    key = body["submissionId"]
+    owner = current_user_id()
+    if not owner:
+        return {"error": "Manca l’identità dell’operatore."}, 401
+    if not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{32}", key):
+        return {"error": "Identificatore dell’invio non valido."}, 400
+
+    digest = hmac.new(TOKEN.encode(), digestmod="sha256")
+    encoder = json.JSONEncoder(sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+    for part in encoder.iterencode({k: v for k, v in body.items() if k != "submissionId"}):
+        digest.update(part.encode())
+    state = STORE.reserve_chat_submission(owner, key, target, digest.hexdigest())
+    if state == "mismatch":
+        return {"error": "L’identificatore è già legato a un altro invio."}, 409
+    if state == "pending":
+        return {"submission": "pending"}, 202
+    if state == "accepted":
+        return {"submission": "accepted", "duplicate": True}
+    if state == "rejected":
+        return {"submission": "rejected", "error": "L’invio precedente è stato rifiutato."}, 400
+
+    result = deliver()
+    accepted = not result.get("error")
+    STORE.finish_chat_submission(owner, key, accepted=accepted)
+    response = {**result, "submission": "accepted" if accepted else "rejected"}
+    return response if accepted else (response, 400)
+
+
 @route("POST", "/api/director/say")
 def _director_say(_match, body, _query):
+    if not isinstance(body, dict):
+        return {"error": "Messaggio non valido."}, 400
     text = (body.get("text") or "").strip()
     wanted = body.get("attachments") or []
     if not text and not wanted:
         return {"error": "messaggio vuoto"}, 400
     attach = (lambda message_id: _save_attachments(message_id, wanted)) if wanted else None
-    result = ORGANIZATION.director_chat(text or "(vedi allegati)", attach)
-    return (result, 400) if result.get("error") else result
+    return _accept_chat_submission(
+        "director", body, lambda: ORGANIZATION.director_chat(text or "(vedi allegati)", attach),
+    )
 
 
 @route("GET", "/api/agents")
@@ -1251,6 +1288,8 @@ def _save_attachments(message_id: str, wanted: list[dict]) -> list[dict]:
 def _say(match, body, _query):
     if not owns(STORE.agent(match.group(1))):
         return {"error": "agente sconosciuto"}, 404
+    if not isinstance(body, dict):
+        return {"error": "Messaggio non valido."}, 400
     text = (body.get("text") or "").strip()
     wanted = body.get("attachments") or []
     if not text and not wanted:
@@ -1258,8 +1297,11 @@ def _say(match, body, _query):
     attach = (
         (lambda message_id: _save_attachments(message_id, wanted)) if wanted else None
     )
-    result = HUB.say_to_agent(match.group(1), text or "(vedi allegati)", attach)
-    return (result, 400) if result.get("error") else result
+    agent_id = match.group(1)
+    return _accept_chat_submission(
+        "agent:" + agent_id, body,
+        lambda: HUB.say_to_agent(agent_id, text or "(vedi allegati)", attach),
+    )
 
 
 @route("POST", "/api/rooms")
@@ -1303,6 +1345,8 @@ def _delete_room(match, _body, _query):
 def _room_say(match, body, _query):
     if not owns(STORE.room(match.group(1))):
         return {"error": "stanza sconosciuta"}, 404
+    if not isinstance(body, dict):
+        return {"error": "Messaggio non valido."}, 400
     text = (body.get("text") or "").strip()
     wanted = body.get("attachments") or []
     if not text and not wanted:
@@ -1310,14 +1354,18 @@ def _room_say(match, body, _query):
     attach = (
         (lambda message_id: _save_attachments(message_id, wanted)) if wanted else None
     )
-    room = STORE.room(match.group(1))
-    if room and ORGANIZATION.room_lead(room):
-        result = ORGANIZATION.room_chat(match.group(1), text or "(vedi allegati)", attach)
-    else:
-        result = HUB.room_say(match.group(1), text or "(vedi allegati)", attach)
-        if body.get("thenTurn"):
-            HUB.room_turn(match.group(1), body.get("speakers"), body.get("rounds") or 1)
-    return (result, 400) if result.get("error") else result
+    room_id = match.group(1)
+
+    def deliver():
+        room = STORE.room(room_id)
+        if room and ORGANIZATION.room_lead(room):
+            return ORGANIZATION.room_chat(room_id, text or "(vedi allegati)", attach)
+        result = HUB.room_say(room_id, text or "(vedi allegati)", attach)
+        if not result.get("error") and body.get("thenTurn"):
+            HUB.room_turn(room_id, body.get("speakers"), body.get("rounds") or 1)
+        return result
+
+    return _accept_chat_submission("room:" + room_id, body, deliver)
 
 
 @route("POST", "/api/rooms/([a-f0-9]+)/turn")
