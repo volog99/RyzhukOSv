@@ -539,3 +539,22 @@ sola traccia. Non sono stati usati modelli o servizi a pagamento.
 
 Verifica locale: 277 test mirati passati, compresi entrambi i casi
 di interruzione. Il registro contiene 63 contratti e 308 rotte coerenti.
+
+## Confronto della suite con main
+
+Nello stesso ambiente, con la stessa configurazione e senza Chromium,
+la suite estesa su main (4b10c44) ha 2 fallimenti, 21 errori e 147
+test saltati su 2831 voci; la bozza prima del nuovo test di interruzione
+(cdb4e33) ha 1 fallimento, 22 errori e 148 test saltati su 2890 voci.
+Il controllo statico sugli allegati non fallisce più nella bozza.
+Il solo errore aggiuntivo era l'importazione della suite delle consegne:
+richiedeva pytest, assente in questo ambiente. I sei test di consegna
+ora usano unittest e passano, compresi conflitto tra connessioni e
+annullamento dopo un errore nello scrivere la notifica. Sono separati
+dai 277 test mirati riportati sopra.
+
+Rimangono il caso preesistente sull'insieme di frasi per gli embedding,
+tre prove A2A/eventi con mock preesistenti e i moduli che richiedono
+pytest. La suite completa non è verde in questo ambiente. I collaudi
+grafici della nuova plancia, l'avvio nativo Windows e Ollama reale
+non sono sostituiti da questo confronto.
