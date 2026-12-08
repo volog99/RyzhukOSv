@@ -657,3 +657,17 @@ Verifica: 302 test mirati passati, cinque script controllati e
 308 rotte nel registro. Provati i diversi risultati con un servizio
 finto e il mancato accesso all'inventario per ordini riservati.
 Ollama reale e collaudo grafico restano aperti.
+
+## Avvio Windows: un solo server per porta
+
+Il server della plancia non chiede più a Windows di riusare una porta
+occupata. Se la versione di Python espone l'opzione di uso esclusivo,
+la imposta prima di aprire il socket. Su Linux non cambia il modo
+in cui la porta viene riutilizzata dopo un arresto. Riferimento:
+[Microsoft Learn, uso esclusivo di una porta](https://learn.microsoft.com/it-it/windows/win32/winsock/so-exclusiveaddruse).
+
+Verifica: 304 test mirati passati più due prove di avvio separate.
+Su Linux due istanze non hanno potuto aprire la stessa porta;
+il comando reale di avvio, in una copia isolata, ha servito
+la plancia su loopback. La configurazione Winsock è provata
+con un socket finto. Non è stato eseguito `Avvia.cmd` su Windows.

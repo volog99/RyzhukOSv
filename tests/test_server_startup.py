@@ -54,7 +54,7 @@ def test_main_does_not_wait_for_the_code_index():
         mock.patch.object(server.SCHEDULER, "start"),
         mock.patch.object(server.TELEGRAM, "start"),
         mock.patch.object(server.COMPUTE_CONTROL, "start_watchdog"),
-        mock.patch.object(server, "ThreadingHTTPServer", return_value=fake_server),
+        mock.patch.object(server, "DashboardServer", return_value=fake_server),
     ):
         t0 = time.monotonic()
         server.main()
@@ -83,7 +83,7 @@ class ServerLaunchTests(TestCase):
         server = _server()
         results: queue.Queue = queue.Queue()
         listeners = []
-        make_server = server.ThreadingHTTPServer
+        make_server = server.DashboardServer
 
         def bind(*args, **kwargs):
             listener = make_server(*args, **kwargs)
@@ -110,7 +110,7 @@ class ServerLaunchTests(TestCase):
 
         with (
             mock.patch.object(server, "PORT", 0),
-            mock.patch.object(server, "ThreadingHTTPServer", side_effect=bind),
+            mock.patch.object(server, "DashboardServer", side_effect=bind),
             mock.patch.object(server, "_open_dashboard", side_effect=open_dashboard),
             mock.patch.object(server, "_ensure_admin"),
             mock.patch.object(server, "_migrate_local_model_profiles"),
@@ -149,3 +149,30 @@ class ServerLaunchTests(TestCase):
                     server.main(open_browser=True)
                 open_dashboard.assert_not_called()
                 start_team.assert_not_called()
+
+
+    def test_windows_uses_exclusive_address_before_binding(self):
+        server = _server()
+        listener = object.__new__(server.DashboardServer)
+        listener.socket = mock.Mock()
+        option = mock.sentinel.windows_exclusive
+
+        def base_bind():
+            self.assertFalse(listener.allow_reuse_address)
+            self.assertFalse(listener.allow_reuse_port)
+            listener.socket.setsockopt.assert_called_once_with(socket.SOL_SOCKET, option, 1)
+
+        with (
+            mock.patch.object(server.sys, "platform", "win32"),
+            mock.patch.object(socket, "SO_EXCLUSIVEADDRUSE", option, create=True),
+            mock.patch.object(server.ThreadingHTTPServer, "server_bind", side_effect=base_bind) as bind,
+        ):
+            listener.server_bind()
+        bind.assert_called_once_with()
+
+    def test_two_dashboard_listeners_cannot_share_the_same_port(self):
+        server = _server()
+        with server.DashboardServer(("127.0.0.1", 0), server.Handler) as first:
+            with self.assertRaises(OSError):
+                with server.DashboardServer(first.server_address, server.Handler):
+                    pass

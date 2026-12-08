@@ -24,6 +24,7 @@ import json
 import os
 import queue
 import re
+import socket
 import sys
 import threading
 import time
@@ -7809,11 +7810,23 @@ def _open_dashboard(url: str) -> None:
     print("Non ho potuto aprire il browser. Apri " + url + " a mano.", flush=True)
 
 
+class DashboardServer(ThreadingHTTPServer):
+    def server_bind(self) -> None:
+        if sys.platform == "win32":
+            # Winsock reuse can otherwise allow two listeners on an occupied port.
+            self.allow_reuse_address = False
+            self.allow_reuse_port = False
+            exclusive = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+            if exclusive is not None:
+                self.socket.setsockopt(socket.SOL_SOCKET, exclusive, 1)
+        super().server_bind()
+
+
 def main(*, open_browser: bool = False) -> None:
     # Reserve the actual loopback listener before starting background work.
     # A busy port must not open another app in the browser or start a second hub.
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+        server = DashboardServer(("127.0.0.1", PORT), Handler)
     except OSError as error:
         raise SystemExit(
             f"Ryzhuk OS non può ascoltare su 127.0.0.1:{PORT}: {error}. "
