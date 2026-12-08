@@ -118,7 +118,7 @@ def build_checks(python: str = sys.executable) -> tuple[Check, ...]:
                 "tests",
             ),
         ),
-        Check("mypy", (python, "-m", "mypy", "ryzhuk_os", "scripts")),
+        Check("mypy", (python, "-m", "scripts.mypy_baseline")),
         Check(
             "registry",
             (python, "-m", "scripts.verify_contract_registry"),

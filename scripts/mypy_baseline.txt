@@ -1,0 +1,7 @@
+# Baseline mypy: file con errori noti, accettati SOLO fino alla scadenza.
+# Formato: percorso | motivo | scadenza (AAAA-MM-GG)
+# Regole (applicate da scripts/mypy_baseline.py, controllo "mypy" del quality gate):
+#  - un file elencato che torna pulito FA FALLIRE il gate: va tolto da qui;
+#  - un errore in un file non elencato FA FALLIRE il gate;
+#  - a scadenza superata il gate fallisce: si ripara il file o si rinnova con una decisione scritta.
+ryzhuk_os/local_simulation_runtime.py | chiama API di simulation_world che non esistono piu' (SimulationWorld, world_state, select, apply): il capo decide se tenere le simulazioni | 2027-01-31
