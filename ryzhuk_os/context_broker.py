@@ -108,6 +108,19 @@ class ContextBroker:
             detail_level=request.detail_level,
             request_id=request_id,
         )
+        allowed = set(request.allowed_sources) if request.allowed_sources else set(self._sources)
+        items: list[ContextItem] = []
+        complete = True
+        live_orders = self._sources.get(_WorkOrderSource.name)
+        if isinstance(live_orders, _WorkOrderSource) and live_orders.name in allowed:
+            # Assignment and status can change before the cache expires. Read
+            # the live snapshot once, then use that same snapshot for the answer.
+            allowed.remove(live_orders.name)
+            try:
+                items.extend(live_orders.search(request))
+            except Exception:
+                complete = False
+
         cache_key = self.cache.key(
             requester=request.requester,
             project_id=request.project_id,
@@ -117,33 +130,28 @@ class ContextBroker:
             context_refs=request.context_refs,
             max_answer_tokens=request.max_answer_tokens,
             detail_level=request.detail_level,
+            live_order_context=tuple((item.ref, item.text) for item in items),
         )
-        cached = self.cache.get(cache_key)
+        cached = self.cache.get(cache_key) if complete else None
         if cached is not None:
             return ContextAnswer(
                 request_id,
                 request.requester,
                 cached.answer,
                 cached.refs,
-                0.9,
+                cached.confidence,
                 (),
                 cached.estimated_tokens,
             )
 
-        allowed = (
-            set(request.allowed_sources)
-            if request.allowed_sources
-            else set(self._sources)
-        )
-        items: list[ContextItem] = []
-        for name in allowed:
+        for name in sorted(allowed):
             source = self._sources.get(name)
             if source is None:
                 continue
             try:
                 items.extend(source.search(request))
             except Exception:
-                continue
+                complete = False
 
         items = self._rank(items, request.need)
         selected: list[ContextItem] = []
@@ -167,7 +175,9 @@ class ContextBroker:
         refs = tuple(dict.fromkeys(item.ref for item in selected))
         confidence = min(1.0, 0.35 + 0.15 * len(selected)) if selected else 0.0
         missing = () if selected else ("No matching local context was found.",)
-        self.cache.put(cache_key, answer, refs, self._estimate_tokens(answer))
+        estimated_tokens = self._estimate_tokens(answer)
+        if complete and selected:
+            self.cache.put(cache_key, answer, refs, estimated_tokens, confidence=confidence)
         result = ContextAnswer(
             request_id=request_id,
             requester=request.requester,
@@ -175,7 +185,7 @@ class ContextBroker:
             refs=refs,
             confidence=confidence,
             missing_info=missing,
-            estimated_tokens=self._estimate_tokens(answer),
+            estimated_tokens=estimated_tokens,
         )
         self.bus.publish(
             AgentMessage(

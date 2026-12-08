@@ -5,6 +5,7 @@ from unittest import TestCase
 
 from ryzhuk_os.agent_message_bus import AgentMessageBus
 from ryzhuk_os.context_broker import ContextBroker, ContextItem, ContextRequest
+from ryzhuk_os.work_orders import WorkOrderEngine
 from tests.test_context_broker import repo
 
 
@@ -27,7 +28,9 @@ class ContextRequestCacheTests(TestCase):
     def setUp(self):
         repository = repo()
         self.source = _FixtureSource()
-        self.broker = ContextBroker(repository, AgentMessageBus(repository))
+        self.bus = AgentMessageBus(repository)
+        self.engine = WorkOrderEngine(repository, self.bus)
+        self.broker = ContextBroker(repository, self.bus)
         self.broker.register_source(self.source)
         self.request = ContextRequest(
             requester="agent-a", project_id="project", task_id="task",
@@ -42,6 +45,7 @@ class ContextRequestCacheTests(TestCase):
         self.assertEqual(second.request_id, "second-request")
         self.assertEqual(second.answer, first.answer)
         self.assertEqual(second.refs, first.refs)
+        self.assertEqual(second.confidence, first.confidence)
 
     def test_context_is_calculated_separately_for_each_requester(self):
         self.broker.request(self.request)
@@ -62,3 +66,44 @@ class ContextRequestCacheTests(TestCase):
         self.assertGreater(first.estimated_tokens, 4)
         self.assertLessEqual(second.estimated_tokens, 4)
         self.assertEqual(len(self.source.requests), 2)
+
+
+    def test_assignment_in_live_context_updates_before_cache_expiry(self):
+        order = self.engine.create(project_id="project", title="Prepare a guide", objective="Write steps")
+        self.engine.assign(order.id, "agent-first")
+        request = replace(
+            self.request, task_id=order.id, allowed_sources=("work_orders",),
+            context_refs=(), max_answer_tokens=200,
+        )
+
+        first = self.broker.request(request)
+        repeat = self.broker.request(request)
+        self.assertIn("Agent: agent-first", first.answer)
+        self.assertEqual(repeat.answer, first.answer)
+        self.assertEqual(len([m for m in self.bus.pending("agent-a") if m.type == "context_answer"]), 1)
+
+        self.engine.assign(order.id, "agent-new")
+        updated = self.broker.request(request)
+        self.assertIn("Agent: agent-new", updated.answer)
+        self.assertNotIn("Agent: agent-first", updated.answer)
+
+    def test_unavailable_source_can_answer_the_next_identical_request(self):
+        registered_source = self.source
+
+        class InitiallyUnavailable:
+            name = "fixture"
+            calls = 0
+
+            def search(self, request):
+                self.calls += 1
+                if self.calls == 1:
+                    raise RuntimeError("local source unavailable")
+                return registered_source.search(request)
+
+        self.broker.register_source(InitiallyUnavailable())
+        first = self.broker.request(self.request)
+        self.assertEqual(first.confidence, 0)
+        self.assertTrue(first.missing_info)
+        second = self.broker.request(self.request)
+        self.assertEqual(second.refs, self.request.context_refs)
+        self.assertFalse(second.missing_info)

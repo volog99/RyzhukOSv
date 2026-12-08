@@ -21,6 +21,7 @@ class ContextCacheEntry:
     estimated_tokens: int
     created_at: float
     expires_at: float
+    confidence: float = 0.0
 
 
 class SemanticContextCache:
@@ -42,6 +43,7 @@ class SemanticContextCache:
         requester: str = "",
         context_refs: tuple[str, ...] = (),
         max_answer_tokens: int = 1000,
+        live_order_context: tuple[tuple[str, str], ...] = (),
     ) -> str:
         # Keep field boundaries, reference order and exact text. Sources may use
         # those inputs directly instead of normalizing a query like the ranker.
@@ -55,6 +57,7 @@ class SemanticContextCache:
                 context_refs,
                 max_answer_tokens,
                 detail_level,
+                live_order_context,
             ),
             separators=(",", ":"),
         )
@@ -68,11 +71,12 @@ class SemanticContextCache:
         return item
 
     def put(
-        self, key: str, answer: str, refs: tuple[str, ...], estimated_tokens: int
+        self, key: str, answer: str, refs: tuple[str, ...], estimated_tokens: int,
+        *, confidence: float = 0.0,
     ) -> ContextCacheEntry:
         now = time()
         item = ContextCacheEntry(
-            key, answer, refs, estimated_tokens, now, now + self.ttl_seconds
+            key, answer, refs, estimated_tokens, now, now + self.ttl_seconds, confidence
         )
         self._items[key] = item
         if len(self._items) > self.max_entries:
