@@ -34,6 +34,15 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
 - **08/11/2026 — Prima il piano, poi il consenso** (dalla memoria del progetto): nessun lavoro parte senza un piano
   verificato e un sì esplicito. Superata dalla decisione «Chi approva» dell'08/12: il sì sui piani di
   esecuzione lo dà Carlo, al capo restano idea, spec e prodotto.
+- **08/12/2026 — Plancia della squadra, spec approvato** (`docs/superpowers/specs/2026-12-08-plancia-squadra-design.md`):
+  - dipendenze nuove: sì a tutti (Weave v0.7.1, ccusage, Codex/Gemini/Copilot CLI, `@codemirror/merge`, SortableJS,
+    uPlot), con licenza e provenienza annotate;
+  - bacheca privata a due canali: `private_to_owner` (il capo-squadra non vede né contenuto né conteggio) e
+    `private_to_lead`;
+  - cloud: niente server per ora (0 €); criterio 18 chiuso con l'esecutore finto, prova reale alla tappa «cloud-2».
+- **08/12/2026 — Licenze:** RyzhukOS è solo per uso personale e non sarà distribuito, venduto o ceduto. Codice GPL,
+  AGPL o senza licenza ammesso; la provenienza si annota sempre (`# Adattato da` e `THIRD_PARTY_NOTICES.md`). Se l'uso
+  cambia, quei pezzi vanno riscritti.
 
 ## Domande aperte
 1. **`master` contro `main`:** il checkout principale (dove gira il pannello) sta su `master`, con 16 commit non in

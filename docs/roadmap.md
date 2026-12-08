@@ -10,6 +10,8 @@ locali. Dettagli nel quaderno.
    si porta in `main` solo il buono, poi la cartella principale passa a `main` con l'ok del capo.
 2. **Piano delle tappe verso il traguardo:** prima missione vera con un modello via API (tetto 10 € al mese), nucleo
    + Synapse/Weave insieme; uffici siti e sportello clienti da eliminare con l'ok del capo sui file.
+3. **Spec «Plancia della squadra» approvato dal capo (08/12/2026)** (`docs/superpowers/specs/2026-12-08-plancia-squadra-design.md`).
+   Prossimo passo: piano unico con una PR per tappa.
 
 ## Rischi della prima CI
 - Controlli attesi: 8, confermato sulla PR #3 (4 versioni di Python per push e pull_request, un solo workflow

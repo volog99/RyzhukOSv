@@ -110,7 +110,8 @@ Sei fasi in ordine. Dettagli in `docs/ottimizzazione/processo-di-lavoro.md`.
   - Si copia solo codice con licenza permissiva compatibile (MIT, BSD, Apache-2.0 e simili).
   - Il file copiato porta in cima `# Adattato da <progetto>/<percorso>`, e il pezzo si annota in
     `THIRD_PARTY_NOTICES.md` con licenza e commit.
-  - Codice GPL, AGPL o senza licenza solo con un ok esplicito del capo.
+  - Codice GPL, AGPL o senza licenza è ammesso per uso personale (decisione del capo, 08/12/2026), con la provenienza
+    sempre annotata come sopra; se l'uso cambia (distribuzione, vendita), quei pezzi vanno riscritti.
 
 ## Regole non negoziabili
 - **Repo locale sempre allineato a GitHub (decisione del capo, 08/12/2026):**
