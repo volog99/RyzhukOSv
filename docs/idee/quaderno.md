@@ -43,6 +43,14 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
 - **08/12/2026 — Licenze:** RyzhukOS è solo per uso personale e non sarà distribuito, venduto o ceduto. Codice GPL,
   AGPL o senza licenza ammesso; la provenienza si annota sempre (`# Adattato da` e `THIRD_PARTY_NOTICES.md`). Se l'uso
   cambia, quei pezzi vanno riscritti.
+- **08/12/2026 — Piano «Plancia della squadra» approvato** (`docs/superpowers/plans/2026-12-08-plancia-squadra.md`), con
+  queste decisioni del capo:
+  - dipendenze nuove: sì a Tree-sitter (S09) e a un bundler esbuild o rollup, solo per la build (S15a), con licenza e
+    provenienza annotate;
+  - Uffici: sì all'elenco della sez. 3 del piano (cancellazione in S23 e S24);
+  - sì a riscrivere `.clinerules/20-frontend-parity.md:19` per cancellare `web_quality.py` e
+    `tests/test_web_quality.py` (S24);
+  - «Mission Control» è `builderz-labs/mission-control` (MIT): S11 lo legge insieme a SearchJob.
 
 ## Domande aperte
 1. **`master` contro `main`:** il checkout principale (dove gira il pannello) sta su `master`, con 16 commit non in
