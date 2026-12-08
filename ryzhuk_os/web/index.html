@@ -3653,6 +3653,11 @@ function etichettaStatoWorkflow(stato) {
 }
 
 async function workflowDurevolePanel() {
+  if (!eAmministratore()) {
+    openModal('<h3>Workflow durevole</h3><p>Solo il proprietario può leggere la cronologia operativa.</p>'
+      + '<button class="ghost" onclick="closeModal()">Chiudi</button>');
+    return;
+  }
   openModal('<h3>Workflow durevole</h3><div id="woPiano" role="status">Caricamento…</div>');
   const loading = $('woPiano');
   const response = await assistantFetch('GET', '/api/contracts/work-order');
@@ -3701,7 +3706,7 @@ function collegaCronologiaWorkflow(form, output, feedback) {
     button.disabled = true;
     output.replaceChildren();
     feedback.textContent = 'Caricamento della cronologia…';
-    const response = await assistantFetch('GET', '/api/workflow/state?workOrderId=' + encodeURIComponent(id));
+    const response = await assistantFetch('GET', '/api/workflow/state?workOrderId=' + encodeURIComponent(id) + '&summary=1');
     if (token !== sequence || !pannelloAncoraVisibile(output)) return;
     button.disabled = false;
     const cp = response.data?.checkpoints;

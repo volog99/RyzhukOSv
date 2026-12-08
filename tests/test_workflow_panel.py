@@ -32,7 +32,7 @@ vm.runInNewContext(esc + '\n' + code + '\ncollegaCronologiaWorkflow(form, output
 const submit = () => form.onsubmit({preventDefault() {}});
 (async () => {
   const prior = submit();
-  assert.ok(requests[0].url.endsWith('ordine%2Fvecchio'));
+  assert.ok(requests[0].url.endsWith('ordine%2Fvecchio&summary=1'));
   select.value = 'nuovo';
   select.onchange();
   const active = submit();

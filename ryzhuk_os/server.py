@@ -4872,11 +4872,21 @@ def _knowledge(_match, _body, _query):
     return {"documents": STORE.knowledge.documents()}
 
 
+def _can_read_contract(record) -> bool:
+    if is_admin():
+        return True
+    return getattr(record, "data_classification", None) not in {
+        DataClassification.CONFIDENTIAL, DataClassification.RESTRICTED,
+    }
+
+
 @route("GET", "/api/contracts/([a-z-]+)")
 def _list_contracts(match, _body, _query):
     if match.group(1) in {"execution-work-order", "dogfood-change"} and not is_admin():
         return {"error": "Solo il proprietario può leggere questo tipo di contratto."}, 403
-    return {"contracts": [c.to_dict() for c in STORE.contracts.list(match.group(1))]}
+    return {"contracts": [
+        c.to_dict() for c in STORE.contracts.list(match.group(1)) if _can_read_contract(c)
+    ]}
 
 
 @route("GET", "/api/contracts/([a-z-]+)/([^/]+)")
@@ -4884,7 +4894,7 @@ def _get_contract(match, _body, _query):
     if match.group(1) in {"execution-work-order", "dogfood-change"} and not is_admin():
         return {"error": "Solo il proprietario può leggere questo tipo di contratto."}, 403
     contract = STORE.contracts.get(match.group(1), match.group(2))
-    if not contract:
+    if not contract or not _can_read_contract(contract):
         return {"error": "contratto sconosciuto"}, 404
     return {"contract": contract.to_dict()}
 
@@ -7662,19 +7672,27 @@ def _control_center(_match, _body, query):
 @route("GET", "/api/workflow/state")
 def _workflow_state(_match, _body, query):
     """Lo stato durevole dei workflow: checkpoint, transizioni, coda e dead-letter."""
+    if not is_admin():
+        return {"error": "Solo il proprietario può leggere la cronologia operativa."}, 403
     work_order_id = (query.get("workOrderId") or [""])[0]
     store = STORE.workflow_store
+    checkpoints = store.checkpoints(work_order_id) if work_order_id else []
+    transitions = store.transitions(work_order_id) if work_order_id else []
+    if (query.get("summary") or [""])[0] == "1":
+        return {
+            "checkpoints": [
+                {"status": c.status, "position": c.position, "createdAt": c.created_at}
+                for c in checkpoints
+            ],
+            "transitions": [
+                {"actor": t.actor, "targetStatus": t.target_status,
+                 "createdAt": t.created_at, "reason": t.reason}
+                for t in transitions
+            ],
+        }
     return {
-        "checkpoints": (
-            [checkpoint.to_dict() for checkpoint in store.checkpoints(work_order_id)]
-            if work_order_id
-            else []
-        ),
-        "transitions": (
-            [transition.to_dict() for transition in store.transitions(work_order_id)]
-            if work_order_id
-            else []
-        ),
+        "checkpoints": [c.to_dict() for c in checkpoints],
+        "transitions": [t.to_dict() for t in transitions],
         "pendingCompensations": [
             record.to_dict()
             for record in (

@@ -12,7 +12,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from ryzhuk_os import server
-from ryzhuk_os.contracts.workflow import WorkflowCheckpoint
+from ryzhuk_os.contracts.work_order import DataClassification, Office, RiskLevel, WorkOrder
+from ryzhuk_os.contracts.workflow import WorkflowCheckpoint, WorkflowTransition
 from ryzhuk_os.governed_runtime import GovernedAgentRuntime
 from ryzhuk_os.model_gateway import CatalogEntry, Gateway
 from ryzhuk_os.store import Store
@@ -483,6 +484,50 @@ class HandoffHttpTests(unittest.TestCase):
         self.assertEqual(saved.payload["operatorId"], self.admin["id"])
         self.assertEqual(reloaded.work_orders.get(order_id).state, "completed")
         self.assertEqual(calls, [(order_id, self.review["id"])])
+
+    def test_workflow_history_shows_only_necessary_details_to_the_owner(self):
+        order_id = self.create()["id"]
+        self.store.workflow_store.checkpoint(WorkflowCheckpoint(
+            id="history-cp", work_order_id=order_id, status="execution_returned",
+            position=1, payload={"answer": "test-private-payload"},
+        ))
+        self.store.workflow_store.record_transition(WorkflowTransition(
+            id="history-step", work_order_id=order_id, actor="Operatore",
+            target_status="verified", evidence=("test-private-evidence",), reason="Confermato",
+        ))
+        path = f"/api/workflow/state?workOrderId={order_id}"
+        for query in ("", "&summary=1"):
+            self.assertEqual(self.request("GET", path + query, token="test-operator-token")[0], 403)
+        self.assertEqual(self.request("GET", "/api/workflow/state", token="test-operator-token")[0], 403)
+
+        status, summary = self.request("GET", path + "&summary=1")
+        self.assertEqual(status, 200, summary)
+        self.assertEqual(set(summary), {"checkpoints", "transitions"})
+        self.assertEqual(summary["checkpoints"][0]["position"], 1)
+        self.assertEqual(summary["transitions"][0]["reason"], "Confermato")
+        self.assertNotIn("test-private-", json.dumps(summary))
+        status, raw = self.request("GET", path)
+        self.assertEqual(status, 200, raw)
+        self.assertIn("test-private-payload", json.dumps(raw))
+
+    def test_confidential_legacy_orders_are_not_in_an_operators_contract_list(self):
+        def add(order_id, classification):
+            self.store.contracts.save(WorkOrder(
+                id=order_id, project_id="progetto", requesting_office=Office.DIRECTION,
+                owning_office=Office.CONTENT, responsible_role="operatore",
+                objective="Dimostrazione", acceptance_criteria=("esito",),
+                required_evidence=("verifica",), risk_level=RiskLevel.LOW,
+                data_classification=classification,
+            ))
+
+        add("visibile", DataClassification.PUBLIC)
+        add("riservato", DataClassification.CONFIDENTIAL)
+        path = "/api/contracts/work-order"
+        status, result = self.request("GET", path, token="test-operator-token")
+        self.assertEqual(status, 200, result)
+        self.assertEqual([o["id"] for o in result["contracts"]], ["visibile"])
+        self.assertEqual(self.request("GET", path + "/riservato", token="test-operator-token")[0], 404)
+        self.assertEqual(self.request("GET", path + "/riservato")[0], 200)
 
     def test_listing_shows_last_execution_not_later_non_execution_checkpoint(self):
         order_id = self.create()["id"]

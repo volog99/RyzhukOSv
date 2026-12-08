@@ -385,7 +385,7 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.tts | POST | /api/tts | token/sessione | implemented |
 | rz.api.users | GET, POST | /api/users | token/sessione + solo-admin | implemented |
 | rz.api.users_item | PATCH, DELETE | /api/users/([a-f0-9]+) | token/sessione + solo-admin | implemented |
-| rz.api.workflow_state | GET | /api/workflow/state | token/sessione | implemented |
+| rz.api.workflow_state | GET | /api/workflow/state | owner | implemented |
 | rz.api.workflows | GET, POST | /api/workflows | token/sessione | implemented |
 | rz.api.workflows_item | PATCH, DELETE | /api/workflows/([a-f0-9]+) | token/sessione + solo-proprietario | implemented |
 | rz.api.workflows_presets | GET | /api/workflows/presets | token/sessione | implemented |

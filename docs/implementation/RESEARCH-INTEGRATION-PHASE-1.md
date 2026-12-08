@@ -496,3 +496,17 @@ dei permessi. Una seconda prova collega creazione, consegna accettata,
 esecuzione fittizia, riapertura dello stesso archivio e registrazione
 del risultato dal pannello: un solo avvio, nessuna ripetizione del
 lavoro. Non è una prova con un modello reale.
+
+## Cronologia: solo i dati che servono al pannello
+
+La cronologia operativa è disponibile al proprietario. Il pannello
+chiede un riepilogo con stato, data, passaggi e motivo; non scarica i
+risultati salvati, i riferimenti di prova grezzi o la coda degli errori.
+La vista completa dell'API resta disponibile al proprietario.
+L'elenco dei contratti e la relativa scheda nascondono gli ordini
+classificati riservati o strettamente riservati agli altri account.
+
+Verifica locale: 275 test mirati passati. Le prove HTTP controllano
+l'accesso con due identità e verificano che dati del risultato e prove
+grezze non arrivino nel riepilogo, senza togliere la lettura completa
+al proprietario. Registro delle rotte: 308 su 308.
