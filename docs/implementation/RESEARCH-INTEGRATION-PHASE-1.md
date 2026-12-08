@@ -786,3 +786,13 @@ un nuovo archivio SQLite. Verifica tramite HTTP, non dentro un browser:
 Nessun agente o modello è stato avviato; le connessioni in uscita del
 server erano bloccate. Non è una prova di esecuzione dell'incarico, del
 comportamento grafico o dell'avvio su Windows.
+
+Per ripetere la prova su Linux, dalla radice del progetto con Python 3.12:
+
+```text
+python -m scripts.check_handoff_restart
+```
+
+Il comando crea e rimuove una copia temporanea dei soli file necessari.
+Non usa il tuo archivio, non apre il browser e non invia il contenuto
+a servizi o modelli. Un errore restituisce un codice diverso da zero.
