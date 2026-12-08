@@ -248,27 +248,37 @@ class _WorkOrderSource:
 
     def search(self, request: ContextRequest) -> list[ContextItem]:
         items: list[ContextItem] = []
+        project_id = request.project_id
         if request.task_id:
             order = self.repository.get(WorkOrder.CONTRACT_TYPE, request.task_id)
             if order is not None:
+                if project_id and order.project_id != project_id:
+                    return []
+                project_id = order.project_id
                 items.append(
                     ContextItem(
                         ref="work-order://" + order.id,
                         source=self.name,
-                        text=(f"Task { order.id}: { order.title}. Objective: { order.objective}. " f"State: { order.state}. Agent: { order.assigned_agent or 'unassigned'}. " f"Acceptance: { ', '.join( order.acceptance_criteria) or 'none'}."),
+                        text=(
+                            f"Task {order.id}: {order.title}. Objective: {order.objective}. "
+                            f"State: {order.state}. Agent: {order.assigned_agent or 'unassigned'}. "
+                            f"Acceptance: {', '.join(order.acceptance_criteria) or 'none'}."
+                        ),
                     )
                 )
+        if not project_id:
+            return items
         for ref in request.context_refs:
             if ref.startswith("work-order://"):
                 order = self.repository.get(
                     WorkOrder.CONTRACT_TYPE, ref.removeprefix("work-order://")
                 )
-                if order is not None:
+                if order is not None and order.project_id == project_id:
                     items.append(
                         ContextItem(
                             ref=ref,
                             source=self.name,
-                            text=f"{ order.title}: { order.objective} (state={ order.state}).",
+                            text=f"{order.title}: {order.objective} (state={order.state}).",
                         )
                     )
         return items

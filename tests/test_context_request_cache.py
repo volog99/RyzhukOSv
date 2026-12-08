@@ -107,3 +107,36 @@ class ContextRequestCacheTests(TestCase):
         second = self.broker.request(self.request)
         self.assertEqual(second.refs, self.request.context_refs)
         self.assertFalse(second.missing_info)
+
+    def test_work_order_references_stay_in_exact_project_scope(self):
+        order = self.engine.create(project_id="project", title="Guide", objective="Write steps")
+        sibling = self.engine.create(project_id="project", title="Index", objective="List guide")
+        another = self.engine.create(project_id="project-old", title="Archive", objective="Sort notes")
+        sibling_ref = "work-order://" + sibling.id
+        another_ref = "work-order://" + another.id
+        request = replace(
+            self.request, task_id=order.id, allowed_sources=("work_orders",),
+            context_refs=(sibling_ref, another_ref), max_answer_tokens=200,
+        )
+
+        explicit_scope = self.broker.request(request)
+        implicit_scope = self.broker.request(replace(request, project_id=""))
+        self.assertIn(sibling_ref, explicit_scope.refs)
+        self.assertNotIn(another_ref, explicit_scope.refs)
+        self.assertEqual(explicit_scope.refs, implicit_scope.refs)
+
+    def test_conflicting_task_and_project_do_not_provide_order_context(self):
+        order = self.engine.create(project_id="project-old", title="Archive", objective="Sort notes")
+        request = replace(
+            self.request, task_id=order.id, allowed_sources=("work_orders",),
+            context_refs=(), max_answer_tokens=200,
+        )
+        self.assertEqual(self.broker.request(request).refs, ())
+
+    def test_unknown_task_cannot_supply_a_project_scope(self):
+        order = self.engine.create(project_id="project", title="Guide", objective="Write steps")
+        request = replace(
+            self.request, task_id="unknown", project_id="", allowed_sources=("work_orders",),
+            context_refs=("work-order://" + order.id,), max_answer_tokens=200,
+        )
+        self.assertEqual(self.broker.request(request).refs, ())
