@@ -22,7 +22,7 @@ from __future__ import annotations
 import hashlib
 import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Iterable
 
@@ -344,6 +344,11 @@ class TeamBuilder:
         return tuple(selected)
 
 
+
+class HandoffSubmissionConflict(ValueError):
+    """The proposal no longer matches the original request or order revision."""
+
+
 class LeadAgent:
     """Mission coordinator; it delegates and never becomes a hidden shared chat."""
 
@@ -463,9 +468,7 @@ class LeadAgent:
             raise ValueError("prompt contract incomplete: " + ", ".join(quality.missing))
         return package
 
-    def send(self, packet: CommunicationPacket, *, operator_id: str = "") -> str:
-        """Propose a documented handoff without changing assignment or permissions."""
-        order = self.work_orders.get(packet.work_order_id)
+    def _handoff_message(self, packet: CommunicationPacket, order: WorkOrder) -> AgentMessage:
         if packet.recipient not in self.agents or packet.recipient == packet.sender:
             raise ValueError("handoff requires a different, registered recipient")
         if packet.sender not in {"lead", order.assigned_agent} or not packet.sender.strip():
@@ -475,26 +478,66 @@ class LeadAgent:
         evidence = tuple(dict.fromkeys(ref.strip() for ref in packet.artifact_refs if ref.strip()))
         if not evidence:
             raise ValueError("handoff requires an evidence reference")
-        return self.bus.publish(
-            AgentMessage(
-                type="handoff",
-                sender=packet.sender,
-                recipient=packet.recipient,
-                summary=packet.summary[:240],
-                project_id=order.project_id,
-                task_id=order.id,
-                artifact_refs=evidence,
-                objective=order.objective,
-                work_order_revision=order.revision,
-                open_questions=tuple(q.strip() for q in packet.open_questions if q.strip()),
-                context_refs=packet.context_refs,
-                requested_action=packet.requested_action,
-                max_context_tokens=packet.max_context_tokens,
-                priority=packet.priority,
-                correlation_id=packet.work_order_id,
-            ),
-            operator_id=operator_id,
+        return AgentMessage(
+            type="handoff",
+            sender=packet.sender,
+            recipient=packet.recipient,
+            summary=packet.summary[:240],
+            project_id=order.project_id,
+            task_id=order.id,
+            artifact_refs=evidence,
+            objective=order.objective,
+            work_order_revision=order.revision,
+            open_questions=tuple(q.strip() for q in packet.open_questions if q.strip()),
+            context_refs=packet.context_refs,
+            requested_action=packet.requested_action,
+            max_context_tokens=packet.max_context_tokens,
+            priority=packet.priority,
+            correlation_id=packet.work_order_id,
         )
+
+    def send(self, packet: CommunicationPacket, *, operator_id: str = "") -> str:
+        """Propose a documented handoff without changing assignment or permissions."""
+        order = self.work_orders.get(packet.work_order_id)
+        return self.bus.publish(self._handoff_message(packet, order), operator_id=operator_id)
+
+    def send_from_panel(
+        self, packet: CommunicationPacket, *, operator_id: str,
+        expected_revision: int, submission_id: str = "",
+    ) -> str:
+        """Record one proposal for the same browser request and order."""
+        repository = self.work_orders.repository
+        if not operator_id or self.bus.repository is not repository:
+            raise ValueError("Manca l’identità dell’operatore o l’archivio condiviso.")
+        if submission_id and not re.fullmatch(r"[a-f0-9]{32}", submission_id):
+            raise ValueError("Identificatore dell’invio non valido.")
+        with repository.transaction():
+            order = self.work_orders.get(packet.work_order_id)
+            message = self._handoff_message(packet, order)
+            if submission_id:
+                digest = hashlib.sha256(
+                    f"handoff:{operator_id}:{order.id}:{submission_id}".encode()
+                ).hexdigest()
+                message = replace(message, message_id="msg_" + digest[:32])
+                previous = next(
+                    (m for m in self.bus.handoffs_for(order.id) if m.message_id == message.message_id),
+                    None,
+                )
+                if previous is not None:
+                    # A receipt is not a new handoff and never updates its revision.
+                    if previous != replace(
+                        message, objective=previous.objective,
+                        work_order_revision=previous.work_order_revision,
+                    ):
+                        raise HandoffSubmissionConflict("L’invio è già legato a un’altra consegna.")
+                    return previous.message_id
+            if order.revision != expected_revision or order.state != "assigned":
+                raise HandoffSubmissionConflict("L’incarico è cambiato o è già stato avviato.")
+            if packet.recipient == order.assigned_agent:
+                raise ValueError("Scegli un agente diverso da quello già assegnato.")
+            repository.append_event(self.bus.message_event(message, operator_id=operator_id))
+        self.bus.notify(message)
+        return message.message_id
 
     def accept_handoff(self, message_id: str, recipient: str) -> WorkOrder:
         if recipient not in self.agents:

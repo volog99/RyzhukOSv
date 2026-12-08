@@ -271,6 +271,37 @@ class HandoffHttpTests(unittest.TestCase):
         self.assertEqual(self.request("POST", path, payload)[0], 201)
         self.assertEqual(len(self.runtime.bus.pending(self.writer["id"])), 1)
 
+    def test_retrying_a_proposal_after_acceptance_never_reopens_it(self):
+        order = self.create()
+        payload = {
+            "incarico": order["id"], "destinatario": self.review["id"],
+            "riepilogo": "Prima versione", "riferimento": "guida.md",
+            "prossimo passo": "Controlla l’esempio", "submissionId": "7" * 32,
+        }
+        seen = []
+        self.addCleanup(self.runtime.bus.subscribe(seen.append))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            calls = [pool.submit(self.request, "POST", BASE, payload) for _ in range(2)]
+            first, second = [call.result(5) for call in calls]
+        self.assertEqual(first[0], 201, first)
+        self.assertEqual(second, first)
+        proposal_id = first[1]["proposalId"]
+        self.assertEqual([msg.message_id for msg in seen], [proposal_id])
+        accept_url = f"{BASE}/{proposal_id}/decide"
+        self.assertEqual(self.request("POST", accept_url, {"azione": "accetta"})[0], 200)
+
+        other_store = Store(self.path)
+        self.addCleanup(other_store.close)
+        other_runtime = GovernedAgentRuntime(other_store.contracts)
+        with patch.multiple(server, STORE=other_store, GOVERNED_RUNTIME=other_runtime):
+            self.assertEqual(self.request("POST", BASE, payload), first)
+            self.assertEqual(self.request("POST", BASE, {**payload, "riferimento": "altro.md"})[0], 409)
+            self.assertEqual(self.request("POST", BASE, payload, token="test-operator-token")[0], 403)
+        self.assertEqual(other_runtime.bus.status(proposal_id), "accepted")
+        self.assertEqual(len(other_runtime.bus.handoffs_for(order["id"])), 1)
+        self.assertEqual(other_runtime.work_orders.get(order["id"]).assigned_agent,
+                         self.review["id"])
+
     def test_create_decline_then_accept_and_verify_owner_audit(self):
         order = self.create()
         status, rejected = self.propose(order, self.review)

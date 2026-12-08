@@ -448,3 +448,21 @@ Verifica locale: 241 test mirati passati, inclusi HTTP e prova dello
 script del pannello. Verificati invii simultanei, riapertura dello
 stesso archivio, variazione dei dati e guasto durante la scrittura
 della ricevuta. Registro: 308 rotte su 308.
+
+## Anche una proposta di consegna si può ritentare
+
+Se la risposta non arriva, **Proponi consegna** riusa l'identificatore
+dell'ultimo invio con gli stessi campi. Una ripetizione per lo stesso
+incarico restituisce la proposta già registrata: non la riapre se nel
+frattempo è stata accettata. Una proposta nuova deve ancora corrispondere
+alla revisione e allo stato attuali dell'incarico; non cambia
+l'assegnazione né avvia un agente. Restano necessari i permessi
+dell'operatore e la titolarità sugli agenti. Gli identificatori del
+modulo di creazione e di proposta restano separati. Dopo aver ricaricato
+la pagina, aprire la cronologia prima di inviare di nuovo.
+
+Verifica locale: 242 test mirati passati. Una prova HTTP fa partire due
+proposte simultanee e ripete l'invio dopo accettazione e riapertura
+dell'archivio: una sola proposta, stesso identificatore, nessuna
+riapertura. La prova dello script conferma che i due moduli non si
+scambiano gli identificatori.

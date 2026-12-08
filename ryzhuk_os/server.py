@@ -103,7 +103,7 @@ from . import evaluate as evaluations
 from . import files as project_files
 from . import mission as missions
 from . import schedule as schedules
-from .agent_orchestrator import AgentSpec, CommunicationPacket, LeadAgent
+from .agent_orchestrator import AgentSpec, CommunicationPacket, HandoffSubmissionConflict, LeadAgent
 from .cognitive_service import SERVICE as cognitive_service
 from .compute import api as compute_api
 from .compute.control import ControlService
@@ -692,20 +692,23 @@ def _operating_handoff_propose(_match, body, _query):
         recipient = _operating_owned_agent(_operating_text(body, "destinatario", 80))
         if not sender or not recipient or not recipient["enabled"]:
             return {"error": "Scegli un tuo agente attivo."}, 400
-        if sender["id"] == recipient["id"]:
-            return {"error": "Scegli un agente diverso da quello già assegnato."}, 400
-        if order.state != "assigned":
-            return {"error": "Puoi passare solo un incarico non ancora avviato."}, 409
+        nonce = body.get("submissionId", "")
+        if "submissionId" in body and (
+            not isinstance(nonce, str) or not re.fullmatch(r"[a-f0-9]{32}", nonce)
+        ):
+            return {"error": "Identificatore dell’invio non valido."}, 400
         coordinator = LeadAgent(
             work_orders=orders, bus=GOVERNED_RUNTIME.bus, context=GOVERNED_RUNTIME.context_broker,
             agents=tuple(AgentSpec(a["id"], a["name"], ()) for a in (sender, recipient)),
         )
-        proposal_id = coordinator.send(CommunicationPacket(
+        proposal_id = coordinator.send_from_panel(CommunicationPacket(
             sender="lead", recipient=recipient["id"], work_order_id=order.id,
             summary=_operating_text(body, "riepilogo", 240),
             requested_action=_operating_text(body, "prossimo passo", 500),
             artifact_refs=(_operating_text(body, "riferimento", 400),),
-        ), operator_id=current_user_id())
+        ), operator_id=current_user_id(), expected_revision=order.revision, submission_id=nonce)
+    except HandoffSubmissionConflict as exc:
+        return {"error": str(exc)}, 409
     except ValueError as exc:
         return {"error": str(exc)}, 400
     return {"proposalId": proposal_id}, 201

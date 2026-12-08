@@ -78,7 +78,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const html = fs.readFileSync(process.argv[2], 'utf8');
-const key = html.slice(html.indexOf('let workOrderDraftSubmission'), html.indexOf('async function consegneOperative'));
+const key = html.slice(html.indexOf('const workOrderDraftSubmissions'), html.indexOf('async function consegneOperative'));
 const handler = html.slice(html.indexOf("  for (const form of box.querySelectorAll('form[data-wo-path]'))"),
   html.indexOf('\nfunction motivoLetturaPannello'));
 const button = {};
@@ -121,5 +121,17 @@ const submit = () => form.onsubmit({preventDefault() {}});
   calls[3].resolve({status: 400, data: {error: 'Non salvato'}});
   await changed;
   assert.equal(feedback.textContent, 'Non salvato');
+  form.dataset.woPath = '';
+  form.dataset.woOk = 'Proposta registrata.';
+  const proposal = submit();
+  assert.equal(calls[4].path, '/api/operating/handoffs');
+  assert.notEqual(calls[3].values.submissionId, calls[4].values.submissionId);
+  calls[4].resolve({status: 0, data: {}});
+  await proposal;
+  const proposedAgain = submit();
+  assert.equal(calls[4].values.submissionId, calls[5].values.submissionId);
+  calls[5].resolve({status: 201, data: {proposalId: 'consegna-salvata'}});
+  await proposedAgain;
+  assert.equal(updates.at(-1), 'Proposta registrata.');
 })().catch(err => { console.error(err); process.exitCode = 1; });
 """, text=True, check=True, timeout=10)
