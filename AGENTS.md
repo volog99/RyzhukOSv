@@ -63,7 +63,8 @@ Sei fasi in ordine. Dettagli in `docs/ottimizzazione/processo-di-lavoro.md`.
      `scripts/installa-hook.sh` e non si salta mai con `--no-verify`.
 5. **Unione:**
    - con tutti i controlli `quality` verdi (8 per una PR: 4 versioni di Python per push e pull_request) la PR si
-     unisce con `scripts/unisci-tappa.sh <n>`, che cancella anche il branch;
+     unisce con `scripts/unisci-tappa.sh <n>`, che cancella solo il branch della PR (mai gli altri) e non tocca il
+     checkout principale se non è su `main`;
    - a fine task vale la regola di allineamento (sotto).
 6. **Documenti:**
    - aggiorna `docs/roadmap.md`, e `docs/architettura.md` se cambia la struttura;

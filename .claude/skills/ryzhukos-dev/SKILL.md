@@ -32,7 +32,7 @@ Regole generali in `AGENTS.md`; regole tecniche in `.clinerules/`; processo in
 | `scripts/pr-stato.sh <n>` | stato della PR in una riga (controlli, conflitti, bozza) |
 | `scripts/attendi-ci.sh <n>` | aspetta la CI senza `--watch` (in background) |
 | `scripts/rossi-ci.sh <pr\|run>` | solo le righe rosse dei log (max 40) |
-| `scripts/unisci-tappa.sh <n>` | unione con N/N verdi, cancella il branch, allinea `main` |
+| `scripts/unisci-tappa.sh <n>` | unione con N/N verdi, cancella solo il branch della PR, allinea `main` solo se il principale è su `main` |
 | `scripts/stato-lavori.sh` | PR, worktree, branch e allineamento di `main` con `origin/main` |
 | `scripts/avvia-regia.sh <nome> <brief.md>` | avvia una sessione di regia (`--dry-run` per provarla) |
 | `scripts/outline.sh <file>` | struttura di un file prima di leggerlo |

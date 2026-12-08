@@ -11,8 +11,8 @@ decisioni e le domande aperte in `docs/idee/quaderno.md`.
 3. **Obiettivo del progetto:** da chiedere al capo prima di aprire una richiesta nuova.
 
 ## Rischi della prima CI
-- La CI su GitHub non ha mai girato su questo repository: il numero di controlli attesi (8) va confermato al primo
-  giro e, se diverso, si cambia `CONTROLLI_ATTESI`.
+- Controlli attesi: 8, confermato sulla PR #3 (4 versioni di Python per push e pull_request, un solo workflow
+  `quality`). Se la matrice cambia, si cambia `CONTROLLI_ATTESI`.
 - `ruff format --check` con il ruff più recente segnala 8 script esistenti già su `main` (`backup_locale`,
   `benchmark_baseline`, `quality_gate`, `run_browser_suite`, `run_t011b_smoke`, `run_t011c_export`,
   `verify_compute_control`, `weave_real_provider_smoke`). Ruff non ha versione fissata in `[dev]`.

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Unisce una PR solo con i controlli verdi, poi riallinea main e pulisce branch e worktree uniti.
 # Adattato da SearchJob/scripts/unisci-tappa.sh (progetto dello stesso autore), ridotto alla CI «quality».
-# Non tocca mai worktree con modifiche non committate né branch non uniti in main. Verde = CONTROLLI_ATTESI
+# Non tocca mai worktree con modifiche non committate. Cancella solo il branch della PR (mai gli altri già uniti) e non
+# fa fetch, merge o branch nel checkout principale se questo non è su main: in quel caso avvisa e salta. Verde = CONTROLLI_ATTESI
 # controlli `quality (...)` finiti e verdi (8 di serie, vedi scripts/controlli_pr.py); con un solo rosso il job si
 # rilancia una volta e si aspetta l'esito. Ogni modifica a questo file ha una revisione indipendente prima dell'unione.
 set -uo pipefail
-uso="Uso: scripts/unisci-tappa.sh <n>  (merge squash se i controlli sono verdi, un rilancio se uno solo è rosso, pull ff-only di main, pulizia di branch e worktree uniti)"
+uso="Uso: scripts/unisci-tappa.sh <n>  (merge squash se i controlli sono verdi, un rilancio se uno solo è rosso, ff-only di main se il checkout principale è su main, pulizia del solo branch e worktree della PR)"
 case "${1:-}" in
   "") echo "$uso"; exit 2 ;;
   -h|--help) echo "$uso"; exit 0 ;;
@@ -47,14 +48,20 @@ head=$(gh pr view "$n" --json headRefName --jq .headRefName)
 gh pr merge "$n" --squash --match-head-commit "$sha" || { echo "unisci: merge di #$n fallito"; exit 1; }
 git push -q origin --delete "$head" 2>/dev/null || true
 # Il main da aggiornare è quello del worktree PRINCIPALE. Mai reset: solo ff-only, così un commit locale non si perde.
+# Se il checkout principale non è su main (qui gira il pannello o un altro lavoro) non si fa NIENTE lì dentro:
+# né fetch, né merge, né branch, né prune.
 main_dir=$(git worktree list --porcelain | sed -n 's/^worktree //p' | head -n 1)
-git -C "$main_dir" fetch -q origin main 2>/dev/null
-if [ "$(git -C "$main_dir" rev-parse --abbrev-ref HEAD 2>/dev/null)" != main ]; then
-  echo "unisci: PR #$n unita, ma il checkout principale ($main_dir) non è su main: main locale non aggiornato (git switch main && git pull --ff-only)"
-elif [ "$(git -C "$main_dir" rev-list --count origin/main..main 2>/dev/null)" != 0 ]; then
-  echo "unisci: PR #$n unita, ma il main locale ha commit propri (non in origin/main): non toccato, aggiornalo a mano"
-elif ! git -C "$main_dir" merge -q --ff-only origin/main 2>/dev/null; then
-  echo "unisci: PR #$n unita, ma main locale non aggiornabile (modifiche locali in conflitto?): git -C \"$main_dir\" pull --ff-only"
+main_ok=0
+if [ "$(git -C "$main_dir" rev-parse --abbrev-ref HEAD 2>/dev/null)" = main ]; then
+  main_ok=1
+  git -C "$main_dir" fetch -q origin main 2>/dev/null
+  if [ "$(git -C "$main_dir" rev-list --count origin/main..main 2>/dev/null)" != 0 ]; then
+    echo "unisci: PR #$n unita, ma il main locale ha commit propri (non in origin/main): non toccato, aggiornalo a mano"
+  elif ! git -C "$main_dir" merge -q --ff-only origin/main 2>/dev/null; then
+    echo "unisci: PR #$n unita, ma main locale non aggiornabile (modifiche locali in conflitto?): git -C \"$main_dir\" pull --ff-only"
+  fi
+else
+  echo "unisci: PR #$n unita, ma il checkout principale ($main_dir) non è su main: salto fetch, merge e pulizia dei branch lì; main locale non aggiornato (git switch main && git pull --ff-only)"
 fi
 wtr=0
 # Col merge squash il branch non risulta «unito» a main: si toglie il worktree del branch della PR, solo se pulito e
@@ -66,11 +73,12 @@ while IFS= read -r wt; do
   git worktree remove -f -f "$wt" 2>/dev/null && wtr=$((wtr+1)) ||
     echo "unisci: $wt in uso, da togliere a fine blocco: git worktree remove -f -f \"$wt\" && git worktree prune"
 done < <(git worktree list --porcelain | sed -n 's/^worktree //p' | tail -n +2)
-git worktree list --porcelain | grep -qx "branch refs/heads/$head" || git -C "$main_dir" branch -D "$head" >/dev/null 2>&1 || true
-git -C "$main_dir" worktree prune
+# Si cancella solo il branch della PR, e solo se nessun worktree lo ha ancora aperto e il principale è su main.
 brr=0
-while IFS= read -r b; do
-  [ "$b" = "main" ] && continue
-  git -C "$main_dir" branch -d "$b" >/dev/null 2>&1 && brr=$((brr+1))
-done < <(git -C "$main_dir" branch --merged main --format='%(refname:short)' 2>/dev/null)
-echo "unisci: PR #$n unita ($come), main $(git -C "$main_dir" rev-parse --short main 2>/dev/null), worktree rimossi $wtr, branch locali cancellati $brr"
+if [ "$main_ok" = 1 ]; then
+  git -C "$main_dir" worktree prune
+  if ! git worktree list --porcelain | grep -qx "branch refs/heads/$head"; then
+    git -C "$main_dir" branch -D "$head" >/dev/null 2>&1 && brr=1
+  fi
+fi
+echo "unisci: PR #$n unita ($come), main $(git -C "$main_dir" rev-parse --short main 2>/dev/null), worktree rimossi $wtr, branch locale della PR cancellato $brr"
