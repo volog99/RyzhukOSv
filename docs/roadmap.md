@@ -4,11 +4,12 @@ Stato e prossimi passi. Lo stato verificato del codice è in `docs/STATO-SVILUPP
 decisioni e le domande aperte in `docs/idee/quaderno.md`.
 
 ## Adesso
-1. **Metodo di lavoro (08/12/2026):** PR in bozza `metodo-carlo` con regole, processo, regia, script, hook e agenti.
-   Primo lavoro della nuova sessione: portarla al verde e unirla (vedi «Rischi della prima CI»).
-2. **Allineamento del repo locale** (regola non negoziabile in `AGENTS.md`): sistemare `origin`, `master` contro
-   `main`, branch e worktree locali, con l'ok del capo per ogni cancellazione (dettagli nel quaderno).
-3. **Obiettivo del progetto:** da chiedere al capo prima di aprire una richiesta nuova.
+Traguardo (08/12/2026, uso personale): nucleo con modello vero, agenti di codice esterni, più agenti, modelli
+locali. Dettagli nel quaderno.
+1. **Allineamento del repo:** analisi di `master` (16 commit), della PR #1 (53 commit) e di `fix/codec-e-fstring`;
+   si porta in `main` solo il buono, poi la cartella principale passa a `main` con l'ok del capo.
+2. **Piano delle tappe verso il traguardo:** prima missione vera con un modello via API (tetto 10 € al mese), nucleo
+   + Synapse/Weave insieme; uffici siti e sportello clienti da eliminare con l'ok del capo sui file.
 
 ## Rischi della prima CI
 - Controlli attesi: 8, confermato sulla PR #3 (4 versioni di Python per push e pull_request, un solo workflow
@@ -27,4 +28,4 @@ Ogni punto passa dalle sei fasi del flusso (idea, riuso, spec, piano, esecuzione
 5. Due agenti sul lavoro condiviso.
 
 ## Fatto
-- 08/12/2026: metodo di lavoro di Carlo portato nel repo (PR `metodo-carlo`, da unire).
+- 08/12/2026: metodo di lavoro di Carlo unito (PR #2); CI attiva e verde (PR #3); branch già uniti cancellati.

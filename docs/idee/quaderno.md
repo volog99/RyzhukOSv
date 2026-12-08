@@ -4,6 +4,27 @@ Idee, decisioni del capo e domande aperte delle conversazioni di progettazione. 
 voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`.
 
 ## Decisioni
+- **08/12/2026 — Obiettivo: solo uso personale.** Niente vendita: `ROADMAP-PREZZO` non è più un obiettivo.
+- **08/12/2026 — Traguardo «finito»:** nucleo (incarico dalla plancia, modello vero, approvazione delle modifiche,
+  ferma/riprendi, costi) + agenti di codice esterni pilotati (Goose, Cline, OpenHands, Claude Code) + più agenti
+  insieme + modelli locali. L'uso da telefono non fa parte del traguardo.
+- **08/12/2026 — Uffici per siti e sportello clienti/preventivo: da eliminare.** Il codice si cancella solo con l'ok
+  esplicito del capo su un elenco preciso di file.
+- **08/12/2026 — Idee grandi tenute tutte** (Synapse/Weave, evoluzione, simulazioni, PC-telefono/schermo). Ordine:
+  nucleo + Synapse/Weave insieme, poi le altre una alla volta con spec approvata.
+- **08/12/2026 — Weave come da spec** (SPEC 002/003/005: fusione dello stesso file, live workspace, fusione
+  semantica). Carlo aveva consigliato di ridurlo a worktree + `git merge` (costo: motore nostro da mantenere, valore
+  non provato); il capo lo tiene. Il valore si misura con una prova contro worktree + git.
+- **08/12/2026 — Prima missione vera:** modello via API, tetto di 10 € al mese.
+- **08/12/2026 — Riuso «tutte e 4»:** si copia codice dentro Ryzhuk OS da agenti esterni (Goose, Cline, OpenHands),
+  Mission Control, SearchJob e Weave, invece di usarli solo come programmi esterni. Costo detto: Rust e TypeScript
+  vanno riscritti, la manutenzione è nostra, la licenza si verifica pezzo per pezzo (`THIRD_PARTY_NOTICES`). Ogni
+  pezzo ha una mappa C/R/E (copia, riscrivi, esterno).
+- **08/12/2026 — Chi approva:** come nell'altro progetto, il capo approva idea, spec e prodotto; Carlo approva i
+  piani di esecuzione (chiude la domanda aperta 2).
+- **08/12/2026 — Allineamento del repo:** cancellati i branch già uniti in `main` (`ci-verde`, `metodo-carlo`,
+  `assistant-program`, `grafica-g`, `codex/ryzhukos-premium-architecture-spec`), locali e su GitHub. `master`, la PR #1
+  e `fix/codec-e-fstring` sono in analisi: si porta in `main` solo il buono.
 - **08/12/2026 — Metodo di Carlo:** Ryzhuk OS adotta lo stesso flusso di lavoro dell'altro progetto del capo: sei
   fasi, sessione di regia con subagent nuovi in worktree, una PR per tappa, registro degli errori unico, hook
   pre-push, PC libero (le suite le esegue la CI). Le regole tecniche di `.clinerules/` restano valide.
@@ -11,21 +32,15 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   lavoro `main` locale coincide con `origin/main`; restano solo i branch e i worktree dei lavori in corso.
   `scripts/stato-lavori.sh` lo mostra.
 - **08/11/2026 — Prima il piano, poi il consenso** (dalla memoria del progetto): nessun lavoro parte senza un piano
-  verificato e un sì esplicito del capo. Va conciliata con il flusso nuovo, dove il piano lo approva Carlo (domanda
-  aperta 2).
+  verificato e un sì esplicito. Superata dalla decisione «Chi approva» dell'08/12: il sì sui piani di
+  esecuzione lo dà Carlo, al capo restano idea, spec e prodotto.
 
 ## Domande aperte
-1. **Obiettivo del progetto:** cosa deve fare Ryzhuk OS per il capo, e per guadagno o per uso personale. Da chiedere
-   prima di aprire una richiesta nuova.
-2. **Chi approva i piani:** il capo (decisione dell'08/11) o Carlo (flusso nuovo)? Finché il capo non sceglie vale la
-   più prudente: il piano va al capo.
-3. **Remoto `origin`:** nel checkout principale punta ancora al repository del vecchio account, non più attivo. Si
-   ripunta con `git remote set-url origin "$(gh repo view --json url -q .url)"`, dopo l'ok del capo.
-4. **`master` contro `main`:** il checkout principale sta su `master`, con commit non presenti su GitHub `main` e
-   viceversa; ci sono altri branch locali e un worktree. Va deciso cosa unire e cosa archiviare, senza perdere
-   lavoro.
-5. **Prima CI:** non ha mai girato su questo repository. Da capire perché (Actions disattivate? workflow mai
-   attivato?) e confermare gli 8 controlli `quality` attesi.
-6. **Ruff:** 8 script esistenti non passano `ruff format --check` con il ruff recente e la versione non è fissata.
-   Una decisione dell'08/11 diceva «versione ruff fissata in `[dev]`»: va applicata (fissare la versione e
-   formattare in un commit a parte).
+1. **`master` contro `main`:** il checkout principale (dove gira il pannello) sta su `master`, con 16 commit non in
+   `main`. Analisi in corso: cosa è già in `main`, cosa portare; poi il passaggio a `main` con l'ok del capo.
+
+## Domande chiuse (08/12/2026)
+- Obiettivo del progetto e chi approva i piani: vedi «Decisioni».
+- Remoto `origin`: punta al repository attuale (`gh repo view`).
+- Prima CI: attiva, 8 controlli `quality` (PR #3).
+- Ruff: versione fissata in `[dev]` (`ruff==0.16.8`).
