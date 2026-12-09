@@ -35,14 +35,18 @@ class OrganizationCoordinator:
         self.store, self.hub, self.publish = store, hub, publish
         self.board = board
 
-    def _board_for(self, room_id, agent_id, lead_id):
-        """La bacheca che l'agente puo' vedere, e che puo' vedere anche il capo-squadra.
+    def _board_for(self, room, agent_id, lead_id):
+        """La bacheca che l'agente puo' vedere, e che possono vedere tutti i membri.
 
-        Il risultato dell'incarico finisce nel riassunto del capo-squadra: per questo
-        il capo-squadra e' fra i lettori, e la privata verso il capo umano resta fuori.
+        Il risultato dell'incarico entra nella sintesi del capo-squadra, salvata nel filo
+        `room:<id>` che leggono tutti i membri della squadra: per questo i lettori
+        dell'uscita sono tutti i membri, e ogni post privato, incarico o passaggio di
+        consegne resta fuori (in pratica entra solo la bacheca comune).
         """
         if self.board is None:
             return ""
+        room_id = room["id"]
+        readers = tuple(str(m) for m in room.get("members") or ()) + (lead_id,)
         try:
             posts = list(self.board(room_id) or ())
         except Exception:  # una bacheca illeggibile non ferma l'incarico
@@ -53,7 +57,7 @@ class OrganizationCoordinator:
                 agent_id=agent_id,
                 lead_id=lead_id,
                 squad_id=room_id,
-                output_readers=(lead_id,),
+                output_readers=readers,
             )
         )
         if not items:
@@ -122,13 +126,19 @@ class OrganizationCoordinator:
             "rooms": rooms,
         }
 
-    def _ask(self, agent, system, prompt, thread):
+    def _ask(self, agent, system, prompt, thread, board=""):
+        # Il blocco di bacheca va solo al modello: il filo salvato (e la ricerca nelle
+        # conversazioni) ha soltanto l'incarico.
         allowed, why = self.hub.gate.may_start(agent)
         if not allowed:
             return "[bloccato: " + str(why) + "]"
         self.store.add_message(thread, "user", "Organizzazione", prompt)
         self.hub.ask(
-            agent, system, [{"role": "user", "content": [{"text": prompt}]}], thread, wait=True
+            agent,
+            system,
+            [{"role": "user", "content": [{"text": prompt + board}]}],
+            thread,
+            wait=True,
         )
         return self.hub._reply_of(thread) or ""
 
@@ -183,12 +193,9 @@ class OrganizationCoordinator:
             answer = self._ask(
                 a,
                 "Sei uno specialista di Ryzhuk OS. Esegui l'incarico assegnato e restituisci risultato ed eventuali blocchi.",
-                "Obiettivo: "
-                + text
-                + "\nIl tuo incarico: "
-                + task
-                + self._board_for(room_id, aid, lead["id"]),
+                "Obiettivo: " + text + "\nIl tuo incarico: " + task,
                 INTERNAL_PREFIX + "work:" + room_id + ":" + aid,
+                board=self._board_for(room, aid, lead["id"]),
             )
             results.append({"agent": a["name"], "result": answer})
         final = self._ask(

@@ -293,12 +293,12 @@ class _Store:
         self.messages = []
         self.agents = {
             aid: {"id": aid, "name": aid, "enabled": True, "role": "", "capabilities": []}
-            for aid in (LEAD, "agente-a", "agente-b")
+            for aid in (LEAD, "agente-a", "agente-b", "agente-c")
         }
         self.room_row = {
             "id": SQUAD,
             "name": "Sito",
-            "members": [LEAD, "agente-a", "agente-b"],
+            "members": [LEAD, "agente-a", "agente-b", "agente-c"],
         }
 
     def setting(self, key):
@@ -357,25 +357,38 @@ class TestAssignmentFilter(unittest.TestCase):
         return store, hub
 
     def test_a_private_board_never_reaches_another_agent_even_indirectly(self):
+        # Il risultato di A finisce nella sintesi del capo-squadra, salvata nel filo
+        # `room:` che leggono tutti i membri: nessun post privato di A entra.
         common = post(Channel.COMMON, "agente-b", kind=PostKind.DECISIONE, text="colori blu")
-        store, hub = self.run_room(_private_posts() + [common])
+        handoff = post(Channel.HANDOFF, "agente-a", agent="agente-b", text=SENTINEL + "-consegna")
+        store, hub = self.run_room(_private_posts() + [handoff, common])
         by_agent = {}
         for agent_id, prompt in hub.prompts:
             by_agent.setdefault(agent_id, []).append(prompt)
-        # A riceve la sua privata verso il capo-squadra (il capo-squadra la vede comunque),
-        # mai quella verso il capo umano: il suo risultato finisce nel prompt del capo-squadra.
-        a_prompts = "\n".join(by_agent["agente-a"])
-        self.assertIn(SENTINEL_LEAD, a_prompts)
-        self.assertIn("colori blu", a_prompts)
-        b_prompts = "\n".join(by_agent["agente-b"])
-        self.assertNotIn("SENTINELLA", b_prompts)
-        self.assertIn("colori blu", b_prompts)
-        # Nessun prompt (incarichi, piano, riassunto del capo-squadra) e nessun messaggio
-        # registrato porta la privata verso il capo umano.
-        for _agent_id, prompt in hub.prompts:
-            self.assertNotIn(SENTINEL, prompt)
-        for message in store.messages:
-            self.assertNotIn(SENTINEL, message["text"])
+        self.assertIn("colori blu", "\n".join(by_agent["agente-a"]))
+        self.assertIn("colori blu", "\n".join(by_agent["agente-b"]))
+        room_texts = [m["text"] for m in store.messages if m["thread"] == "room:" + SQUAD]
+        self.assertEqual(len(room_texts), 2)  # richiesta del capo e sintesi pubblicata
+        others = [p for aid, p in hub.prompts if aid in ("agente-b", "agente-c")]
+        for secret in (SENTINEL, SENTINEL_LEAD):
+            with self.subTest(sentinella=secret):
+                for text in room_texts + others:
+                    self.assertNotIn(secret, text)
+                for _agent_id, prompt in hub.prompts:
+                    self.assertNotIn(secret, prompt)
+                for message in store.messages:
+                    self.assertNotIn(secret, message["text"])
+
+    def test_the_board_block_is_not_saved_in_the_work_thread(self):
+        common = post(Channel.COMMON, "agente-b", kind=PostKind.DECISIONE, text="colori blu")
+        store, hub = self.run_room([common])
+        sent = [p for aid, p in hub.prompts if aid == "agente-a"]
+        self.assertTrue(sent and "colori blu" in sent[0])
+        work = [m["text"] for m in store.messages if ".work:" in m["thread"]]
+        self.assertTrue(work)
+        for text in work:
+            self.assertNotIn("BACHECA", text)
+            self.assertNotIn("colori blu", text)
 
     def test_an_unreadable_or_empty_board_leaves_the_assignment_as_before(self):
         def broken(room_id):
