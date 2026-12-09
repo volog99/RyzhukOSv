@@ -47,6 +47,10 @@ Fonti e verifica:
   `rz.data.bridge_response` (`contracts/bridge.py`, contratto comune dei ponti P verso i
   programmi esterni; schema unico `schemas/contracts/bridge-message.schema.json`;
   `BridgeError` e' annidato, non registrato; non esportato da `contracts/__init__.py`).
+  S12 «Plancia della squadra» (09/12/2026): `+1` `rz.data.board_post` (`contracts/channel.py`,
+  schema `schemas/contracts/board-post.schema.json`; `Channel`, `PostKind`, `PostState` sono enum
+  di supporto, non registrati; `visible_to` e' la regola della tabella privacy, applicata solo da
+  `context_builder.board_block`; non esportato da `contracts/__init__.py`).
   I conteggi storici sono fermi alle date indicate: il controllo vero e' lo script.
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
   numero di righe API della tabella (sezione 1.1) deve restare 281 (uguale ai path distinti).
@@ -458,6 +462,7 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.kill_switch_state | kill-switch-state | KillSwitchState | ryzhuk_os/contracts/security.py | 1.0 | implemented | codec |
 | rz.data.bridge_request | bridge-request | BridgeRequest | ryzhuk_os/contracts/bridge.py | 1.0 | implemented | codec, weave_bridge (ponte P, S05) |
 | rz.data.bridge_response | bridge-response | BridgeResponse | ryzhuk_os/contracts/bridge.py | 1.0 | implemented | codec, bridge_process (ponte P, S05) |
+| rz.data.board_post | board-post | BoardPost | ryzhuk_os/contracts/channel.py | 1.0 | implemented | codec, context_builder (unico filtro visible_to, S12) |
 | rz.data.squad | squad | Squad | ryzhuk_os/contracts/squad.py | 1.0 | implemented | codec (listino controllato da ryzhuk_os/squads.py) |
 | rz.data.tool_manifest | tool-manifest | ToolManifestRecord | ryzhuk_os/contracts/tools.py | 1.0 | implemented | codec |
 | rz.data.breaker_state | breaker-state | BreakerStateRecord | ryzhuk_os/contracts/tools.py | 1.0 | implemented | codec |
@@ -478,9 +483,10 @@ ciclo `for _cls in (...)` di `model_management.py`: `capability-profile`,
 `resolved-profile`, `behavior-audit` (T-008, `contracts/behavior.py`); `routing-decision`
 (T-012, `contracts/routing.py`). Nuovi del 09/12: `cost-reservation`, `cost-settlement`
 (S01 «Plancia della squadra», porta unica dei costi, `contracts/costs.py`); `squad`
-(S03, `contracts/squad.py`); `bridge-request`, `bridge-response` (S05, `contracts/bridge.py`).
-Il totale sopra e' storico: al 09/12, con S05, `python -m scripts.verify_contract_registry`
-conta 68/68 contratti fra registro e runtime (il numero vero lo da' sempre lo script).
+(S03, `contracts/squad.py`); `bridge-request`, `bridge-response` (S05, `contracts/bridge.py`);
+`board-post` (S12, `contracts/channel.py`).
+Il totale sopra e' storico: al 09/12, con S12, `python -m scripts.verify_contract_registry`
+conta 69/69 contratti fra registro e runtime (il numero vero lo da' sempre lo script).
 
 Nota sugli eventi: in questo repository gli envelope evento registrati sono
 `rz.event.domain_event`, `rz.event.experience_event` e, da T-007,
