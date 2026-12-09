@@ -346,6 +346,8 @@ I nomi degli endpoint sono contratti **proposti**, non route già implementate.
 }
 ```
 
+> Nota: `tool_result_cache.py` (citato sopra) è stato cancellato in P1 (09/12/2026); la base è `context_cache.py`.
+
 **Risposta valida:**
 
 ```json
@@ -503,7 +505,7 @@ Ricognizione effettuata sul repository `volog99/RyzhukOSv` al 2026-11-06:
 
 | File esistente | Stato osservato | Evoluzione richiesta |
 |---|---|---|
-| `ryzhuk_os/tool_result_cache.py` | Dict per processo, TTL default 60 s, cap 512, chiave tool/args/versione | Mantenere facade, sostituire storage con `SharedResultCache`; aggiungere policy, ACL, dipendenze, audit e persistenza |
+| `ryzhuk_os/tool_result_cache.py` | Dict per processo, TTL default 60 s, cap 512, chiave tool/args/versione | Mantenere facade, sostituire storage con `SharedResultCache`; aggiungere policy, ACL, dipendenze, audit e persistenza | (nota: `tool_result_cache` cancellato in P1, 09/12/2026; base: `context_cache.py`)
 | `ryzhuk_os/context_cache.py` | Dict per processo, TTL default 300 s, cap 1000 | Adapter al Gateway con chiavi revisionate e verifica scope, senza introdurre doppia cache |
 | `ryzhuk_os/agent_orchestrator.py` | Work Orders, ruoli, prompt package, coordinator | Cache client per ogni agent, niente copie private persistenti |
 | `ryzhuk_os/model_gateway.py` | Registry provider e capabilities | Segnalare capacità provider separate da reuse del Fabric |
