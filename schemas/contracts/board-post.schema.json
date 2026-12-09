@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.board_post",
+  "title": "Post di bacheca su un canale della squadra (S12)",
+  "description": "Forma su filo di `BoardPost` (rz.data.board_post), da `ryzhuk_os/contracts/channel.py`. Chi vede il testo nel proprio prompt lo decide solo `visible_to` (tabella privacy, spec sez. 4), applicata da `context_builder.board_block`. Le regole che legano piu' campi (tipo obbligatorio nella bacheca comune, agente obbligatorio per bacheche private, incarichi e passaggi, autore della bacheca privata verso il capo) le fa rispettare la classe.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["channel", "authorId", "squadId", "agentId", "kind", "text", "state", "eventId", "schemaVersion"],
+  "properties": {
+    "channel": {"enum": ["chat", "private_to_owner", "private_to_lead", "common", "assignment", "handoff"]},
+    "authorId": {"$ref": "#/$defs/text"},
+    "squadId": {"$ref": "#/$defs/text"},
+    "agentId": {"type": "string"},
+    "kind": {"enum": ["", "stato", "domanda", "risultato", "decisione"]},
+    "text": {"type": "string", "minLength": 1, "pattern": "\\S"},
+    "state": {"enum": ["open", "pinned", "archived"]},
+    "eventId": {"type": "string"},
+    "schemaVersion": {"const": "1.0"}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1}
+  }
+}

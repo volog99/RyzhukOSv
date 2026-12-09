@@ -21,6 +21,7 @@ CONTRACT_MODULES = (
     "artifacts",
     "behavior",
     "bridge",
+    "channel",
     "cognitive",
     "code_memory",
     "compute",

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+from .context_builder import BoardView, board_block
+
 DIRECTOR_SETTING = "organization.director_agent_id"
 ROOM_LEAD_PREFIX = "organization.room_lead."
 INTERNAL_PREFIX = "organization.internal."
@@ -27,8 +29,41 @@ def _obj(text):
 
 
 class OrganizationCoordinator:
-    def __init__(self, store, hub, publish):
+    def __init__(self, store, hub, publish, board=None):
+        # `board(room_id)` da' i post di bacheca della squadra; entrano negli incarichi
+        # solo attraverso il filtro unico `context_builder.board_block` (S12).
         self.store, self.hub, self.publish = store, hub, publish
+        self.board = board
+
+    def _board_for(self, room, agent_id, lead_id):
+        """Solo la bacheca comune che l'agente puo' vedere.
+
+        Il risultato dell'incarico entra nella sintesi del capo-squadra, salvata nel filo
+        persistente `room:<id>`: lo leggono i membri di oggi e chi entrera' dopo. Per
+        questo l'uscita e' condivisa (`shared_output`) e ogni post privato, incarico o
+        passaggio di consegne resta fuori dal prompt dell'incarico.
+        """
+        if self.board is None:
+            return ""
+        room_id = room["id"]
+        readers = tuple(str(m) for m in room.get("members") or ()) + (lead_id,)
+        try:
+            posts = list(self.board(room_id) or ())
+        except Exception:  # una bacheca illeggibile non ferma l'incarico
+            return ""
+        items = board_block(
+            BoardView(
+                posts=posts,
+                agent_id=agent_id,
+                lead_id=lead_id,
+                squad_id=room_id,
+                output_readers=readers,
+                shared_output=True,
+            )
+        )
+        if not items:
+            return ""
+        return "\nBACHECA: " + json.dumps(items, ensure_ascii=False)
 
     def director(self):
         wanted = str(self.store.setting(DIRECTOR_SETTING) or "").strip()
@@ -92,13 +127,19 @@ class OrganizationCoordinator:
             "rooms": rooms,
         }
 
-    def _ask(self, agent, system, prompt, thread):
+    def _ask(self, agent, system, prompt, thread, board=""):
+        # Il blocco di bacheca va solo al modello: il filo salvato (e la ricerca nelle
+        # conversazioni) ha soltanto l'incarico.
         allowed, why = self.hub.gate.may_start(agent)
         if not allowed:
             return "[bloccato: " + str(why) + "]"
         self.store.add_message(thread, "user", "Organizzazione", prompt)
         self.hub.ask(
-            agent, system, [{"role": "user", "content": [{"text": prompt}]}], thread, wait=True
+            agent,
+            system,
+            [{"role": "user", "content": [{"text": prompt + board}]}],
+            thread,
+            wait=True,
         )
         return self.hub._reply_of(thread) or ""
 
@@ -155,6 +196,7 @@ class OrganizationCoordinator:
                 "Sei uno specialista di Ryzhuk OS. Esegui l'incarico assegnato e restituisci risultato ed eventuali blocchi.",
                 "Obiettivo: " + text + "\nIl tuo incarico: " + task,
                 INTERNAL_PREFIX + "work:" + room_id + ":" + aid,
+                board=self._board_for(room, aid, lead["id"]),
             )
             results.append({"agent": a["name"], "result": answer})
         final = self._ask(
