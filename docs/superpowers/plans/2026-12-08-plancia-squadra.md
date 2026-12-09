@@ -33,6 +33,11 @@ Risposte del capo alla sera dell'08/12/2026 (AskUserQuestion sul piano):
   `division_bundle` e i bundle esportati non cambiano). Serve a S23 e S24;
 - la riscrittura di `.clinerules/20-frontend-parity.md:19` è approvata: `web_quality.py` e `tests/test_web_quality.py`
   si cancellano in S24;
+- **(09/12/2026) Area «Progetti»:** il capo ha approvato lo spec
+  `docs/superpowers/specs/2026-12-09-progetti-design.md` con le risposte consigliate. Dipendenze approvate, con licenza
+  e provenienza da annotare: il programma `gh` (GitHub CLI, MIT; versione provata 2.98.0, URL e SHA256 si annotano in
+  «Programmi esterni» di `THIRD_PARTY_NOTICES.md` da PG10) e `tree-sitter-language-pack` (MIT, `>=1.9,<2`, seconda
+  dipendenza Python accanto a Tree-sitter; se S09 la adotta prima, vale quella).
 - «Mission Control» è `builderz-labs/mission-control` (MIT, TypeScript,
   https://github.com/builderz-labs/mission-control). S11 lo legge insieme a SearchJob (criterio 20).
 
@@ -258,6 +263,16 @@ Le righe sono quelle della tabella dello spec (righe 175-181). I riferimenti al 
 | Codice del repo mandato a una CLI di terzi | `providers.py:962` (`cwd`), `worktree.py`, `agent_workspace.py` | S16a | `tests/test_external_agent_worktree.py`: nel worktree non ci sono `.env`, `data/x.db` e `vault/k` |
 | Bacheca privata di un agente nel prompt di un altro | `context_builder.py:94`, `organization.py:157` | S12 | `tests/contracts/test_channel.py::test_visibility_table`, `tests/test_architecture_context.py` |
 | `data/` reale | i test del server sono già sistemati (bb15bb5); resta `TOKEN_FILE` (`server.py:139`) | S16a | `tests/test_architecture_data.py`: fallisce se un test apre un percorso sotto `data/` del repo |
+
+## 2ter. Tappe «Progetti» (PG0a…PG10, spec 2026-12-09, sez. 11)
+Non fanno parte delle 30 tappe S01–S25. Una PR ciascuna; tutte toccano `ryzhuk_os/`, quindi con revisione indipendente.
+- **PG0a «Recinto»** (decisione di Carlo, ok del capo 09/12/2026): nel turno subito dopo T6 e prima di T7. Cwd di base
+  vuota e rifiuto di `cwd` sulla radice per gli agenti `terminal` e per il terminale degli agenti (`providers.py:962`,
+  `hub.py:925`); `files.is_sensitive` alla fonte; test che un agente non legge `data/fernet.key`, il vault e
+  `data/token.txt`. Non dipende da S19.
+- **PG0b:** il resto della riga PG0 dello spec (`egress.outbound`, test AST `tests/test_egress_choke.py`, gate dei
+  connettori, `sso`). Nel turno dopo T7.
+- **PG1–PG10:** dopo S19 (dopo T18), con le dipendenze e l'ordine della tabella dello spec, sez. 11.
 
 ## 3. Uffici da cancellare (elenco approvato dal capo, sez. 0)
 - Gli importatori sono stati verificati con Grep su `main` (d597458), e l'esecutore li riverifica prima di
