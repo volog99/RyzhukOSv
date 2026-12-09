@@ -904,6 +904,8 @@ class HubCase(unittest.TestCase):
         self.original_run = providers.run
 
     def tearDown(self):
+        # I13: un turno ancora in corso chiamerebbe il vero provider dopo il ripristino
+        _wait_for(lambda: not self.hub.jobs, 5)
         providers.run = self.original_run
 
     def install(self, fake: FakeProvider) -> FakeProvider:

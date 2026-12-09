@@ -11,8 +11,11 @@ Nota: asyncio con ProactorEventLoop (Windows) usa chiamate native (ConnectEx) ch
 """
 
 import ipaddress
+import os
 import socket
 import sys
+import threading
+import traceback
 import unittest
 
 _NOMI_LOCALI = {"localhost", "localhost.localdomain", "ip6-localhost"}
@@ -41,12 +44,21 @@ def host_locale(host):
     return ip.is_loopback
 
 
+def _chiamante():
+    """Dove il codice del progetto ha tentato la rete (per trovare il vero colpevole)."""
+    pezzi = []
+    for riga in traceback.extract_stack()[:-2]:
+        if "ryzhuk_os" in riga.filename or "tests" in riga.filename:
+            pezzi.append(f"{os.path.basename(riga.filename)}:{riga.lineno}:{riga.name}")
+    return " > ".join(pezzi[-4:]) + " [" + threading.current_thread().name + "]"
+
+
 def controlla(indirizzo):
     # Socket unix: indirizzo str/bytes, non una tupla.
     if not isinstance(indirizzo, tuple) or not indirizzo:
         return
     if not host_locale(indirizzo[0]):
-        tentativi.append(repr(indirizzo[0]))
+        tentativi.append(repr(indirizzo[0]) + " da " + _chiamante())
         raise RetePrivataVietata(
             f"Connessione di rete bloccata nei test: {indirizzo[0]!r}. "
             "I test non usano la rete: serve un finto."
