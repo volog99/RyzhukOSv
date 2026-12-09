@@ -600,13 +600,13 @@ class Metered:
         self.reservation = reservation
         return self
 
-    def __exit__(self, exc_type, exc, tb) -> bool:
+    def __exit__(self, exc_type, exc, tb) -> None:
+        # None: l'eccezione del blocco risale sempre, la riserva e' gia' saldata.
         if self.reservation is not None:
             try:
                 self.settlement = settle(self.reservation, self.usage or {})
             except CostGateError:
                 pass  # scaduta dopo un giorno: non c'e' piu' niente da chiudere
-        return False
 
     @property
     def cost_usd(self) -> float:
