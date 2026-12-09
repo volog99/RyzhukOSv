@@ -915,6 +915,61 @@ class TestSettleEntryId(GuardCase):
         self.assertTrue(done.ledger_entry_id.startswith("costo-"))
 
 
+class TestSettleKeepsTheRowMetadata(GuardCase):
+    """La voce scritta da settle ha gli stessi campi di quella di add_message (S02)."""
+
+    DETAILS = {
+        "role": "agent",
+        "task_id": "missione-1",
+        "behavior_profile": "prudente",
+        "behavior_audit": '{"profile":"prudente"}',
+        "price_window": "picco",
+        "escalated": True,
+        "reason": "riserva: Bea",
+    }
+
+    def _row(self) -> dict:
+        rows = self.store._rows("SELECT * FROM cost_ledger")
+        self.assertEqual(len(rows), 1)
+        return rows[0]
+
+    def test_every_detail_reaches_the_row(self):
+        reservation = cost_governor.guard(self.store, _request())
+        cost_governor.settle(
+            reservation, {"tokensIn": 1000, "tokensOut": 1000}, details=self.DETAILS
+        )
+        row = self._row()
+        for key, value in self.DETAILS.items():
+            expected = 1 if value is True else value
+            self.assertEqual(row[key], expected, key)
+        self.assertEqual(row["currency"], "USD")
+        self.assertEqual(row["result_quality"], "unknown")
+
+    def test_no_details_leave_the_old_defaults(self):
+        reservation = cost_governor.guard(self.store, _request())
+        cost_governor.settle(reservation, {}, details=None)
+        row = self._row()
+        for key in ("task_id", "behavior_profile", "behavior_audit", "price_window", "reason"):
+            self.assertEqual(row[key], "", key)
+        self.assertEqual(row["escalated"], 0)
+
+    def test_empty_or_wrong_details_break_nothing(self):
+        reservation = cost_governor.guard(self.store, _request())
+        cost_governor.settle(
+            reservation, {}, details={"task_id": None, "escalated": "", "ignoto": 1}
+        )
+        row = self._row()
+        self.assertEqual(row["task_id"], "")
+        self.assertEqual(row["escalated"], 0)
+
+    def test_the_preview_is_the_settled_figure(self):
+        reservation = cost_governor.guard(self.store, _request())
+        usage = {"tokensIn": 1000, "tokensOut": 1000}
+        preview = cost_governor.preview_cost(reservation, usage)
+        done = cost_governor.settle(reservation, usage)
+        self.assertEqual(preview, float(done.actual_cost_usd))
+
+
 class _Flaky:
     """Un modello finto: i primi `failures` tentativi cadono, poi risponde."""
 
@@ -997,6 +1052,35 @@ class TestHubEveryCallPassesTheGate(HubCase):
             [LISTED, ("anthropic", "claude-sonnet-5")],
         )
         self.assertEqual(self._reply(agent)["role"], "agent")
+
+    def test_the_hub_row_keeps_the_fields_add_message_wrote(self):
+        from ryzhuk_os import hub as hub_module
+
+        backup = self.store.add_agent(
+            name="Riserva", kind="api", provider="anthropic", model="claude-sonnet-5"
+        )
+        agent = self._answer(LISTED, _Flaky(1, retryable=False), params={"riserva": backup["id"]})
+        reply = self._reply(agent)
+        row = self.store._rows("SELECT * FROM cost_ledger WHERE id = ?", (reply["id"],))[0]
+        self.assertEqual(row["role"], "agent")
+        self.assertEqual(row["escalated"], 1)
+        self.assertEqual(row["reason"], "riserva: Riserva")
+        self.assertEqual(
+            row["price_window"],
+            hub_module.pricing.calendar_window_for(
+                "anthropic", "claude-sonnet-5", hub_module._utcnow()
+            ),
+        )
+        # La chiamata caduta prima della riserva ha la sua voce, con gli stessi campi.
+        second = self.store._rows("SELECT * FROM cost_ledger WHERE id = ?", (reply["id"] + "-2",))
+        self.assertEqual([r["role"] for r in second], ["agent"])
+
+    def test_a_failed_job_row_is_an_error_row(self):
+        agent = self._answer(LISTED, _Flaky(1, retryable=False))
+        reply = self._reply(agent)
+        self.assertEqual(reply["role"], "error")
+        rows = self.store._rows("SELECT role FROM cost_ledger WHERE id = ?", (reply["id"],))
+        self.assertEqual([r["role"] for r in rows], ["error"])
 
     def test_a_free_agent_with_a_paid_backup_asks(self):
         backup = self.store.add_agent(

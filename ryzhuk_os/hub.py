@@ -20,6 +20,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from typing import Callable
 
 from . import (
     alerts,
@@ -309,7 +310,13 @@ class Hub:
         # `usage` resta None finche' la chiamata non risponde.
         self._held().append({"owner": agent_id, "reservation": reservation, "usage": None})
 
-    def _settle_held(self, entries: list[dict], message_id: str = "") -> dict | None:
+    def _settle_held(
+        self,
+        entries: list[dict],
+        message_id: str = "",
+        details: dict | None = None,
+        audit: Callable[[float], str] | None = None,
+    ) -> dict | None:
         """Chiude quelle riserve con `settle`, mai con `release` (S02).
 
         Una chiamata che ha risposto paga il suo uso; una fallita o interrotta
@@ -317,6 +324,9 @@ class Hub:
         prima voce scritta prende l'id del messaggio (`add_message` allora
         non ne scrive una seconda), le altre `<id>-2`, `<id>-3`... Ritorna la
         somma e l'origine da mostrare sul messaggio, None se non c'era niente.
+        `details` sono i campi della voce (ruolo, profilo, fascia di prezzo,
+        riserva...) che prima scriveva `add_message`; `audit`, se c'e', riceve
+        la spesa totale e da' l'audit del profilo, scritto sulla prima voce.
         """
         if not entries:
             return None
@@ -327,13 +337,24 @@ class Hub:
         # e' quella del modello che ha risposto davvero.
         answered = [entry for entry in entries if entry["usage"] is not None]
         fallen = [entry for entry in entries if entry["usage"] is None]
+        audit_json = ""
+        if audit is not None:
+            # L'audit dice la spesa che il registro sta per scrivere.
+            preview = sum(
+                cost_governor.preview_cost(entry["reservation"], entry["usage"] or {})
+                for entry in entries
+            )
+            audit_json = audit(round(preview, 6))
         for entry in answered + fallen:
             entry_id = ""
             if message_id:
                 entry_id = message_id if written == 0 else f"{message_id}-{written + 1}"
+            extra = dict(details or {})
+            if written == 0 and audit_json:
+                extra["behavior_audit"] = audit_json
             try:
                 done = cost_governor.settle(
-                    entry["reservation"], entry["usage"] or {}, entry_id=entry_id
+                    entry["reservation"], entry["usage"] or {}, entry_id=entry_id, details=extra
                 )
             except cost_governor.CostGateError:
                 continue  # scaduta: non c'e' piu' niente da chiudere
@@ -768,13 +789,15 @@ class Hub:
             return None
 
         message_id = uuid.uuid4().hex[:12]
-        settled = self._settle_held(mine, message_id)
-        spent, source = pricing.cost(usage, writer.get("provider") or "", writer.get("model") or "")
-        if settled:
-            spent = settled["usd"]  # la cifra del registro; l'origine resta quella del listino
         price_window = pricing.calendar_window_for(
             writer.get("provider") or "", writer.get("model") or "", _utcnow()
         )
+        settled = self._settle_held(
+            mine, message_id, details={"role": "summary", "price_window": price_window}
+        )
+        spent, source = pricing.cost(usage, writer.get("provider") or "", writer.get("model") or "")
+        if settled:
+            spent = settled["usd"]  # la cifra del registro; l'origine resta quella del listino
         message = self.store.add_message(
             thread,
             "summary",
@@ -1822,33 +1845,50 @@ class Hub:
         # S02: il costo lo scrive `settle`, una voce per chiamata, sotto l'id
         # del messaggio; `add_message` vede la voce e non ne scrive una seconda.
         message_id = uuid.uuid4().hex[:12]
-        # Il job gira nel suo thread: tutte le riserve aperte qui sono sue
-        # (prima chiamata, ritentativi, riprese, riserva).
-        settled = self._settle_held(list(self._held()), message_id)
-        # Il messaggio tiene l'origine del modello che ha risposto (come
-        # prima) e la cifra scritta nel registro, ritentativi caduti compresi.
-        spent, source = pricing.cost(usage, biller.get("provider") or "", biller.get("model") or "")
-        if settled:
-            spent = settled["usd"]
         price_window = pricing.calendar_window_for(
             biller.get("provider") or "", biller.get("model") or "", _utcnow()
         )
-        behavior_audit_json = ""
-        if behavior_label:
+        escalated = bool(usage.get("riserva"))
+        reason = "riserva: " + str(usage.get("riserva")) if escalated else ""
+
+        def audit_for(cost_usd: float) -> str:
+            if not behavior_label:
+                return ""
             # Audit del profilo comportamento per task (T-008b, requisito 4): non
             # nel registro azioni testuale (quello racconta cosa un agente ha
             # fatto, non e' un log di ogni turno prezzato — e mischiarlo rompe
             # l'ordine per i test che leggono `audit()[0]`), ma come istanza
             # serializzata del contratto `rz.data.behavior_audit`, nella stessa
-            # riga append-only del costo che descrive.
+            # riga append-only del costo che descrive (S02: la scrive `settle`).
             audit_entry = contracts.BehaviorAuditEntry(
                 task_id=job.thread,
                 profile_used=behavior_label,
                 model_used=f"{biller.get('provider') or ''}/{biller.get('model') or ''}",
-                cost_usd=spent,
+                cost_usd=cost_usd,
                 result="ok",
             )
-            behavior_audit_json = contracts.canonical_json(contracts.encode_contract(audit_entry))
+            return contracts.canonical_json(contracts.encode_contract(audit_entry))
+
+        # Il job gira nel suo thread: tutte le riserve aperte qui sono sue
+        # (prima chiamata, ritentativi, riprese, riserva). La voce ha gli
+        # stessi campi di quando la scriveva `add_message`.
+        settled = self._settle_held(
+            list(self._held()),
+            message_id,
+            details={
+                "role": "agent",
+                "behavior_profile": behavior_label,
+                "price_window": price_window,
+                "escalated": escalated,
+                "reason": reason,
+            },
+            audit=audit_for,
+        )
+        # Il messaggio tiene l'origine del modello che ha risposto (come
+        # prima) e la cifra scritta nel registro, ritentativi caduti compresi.
+        spent, source = pricing.cost(usage, biller.get("provider") or "", biller.get("model") or "")
+        if settled:
+            spent = settled["usd"]
         message = self.store.add_message(
             job.thread,
             "agent",
@@ -1865,10 +1905,10 @@ class Hub:
             provider=biller.get("provider") or "",
             model=biller.get("model") or "",
             behavior_profile=behavior_label,
-            behavior_audit=behavior_audit_json,
+            behavior_audit=audit_for(spent),
             price_window=price_window,
-            escalated=bool(usage.get("riserva")),
-            reason=("riserva: " + str(usage.get("riserva")) if usage.get("riserva") else ""),
+            escalated=escalated,
+            reason=reason,
             base_url=biller.get("baseUrl") or "",
             message_id=message_id,
         )
@@ -1924,7 +1964,7 @@ class Hub:
         # S02: un job fallito paga quello che ha consumato (l'uso delle
         # chiamate che hanno risposto, la stima di quelle cadute), mai zero.
         message_id = uuid.uuid4().hex[:12]
-        settled = self._settle_held(list(self._held()), message_id)
+        settled = self._settle_held(list(self._held()), message_id, details={"role": "error"})
         cost = {}
         if settled:
             cost = {

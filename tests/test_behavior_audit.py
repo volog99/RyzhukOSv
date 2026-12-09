@@ -77,6 +77,11 @@ class TestBehaviorAuditIsSerializedNotLogged(HubCase):
         self.assertEqual(entry.model_used, "anthropic/claude-sonnet-5")
         self.assertEqual(entry.result, "ok")
         self.assertGreaterEqual(entry.cost_usd, 0.0)
+        # S02: la voce la scrive `settle`; l'audit dice la stessa cifra.
+        self.assertAlmostEqual(entry.cost_usd, float(row["actual_cost"]), places=6)
+        self.assertEqual(row["role"], "agent")
+        self.assertEqual(row["escalated"], 0)
+        self.assertEqual(row["task_id"], "")  # come su main: il thread sta nell'audit
 
     def test_the_action_register_is_not_polluted_by_the_behavior_audit(self):
         self.install(FakeProvider())

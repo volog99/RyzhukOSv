@@ -494,7 +494,27 @@ def _actual_cost(reservation: Reservation, usage: dict) -> tuple[float, str]:
     return max(estimated, pessimistic_cost_usd(clean)), "pessimistico"
 
 
-def settle(reservation: Reservation, usage: dict | None, *, entry_id: str = "") -> Settlement:
+def preview_cost(reservation: Reservation, usage: dict | None) -> float:
+    """La cifra che `settle` scriverebbe con quell'uso, senza chiudere niente.
+
+    Serve a chi deve mettere la spesa dentro la voce stessa (l'audit del
+    profilo comportamento dell'hub) prima di saldarla.
+    """
+    return float(_ceil6(_actual_cost(reservation, usage if isinstance(usage, dict) else {})[0]))
+
+
+def _text(details: dict, key: str, limit: int = 4000) -> str:
+    value = details.get(key)
+    return str(value)[:limit] if isinstance(value, (str, int, float)) else ""
+
+
+def settle(
+    reservation: Reservation,
+    usage: dict | None,
+    *,
+    entry_id: str = "",
+    details: dict | None = None,
+) -> Settlement:
     """Chiude la riserva con il costo vero e scrive l'unica voce di costo.
 
     Solo una riserva emessa da `guard()`, ancora aperta, si puo' chiudere: una
@@ -502,7 +522,11 @@ def settle(reservation: Reservation, usage: dict | None, *, entry_id: str = "") 
     Dell'uso si leggono solo i numeri: ogni altro campo resta fuori.
     `entry_id` (S02) e' l'id della voce: l'hub ci mette l'id del messaggio
     della risposta, cosi' `add_message` sa che quel costo e' gia' scritto.
+    `details` (S02) porta i campi che la voce aveva quando la scriveva
+    `add_message`: role, task_id, behavior_profile, behavior_audit,
+    price_window, escalated, reason. Le chiavi sconosciute si ignorano.
     """
+    details = details if isinstance(details, dict) else {}
     with _OPEN_LOCK:
         entry = _OPEN.pop(reservation.id, None)
     if entry is None or time.time() - entry[3] > _SETTLE_WINDOW_S:
@@ -514,7 +538,12 @@ def settle(reservation: Reservation, usage: dict | None, *, entry_id: str = "") 
         id=str(entry_id or "").strip()[:64] or "costo-" + uuid.uuid4().hex[:16],
         provider=issued.provider,
         model=issued.model,
-        role="agent" if agent else "",
+        role=_text(details, "role", 32) or ("agent" if agent else ""),
+        task_id=_text(details, "task_id", 128),
+        behavior_profile=_text(details, "behavior_profile", 200),
+        price_window=_text(details, "price_window", 32),
+        escalated=details.get("escalated") is True,
+        reason=_text(details, "reason", 500),
         input_tokens=int(_number(usage.get("tokensIn"))),
         output_tokens=int(_number(usage.get("tokensOut"))),
         cached_tokens=int(_number(usage.get("cacheRead"))),
@@ -523,7 +552,9 @@ def settle(reservation: Reservation, usage: dict | None, *, entry_id: str = "") 
         reservation_id=issued.id,
         cost_source=source,
     )
-    store.record_cost(cost_entry, agent=agent)
+    store.record_cost(
+        cost_entry, agent=agent, behavior_audit=_text(details, "behavior_audit", 20000)
+    )
     return Settlement(
         reservation_id=issued.id,
         provider=issued.provider,

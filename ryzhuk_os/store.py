@@ -1084,8 +1084,12 @@ class Store:
         )
         return round(self.ledger.spent_since(since) + from_messages, 6)
 
-    def record_cost(self, entry, agent: dict | None = None) -> None:
-        """Una voce di costo chiusa da `cost_governor.settle()`: archivio e registro firmato."""
+    def record_cost(self, entry, agent: dict | None = None, behavior_audit: str = "") -> None:
+        """Una voce di costo chiusa da `cost_governor.settle()`: archivio e registro firmato.
+
+        `behavior_audit` e' l'audit serializzato del profilo comportamento
+        (T-008b): sta nella riga dell'archivio, non nel contratto della voce.
+        """
         data = entry.to_dict()
         with self._lock:
             self._db.execute(
@@ -1093,7 +1097,7 @@ class Store:
                 " provider, model, input_tokens, output_tokens, cached_tokens,"
                 " price_window, estimated_cost, actual_cost, currency, result_quality,"
                 " escalated, reason, behavior_audit, event_id)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)",
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     data["id"],
                     _now(),
@@ -1112,6 +1116,7 @@ class Store:
                     data["resultQuality"],
                     1 if data["escalated"] else 0,
                     data["reason"],
+                    str(behavior_audit or ""),
                     data["eventId"],
                 ),
             )
