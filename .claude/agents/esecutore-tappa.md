@@ -47,7 +47,8 @@ toccare. Tutte le regole fisse sono qui; non chiedere di ripeterle.
 - `git fetch origin main && git merge FETCH_HEAD`; il comando
   `git diff origin/main...HEAD | grep -nE "print\(|TODO|breakpoint\(|pdb|console\.log"` va controllato: ogni riga
   si toglie o si giustifica.
-- Bozza in `pr-<tappa>.md` (mai `pr.md`) e `gh pr create --body-file pr-<tappa>.md`, titolo in italiano. La
+- Nessun file `pr-*.md` nel repo (il pre-push lo blocca): testo e note di passaggio vanno nella descrizione della
+  PR, con `gh pr create --body-file -` e heredoc, titolo in italiano. La
   descrizione ha: cosa cambia, deviazioni dallo spec, errori nuovi e la riga di registro (testo pronto per il
   piano). NON modificare piano e roadmap. Fine descrizione:
   `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. Il file `pr-<tappa>.md` non si committa.

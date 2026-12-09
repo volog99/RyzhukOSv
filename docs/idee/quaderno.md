@@ -53,10 +53,10 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   - «Mission Control» è `builderz-labs/mission-control` (MIT): S11 lo legge insieme a SearchJob.
 
 ## Domande aperte
-1. **`master` contro `main`:** il checkout principale (dove gira il pannello) sta su `master`, con 16 commit non in
-   `main`. Analisi in corso: cosa è già in `main`, cosa portare; poi il passaggio a `main` con l'ok del capo.
+Nessuna.
 
 ## Domande chiuse (08/12/2026)
+- **09/12/2026 — `master` contro `main`:** chiusa. `master` cancellato dopo l'analisi (etichetta locale `archivio/master-2026-12-09`), PR #1 chiusa (branch `origin/integrazione-ricerca-fase-1` da cui si porta il buono: vedi riga S03 del piano). La memoria gerarchica con cache del contesto (dalla PR #1) diventa un'idea senza tappa.
 - Obiettivo del progetto e chi approva i piani: vedi «Decisioni».
 - Remoto `origin`: punta al repository attuale (`gh repo view`).
 - Prima CI: attiva, 8 controlli `quality` (PR #3).

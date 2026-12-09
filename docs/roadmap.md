@@ -6,13 +6,13 @@ decisioni e le domande aperte in `docs/idee/quaderno.md`.
 ## Adesso
 Traguardo (08/12/2026, uso personale): nucleo con modello vero, agenti di codice esterni, più agenti, modelli
 locali. Dettagli nel quaderno.
-1. **Allineamento del repo:** analisi di `master` (16 commit), della PR #1 (53 commit) e di `fix/codec-e-fstring`;
-   si porta in `main` solo il buono, poi la cartella principale passa a `main` con l'ok del capo.
+1. **Allineamento del repo:** chiuso (09/12/2026): `master` cancellato dopo l'analisi, PR #1 chiusa, si porta il buono
+   per tappa.
 2. **Piano delle tappe verso il traguardo:** prima missione vera con un modello via API (tetto 10 € al mese), nucleo
    + Synapse/Weave insieme; uffici siti e sportello clienti da eliminare con l'ok del capo sui file.
 3. **Spec «Plancia della squadra» approvato dal capo (08/12/2026)** (`docs/superpowers/specs/2026-12-08-plancia-squadra-design.md`).
 4. **Piano «Plancia della squadra» approvato dal capo (08/12/2026)** (`docs/superpowers/plans/2026-12-08-plancia-squadra.md`,
-   30 tappe S01–S25, una PR ciascuna, registro nel piano). Prossimo passo: S01 (nucleo).
+   30 tappe S01–S25, una PR ciascuna, registro nel piano). S01 (PR #10) e S04 (PR #9) fatte il 09/12/2026. Prossimo passo: T2 (S02 e S03).
 
 ## Rischi della prima CI
 - Controlli attesi: 8, confermato sulla PR #3 (4 versioni di Python per push e pull_request, un solo workflow
