@@ -40,6 +40,7 @@ from .weave_live_fs import (
     BlobStore,
     LiveError,
     check_collisions,
+    claim_view_dir,
     confine_import,
     confine_view,
     materialize,
@@ -325,7 +326,7 @@ class LiveWorkspace:
     ) -> dict:
         """Vista isolata per un agente (§4.2): esclude segreti e dati (regole di accesso per i file sensibili).
 
-        `dest` e' una cartella nuova o vuota dentro `views_dir` (un nome relativo va li');
+        `dest` e' una cartella nuova subito dentro `views_dir` (un nome relativo va li');
         `revision` e' la testa o una revisione gia' stata testa: mai un candidato non promosso.
         """
         self._allow(agent, f"vista di {project_id}")
@@ -339,7 +340,8 @@ class LiveWorkspace:
             )
         manifest = self.manifest(project_id, rev)
         kept = {p: e for p, e in manifest.items() if not _hidden(p)}
-        base = materialize(self._files(kept), target)
+        files = self._files(kept)
+        base = materialize(files, claim_view_dir(target))
         return {
             "path": str(base),
             "revision": rev,
@@ -882,6 +884,9 @@ class LiveWorkspace:
                 raise LiveError(
                     "BLOB_MISSING", "Un contenuto del candidato manca dal disco: nessuna promozione"
                 )
+        # Le funzioni toccate si leggono qui, fuori dalla transazione di scrittura (ast e' lento).
+        touched = self._touched(p)
+        seen_hash = p["candidate_hash"]
         self._fault("before_commit")
         failure: LiveError | None = None
         result: dict | None = None
@@ -896,7 +901,7 @@ class LiveWorkspace:
                     "head": done["to_revision"],
                     "replayed": True,
                 }
-            failure = self._promotion_problem(conn, p, expected_head)
+            failure = self._promotion_problem(conn, p, expected_head, seen_hash, touched)
             if failure is None:
                 promotion_id = "pr-" + uuid.uuid4().hex[:12]
                 old = conn.execute(
@@ -939,9 +944,22 @@ class LiveWorkspace:
         self._notify("head.promoted", **(result or {}))
         return result or {}
 
-    def _promotion_problem(self, conn, p: dict, expected_head: str | None) -> LiveError | None:
+    def _promotion_problem(
+        self,
+        conn,
+        p: dict,
+        expected_head: str | None,
+        seen_hash: str | None,
+        touched: Mapping[str, set[str] | None],
+    ) -> LiveError | None:
         if p["state"] != APPROVED:
             return LiveError("APPROVAL_REQUIRED", f"Serve l'approvazione (stato: {p['state']})")
+        if p["candidate_hash"] != seen_hash:  # le funzioni toccate sono di quel candidato
+            return LiveError(
+                "APPROVAL_REQUIRED",
+                "Il candidato e' cambiato durante la promozione: va riverificato e riapprovato",
+                retryable=True,
+            )
         head = conn.execute(
             "SELECT head FROM projects WHERE project_id=?", (p["project_id"],)
         ).fetchone()["head"]
@@ -974,7 +992,8 @@ class LiveWorkspace:
                 leases.check(
                     conn, item["claim_id"], p["agent_id"], item["fencing_token"], self._clock()
                 )
-            for path, symbols in self._touched(p).items():
+            for path in p["writes"]:
+                symbols = touched.get(path)
                 holder = leases.foreign_exclusive(
                     conn, p["project_id"], path, p["agent_id"], self._clock(), symbols
                 )

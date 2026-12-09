@@ -255,16 +255,29 @@ def materialize(files: dict[str, tuple[bytes, bool]], dest: str | Path) -> Path:
 
 
 def confine_view(root: str | Path, dest: str | Path | None) -> Path:
-    """La cartella di una vista: dentro `root`, nuova o vuota. Mai fuori (nemmeno con `..` o collegamenti)."""
+    """La cartella di una vista: un nome nuovo subito sotto `root`, mai annidato ne' fuori.
+
+    Non crea nulla: la crea `claim_view_dir`, in modo atomico, quando la vista e' permessa.
+    """
     if dest is None or not str(dest).strip():
         raise LiveError("INVALID_PATH", "Serve il nome della cartella della vista")
     base = Path(root).resolve()
     # un percorso assoluto sostituisce `base`: si controlla sotto
     target = (base / Path(dest)).resolve()
-    if target == base or not target.is_relative_to(base):
-        raise LiveError("INVALID_PATH", "La vista va solo nella cartella delle viste del Workspace")
-    if target.exists() and (not target.is_dir() or any(target.iterdir())):
-        raise LiveError("POLICY_DENIED", "La cartella della vista esiste e non e' vuota")
+    if target.parent != base:
+        raise LiveError(
+            "INVALID_PATH", "La vista va solo in una cartella nuova dentro quella delle viste"
+        )
+    return target
+
+
+def claim_view_dir(target: Path) -> Path:
+    """Crea la cartella della vista; se c'e' gia' (anche vuota, anche di un'altra vista) no."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        target.mkdir(exist_ok=False)  # atomico: due viste sullo stesso nome, ne passa una
+    except FileExistsError:
+        raise LiveError("POLICY_DENIED", "La cartella della vista esiste gia'") from None
     return target
 
 

@@ -104,10 +104,16 @@ def _write_problem(path: str, data: bytes | None) -> str:
 
 
 def _parts(source: bytes) -> tuple[dict[str, str], list[str]]:
-    """Funzioni top-level (nome -> forma) e il resto del modulo, senza numeri di riga."""
+    """Funzioni top-level (nome -> forma) e il resto del modulo, senza numeri di riga.
+
+    Due funzioni con lo stesso nome: `ValueError` (chi chiama considera tutto il file).
+    """
     tree = ast.parse(source.decode("utf-8"))
     functions = (ast.FunctionDef, ast.AsyncFunctionDef)
-    named = {n.name: ast.dump(n) for n in tree.body if isinstance(n, functions)}
+    defined = [n for n in tree.body if isinstance(n, functions)]
+    named = {n.name: ast.dump(n) for n in defined}
+    if len(named) != len(defined):
+        raise ValueError("nome di funzione ripetuto")
     return named, [ast.dump(n) for n in tree.body if not isinstance(n, functions)]
 
 

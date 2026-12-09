@@ -262,3 +262,79 @@ class TestSymbolClaims(LiveCase):
         self.ws.approve(self.boss, tid, "capo")
         self.assertEqual(code_of(self.ws.promote, self.a, tid), "FENCING_REJECTED")
         self.assertEqual(sorted(GATES), ["fail", "ok"])
+
+
+class TestSecondReview(LiveCase):
+    """Seconda revisione della PR #27: viste annidate, analisi fuori transazione, nomi ripetuti."""
+
+    def test_view_only_as_a_new_name_directly_in_the_views_folder(self):
+        self.project()
+        self.ws.view(self.b, "p", "uno")
+        for dest in ("uno/tests", "nuova/sotto", self.ws.views_dir / "uno" / "x"):
+            with self.subTest(dest=str(dest)):
+                self.assertEqual(code_of(self.ws.view, self.b, "p", dest), "INVALID_PATH")
+        self.assertFalse((self.ws.views_dir / "uno" / "tests").exists())
+        self.assertFalse((self.ws.views_dir / "nuova").exists())
+        (self.ws.views_dir / "vuota").mkdir()
+        self.assertEqual(code_of(self.ws.view, self.b, "p", "vuota"), "POLICY_DENIED")
+
+    def test_a_refused_view_leaves_no_folder(self):
+        head = self.project()
+        tid = self.propose(self.a, head, {"n.txt": b"1"}, "k")["transaction_id"]
+        candidate = self.ws.reconcile(self.a, tid)["candidate_hash"]
+        self.assertEqual(
+            code_of(self.ws.view, self.b, "p", "c", revision=candidate), "POLICY_DENIED"
+        )
+        self.assertFalse((self.ws.views_dir / "c").exists())
+
+    def test_touched_symbols_are_read_outside_the_write_transaction(self):
+        from unittest import mock
+
+        from ryzhuk_os import weave_live
+
+        head = self.project()
+        seen = []
+        real = weave_live.touched_symbols
+
+        def spy(*args):
+            seen.append(self.ws._conn.in_transaction)
+            return real(*args)
+
+        tid = self.propose(
+            self.a, head, {"m.py": SRC.replace("return 1", "return 10").encode()}, "k"
+        )
+        with mock.patch.object(weave_live, "touched_symbols", spy):
+            self.land(self.a, tid["transaction_id"])
+        self.assertEqual(seen, [False])
+
+    def test_a_candidate_changed_before_the_commit_is_not_promoted(self):
+        head = self.project()
+        tid = self.propose(self.a, head, {"n.txt": b"1"}, "k")["transaction_id"]
+
+        def fault(point):
+            if point == "before_commit":
+                self.ws._conn.execute(
+                    "UPDATE proposals SET candidate_hash='altro' WHERE transaction_id=?", (tid,)
+                )
+
+        self.ws.close()
+        self.ws = self.open(fault=fault)
+        self.ws.reconcile(self.a, tid)
+        self.ws.verify(self.checker, tid)
+        self.ws.approve(self.boss, tid, "capo")
+        self.assertEqual(code_of(self.ws.promote, self.a, tid), "APPROVAL_REQUIRED")
+        self.assertEqual(self.ws.head("p"), head)
+
+    def test_repeated_function_names_count_as_the_whole_file(self):
+        from ryzhuk_os.weave_live_rules import touched_symbols
+
+        before = b"def f():\n    return 1\n\n\ndef g():\n    return 2\n"
+        twice = before + b"\n\ndef f():\n    return 3\n"
+        self.assertIsNone(touched_symbols("m.py", twice, twice.replace(b"return 3", b"return 4")))
+        self.assertIsNone(touched_symbols("m.py", before, twice))
+        from ryzhuk_os.weave_live_rules import _changed_functions
+
+        self.assertIsNone(_changed_functions(twice.decode(), twice.decode().replace("3", "4")))
+        self.assertEqual(
+            touched_symbols("m.py", before, before.replace(b"return 2", b"return 5")), {"g"}
+        )
