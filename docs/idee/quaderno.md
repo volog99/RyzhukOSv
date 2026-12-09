@@ -122,6 +122,12 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   esce in rete (`api.deepseek.com`, `completion.fim_suggestions`) a file intero in locale; errore 48, da assegnare.
 - **(09/12/2026, T5) `weave_ibct.py` diviso:** le regole sono in `weave_rules.py` (762 + 263 righe);
   `docs/architettura.md` aggiornato in questa chiusura.
+- **(09/12/2026, T6bis) Progetto montato in scrittura in Docker (decisione per il capo):** i modelli in Docker hanno la
+  cartella del progetto in scrittura, quindi un modello può lasciarvi file che l'host poi esegue (`.bat`, `conftest.py`,
+  hook di git). Il rimedio vero è la sola lettura o una copia separata da cui il capo riporta le modifiche, ma rompe il
+  caso d'uso «scrivere codice nel progetto». Consigliato: decidere con PG1. Da sistemare anche `index.html:5637`: il
+  suggerimento «Usa {prompt} negli argomenti» è falso per le CLI `.cmd` su Windows; serve una tappa che può toccare
+  `index.html`.
 - **(09/12/2026, T6) Token proprio del pannello (decisione per il capo):** il token di `data/token.txt` è quello con
   cui lavora la plancia ed è lo stesso che si dà ai client MCP: non si distingue. Per questo «Approva piano» in chat
   vale (`from_owner`) per la sessione e per quel token, non per le chiavi API. Per una distinzione vera il pannello
