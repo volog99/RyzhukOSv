@@ -138,7 +138,7 @@ class Editor:
         path = self.resolve(relative)
         if not path.exists():
             raise EditError(f"«{relative}» non esiste")
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = self._text(path).splitlines()
         start = max(1, int(start or 1))
         end = int(end or len(lines))
         chunk = lines[start - 1 : end]
@@ -169,7 +169,7 @@ class Editor:
         if not path.exists():
             raise EditError(f"«{relative}» non esiste")
         if da > 0:
-            lines = path.read_text(encoding="utf-8").splitlines()
+            lines = self._text(path).splitlines()
             start = max(1, int(da))
             end = min(len(lines), int(a or start))
             if start > end:
@@ -179,7 +179,7 @@ class Editor:
                 raise EditError("l'intervallo indicato e' vuoto")
         if not search:
             raise EditError("manca il testo da cercare")
-        current = path.read_text(encoding="utf-8")
+        current = self._text(path)
         occorrenze = max(1, int(occorrenze or 1))
         found = current.count(search)
         if found == 0:
@@ -270,14 +270,27 @@ class Editor:
     def _fingerprint(text: str) -> str:
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
+    @staticmethod
+    def _text(path: Path) -> str:
+        """Testo del file con le righe normalizzate ("\r\n" di Windows incluso)."""
+        return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+
+    def _disk(self, relative: str, text: str) -> str:
+        """Il testo come sta su disco: con "\r\n" se il file li usa, cosi' l'impronta torna."""
+        try:
+            crlf = b"\r\n" in self.resolve(relative).read_bytes()
+        except OSError:
+            crlf = False
+        return text.replace("\n", "\r\n") if crlf else text
+
     def _commit_checked(self, proposal_id: str, relative: str, before: str, after: str) -> None:
         """Scrive sotto lock condiviso: nessun overwrite di revisioni concorrenti."""
         try:
             project_files.write(
                 self.root,
                 relative,
-                after,
-                expected_sha256=self._fingerprint(before),
+                self._disk(relative, after),
+                expected_sha256=self._fingerprint(self._disk(relative, before)),
             )
         except project_files.FileError as error:
             self.store.update_proposal(proposal_id, state="scaduta")
@@ -298,8 +311,8 @@ class Editor:
             project_files.write(
                 self.root,
                 relative,
-                original,
-                expected_sha256=self._fingerprint(updated),
+                self._disk(relative, original),
+                expected_sha256=self._fingerprint(self._disk(relative, updated)),
             )
         except project_files.FileError as error:
             self.store.update_proposal(
@@ -327,7 +340,7 @@ class Editor:
         if proposal["state"] != "proposta":
             raise EditError(f"questa proposta e' gia' «{proposal['state']}»")
         path = self.resolve(proposal["path"])
-        current = path.read_text(encoding="utf-8")
+        current = self._text(path)
         occorrenze = int(proposal.get("occorrenze") or 1)
         if current.count(proposal["search"]) != occorrenze:
             self.store.update_proposal(proposal_id, state="scaduta")
@@ -393,11 +406,11 @@ class Editor:
         saved = backup / Path(proposal["path"]).name
         if not saved.is_file():
             raise EditError("la copia non c'e' piu'")
-        original = saved.read_text(encoding="utf-8")
+        original = self._text(saved)
         path = self.resolve(proposal["path"])
         if not path.is_file():
             raise EditError("il file non esiste piu'")
-        current = path.read_text(encoding="utf-8")
+        current = self._text(path)
 
         # I vecchi backup possono avere hunks selezionati: ricostruire
         # esattamente il risultato, non usare git checkout su tutto l'albero.
@@ -426,8 +439,8 @@ class Editor:
             project_files.write(
                 self.root,
                 proposal["path"],
-                original,
-                expected_sha256=self._fingerprint(current),
+                self._disk(proposal["path"], original),
+                expected_sha256=self._fingerprint(self._disk(proposal["path"], current)),
             )
         except project_files.FileError as error:
             raise EditError("rollback rifiutato: " + str(error)) from error
@@ -444,7 +457,7 @@ class Editor:
         if proposal["state"] != "proposta":
             raise EditError(f"questa proposta e' gia' «{proposal['state']}»")
         path = self.resolve(proposal["path"])
-        current = path.read_text(encoding="utf-8")
+        current = self._text(path)
         hunks = parse_hunks(proposal["diff"])
         chosen = [h for index, h in enumerate(hunks) if index in set(keep)]
         if not chosen:

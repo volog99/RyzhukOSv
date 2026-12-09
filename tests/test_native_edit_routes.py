@@ -46,7 +46,7 @@ class NativeEditRouteTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        (self.root / "sample.py").write_text("before\n", encoding="utf-8")
+        (self.root / "sample.py").write_bytes(b"before\n")
 
     def test_operator_save_uses_journal_and_protects_stale_sha(self) -> None:
         opened = files.read(self.root, "sample.py")

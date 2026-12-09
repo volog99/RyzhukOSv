@@ -2496,6 +2496,18 @@ class TestSelfEdit(unittest.TestCase):
         )
         self.assertEqual(self.store.proposal(proposal["id"])["state"], "annullata")
 
+    def test_a_file_with_windows_line_endings_is_edited_and_keeps_them(self):
+        crlf = MINI_SOURCE.replace("\n", "\r\n").encode("utf-8")
+        (self.root / "mini.py").write_bytes(crlf)
+        proposal = self.editor.propose(
+            self.agent, "mini.py", "def saluta():", "def saluta():\n    # gentile"
+        )
+        outcome = self.editor.apply(proposal["id"])
+        self.assertTrue(outcome["applied"], outcome["output"])
+        raw = (self.root / "mini.py").read_bytes()
+        self.assertIn(b"# gentile", raw)
+        self.assertEqual(raw.count(b"\r\n"), raw.count(b"\n"), "nessun fine riga mescolato")
+
     def test_a_proposal_written_on_an_old_version_is_not_applied(self):
         proposal = self.editor.propose(self.agent, "mini.py", "'ciao'", "'salve'")
         (self.root / "mini.py").write_text("def saluta():\n    return 'altro'\n", encoding="utf-8")
