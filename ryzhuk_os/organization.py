@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+from .context_builder import BoardView, board_block
+
 DIRECTOR_SETTING = "organization.director_agent_id"
 ROOM_LEAD_PREFIX = "organization.room_lead."
 INTERNAL_PREFIX = "organization.internal."
@@ -27,8 +29,36 @@ def _obj(text):
 
 
 class OrganizationCoordinator:
-    def __init__(self, store, hub, publish):
+    def __init__(self, store, hub, publish, board=None):
+        # `board(room_id)` da' i post di bacheca della squadra; entrano negli incarichi
+        # solo attraverso il filtro unico `context_builder.board_block` (S12).
         self.store, self.hub, self.publish = store, hub, publish
+        self.board = board
+
+    def _board_for(self, room_id, agent_id, lead_id):
+        """La bacheca che l'agente puo' vedere, e che puo' vedere anche il capo-squadra.
+
+        Il risultato dell'incarico finisce nel riassunto del capo-squadra: per questo
+        il capo-squadra e' fra i lettori, e la privata verso il capo umano resta fuori.
+        """
+        if self.board is None:
+            return ""
+        try:
+            posts = list(self.board(room_id) or ())
+        except Exception:  # una bacheca illeggibile non ferma l'incarico
+            return ""
+        items = board_block(
+            BoardView(
+                posts=posts,
+                agent_id=agent_id,
+                lead_id=lead_id,
+                squad_id=room_id,
+                output_readers=(lead_id,),
+            )
+        )
+        if not items:
+            return ""
+        return "\nBACHECA: " + json.dumps(items, ensure_ascii=False)
 
     def director(self):
         wanted = str(self.store.setting(DIRECTOR_SETTING) or "").strip()
@@ -153,7 +183,11 @@ class OrganizationCoordinator:
             answer = self._ask(
                 a,
                 "Sei uno specialista di Ryzhuk OS. Esegui l'incarico assegnato e restituisci risultato ed eventuali blocchi.",
-                "Obiettivo: " + text + "\nIl tuo incarico: " + task,
+                "Obiettivo: "
+                + text
+                + "\nIl tuo incarico: "
+                + task
+                + self._board_for(room_id, aid, lead["id"]),
                 INTERNAL_PREFIX + "work:" + room_id + ":" + aid,
             )
             results.append({"agent": a["name"], "result": answer})

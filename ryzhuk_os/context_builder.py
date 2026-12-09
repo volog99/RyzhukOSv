@@ -41,6 +41,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Sequence
 
+from .contracts.channel import PostState, visible_to
+
 DB_PATH = Path(__file__).resolve().parents[1] / "data" / "context_builder.sqlite3"
 
 CHARS_PER_TOKEN = 4  # stimatore dichiarato: caratteri/4, arrotondato per eccesso
@@ -91,6 +93,51 @@ class ContextSources:
     list_tools: Callable[[], Sequence[str]]
 
 
+@dataclass(frozen=True)
+class BoardView:
+    """I post di bacheca da cui scegliere, e chi leggera' il prompt (S12).
+
+    `agent_id` riceve il prompt; `lead_id` e `squad_id` sono il suo capo-squadra
+    e la sua squadra. `output_readers` sono gli agenti che vedranno cio' che
+    l'agente produce (per esempio il capo-squadra che riassume un incarico): un
+    post entra solo se lo possono vedere tutti, cosi' non esce per via indiretta.
+    """
+
+    posts: Sequence
+    agent_id: str
+    lead_id: str
+    squad_id: str
+    output_readers: Sequence[str] = ()
+
+
+def board_block(view: BoardView) -> list[dict]:
+    """L'unico filtro dei post di bacheca verso un prompt (tabella privacy, spec sez. 4).
+
+    Deny-by-default: un post entra solo se `visible_to` dice si' per chi legge e
+    per ogni `output_readers`. I post archiviati restano fuori, quelli fissati
+    vengono prima. I post esclusi non lasciano traccia (ne' testo ne' conteggio).
+    """
+    if view is None:
+        return []
+    readers = [view.agent_id, *(view.output_readers or ())]
+    pinned, others = [], []
+    for post in view.posts or ():
+        if not all(
+            visible_to(post, reader, view.lead_id, squad_id=view.squad_id) for reader in readers
+        ):
+            continue
+        if post.state is PostState.ARCHIVED:
+            continue
+        item = {
+            "channel": post.channel.value,
+            "kind": post.kind,
+            "author": post.author_id,
+            "text": post.text,
+        }
+        (pinned if post.state is PostState.PINNED else others).append(item)
+    return pinned + others
+
+
 def build_context(
     query: str,
     sources: ContextSources,
@@ -100,12 +147,16 @@ def build_context(
     token_budget_max: int = 4000,
     k_files: int = 5,
     k_memories: int = 10,
+    board: BoardView | None = None,
 ) -> dict:
     """Costruisce il contesto unendo le 4 fonti, rispettando il budget token.
 
     Deterministico a parita' di stato: le fonti sono interrogate nello stesso
     ordine con gli stessi parametri e i risultati non vengono rimescolati, solo
     eventualmente tagliati in coda per priorita' quando il budget non basta.
+
+    Con `board`, i post visibili (solo da `board_block`) vanno nella chiave
+    `board`, dopo il task e prima delle memorie; senza, il risultato resta come prima.
     """
     query = (query or "").strip()
     used = 0
@@ -162,6 +213,22 @@ def build_context(
             task_context = task_context + "\n\n" + knowledge_block
             used += block_cost
 
+    # 3b. bacheca: solo i post che il filtro lascia passare (mai il testo negli esclusi)
+    board_items: list[dict] = []
+    if board is not None:
+        for index, item in enumerate(board_block(board), start=1):
+            item_cost = _estimate_tokens(json.dumps(item, sort_keys=True))
+            if used + item_cost > token_budget_max:
+                excluded.append(
+                    {
+                        "item": f"bacheca: post {index} ({item['channel']})",
+                        "reason": "budget token esaurito (priorita' bacheca)",
+                    }
+                )
+                continue
+            board_items.append(item)
+            used += item_cost
+
     # 4. relevant_memories: solo sui livelli/ambiti passati in input
     relevant_memories: list[dict] = []
     for level, scope_id in memory_scopes:
@@ -211,7 +278,7 @@ def build_context(
         tool_set.append(name)
         used += item_cost
 
-    return {
+    result = {
         "system_context": system_context,
         "task_context": task_context,
         "relevant_files": relevant_files,
@@ -221,6 +288,9 @@ def build_context(
         "excluded_context": excluded,
         "token_budget": {"max": token_budget_max, "used_estimate": used},
     }
+    if board is not None:
+        result["board"] = board_items
+    return result
 
 
 def _connect(db_path: Path | None = None) -> sqlite3.Connection:

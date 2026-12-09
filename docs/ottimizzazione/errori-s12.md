@@ -1,0 +1,4 @@
+| # | Errore | Gravità | Fase/Task | Regola applicata |
+|---|--------|---------|-------|--------|
+| 41 | Due sostituzioni fatte con uno script Python in un heredoc di Git Bash hanno perso il `\n` scritto come `\\n`: una non si è applicata in silenzio, l'altra ha spezzato una stringa in due righe (errore di sintassi). Presi dal test rosso e dall'import | Banale | S12 | Le modifiche a codice che contiene sequenze di escape si fanno con lo strumento Edit (ancora minima), non con script in un heredoc; dopo ogni sostituzione via script si controlla con `grep` che sia avvenuta |
+| 42 | Il file degli errori del turno (`errori-t4.md`) era già creato da S06 sul suo branch: crearlo anche in S12 avrebbe dato un conflitto «aggiunto da entrambi» all'unione | Banale | S12 | Con due tappe in parallelo nello stesso turno il file degli errori è per tappa (`errori-<tappa>.md`, qui `errori-s12.md`), non per turno |
