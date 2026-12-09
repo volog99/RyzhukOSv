@@ -20,8 +20,8 @@ GATES = {
 }
 
 
-def agent(name: str, allowed: bool = True) -> dict:
-    params = {"permessi": {CAPABILITY: "on"}} if allowed else {}
+def agent(name: str, allowed: bool = True, extra: tuple = ()) -> dict:
+    params = {"permessi": {CAPABILITY: "on", **{key: "on" for key in extra}}} if allowed else {}
     return {"id": name, "name": name, "params": params}
 
 
@@ -41,6 +41,9 @@ class LiveCase(unittest.TestCase):
         self.gate = Gate(self.store, lambda _event: None)
         self.clock = Clock()
         self.a, self.b, self.boss = agent("a"), agent("b"), agent("capo")
+        self.checker = agent("verificatore", extra=("comandi",))  # avvia i controlli, non propone
+        self.sources = self.base / "sorgenti"
+        self.sources.mkdir()
         self.ws = self.open()
         self.addCleanup(self.close)
 
@@ -50,7 +53,12 @@ class LiveCase(unittest.TestCase):
         self.tmp.cleanup()
 
     def open(self, **extra):
-        options = dict(gates=GATES, clock=self.clock, approval_check=lambda p, by: by == "capo")
+        options = dict(
+            gates=GATES,
+            clock=self.clock,
+            approval_check=lambda p, by: by == "capo",
+            projects_root=self.sources,
+        )
         options.update(extra)
         return LiveWorkspace(self.base / "state", gate=self.gate, **options)
 
@@ -74,6 +82,6 @@ class LiveCase(unittest.TestCase):
     def land(self, who, tid):
         """Riconcilia, verifica, approva, promuove: ritorna il risultato della promozione."""
         self.assertEqual(self.ws.reconcile(who, tid)["status"], "CANDIDATE")
-        self.assertEqual(self.ws.verify(who, tid)["state"], "VERIFIED")
+        self.assertEqual(self.ws.verify(self.checker, tid)["state"], "VERIFIED")
         self.ws.approve(self.boss, tid, "capo")
         return self.ws.promote(who, tid)

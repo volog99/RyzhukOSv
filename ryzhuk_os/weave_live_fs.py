@@ -252,3 +252,35 @@ def materialize(files: dict[str, tuple[bytes, bool]], dest: str | Path) -> Path:
             raise LiveError("INVALID_PATH", "Il percorso esce dalla vista")
         atomic_write(path, data, executable=executable)
     return base
+
+
+def confine_view(root: str | Path, dest: str | Path | None) -> Path:
+    """La cartella di una vista: dentro `root`, nuova o vuota. Mai fuori (nemmeno con `..` o collegamenti)."""
+    if dest is None or not str(dest).strip():
+        raise LiveError("INVALID_PATH", "Serve il nome della cartella della vista")
+    base = Path(root).resolve()
+    # un percorso assoluto sostituisce `base`: si controlla sotto
+    target = (base / Path(dest)).resolve()
+    if target == base or not target.is_relative_to(base):
+        raise LiveError("INVALID_PATH", "La vista va solo nella cartella delle viste del Workspace")
+    if target.exists() and (not target.is_dir() or any(target.iterdir())):
+        raise LiveError("POLICY_DENIED", "La cartella della vista esiste e non e' vuota")
+    return target
+
+
+def confine_import(
+    root: str | Path | None, state_dir: str | Path, directory: str | Path | None
+) -> Path:
+    """Una cartella da importare: solo sotto la radice dei progetti, mai lo stato del Workspace."""
+    if not root:
+        raise LiveError(
+            "POLICY_DENIED", "Nessuna cartella dei progetti configurata: l'importazione e' spenta"
+        )
+    if directory is None or not str(directory).strip():
+        raise LiveError("POLICY_DENIED", "Serve la cartella da importare")
+    target, state = Path(directory).resolve(), Path(state_dir).resolve()
+    if not target.is_relative_to(Path(root).resolve()):
+        raise LiveError("POLICY_DENIED", "Si importa solo da dentro la cartella dei progetti")
+    if target.is_relative_to(state) or state.is_relative_to(target):
+        raise LiveError("POLICY_DENIED", "La cartella dello stato del Workspace non si importa")
+    return target
