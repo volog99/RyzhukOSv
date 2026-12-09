@@ -750,7 +750,7 @@ class IbctBook:
     # ---- ripartenza ----------------------------------------------------
     def recover(self) -> dict:
         """Rilegge il diario: scarta le fasi a meta' e riespone solo stati completi (§11)."""
-        summary = {"restored": 0, "discarded": [], "completed": []}
+        summary: dict[str, Any] = {"restored": 0, "discarded": [], "completed": []}
         if self._journal is None:
             return summary
         records = self._journal.read()
