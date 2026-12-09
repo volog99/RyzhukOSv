@@ -1084,8 +1084,12 @@ class Store:
         )
         return round(self.ledger.spent_since(since) + from_messages, 6)
 
-    def record_cost(self, entry, agent: dict | None = None) -> None:
-        """Una voce di costo chiusa da `cost_governor.settle()`: archivio e registro firmato."""
+    def record_cost(self, entry, agent: dict | None = None, behavior_audit: str = "") -> None:
+        """Una voce di costo chiusa da `cost_governor.settle()`: archivio e registro firmato.
+
+        `behavior_audit` e' l'audit serializzato del profilo comportamento
+        (T-008b): sta nella riga dell'archivio, non nel contratto della voce.
+        """
         data = entry.to_dict()
         with self._lock:
             self._db.execute(
@@ -1093,7 +1097,7 @@ class Store:
                 " provider, model, input_tokens, output_tokens, cached_tokens,"
                 " price_window, estimated_cost, actual_cost, currency, result_quality,"
                 " escalated, reason, behavior_audit, event_id)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)",
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     data["id"],
                     _now(),
@@ -1112,6 +1116,7 @@ class Store:
                     data["resultQuality"],
                     1 if data["escalated"] else 0,
                     data["reason"],
+                    str(behavior_audit or ""),
                     data["eventId"],
                 ),
             )
@@ -1652,8 +1657,12 @@ class Store:
         escalated: bool = False,
         reason: str = "",
         base_url: str = "",
+        message_id: str = "",
     ) -> dict:
-        message_id = _id()
+        message_id = str(message_id or "").strip()[:64] or _id()
+        # S02: l'hub chiude la riserva con `settle` usando l'id del messaggio;
+        # se quella voce e' gia' nel registro, qui non se ne scrive una seconda.
+        priced = bool(cost_source) and not self.ledger.has_cost(message_id)
         # Un riassunto prende il posto di cio' che riassume, quindi va datato
         # li' dove il taglio e' avvenuto e non in fondo: altrimenti la coda
         # tenuta apposta finirebbe prima di lui, cioe' fuori dal contesto.
@@ -1664,7 +1673,8 @@ class Store:
         # missione, e il tetto del mese concordano) e l'origine arrivata.
         spend = round(max(0.0, float(cost_usd or 0)), 6)
         spend_source = cost_source
-        if cost_source == "sconosciuto":
+        if cost_source == "sconosciuto" and priced:
+            # Gia' scritta da `settle` (S02): la cifra arrivata e' gia' quella vera.
             from . import cost_governor
 
             if not cost_governor.is_free(provider, model, base_url):
@@ -1700,7 +1710,7 @@ class Store:
             # (`cost_source` e' vuoto per i messaggi che non sono risposte AI:
             # utente, tool, errore). Nessun secondo calcolo del prezzo: il
             # costo e' quello gia' arrivato in `cost_usd`.
-            if cost_source:
+            if priced:
                 self._db.execute(
                     "INSERT INTO cost_ledger (id, created_at, task_id, behavior_profile, role,"
                     " provider, model, input_tokens, output_tokens, cached_tokens,"
@@ -1727,7 +1737,7 @@ class Store:
                     ),
                 )
             self._db.commit()
-        if cost_source:
+        if priced:
             # S01: la stessa voce nel registro firmato, da cui si somma la spesa.
             from .contracts.costs import CostLedgerEntry
 

@@ -24,7 +24,7 @@ import threading
 import time
 import uuid
 
-from . import alerts, events, permissions, providers, router
+from . import alerts, cost_governor, events, permissions, providers, router
 from . import files as project_files
 from .hub import (
     AUTO_MAX_TURNS,
@@ -684,17 +684,23 @@ class Mission:
             else ""
         )
         collected: list[str] = []
+        # S02: il riassunto e' una chiamata a pagamento come le altre: passa
+        # dalla porta dei costi e la sua spesa entra nel mese. Negato = vuoto.
+        request = cost_governor.request_for(self.boss, tokens_in=max(800, len(text) // 3))
         try:
-            providers.run(
-                self.boss,
-                secret,
-                COMPACT_SYSTEM,
-                [{"role": "user", "content": [{"text": text}]}],
-                lambda chunk, channel="text": (
-                    collected.append(chunk) if channel == "text" else None
-                ),
-            )
-        except providers.ProviderError:
+            with cost_governor.Metered(
+                self.store, request, agent=self.boss, purpose="riassunto missione"
+            ) as meter:
+                meter.usage = providers.run(
+                    self.boss,
+                    secret,
+                    COMPACT_SYSTEM,
+                    [{"role": "user", "content": [{"text": text}]}],
+                    lambda chunk, channel="text": (
+                        collected.append(chunk) if channel == "text" else None
+                    ),
+                )
+        except (providers.ProviderError, cost_governor.CostDenied):
             return ""
         return "".join(collected).strip()
 

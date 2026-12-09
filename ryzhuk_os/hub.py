@@ -20,6 +20,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from typing import Callable
 
 from . import (
     alerts,
@@ -256,6 +257,15 @@ def memory_for(store, agent: dict, question: str) -> str:
     return (memories.PROTOCOL + "\n" + body) if body else memories.PROTOCOL
 
 
+class _CostStop(ProviderError):
+    """La porta dei costi ha detto no (o chiede all'operatore): niente chiamata.
+
+    E' un `ProviderError` cosi' il job finisce con il suo messaggio d'errore
+    come prima, ma non conta come guasto del modello (niente ritentativi,
+    niente riserva, niente allarme sul tasso d'errore).
+    """
+
+
 class Job:
     """One reply being produced, visible while it happens."""
 
@@ -289,25 +299,85 @@ class Hub:
         # S01: le riserve di spesa aperte dal thread della chiamata in corso.
         self._reservations = threading.local()
 
-    def _hold_reservation(self, agent_id: str, reservation) -> None:
+    def _held(self) -> list[dict]:
+        """Le riserve aperte dal thread corrente: una per ogni chiamata al modello."""
         held = getattr(self._reservations, "open", None)
         if held is None:
             held = self._reservations.open = []
-        held.append((agent_id, reservation))
+        return held
+
+    def _hold_reservation(self, agent_id: str, reservation) -> None:
+        # `usage` resta None finche' la chiamata non risponde.
+        self._held().append({"owner": agent_id, "reservation": reservation, "usage": None})
+
+    def _settle_held(
+        self,
+        entries: list[dict],
+        message_id: str = "",
+        details: dict | None = None,
+        audit: Callable[[float], str] | None = None,
+    ) -> dict | None:
+        """Chiude quelle riserve con `settle`, mai con `release` (S02).
+
+        Una chiamata che ha risposto paga il suo uso; una fallita o interrotta
+        paga la stima, perche' il fornitore puo' aver gia' addebitato. La
+        prima voce scritta prende l'id del messaggio (`add_message` allora
+        non ne scrive una seconda), le altre `<id>-2`, `<id>-3`... Ritorna la
+        somma e l'origine da mostrare sul messaggio, None se non c'era niente.
+        `details` sono i campi della voce (ruolo, profilo, fascia di prezzo,
+        riserva...) che prima scriveva `add_message`; `audit`, se c'e', riceve
+        la spesa totale e da' l'audit del profilo, scritto sulla prima voce.
+        """
+        if not entries:
+            return None
+        held = self._held()
+        held[:] = [entry for entry in held if all(entry is not done for done in entries)]
+        total, sources, written = 0.0, [], 0
+        # Prima le chiamate che hanno risposto: la voce con l'id del messaggio
+        # e' quella del modello che ha risposto davvero.
+        answered = [entry for entry in entries if entry["usage"] is not None]
+        fallen = [entry for entry in entries if entry["usage"] is None]
+        audit_json = ""
+        if audit is not None:
+            # L'audit dice la spesa che il registro sta per scrivere.
+            preview = sum(
+                cost_governor.preview_cost(entry["reservation"], entry["usage"] or {})
+                for entry in entries
+            )
+            audit_json = audit(round(preview, 6))
+        for entry in answered + fallen:
+            entry_id = ""
+            if message_id:
+                entry_id = message_id if written == 0 else f"{message_id}-{written + 1}"
+            extra = dict(details or {})
+            if written == 0 and audit_json:
+                extra["behavior_audit"] = audit_json
+            try:
+                done = cost_governor.settle(
+                    entry["reservation"], entry["usage"] or {}, entry_id=entry_id, details=extra
+                )
+            except cost_governor.CostGateError:
+                continue  # scaduta: non c'e' piu' niente da chiudere
+            written += 1
+            total += float(done.actual_cost_usd)
+            sources.append(done.cost_source)
+        if not written:
+            return None
+        for source in ("pessimistico", "dichiarato", "listino", "gratuito"):
+            if source in sources:
+                return {"usd": round(total, 6), "source": source, "messageId": message_id}
+        return None  # pragma: no cover - settle da' sempre una di queste origini
 
     def _close_reservation(self, agent_id: str | None = None) -> None:
-        """Chiude la riserva di quell'agente (tutte con `None`) del thread corrente.
+        """Chiude le riserve di quell'agente (tutte con `None`) del thread corrente.
 
-        Si chiama quando il costo vero e' scritto, o la chiamata e' finita
-        senza: da li' in poi conta solo la voce di costo, mai tutte e due.
+        Si chiama quando la chiamata e' finita senza un messaggio che porti il
+        costo: la spesa va comunque nel registro, con l'uso o con la stima.
         """
-        held = getattr(self._reservations, "open", None) or []
-        for owner, reservation in list(held):
-            if agent_id is None or owner == agent_id:
-                cost_governor.release(reservation)
-                held.remove((owner, reservation))
-                if agent_id is not None:
-                    return
+        held = self._held()
+        self._settle_held(
+            [entry for entry in held if agent_id is None or entry["owner"] == agent_id]
+        )
 
     def _project_root(self) -> Path:
         """La cartella del pannello, o quella di Ryzhuk OS se non e' stata scelta."""
@@ -608,6 +678,55 @@ class Hub:
             )
         return reason
 
+    def _metered_run(self, who: dict, mission_thread: str, call):
+        """Una chiamata al modello dietro la porta dei costi (S02).
+
+        Un no esce come `_CostStop`. Su `allow` la riserva resta aperta e
+        prende l'uso della risposta; se la chiamata fallisce resta senza uso
+        e al saldo paga la stima: mai `release`, il fornitore puo' aver gia'
+        addebitato.
+        """
+        before = len(self._held())
+        denial = self._governor_check(who, mission_thread)
+        if denial:
+            raise _CostStop(denial)
+        held = self._held()
+        entry = held[-1] if len(held) > before else None
+        usage = call()
+        if entry is not None:
+            entry["usage"] = usage or {}
+        return usage
+
+    def _paid_backup_check(self, agent: dict, backup: dict) -> None:
+        """Un agente gratuito (Ollama, locale) non passa da solo a una riserva a pagamento.
+
+        Prima era un passaggio silenzioso: ora e' `ask`, con la voce nella
+        Owner Inbox, come ogni altra spesa che chiede l'ok (S02).
+        """
+        if not cost_governor.is_free(
+            agent.get("provider") or "", agent.get("model") or "", agent.get("baseUrl") or ""
+        ):
+            return
+        if not backup.get("provider") or not backup.get("model"):
+            return
+        if cost_governor.is_free(
+            backup.get("provider") or "", backup.get("model") or "", backup.get("baseUrl") or ""
+        ):
+            return
+        reason = (
+            f"{agent.get('name', '')} è gratuito ma non ha risposto, e la riserva "
+            f"{backup.get('name', '')} è a pagamento: serve il tuo ok prima di usarla"
+        )
+        cognitive_service.SERVICE.enqueue(
+            InboxItem(
+                id=uuid.uuid4().hex[:12],
+                kind="cost",
+                resource_ref=f"agent:{backup.get('id', '')}",
+                detail=f"{backup.get('name', '')} ({backup['provider']}/{backup['model']}): {reason}",
+            )
+        )
+        raise _CostStop(reason)
+
     def compact(self, thread: str, agent: dict) -> dict | None:
         """Replaces the old part of a thread with a summary of it.
 
@@ -640,10 +759,14 @@ class Hub:
             if writer.get("credentialId")
             else ""
         )
+        before = len(self._held())
         denial = self._governor_check(writer)
         if denial:
             self.publish({"kind": "compactFailed", "thread": thread, "why": denial})
             return None
+        # Solo la riserva della compattazione: quelle del job che la chiama
+        # restano al job (compact gira dentro il suo thread).
+        mine = self._held()[before:]
 
         collected: list[str] = []
         try:
@@ -655,18 +778,26 @@ class Hub:
                 lambda text, channel="text": collected.append(text) if channel == "text" else None,
             )
         except ProviderError as error:
-            self._close_reservation(writer["id"])
+            self._settle_held(mine)  # fallita: paga la stima, mai release
             self.publish({"kind": "compactFailed", "thread": thread, "why": str(error)})
             return None
+        for entry in mine:
+            entry["usage"] = usage or {}
         summary = "".join(collected).strip()
         if not summary:
-            self._close_reservation(writer["id"])
+            self._settle_held(mine)
             return None
 
-        spent, source = pricing.cost(usage, writer.get("provider") or "", writer.get("model") or "")
+        message_id = uuid.uuid4().hex[:12]
         price_window = pricing.calendar_window_for(
             writer.get("provider") or "", writer.get("model") or "", _utcnow()
         )
+        settled = self._settle_held(
+            mine, message_id, details={"role": "summary", "price_window": price_window}
+        )
+        spent, source = pricing.cost(usage, writer.get("provider") or "", writer.get("model") or "")
+        if settled:
+            spent = settled["usd"]  # la cifra del registro; l'origine resta quella del listino
         message = self.store.add_message(
             thread,
             "summary",
@@ -683,8 +814,8 @@ class Hub:
             model=writer.get("model") or "",
             price_window=price_window,
             base_url=writer.get("baseUrl") or "",
+            message_id=message_id,
         )
-        self._close_reservation(writer["id"])  # il costo vero e' scritto
         self.publish({"kind": "message", "message": message})
         self.publish(
             {
@@ -994,11 +1125,13 @@ class Hub:
         on_chunk,
         cancelled,
         register,
+        mission_thread: str = "",
     ) -> tuple[dict, dict]:
         """Chiama il modello dell'agente, ritentando gli errori transitori e,
         se proprio non risponde, passando alla riserva.
 
-        Ritorna il consumo e l'agente che ha risposto davvero.
+        Ritorna il consumo e l'agente che ha risposto davvero. Un no della
+        porta dei costi esce come `_CostStop`, senza ritentare.
         """
 
         def secret_of(who: dict) -> str:
@@ -1008,23 +1141,25 @@ class Hub:
                 else ""
             )
 
+        def run(who: dict) -> dict:
+            # S02: ogni tentativo (primo, ritentativo, riserva) passa di nuovo
+            # dalla porta dei costi e tiene la sua riserva fino al saldo.
+            return self._metered_run(
+                who,
+                mission_thread,
+                lambda: providers.run(
+                    who, secret_of(who), system, conversation, on_chunk, cancelled, register
+                ),
+            )
+
         retries = self._retries_for(agent)
         attempt = 0
         delay = 0.5
         while True:
             try:
-                return (
-                    providers.run(
-                        agent,
-                        secret_of(agent),
-                        system,
-                        conversation,
-                        on_chunk,
-                        cancelled,
-                        register,
-                    ),
-                    agent,
-                )
+                return run(agent), agent
+            except _CostStop:
+                raise
             except ProviderError as error:
                 # Un errore transitorio si ritenta con un'attesa che cresce;
                 # uno definitivo, o i tentativi finiti, vanno alla riserva.
@@ -1037,6 +1172,7 @@ class Hub:
                 backup = self.backup_for(agent)
                 if not backup:
                     raise
+                self._paid_backup_check(agent, backup)
                 self.store.note_action(
                     "riserva",
                     "fatto",
@@ -1074,18 +1210,7 @@ class Hub:
                         "why": str(error)[:200],
                     },
                 )
-                return (
-                    providers.run(
-                        backup,
-                        secret_of(backup),
-                        system,
-                        conversation,
-                        on_chunk,
-                        cancelled,
-                        register,
-                    ),
-                    backup,
-                )
+                return run(backup), backup
 
     def ask(
         self,
@@ -1520,10 +1645,8 @@ class Hub:
             extra_instructions = behavior_profiles.prompt_instructions(resolved_behavior)
             if extra_instructions:
                 system = system + "\n\n" + extra_instructions
-        denial = self._governor_check(agent, mission_thread=job.thread)
-        if denial:
-            self._fail(job, agent, denial)
-            return
+        # La porta dei costi si consulta a ogni chiamata, dentro `_provider_call`
+        # (S02): un no esce come `_CostStop` e il job finisce con quel motivo.
         for turn in range(rounds_allowed + 1):
             mark = len(job.text)
             round_started = time.time()
@@ -1535,7 +1658,10 @@ class Hub:
                     on_chunk,
                     lambda: job.cancelled,
                     register,
+                    mission_thread=job.thread,
                 )
+            except _CostStop:
+                raise  # non e' un guasto del modello: niente traccia d'errore ne' allarme
             except ProviderError as error:
                 self.store.add_span(
                     trace_id=trace_id,
@@ -1716,26 +1842,53 @@ class Hub:
         biller = agent
         if usage.get("riserva"):
             biller = next((a for a in self.store.agents() if a["name"] == usage["riserva"]), agent)
-        spent, source = pricing.cost(usage, biller.get("provider") or "", biller.get("model") or "")
+        # S02: il costo lo scrive `settle`, una voce per chiamata, sotto l'id
+        # del messaggio; `add_message` vede la voce e non ne scrive una seconda.
+        message_id = uuid.uuid4().hex[:12]
         price_window = pricing.calendar_window_for(
             biller.get("provider") or "", biller.get("model") or "", _utcnow()
         )
-        behavior_audit_json = ""
-        if behavior_label:
+        escalated = bool(usage.get("riserva"))
+        reason = "riserva: " + str(usage.get("riserva")) if escalated else ""
+
+        def audit_for(cost_usd: float) -> str:
+            if not behavior_label:
+                return ""
             # Audit del profilo comportamento per task (T-008b, requisito 4): non
             # nel registro azioni testuale (quello racconta cosa un agente ha
             # fatto, non e' un log di ogni turno prezzato — e mischiarlo rompe
             # l'ordine per i test che leggono `audit()[0]`), ma come istanza
             # serializzata del contratto `rz.data.behavior_audit`, nella stessa
-            # riga append-only del costo che descrive.
+            # riga append-only del costo che descrive (S02: la scrive `settle`).
             audit_entry = contracts.BehaviorAuditEntry(
                 task_id=job.thread,
                 profile_used=behavior_label,
                 model_used=f"{biller.get('provider') or ''}/{biller.get('model') or ''}",
-                cost_usd=spent,
+                cost_usd=cost_usd,
                 result="ok",
             )
-            behavior_audit_json = contracts.canonical_json(contracts.encode_contract(audit_entry))
+            return contracts.canonical_json(contracts.encode_contract(audit_entry))
+
+        # Il job gira nel suo thread: tutte le riserve aperte qui sono sue
+        # (prima chiamata, ritentativi, riprese, riserva). La voce ha gli
+        # stessi campi di quando la scriveva `add_message`.
+        settled = self._settle_held(
+            list(self._held()),
+            message_id,
+            details={
+                "role": "agent",
+                "behavior_profile": behavior_label,
+                "price_window": price_window,
+                "escalated": escalated,
+                "reason": reason,
+            },
+            audit=audit_for,
+        )
+        # Il messaggio tiene l'origine del modello che ha risposto (come
+        # prima) e la cifra scritta nel registro, ritentativi caduti compresi.
+        spent, source = pricing.cost(usage, biller.get("provider") or "", biller.get("model") or "")
+        if settled:
+            spent = settled["usd"]
         message = self.store.add_message(
             job.thread,
             "agent",
@@ -1752,13 +1905,13 @@ class Hub:
             provider=biller.get("provider") or "",
             model=biller.get("model") or "",
             behavior_profile=behavior_label,
-            behavior_audit=behavior_audit_json,
+            behavior_audit=audit_for(spent),
             price_window=price_window,
-            escalated=bool(usage.get("riserva")),
-            reason=("riserva: " + str(usage.get("riserva")) if usage.get("riserva") else ""),
+            escalated=escalated,
+            reason=reason,
             base_url=biller.get("baseUrl") or "",
+            message_id=message_id,
         )
-        self._close_reservation(agent["id"])  # il costo vero e' scritto
         message["trace"] = job.trace[-4000:]
         self.publish({"kind": "message", "message": message})
         self._remember(agent, text)
@@ -1808,7 +1961,25 @@ class Hub:
             self.publish({"kind": "memory", "agentId": agent["id"], "done": done})
 
     def _fail(self, job: Job, agent: dict, why: str) -> None:
+        # S02: un job fallito paga quello che ha consumato (l'uso delle
+        # chiamate che hanno risposto, la stima di quelle cadute), mai zero.
+        message_id = uuid.uuid4().hex[:12]
+        settled = self._settle_held(list(self._held()), message_id, details={"role": "error"})
+        cost = {}
+        if settled:
+            cost = {
+                "cost_usd": settled["usd"],
+                "cost_source": settled["source"],
+                "provider": agent.get("provider") or "",
+                "model": agent.get("model") or "",
+            }
         message = self.store.add_message(
-            job.thread, "error", agent["name"], why, agent_id=agent["id"]
+            job.thread,
+            "error",
+            agent["name"],
+            why,
+            agent_id=agent["id"],
+            message_id=message_id,
+            **cost,
         )
         self.publish({"kind": "message", "message": message})

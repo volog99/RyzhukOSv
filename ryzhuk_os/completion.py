@@ -13,10 +13,11 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from . import cost_governor, providers
 from . import files as project_files
-from . import providers
 
 MAX_SUGGESTIONS = 4
+FIM_MAX_TOKENS = 64
 MAX_CORPUS = 200_000  # caratteri di progetto letti per il modello locale
 CONTEXT = 1200  # caratteri di suffisso mandati al FIM
 TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|\d+|\S")
@@ -86,29 +87,61 @@ def local_suggestions(root: Path, text: str, cursor: int, k: int = MAX_SUGGESTIO
     return model.suggest(before, k)
 
 
-def fim_suggestions(credential: dict, secret: str, prefix: str, suffix: str) -> str | None:
-    """Il completamento FIM di DeepSeek, o None se non riesce per qualunque motivo."""
+def fim_request(credential: dict, prompt: str) -> cost_governor.GovernorRequest:
+    """La domanda per la porta dei costi di un completamento FIM (S02).
+
+    Un modello senza prezzo in listino passa come ogni altro dalla porta: vale
+    la stima pessimistica, che entra nella spesa del mese, e se il tetto non
+    la permette il FIM non parte e resta il trigramma.
+    """
+    provider = str(credential.get("provider") or "deepseek").strip()
+    model = str(credential.get("model") or FIM_MODEL).strip()
+    return cost_governor.GovernorRequest(
+        provider=provider,
+        model=model,
+        estimated_tokens_in=max(1, len(prompt) // 3),
+        estimated_tokens_out=FIM_MAX_TOKENS,
+        base_url=str(credential.get("baseUrl") or ""),
+    )
+
+
+def fim_suggestions(
+    credential: dict, secret: str, prefix: str, suffix: str, *, store
+) -> str | None:
+    """Il completamento FIM di DeepSeek, o None se non riesce per qualunque motivo.
+
+    La chiamata passa dalla porta dei costi (S02): riserva prima, saldo dopo
+    con i token dichiarati dal servizio. Un rifiuto solleva
+    `cost_governor.CostDenied`, che `complete` trasforma nel trigramma.
+    """
     import httpx
 
     base = (credential.get("baseUrl") or providers.DEFAULT_BASE.get("deepseek", "")).rstrip("/")
     if not base or not secret:
         return None
     prompt = f"{FIM_BEGIN}{prefix}{FIM_HOLE}{suffix}{FIM_END}"
+    request = fim_request(credential, prompt)
     payload = {
-        "model": credential.get("model") or FIM_MODEL,
+        "model": request.model,
         "prompt": prompt,
-        "max_tokens": 64,
+        "max_tokens": FIM_MAX_TOKENS,
         "temperature": 0.2,
         "stop": [FIM_END, "```", "\n\n\n"],
     }
-    response = httpx.post(
-        base + "/beta/completions",
-        json=payload,
-        headers={"Authorization": "Bearer " + secret},
-        timeout=20,
-    )
-    response.raise_for_status()
-    data = response.json()
+    with cost_governor.Metered(store, request, purpose="completamento") as meter:
+        response = httpx.post(
+            base + "/beta/completions",
+            json=payload,
+            headers={"Authorization": "Bearer " + secret},
+            timeout=20,
+        )
+        response.raise_for_status()
+        data = response.json()
+        usage = data.get("usage") or {}
+        meter.usage = {
+            "tokensIn": int(usage.get("prompt_tokens") or 0),
+            "tokensOut": int(usage.get("completion_tokens") or 0),
+        }
     choices = data.get("choices") or [{}]
     return (choices[0].get("text") or "").strip() or None
 
@@ -130,7 +163,11 @@ def complete(store, root: Path, text: str, cursor: int, k: int = MAX_SUGGESTIONS
         cred, secret = pair
         try:
             middle = fim_suggestions(
-                cred, secret, (text or "")[:cursor], (text or "")[cursor:][:CONTEXT]
+                cred,
+                secret,
+                (text or "")[:cursor],
+                (text or "")[cursor:][:CONTEXT],
+                store=store,
             )
             if middle:
                 return [middle]
