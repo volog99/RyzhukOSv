@@ -474,7 +474,9 @@ def forget_reservations(store) -> None:
 
 def _actual_cost(reservation: Reservation, usage: dict) -> tuple[float, str]:
     declared = _number(usage.get("costUsd"))
-    if declared > 0:
+    if declared > 0 or (usage.get("costDeclared") is True and "costUsd" in usage):
+        # `costDeclared` (S02): chi chiama dice che anche uno zero e' dichiarato
+        # (un motore esterno finito senza spesa), non un uso mancante.
         return declared, "dichiarato"
     if reservation.estimate_source == "gratuito":
         return 0.0, "gratuito"
@@ -595,10 +597,30 @@ class Metered:
         if self.request is None:
             return self
         reservation = guard(self.store, self.request, agent=self.agent, purpose=self.purpose)
+        if reservation.decision == "ask":
+            self._ask_the_owner(reservation)
         if reservation.decision != "allow":
             raise CostDenied(reservation)
         self.reservation = reservation
         return self
+
+    def _ask_the_owner(self, reservation: Reservation) -> None:
+        """Come `hub._governor_check`: un `ask` va nell'Owner Inbox, la chiamata non parte."""
+        # Import pigro: cognitive_service importa moduli che usano questo.
+        from . import cognitive_service
+        from .owner_inbox import InboxItem
+
+        agent = self.agent or {}
+        who = str(agent.get("name") or self.purpose or reservation.provider)
+        ref = f"agent:{agent.get('id', '')}" if agent else f"costo:{self.purpose or 'chiamata'}"
+        cognitive_service.SERVICE.enqueue(
+            InboxItem(
+                id=uuid.uuid4().hex[:12],
+                kind="cost",
+                resource_ref=ref,
+                detail=f"{who} ({reservation.provider}/{reservation.model}): {reservation.reason}",
+            )
+        )
 
     def __exit__(self, exc_type, exc, tb) -> None:
         # None: l'eccezione del blocco risale sempre, la riserva e' gia' saldata.

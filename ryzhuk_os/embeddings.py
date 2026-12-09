@@ -20,7 +20,7 @@ from typing import Any
 
 import httpx
 
-from . import cost_governor, pricing
+from . import cost_governor
 
 DIM = 256
 
@@ -106,27 +106,16 @@ def cosine(a: list[float], b: list[float]) -> float:
 OPENAI_BASE = "https://api.openai.com/v1"
 
 
-class PriceUnknown(RuntimeError):
-    """Un modello a pagamento senza prezzo in listino: non si chiama."""
-
-
 def embedding_request(model: str, base_url: str, text: str):
-    """La domanda per la porta dei costi, o `PriceUnknown` se il prezzo non si sa.
+    """La domanda per la porta dei costi di un embedding (S02).
 
-    Gli embedding partono per ogni pezzo indicizzato: a prezzo sconosciuto
-    ogni chiamata varrebbe la stima pessimistica e il tetto del mese finirebbe
-    in spesa fantasma. Un modello a pagamento senza listino quindi non parte
-    e si ripiega sul vettore deterministico, con il motivo nello stato.
+    Un modello senza prezzo in listino passa come ogni altro dalla porta: vale
+    la stima pessimistica, che entra nella spesa del mese; se il tetto non la
+    permette l'embedding non parte e si ripiega sul vettore deterministico.
     """
     base = (base_url or OPENAI_BASE).rstrip("/")
-    provider = "openai" if base == OPENAI_BASE else "custom"
-    if not cost_governor.is_free(provider, model, base) and pricing.rates(provider, model) is None:
-        raise PriceUnknown(
-            f"il modello di embedding {model} non ha un prezzo in listino: "
-            "aggiungilo al calendario prezzi per usarlo"
-        )
     return cost_governor.GovernorRequest(
-        provider=provider,
+        provider="openai" if base == OPENAI_BASE else "custom",
         model=model,
         estimated_tokens_in=max(1, len(text) // 3),
         estimated_tokens_out=0,

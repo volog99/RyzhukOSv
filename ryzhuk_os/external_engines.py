@@ -56,12 +56,14 @@ class EngineResult:
     status: str
     summary: str
     evidence_refs: tuple[str, ...] = ()
-    cost_eur: float = 0.0
+    # None: il motore non ha dichiarato il costo (si paga il budget, S02);
+    # 0.0: ha dichiarato di non aver speso nulla.
+    cost_eur: float | None = None
 
     def __post_init__(self) -> None:
         if self.status not in ("completed", "failed", "blocked"):
             raise ValueError("invalid engine status")
-        if self.cost_eur < 0:
+        if self.cost_eur is not None and self.cost_eur < 0:
             raise ValueError("cost cannot be negative")
 
 
@@ -103,9 +105,9 @@ class EngineRegistry:
 
         S02: after authorization the whole budget (`max_cost_eur`) is reserved
         through the cost gate before the engine starts; a denial stops it. The
-        reservation is always settled, never released: at the declared cost,
-        or at the whole budget when the engine fails or declares nothing (a
-        free run asks for a zero budget).
+        reservation is always settled, never released: at the declared cost
+        (zero included), or at the whole budget when the engine fails or
+        declares nothing (`cost_eur` None).
         """
         adapter = self.adapters.get(kind)
         if adapter is None or request.capability not in adapter.capabilities:
@@ -121,12 +123,13 @@ class EngineRegistry:
         try:
             with cost_governor.Metered(store, gate, purpose="motore esterno") as meter:
                 result = adapter.execute(request)
-                meter.usage = {"costUsd": result.cost_eur * fx}
+                if result.cost_eur is not None:
+                    meter.usage = {"costUsd": result.cost_eur * fx, "costDeclared": True}
         except cost_governor.CostDenied as denied:
             raise PermissionError(str(denied)) from denied
         if result.engine != kind or result.work_order_id != request.work_order_id:
             raise RuntimeError("engine returned mismatched identity")
-        if result.cost_eur > request.max_cost_eur:
+        if (result.cost_eur or 0.0) > request.max_cost_eur:
             raise RuntimeError("engine exceeded approved budget")
         return result
 

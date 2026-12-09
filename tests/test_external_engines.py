@@ -19,7 +19,7 @@ class FakeAdapter:
     kind = EngineKind.OPENHANDS
     capabilities = ENGINE_CAPABILITIES[EngineKind.OPENHANDS]
 
-    def __init__(self, cost_eur=0.0, error=None):
+    def __init__(self, cost_eur=None, error=None):
         self.calls = 0
         self.cost_eur = cost_eur
         self.error = error
@@ -121,8 +121,19 @@ class EngineBudgetTests(unittest.TestCase):
         self.assertAlmostEqual(self.store.spent_month(), 2.0, places=6)
 
     def test_nothing_declared_on_a_paid_budget_pays_the_budget(self):
-        self._run(FakeAdapter(cost_eur=0.0), 1.0)
+        self._run(FakeAdapter(cost_eur=None), 1.0)
         self.assertAlmostEqual(self.store.spent_month(), 1.0, places=6)
+
+    def test_a_declared_zero_on_a_paid_budget_pays_nothing(self):
+        result = self._run(FakeAdapter(cost_eur=0.0), 1.0)
+        self.assertEqual(result.cost_eur, 0.0)
+        self.assertEqual(self.store.spent_month(), 0)
+
+    def test_an_empty_cost_is_not_negative(self):
+        result = EngineResult("order-1", EngineKind.OPENHANDS, "completed", "ok")
+        self.assertIsNone(result.cost_eur)
+        with self.assertRaises(ValueError):
+            EngineResult("order-1", EngineKind.OPENHANDS, "completed", "ok", cost_eur=-1)
 
     def test_an_engine_over_its_budget_still_counts_what_it_spent(self):
         with self.assertRaises(RuntimeError):

@@ -13,7 +13,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import cost_governor, pricing, providers
+from . import cost_governor, providers
 from . import files as project_files
 
 MAX_SUGGESTIONS = 4
@@ -87,26 +87,21 @@ def local_suggestions(root: Path, text: str, cursor: int, k: int = MAX_SUGGESTIO
     return model.suggest(before, k)
 
 
-def fim_request(credential: dict, prompt: str) -> cost_governor.GovernorRequest | None:
-    """La domanda per la porta dei costi, o None se il FIM non deve partire.
+def fim_request(credential: dict, prompt: str) -> cost_governor.GovernorRequest:
+    """La domanda per la porta dei costi di un completamento FIM (S02).
 
-    L'editor chiede un completamento a ogni pausa di battitura: con un prezzo
-    sconosciuto ogni chiamata varrebbe la stima pessimistica e il tetto del
-    mese finirebbe in spesa fantasma. Per questo il FIM parte solo se il
-    servizio e' gratuito (locale) o se il modello ha un prezzo in listino;
-    altrimenti resta il trigramma.
+    Un modello senza prezzo in listino passa come ogni altro dalla porta: vale
+    la stima pessimistica, che entra nella spesa del mese, e se il tetto non
+    la permette il FIM non parte e resta il trigramma.
     """
     provider = str(credential.get("provider") or "deepseek").strip()
     model = str(credential.get("model") or FIM_MODEL).strip()
-    base = str(credential.get("baseUrl") or "")
-    if not cost_governor.is_free(provider, model, base) and pricing.rates(provider, model) is None:
-        return None
     return cost_governor.GovernorRequest(
         provider=provider,
         model=model,
         estimated_tokens_in=max(1, len(prompt) // 3),
         estimated_tokens_out=FIM_MAX_TOKENS,
-        base_url=base,
+        base_url=str(credential.get("baseUrl") or ""),
     )
 
 
@@ -126,8 +121,6 @@ def fim_suggestions(
         return None
     prompt = f"{FIM_BEGIN}{prefix}{FIM_HOLE}{suffix}{FIM_END}"
     request = fim_request(credential, prompt)
-    if request is None:
-        return None
     payload = {
         "model": request.model,
         "prompt": prompt,

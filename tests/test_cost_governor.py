@@ -822,6 +822,39 @@ class TestMetered(GuardCase):
         self.assertIn("tetto del mese", str(caught.exception))
         self.assertEqual(_cost_rows(self.store), [])
 
+    def test_an_ask_goes_to_the_owner_inbox_and_never_runs(self):
+        from ryzhuk_os import cognitive_service
+
+        inbox: list = []
+        original = cognitive_service.SERVICE.enqueue
+        cognitive_service.SERVICE.enqueue = inbox.append
+        self.addCleanup(setattr, cognitive_service.SERVICE, "enqueue", original)
+        self.store.set_setting("modalita_costi", "budget_protetto")
+        self.store.set_setting("soglia_conferma_costo", 0.0000001)
+        ran = []
+        with self.assertRaises(cost_governor.CostDenied):
+            with cost_governor.Metered(self.store, _request(), purpose="playground"):
+                ran.append(1)
+        self.assertEqual(ran, [])
+        self.assertEqual(len(inbox), 1)
+        self.assertEqual(inbox[0].kind, "cost")
+        self.assertEqual(inbox[0].resource_ref, "costo:playground")
+        self.assertIn("playground", inbox[0].detail)
+        self.assertEqual(_cost_rows(self.store), [])
+
+    def test_a_deny_does_not_fill_the_inbox(self):
+        from ryzhuk_os import cognitive_service
+
+        inbox: list = []
+        original = cognitive_service.SERVICE.enqueue
+        cognitive_service.SERVICE.enqueue = inbox.append
+        self.addCleanup(setattr, cognitive_service.SERVICE, "enqueue", original)
+        self.store.set_setting("governor.monthly_cap_eur", 0)
+        with self.assertRaises(cost_governor.CostDenied):
+            with cost_governor.Metered(self.store, _request(), agent={"id": "a1", "name": "Dora"}):
+                pass
+        self.assertEqual(inbox, [])
+
     def test_a_failed_call_pays_the_estimate(self):
         with self.assertRaises(RuntimeError):
             with cost_governor.Metered(self.store, _request()):
@@ -1093,11 +1126,24 @@ class TestCallsOutsideTheHubCountInTheMonth(GuardCase):
         self.assertAlmostEqual(self.store.spent_month(), expected[0], places=6)
         self.assertEqual(_open_ids(self.store), set())
 
-    def test_fim_with_an_unknown_price_does_not_start(self):
-        out, http = self._fim("deepseek-chat", {"choices": [{"text": "x"}]})
-        self.assertIsNone(out)
-        self.assertEqual(http.urls, [])  # resta il trigramma, niente spesa fantasma
-        self.assertEqual(_cost_rows(self.store), [])
+    def test_fim_with_an_unknown_price_starts_and_counts_the_estimate(self):
+        """Il modello di default (`deepseek-chat`) non e' in listino: parte e conta
+        la stima pessimistica di S01 (mai zero)."""
+        usage = {"prompt_tokens": 300, "completion_tokens": 20}
+        out, http = self._fim("deepseek-chat", {"choices": [{"text": "x"}], "usage": usage})
+        self.assertEqual(out, "x")
+        self.assertEqual(len(http.urls), 1)
+        pessimistic = cost_governor.pessimistic_cost_usd({"tokensIn": 300, "tokensOut": 20})
+        self.assertGreaterEqual(self.store.spent_month(), pessimistic)
+        self.assertEqual([d["src"] for d in _cost_details(self.store)], ["pessimistico"])
+        self.assertEqual(_open_ids(self.store), set())
+
+    def test_fim_uses_the_default_model_when_the_key_has_none(self):
+        from ryzhuk_os import completion
+
+        request = completion.fim_request({"provider": "deepseek"}, "def f(")
+        self.assertEqual(request.model, completion.FIM_MODEL)
+        self.assertEqual(completion.fim_request({}, "").estimated_tokens_in, 1)
 
     def test_fim_over_the_cap_falls_back_to_the_trigram(self):
         from ryzhuk_os import completion
@@ -1132,13 +1178,24 @@ class TestCallsOutsideTheHubCountInTheMonth(GuardCase):
         self.assertAlmostEqual(self.store.spent_month(), 0.002, places=6)
         self.assertEqual(_open_ids(self.store), set())
 
-    def test_an_embedding_with_an_unknown_price_does_not_start(self):
+    def test_an_embedding_with_an_unknown_price_starts_and_counts_the_estimate(self):
+        body = {"data": [{"embedding": [0.2]}], "usage": {"prompt_tokens": 1000}}
+        vector, http = self._embed("text-embedding-3-small", "https://api.openai.com/v1", body)
+        self.assertEqual(vector, [0.2])
+        self.assertEqual(len(http.urls), 1)
+        self.assertGreaterEqual(
+            self.store.spent_month(), cost_governor.pessimistic_cost_usd({"tokensIn": 1000})
+        )
+        self.assertEqual([d["src"] for d in _cost_details(self.store)], ["pessimistico"])
+
+    def test_an_embedding_over_the_cap_never_starts(self):
         from ryzhuk_os import embeddings
 
-        with self.assertRaises(embeddings.PriceUnknown) as caught:
+        self.store.set_setting("governor.monthly_cap_eur", 0)
+        with self.assertRaises(cost_governor.CostDenied):
             self._embed("text-embedding-3-small", "https://api.openai.com/v1", {})
-        self.assertIn("calendario prezzi", str(caught.exception))
         self.assertEqual(_cost_rows(self.store), [])
+        self.assertEqual(embeddings.embedding_request("m", "", "").estimated_tokens_in, 1)
 
     def test_a_local_embedding_service_is_free(self):
         body = {"data": [{"embedding": [0.3]}], "usage": {"prompt_tokens": 1000}}
