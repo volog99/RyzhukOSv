@@ -207,6 +207,23 @@ class LeadAgent:
     def pause_agent(self, agent_id, reason):
         return self.lifecycle.pause(agent_id, reason)
 
+    def agent_paused(self, agent_id) -> bool:
+        return self.lifecycle.orchestration_state(agent_id) is OrchestrationState.PAUSED
+
+    def resume_agent(self, agent_id, reason):
+        """Riporta l'agente allo stato che aveva prima della pausa (S14b).
+
+        Fuori pausa non cambia nulla; un agente disattivato resta disattivato."""
+        if not self.agent_paused(agent_id):
+            return None
+        before = OrchestrationState.ACTIVE
+        for event in reversed(self.lifecycle.orchestration_history()):
+            if event.agent_id == agent_id and event.new_state is OrchestrationState.PAUSED:
+                if event.old_state is not OrchestrationState.PAUSED:
+                    before = event.old_state
+                    break
+        return self.lifecycle.transition_orchestration(agent_id, before, reason)
+
     def disable_agent(self, agent_id, reason):
         return self.lifecycle.disable(agent_id, reason)
 

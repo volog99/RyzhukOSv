@@ -19,6 +19,7 @@ from __future__ import annotations
 import threading
 import time
 import uuid
+from typing import Callable
 
 from . import alerts, permissions
 
@@ -64,6 +65,8 @@ class Gate:
         self.pending: dict[str, Request] = {}
         self._lock = threading.Lock()
         self.budget = alerts.Budget()
+        # Pausa per agente della plancia (S14b): id -> fermo?; None = nessuna.
+        self.agent_paused: Callable[[str], bool] | None = None
 
     def alert_url(self) -> str:
         return str(permissions.setting(self.store, "avvisi_webhook") or "")
@@ -95,6 +98,8 @@ class Gate:
         """Le tre domande, nell'ordine in cui vanno fatte."""
         if self.paused():
             return False, "tutto fermo: il freno e' tirato dal pannello"
+        if self.agent_paused is not None and self.agent_paused(str(agent.get("id") or "")):
+            return False, "questo agente e' in pausa: lo riprendi dal pannello della squadra"
         over, why = self.over_budget()
         if over:
             return False, why
