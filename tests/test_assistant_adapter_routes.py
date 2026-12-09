@@ -196,7 +196,8 @@ class TestTasks(AdapterRouteCase):
         self.assertEqual(status, 201)
         task = self.server_module.STORE.task(body["task"]["id"])
         self.assertIsNotNone(task)
-        self.assertTrue(task["detail"].startswith("[web]"))
+        # S03: il valore vecchio «web» si legge, il task nasce in DIRECTION.
+        self.assertTrue(task["detail"].startswith("[direction]"))
 
     def test_unknown_office_is_400(self):
         status, body = self.adapter_call(

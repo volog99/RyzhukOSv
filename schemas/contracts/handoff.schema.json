@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.handoff",
+  "title": "Passaggio di consegne fra due ruoli o due agenti (S03)",
+  "description": "Forma su filo di `Handoff` (rz.data.handoff), da `ryzhuk_os/contracts/handoff.py`. Regola di S03: un passaggio cambia ruolo o agente, non piu' ufficio; `fromOffice`/`toOffice` restano per compatibilita' e accettano ancora i valori vecchi (righe salvate prima di S03). Le regole che legano piu' campi (stesso ufficio: ruolo o agente diverso; accettato con evidenze ricevute; rifiutato con motivo) le fa rispettare la classe.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id", "projectId", "workOrderId", "correlationId", "fromOffice", "toOffice", "fromRole",
+    "toRole", "deliverable", "acceptance", "evidence", "receivedEvidence", "status", "note",
+    "revision", "fromAgent", "toAgent", "createdAt", "updatedAt", "schemaVersion"
+  ],
+  "properties": {
+    "id": {"$ref": "#/$defs/text"},
+    "projectId": {"$ref": "#/$defs/text"},
+    "workOrderId": {"$ref": "#/$defs/text"},
+    "correlationId": {"$ref": "#/$defs/text"},
+    "fromOffice": {"$ref": "#/$defs/office"},
+    "toOffice": {"$ref": "#/$defs/office"},
+    "fromRole": {"$ref": "#/$defs/text"},
+    "toRole": {"$ref": "#/$defs/text"},
+    "deliverable": {"$ref": "#/$defs/text"},
+    "acceptance": {"$ref": "#/$defs/text"},
+    "evidence": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/text"}},
+    "receivedEvidence": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+    "status": {"enum": ["proposed", "accepted", "rejected", "completed"]},
+    "note": {"type": "string"},
+    "revision": {"type": "integer", "minimum": 0},
+    "fromAgent": {"type": "string", "description": "Agente che consegna; vuoto se non nominato"},
+    "toAgent": {"type": "string", "description": "Agente che riceve; vuoto se non nominato"},
+    "createdAt": {"type": "string"},
+    "updatedAt": {"type": "string"},
+    "schemaVersion": {"const": "1.0"}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1},
+    "office": {
+      "enum": ["direction", "web", "design", "strategy", "content"],
+      "description": "Si scrive solo \"direction\"; gli altri valori sono di sola lettura (S03)."
+    }
+  }
+}

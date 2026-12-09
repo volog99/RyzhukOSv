@@ -40,6 +40,7 @@ CONTRACT_MODULES = (
     "routing",
     "schedule",
     "security",
+    "squad",
     "tools",
     "work_order",
     "workflow",

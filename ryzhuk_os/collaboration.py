@@ -3,7 +3,8 @@
 Il workflow engine della sezione 8 non lascia che modelli o tool impostino da soli
 uno stato finale: qui vivono i controlli che bloccano le consegne incomplete, le
 dipendenze non soddisfatte, i rilasci senza revisione indipendente e i passaggi di
-consegna fra uffici diversi, tutti legati dallo stesso correlation ID.
+consegna (che cambiano ruolo o agente, regola di S03), tutti legati dallo stesso
+correlation ID.
 """
 
 from __future__ import annotations
@@ -12,7 +13,12 @@ from collections.abc import Container, Iterable, Sequence
 from dataclasses import replace
 
 from ryzhuk_os.contracts.common import ContractValidationError, utc_now
-from ryzhuk_os.contracts.handoff import Handoff, HandoffStatus
+from ryzhuk_os.contracts.handoff import (
+    SAME_HANDS,
+    Handoff,
+    HandoffStatus,
+    changes_role_or_agent,
+)
 from ryzhuk_os.contracts.work_order import Office, WorkOrder, WorkOrderStatus
 from ryzhuk_os.offices import profile_for
 
@@ -108,10 +114,17 @@ def propose_handoff(
     deliverable: str,
     acceptance: str,
     evidence: Sequence[str],
+    from_agent: str = "",
+    to_agent: str = "",
 ) -> Handoff:
-    """Un ufficio non consegna a se stesso, e non consegna senza evidenze."""
-    if to_office == order.owning_office:
-        raise ContractValidationError("a handoff must cross two different offices")
+    """Un ruolo (o agente) non consegna a se stesso, e non consegna senza evidenze.
+
+    Regola di S03: conta il cambio di ruolo o di agente, non di ufficio.
+    """
+    if to_office == order.owning_office and not changes_role_or_agent(
+        order.responsible_role, to_role, from_agent, to_agent
+    ):
+        raise ContractValidationError(SAME_HANDS)
     target = profile_for(to_office)
     if to_role not in target.roles:
         raise ContractValidationError("unknown role for office " + to_office.value + ": " + to_role)
@@ -127,6 +140,8 @@ def propose_handoff(
         deliverable=deliverable,
         acceptance=acceptance,
         evidence=tuple(evidence),
+        from_agent=from_agent,
+        to_agent=to_agent,
     )
 
 

@@ -164,9 +164,51 @@ class TestHandoffs(unittest.TestCase):
         self.assertEqual(handoff.status, HandoffStatus.PROPOSED)
         self.assertEqual(handoff.revision, 0)
 
-    def test_an_office_does_not_hand_off_to_itself(self):
-        with self.assertRaisesRegex(ContractValidationError, "different offices"):
-            self.propose(to_office=Office.DESIGN, to_role="Product Designer")
+    def test_a_handoff_inside_one_office_changes_role(self):
+        # Regola S03: prima due uffici uguali erano rifiutati; ora basta
+        # cambiare ruolo o agente (con la sola DIRECTION ogni passaggio sta li').
+        order = make_order(
+            order_id="wo-dir", office=Office.DIRECTION, responsible="Portfolio Director"
+        )
+        handoff = propose_handoff(
+            order,
+            handoff_id="handoff-dir",
+            to_office=Office.DIRECTION,
+            to_role="Risk Officer",
+            deliverable="piano dei rischi",
+            acceptance="ogni rischio ha un responsabile",
+            evidence=("risk-plan@1",),
+        )
+        self.assertEqual(handoff.from_office, Office.DIRECTION)
+        self.assertEqual(handoff.to_office, Office.DIRECTION)
+
+    def test_a_role_does_not_hand_off_to_itself(self):
+        order = make_order(order_id="wo-d", office=Office.DESIGN, responsible="Product Designer")
+        with self.assertRaisesRegex(ContractValidationError, "cambiare ruolo o agente"):
+            propose_handoff(
+                order,
+                handoff_id="handoff-same",
+                to_office=Office.DESIGN,
+                to_role="Product Designer",
+                deliverable="specifiche",
+                acceptance="complete",
+                evidence=("design-spec@1",),
+            )
+
+    def test_the_same_role_hands_off_between_two_agents(self):
+        order = make_order(order_id="wo-d", office=Office.DESIGN, responsible="Product Designer")
+        handoff = propose_handoff(
+            order,
+            handoff_id="handoff-agents",
+            to_office=Office.DESIGN,
+            to_role="Product Designer",
+            deliverable="specifiche",
+            acceptance="complete",
+            evidence=("design-spec@1",),
+            from_agent="agente-1",
+            to_agent="agente-2",
+        )
+        self.assertEqual((handoff.from_agent, handoff.to_agent), ("agente-1", "agente-2"))
 
     def test_the_receiver_must_be_a_role_of_the_receiving_office(self):
         with self.assertRaisesRegex(ContractValidationError, "unknown role"):

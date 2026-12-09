@@ -8,8 +8,8 @@
   "properties": {
     "id": { "type": "string", "description": "Identificativo stabile del piano" },
     "projectId": { "type": "string" },
-    "requestingOffice": { "type": "string", "enum": ["direction", "web", "design", "strategy", "content"] },
-    "owningOffice": { "type": "string", "enum": ["direction", "web", "design", "strategy", "content"] },
+    "requestingOffice": { "type": "string", "enum": ["direction", "web", "design", "strategy", "content"], "description": "Si scrive solo \"direction\" (S03, Uffici -> Squadre). I valori web, design, strategy e content restano per leggere i piani gia' salvati.", "default": "direction" },
+    "owningOffice": { "type": "string", "enum": ["direction", "web", "design", "strategy", "content"], "description": "Si scrive solo \"direction\" (S03, Uffici -> Squadre). I valori web, design, strategy e content restano per leggere i piani gia' salvati.", "default": "direction" },
     "responsibleRole": { "type": "string" },
     "objective": { "type": "string", "minLength": 1 },
     "acceptanceCriteria": { "type": "array", "items": { "type": "string" } },

@@ -1,0 +1,4 @@
+| # | Errore | Gravità | Fase/Task | Regola applicata |
+|---|---|---|---|---|
+| 1 | Lo spec (sez. 3) sostituiva «due uffici diversi» con «cambia ruolo o agente» senza eccezioni: «Solution Architect» sta in due uffici, quindi una riga salvata prima (stesso ruolo fra due uffici, valida con la regola vecchia) sarebbe diventata illeggibile, contro il requisito «righe vecchie leggibili» | Medio | S03 | Quando una regola di validazione diventa più stretta, si prova che ogni riga valida con la regola vecchia resta leggibile (`test_an_old_row_with_the_same_role_across_offices_is_still_readable`); la regola nuova vale dentro lo stesso ufficio |
+| 2 | Il primo test di architettura importava un aiuto inesistente da `tests/test_governor.py` (nome scritto a memoria) | Banale | S03 | I simboli di un altro file di test si verificano con `grep` prima di importarli; meglio un aiuto locale nel test nuovo |
