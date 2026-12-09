@@ -1087,9 +1087,10 @@ class Store:
             from_messages = float(row.get("spesa", 0) or 0)
         else:
             # Un messaggio che ha gia' la sua voce nel registro non conta due volte.
+            # `<=`: sull'orologio di Windows due messaggi vicini hanno lo stesso istante.
             rows = self._rows(
                 "SELECT id, cost_usd FROM messages"
-                " WHERE created_at >= ? AND created_at < ? AND cost_usd > 0",
+                " WHERE created_at >= ? AND created_at <= ? AND cost_usd > 0",
                 (since, first),
             )
             from_messages = sum(
@@ -1664,6 +1665,7 @@ class Store:
         price_window: str = "",
         escalated: bool = False,
         reason: str = "",
+        base_url: str = "",
     ) -> dict:
         message_id = _id()
         # Un riassunto prende il posto di cio' che riassume, quindi va datato
@@ -1671,14 +1673,15 @@ class Store:
         # tenuta apposta finirebbe prima di lui, cioe' fuori dal contesto.
         created = _now() if created_at is None else float(created_at)
         # S01: la spesa che entra nel registro costi. Un prezzo sconosciuto su
-        # un servizio a pagamento vale la stima pessimistica, mai zero; il
-        # messaggio tiene la cifra arrivata e la sua origine.
+        # un servizio a pagamento vale la stima pessimistica, mai zero. Il
+        # messaggio tiene la stessa cifra (cosi' `spent_on`, tetto della
+        # missione, e il tetto del mese concordano) e l'origine arrivata.
         spend = round(max(0.0, float(cost_usd or 0)), 6)
         spend_source = cost_source
         if cost_source == "sconosciuto":
             from . import cost_governor
 
-            if not cost_governor.is_free(provider, model):
+            if not cost_governor.is_free(provider, model, base_url):
                 spend = cost_governor.pessimistic_cost_usd(
                     {"tokensIn": tokens_in, "tokensOut": tokens_out}
                 )
@@ -1700,7 +1703,7 @@ class Store:
                     tokens_out,
                     cache_read,
                     cache_write,
-                    cost_usd,
+                    spend if spend_source == "pessimistico" else cost_usd,
                     cost_source,
                     ms,
                     created,
@@ -1771,7 +1774,7 @@ class Store:
             "tokensOut": tokens_out,
             "cacheRead": cache_read,
             "cacheWrite": cache_write,
-            "costUsd": cost_usd,
+            "costUsd": spend if spend_source == "pessimistico" else cost_usd,
             "costSource": cost_source,
             "ms": ms,
             "createdAt": created,

@@ -513,12 +513,16 @@ class HubCase(GuardCase):
         original_run = providers.run
         self.addCleanup(setattr, providers, "run", original_run)
 
-    def _answer(self, provider_model, fake) -> dict:
+    def _answer(self, provider_model, fake, **agent_fields) -> dict:
         from ryzhuk_os import providers
 
         providers.run = fake
         agent = self.store.add_agent(
-            name="Dora", kind="api", provider=provider_model[0], model=provider_model[1]
+            name="Dora",
+            kind="api",
+            provider=provider_model[0],
+            model=provider_model[1],
+            **agent_fields,
         )
         thread = "agent:" + agent["id"]
         self.store.add_message(thread, "user", "Operatore", "ciao")
@@ -664,10 +668,86 @@ class TestTransitionMonth(GuardCase):
         self.assertAlmostEqual(self.store.spent_month(), 0.5, places=6)
 
 
-class TestPessimisticRatesCoverEveryList(unittest.TestCase):
-    """Punto 6: il massimo guarda listino, calendario e listino OpenRouter scaricato."""
+class TestUnknownMessageCarriesItsFigure(HubCase):
+    """Ri-revisione B: il tetto della missione e quello del mese contano la stessa cifra."""
 
-    def test_the_downloaded_list_raises_the_maximum(self):
+    def test_the_message_keeps_the_pessimistic_figure_it_wrote(self):
+        self.store.add_message(
+            "t",
+            "agent",
+            "Dora",
+            "ok",
+            cost_source="sconosciuto",
+            provider=UNKNOWN[0],
+            model=UNKNOWN[1],
+            tokens_in=10,
+            tokens_out=10,
+        )
+        expected = cost_governor.pessimistic_cost_usd({"tokensIn": 10, "tokensOut": 10})
+        message = self.store.messages("t")[-1]
+        self.assertEqual(message["costUsd"], expected)
+        self.assertEqual(message["costSource"], "sconosciuto")
+        self.assertEqual(self.store.spent_on("t"), expected)
+        self.assertEqual(self.store.spent_month(), expected)
+
+    def test_old_messages_still_count_once(self):
+        self.store.add_message("t", "agent", "Dora", "vecchio", cost_usd=0.5)
+        self.store.add_message(
+            "t", "agent", "Dora", "ok", cost_source="sconosciuto", provider=UNKNOWN[0], model="x"
+        )
+        expected = 0.5 + cost_governor.pessimistic_cost_usd({})
+        self.assertAlmostEqual(self.store.spent_month(), expected, places=6)
+        self.assertAlmostEqual(self.store.spent_on("t"), expected, places=6)
+
+
+class TestLocalCustomIsFree(HubCase):
+    """Ri-revisione A: un servizio `custom` all'indirizzo locale non consuma il tetto."""
+
+    def test_local_addresses(self):
+        for url in (
+            "http://localhost:1234/v1",
+            "http://127.0.0.5:1234/v1",
+            "http://[::1]:8080",
+            "http://192.168.1.10:1234/v1",
+            "http://10.0.0.2/v1",
+            "http://172.16.3.4",
+        ):
+            with self.subTest(url=url):
+                self.assertTrue(cost_governor.is_free("custom", "qualunque", url))
+
+    def test_remote_empty_or_broken_addresses_are_not_free(self):
+        for url in ("https://api.esempio.it/v1", "", None, "http://[rotto", "localhost"):
+            with self.subTest(url=url):
+                self.assertFalse(cost_governor.is_free("custom", "qualunque", url))
+
+    def test_only_custom_is_trusted_by_address(self):
+        self.assertFalse(cost_governor.is_free("openai", "gpt-mai-visto", "http://127.0.0.1"))
+
+    def test_guard_reserves_nothing_for_a_local_custom(self):
+        self.store.set_setting("governor.monthly_cap_eur", 0.000001)
+        reservation = cost_governor.guard(
+            self.store,
+            cost_governor.GovernorRequest(
+                provider="custom", model="m", base_url="http://127.0.0.1:1234/v1"
+            ),
+        )
+        self.assertEqual(reservation.decision, "allow")
+        self.assertEqual(reservation.estimated_cost_usd, 0)
+
+    def test_a_local_custom_through_the_hub_does_not_spend(self):
+        self._answer(("custom", "qwen-locale"), _Answers(), baseUrl="http://localhost:1234/v1")
+        self.assertEqual(self.store.spent_month(), 0)
+
+    def test_a_remote_unknown_custom_through_the_hub_spends(self):
+        self._answer(("custom", "ignoto"), _Answers(), baseUrl="https://api.esempio.it/v1")
+        self.assertGreater(self.store.spent_month(), 0)
+
+
+class TestPessimisticRatesCoverEveryList(unittest.TestCase):
+    """Il massimo guarda listino nel codice e calendario, non gli estremi del catalogo scaricato."""
+
+    def test_the_downloaded_catalogue_does_not_raise_the_maximum(self):
+        before = cost_governor._pessimistic_rates()
         with pricing.LOCK:
             saved = dict(pricing.DOWNLOADED)
             pricing.DOWNLOADED.clear()
@@ -684,7 +764,7 @@ class TestPessimisticRatesCoverEveryList(unittest.TestCase):
                 pricing.DOWNLOADED.update(saved)
 
         self.addCleanup(restore)
-        self.assertEqual(cost_governor._pessimistic_rates(), {"in": 900.0, "out": 2000.0})
+        self.assertEqual(cost_governor._pessimistic_rates(), before)
 
     def test_the_calendar_raises_the_maximum(self):
         original = pricing.load_calendar

@@ -572,7 +572,10 @@ class Hub:
         reservation = cost_governor.guard(
             self.store,
             cost_governor.GovernorRequest(
-                provider=provider, model=model, mission_spent_usd=mission_spent
+                provider=provider,
+                model=model,
+                mission_spent_usd=mission_spent,
+                base_url=agent.get("baseUrl") or "",
             ),
             agent=agent,
         )
@@ -679,6 +682,7 @@ class Hub:
             provider=writer.get("provider") or "",
             model=writer.get("model") or "",
             price_window=price_window,
+            base_url=writer.get("baseUrl") or "",
         )
         self._close_reservation(writer["id"])  # il costo vero e' scritto
         self.publish({"kind": "message", "message": message})
@@ -1752,6 +1756,7 @@ class Hub:
             price_window=price_window,
             escalated=bool(usage.get("riserva")),
             reason=("riserva: " + str(usage.get("riserva")) if usage.get("riserva") else ""),
+            base_url=biller.get("baseUrl") or "",
         )
         self._close_reservation(agent["id"])  # il costo vero e' scritto
         message["trace"] = job.trace[-4000:]

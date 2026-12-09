@@ -14,11 +14,13 @@ tariffa piu' alta del listino (stima pessimistica).
 from __future__ import annotations
 
 import datetime as dt
+import ipaddress
 import threading
 import time
 import uuid
 from dataclasses import dataclass
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
+from urllib.parse import urlsplit
 
 from . import permissions, pricing
 from .contracts.costs import CostEstimate, CostLedgerEntry, Reservation, Settlement
@@ -37,6 +39,7 @@ class GovernorRequest:
     mission_spent_usd: float = 0.0
     when: dt.datetime | None = None
     detail: str = ""
+    base_url: str = ""  # solo per `custom`: un indirizzo locale non costa
 
 
 def _usage(request: GovernorRequest) -> dict:
@@ -248,11 +251,36 @@ def fx_warning(store, now: dt.datetime | None = None) -> str:
     return ""
 
 
-def is_free(provider: str, model: str) -> bool:
-    """Un modello locale o dichiarato gratuito: nessuna spesa, nessun tetto."""
+def is_local_url(url: str | None) -> bool:
+    """Un indirizzo su questa macchina o in rete privata, scritto per esteso.
+
+    Solo `localhost` o un IP letterale (loopback, privato, link-local): nessuna
+    risoluzione DNS, quindi un nome pubblico non passa per locale.
+    """
+    try:
+        host = urlsplit((url or "").strip()).hostname or ""
+    except ValueError:
+        return False
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_private or ip.is_link_local
+
+
+def is_free(provider: str, model: str, base_url: str | None = "") -> bool:
+    """Un modello locale o dichiarato gratuito: nessuna spesa, nessun tetto.
+
+    Un servizio `custom` (LM Studio, llama.cpp...) e' gratuito solo se il suo
+    indirizzo e' locale; gli altri servizi non si giudicano dall'indirizzo.
+    """
     model = (model or "").strip()
+    provider = (provider or "").strip()
     return (
-        (provider or "").strip() in FREE_PROVIDERS
+        provider in FREE_PROVIDERS
+        or (provider == "custom" and is_local_url(base_url))
         or model.endswith(":free")
         or model == "openrouter/free"
     )
@@ -270,8 +298,10 @@ def _rate(row, key: str, factor=1.0) -> float:
 def _pessimistic_rates() -> dict:
     """La tariffa piu' alta che conosciamo, entrata e uscita prese separatamente.
 
-    Guarda il listino nel codice, il calendario prezzi e il listino OpenRouter
-    scaricato: un modello ignoto non costa meno del piu' caro di tutti.
+    Guarda il listino nel codice e il calendario prezzi: un modello ignoto non
+    costa meno del piu' caro di quelli che usiamo. Il catalogo OpenRouter
+    scaricato resta fuori: i suoi estremi (centinaia di modelli di nicchia)
+    esaurirebbero il tetto in pochi turni senza spesa vera.
     """
     rows = [row for models in pricing.TABLE.values() for row in models.values()]
     calendar = pricing.load_calendar() or {}
@@ -283,8 +313,6 @@ def _pessimistic_rates() -> dict:
         for row in calendar.get("rows") or []
         if isinstance(row, dict)
     ]
-    with pricing.LOCK:
-        rows += list(pricing.DOWNLOADED.values())
     return {
         "in": max(_rate(row, "in") for row in rows),
         "out": max(_rate(row, "out") for row in rows),
@@ -340,7 +368,7 @@ def _log_decision(store, reservation: Reservation, agent: dict | None) -> None:
 
 
 def _source_and_estimate(request: GovernorRequest, when: dt.datetime) -> tuple[str, float]:
-    if is_free(request.provider, request.model):
+    if is_free(request.provider, request.model, request.base_url):
         return "gratuito", 0.0
     usage = _usage(request)
     if pricing.rates(request.provider, request.model, when) is not None:
