@@ -544,44 +544,43 @@ class Hub:
         if not provider or not model:
             return ""  # niente da governare senza sapere chi risponde
         mission_spent = self.store.spent_on(mission_thread) if mission_thread else 0.0
+        # S01: prima la porta unica dei costi. Un deny del tetto del mese vince
+        # su tutto; il vincolo del profilo puo' solo rendere piu' prudente un
+        # allow (mai trasformare un ask in allow).
+        reservation = cost_governor.guard(
+            self.store,
+            cost_governor.GovernorRequest(
+                provider=provider, model=model, mission_spent_usd=mission_spent
+            ),
+            agent=agent,
+        )
+        if reservation.decision == "deny":
+            return reservation.reason
+        decision, reason = reservation.decision, reservation.reason
         _, resolved = self._resolve_behavior(agent, mission_thread)
         if resolved is not None:
             is_paid = pricing.rates(provider, model) is not None
             nominal_cost, _ = pricing.cost({"tokensIn": 800, "tokensOut": 400}, provider, model)
-            decision, reason = behavior_profiles.check_governor_override(
+            override, override_reason = behavior_profiles.check_governor_override(
                 resolved, is_paid, nominal_cost
             )
-            if decision:
-                if decision == "ask":
-                    cognitive_service.SERVICE.enqueue(
-                        InboxItem(
-                            id=uuid.uuid4().hex[:12],
-                            kind="cost",
-                            resource_ref=f"agent:{agent.get('id', '')}",
-                            detail=f"{agent.get('name', provider)} ({provider}/{model}): {reason}",
-                        )
-                    )
-                return reason
-        result = cost_governor.estimate(
-            self.store,
-            cost_governor.GovernorRequest(
-                provider=provider,
-                model=model,
-                mission_spent_usd=mission_spent,
-            ),
-        )
-        if result.decision == "allow":
+            if override in ("ask", "deny"):
+                cost_governor.release(reservation)
+                decision, reason = override, override_reason
+        if decision == "allow":
+            # La riserva resta aperta fino alla scadenza: il saldo dopo la
+            # chiamata lo collega la tappa S02 (i chiamanti qui non cambiano).
             return ""
-        if result.decision == "ask":
+        if decision == "ask":
             cognitive_service.SERVICE.enqueue(
                 InboxItem(
                     id=uuid.uuid4().hex[:12],
                     kind="cost",
                     resource_ref=f"agent:{agent.get('id', '')}",
-                    detail=f"{agent.get('name', provider)} ({provider}/{model}): {result.reason}",
+                    detail=f"{agent.get('name', provider)} ({provider}/{model}): {reason}",
                 )
             )
-        return result.reason
+        return reason
 
     def compact(self, thread: str, agent: dict) -> dict | None:
         """Replaces the old part of a thread with a summary of it.
