@@ -126,6 +126,27 @@ def test_two_independent_processes_same_file(tmp_path):
     assert (tmp_path / "mod.py").read_text() == ALPHA.replace("return 2", "return 20")
 
 
+def test_a_crlf_file_merges_and_keeps_its_line_endings(tmp_path):
+    # S05: su Windows `write_text` scrive CRLF; le proposte degli agenti hanno LF.
+    (tmp_path / "mod.py").write_bytes(BASE.replace("\n", "\r\n").encode("utf-8"))
+    gate = WeaveGateway(tmp_path)
+    assert gate.apply(proposal("A", ALPHA), owner_approved=True).status == "applied"
+    assert gate.apply(proposal("B", BETA), owner_approved=True).status == "applied"
+    expected = ALPHA.replace("return 2", "return 20").replace("\n", "\r\n")
+    assert (tmp_path / "mod.py").read_bytes() == expected.encode("utf-8")
+    assert gate.apply(proposal("B", BETA), owner_approved=True).status == "unchanged"
+
+
+def test_mixed_line_endings_are_not_rewritten(tmp_path):
+    # Fine riga misti: niente normalizzazione, la fusione riga per riga decide.
+    mixed = BASE.replace("\n", "\r\n", 1)
+    (tmp_path / "mod.py").write_bytes(mixed.encode("utf-8"))
+    gate = WeaveGateway(tmp_path)
+    with pytest.raises(WeaveConflict):
+        gate.apply(proposal("A", BASE.replace("def alpha", "def alpha_")), owner_approved=True)
+    assert (tmp_path / "mod.py").read_bytes() == mixed.encode("utf-8")
+
+
 def test_identical_concurrent_proposal_is_noop(tmp_path):
     gate = setup(tmp_path)
     assert gate.apply(proposal("A", ALPHA), owner_approved=True).status == "applied"

@@ -181,7 +181,20 @@ class WeaveGateway:
                 raise ValueError("binary or oversized file is not supported")
             current = raw.decode("utf-8")
             before = _digest(current)
-            new_text = merge_disjoint(proposal.base_text, current, proposal.proposed_text)
+            # A file written on Windows may use CRLF while proposals use LF: merge on
+            # LF and restore CRLF on write. Mixed line endings are left as they are.
+            crlf = (
+                "\r\n" in current
+                and current.count("\r") == current.count("\n") == current.count("\r\n")
+                and "\r" not in proposal.base_text
+                and "\r" not in proposal.proposed_text
+            )
+            merged = merge_disjoint(
+                proposal.base_text,
+                current.replace("\r\n", "\n") if crlf else current,
+                proposal.proposed_text,
+            )
+            new_text = merged.replace("\n", "\r\n") if crlf else merged
             if new_text == current:
                 return IntegrationReceipt(
                     proposal.proposal_id,
