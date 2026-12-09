@@ -15,6 +15,7 @@ import base64
 import binascii
 import contextlib
 import json
+import logging
 import os
 import queue
 import re
@@ -50,7 +51,7 @@ from . import (
     division_bundle,
     dogfood_store,
     embeddings,
-    events,
+    event_buffer,
     experience,
     feature_flags,
     fs_browser,
@@ -234,7 +235,29 @@ RESYNC = "__resync__"  # sentinella: chiudi questo flusso, il client riparte
 RETRY_MS = 2500  # quanto aspetta il browser prima di riconnettersi
 
 
+_log = logging.getLogger(__name__)
+
+
+def _vault_secrets() -> dict[str, str]:
+    """Le chiavi del vault, lette dal loro custode, per il controllo degli eventi."""
+    return STORE.credential_secrets()
+
+
+# Eventi della squadra (S13): schema, una volta per event_id, mai una chiave.
+SQUAD_GATE = event_buffer.SquadEventGate(secrets=_vault_secrets)
+
+
 def publish(message: dict) -> None:
+    verdict = SQUAD_GATE.check(message)
+    if not verdict["accepted"]:
+        _log.warning(
+            "evento della squadra «%s» trattenuto: %s",
+            message.get("kind"),
+            "; ".join(verdict["problems"]),
+        )
+        return
+    if verdict.get("duplicate"):
+        return
     if message.get("kind") == "fileChanged":
         _index_sync(message.get("changes") or [])
     payload = json.dumps(message, ensure_ascii=False)
@@ -3442,22 +3465,23 @@ def _alerts_clear(_match, _body, _query):
     return {"ok": True}
 
 
-# Webhook in uscita: un gancio per evento, con firma HMAC facoltativa.
+# Webhook in uscita gia' salvati: si vedono (senza il segreto HMAC) e si tolgono.
+# Crearli e provarli via API non si puo' piu' (S13, potatura delle rotte mai chiamate).
 
 
 @route("GET", "/api/events/hooks")
 def _event_hooks(_match, _body, _query):
-    return {"hooks": STORE.event_hooks()}
-
-
-@route("POST", "/api/events/hooks")
-def _add_event_hook(_match, body, _query):
-    event = (body.get("event") or "").strip()
-    url = (body.get("url") or "").strip()
-    if not event or not url:
-        return {"error": "servono evento e indirizzo"}, 400
-    hook = STORE.add_event_hook(event, url, (body.get("secret") or "").strip())
-    return {"hook": hook}
+    hooks = [
+        {
+            "id": h["id"],
+            "event": h["event"],
+            "url": h["url"],
+            "hasSecret": bool(h["secret"]),
+            "createdAt": h["createdAt"],
+        }
+        for h in STORE.event_hooks()
+    ]
+    return {"hooks": hooks}
 
 
 @route("DELETE", "/api/events/hooks/([a-f0-9]+)")
@@ -3465,16 +3489,6 @@ def _delete_event_hook(match, _body, _query):
     if not STORE.delete_event_hook(match.group(1)):
         return {"error": "gancio sconosciuto"}, 404
     return {"deleted": match.group(1)}
-
-
-@route("POST", "/api/events/emit")
-def _emit_event(_match, body, _query):
-    """Prova il bus: emette un evento senza aspettare che capiti da solo."""
-    event = (body.get("event") or "").strip()
-    if not event:
-        return {"error": "manca l'evento"}, 400
-    events.dispatch(STORE, event, body.get("payload") or {})
-    return {"emitted": event}
 
 
 # Guardrail: mascherare i dati personali e segnalare i contenuti vietati.

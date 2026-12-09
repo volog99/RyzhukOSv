@@ -51,6 +51,16 @@ Fonti e verifica:
   schema `schemas/contracts/board-post.schema.json`; `Channel`, `PostKind`, `PostState` sono enum
   di supporto, non registrati; `visible_to` e' la regola della tabella privacy, applicata solo da
   `context_builder.board_block`; non esportato da `contracts/__init__.py`).
+  S13 «Plancia della squadra» (09/12/2026): contratto evento solo-schema `rz.event.squad_event` 1.0
+  (`schemas/contracts/squad-event.schema.json`, `oneOf` per `kind`: `squad.chat`, `squad.board`,
+  `squad.agentMessage`, `squad.agentStatus`, `squad.turnCost`, `edit.live`, `edit.proposal`, `gate.ask`,
+  `squad.checkpoint`); nessuna entry di `register_contract`, quindi nessuna riga nella sezione 2. Lo applica
+  `event_buffer.SquadEventGate` dentro `publish` (`server.py`): schema, un invio per `event_id`, mai una
+  chiave del vault. Test: `tests/contracts/test_squad_events.py`. Tolte 2 delle 4 rotte mai chiamate
+  (decisione del capo 09/12, `docs/riuso/potatura-giro-2.md` sez. 3): `POST /api/events/hooks` e
+  `POST /api/events/emit`. Restano, per eccezione motivata, `GET /api/events/hooks` (ora senza il segreto
+  HMAC, solo `hasSecret`) e `DELETE /api/events/hooks/<id>`: i ganci gia' salvati partono ancora con
+  `events.dispatch` e devono restare visibili e rimovibili.
   I conteggi storici sono fermi alle date indicate: il controllo vero e' lo script.
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
   numero di righe API della tabella (sezione 1.1) deve restare 281 (uguale ai path distinti).
@@ -211,10 +221,9 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.evaluations | GET, POST | /api/evaluations | token/sessione | implemented |
 | rz.api.evaluations_item | GET | /api/evaluations/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.evaluations_annotate_item | POST | /api/evaluations/([a-f0-9]+)/annotate | token/sessione | implemented |
-| rz.api.evaluations_promote | POST | /api/evaluations/promote | token/sessione + solo-admin | implemented |
-| rz.api.events_emit | POST | /api/events/emit | token/sessione | implemented |
-| rz.api.events_hooks | GET, POST | /api/events/hooks | token/sessione | implemented |
+| rz.api.events_hooks | GET | /api/events/hooks | token/sessione | implemented |
 | rz.api.events_hooks_item_delete | DELETE | /api/events/hooks/([a-f0-9]+) | token/sessione | implemented |
+| rz.api.evaluations_promote | POST | /api/evaluations/promote | token/sessione + solo-admin | implemented |
 | rz.api.export | POST | /api/export | token/sessione | implemented |
 | rz.api.errors | GET | /api/errors | token/sessione | implemented |
 | rz.api.failures | GET, POST | /api/failures | token/sessione + memoria-scrittura per scrivere | implemented |
@@ -507,6 +516,7 @@ sezione 2, per non inventare contratti inesistenti):
 | `UnknownContractType`, `UnsupportedSchemaVersion` | ryzhuk_os/contracts/codec.py | errori di codifica, non contratti |
 | `ContractError`, `ContractValidationError`, `ContractConflict` | ryzhuk_os/contracts/common.py | errori di validazione, non contratti |
 | `Budget`, `RiskLevel`, `Office`, `ComputeResources`, `DesktopTarget`, `WindowNode`, `ScopedFrame`, `RiskDecision` | contracts/work_order.py, compute.py, desktop_actions.py, observation.py | dataclass di supporto (nidificate nei contratti), non registrate |
+| `SquadEventGate` | ryzhuk_os/event_buffer.py | controllo degli eventi della squadra in `publish` sullo schema solo-schema `rz.event.squad_event` (S13) |
 | `LayoutProfile` | ryzhuk_os/cognitive_shell.py | usa `register_contract` **fuori** da `ryzhuk_os/contracts/`: perimetro escluso dal criterio T-004 |
 
 ## 4. Riproduzione della verifica

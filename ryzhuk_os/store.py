@@ -803,6 +803,15 @@ class Store:
         row = self._row("SELECT secret FROM credentials WHERE id = ?", (cred_id,))
         return unseal(row["secret"]) if row else ""
 
+    def credential_secrets(self) -> dict[str, str]:
+        """Tutte le chiavi (id -> valore), una lettura e un unseal per riga.
+
+        Serve ai controlli che cercano una chiave dove non deve stare (eventi SSE):
+        chi la chiama non la conserva.
+        """
+        rows = self._rows("SELECT id, secret FROM credentials")
+        return {r["id"]: unseal(r["secret"]) for r in rows}
+
     def credentials(self) -> list[dict]:
         return [
             self._public_credential(r)
