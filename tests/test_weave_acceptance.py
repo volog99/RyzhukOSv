@@ -82,7 +82,7 @@ def test_02_stessa_funzione_la_seconda_non_sovrascrive(env):
     b = tx(book, "create_booking", "def create_booking(n):\n    return 'b'\n", "b")
     book.precheck(b.transaction_id)
     drive(book, a.transaction_id)
-    assert book.stage(b.transaction_id).state == w.STALE  # non sovrascrive
+    assert book.stage(b.transaction_id).state == w.CONFLICT  # §16.2: non sovrascrive
     assert "'a'" in book.current_text("booking.py")
     with pytest.raises(IbctError):
         book.rebase(b.transaction_id)  # stesso simbolo: serve mediare
@@ -93,9 +93,9 @@ def test_03_test_invalidato_serve_un_nuovo_test(env):
     book, feed, *_ = env
     feed.record_test_run("r0", name="unit", revision="x", symbols=["create_booking"])
     a = tx(book, "create_booking", "def create_booking(n):\n    return 'a'\n", "a")
+    drive(book, a.transaction_id)
     b = tx(book, "report", "def report(n):\n    return [create_booking(n)]\n", "b")
     book.precheck(b.transaction_id)
-    drive(book, a.transaction_id)
     book.stage(b.transaction_id)
     with pytest.raises(IbctError, match="nuovo test"):
         book.verify(b.transaction_id, [])
@@ -113,14 +113,12 @@ def test_04_stessa_api_in_file_diversi_non_e_compatibile(env):
 
 def test_05_due_agenti_scelti_non_si_sostituiscono_senza_autorizzazione():
     agents = [AgentProfile("x", ("dev",)), AgentProfile("y", ("dev",)), AgentProfile("z", ("dev",))]
-    plan = assign(
-        "manual",
-        [TaskSpec("t1", "dev"), TaskSpec("t2", "dev")],
-        agents,
-        explicit={"t1": "x", "t2": "y"},
-    )
+    tasks = [TaskSpec("t1", "dev"), TaskSpec("t2", "dev")]
+    plan = assign("manual", tasks, agents, explicit={"t1": "x", "t2": "y"})
     with pytest.raises(AssignError):
-        replace_agent(plan, "t1", "z")
+        replace_agent(plan, "t1", "z", agents=agents, tasks=tasks)
+    with pytest.raises(AssignError):  # un'autorizzazione dichiarata da sola non vale
+        replace_agent(plan, "t1", "z", agents=agents, tasks=tasks, authorize=lambda *a: False)
     assert plan.agents() == {"x", "y"}
 
 

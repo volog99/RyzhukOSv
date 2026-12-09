@@ -14,17 +14,37 @@ costruisce il libro lo collega al registro.
 from __future__ import annotations
 
 import ast
-import hashlib
-import json
-import os
 import threading
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 
-from .weave_claims import EDIT_EXCLUSIVE
 from .weave_feed import CausalFeed, Journal
-from .weave_gateway import FileProposal, WeaveConflict, WeaveGateway
+from .weave_gateway import FileProposal, WeaveConflict, WeaveGateway, _writer_lock
+from .weave_rules import (  # noqa: F401 - nomi riesportati
+    API_OVERLAP,
+    NO_OVERLAP,
+    PROTECTED_DIRS,
+    PROTECTED_FILES,
+    REGIME_DOCUMENT,
+    REGIME_OPAQUE,
+    REGIME_SYMBOLS,
+    SYMBOL_OVERLAP,
+    IbctError,
+    _called,
+    _find_function,
+    _signature,
+    _top_functions,
+    affected_symbols,
+    claim_plan,
+    dependency_hashes,
+    digest,
+    file_regime,
+    policy_gates,
+    project_revision,
+    protected_reason,
+    symbol_hash,
+)
 
 DRAFT = "DRAFT"
 PROPOSED = "PROPOSED"
@@ -54,155 +74,8 @@ for _end in (REJECTED, CONFLICT, STALE, CANCELLED, ROLLED_BACK):
     TRANSITIONS[_end] = ()
 TRANSITIONS[DRAFT] = (PROPOSED, CANCELLED)
 
-# Classi di sovrapposizione. Idea da weave/crates/weave-core/src/v2/classify.rs
-# (Apache-2.0), riscritta: NO_OVERLAP e SYMBOL_OVERLAP come li' (§5.1, §5.2); in piu'
-# API_OVERLAP per file diversi che cambiano la stessa interfaccia (§16.4).
-NO_OVERLAP = "NO_OVERLAP"
-SYMBOL_OVERLAP = "SYMBOL_OVERLAP"
-API_OVERLAP = "API_OVERLAP"
-
-REGIME_SYMBOLS = "symbols"  # codice analizzabile: un claim per simbolo (§5.1)
-REGIME_DOCUMENT = "document"  # testo e SPEC: versione congelata, un autore per volta (§5.4)
-REGIME_OPAQUE = "opaque"  # binari, lockfile, ecc.: proprieta' per file (§5.5)
-_DOCUMENT_SUFFIXES = (".md", ".txt", ".rst")
-
-# §12: gli agenti non toccano repo di controllo, segreti, permessi, gate e il codice di Weave.
-PROTECTED_DIRS = (
-    ".git",
-    ".github",
-    ".githooks",
-    ".clinerules",
-    ".claude",
-    ".cline",
-    "data",
-    "vault",
-)
-PROTECTED_FILES = ("permissions.py", "gate.py", "ledger.py", "vault.py", "store.py", ".env")
-SENSITIVE_WORDS = ("auth", "payment", "pagament", "migrat", "secret", "security")
-
 MAX_PAYLOAD_BYTES = 200_000
 SUPPORTED_OPERATIONS = ("replace_symbol",)
-
-
-class IbctError(ValueError):
-    """Transazione non valida o passaggio non permesso (messaggio in italiano)."""
-
-
-def digest(text: str) -> str:
-    return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def project_revision(files: Mapping[str, str], params: str = "") -> str:
-    """Revisione = hash del manifesto canonico (percorso, hash) + parametri (§4.2)."""
-    manifest = sorted((str(path), digest(text)) for path, text in files.items())
-    return digest(
-        json.dumps({"files": manifest, "params": params}, sort_keys=True, ensure_ascii=False)
-    )
-
-
-def _find_function(source: str, name: str) -> tuple[int, int, str]:
-    """Righe [inizio, fine) e testo di una funzione top-level (decorator inclusi)."""
-    try:
-        tree = ast.parse(source)
-    except (SyntaxError, ValueError, RecursionError, MemoryError) as error:
-        raise IbctError("il file non e' Python valido: non si puo' cercare il simbolo") from error
-    hits = [
-        node
-        for node in tree.body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name
-    ]
-    if len(hits) != 1:
-        raise IbctError(f"il simbolo {name!r} non c'e' oppure e' ambiguo")
-    node = hits[0]
-    first = min([node.lineno] + [d.lineno for d in node.decorator_list]) - 1
-    end = node.end_lineno or node.lineno
-    lines = source.splitlines(keepends=True)
-    return first, end, "".join(lines[first:end])
-
-
-def symbol_hash(source: str, name: str) -> str:
-    return digest(_find_function(source, name)[2])
-
-
-def file_regime(relative: str) -> str:
-    """Regime di collaborazione di un file, dal tipo (§5.1, §5.4, §5.5)."""
-    suffix = Path(relative).suffix.lower()
-    if suffix == ".py":
-        return REGIME_SYMBOLS
-    return REGIME_DOCUMENT if suffix in _DOCUMENT_SUFFIXES else REGIME_OPAQUE
-
-
-def protected_reason(relative: str) -> str:
-    """Motivo per cui un percorso non si tocca con una patch (vuoto se e' libero)."""
-    parts = [part.lower() for part in Path(str(relative).replace("\\", "/")).parts]
-    if any(part in PROTECTED_DIRS for part in parts):
-        return "percorso protetto: repo di controllo, dati o regole"
-    name = parts[-1] if parts else ""
-    if name in PROTECTED_FILES or (name.startswith("weave_") and name.endswith(".py")):
-        return "file protetto: permessi, gate, registro, segreti o codice di Weave"
-    return ""
-
-
-def claim_plan(tx: "IbctTransaction") -> tuple[str, str]:
-    """Risorsa e modalita' del claim che serve a una transazione, secondo il regime."""
-    if file_regime(tx.file) == REGIME_SYMBOLS:
-        return f"symbol:{tx.file}::{tx.symbol}", EDIT_EXCLUSIVE
-    return f"file:{tx.file}", EDIT_EXCLUSIVE
-
-
-def _top_functions(source: str) -> dict[str, ast.AST]:
-    try:
-        tree = ast.parse(source)
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return {}
-    return {
-        node.name: node
-        for node in tree.body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-    }
-
-
-def _called(node: ast.AST) -> set[str]:
-    names: set[str] = set()
-    for child in ast.walk(node):
-        if isinstance(child, ast.Call):
-            func = child.func
-            if isinstance(func, ast.Name):
-                names.add(func.id)
-            elif isinstance(func, ast.Attribute):
-                names.add(func.attr)
-    return names
-
-
-def _signature(node: ast.AST) -> str:
-    returns = getattr(node, "returns", None)
-    return ast.dump(node.args) + (ast.dump(returns) if returns else "")  # type: ignore[attr-defined]
-
-
-def dependency_hashes(source: str, name: str) -> tuple[tuple[str, str], ...]:
-    """Hash delle funzioni dello stesso file che il simbolo chiama (i vincoli da cui dipende)."""
-    functions = _top_functions(source)
-    node = functions.get(name)
-    if node is None:
-        return ()
-    return tuple(
-        sorted(
-            (callee, symbol_hash(source, callee))
-            for callee in _called(node)
-            if callee in functions and callee != name
-        )
-    )
-
-
-def affected_symbols(source: str, name: str) -> tuple[str, ...]:
-    """Funzioni dello stesso file che chiamano il simbolo."""
-    return tuple(
-        sorted(
-            other
-            for other, node in _top_functions(source).items()
-            if other != name and name in _called(node)
-        )
-    )
 
 
 def _relative_ok(name: str) -> bool:
@@ -338,6 +211,10 @@ class IbctTransaction:
         }
 
 
+class SymbolMoved(IbctError):
+    """Il simbolo non e' piu' quello su cui era basata la proposta."""
+
+
 class IbctBook:
     """Libro delle transazioni su un progetto: stati, CAS e commit dal gateway."""
 
@@ -351,6 +228,7 @@ class IbctBook:
         journal: Journal | None = None,
         feed: CausalFeed | None = None,
         project: str = "",
+        gate_policy: Callable[[IbctTransaction], Iterable[str]] = policy_gates,
     ) -> None:
         self.root = Path(root).resolve(strict=True)
         self._gateway = gateway or WeaveGateway(self.root)
@@ -362,6 +240,7 @@ class IbctBook:
         self._items: dict[str, IbctTransaction] = {}
         self._keys: dict[str, str] = {}
         self._journal = journal
+        self._policy = gate_policy  # controlli obbligatori decisi dalla policy (§12.4)
         self._feed = feed
         self._project = project or self.root.name
         self._spec_versions: dict[str, int] = {}
@@ -457,11 +336,9 @@ class IbctBook:
         """PROPOSED -> PRECHECKED, oppure STALE (simbolo cambiato) o REJECTED."""
         with self._lock:
             tx = self.get(transaction_id)
-            reason = protected_reason(tx.file)
+            reason = protected_reason(tx.file, self.root)
             if reason:
                 return self._move(tx, REJECTED, reason)
-            if any(word in tx.file.lower() for word in SENSITIVE_WORDS) and not tx.requested_gates:
-                return self._move(tx, REJECTED, "codice sensibile: servono controlli obbligatori")
             try:
                 current = self.current_text(tx.file)
                 current_hash = symbol_hash(current, tx.symbol)
@@ -469,8 +346,19 @@ class IbctBook:
             except IbctError as error:
                 return self._move(tx, REJECTED, str(error))
             if current_hash != tx.symbol_hash:
-                return self._move(tx, STALE, "il simbolo e' stato cambiato da un'altra modifica")
+                return self._moved_symbol(tx, "il simbolo e' stato cambiato da un'altra modifica")
             return self._move(tx, PRECHECKED)
+
+    def _moved_symbol(self, tx: IbctTransaction, reason: str) -> IbctTransaction:
+        """Simbolo cambiato: se lo ha gia' pubblicato un'altra transazione e' CONFLICT (§16.2)."""
+        for other in self._items.values():
+            if (
+                other.state == COMMITTED
+                and other.transaction_id != tx.transaction_id
+                and (other.file, other.symbol) == (tx.file, tx.symbol)
+            ):
+                return self._move(tx, CONFLICT, f"{reason} ({other.transaction_id}): da mediare")
+        return self._move(tx, STALE, reason)
 
     @staticmethod
     def _parse_replacement(tx: IbctTransaction) -> str:
@@ -494,6 +382,8 @@ class IbctBook:
                 raise IbctError(f"da {tx.state} non si puo' passare a {STAGED}")
             try:
                 candidate, current = self._candidate(tx)
+            except SymbolMoved as error:
+                return self._moved_symbol(tx, str(error))
             except IbctError as error:
                 return self._move(tx, STALE, str(error))
             if candidate == current:
@@ -519,7 +409,9 @@ class IbctBook:
     def _candidate(self, tx: IbctTransaction) -> tuple[str, str]:
         current = self.current_text(tx.file)
         if symbol_hash(current, tx.symbol) != tx.symbol_hash:
-            raise IbctError("il simbolo e' cambiato: serve ricostruire la proposta")
+            raise SymbolMoved("il simbolo e' cambiato: serve ricostruire la proposta")
+        if dependency_hashes(current, tx.symbol) != tx.dependencies:
+            raise IbctError("e' cambiato qualcosa da cui il simbolo dipende: da ricostruire")
         first, end, _ = _find_function(current, tx.symbol)
         lines = current.splitlines(keepends=True)
         replacement = self._parse_replacement(tx)
@@ -534,7 +426,11 @@ class IbctBook:
             if isinstance(passed_gates, str):
                 raise IbctError("i controlli superati sono un elenco di testi")
             passed = set(passed_gates)
-            missing = [gate for gate in tx.requested_gates if gate not in passed]
+            required = [
+                *tx.requested_gates,
+                *(g for g in self._policy(tx) if g not in tx.requested_gates),
+            ]
+            missing = [gate for gate in required if gate not in passed]
             if tx.state != STAGED:
                 raise IbctError(f"da {tx.state} non si puo' passare a {VERIFIED}")
             if self._spec_moved(tx):
@@ -642,6 +538,10 @@ class IbctBook:
             raise IbctError("la versione dello SPEC e' un numero intero")
         with self._lock:
             self._spec_versions[spec_id] = max(version, self._spec_versions.get(spec_id, 0))
+            if self._journal is not None:
+                self._journal.append(
+                    {"ibct": "spec_version", "spec_id": spec_id, "version": version}
+                )
             hit = []
             for tx in list(self._items.values()):
                 if (
@@ -757,7 +657,12 @@ class IbctBook:
         started: dict[str, str] = {}
         with self._lock:
             for record in records:
-                if record.get("ibct") == "commit_started":
+                if record.get("ibct") == "spec_version":
+                    spec = str(record["spec_id"])
+                    self._spec_versions[spec] = max(
+                        int(record["version"]), self._spec_versions.get(spec, 0)
+                    )
+                elif record.get("ibct") == "commit_started":
                     started[record["transaction_id"]] = record["candidate_revision"]
                 elif record.get("ibct") == "state":
                     try:
@@ -804,12 +709,16 @@ class IbctBook:
             return ""
 
     def _clean_staging(self) -> None:
-        for base, dirs, names in os.walk(self.root):
-            dirs[:] = [name for name in dirs if name not in PROTECTED_DIRS]
-            for name in names:
-                if name.startswith(".weave-staging-"):
+        """Toglie i file di staging orfani, solo accanto ai file noti e sotto il lock di scrittura."""
+        folders = {(self.root / Path(tx.file)).parent for tx in self._items.values()}
+        with _writer_lock(self.root):  # con il lock nessuno sta scrivendo: sono tutti orfani
+            for folder in folders:
+                if not folder.is_dir() or not folder.resolve().is_relative_to(self.root):
+                    continue
+                for item in folder.glob(".weave-staging-*"):
                     try:
-                        os.unlink(os.path.join(base, name))
+                        if item.is_file() and not item.is_symlink():
+                            item.unlink()
                     except OSError:
                         pass
 

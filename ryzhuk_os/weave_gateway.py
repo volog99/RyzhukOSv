@@ -144,6 +144,14 @@ def _writer_lock(root: Path):
         os.close(fd)
 
 
+_RESERVED = (".git", "data", ".weave-writer.lock", ".env")
+
+
+def _reserved(parts: tuple[str, ...]) -> bool:
+    """Nomi riservati anche travestiti: maiuscole, punti e spazi finali, flussi `:x`."""
+    return any(part.split(":")[0].rstrip(". ").lower() in _RESERVED for part in parts)
+
+
 class WeaveGateway:
     """Apply a pre-approved one-file proposal against an authoritative file."""
 
@@ -156,7 +164,7 @@ class WeaveGateway:
         item = Path(relative)
         if item.is_absolute() or not item.parts or any(x in ("..", "", ".") for x in item.parts):
             raise PermissionError("path outside workspace")
-        if any(x in (".git", "data", ".weave-writer.lock", ".env") for x in item.parts):
+        if _reserved(item.parts):
             raise PermissionError("reserved path")
         unresolved = self.root.joinpath(item)
         if unresolved.is_symlink():
@@ -164,6 +172,8 @@ class WeaveGateway:
         target = unresolved.resolve()
         if not target.is_relative_to(self.root) or not target.is_file():
             raise PermissionError("target must be an existing, regular file inside workspace")
+        if _reserved(target.relative_to(self.root).parts):  # il file vero, non come e' scritto
+            raise PermissionError("reserved path")
         return target
 
     def apply(

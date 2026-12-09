@@ -165,16 +165,7 @@ def test_il_commit_pubblica_l_evento_e_il_secondo_patch_richiede_un_nuovo_test(b
     first = book.propose(
         make(book, "create_booking", "def create_booking(name):\n    return name or 'x'\n", "a")
     )
-    second = book.propose(
-        make(
-            book,
-            "booking_controller",
-            "def booking_controller(name):\n    return create_booking(name) + '!'\n",
-            "b",
-        )
-    )
-    for tx in (first, second):
-        book.precheck(tx.transaction_id)
+    book.precheck(first.transaction_id)
     book.stage(first.transaction_id)
     book.verify(first.transaction_id, [])
     book.approve(first.transaction_id, "capo")
@@ -185,6 +176,15 @@ def test_il_commit_pubblica_l_evento_e_il_secondo_patch_richiede_un_nuovo_test(b
     assert event["invalidates"] == ["run-1"] and event["project"] == "easybook"
     assert book.feed.checkpoint("b", "write", ["booking_controller"])["status"] == "rebase_required"
     # il secondo patch e' correlato: non si integra senza un nuovo test
+    second = book.propose(
+        make(
+            book,
+            "booking_controller",
+            "def booking_controller(name):\n    return create_booking(name) + '!'\n",
+            "b",
+        )
+    )
+    book.precheck(second.transaction_id)
     book.stage(second.transaction_id)
     with pytest.raises(IbctError, match="nuovo test"):
         book.verify(second.transaction_id, [])
@@ -196,3 +196,23 @@ def test_il_commit_pubblica_l_evento_e_il_secondo_patch_richiede_un_nuovo_test(b
         symbols=["create_booking"],
     )
     assert book.verify(second.transaction_id, []).state == w.VERIFIED
+
+
+def test_diario_dopo_frammento_la_riga_successiva_sopravvive(tmp_path):
+    """Un arresto lascia un frammento senza a capo: la riga dopo non si deve attaccare."""
+    journal = Journal(tmp_path / "j.jsonl")
+    journal.append({"n": 1})
+    with open(tmp_path / "j.jsonl", "ab") as stream:
+        stream.write(b'{"n": 2, "ro')
+    journal.append({"n": 3})
+    assert [r["n"] for r in Journal(tmp_path / "j.jsonl").read()] == [1, 3]
+
+
+def test_invalidazione_ed_evento_sono_un_solo_record(tmp_path):
+    journal = Journal(tmp_path / "j.jsonl")
+    feed = CausalFeed(journal)
+    feed.record_test_run("r1", name="unit", revision="x", symbols=["create_booking"])
+    new_event(feed)
+    kinds = [r["feed"] for r in journal.read()]
+    assert kinds == ["run", "event"]  # niente record separato: o tutto o niente
+    assert CausalFeed(journal).stale_runs(["create_booking"]) == ["unit"]

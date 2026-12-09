@@ -37,8 +37,14 @@ class Journal:
         line = json.dumps(record, sort_keys=True, ensure_ascii=False) + "\n"
         with self._lock:
             self.path.parent.mkdir(parents=True, exist_ok=True)
+            data = line.encode("utf-8")
+            if self.path.is_file() and self.path.stat().st_size:
+                with open(self.path, "rb") as probe:
+                    probe.seek(-1, os.SEEK_END)
+                    if probe.read(1) != b"\n":
+                        data = b"\n" + data  # coda spezzata da un arresto: la riga nuova e' intera
             with open(self.path, "ab") as stream:
-                stream.write(line.encode("utf-8"))
+                stream.write(data)
                 stream.flush()
                 os.fsync(stream.fileno())
 
@@ -86,14 +92,13 @@ class CausalFeed:
             event = record["event"]
             if not any(item["event_id"] == event["event_id"] for item in self._events):
                 self._events.append(event)
+                for run_id in record.get("run_ids", []):
+                    if run_id in self._runs:
+                        self._runs[run_id]["valid"] = False
         elif kind == "delivered":
             self._delivered.add(str(record.get("event_id")))
         elif kind == "run":
             self._runs[record["run"]["run_id"]] = record["run"]
-        elif kind == "invalidate":
-            for run_id in record.get("run_ids", []):
-                if run_id in self._runs:
-                    self._runs[run_id]["valid"] = False
 
     def _write(self, record: dict) -> None:
         if self._journal:
@@ -142,9 +147,8 @@ class CausalFeed:
                 "affected_symbols": list(affected),
                 "invalidates": hit,
             }
-            if hit:
-                self._write({"feed": "invalidate", "run_ids": hit})
-            self._write({"feed": "event", "event": event})
+            # un solo record: l'evento e l'invalidazione entrano insieme o per niente
+            self._write({"feed": "event", "event": event, "run_ids": hit})
             return event
 
     def events(self, since: int = 0) -> list[dict]:

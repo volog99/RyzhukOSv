@@ -75,14 +75,34 @@ def test_mista_i_vincoli_espliciti_prevalgono_sul_ranking():
 def test_due_agenti_scelti_non_si_sostituiscono_senza_autorizzazione():
     tasks = [TaskSpec("t1", "implementer"), TaskSpec("t2", "implementer")]
     plan = assign(MANUAL, tasks, AGENTS, explicit={"t1": "claude", "t2": "codex"})
+    ctx = {"agents": AGENTS, "tasks": tasks}
     with pytest.raises(AssignError, match="proprietario"):
-        replace_agent(plan, "t1", "local")
+        replace_agent(plan, "t1", "local", **ctx)
     with pytest.raises(AssignError, match="proprietario"):
-        replace_agent(plan, "t1", "local", authorized_by="orchestrator")
-    done = replace_agent(plan, "t1", "local", authorized_by=BY_OWNER)
+        replace_agent(plan, "t1", "local", authorize=lambda *a: False, **ctx)
+    asked = []
+
+    def gate(task_id, old, new):
+        asked.append((task_id, old, new))
+        return True
+
+    done = replace_agent(plan, "t1", "local", authorize=gate, **ctx)
+    assert asked == [("t1", "claude", "local")]
     assert done.assignments[0].agent_id == "local" and plan.assignments[0].agent_id == "claude"
     with pytest.raises(AssignError):
-        replace_agent(plan, "zzz", "local")
+        replace_agent(plan, "zzz", "local", **ctx)
+
+
+def test_la_sostituzione_ricontrolla_pool_e_vincoli():
+    task = TaskSpec("t1", "implementer", private_data=True)
+    plan = assign(AUTOMATIC, [task], AGENTS)
+    ctx = {"agents": AGENTS, "tasks": [task]}
+    with pytest.raises(AssignError, match="dati privati"):
+        replace_agent(plan, "t1", "codex", **ctx)  # anche senza scelta del proprietario
+    with pytest.raises(AssignError, match="non esiste"):
+        replace_agent(plan, "t1", "fantasma", **ctx)
+    with pytest.raises(AssignError, match="cloud"):
+        replace_agent(plan, "t1", "codex", rules=Constraints(forbid_cloud=True), **ctx)
 
 
 def test_budget_approvazioni_e_valori_vuoti():

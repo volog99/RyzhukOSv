@@ -67,7 +67,12 @@ def book(tmp_path):
     (tmp_path / "src" / "auth.py").write_text("def login():\n    return 1\n", encoding="utf-8")
     (tmp_path / "booking.py").write_text(ORIGINAL, encoding="utf-8")
     events = []
-    b = IbctBook(tmp_path, on_event=events.append, approval_check=lambda tx, by: True)
+    b = IbctBook(
+        tmp_path,
+        on_event=events.append,
+        approval_check=lambda tx, by: True,
+        gate_policy=lambda tx: (),  # la policy di S07 e' provata in test_weave_crash.py
+    )
     b.events = events
     return b
 
@@ -312,7 +317,7 @@ def test_dimostratore_due_agenti_stesso_file_simboli_diversi_e_collisione(book):
     assert results == {"claude": w.COMMITTED, "gpt": w.COMMITTED}
     final = book.current_text("booking.py")
     assert "raise ValueError" in final and 'append("cancelled")' in final
-    assert book.stage(third.transaction_id).state == w.STALE
+    assert book.stage(third.transaction_id).state == w.CONFLICT  # §16.2
 
 
 def make_simple(b):

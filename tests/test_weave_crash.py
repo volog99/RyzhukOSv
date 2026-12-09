@@ -151,15 +151,6 @@ def test_patch_su_git_o_policy_protette_e_rifiutata(root, path):
         book.stage(done.transaction_id)
 
 
-def test_codice_sensibile_richiede_controlli_obbligatori(root):
-    (root / "auth.py").write_text(SRC, encoding="utf-8")
-    book = open_book(root)
-    bare = book.propose(make(book, file="auth.py", key="x"))
-    assert book.precheck(bare.transaction_id).state == w.REJECTED
-    gated = book.propose(make(book, file="auth.py", key="y", gates=["security:secrets"]))
-    assert book.precheck(gated.transaction_id).state == w.PRECHECKED
-
-
 def test_senza_approvazione_nulla_viene_scritto(root):
     book = IbctBook(root, journal=Journal(root.parent / "j.jsonl"))  # nessun controllo del Gate
     tx = book.propose(make(book))
@@ -171,3 +162,114 @@ def test_senza_approvazione_nulla_viene_scritto(root):
     with pytest.raises(w.IbctError):
         book.commit(tx.transaction_id)
     assert (root / "m.py").read_text(encoding="utf-8") == SRC
+
+
+def test_dopo_un_arresto_a_meta_riga_lo_stato_di_recovery_non_si_perde(root):
+    book = open_book(root)
+    tx = to_approved(book)
+    journal_path = root.parent / (root.name + "-journal.jsonl")
+    with open(journal_path, "ab") as stream:
+        stream.write(b'{"ibct": "state", "tx": {"transa')  # arresto a meta' scrittura
+    second = open_book(root)  # recovery: scrive STALE dopo il frammento
+    assert second.get(tx.transaction_id).state == w.STALE
+    third = open_book(root)  # secondo riavvio: lo STALE deve esserci ancora
+    assert third.get(tx.transaction_id).state == w.STALE
+
+
+@pytest.mark.parametrize(
+    "path", ["gate.py.", "gate.py ", "sub/../gate.py", "GATE.PY", "gate.py::$DATA"]
+)
+def test_protezione_sul_percorso_normalizzato(root, path):
+    (root / "gate.py").write_text(SRC, encoding="utf-8")
+    book = open_book(root)
+    tx = IbctTransaction.from_dict(
+        {
+            "task_id": "T",
+            "spec": {"id": "S", "version": 1, "requirements": ["R1"]},
+            "agent": {"id": "a", "role": "implementer"},
+            "base": {"project_revision": "r", "file": path, "symbol": "f", "symbol_hash": "h"},
+            "intent": "i",
+            "operations": [{"kind": "replace_symbol", "target": "f", "payload": NEW_F}],
+        }
+    )
+    try:
+        proposed = book.propose(tx)
+    except w.IbctError:
+        return  # rifiutato gia' alla proposta: va bene lo stesso
+    assert book.precheck(proposed.transaction_id).state == w.REJECTED
+    assert (root / "gate.py").read_text(encoding="utf-8") == SRC
+
+
+@pytest.mark.skipif(__import__("sys").platform != "win32", reason="nomi corti 8.3 solo su Windows")
+def test_nome_corto_8_3_e_protetto(root):
+    import ctypes
+
+    long_name = root / "permissions_extra.py"
+    long_name.write_text(SRC, encoding="utf-8")
+    (root / "permissions.py").write_text(SRC, encoding="utf-8")
+    buf = ctypes.create_unicode_buffer(260)
+    ctypes.windll.kernel32.GetShortPathNameW(str(root / "permissions.py"), buf, 260)
+    short = buf.value.rsplit("\\", 1)[-1]
+    if short.lower() == "permissions.py":
+        pytest.skip("il volume non crea nomi 8.3")
+    assert w.protected_reason(short, root)
+
+
+def test_il_gateway_rifiuta_nomi_riservati_travestiti(root):
+    from ryzhuk_os.weave_gateway import WeaveGateway
+
+    for name in (".git.", ".env ", "data.", "sub/.GIT/x"):
+        with pytest.raises(PermissionError, match="reserved"):
+            WeaveGateway(root)._target(name)
+
+
+def test_staging_orfani_solo_accanto_ai_file_noti_e_mai_in_cartelle_pesanti(root):
+    (root / "node_modules").mkdir()
+    heavy = root / "node_modules" / ".weave-staging-x"
+    heavy.write_text("x", encoding="utf-8")
+    book = open_book(root)
+    tx = to_approved(book)
+    near = root / ".weave-staging-y"
+    near.write_text("x", encoding="utf-8")
+    book._gateway.apply = lambda *a, **k: (_ for _ in ()).throw(Killed())
+    with pytest.raises(Killed):
+        book.commit(tx.transaction_id)
+    open_book(root)
+    assert not near.exists() and heavy.exists()
+
+
+def test_versione_dello_spec_sopravvive_al_riavvio(root):
+    book = open_book(root)
+    book.bump_spec("S", 2)
+    again = open_book(root)
+    tx = again.propose(make(again))  # versione 1: congelata e superata
+    for step in (again.precheck, again.stage):
+        step(tx.transaction_id)
+    assert again.verify(tx.transaction_id, []).state == w.STALE
+
+
+def test_controlli_obbligatori_decisi_dalla_policy_non_dall_agente(root):
+    (root / "auth.py").write_text(SRC, encoding="utf-8")
+    book = open_book(root)
+    # l'agente non chiede nessun controllo: la policy li impone sul percorso sensibile
+    sens = book.propose(make(book, file="auth.py", key="q"))
+    book.precheck(sens.transaction_id)
+    book.stage(sens.transaction_id)
+    assert book.verify(sens.transaction_id, []).state == w.REJECTED
+    again = book.propose(make(book, file="auth.py", key="q2"))
+    book.precheck(again.transaction_id)
+    book.stage(again.transaction_id)
+    assert book.verify(again.transaction_id, ["security:review"]).state == w.VERIFIED
+
+
+def test_codice_che_usa_la_rete_richiede_il_controllo_di_rete(root):
+    book = open_book(root)
+    net = "def f():\n    import socket\n    return socket.gethostname()\n"
+    tx = book.propose(make(book, payload=net, key="n"))
+    book.precheck(tx.transaction_id)
+    book.stage(tx.transaction_id)
+    assert book.verify(tx.transaction_id, []).state == w.REJECTED
+    again = book.propose(make(book, payload=net, key="n2"))
+    book.precheck(again.transaction_id)
+    book.stage(again.transaction_id)
+    assert book.verify(again.transaction_id, ["security:network"]).state == w.VERIFIED

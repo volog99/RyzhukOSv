@@ -9,7 +9,7 @@ Idea dalla formula di §9.1, coefficienti da calibrare con prove reali.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Iterable, Mapping
+from typing import Callable, Iterable, Mapping
 
 MANUAL = "manual"
 AUTOMATIC = "auto"
@@ -200,17 +200,40 @@ def _auto(
     return [Assignment(tid, agent_id, BY_ORCHESTRATOR) for tid, agent_id in spread.items()]
 
 
-def replace_agent(plan: Plan, task_id: str, new_agent_id: str, *, authorized_by: str = "") -> Plan:
-    """Sostituisce un agente. Se lo ha scelto il proprietario serve il suo ok (§16.5)."""
-    for index, item in enumerate(plan.assignments):
-        if item.task_id == task_id:
-            break
-    else:
+def replace_agent(
+    plan: Plan,
+    task_id: str,
+    new_agent_id: str,
+    *,
+    agents: Iterable[AgentProfile],
+    tasks: Iterable[TaskSpec],
+    rules: Constraints | None = None,
+    authorize: Callable[[str, str, str], bool] | None = None,
+) -> Plan:
+    """Sostituisce un agente, ricontrollando pool e vincoli come all'assegnazione (§16.5).
+
+    Se l'agente lo ha scelto il proprietario serve `authorize(compito, vecchio, nuovo)`,
+    cioe' una verifica esterna (il Gate): non basta che il chiamante dichiari l'ok.
+    """
+    rules = rules or Constraints()
+    pool = {a.agent_id: a for a in agents}
+    by_id = {t.task_id: t for t in tasks}
+    item = next((a for a in plan.assignments if a.task_id == task_id), None)
+    if item is None or task_id not in by_id:
         raise AssignError("compito sconosciuto")
-    if item.selected_by == BY_OWNER and authorized_by != BY_OWNER:
+    agent = pool.get(new_agent_id)
+    if agent is None:
+        raise AssignError("l'agente scelto non esiste")
+    reason = _allowed(agent, by_id[task_id], rules)
+    if reason:
+        raise AssignError(f"{new_agent_id} non puo' fare {task_id}: {reason}")
+    if item.selected_by == BY_OWNER and (
+        authorize is None or authorize(task_id, item.agent_id, new_agent_id) is not True
+    ):
         raise AssignError("l'agente lo ha scelto il proprietario: serve la sua autorizzazione")
-    items = list(plan.assignments)
-    items[index] = replace(
-        item, agent_id=new_agent_id, selected_by=authorized_by or BY_ORCHESTRATOR
+    items = tuple(
+        replace(a, agent_id=new_agent_id) if a.task_id == task_id else a for a in plan.assignments
     )
-    return replace(plan, assignments=tuple(items))
+    cost = sum(task_cost(pool[a.agent_id], by_id[a.task_id]) for a in items)
+    over = rules.budget_eur is not None and cost > rules.budget_eur and rules.stop_when_exhausted
+    return replace(plan, assignments=items, cost_eur=round(cost, 6), blocked=bool(over))

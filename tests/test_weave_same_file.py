@@ -98,8 +98,8 @@ def test_rebase_rifiutato_se_il_simbolo_o_le_dipendenze_sono_cambiati(book):
     book.precheck(same.transaction_id)
     book.precheck(clash.transaction_id)
     land(book, same.transaction_id)
-    assert book.stage(clash.transaction_id).state == w.STALE
-    with pytest.raises(IbctError, match="stesso simbolo"):
+    assert book.stage(clash.transaction_id).state == w.CONFLICT  # §16.2
+    with pytest.raises(IbctError):
         book.rebase(clash.transaction_id)
     # dipendenza: create_booking chiama helper; se helper cambia, serve ripianificare
     dep = book.propose(tx_for(book, "create_booking", CREATE_NEW.replace("new", "dep"), "d"))
@@ -173,3 +173,13 @@ def test_spec_congelata_nuova_versione_invalida_le_transazioni_aperte(book):
         book.bump_spec("S", True)
     with pytest.raises(IbctError):
         book.bump_spec("", 3)
+
+
+def test_dipendenza_cambiata_prima_dello_stage_rende_stale(book):
+    dep = book.propose(tx_for(book, "create_booking", CREATE_NEW, "d"))
+    helper = book.propose(tx_for(book, "helper", "def helper(x):\n    return str(x)\n", "e"))
+    book.precheck(dep.transaction_id)
+    book.precheck(helper.transaction_id)
+    land(book, helper.transaction_id)
+    stale = book.stage(dep.transaction_id)
+    assert stale.state == w.STALE and "dipende" in stale.reason

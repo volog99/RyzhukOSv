@@ -32,3 +32,6 @@ Ogni punto passa dalle sei fasi del flusso (idea, riuso, spec, piano, esecuzione
 
 ## Fatto
 - 08/12/2026: metodo di lavoro di Carlo unito (PR #2); CI attiva e verde (PR #3); branch già uniti cancellati.
+
+## Debiti noti
+- Weave §12.5 (S07): `IbctBook.verify` non sa chi ha eseguito i test, quindi un agente potrebbe attestare i propri. Da chiudere in S08/S10b: `verify` accetta solo prove di `CausalFeed.record_test_run(executor=...)` con esecutore diverso dall'autore. §12.6 (sandbox dei test) resta fuori da S07.
