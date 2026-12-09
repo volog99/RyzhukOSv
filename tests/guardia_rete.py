@@ -124,15 +124,14 @@ def messaggio_tentativi():
 
 def install_unittest():
     """Per `unittest`: installa la guardia e fa fallire il test se un tentativo e' stato ignorato."""
-    if "_pytest" in sys.modules:
-        return  # sotto pytest provvede la fixture di conftest.py
+    if getattr(sys, "_ryzhuk_pytest", False):
+        return  # sotto pytest provvede la fixture di conftest.py (non basta `_pytest` in sys.modules)
     install()
     if getattr(unittest.TestCase.run, "guardia_rete", False):
         return
     run_originale = unittest.TestCase.run
 
     def run(self, result=None):
-        tentativi.clear()
         esito = run_originale(self, result)
         if tentativi and result is not None:
             try:

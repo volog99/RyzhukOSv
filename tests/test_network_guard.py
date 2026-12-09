@@ -98,6 +98,11 @@ def test_guardia_attiva_sotto_unittest_discover():
         (dest / "test_00_guardia_rete.py").write_text(
             (TESTS / "test_00_guardia_rete.py").read_text(encoding="utf-8"), encoding="utf-8"
         )
+        (dest / "a_sotto").mkdir()
+        (dest / "a_sotto" / "__init__.py").write_text("", encoding="utf-8")
+        (dest / "a_sotto" / "test_importa_pytest.py").write_text(
+            "import pytest  # noqa: F401" + chr(10), encoding="utf-8"
+        )
         (dest / "test_finto.py").write_text(
             textwrap.dedent(
                 """
