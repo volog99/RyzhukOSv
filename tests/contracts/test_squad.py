@@ -11,7 +11,7 @@ import jsonschema
 
 from ryzhuk_os.contracts.codec import decode_contract, encode_contract
 from ryzhuk_os.contracts.common import ContractValidationError
-from ryzhuk_os.contracts.squad import Squad, SquadMember
+from ryzhuk_os.contracts.squad import LEAD_NOT_MEMBER, NO_LEAD, NO_MEMBERS, Squad, SquadMember
 
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schemas" / "contracts" / "squad.schema.json"
 
@@ -44,16 +44,19 @@ class TestSquadContract(unittest.TestCase):
     def test_a_squad_without_lead_is_rejected(self):
         for empty in ("", "   "):
             with self.subTest(lead=empty):
-                with self.assertRaisesRegex(ContractValidationError, "capo-squadra"):
+                with self.assertRaises(ContractValidationError) as caught:
                     make_squad(lead_agent_id=empty)
+                self.assertEqual(str(caught.exception), NO_LEAD)
 
     def test_the_lead_must_be_a_member(self):
-        with self.assertRaisesRegex(ContractValidationError, "membro"):
+        with self.assertRaises(ContractValidationError) as caught:
             make_squad(lead_agent_id="agente-esterno")
+        self.assertEqual(str(caught.exception), LEAD_NOT_MEMBER)
 
     def test_a_squad_without_members_is_rejected(self):
-        with self.assertRaisesRegex(ContractValidationError, "capo-squadra"):
+        with self.assertRaises(ContractValidationError) as caught:
             make_squad(members=())
+        self.assertEqual(str(caught.exception), NO_MEMBERS)
 
     def test_the_id_is_the_room_id_and_is_required(self):
         with self.assertRaises(ContractValidationError):
@@ -63,18 +66,20 @@ class TestSquadContract(unittest.TestCase):
         with self.assertRaisesRegex(ContractValidationError, "due volte"):
             make_squad(members=(member(), member(role="revisione")))
 
-    def test_a_member_with_a_model_outside_the_catalog_is_rejected(self):
-        with self.assertRaisesRegex(ContractValidationError, "catalogo"):
-            member(model="claude-inventato-9")
+    def test_a_saved_squad_with_a_model_no_longer_listed_is_still_readable(self):
+        # Il listino cambia: il contratto legge comunque la riga salvata. Il
+        # controllo sul listino sta in `ryzhuk_os.squads`, quando si crea o modifica.
+        squad = make_squad(
+            members=(
+                member(model="claude-ritirato-1"),
+                member("agente-2", "sviluppo", "azure", "gpt-x"),
+            )
+        )
+        self.assertEqual(decode_contract(encode_contract(squad)), squad)
 
-    def test_a_member_with_an_unknown_provider_is_rejected(self):
-        with self.assertRaisesRegex(ContractValidationError, "catalogo"):
-            member(provider="servizio-inventato")
-
-    def test_local_services_accept_the_models_on_the_machine(self):
-        # Ollama e custom hanno un catalogo vuoto: i modelli sono quelli scaricati.
-        self.assertEqual(member(provider="ollama", model="qwen3:8b").model, "qwen3:8b")
-        self.assertEqual(member(provider="custom", model="lm-studio").model, "lm-studio")
+    def test_the_contract_does_not_import_the_provider_list(self):
+        source = Path(__file__).resolve().parents[2] / "ryzhuk_os" / "contracts" / "squad.py"
+        self.assertNotIn("providers", source.read_text(encoding="utf-8"))
 
     def test_member_fields_must_not_be_empty(self):
         for field in ("agent_id", "role", "provider", "model"):
@@ -91,8 +96,9 @@ class TestSquadContract(unittest.TestCase):
                     )
 
     def test_a_row_without_members_key_does_not_crash(self):
-        with self.assertRaisesRegex(ContractValidationError, "capo-squadra"):
+        with self.assertRaises(ContractValidationError) as caught:
             Squad.from_dict({"id": "stanza-1", "leadAgentId": "agente-1"})
+        self.assertEqual(str(caught.exception), NO_MEMBERS)
 
     def test_the_contract_is_immutable(self):
         squad = make_squad()

@@ -8,7 +8,7 @@
   "required": [
     "id", "projectId", "workOrderId", "correlationId", "fromOffice", "toOffice", "fromRole",
     "toRole", "deliverable", "acceptance", "evidence", "receivedEvidence", "status", "note",
-    "revision", "fromAgent", "toAgent", "createdAt", "updatedAt", "schemaVersion"
+    "revision", "createdAt", "updatedAt", "schemaVersion"
   ],
   "properties": {
     "id": {"$ref": "#/$defs/text"},
@@ -26,8 +26,8 @@
     "status": {"enum": ["proposed", "accepted", "rejected", "completed"]},
     "note": {"type": "string"},
     "revision": {"type": "integer", "minimum": 0},
-    "fromAgent": {"type": "string", "description": "Agente che consegna; vuoto se non nominato"},
-    "toAgent": {"type": "string", "description": "Agente che riceve; vuoto se non nominato"},
+    "fromAgent": {"type": "string", "description": "Agente che consegna; vuoto o assente (righe prima di S03) se non nominato"},
+    "toAgent": {"type": "string", "description": "Agente che riceve; vuoto o assente (righe prima di S03) se non nominato"},
     "createdAt": {"type": "string"},
     "updatedAt": {"type": "string"},
     "schemaVersion": {"const": "1.0"}

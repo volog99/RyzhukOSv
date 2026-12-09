@@ -173,6 +173,31 @@ class TestHandoffSchema(unittest.TestCase):
         payload = make_handoff(from_office=Office.WEB, to_office=Office.DESIGN).to_dict()
         self.validator.validate(payload)
 
+    def test_the_schema_reads_a_real_row_saved_before_s03(self):
+        # Forma esatta di `to_dict` prima di S03: nessun campo agente.
+        old_row = {
+            "id": "handoff-old",
+            "projectId": "project-1",
+            "workOrderId": "wo-1",
+            "correlationId": "corr-1",
+            "fromOffice": "web",
+            "toOffice": "design",
+            "fromRole": "Frontend/UI Engineer",
+            "toRole": "Product Designer",
+            "deliverable": "pagina pronta",
+            "acceptance": "contrasto verificato",
+            "evidence": ["page@1"],
+            "receivedEvidence": [],
+            "status": "proposed",
+            "note": "",
+            "revision": 0,
+            "createdAt": "2026-11-01T10:00:00Z",
+            "updatedAt": "2026-11-01T10:00:00Z",
+            "schemaVersion": "1.0",
+        }
+        self.validator.validate(old_row)
+        self.assertEqual(Handoff.from_dict(old_row).to_agent, "")
+
     def test_the_schema_rejects_an_unknown_office(self):
         payload = make_handoff().to_dict()
         payload["toOffice"] = "marketing"

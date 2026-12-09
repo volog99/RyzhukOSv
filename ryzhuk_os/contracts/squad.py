@@ -15,14 +15,8 @@ from .codec import register_contract
 from .common import ContractValidationError, require_text
 
 NO_LEAD = "una squadra ha bisogno di un capo-squadra"
-
-
-def _catalog() -> dict:
-    # Importazione tardiva: `providers` tira dentro httpx e il listino, e un
-    # contratto non deve pesare su chi lo importa soltanto.
-    from ryzhuk_os.providers import CATALOG
-
-    return CATALOG
+NO_MEMBERS = "una squadra ha almeno il capo-squadra come membro"
+LEAD_NOT_MEMBER = "il capo-squadra deve essere un membro della squadra"
 
 
 @dataclass(frozen=True)
@@ -39,15 +33,9 @@ class SquadMember:
         require_text("role", self.role)
         require_text("provider", self.provider)
         require_text("model", self.model)
-        catalog = _catalog()
-        if self.provider not in catalog:
-            raise ContractValidationError("servizio fuori catalogo: " + self.provider)
-        offered = catalog[self.provider]
-        # Un catalogo vuoto (ollama, custom) vuol dire «i modelli sulla macchina».
-        if offered and self.model not in offered:
-            raise ContractValidationError(
-                "modello fuori catalogo per " + self.provider + ": " + self.model
-            )
+        # Il listino dei servizi non si controlla qui: una squadra salvata resta
+        # leggibile anche se il listino cambia. Lo controlla `ryzhuk_os.squads`
+        # quando si crea o si modifica una squadra.
 
     def to_dict(self) -> dict:
         return {
@@ -84,7 +72,7 @@ class Squad:
         if not (self.lead_agent_id or "").strip():
             raise ContractValidationError(NO_LEAD)
         if not self.members:
-            raise ContractValidationError("una squadra ha almeno il capo-squadra come membro")
+            raise ContractValidationError(NO_MEMBERS)
         seen: set[str] = set()
         for member in self.members:
             if member.agent_id in seen:
@@ -93,7 +81,7 @@ class Squad:
                 )
             seen.add(member.agent_id)
         if self.lead_agent_id not in seen:
-            raise ContractValidationError("il capo-squadra deve essere un membro della squadra")
+            raise ContractValidationError(LEAD_NOT_MEMBER)
 
     @property
     def lead(self) -> SquadMember:

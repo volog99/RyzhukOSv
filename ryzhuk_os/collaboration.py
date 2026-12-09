@@ -145,12 +145,29 @@ def propose_handoff(
     )
 
 
-def accept_handoff(handoff: Handoff, *, to_role: str, received_evidence: Sequence[str]) -> Handoff:
-    """Solo il ruolo atteso accetta, e solo se ha ricevuto tutte le evidenze."""
+def accept_handoff(
+    handoff: Handoff,
+    *,
+    to_role: str,
+    received_evidence: Sequence[str],
+    to_agent: str = "",
+) -> Handoff:
+    """Solo il ruolo (e l'agente, se nominato) atteso accetta, con tutte le evidenze.
+
+    Chi ha proposto il passaggio non puo' accettarlo (S03).
+    """
     if handoff.status is not HandoffStatus.PROPOSED:
         raise ContractValidationError("only a proposed handoff can be accepted")
     if to_role != handoff.to_role:
         raise ContractValidationError("the receiver must be the expected role: " + handoff.to_role)
+    receiver = (to_agent or "").strip()
+    if receiver and receiver == handoff.from_agent.strip():
+        raise ContractValidationError(
+            "un agente non puo' accettare il proprio passaggio di consegne: " + receiver
+        )
+    expected = handoff.to_agent.strip()
+    if expected and receiver != expected:
+        raise ContractValidationError("il passaggio lo accetta solo l'agente atteso: " + expected)
     received = set(received_evidence)
     missing = tuple(item for item in handoff.evidence if item not in received)
     if missing:

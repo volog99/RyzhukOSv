@@ -91,6 +91,14 @@ class TestNewOrdersWriteDirection(unittest.TestCase):
 
 class TestNoLegacyWriters(unittest.TestCase):
     def test_no_module_names_an_old_office_outside_the_allowed_files(self):
+        """Controllo testuale: trova solo i membri scritti `Office.WEB` e simili.
+
+        Limiti dichiarati: non vede un ufficio vecchio che arriva da un valore
+        esterno (`Office("web")` da una richiesta, dal CLI o da una riga salvata)
+        ne' `propose_handoff` chiamato con un ufficio vecchio preso da un ordine
+        esistente. Quei percorsi leggono, non creano ordini nuovi: i test di
+        `TestNewOrdersWriteDirection` coprono i percorsi che creano.
+        """
         offenders = []
         for path in sorted(PACKAGE.rglob("*.py")):
             relative = path.relative_to(ROOT).as_posix()
