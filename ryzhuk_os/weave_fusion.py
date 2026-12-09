@@ -146,12 +146,15 @@ class FusionReport:
 
 def path_is_declared(path: str, declared: tuple[str, ...]) -> bool:
     """Vero se `path` sta sotto un percorso dichiarato (file esatto o cartella)."""
-    clean = path.replace("\\", "/")
+    raw = path.replace("\\", "/")
+    if raw.startswith("/"):
+        return False
+    clean = normalize_path(path).casefold()
     parts = PurePosixPath(clean).parts
-    if not clean or clean.startswith("/") or ".." in parts or (parts and parts[0].endswith(":")):
+    if not clean or ".." in parts or parts[0].endswith(":"):
         return False
     for entry in declared:
-        base = entry.replace("\\", "/").strip().rstrip("/")
+        base = normalize_path(entry).casefold()
         if not base or ".." in PurePosixPath(base).parts:
             continue
         if clean == base or clean.startswith(base + "/"):
@@ -165,16 +168,25 @@ def normalize_path(path: str) -> str:
     return "/".join(parts)
 
 
-def _lines(text: str) -> list[str]:
-    """Le righe con il loro a capo; si divide solo su LF, come fanno `ast` e Tree-sitter."""
-    return re.findall("[^" + chr(10) + "]*" + chr(10) + "|[^" + chr(10) + "]+", text)
+_CR_LINES = re.compile("[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+")
+_LF_LINES = re.compile("[^\n]*\n|[^\n]+")
+
+
+def _lines(text: str, path: str = "") -> list[str]:
+    """Le righe con il loro a capo, contate come fa il parser del file.
+
+    `ast` va a capo anche su CR da solo; Tree-sitter e il testo semplice solo su LF.
+    Mai `str.splitlines`, che spezza anche su \\x0c, \\x85 e altri.
+    """
+    pattern = _CR_LINES if language_of(path) == "python" else _LF_LINES
+    return pattern.findall(text)
 
 
 _LOCKFILES = (
     "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "pipfile.lock",
     "cargo.lock", "composer.lock", "go.sum", "gemfile.lock",
 )  # fmt: skip
-_MIGRATION_DIRS = ("migrations", "migrate", "alembic")
+_MIGRATION_DIRS = ("migrations", "migration", "migrate", "alembic")
 
 
 def _schema_key(path: str) -> str:
@@ -188,14 +200,17 @@ def _schema_key(path: str) -> str:
     return ""
 
 
-def _normalized(proposal: FusionProposal) -> tuple[dict[str, bytes | None], tuple[str, ...]]:
-    files: dict[str, bytes | None] = {}
+def _normalized(
+    proposal: FusionProposal,
+) -> tuple[dict[str, tuple[str, bytes | None]], tuple[str, ...]]:
+    """I file per percorso normalizzato e senza distinzione fra maiuscole e minuscole."""
+    files: dict[str, tuple[str, bytes | None]] = {}
     duplicated: list[str] = []
     for raw, data in proposal.files.items():
         path = normalize_path(raw)
-        if path in files:
+        if path.casefold() in files:
             duplicated.append(path)
-        files[path] = data
+        files[path.casefold()] = (path, data)
     return files, tuple(duplicated)
 
 
@@ -219,16 +234,31 @@ def fuse(
             reason = "Una proposta nomina due volte lo stesso file: nessuna unione."
         paths = sorted(outside) if outside else sorted(set(dup_a) | set(dup_b))
         return FusionReport(Outcome.REJECTED, rejected_paths=tuple(paths), reason=reason)
-    clean_base = {normalize_path(key): value for key, value in base.items()}
-    keys_a = {_schema_key(path) for path in files_a} - {""}
-    keys_b = {_schema_key(path) for path in files_b} - {""}
+    clean_base = {normalize_path(key).casefold(): value for key, value in base.items()}
+    keys_a = {_schema_key(key) for key in files_a} - {""}
+    keys_b = {_schema_key(key) for key in files_b} - {""}
     schema = keys_a & keys_b
     results = []
-    for path in sorted(set(files_a) | set(files_b)):
-        before = clean_base.get(path)
-        data_a, data_b = files_a.get(path), files_b.get(path)
-        in_a, in_b = path in files_a, path in files_b
-        if _schema_key(path) in schema and not (in_a and in_b and data_a == data_b):
+    for key in sorted(set(files_a) | set(files_b)):
+        before = clean_base.get(key)
+        entry_a, entry_b = files_a.get(key), files_b.get(key)
+        path = (entry_a or entry_b)[0]  # type: ignore[index]
+        # il lato che non tocca il file lo lascia com'era: la sua impronta e' quella della base
+        data_a = entry_a[1] if entry_a else before
+        data_b = entry_b[1] if entry_b else before
+        if entry_a and entry_b and entry_a[0] != entry_b[0]:
+            results.append(
+                _hold(
+                    path,
+                    ConflictClass.TEXT_OVERLAP,
+                    0,
+                    "Lo stesso file scritto con maiuscole diverse: su Windows uno cancellerebbe l'altro.",
+                    before,
+                    data_a,
+                    data_b,
+                )  # fmt: skip
+            )
+        elif _schema_key(key) in schema and not (entry_a and entry_b and data_a == data_b):
             results.append(
                 _hold(
                     path,
@@ -240,9 +270,9 @@ def fuse(
                     data_b,
                 )  # fmt: skip
             )
-        elif in_a and not in_b:
+        elif entry_a and not entry_b:
             results.append(_single(path, before, data_a, "a"))
-        elif in_b and not in_a:
+        elif entry_b and not entry_a:
             results.append(_single(path, before, data_b, "b"))
         else:
             results.append(_fuse_file(path, before, data_a, data_b))
@@ -433,14 +463,17 @@ def _own_text(sym: Symbol, symbols: tuple[Symbol, ...], lines: list[str]) -> str
 
 def _changed(sym_base, lines_base, sym_other, lines_other) -> tuple[str, ...]:
     """I simboli della base che l'altra versione cambia o toglie (testo proprio, decoratori inclusi)."""
-    now = {s.qualname: _own_text(s, sym_other, lines_other) for s in sym_other}
-    return tuple(
-        sorted(
-            s.qualname
-            for s in sym_base
-            if now.get(s.qualname) != _own_text(s, sym_base, lines_base)
-        )
-    )
+    now = _texts_by_name(sym_other, lines_other)
+    before = _texts_by_name(sym_base, lines_base)
+    return tuple(sorted(name for name, text in before.items() if now.get(name) != text))
+
+
+def _texts_by_name(symbols: tuple[Symbol, ...], lines: list[str]) -> dict[str, str]:
+    """Una voce per nome: le occorrenze ripetute (`def f` in if/else) si uniscono in ordine."""
+    texts: dict[str, str] = {}
+    for sym in symbols:
+        texts[sym.qualname] = texts.get(sym.qualname, "") + _own_text(sym, symbols, lines)
+    return texts
 
 
 def _related(name_a: str, name_b: str) -> bool:
@@ -448,12 +481,13 @@ def _related(name_a: str, name_b: str) -> bool:
 
 
 def _fuse_structure(path, base, a, b, base_text, a_text, b_text, parsed) -> FileFusion:
-    base_lines = _lines(base_text)
-    hunks_a = _hunks(base_lines, _lines(a_text))
-    hunks_b = _hunks(base_lines, _lines(b_text))
+    base_lines = _lines(base_text, path)
+    lines_a, lines_b = _lines(a_text, path), _lines(b_text, path)
+    hunks_a = _hunks(base_lines, lines_a)
+    hunks_b = _hunks(base_lines, lines_b)
     sym_base, sym_a, sym_b = (item.symbols or () for item in parsed)
-    touched_a = _changed(sym_base, base_lines, sym_a, _lines(a_text))
-    touched_b = _changed(sym_base, base_lines, sym_b, _lines(b_text))
+    touched_a = _changed(sym_base, base_lines, sym_a, lines_a)
+    touched_b = _changed(sym_base, base_lines, sym_b, lines_b)
     added_a = {s.qualname for s in sym_a} - {s.qualname for s in sym_base}
     added_b = {s.qualname for s in sym_b} - {s.qualname for s in sym_base}
     shared = sorted(

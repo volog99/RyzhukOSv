@@ -151,7 +151,10 @@ def _cached_parser(grammar: str):
         import tree_sitter
         import tree_sitter_language_pack as pack
 
-        parser = tree_sitter.Parser(pack.get_language_cache_only(grammar))
+        # getattr: nelle versioni del pack senza questa funzione il file va in serie, mai in rete
+        cache_only = getattr(pack, "get_language_cache_only", None)
+        if cache_only is not None:
+            parser = tree_sitter.Parser(cache_only(grammar))
     except Exception:  # noqa: BLE001  libreria assente, grammatica non in cache o API diversa
         parser = None
     _PARSERS[grammar] = parser

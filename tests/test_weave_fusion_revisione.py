@@ -100,9 +100,9 @@ def _fake_tree():
     method = _Node("method_definition", fields={"name": _ident("apri")}, rows=(2, 4))
     body = _Node("class_body", [method], rows=(1, 5))
     cls = _Node("class_declaration", fields={"name": _ident("Conto"), "body": body}, rows=(1, 5))
-    func = _Node("function_declaration", fields={"name": _ident("saluta")}, rows=(0, 0))
-    exported = _Node("export_statement", [func], fields={"declaration": func}, rows=(0, 0))
-    declarator = _Node("variable_declarator", fields={"name": _ident("somma")}, rows=(6, 6))
+    func = _Node("function_declaration", fields={"name": _ident("saluta")}, rows=(1, 1))
+    exported = _Node("export_statement", [func], fields={"declaration": func}, rows=(0, 1))
+    declarator = _Node("variable_declarator", fields={"name": _ident("somma")}, rows=(7, 7))
     var = _Node("lexical_declaration", [declarator], rows=(6, 6))
     return _Node("program", [exported, cls, var], rows=(0, 6))
 
@@ -119,7 +119,7 @@ def test_tree_sitter_con_nodi_finti_raccoglie_i_simboli(monkeypatch):
     monkeypatch.setattr(symbols, "_cached_parser", lambda grammar: _FakeParser(_fake_tree()))
     found = symbols.parse_symbols("src/a.js", "x").symbols
     assert [(s.qualname, s.start, s.end) for s in found] == [
-        ("saluta", 0, 1),
+        ("saluta", 0, 2),
         ("Conto", 1, 6),
         ("Conto.apri", 2, 5),
         ("somma", 6, 7),
