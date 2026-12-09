@@ -350,6 +350,28 @@ SETTINGS: list[dict] = [
         "danger": 0,
     },
     {
+        "key": "governor.monthly_cap_eur",
+        "group": "Spesa",
+        "label": "Tetto di spesa del mese (€)",
+        "help": "Somma di tutte le chiamate a pagamento del mese, riserve aperte"
+        " comprese: oltre il tetto la chiamata e' negata prima di partire."
+        " Zero: nessuna chiamata a pagamento.",
+        "type": "number",
+        "default": 10.0,
+        "danger": 0,
+    },
+    {
+        "key": "governor.usd_per_eur",
+        "group": "Spesa",
+        "label": "Cambio: dollari per un euro",
+        "help": "Si aggiorna a mano. Se non e' mai stato scritto vale 1,0, che"
+        " conta la spesa per eccesso; dopo 30 giorni senza aggiornamento la"
+        " riserva porta un avviso.",
+        "type": "number",
+        "default": 1.0,
+        "danger": 0,
+    },
+    {
         "key": "attesa_approvazione",
         "group": "Approvazioni",
         "label": "Secondi di attesa per una risposta",

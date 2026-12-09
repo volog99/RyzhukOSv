@@ -22,6 +22,7 @@ import sys
 import threading
 import time
 import uuid
+from decimal import Decimal
 from pathlib import Path
 
 from .arena import INITIAL, duel
@@ -615,6 +616,11 @@ def _id() -> str:
     return uuid.uuid4().hex[:12]
 
 
+def _local(now: dt.datetime | None) -> dt.datetime:
+    """Un istante in ora locale con fuso: `now` puo' essere senza fuso (gia' locale)."""
+    return (now or dt.datetime.now()).astimezone()
+
+
 def _found(row: dict | None) -> dict:
     """Una ricerca appena scritta non puo' fallire: la riga esiste di sicuro."""
     assert row is not None
@@ -826,6 +832,11 @@ class Store:
             return json.loads(row["value"])
         except json.JSONDecodeError:
             return row["value"]
+
+    def setting_updated_at(self, key: str) -> float | None:
+        """Quando la manopola e' stata scritta l'ultima volta (epoch), o None."""
+        row = self._row("SELECT updated_at FROM settings WHERE key = ?", (key,))
+        return float(row["updated_at"]) if row else None
 
     def set_setting(self, key: str, value) -> None:
         self._write(
@@ -1044,17 +1055,67 @@ class Store:
             for r in rows
         ]
 
-    def spent_today(self) -> float:
+    def spent_today(self, now: dt.datetime | None = None) -> float:
+        """Dollari spesi da mezzanotte (ora locale), letti dal registro costi."""
+        local = _local(now)
+        return self._spent_since(local.replace(hour=0, minute=0, second=0, microsecond=0))
+
+    def spent_month(self, now: dt.datetime | None = None) -> float:
+        """Dollari spesi dal primo del mese (ora locale), letti dal registro costi."""
+        local = _local(now)
+        start = local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        return self._spent_since(start)
+
+    def _spent_since(self, start: dt.datetime) -> float:
+        """La voce di costo del registro firmato e' la fonte (S01, registro unico).
+
+        I messaggi scritti prima che esistesse la voce nel registro restano
+        contati: vale la cifra piu' alta fra le due somme, mai la piu' bassa.
+        """
+        since = start.timestamp()
         row = (
             self._row(
-                "SELECT COALESCE(SUM(cost_usd), 0) AS spesa FROM messages"
-                " WHERE role = 'agent'"
-                " AND date(created_at, 'unixepoch', 'localtime') ="
-                "     date('now', 'localtime')"
+                "SELECT COALESCE(SUM(cost_usd), 0) AS spesa FROM messages WHERE created_at >= ?",
+                (since,),
             )
             or {}
         )
-        return round(row.get("spesa", 0) or 0, 6)
+        from_messages = float(row.get("spesa", 0) or 0)
+        return round(max(self.ledger.spent_since(since), from_messages), 6)
+
+    def record_cost(self, entry, agent: dict | None = None) -> None:
+        """Una voce di costo chiusa da `cost_governor.settle()`: archivio e registro firmato."""
+        data = entry.to_dict()
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO cost_ledger (id, created_at, task_id, behavior_profile, role,"
+                " provider, model, input_tokens, output_tokens, cached_tokens,"
+                " price_window, estimated_cost, actual_cost, currency, result_quality,"
+                " escalated, reason, behavior_audit, event_id)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)",
+                (
+                    data["id"],
+                    _now(),
+                    data["taskId"],
+                    data["behaviorProfile"],
+                    data["role"],
+                    data["provider"],
+                    data["model"],
+                    data["inputTokens"],
+                    data["outputTokens"],
+                    data["cachedTokens"],
+                    data["priceWindow"],
+                    data["estimatedCost"],
+                    data["actualCost"],
+                    data["currency"],
+                    data["resultQuality"],
+                    1 if data["escalated"] else 0,
+                    data["reason"],
+                    data["eventId"],
+                ),
+            )
+            self._db.commit()
+        self.ledger.write_cost(entry, agent=agent)
 
     def spent_on(self, thread: str) -> float:
         row = (
@@ -1650,6 +1711,28 @@ class Store:
                     ),
                 )
             self._db.commit()
+        if cost_source:
+            # S01: la stessa voce nel registro firmato, da cui si somma la spesa.
+            from .contracts.costs import CostLedgerEntry
+
+            self.ledger.write_cost(
+                CostLedgerEntry(
+                    id=message_id,
+                    provider=provider or "sconosciuto",
+                    model=model or "sconosciuto",
+                    role=role,
+                    task_id=task_id,
+                    input_tokens=int(tokens_in or 0),
+                    output_tokens=int(tokens_out or 0),
+                    cached_tokens=int(cache_read or 0),
+                    estimated_cost=Decimal(str(round(max(0.0, cost_usd or 0), 6))),
+                    actual_cost=Decimal(str(round(max(0.0, cost_usd or 0), 6))),
+                    cost_source=cost_source,
+                ),
+                agent={"id": agent_id, "name": author, "provider": provider, "model": model}
+                if agent_id
+                else None,
+            )
         return {
             "id": message_id,
             "thread": thread,

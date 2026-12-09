@@ -2,6 +2,7 @@
 
 import datetime as dt
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -175,6 +176,307 @@ class TestMissedSavingInTheEstimate(unittest.TestCase):
             ),
         )
         self.assertEqual(result.saving, 0)
+
+
+# --------------------------------------------- S01: porta unica dei costi
+
+LISTED = ("anthropic", "claude-opus-5")  # 5/25 $ per milione: 800/400 token = 0.014 $
+UNKNOWN = ("deepseek", "modello-inventato")
+
+
+def _request(provider_model=LISTED, **overrides) -> cost_governor.GovernorRequest:
+    provider, model = provider_model
+    return cost_governor.GovernorRequest(provider=provider, model=model, **overrides)
+
+
+def _cost_rows(store: Store) -> list[dict]:
+    return [row for row in store.ledger.read(limit=500) if row.get("action") == "costo"]
+
+
+class GuardCase(unittest.TestCase):
+    def setUp(self):
+        self.store = _store()
+        self.addCleanup(cost_governor.forget_reservations, self.store)
+
+
+class TestMonthlyCap(GuardCase):
+    def test_a_reservation_over_the_cap_is_denied_before_the_call(self):
+        self.store.set_setting("governor.monthly_cap_eur", 0.02)
+        self.store.add_message(
+            "agent:x", "agent", "Dora", "ok", cost_usd=0.01, cost_source="listino"
+        )
+        reservation = cost_governor.guard(self.store, _request())
+        self.assertEqual(reservation.decision, "deny")
+        self.assertIn("tetto del mese", reservation.reason)
+        denied = [r for r in self.store.ledger.read(50) if r["action"] == "costo: riserva"]
+        self.assertEqual([r["outcome"] for r in denied], ["deny"])
+        with self.assertRaises(cost_governor.CostGateError):
+            cost_governor.settle(reservation, {"tokensIn": 1, "tokensOut": 1})
+
+    def test_under_the_cap_is_allowed_and_the_open_reservation_counts(self):
+        first = cost_governor.guard(self.store, _request())
+        self.assertEqual(first.decision, "allow")
+        self.assertEqual(first.estimate_source, "listino")
+        self.assertGreater(first.estimated_cost_usd, 0)
+        second = cost_governor.guard(self.store, _request())
+        self.assertEqual(second.month_spent_eur, first.estimated_cost_eur)
+        cost_governor.release(first)
+        cost_governor.release(second)
+        third = cost_governor.guard(self.store, _request())
+        self.assertEqual(third.month_spent_eur, 0)
+
+    def test_a_zero_cap_denies_every_paid_call(self):
+        self.store.set_setting("governor.monthly_cap_eur", 0)
+        self.assertEqual(cost_governor.guard(self.store, _request()).decision, "deny")
+
+    def test_a_free_local_model_passes_with_the_cap_used_up(self):
+        self.store.set_setting("governor.monthly_cap_eur", 0)
+        reservation = cost_governor.guard(self.store, _request(("ollama", "qwen3.5:9b")))
+        self.assertEqual(reservation.decision, "allow")
+        self.assertEqual(reservation.estimate_source, "gratuito")
+        self.assertEqual(reservation.estimated_cost_usd, 0)
+
+    def test_an_unknown_price_is_pessimistic_and_never_zero(self):
+        reservation = cost_governor.guard(self.store, _request(UNKNOWN))
+        self.assertEqual(reservation.estimate_source, "pessimistico")
+        listed = cost_governor.guard(self.store, _request()).estimated_cost_usd
+        self.assertGreater(reservation.estimated_cost_usd, listed)
+
+    def test_an_unknown_price_is_denied_in_zero_budget(self):
+        self.store.set_setting("modalita_costi", "zero_budget")
+        reservation = cost_governor.guard(self.store, _request(UNKNOWN))
+        self.assertEqual(reservation.decision, "deny")
+        self.assertIn("sconosciuto", reservation.reason)
+
+    def test_the_daily_rules_of_estimate_still_apply(self):
+        self.store.set_setting("modalita_costi", "zero_budget")
+        reservation = cost_governor.guard(self.store, _request())
+        self.assertEqual(reservation.decision, "deny")
+        self.assertIn("zero_budget", reservation.reason)
+
+    def test_the_rate_converts_against_us(self):
+        self.store.set_setting("governor.usd_per_eur", 2.0)
+        reservation = cost_governor.guard(self.store, _request())
+        self.assertGreaterEqual(reservation.estimated_cost_eur * 2, reservation.estimated_cost_usd)
+
+    def test_empty_or_invalid_settings_fall_back_to_the_defaults(self):
+        for value in ("", "abc", None):
+            with self.subTest(value=value):
+                self.store.set_setting("governor.monthly_cap_eur", value)
+                self.store.set_setting("governor.usd_per_eur", value)
+                self.assertEqual(cost_governor.monthly_cap_eur(self.store), 10.0)
+                self.assertEqual(cost_governor.usd_per_eur(self.store), 1.0)
+        for bad_rate in (0, -1):
+            self.store.set_setting("governor.usd_per_eur", bad_rate)
+            self.assertEqual(cost_governor.usd_per_eur(self.store), 1.0)
+        self.store.set_setting("governor.monthly_cap_eur", -5)
+        self.assertEqual(cost_governor.monthly_cap_eur(self.store), 0.0)
+
+
+class TestSettle(GuardCase):
+    def test_settle_writes_one_cost_row_and_the_month_grows(self):
+        reservation = cost_governor.guard(self.store, _request())
+        settlement = cost_governor.settle(reservation, {"tokensIn": 1000, "tokensOut": 1000})
+        self.assertEqual(settlement.cost_source, "listino")
+        self.assertEqual(settlement.reservation_id, reservation.id)
+        self.assertAlmostEqual(float(settlement.actual_cost_usd), 0.03, places=6)
+        rows = _cost_rows(self.store)
+        self.assertEqual(len(rows), 1)
+        self.assertIn(reservation.id, rows[0]["detail"])
+        self.assertAlmostEqual(self.store.spent_month(), 0.03, places=6)
+        self.assertTrue(self.store.ledger.verify()["ok"])
+
+    def test_settle_without_a_reservation_is_rejected(self):
+        issued = cost_governor.guard(self.store, _request())
+        forged = type(issued).from_dict({**issued.to_dict(), "id": "mai-emessa"})
+        with self.assertRaises(cost_governor.CostGateError):
+            cost_governor.settle(forged, {"tokensIn": 1})
+        self.assertEqual(_cost_rows(self.store), [])
+
+    def test_settling_twice_is_rejected(self):
+        reservation = cost_governor.guard(self.store, _request())
+        cost_governor.settle(reservation, {"tokensIn": 1, "tokensOut": 1})
+        with self.assertRaises(cost_governor.CostGateError):
+            cost_governor.settle(reservation, {"tokensIn": 1, "tokensOut": 1})
+        self.assertEqual(len(_cost_rows(self.store)), 1)
+
+    def test_a_declared_cost_wins(self):
+        reservation = cost_governor.guard(self.store, _request())
+        settlement = cost_governor.settle(reservation, {"tokensIn": 1, "costUsd": 0.5})
+        self.assertEqual(
+            (settlement.cost_source, float(settlement.actual_cost_usd)), ("dichiarato", 0.5)
+        )
+
+    def test_an_empty_usage_on_a_paid_model_is_not_zero(self):
+        for usage in ({}, None, {"tokensIn": None, "tokensOut": "", "costUsd": None}):
+            with self.subTest(usage=usage):
+                reservation = cost_governor.guard(self.store, _request())
+                settlement = cost_governor.settle(reservation, usage)
+                self.assertEqual(settlement.cost_source, "pessimistico")
+                self.assertEqual(settlement.actual_cost_usd, reservation.estimated_cost_usd)
+
+    def test_an_unknown_price_settles_at_the_highest_of_estimate_and_tokens(self):
+        reservation = cost_governor.guard(self.store, _request(UNKNOWN))
+        small = cost_governor.settle(reservation, {"tokensIn": 1, "tokensOut": 1})
+        self.assertEqual(small.actual_cost_usd, reservation.estimated_cost_usd)
+        reservation = cost_governor.guard(self.store, _request(UNKNOWN))
+        big = cost_governor.settle(reservation, {"tokensIn": 100000, "tokensOut": 100000})
+        self.assertGreater(big.actual_cost_usd, reservation.estimated_cost_usd)
+
+    def test_a_free_model_settles_at_zero(self):
+        reservation = cost_governor.guard(self.store, _request(("ollama", "qwen3.5:9b")))
+        settlement = cost_governor.settle(reservation, {"tokensIn": 10, "tokensOut": 10})
+        self.assertEqual((settlement.cost_source, settlement.actual_cost_usd), ("gratuito", 0))
+
+
+class TestSpentReadsTheLedger(GuardCase):
+    def test_spent_today_counts_every_role(self):
+        self.store.add_message("t", "tool", "fim", "", cost_usd=0.25, cost_source="listino")
+        self.store.add_message("t", "agent", "Dora", "", cost_usd=0.5, cost_source="listino")
+        self.assertAlmostEqual(self.store.spent_today(), 0.75, places=6)
+        self.assertAlmostEqual(self.store.spent_month(), 0.75, places=6)
+        self.assertEqual(len(_cost_rows(self.store)), 2)
+
+    def test_an_empty_store_has_spent_nothing(self):
+        self.assertEqual(self.store.spent_today(), 0)
+        self.assertEqual(self.store.spent_month(), 0)
+
+    def test_last_month_does_not_count(self):
+        self.store.add_message("t", "agent", "Dora", "", cost_usd=0.5, cost_source="listino")
+        next_month = dt.datetime.now() + dt.timedelta(days=32)
+        self.assertEqual(self.store.spent_month(next_month), 0)
+
+    def test_a_cost_written_only_in_the_ledger_counts(self):
+        cost_governor.record_unconfirmed(self.store.ledger, "wo-1", "operatore-1")
+        self.assertGreater(self.store.spent_month(), 0)
+        row = _cost_rows(self.store)[0]
+        self.assertEqual(row["outcome"], "non confermato")
+
+
+class TestUnconfirmedCounts(GuardCase):
+    """Un esito non confermato accettato a mano finisce nella spesa del mese."""
+
+    def _coordinator(self, ledger):
+        from types import SimpleNamespace
+
+        from ryzhuk_os.durable_execution import DurableExecutionCoordinator
+
+        closed = SimpleNamespace(position=3)
+        workflow = SimpleNamespace(acknowledge_unconfirmed_execution=lambda *_a, **_k: closed)
+        bridge = SimpleNamespace(work_orders=SimpleNamespace(repository=None))
+        return DurableExecutionCoordinator(workflow, bridge, ledger=ledger)
+
+    def test_acknowledging_writes_a_pessimistic_cost(self):
+        coordinator = self._coordinator(self.store.ledger)
+        coordinator.acknowledge_unconfirmed("wo-7", 3, operator_id="op", reason="controllato")
+        rows = _cost_rows(self.store)
+        self.assertEqual([row["outcome"] for row in rows], ["non confermato"])
+        self.assertIn("wo-7", rows[0]["detail"])
+        self.assertGreater(self.store.spent_month(), 0)
+
+    def test_without_a_ledger_nothing_breaks(self):
+        coordinator = self._coordinator(None)
+        coordinator.acknowledge_unconfirmed("wo-7", 3, operator_id="", reason="")
+        self.assertEqual(_cost_rows(self.store), [])
+
+
+class TestFxWarning(GuardCase):
+    def test_a_rate_never_set_warns(self):
+        self.assertIn("cambio", cost_governor.fx_warning(self.store))
+
+    def test_a_fresh_rate_does_not_warn(self):
+        self.store.set_setting("governor.usd_per_eur", 1.08)
+        self.assertEqual(cost_governor.fx_warning(self.store), "")
+
+    def test_a_rate_older_than_30_days_warns_and_reaches_the_reservation(self):
+        self.store.set_setting("governor.usd_per_eur", 1.08)
+        later = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=31)
+        warning = cost_governor.fx_warning(self.store, now=later)
+        self.assertIn("30 giorni", warning)
+        reservation = cost_governor.guard(self.store, _request(when=later))
+        self.assertEqual(reservation.fx_warning, warning)
+
+
+class _NeverCalled:
+    """Un modello finto che registra ogni chiamata: qui non deve riceverne."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self, *args, **kwargs):
+        self.calls += 1
+        return {"tokensIn": 1, "tokensOut": 1}
+
+
+class TestHubPassesThroughGuard(GuardCase):
+    def setUp(self):
+        super().setUp()
+        from ryzhuk_os import cognitive_service, providers
+        from ryzhuk_os.hub import Hub
+
+        self.hub = Hub(self.store, lambda _event: None)
+        self.agent = self.store.add_agent(
+            name="Dora", kind="api", provider=LISTED[0], model=LISTED[1]
+        )
+        self.inbox: list = []
+        original_enqueue = cognitive_service.SERVICE.enqueue
+        cognitive_service.SERVICE.enqueue = self.inbox.append
+        self.addCleanup(setattr, cognitive_service.SERVICE, "enqueue", original_enqueue)
+        original_run = providers.run
+        self.fake = _NeverCalled()
+        providers.run = self.fake
+        self.addCleanup(setattr, providers, "run", original_run)
+        self.guarded: list = []
+        original_guard = cost_governor.guard
+
+        def counting_guard(store, request, **kwargs):
+            reservation = original_guard(store, request, **kwargs)
+            self.guarded.append(reservation)
+            return reservation
+
+        cost_governor.guard = counting_guard
+        self.addCleanup(setattr, cost_governor, "guard", original_guard)
+
+    def _override(self, decision: str, reason: str) -> None:
+        from ryzhuk_os import behavior_profiles
+
+        original = behavior_profiles.check_governor_override
+        behavior_profiles.check_governor_override = lambda *_args: (decision, reason)
+        self.addCleanup(setattr, behavior_profiles, "check_governor_override", original)
+        self.hub._resolve_behavior = lambda agent, mission_thread="": ("profilo", {})
+
+    def test_an_override_ask_stays_ask_through_guard(self):
+        self._override("ask", "profilo comportamento: paid_api_policy=ask")
+        reason = self.hub._governor_check(self.agent)
+        self.assertIn("paid_api_policy=ask", reason)
+        self.assertEqual(len(self.guarded), 1)
+        self.assertEqual([item.kind for item in self.inbox], ["cost"])
+
+    def test_a_cap_deny_wins_over_an_override_ask(self):
+        self.store.set_setting("governor.monthly_cap_eur", 0)
+        self._override("ask", "profilo comportamento: paid_api_policy=ask")
+        reason = self.hub._governor_check(self.agent)
+        self.assertIn("tetto del mese", reason)
+        self.assertEqual(self.inbox, [])
+
+    def test_allow_goes_through_and_leaves_nothing_in_the_inbox(self):
+        self.assertEqual(self.hub._governor_check(self.agent), "")
+        self.assertEqual(self.guarded[0].decision, "allow")
+        self.assertEqual(self.inbox, [])
+
+    def test_over_the_cap_the_model_is_never_called(self):
+        self.store.set_setting("governor.monthly_cap_eur", 0)
+        self.hub.say_to_agent(self.agent["id"], "ciao")
+        thread = "agent:" + self.agent["id"]
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if any(m["role"] == "error" for m in self.store.messages(thread)):
+                break
+            time.sleep(0.05)
+        errors = [m for m in self.store.messages(thread) if m["role"] == "error"]
+        self.assertTrue(errors)
+        self.assertIn("tetto del mese", errors[0]["text"])
+        self.assertEqual(self.fake.calls, 0)
 
 
 if __name__ == "__main__":

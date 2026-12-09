@@ -3,16 +3,25 @@
 `estimate()` e' l'unico punto che decide se una chiamata a pagamento parte,
 aspetta una persona o si ferma. Non calcola prezzi da solo: chiama
 `pricing.rates()`/`pricing.cost()`, che restano l'unica fonte del numero.
+
+S01, porta unica dei costi: `guard()` riserva la spesa stimata PRIMA della
+chiamata e la confronta con il tetto del mese in euro; `settle()` chiude la
+riserva DOPO, con il costo vero, e scrive l'unica voce di costo nel registro
+firmato (`ledger.py`). Un prezzo sconosciuto non vale mai zero: si usa la
+tariffa piu' alta del listino (stima pessimistica).
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import threading
+import time
+import uuid
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
 from . import permissions, pricing
-from .contracts.costs import CostEstimate
+from .contracts.costs import CostEstimate, CostLedgerEntry, Reservation, Settlement
 
 
 @dataclass(frozen=True)
@@ -142,3 +151,319 @@ def estimate(store, request: GovernorRequest) -> CostEstimate:
 
 def _dec(value: float) -> Decimal:
     return Decimal(str(round(value, 6)))
+
+
+# ------------------------------------------------ S01: porta unica dei costi
+#
+# Idea da litellm/litellm/proxy/hooks/model_max_budget_limiter.py (@670d582):
+# il tetto si controlla PRIMA della chiamata, sommando la spesa gia' fatta nel
+# periodo. Qui in piu' contano anche le riserve aperte, cosi' due chiamate in
+# parallelo non passano entrambe sotto un tetto che insieme superano.
+#
+# Idea da pydantic-ai/pydantic_ai_slim/pydantic_ai/usage.py:194-198 (@3fe2194):
+# un valore assente resta «non noto», distinto da zero. Qui un prezzo o un uso
+# sconosciuti diventano una stima pessimistica, mai una chiamata gratis.
+
+FREE_PROVIDERS = frozenset({"ollama"})
+RESERVATION_TTL_S = 900  # una riserva aperta pesa sul tetto per 15 minuti
+_SETTLE_WINDOW_S = 24 * 3600  # e si puo' chiudere entro un giorno
+FX_STALE_DAYS = 30
+_CAP_DEFAULT = 10.0
+_FX_DEFAULT = 1.0
+_NOMINAL_USAGE = {"tokensIn": 800, "tokensOut": 400}
+_SIX = Decimal("0.000001")
+
+# id della riserva -> (store, riserva, agente minimo, istante di emissione)
+_OPEN: dict[str, tuple] = {}
+_OPEN_LOCK = threading.Lock()
+
+
+class CostGateError(ValueError):
+    """Una riserva chiusa due volte, mai emessa o negata: il saldo non si scrive."""
+
+
+def _number(value) -> float:
+    """Un numero dall'uso del fornitore; vuoto, assente o illeggibile vale 0."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    return number if number == number and number > 0 else 0.0  # niente NaN
+
+
+def _ceil6(value) -> Decimal:
+    """Arrotonda in su a sei decimali: il conto si fa sempre a nostro sfavore."""
+    try:
+        amount = Decimal(str(value))
+    except InvalidOperation:
+        return Decimal("0")
+    if not amount.is_finite():
+        return Decimal("0")
+    return max(Decimal("0"), amount.quantize(_SIX, rounding=ROUND_CEILING))
+
+
+def monthly_cap_eur(store) -> float:
+    """Il tetto del mese in euro: 10 se vuoto o illeggibile, 0 se negativo."""
+    cap = permissions.setting(store, "governor.monthly_cap_eur")
+    try:
+        cap = float(cap)
+    except (TypeError, ValueError):
+        return _CAP_DEFAULT
+    if cap != cap:
+        return _CAP_DEFAULT
+    return cap if cap > 0 else 0.0
+
+
+def usd_per_eur(store) -> float:
+    """Dollari per un euro: 1,0 (prudente) se vuoto, illeggibile o non positivo."""
+    rate = permissions.setting(store, "governor.usd_per_eur")
+    try:
+        rate = float(rate)
+    except (TypeError, ValueError):
+        return _FX_DEFAULT
+    return rate if rate == rate and 0 < rate < float("inf") else _FX_DEFAULT
+
+
+def fx_warning(store, now: dt.datetime | None = None) -> str:
+    """Un avviso se il cambio non e' mai stato scritto o ha piu' di 30 giorni."""
+    updated = store.setting_updated_at("governor.usd_per_eur")
+    if updated is None:
+        return (
+            "il cambio dollari per euro non e' mai stato impostato: uso 1,0,"
+            " che conta la spesa per eccesso"
+        )
+    now = now or dt.datetime.now(dt.timezone.utc)
+    if now.tzinfo is None:
+        now = now.astimezone()
+    if now.timestamp() - float(updated) > FX_STALE_DAYS * 86400:
+        return (
+            f"il cambio dollari per euro e' fermo da piu' di {FX_STALE_DAYS} giorni:"
+            " aggiornalo nelle impostazioni"
+        )
+    return ""
+
+
+def is_free(provider: str, model: str) -> bool:
+    """Un modello locale o dichiarato gratuito: nessuna spesa, nessun tetto."""
+    model = (model or "").strip()
+    return (
+        (provider or "").strip() in FREE_PROVIDERS
+        or model.endswith(":free")
+        or model == "openrouter/free"
+    )
+
+
+def _pessimistic_rates() -> dict:
+    """La tariffa piu' alta del listino, entrata e uscita prese separatamente."""
+    rows = [row for models in pricing.TABLE.values() for row in models.values()]
+    return {
+        "in": max(float(row["in"]) for row in rows),
+        "out": max(float(row["out"]) for row in rows),
+    }
+
+
+def pessimistic_cost_usd(usage: dict | None) -> float:
+    """Dollari per quell'uso alla tariffa piu' alta: mai zero, nemmeno a uso vuoto."""
+    usage = usage or {}
+    tokens_in = _number(usage.get("tokensIn")) or _NOMINAL_USAGE["tokensIn"]
+    tokens_out = _number(usage.get("tokensOut")) or _NOMINAL_USAGE["tokensOut"]
+    rates = _pessimistic_rates()
+    return round((tokens_in * rates["in"] + tokens_out * rates["out"]) / 1_000_000, 6)
+
+
+def _open_usd(store, now: float) -> float:
+    with _OPEN_LOCK:
+        return sum(
+            float(entry[1].estimated_cost_usd)
+            for entry in _OPEN.values()
+            if entry[0] is store and now - entry[3] < RESERVATION_TTL_S
+        )
+
+
+def _agent_card(agent: dict | None) -> dict | None:
+    """Solo id, nome, servizio e modello: la credenziale non esce da qui."""
+    if not agent:
+        return None
+    return {key: str(agent.get(key) or "") for key in ("id", "name", "provider", "model")}
+
+
+def _log_decision(store, reservation: Reservation, agent: dict | None) -> None:
+    """Una riga per ogni ask o deny: identificativi e importi, mai testo della chiamata."""
+    detail = (
+        f"riserva {reservation.id}: {reservation.provider}/{reservation.model},"
+        f" stima {reservation.estimated_cost_eur} EUR, mese {reservation.month_spent_eur}"
+        f" su {reservation.monthly_cap_eur} EUR"
+    )
+    store.ledger.write(
+        "costo: riserva",
+        reservation.decision,
+        actor="agente" if agent else "sistema",
+        agent=_agent_card(agent),
+        detail=detail,
+        why=reservation.reason,
+    )
+
+
+def _source_and_estimate(request: GovernorRequest, when: dt.datetime) -> tuple[str, float]:
+    if is_free(request.provider, request.model):
+        return "gratuito", 0.0
+    usage = _usage(request)
+    if pricing.rates(request.provider, request.model, when) is not None:
+        return "listino", pricing.cost(usage, request.provider, request.model, when)[0]
+    return "pessimistico", pessimistic_cost_usd(usage)
+
+
+def guard(
+    store, request: GovernorRequest, *, agent: dict | None = None, purpose: str = ""
+) -> Reservation:
+    """La porta unica: riserva la spesa stimata prima della chiamata.
+
+    `allow` lascia la riserva aperta (pesa sul tetto finche' `settle()` o
+    `release()` non la chiudono, al massimo 15 minuti); `ask` e `deny` non
+    riservano nulla e lasciano una riga nel registro firmato. Le regole di
+    `estimate()` (escalation, zero_budget, tetti del giorno e della missione,
+    soglia di conferma) restano tutte valide: il tetto del mese si aggiunge.
+    """
+    when = request.when or dt.datetime.now(dt.timezone.utc)
+    now = time.time()
+    source, estimate_usd = _source_and_estimate(request, when)
+    fx = Decimal(str(usd_per_eur(store)))
+    month_usd = float(store.spent_month(when)) + _open_usd(store, now)
+    month_eur = _ceil6(Decimal(str(month_usd)) / fx)
+    estimate_eur = _ceil6(Decimal(str(estimate_usd)) / fx)
+    cap_eur = _ceil6(monthly_cap_eur(store))
+
+    base = estimate(store, request)
+    decision, reason = base.decision, base.reason
+    mode = str(permissions.setting(store, "modalita_costi") or "budget_protetto")
+    if decision != "deny" and source == "pessimistico" and mode == "zero_budget":
+        decision = "deny"
+        reason = "zero_budget: prezzo sconosciuto, la chiamata potrebbe essere a pagamento"
+    if decision != "deny" and estimate_eur > 0 and month_eur + estimate_eur > cap_eur:
+        decision = "deny"
+        reason = (
+            f"tetto del mese raggiunto: {month_eur:.2f} EUR spesi o riservati,"
+            f" questa chiamata ne stima {estimate_eur:.4f}, il tetto e' {cap_eur:.2f} EUR"
+        )
+
+    created = dt.datetime.fromtimestamp(now, dt.timezone.utc)
+    expires = created + dt.timedelta(seconds=RESERVATION_TTL_S)
+    reservation = Reservation(
+        id="ris-" + uuid.uuid4().hex[:16],
+        provider=request.provider or "sconosciuto",
+        model=request.model or "sconosciuto",
+        estimated_cost_usd=_ceil6(estimate_usd),
+        estimated_cost_eur=estimate_eur,
+        month_spent_eur=month_eur,
+        monthly_cap_eur=cap_eur,
+        usd_per_eur=fx,
+        decision=decision,
+        reason=reason,
+        estimate_source=source,
+        agent_id=str((agent or {}).get("id") or ""),
+        purpose=purpose,
+        fx_warning=fx_warning(store, now=when),
+        created_at=created.isoformat().replace("+00:00", "Z"),
+        expires_at=expires.isoformat().replace("+00:00", "Z"),
+    )
+    if decision == "allow":
+        with _OPEN_LOCK:
+            _OPEN[reservation.id] = (store, reservation, _agent_card(agent), now)
+    else:
+        _log_decision(store, reservation, agent)
+    return reservation
+
+
+def release(reservation: Reservation) -> None:
+    """Chiude una riserva senza spesa (la chiamata non e' partita)."""
+    with _OPEN_LOCK:
+        _OPEN.pop(reservation.id, None)
+
+
+def forget_reservations(store) -> None:
+    """Toglie tutte le riserve aperte di quell'archivio (fine prova, chiusura)."""
+    with _OPEN_LOCK:
+        for key in [key for key, entry in _OPEN.items() if entry[0] is store]:
+            del _OPEN[key]
+
+
+def _actual_cost(reservation: Reservation, usage: dict) -> tuple[float, str]:
+    declared = _number(usage.get("costUsd"))
+    if declared > 0:
+        return declared, "dichiarato"
+    if reservation.estimate_source == "gratuito":
+        return 0.0, "gratuito"
+    tokens = _number(usage.get("tokensIn")) + _number(usage.get("tokensOut"))
+    estimated = float(reservation.estimated_cost_usd)
+    if tokens <= 0:
+        # Nessun uso dichiarato su un modello a pagamento: vale la stima, mai zero.
+        return estimated or pessimistic_cost_usd({}), "pessimistico"
+    clean = {
+        key: int(_number(usage.get(key)))
+        for key in ("tokensIn", "tokensOut", "cacheRead", "cacheWrite")
+    }
+    if pricing.rates(reservation.provider, reservation.model) is not None:
+        return pricing.cost(clean, reservation.provider, reservation.model)[0], "listino"
+    return max(estimated, pessimistic_cost_usd(clean)), "pessimistico"
+
+
+def settle(reservation: Reservation, usage: dict | None) -> Settlement:
+    """Chiude la riserva con il costo vero e scrive l'unica voce di costo.
+
+    Solo una riserva emessa da `guard()`, ancora aperta, si puo' chiudere: una
+    riserva negata, inventata o gia' chiusa e' rifiutata e non scrive niente.
+    Dell'uso si leggono solo i numeri: ogni altro campo resta fuori.
+    """
+    with _OPEN_LOCK:
+        entry = _OPEN.pop(reservation.id, None)
+    if entry is None or time.time() - entry[3] > _SETTLE_WINDOW_S:
+        raise CostGateError("riserva sconosciuta, negata o gia' chiusa: nessun costo registrato")
+    store, issued, agent, _ = entry
+    usage = usage if isinstance(usage, dict) else {}
+    actual, source = _actual_cost(issued, usage)
+    cost_entry = CostLedgerEntry(
+        id="costo-" + uuid.uuid4().hex[:16],
+        provider=issued.provider,
+        model=issued.model,
+        role="agent" if agent else "",
+        input_tokens=int(_number(usage.get("tokensIn"))),
+        output_tokens=int(_number(usage.get("tokensOut"))),
+        cached_tokens=int(_number(usage.get("cacheRead"))),
+        estimated_cost=issued.estimated_cost_usd,
+        actual_cost=_ceil6(actual),
+        reservation_id=issued.id,
+        cost_source=source,
+    )
+    store.record_cost(cost_entry, agent=agent)
+    return Settlement(
+        reservation_id=issued.id,
+        provider=issued.provider,
+        model=issued.model,
+        actual_cost_usd=cost_entry.actual_cost,
+        cost_source=source,
+        input_tokens=cost_entry.input_tokens,
+        output_tokens=cost_entry.output_tokens,
+        cached_tokens=cost_entry.cached_tokens,
+        ledger_entry_id=cost_entry.id,
+    )
+
+
+def record_unconfirmed(ledger, work_order_id: str, operator_id: str) -> dict:
+    """Una chiamata accettata a mano senza esito noto: conta come spesa pessimistica.
+
+    La usa `acknowledge_unconfirmed` del flusso durevole: chi conferma non sa
+    se il fornitore ha addebitato, quindi la spesa si scrive per eccesso.
+    """
+    amount = _ceil6(pessimistic_cost_usd({}))
+    operator = str(operator_id or "operatore")[:64]
+    entry = CostLedgerEntry(
+        id="costo-" + uuid.uuid4().hex[:16],
+        provider="sconosciuto",
+        model="sconosciuto",
+        task_id=str(work_order_id or "")[:64],
+        estimated_cost=amount,
+        actual_cost=amount,
+        reason=f"esito non confermato, accettato da {operator}",
+        cost_source="pessimistico",
+    )
+    return ledger.write_cost(entry, outcome="non confermato")
