@@ -1,6 +1,0 @@
-# Errori della tappa S13 (turno T5)
-
-| # | Errore | Gravità | Fase/Task | Regola applicata |
-|---|---|---|---|---|
-| 41 | Prima stesura di `squad-event.schema.json` con `unevaluatedProperties: false` dentro ogni ramo di `oneOf`: in Draft 2020-12 il ramo non vede i campi comuni valutati dal livello sopra, quindi ogni evento valido sarebbe stato rifiutato. Visto rileggendo lo schema, prima del primo test | Banale | S13 | `unevaluatedProperties` si mette al livello che vede tutti i campi (radice con `oneOf`); `tests/contracts/test_squad_events.py::TestSchema::test_samples_are_valid_and_broken_ones_are_not` lo controlla con un esempio valido e uno con un campo in più per ogni `kind` |
-| 42 | `tests/test_ryzhuk_os.py::TestCodeHttp::test_completion_is_available_over_http` va in ERROR (guardia di rete di I13: `api.deepseek.com` da `completion.fim_suggestions`) quando si esegue tutto il file in locale; da solo passa, in CI passa. Succede uguale su `main` 0dd69a7, quindi non nasce da S13 | Medio | S13 (trovato), I13/test esistenti (causa) | Nessun controllo ancora: va cercato quale test prima lascia un fornitore `deepseek` configurato nello `STORE` condiviso (dipendenza dall'ordine). Da assegnare dalla regia |

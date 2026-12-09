@@ -17,7 +17,8 @@ in `docs/STATO-SVILUPPO.md`; i confini di sicurezza in `docs/architecture/`.
 | Segreti | `vault.py`, `vault_key.py`, `secret_broker.py`, sigillatura in `store.py`, `local_vault/` |
 | Archivio e flussi | `store.py` (`Store`), `workflows.py` (`WorkflowStore`), `tool_catalog.py` (`ToolCatalog`), `governor.py` (`Governor`) |
 | Contratti tra moduli | `contracts/` (anche `bridge.py`, ponti verso programmi esterni), `schemas/`, registro verificato da `scripts/verify_contract_registry.py` |
-| Weave: transazioni e claim | `weave_ibct.py` (transazioni IBCT con approvazione), `weave_claims.py` (claim semantici con scadenza), sopra `weave_gateway.py` (scrittura con `expected_sha256`) |
+| Weave: transazioni e claim | `weave_ibct.py` (transazioni IBCT con approvazione, rebase e recovery), `weave_rules.py` (classificazione e protezioni di §12), `weave_feed.py` (diario append-only e feed causale), `weave_assign.py` (assegnazione manuale, automatica, mista), `weave_claims.py` (claim semantici con scadenza), sopra `weave_gateway.py` (scrittura con `expected_sha256`) |
+| Eventi della squadra | `schemas/contracts/squad-event.schema.json` (`rz.event.squad_event`, 9 `kind`); `SquadEventGate` in `event_buffer.py` (schema, un invio per `event_id`, nessuna chiave del vault, dead-letter senza payload), chiamato da `publish` in `server.py`; `Store.credential_secrets()` |
 | Bacheca e canali | `contracts/channel.py` (Channel, BoardPost, `visible_to`); un solo filtro in `context_builder.board_block` |
 | Guardia di rete nei test | `tests/guardia_rete.py` + `conftest.py`: connessioni non locali vietate |
 | Ponti verso programmi esterni | `bridge_process.py` (esecuzione senza shell, ambiente ridotto, uscita limitata), `weave_bridge.py` (Weave v0.7.1); finti in `tests/fakes/` |
