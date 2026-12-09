@@ -1,7 +1,7 @@
 # Spec di design: area «Progetti» (riprendere progetti di altri)
 
 Stato: approvata dal capo il 09/12/2026, con le risposte consigliate alle 4 domande della sez. 14 (1a, 2a, 3a, 4a: `gh` e `tree-sitter-language-pack` approvati). Piano: PG0 è divisa in PG0a e PG0b (vedi il piano, sez. 2ter).
-Base: `docs/idee/quaderno.md` (richiesta e 4 scelte, non si riaprono) e `riuso.md` (ricerca del riuso).
+Base: `docs/idee/quaderno.md` (richiesta e 4 scelte, non si riaprono) e `docs/riuso/progetti.md` (ricerca del riuso).
 Codice letto a `main` = `a50fb18` (S08, #27). I giri precedenti erano a `71f2a20`: la differenza è `permissions.py` (+10 righe da `:229`, `weave_scrittura`) e cinque file nuovi `weave_live*.py`; i `file:riga` di `permissions.py` sono riportati a `a50fb18`, gli altri sono invariati. Ogni `file:riga` è stato ricontrollato con grep su quel solo commit. Inventario delle uscite verso modelli e servizi esterni: `docs/superpowers/specs/2026-12-09-progetti-uscite.md`, accanto a questo spec.
 Le tappe vanno nel piano `docs/superpowers/plans/2026-12-08-plancia-squadra.md` dopo S19, tranne PG0, che non dipende da S19.
 
@@ -154,7 +154,7 @@ La mappa è gratis: niente rete, niente modelli. Si calcola alla prima apertura 
 - **Python:** S09 usa `ast` per Python (piano, riga 157). La mappa fa lo stesso per Python e usa Tree-sitter per
   gli altri linguaggi.
 - **Classifica dei file importanti:** come Aider (`aider/repomap.py`: `get_tags_raw` `:279`,
-  `get_ranked_tags` `:365`, `nx.pagerank` `:525`, `to_tree` `:748`; righe da `riuso.md`, da ricontrollare al
+  `get_ranked_tags` `:365`, `nx.pagerank` `:525`, `to_tree` `:748`; righe da `docs/riuso/progetti.md`, da ricontrollare al
   momento della copia). Grafo: un arco da A a B se A usa un simbolo definito in B. PageRank scritto in stdlib
   (iterazione delle potenze, smorzamento 0,85, al massimo 100 giri o fino a variazione < 1e-6). Niente
   `networkx`, `diskcache`, `tqdm`.
@@ -168,7 +168,7 @@ La mappa è gratis: niente rete, niente modelli. Si calcola alla prima apertura 
 ### 3.3 Versioni di Tree-sitter per Python 3.10
 - Tree-sitter è approvato dal capo per S09 (`docs/idee/quaderno.md:48`; piano, riga 29). S09 lo aggiunge a
   `pyproject.toml`. La mappa lo riusa e non aggiunge nulla.
-- Limiti da fissare (da `riuso.md`): `tree-sitter>=0.25,<0.27` e `tree-sitter-language-pack>=1.9,<2`. Motivo:
+- Limiti da fissare (da `docs/riuso/progetti.md`): `tree-sitter>=0.25,<0.27` e `tree-sitter-language-pack>=1.9,<2`. Motivo:
   `tree-sitter` 0.27.0 e `tree-sitter-language-pack` 2.x chiedono Python 3.11 o più recente.
   Fonti: https://pypi.org/project/tree-sitter/ e https://github.com/xberg-io/tree-sitter-language-pack.
 - Attenzione: l'approvazione del capo copre «Tree-sitter» (piano, righe 29-31); S09 non dice quale pacchetto di
@@ -180,7 +180,7 @@ La mappa è gratis: niente rete, niente modelli. Si calcola alla prima apertura 
   `code_index.extract_symbols` (`:99`) e lo dice nella scheda («simboli approssimati»).
 
 ### 3.4 Come si avvia e come si testa (euristiche nostre)
-Nessuno lo fa in modo affidabile (`riuso.md`, riga 9): lo scriviamo noi. Ogni ricetta porta la
+Nessuno lo fa in modo affidabile (`docs/riuso/progetti.md`, riga 9): lo scriviamo noi. Ogni ricetta porta la
 fonte (file e riga) e una confidenza `alta`, `media` o `bassa`. Niente viene eseguito.
 
 | Fonte | Avvio | Test | Confidenza |
@@ -322,7 +322,7 @@ fonte (file e riga) e una confidenza `alta`, `media` o `bassa`. Niente viene ese
   `^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$`, con `.` e `..` come nome del repo rifiutati.
 - Copia: `gh repo clone <proprietario>/<repo> <cartella> -- --filter=blob:none` se `gh` c'è, altrimenti
   `git clone --filter=blob:none <url> <cartella>`. Il filtro tiene la storia (serve alla sezione 3.5) e scarica i
-  contenuti dei file solo quando servono (https://git-scm.com/docs/git-clone, opzione `--filter`). `riuso.md`
+  contenuti dei file solo quando servono (https://git-scm.com/docs/git-clone, opzione `--filter`). `docs/riuso/progetti.md`
   proponeva `--depth 1`: perde la storia, quindi no.
 - La cartella di destinazione: domanda aperta 1.
 - Il lavoro va sempre su branch nostri `ryzhuk/<breve-descrizione>`, mai sul branch principale del progetto. Sulla
@@ -398,7 +398,7 @@ fonte (file e riga) e una confidenza `alta`, `media` o `bassa`. Niente viene ese
   apertura. Fino ad allora vale la scelta vecchia sulle voci rimaste uguali.
 - **Limite onesto:** Claude Code e Codex leggono da soli `CLAUDE.md` e `AGENTS.md` della cartella in cui girano
   (https://code.claude.com/docs/en/memory; https://learn.chatgpt.com/docs/agent-configuration/agents-md). Con
-  `ignora` va spenta anche quella lettura. Per Codex si prova `project_doc_max_bytes = 0` (la chiave è in `riuso.md`, riga 35; l'effetto dello zero va
+  `ignora` va spenta anche quella lettura. Per Codex si prova `project_doc_max_bytes = 0` (la chiave è in `docs/riuso/progetti.md`, riga 35; l'effetto dello zero va
   verificato nella tappa). Per Claude
   Code non ho trovato un'opzione verificata: la tappa PG6 la cerca nella documentazione; se non c'è, il capo vede
   «le regole del progetto potrebbero essere lette dall'agente esterno».
@@ -628,7 +628,7 @@ Commit: per ogni riga C il commit si fissa al momento della copia (aider, grep-a
 
 Escluso: AutoCodeRover (licenza Sonar Source-Available), SCIP (sproporzionato), Moatless e Continue (dipendenze
 pesanti o TypeScript: solo idee), Serena (app GPL-3.0; solo `src/solidlsp/` è MIT, fuori dallo spec), repomix e
-gitingest (basta `git clone`). Fonte: `riuso.md`.
+gitingest (basta `git clone`). Fonte: `docs/riuso/progetti.md`.
 
 ## 11. Tappe proposte (PG0 subito, le altre dopo S19)
 

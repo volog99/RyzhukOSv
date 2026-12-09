@@ -128,6 +128,21 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   avrebbe un token suo; consigliato farlo in S14b (insieme al pulsante «Approva piano» con `planHash`). Se non si fa,
   chi ha il token può approvare comunque dalla rotta della Inbox: il rischio non cresce, ma la regola «solo il capo»
   non è dimostrabile.
+- **(09/12/2026, PG0a) Limiti del recinto degli agenti** (`ryzhuk_os/enclosure.py`; prova in
+  `tests/test_recinto.py`):
+  - la barriera vera c'è solo con Docker acceso: i comandi scelti da un modello girano nel contenitore, con montata
+    solo la cartella di lavoro. Con Docker spento ogni comando chiede il sì del capo (permesso `fuori_recinto`, di
+    base «chiede»); se il capo lo accende, i comandi girano con i suoi permessi e possono leggere `data/`;
+  - una CLI aggiunta dal capo (agente `terminal` senza `createdBy`) gira fuori dal contenitore: le si toglie la
+    plancia come cartella, ma con un percorso assoluto legge ancora `data/fernet.key`
+    (`test_limite_una_cli_del_capo_non_claude_legge_ancora_con_percorso_assoluto`);
+  - Claude Code riceve con `--settings` i deny `Read`/`Edit` su `data/**` e sulla radice della plancia. Per la
+    documentazione ufficiale (https://code.claude.com/docs/en/permissions.md) quei deny non fermano un sottoprocesso
+    (uno script Python o Node che apre il file da sé): serve il sandbox di Claude Code o Docker;
+  - «comandi» (B10, `run_commands`) con `shellCwd` sulla radice resta fuori da PG0a: `cat` consentito può leggere
+    `data/`. Per la tappa che tocca `tools.py`;
+  - `provider_executor.py` (`_run_terminal`, senza gate) è usato solo da `scripts/weave_real_provider_smoke.py`, non
+    dalla plancia; se entra nella plancia deve passare dal recinto.
 
 ## Domande chiuse (08/12/2026)
 - **09/12/2026 — Guardia di rete nei test:** chiusa, fatta in I13 (PR #20): `tests/guardia_rete.py` blocca ogni connessione verso host non locali in pytest e in `unittest discover`.
