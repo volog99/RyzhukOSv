@@ -64,7 +64,7 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
 - **(09/12/2026, T4) Bacheca non collegata:** `server.py:264` crea `OrganizationCoordinator` senza `board=`, quindi oggi la bacheca non entra in nessun prompt in produzione. Da collegare (S14a/S13).
 - **(09/12/2026, T4) Banali di S06 non corretti** (`weave_ibct.py`, `weave_gateway.py`): fine riga CRLF/LF misti riscrivono tutto il file; il ramo `expected_sha256` del gateway non verifica `base_text == current`; `approval_check` è chiamato prima del controllo di stato; `agent_id` non è normalizzato (strip); `current_text()` è riletto fuori dal `try` dopo la scrittura; l'fsync della cartella dopo `os.replace` dà REJECTED con «file intatto» ma il file è cambiato; l'id automatico `weave-tx-N` può collidere con id scelti. Per S07/S08.
 - **(09/12/2026, I13) Limite della guardia di rete:** un singolo file lanciato con `python -m unittest tests.test_x` non ha la guardia (vale con pytest e con `unittest discover`).
-- **(09/12/2026, T4) Controlli automatici da aggiungere (da t4.md):** `python -m scripts.mypy_baseline` in `.githooks/pre-push` (errore 34); controllo che i file nuovi sotto `tests/` non siano ignorati da `.gitignore` (errore 30, `_*.py`).
+- **(09/12/2026, T4) `mypy_baseline` nel pre-push:** non aggiunto, in locale supera 150 s (limite voluto 20 s). Da rivalutare se `mypy_baseline` diventa incrementale sui soli file toccati.
 
 ## Domande chiuse (08/12/2026)
 - **09/12/2026 — Guardia di rete nei test:** chiusa, fatta in I13 (PR #20): `tests/guardia_rete.py` blocca ogni connessione verso host non locali in pytest e in `unittest discover`.
