@@ -55,6 +55,13 @@ _GLOBAL_OWNER_PROFILE = {
 
 
 class TestBehaviorAuditIsSerializedNotLogged(HubCase):
+    def setUp(self):
+        super().setUp()
+        # niente rete: tiktoken scaricherebbe l'encoding da un host esterno
+        patcher = mock.patch("ryzhuk_os.hub._encoding", return_value=None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_a_priced_turn_writes_a_serialized_audit_in_the_cost_ledger(self):
         self.install(FakeProvider())
         agent = self.store.add_agent(name="Dora", provider="anthropic", model="claude-sonnet-5")

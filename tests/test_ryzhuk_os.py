@@ -904,6 +904,8 @@ class HubCase(unittest.TestCase):
         self.original_run = providers.run
 
     def tearDown(self):
+        # I13: un turno ancora in corso chiamerebbe il vero provider dopo il ripristino
+        _wait_for(lambda: not self.hub.jobs, 5)
         providers.run = self.original_run
 
     def install(self, fake: FakeProvider) -> FakeProvider:
@@ -8227,7 +8229,8 @@ class TestCompletion(unittest.TestCase):
         (self.root / "lib.py").write_text(
             "def saluta(nome):\n    return 'ciao'\n", encoding="utf-8"
         )
-        out = completion.complete(store, self.root, "def saluta(", len("def saluta("))
+        with mock.patch.object(completion, "_fim_credential", return_value=None):
+            out = completion.complete(store, self.root, "def saluta(", len("def saluta("))
         self.assertIn("nome", out)
 
     def test_complete_prefers_fim_when_a_key_exists(self):
