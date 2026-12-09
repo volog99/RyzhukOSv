@@ -226,6 +226,16 @@ CAPABILITIES: list[Capability] = [
         default=OFF,
         danger=1,
     ),
+    Capability(
+        "weave_scrittura",
+        "Strumenti",
+        "Lavorare sul progetto condiviso (Weave)",
+        "Aprire una sessione sul progetto condiviso, prenotare file, proporre"
+        " modifiche, farle verificare e promuoverle. Nessuna scrittura diretta:"
+        " ogni modifica passa dal gateway e da un'approvazione.",
+        default=OFF,
+        danger=2,
+    ),
     # -- il computer
     Capability(
         "schermo",
