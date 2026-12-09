@@ -182,6 +182,12 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   - da sistemare in una tappa che può toccare `index.html`: il suggerimento «Usa {prompt} negli argomenti» (riga
     5637 circa) è falso per le CLI `.cmd`/`.bat` su Windows, dove `{prompt}` negli argomenti si rifiuta (solo stdin).
 
+## Più squadre congelata come bozza (09/12/2026)
+- **Decisione:** il capo congela la spec «Più squadre» come bozza di direzione, non approvata: `docs/superpowers/specs/2026-12-09-piu-squadre-bozza.md`.
+- **Motivo:** 12 giri di critica, voti 8, 8, 8, 7, 6, 5; le falle sono quasi tutte preesistenti o legate a codice futuro.
+- **Prossimo passo:** riverifica della spec a S19, quando esisterà il codice da cui dipende.
+- **Debito attuale:** `hub.py:953`, `Hub._terminal_for` chiama `sandbox.wrap` senza `strict`: con Docker spento la shell parte sull'host e ha solo il gate `fuori_recinto`. Proposto per PG0b.
+
 ## Domande chiuse (08/12/2026)
 - **09/12/2026 — Guardia di rete nei test:** chiusa, fatta in I13 (PR #20): `tests/guardia_rete.py` blocca ogni connessione verso host non locali in pytest e in `unittest discover`.
 - **09/12/2026 — `master` contro `main`:** chiusa. `master` cancellato dopo l'analisi (etichetta locale `archivio/master-2026-12-09`), PR #1 chiusa (branch `origin/integrazione-ricerca-fase-1` da cui si porta il buono: vedi riga S03 del piano). La memoria gerarchica con cache del contesto (dalla PR #1) diventa un'idea senza tappa.
