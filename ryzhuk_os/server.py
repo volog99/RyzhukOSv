@@ -522,6 +522,10 @@ GOVERNED_RUNTIME = GovernedAgentRuntime(
     workflow_store=STORE.workflow_store,
     ledger=STORE.ledger,
 )
+# La squadra usa le istanze uniche gia' esistenti: il bus dei messaggi tra agenti del
+# runtime governato e la Inbox del capo (S14a). `board=` non si passa ancora: manca un
+# archivio dei post di bacheca, e il piano del capo-squadra e' senza bacheca (S12).
+ORGANIZATION.connect(bus=GOVERNED_RUNTIME.bus, owner_inbox=cognitive_service.inbox)
 
 ROUTES: list[tuple[str, re.Pattern, Callable[..., Any]]] = []
 

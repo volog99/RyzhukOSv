@@ -276,6 +276,10 @@ class AgentMessageBus:
                 continue
             yield message
 
+    def messages(self, *, message_types: tuple[str, ...] = ()) -> list[AgentMessage]:
+        """Tutti i messaggi del registro, in ordine; vista in sola lettura (copie, S14a)."""
+        return [m for m in self._messages() if not message_types or m.type in message_types]
+
     def message(self, message_id: str) -> AgentMessage | None:
         return next((m for m in self._messages() if m.message_id == message_id), None)
 

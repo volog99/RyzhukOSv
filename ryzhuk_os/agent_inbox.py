@@ -18,10 +18,13 @@ class InboxView:
 class AgentInbox:
     """Thin agent-scoped facade; persistence remains exclusively in the bus."""
 
-    def __init__(self, bus: AgentMessageBus, agent_id: str):
+    def __init__(self, bus: AgentMessageBus, agent_id: str, *, copies_from=()):
+        """`copies_from`: i membri della squadra di cui questo agente (il capo-squadra)
+        riceve in copia i passaggi di consegne; vuoto per tutti gli altri."""
         if not agent_id.strip():
             raise ValueError("agent_id is required")
         self.bus, self.agent_id = bus, agent_id
+        self.copies_from = frozenset(str(m) for m in copies_from if str(m).strip())
 
     def list(self, *, project_id="", task_id="", message_types=(), limit=50) -> InboxView:
         messages = self.bus.pending(
@@ -32,6 +35,21 @@ class AgentInbox:
             limit=limit,
         )
         return InboxView(self.agent_id, tuple(messages), len(messages))
+
+    def copies(self, *, limit=50) -> tuple[AgentMessage, ...]:
+        """I passaggi di consegne della squadra in copia: si leggono, non si accettano.
+
+        Accettare resta del solo destinatario (`bus.pending` / `accept_handoff`): la copia
+        non e' indirizzata a questo agente.
+        """
+        if not self.copies_from or limit < 1:
+            return ()
+        found = [
+            message
+            for message in self.bus.messages(message_types=("handoff",))
+            if message.sender in self.copies_from or message.recipient in self.copies_from
+        ]
+        return tuple(found[-limit:])
 
     def get(self, message_id: str) -> AgentMessage:
         for message in self.bus.pending(self.agent_id, limit=1000):

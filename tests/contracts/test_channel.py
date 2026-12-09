@@ -359,13 +359,20 @@ class _Hub:
         return self.last.get(thread, "")
 
 
+def _ask_and_approve(coordinator):
+    """S14a: il capo-squadra propone il piano e delega solo dopo «Approva piano»."""
+    proposal = coordinator.room_chat(SQUAD, "sito nuovo")
+    assert proposal["ok"] and proposal.get("pending"), proposal
+    return coordinator.room_chat(SQUAD, "Approva piano")
+
+
 class TestAssignmentFilter(unittest.TestCase):
     def run_room(self, posts):
         store, hub = _Store(), _Hub()
         coordinator = OrganizationCoordinator(
             store, hub, lambda event: None, board=lambda room_id: posts
         )
-        self.assertTrue(coordinator.room_chat(SQUAD, "sito nuovo")["ok"])
+        self.assertTrue(_ask_and_approve(coordinator)["ok"])
         return store, hub
 
     def test_a_private_board_never_reaches_another_agent_even_indirectly(self):
@@ -380,7 +387,7 @@ class TestAssignmentFilter(unittest.TestCase):
         self.assertIn("colori blu", "\n".join(by_agent["agente-a"]))
         self.assertIn("colori blu", "\n".join(by_agent["agente-b"]))
         room_texts = [m["text"] for m in store.messages if m["thread"] == "room:" + SQUAD]
-        self.assertEqual(len(room_texts), 2)  # richiesta del capo e sintesi pubblicata
+        self.assertEqual(len(room_texts), 4)  # richiesta, piano, «Approva piano», sintesi
         others = [p for aid, p in hub.prompts if aid in ("agente-b", "agente-c")]
         for secret in (SENTINEL, SENTINEL_LEAD):
             with self.subTest(sentinella=secret):
@@ -405,7 +412,7 @@ class TestAssignmentFilter(unittest.TestCase):
         coordinator = OrganizationCoordinator(
             store, hub, lambda event: None, board=lambda room_id: posts
         )
-        self.assertTrue(coordinator.room_chat(SQUAD, "sito nuovo")["ok"])
+        self.assertTrue(_ask_and_approve(coordinator)["ok"])
         store.room_row["members"].append("agente-c")  # C entra in squadra dopo
         self.assertIn("colori blu", "\n".join(p for aid, p in hub.prompts if aid == "agente-a"))
         history = [m["text"] for m in store.messages if m["thread"] == "room:" + SQUAD]
@@ -437,13 +444,13 @@ class TestAssignmentFilter(unittest.TestCase):
             with self.subTest(fonte=source):
                 store, hub = _Store(), _Hub()
                 coordinator = OrganizationCoordinator(store, hub, lambda event: None, board=source)
-                self.assertTrue(coordinator.room_chat(SQUAD, "sito nuovo")["ok"])
+                self.assertTrue(_ask_and_approve(coordinator)["ok"])
                 prompts = [prompt for agent_id, prompt in hub.prompts if agent_id == "agente-a"]
                 self.assertEqual(prompts, expected)
 
     def test_without_a_board_the_assignment_prompt_is_unchanged(self):
         store, hub = _Store(), _Hub()
-        OrganizationCoordinator(store, hub, lambda event: None).room_chat(SQUAD, "sito nuovo")
+        _ask_and_approve(OrganizationCoordinator(store, hub, lambda event: None))
         prompts = [prompt for agent_id, prompt in hub.prompts if agent_id == "agente-a"]
         self.assertEqual(prompts, ["Obiettivo: sito nuovo\nIl tuo incarico: scrivi il testo"])
 
