@@ -552,7 +552,12 @@ def test_eseguibile_che_esiste_solo_nella_cartella_non_si_lancia(banco):
         _ask(_capo("solo-qui", project))
 
 
-@pytest.mark.parametrize("command", ["./solo-qui", r".\solo-qui.bat", "sotto/x"])
+# Su Linux `shlex` legge `\` come escape: `.\solo-qui.bat` diventa `.solo-qui.bat`
+# (rifiutato come «non trovato»); il caso con la barra rovesciata vale su Windows.
+@pytest.mark.parametrize(
+    "command",
+    ["./solo-qui", pytest.param(r".\solo-qui.bat", marks=WINDOWS), "sotto/x"],
+)
 def test_percorso_relativo_rifiutato(banco, command):
     _path_dir, project = banco
     with pytest.raises(providers.ProviderError, match="percorso relativo"):
@@ -728,7 +733,9 @@ def test_terminale_vero_ha_la_variabile_nella_shell(monkeypatch):
         collected += term.read_available()
         if b"VAR=" in collected and b"\n" in collected.split(b"VAR=")[1]:
             break
-        if not term.alive() and not collected:
+        if not term.alive():
+            # Il processo e' finito: un'ultima passata svuota la coda.
+            collected += term.read_available()
             break
         threading.Event().wait(0.02)
     term.close()
