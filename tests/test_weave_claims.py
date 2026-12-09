@@ -187,3 +187,23 @@ def test_scadenza_non_tocca_le_transazioni_registrate(clock, tmp_path):
     clock.now += 11
     assert board.expire()
     assert len(book.transactions()) == 1
+
+
+def test_registro_che_lancia_non_ferma_scadenze_e_coda(clock):
+    def boom(event):
+        raise RuntimeError("registro giu'")
+
+    board = ClaimBoard(clock=clock, on_event=boom)
+    ask(board, "morto", ttl=10)
+    waiting = ask(board, "vivo").claim
+    clock.now += 11
+    assert len(board.expire()) == 1
+    assert board.claims()[0].claim_id == waiting.claim_id and board.claims()[0].state == GRANTED
+
+
+def test_riassegnazione_promuove_chi_ora_non_e_piu_bloccato(board):
+    first = ask(board, "a").claim
+    waiting = ask(board, "b").claim
+    board.reassign(waiting.claim_id, "a", by="utente")  # ora stesso proprietario
+    states = {c.claim_id: c.state for c in board.claims()}
+    assert states[waiting.claim_id] == GRANTED and states[first.claim_id] == GRANTED

@@ -101,7 +101,10 @@ class ClaimBoard:
 
     def _emit(self, kind: str, claim: Claim, **extra: object) -> None:
         if self._on_event:
-            self._on_event({"event": kind, "claim": claim.to_dict(), **extra})
+            try:
+                self._on_event({"event": kind, "claim": claim.to_dict(), **extra})
+            except Exception:  # noqa: BLE001 - un registro guasto non ferma scadenze e coda
+                pass
 
     # ---- richieste ----------------------------------------------------
     def request(
@@ -221,6 +224,7 @@ class ClaimBoard:
             claim = replace(claim, owner=new_owner, heartbeat_at=self._clock())
             self._claims[claim_id] = claim
             self._emit("claim.reassigned", claim, by=by)
+            self._promote()
             return claim
 
     def expire(self) -> list[str]:

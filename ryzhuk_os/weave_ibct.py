@@ -19,7 +19,7 @@ import json
 import threading
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Callable, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
 from .weave_gateway import FileProposal, WeaveConflict, WeaveGateway
 
@@ -75,7 +75,7 @@ def _find_function(source: str, name: str) -> tuple[int, int, str]:
     """Righe [inizio, fine) e testo di una funzione top-level (decorator inclusi)."""
     try:
         tree = ast.parse(source)
-    except SyntaxError as error:
+    except (SyntaxError, ValueError, RecursionError, MemoryError) as error:
         raise IbctError("il file non e' Python valido: non si puo' cercare il simbolo") from error
     hits = [
         node
@@ -86,8 +86,9 @@ def _find_function(source: str, name: str) -> tuple[int, int, str]:
         raise IbctError(f"il simbolo {name!r} non c'e' oppure e' ambiguo")
     node = hits[0]
     first = min([node.lineno] + [d.lineno for d in node.decorator_list]) - 1
+    end = node.end_lineno or node.lineno
     lines = source.splitlines(keepends=True)
-    return first, node.end_lineno, "".join(lines[first : node.end_lineno])
+    return first, end, "".join(lines[first:end])
 
 
 def symbol_hash(source: str, name: str) -> str:
@@ -100,6 +101,12 @@ def _relative_ok(name: str) -> bool:
     if name[:1] in ("/", "\\") or path.is_absolute() or path.drive:
         return False
     return bool(path.parts) and not any(part in ("..", "", ".") for part in path.parts)
+
+
+def _flag(value: object) -> bool:
+    if not isinstance(value, bool):
+        raise IbctError("requires_approval e' vero o falso")
+    return value
 
 
 def _text(value: object, label: str) -> str:
@@ -147,9 +154,9 @@ class IbctTransaction:
         """Costruisce dalla forma JSON di §4 (spec/agent/base/operations annidati)."""
         if not isinstance(data, Mapping):
             raise IbctError("la transazione e' un oggetto")
-        spec = data.get("spec") or {}
-        agent = data.get("agent") or {}
-        base = data.get("base") or {}
+        spec, agent, base = (data.get(key) or {} for key in ("spec", "agent", "base"))
+        if not all(isinstance(part, Mapping) for part in (spec, agent, base)):
+            raise IbctError("spec, agent e base sono oggetti")
         operations = data.get("operations")
         if not isinstance(operations, (list, tuple)) or len(operations) != 1:
             raise IbctError("serve esattamente una operazione")
@@ -175,7 +182,7 @@ class IbctTransaction:
             payload=_text(operation.get("payload"), "il codice proposto"),
             invariants=_texts(data.get("invariants"), "gli invarianti"),
             requested_gates=_texts(data.get("requested_gates"), "i controlli"),
-            requires_approval=bool(data.get("requires_approval", False)),
+            requires_approval=_flag(data.get("requires_approval", False)),
             idempotency_key=str(data.get("idempotency_key") or "").strip(),
         )
 
@@ -227,10 +234,14 @@ class IbctBook:
         *,
         gateway: WeaveGateway | None = None,
         on_event: Callable[[dict], None] | None = None,
+        approval_check: Callable[[IbctTransaction, str], bool] | None = None,
     ) -> None:
         self.root = Path(root).resolve(strict=True)
         self._gateway = gateway or WeaveGateway(self.root)
         self._on_event = on_event
+        # Verifica dell'approvazione prodotta dal Gate (cablaggio in S07/S08).
+        # Senza, nessuna transazione si approva: sicuro di base.
+        self._approval_check = approval_check
         self._lock = threading.RLock()
         self._items: dict[str, IbctTransaction] = {}
         self._keys: dict[str, str] = {}
@@ -268,24 +279,27 @@ class IbctBook:
 
     # ---- passaggi ------------------------------------------------------
     def _move(
-        self, tx: IbctTransaction, new_state: str, reason: str = "", **changes: str
+        self, tx: IbctTransaction, new_state: str, reason: str = "", **changes: Any
     ) -> IbctTransaction:
         if new_state not in TRANSITIONS.get(tx.state, ()):
             raise IbctError(f"da {tx.state} non si puo' passare a {new_state}")
         tx = replace(tx, state=new_state, reason=reason, **changes)
         self._items[tx.transaction_id] = tx
         if self._on_event:
-            self._on_event(
-                {
-                    "event": f"weave.transaction.{new_state.lower()}",
-                    "transaction_id": tx.transaction_id,
-                    "task_id": tx.task_id,
-                    "agent_id": tx.agent_id,
-                    "file": tx.file,
-                    "symbol": tx.symbol,
-                    "reason": reason,
-                }
-            )
+            try:
+                self._on_event(
+                    {
+                        "event": f"weave.transaction.{new_state.lower()}",
+                        "transaction_id": tx.transaction_id,
+                        "task_id": tx.task_id,
+                        "agent_id": tx.agent_id,
+                        "file": tx.file,
+                        "symbol": tx.symbol,
+                        "reason": reason,
+                    }
+                )
+            except Exception:  # noqa: BLE001 - il registro non ferma lo stato gia' scritto
+                pass
         return tx
 
     def propose(self, tx: IbctTransaction) -> IbctTransaction:
@@ -322,7 +336,7 @@ class IbctBook:
     def _parse_replacement(tx: IbctTransaction) -> str:
         try:
             tree = ast.parse(tx.payload)
-        except SyntaxError as error:
+        except (SyntaxError, ValueError, RecursionError, MemoryError) as error:
             raise IbctError("il codice proposto non e' Python valido") from error
         if (
             len(tree.body) != 1
@@ -366,7 +380,10 @@ class IbctBook:
         """STAGED -> VERIFIED, se tutti i controlli richiesti sono passati sul candidato."""
         with self._lock:
             tx = self.get(transaction_id)
-            missing = [gate for gate in tx.requested_gates if gate not in set(passed_gates)]
+            if isinstance(passed_gates, str):
+                raise IbctError("i controlli superati sono un elenco di testi")
+            passed = set(passed_gates)
+            missing = [gate for gate in tx.requested_gates if gate not in passed]
             if tx.state != STAGED:
                 raise IbctError(f"da {tx.state} non si puo' passare a {VERIFIED}")
             if self._moved_on(tx):
@@ -376,10 +393,20 @@ class IbctBook:
             return self._move(tx, VERIFIED)
 
     def approve(self, transaction_id: str, approved_by: str) -> IbctTransaction:
-        """VERIFIED -> APPROVED. Chi approva deve essere indicato (resta nell'evento)."""
+        """VERIFIED -> APPROVED, solo se il controllo del Gate conferma l'approvatore.
+
+        L'approvatore non puo' essere l'agente che ha proposto.
+        """
         by = _text(approved_by, "chi approva")
         with self._lock:
-            return self._move(self.get(transaction_id), APPROVED, f"approvata da {by}")
+            tx = self.get(transaction_id)
+            if by == tx.agent_id:
+                raise IbctError("chi propone non puo' approvare la propria modifica")
+            if self._approval_check is None:
+                raise IbctError("nessun controllo di approvazione collegato: non si approva")
+            if self._approval_check(tx, by) is not True:
+                raise IbctError("l'approvazione non e' stata concessa")
+            return self._move(tx, APPROVED, f"approvata da {by}")
 
     def _moved_on(self, tx: IbctTransaction) -> bool:
         try:
@@ -406,11 +433,19 @@ class IbctBook:
                     candidate.replace("\r\n", "\n"),
                     tx.requirements,
                 )
-                self._gateway.apply(proposal, owner_approved=True)
-            except WeaveConflict as error:
-                return self._move(tx, CONFLICT, str(error))
-            except (IbctError, PermissionError, ValueError) as error:
+                self._gateway.apply(
+                    proposal,
+                    owner_approved=True,  # l'approvazione e' gia' stata verificata in approve()
+                    expected_sha256=tx.staged_digest.removeprefix("sha256:"),
+                )
+            except WeaveConflict:
+                return self._move(tx, STALE, "il file e' cambiato dopo la verifica: da ricostruire")
+            except IbctError as error:
                 return self._move(tx, REJECTED, str(error))
+            except PermissionError:
+                return self._move(tx, REJECTED, "il gateway non permette di scrivere questo file")
+            except (OSError, ValueError):
+                return self._move(tx, REJECTED, "la scrittura non e' riuscita: il file e' intatto")
             return self._move(
                 tx,
                 COMMITTED,

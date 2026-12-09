@@ -166,7 +166,18 @@ class WeaveGateway:
             raise PermissionError("target must be an existing, regular file inside workspace")
         return target
 
-    def apply(self, proposal: FileProposal, *, owner_approved: bool = False) -> IntegrationReceipt:
+    def apply(
+        self,
+        proposal: FileProposal,
+        *,
+        owner_approved: bool = False,
+        expected_sha256: str | None = None,
+    ) -> IntegrationReceipt:
+        """Applica la proposta. Con `expected_sha256` il controllo e' stretto (CAS).
+
+        Il file deve avere esattamente quell'impronta, verificata dentro il lock
+        di scrittura; niente fusione: se e' cambiato, `WeaveConflict`.
+        """
         if not owner_approved:
             raise PermissionError("an independent integration approval is required")
         if (
@@ -189,11 +200,16 @@ class WeaveGateway:
                 and "\r" not in proposal.base_text
                 and "\r" not in proposal.proposed_text
             )
-            merged = merge_disjoint(
-                proposal.base_text,
-                current.replace("\r\n", "\n") if crlf else current,
-                proposal.proposed_text,
-            )
+            if expected_sha256 is not None:
+                if before != expected_sha256:
+                    raise WeaveConflict("il file e' cambiato dopo la verifica")
+                merged = proposal.proposed_text
+            else:
+                merged = merge_disjoint(
+                    proposal.base_text,
+                    current.replace("\r\n", "\n") if crlf else current,
+                    proposal.proposed_text,
+                )
             new_text = merged.replace("\n", "\r\n") if crlf else merged
             if new_text == current:
                 return IntegrationReceipt(
