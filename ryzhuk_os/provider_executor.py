@@ -16,6 +16,7 @@ import urllib.request
 from dataclasses import dataclass, replace
 from typing import Mapping
 
+from . import cost_governor
 from .agent_orchestrator import PromptPackage
 from .execution_engine import AgentExecutionResult
 from .model_routing import RoutingDecision
@@ -78,7 +79,11 @@ class ProviderExecutor:
         endpoints: Mapping[str, str] | None = None,
         max_tool_rounds: int = 3,
         tool_timeout_seconds: float = 30.0,
+        store=None,
     ) -> None:
+        # S02: senza archivio solo i servizi gratuiti (Ollama locale) partono;
+        # ogni chiamata a pagamento passa dalla porta dei costi dell'archivio.
+        self.store = store
         self.environ = dict(environ if environ is not None else os.environ)
         if max_tool_rounds < 0:
             raise ValueError("max_tool_rounds cannot be negative")
@@ -145,15 +150,46 @@ class ProviderExecutor:
 
     def _request(self, prompt: PromptPackage, routing: RoutingDecision) -> ProviderResponse:
         provider = routing.provider
-        if provider == "Anthropic":
-            return self._anthropic(prompt, routing)
         if provider == "Google":
             raise ProviderExecutionError(
                 "Google is catalogued but its native API adapter is not enabled yet"
             )
-        if provider not in self.endpoints:
+        if provider != "Anthropic" and provider not in self.endpoints:
             raise ProviderExecutionError("unsupported provider: " + provider)
-        return self._openai_compatible(prompt, routing)
+        call = self._anthropic if provider == "Anthropic" else self._openai_compatible
+        self._api_key(provider)  # una chiave mancante si dice prima di riservare
+        gate = self._cost_request(prompt, routing)
+        if gate is not None and self.store is None:
+            raise ProviderExecutionError(
+                "chiamata a pagamento senza archivio: senza la porta dei costi non parte"
+            )
+        try:
+            with cost_governor.Metered(self.store, gate, purpose="esecutore") as meter:
+                response = call(prompt, routing)
+                meter.usage = {
+                    "tokensIn": response.input_tokens,
+                    "tokensOut": response.output_tokens,
+                }
+        except cost_governor.CostDenied as denied:
+            raise ProviderExecutionError(str(denied)) from denied
+        return response
+
+    def _cost_request(
+        self, prompt: PromptPackage, routing: RoutingDecision
+    ) -> cost_governor.GovernorRequest | None:
+        """La domanda per la porta dei costi (S02); None per un servizio gratuito."""
+        provider = routing.provider.strip().lower()
+        base_url = "" if routing.provider == "Anthropic" else self.endpoints[routing.provider]
+        if cost_governor.is_free(provider, routing.chosen_id, base_url):
+            return None
+        text = len(prompt.system_prompt) + len(prompt.task_prompt)
+        return cost_governor.GovernorRequest(
+            provider=provider,
+            model=routing.chosen_id,
+            estimated_tokens_in=max(int(prompt.estimated_input_tokens or 0), text // 3, 1),
+            estimated_tokens_out=max(256, min(int(prompt.token_budget or 0), 8192)),
+            base_url=base_url,
+        )
 
     def _api_key(self, provider: str) -> str:
         env_name = _OPENAI_ENV.get(provider, "")

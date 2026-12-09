@@ -104,6 +104,7 @@ def main() -> int:
     from ryzhuk_os.agent_orchestrator import PromptPackage
     from ryzhuk_os.model_routing import RoutingDecision
     from ryzhuk_os.provider_executor import ProviderExecutor
+    from ryzhuk_os.store import Store
     from ryzhuk_os.weave_gateway import FileProposal, WeaveGateway
 
     class BoundedSmokeExecutor(ProviderExecutor):
@@ -122,7 +123,8 @@ def main() -> int:
                 payload = {**payload, "max_tokens": 384}
             return super()._post(url, payload, headers)
 
-    executor = BoundedSmokeExecutor(max_tool_rounds=0, timeout_seconds=45.0)
+    # S02: le chiamate vere passano dalla porta dei costi e contano nel mese.
+    executor = BoundedSmokeExecutor(max_tool_rounds=0, timeout_seconds=45.0, store=Store())
 
     def obtain(provider: str, model: str, fn: str):
         prompt = PromptPackage(

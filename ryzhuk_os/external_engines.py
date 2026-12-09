@@ -2,7 +2,8 @@
 
 The five OSS projects are *optional backends*, never competing mission owners.
 No external SDK is imported, launched, installed or granted capabilities here.
-The host must validate permissions, budget and secrets before calling execute.
+The host must validate permissions and secrets before calling execute; the
+budget is reserved here through the cost gate (S02) before the engine starts.
 """
 
 from __future__ import annotations
@@ -10,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Callable, Mapping, Protocol
+
+from . import cost_governor
 
 
 class EngineKind(str, Enum):
@@ -94,14 +97,33 @@ class EngineRegistry:
         request: EngineRequest,
         *,
         authorize: Callable[[EngineKind, EngineRequest], bool],
+        store,
     ) -> EngineResult:
-        """Host-provided authorization must explicitly approve every invocation."""
+        """Host-provided authorization must explicitly approve every invocation.
+
+        S02: after authorization the whole budget (`max_cost_eur`) is reserved
+        through the cost gate before the engine starts; a denial stops it. The
+        reservation is always settled, never released: at the declared cost,
+        or at the whole budget when the engine fails or declares nothing (a
+        free run asks for a zero budget).
+        """
         adapter = self.adapters.get(kind)
         if adapter is None or request.capability not in adapter.capabilities:
             raise PermissionError("engine or capability not available")
         if not authorize(kind, request):
             raise PermissionError("engine execution not authorized")
-        result = adapter.execute(request)
+        fx = cost_governor.usd_per_eur(store)
+        gate = cost_governor.GovernorRequest(
+            provider="motore:" + kind.value,
+            model=kind.value,
+            budget_usd=request.max_cost_eur * fx,
+        )
+        try:
+            with cost_governor.Metered(store, gate, purpose="motore esterno") as meter:
+                result = adapter.execute(request)
+                meter.usage = {"costUsd": result.cost_eur * fx}
+        except cost_governor.CostDenied as denied:
+            raise PermissionError(str(denied)) from denied
         if result.engine != kind or result.work_order_id != request.work_order_id:
             raise RuntimeError("engine returned mismatched identity")
         if result.cost_eur > request.max_cost_eur:
