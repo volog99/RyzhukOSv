@@ -16,7 +16,8 @@ in `docs/STATO-SVILUPPO.md`; i confini di sicurezza in `docs/architecture/`.
 | Registro delle azioni | `ledger.py`, `provenance.py`, `lineage.py` |
 | Segreti | `vault.py`, `vault_key.py`, `secret_broker.py`, sigillatura in `store.py`, `local_vault/` |
 | Archivio e flussi | `store.py` (`Store`), `workflows.py` (`WorkflowStore`), `tool_catalog.py` (`ToolCatalog`), `governor.py` (`Governor`) |
-| Contratti tra moduli | `contracts/`, `schemas/`, registro verificato da `scripts/verify_contract_registry.py` |
+| Contratti tra moduli | `contracts/` (anche `bridge.py`, ponti verso programmi esterni), `schemas/`, registro verificato da `scripts/verify_contract_registry.py` |
+| Ponti verso programmi esterni | `bridge_process.py` (esecuzione senza shell, ambiente ridotto, uscita limitata), `weave_bridge.py` (Weave v0.7.1); finti in `tests/fakes/` |
 
 ## Gruppi di moduli (`ryzhuk_os/`, circa 250 file)
 | Gruppo | Esempi |

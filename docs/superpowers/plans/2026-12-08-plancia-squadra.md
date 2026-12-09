@@ -401,7 +401,7 @@ Non misurato, quindi fuori dai numeri sopra:
 | S02 | #13 | unita | 09/12/2026 | merge `23c92cf`. Buchi chiusi con `Metered`; la voce di `settle` riprende tutti i campi di `add_message`; FIM ed embedding fuori listino contano la stima pessimistica; prova d'architettura per funzione. Deviazioni: toccati `store.py` e `scripts/weave_real_provider_smoke.py`; tentativi e job falliti si pagano con `settle`; restano `assistant_adapter.py` e `cloud_bridge.py` (S21) in `PENDING` |
 | S03 | #12 | unita | 09/12/2026 | merge `55f67de`. Squad/SquadMember e schemi; listino controllato in `squads.py` alla creazione o modifica (nessuna rotta crea squadre); regola «cambia ruolo o agente» solo a parità di ufficio; `accept_handoff` accetta solo l'agente atteso; ordini nuovi in DIRECTION. Restano le rotte `/api/operating/handoffs*`, `_accept_chat_submission` e il pannello consegne della PR #1 |
 | S04 | #9 | unita | 09/12/2026 | merge `4faef86`. Causa: `selfedit` calcolava lo sha256 sul testo normalizzato (CRLF→LF) mentre `files.write` lo confronta con i byte su disco |
-| S05 | | da fare | | |
+| S05 | #16 | unita | 09/12/2026 | merge `455045b`. Contratto comune dei ponti `contracts/bridge.py`, ponte Weave v0.7.1 (sola lettura: summary, explain, check), permesso `weave`, voce in quarantena nel catalogo, 7 rossi `windows` del gateway risolti (CRLF). Deviazioni: nuovo `bridge_process.py` generico (S16a lo considera nella prova sui `subprocess`); parametro `seeds` in `ToolCatalog` (semina pigra sotto lock, non nel costruttore di `Store`). Nessuna rotta o pulsante chiama ancora il ponte |
 | S06 | | da fare | | |
 | S07 | | da fare | | |
 | S08 | | da fare | | |
@@ -409,7 +409,7 @@ Non misurato, quindi fuori dai numeri sopra:
 | S10a | | da fare | | |
 | S10b | | da fare | | |
 | S10c | | da fare | | |
-| S11 | | da fare | | |
+| S11 | #15 | unita | 09/12/2026 | merge `f705de6`. Mappe `docs/riuso/H-mission-control.md` (23 moduli) e `I-searchjob.md` (20) e `scripts/verifica_riuso.py`; criterio 20 chiuso. Deviazione: aggiunta la modalità N. Nessun codice copiato |
 | S12 | | da fare | | |
 | S13 | | da fare | | |
 | S14a | | da fare | | |

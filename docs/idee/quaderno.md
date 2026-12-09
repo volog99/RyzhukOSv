@@ -57,6 +57,8 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
 - **(09/12/2026, S02) Buchi ancora aperti** in `PENDING` di `tests/test_architecture_costs.py`: `assistant_adapter.py` (`providers.run`) e `cloud_bridge.py` (gateway LiteLLM, chiude S21).
 - **(09/12/2026, S03) Creare squadre:** la tappa che aggiunge la rotta per creare o modificare squadre deve chiamare `squads.check_offered_models`; oggi nessuna rotta lo fa.
 - **(09/12/2026, S03) Resto della PR #1** (`origin/integrazione-ricerca-fase-1`): rotte `/api/operating/handoffs*`, `_accept_chat_submission` in `server.py` e pannello consegne in `index.html`, per la tappa che tocca quei file (S14b o S13).
+- **(09/12/2026, S11) Guardia di rete nei test (voce I13 di `docs/riuso/I-searchjob.md`):** oggi `tests/conftest.py` non blocca la rete, e la regola «i test non usano la rete» si regge sulla disciplina. Farla (sì/no) e in quale tappa? Consiglio: sì, in una tappa di test (S25 o prima).
+- **(09/12/2026, S11) Avvertenza sul riuso di SearchJob:** SearchJob richiede Python 3.14, quindi ogni pezzo C va riportato a 3.10. Due pezzi sono da NON copiare: «abbonamento = costo 0» (H12) e `_cost` che dà 0.0 a un modello senza prezzo (I12), contro la regola «sconosciuto non è zero».
 
 ## Domande chiuse (08/12/2026)
 - **09/12/2026 — `master` contro `main`:** chiusa. `master` cancellato dopo l'analisi (etichetta locale `archivio/master-2026-12-09`), PR #1 chiusa (branch `origin/integrazione-ricerca-fase-1` da cui si porta il buono: vedi riga S03 del piano). La memoria gerarchica con cache del contesto (dalla PR #1) diventa un'idea senza tappa.
