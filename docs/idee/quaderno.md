@@ -57,10 +57,17 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
 - **(09/12/2026, S02) Buchi ancora aperti** in `PENDING` di `tests/test_architecture_costs.py`: `assistant_adapter.py` (`providers.run`) e `cloud_bridge.py` (gateway LiteLLM, chiude S21).
 - **(09/12/2026, S03) Creare squadre:** la tappa che aggiunge la rotta per creare o modificare squadre deve chiamare `squads.check_offered_models`; oggi nessuna rotta lo fa.
 - **(09/12/2026, S03) Resto della PR #1** (`origin/integrazione-ricerca-fase-1`): rotte `/api/operating/handoffs*`, `_accept_chat_submission` in `server.py` e pannello consegne in `index.html`, per la tappa che tocca quei file (S14b o S13).
-- **(09/12/2026, S11) Guardia di rete nei test (voce I13 di `docs/riuso/I-searchjob.md`):** oggi `tests/conftest.py` non blocca la rete, e la regola «i test non usano la rete» si regge sulla disciplina. Farla (sì/no) e in quale tappa? Consiglio: sì, in una tappa di test (S25 o prima).
 - **(09/12/2026, S11) Avvertenza sul riuso di SearchJob:** SearchJob richiede Python 3.14, quindi ogni pezzo C va riportato a 3.10. Due pezzi sono da NON copiare: «abbonamento = costo 0» (H12) e `_cost` che dà 0.0 a un modello senza prezzo (I12), contro la regola «sconosciuto non è zero».
+- **(09/12/2026, T4) `room_chat` e il testo del capo:** passa agli specialisti il testo della chat del capo così com'è (lo spec dice: solo l'incarico derivato). È fuori da S12; per la tappa che tocca `hub`.
+- **(09/12/2026, T4) `hub._call` e gli span:** salva nei span i primi 500 caratteri del prompt (oggi contiene solo la bacheca comune, ma ogni blocco nuovo di prompt finisce lì).
+- **(09/12/2026, T4) `shared_output` vale False di base:** un chiamante futuro che manda l'uscita in un filo persistente (`room:`) deve ricordarsi di attivarlo. Per S14a/S13 e per il test d'architettura.
+- **(09/12/2026, T4) Bacheca non collegata:** `server.py:264` crea `OrganizationCoordinator` senza `board=`, quindi oggi la bacheca non entra in nessun prompt in produzione. Da collegare (S14a/S13).
+- **(09/12/2026, T4) Banali di S06 non corretti** (`weave_ibct.py`, `weave_gateway.py`): fine riga CRLF/LF misti riscrivono tutto il file; il ramo `expected_sha256` del gateway non verifica `base_text == current`; `approval_check` è chiamato prima del controllo di stato; `agent_id` non è normalizzato (strip); `current_text()` è riletto fuori dal `try` dopo la scrittura; l'fsync della cartella dopo `os.replace` dà REJECTED con «file intatto» ma il file è cambiato; l'id automatico `weave-tx-N` può collidere con id scelti. Per S07/S08.
+- **(09/12/2026, I13) Limite della guardia di rete:** un singolo file lanciato con `python -m unittest tests.test_x` non ha la guardia (vale con pytest e con `unittest discover`).
+- **(09/12/2026, T4) Controlli automatici da aggiungere (da t4.md):** `python -m scripts.mypy_baseline` in `.githooks/pre-push` (errore 34); controllo che i file nuovi sotto `tests/` non siano ignorati da `.gitignore` (errore 30, `_*.py`).
 
 ## Domande chiuse (08/12/2026)
+- **09/12/2026 — Guardia di rete nei test:** chiusa, fatta in I13 (PR #20): `tests/guardia_rete.py` blocca ogni connessione verso host non locali in pytest e in `unittest discover`.
 - **09/12/2026 — `master` contro `main`:** chiusa. `master` cancellato dopo l'analisi (etichetta locale `archivio/master-2026-12-09`), PR #1 chiusa (branch `origin/integrazione-ricerca-fase-1` da cui si porta il buono: vedi riga S03 del piano). La memoria gerarchica con cache del contesto (dalla PR #1) diventa un'idea senza tappa.
 - Obiettivo del progetto e chi approva i piani: vedi «Decisioni».
 - Remoto `origin`: punta al repository attuale (`gh repo view`).

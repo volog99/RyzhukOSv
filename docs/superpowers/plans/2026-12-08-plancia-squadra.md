@@ -402,7 +402,7 @@ Non misurato, quindi fuori dai numeri sopra:
 | S03 | #12 | unita | 09/12/2026 | merge `55f67de`. Squad/SquadMember e schemi; listino controllato in `squads.py` alla creazione o modifica (nessuna rotta crea squadre); regola «cambia ruolo o agente» solo a parità di ufficio; `accept_handoff` accetta solo l'agente atteso; ordini nuovi in DIRECTION. Restano le rotte `/api/operating/handoffs*`, `_accept_chat_submission` e il pannello consegne della PR #1 |
 | S04 | #9 | unita | 09/12/2026 | merge `4faef86`. Causa: `selfedit` calcolava lo sha256 sul testo normalizzato (CRLF→LF) mentre `files.write` lo confronta con i byte su disco |
 | S05 | #16 | unita | 09/12/2026 | merge `455045b`. Contratto comune dei ponti `contracts/bridge.py`, ponte Weave v0.7.1 (sola lettura: summary, explain, check), permesso `weave`, voce in quarantena nel catalogo, 7 rossi `windows` del gateway risolti (CRLF). Deviazioni: nuovo `bridge_process.py` generico (S16a lo considera nella prova sui `subprocess`); parametro `seeds` in `ToolCatalog` (semina pigra sotto lock, non nel costruttore di `Store`). Nessuna rotta o pulsante chiama ancora il ponte |
-| S06 | | da fare | | |
+| S06 | #18 | unita | 09/12/2026 | merge `5295d79`. `weave_ibct.py` e `weave_claims.py` (transazioni IBCT e claim semantici con scadenza); `weave_gateway.py` esteso con `expected_sha256` (CAS dentro `_writer_lock`). Deviazioni: payload = testo funzione, solo `replace_symbol` su funzioni Python top-level; dataclass nei moduli (nessun contratto registrato); libro delle transazioni in memoria; commit col gateway Python, non col ponte; `approve()` richiede `approval_check` (Gate) e rifiuta l'auto-approvazione. Restano a S07/S08: persistenza, recovery, permessi/Gate/ledger obbligatori. Banali nel quaderno |
 | S07 | | da fare | | |
 | S08 | | da fare | | |
 | S09 | | da fare | | |
@@ -410,7 +410,7 @@ Non misurato, quindi fuori dai numeri sopra:
 | S10b | | da fare | | |
 | S10c | | da fare | | |
 | S11 | #15 | unita | 09/12/2026 | merge `f705de6`. Mappe `docs/riuso/H-mission-control.md` (23 moduli) e `I-searchjob.md` (20) e `scripts/verifica_riuso.py`; criterio 20 chiuso. Deviazione: aggiunta la modalità N. Nessun codice copiato |
-| S12 | | da fare | | |
+| S12 | #19 | unita | 09/12/2026 | merge `16ff1d4`. `contracts/channel.py` (Channel, BoardPost, visible_to), schema board-post, un solo filtro (`context_builder.board_block`), incarichi con `shared_output`, BACHECA nel prompt ma non nel filo salvato. Deviazioni: `visible_to` vuole anche `squad_id`; per il capo umano è sempre no; BoardPost ha stato (aperto/fissato/archiviato) e `moderate`; lo specialista non riceve la propria bacheca privata verso il capo umano; piano del capo-squadra senza bacheca (S14a). `server.py:264` non passa `board=`: in produzione la bacheca non entra ancora in nessun prompt. Revisione opus a 3 giri (2 gravi di fuga indiretta) |
 | S13 | | da fare | | |
 | S14a | | da fare | | |
 | S14b | | da fare | | |
@@ -427,4 +427,5 @@ Non misurato, quindi fuori dai numeri sopra:
 | S23 | | da fare | | |
 | S24 | | da fare | | |
 | S25 | | da fare | | |
+| I13 (extra) | #20 | unita | 09/12/2026 | merge `23ed927`. Guardia di rete nei test (`tests/guardia_rete.py`, `conftest.py`, `test_00_guardia_rete.py`, `test_network_guard.py`); test corretti con finti (safe_http, FIM, tiktoken, HubCase). Limite: `python -m unittest tests.test_x` su un solo file non ha la guardia |
 | cloud-2 | — | rimandata | 08/12/2026 | quaderno `:42`, `decisioni-capo.md:36`; non chiude il criterio 18 reale |
