@@ -240,7 +240,7 @@ _log = logging.getLogger(__name__)
 
 def _vault_secrets() -> dict[str, str]:
     """Le chiavi del vault, lette dal loro custode, per il controllo degli eventi."""
-    return {c["id"]: STORE.credential_secret(c["id"]) for c in STORE.credentials()}
+    return STORE.credential_secrets()
 
 
 # Eventi della squadra (S13): schema, una volta per event_id, mai una chiave.
@@ -3463,6 +3463,32 @@ def _alerts(_match, _body, _query):
 def _alerts_clear(_match, _body, _query):
     alerts.clear()
     return {"ok": True}
+
+
+# Webhook in uscita gia' salvati: si vedono (senza il segreto HMAC) e si tolgono.
+# Crearli e provarli via API non si puo' piu' (S13, potatura delle rotte mai chiamate).
+
+
+@route("GET", "/api/events/hooks")
+def _event_hooks(_match, _body, _query):
+    hooks = [
+        {
+            "id": h["id"],
+            "event": h["event"],
+            "url": h["url"],
+            "hasSecret": bool(h["secret"]),
+            "createdAt": h["createdAt"],
+        }
+        for h in STORE.event_hooks()
+    ]
+    return {"hooks": hooks}
+
+
+@route("DELETE", "/api/events/hooks/([a-f0-9]+)")
+def _delete_event_hook(match, _body, _query):
+    if not STORE.delete_event_hook(match.group(1)):
+        return {"error": "gancio sconosciuto"}, 404
+    return {"deleted": match.group(1)}
 
 
 # Guardrail: mascherare i dati personali e segnalare i contenuti vietati.

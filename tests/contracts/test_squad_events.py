@@ -8,9 +8,12 @@ SSE: durante una chiamata finta la chiave sentinella non compare negli eventi em
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import queue
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -20,6 +23,7 @@ from unittest import mock
 import jsonschema
 
 from ryzhuk_os import cost_governor, event_buffer, pricing, providers, server
+from ryzhuk_os import store as store_module
 from ryzhuk_os.hub import Hub
 from ryzhuk_os.store import Store
 
@@ -150,6 +154,9 @@ class TestPublish(unittest.TestCase):
         dead = self.gate.dead_letters()
         self.assertEqual([d["kind"] for d in dead], ["squad.chat", "edit.live"])
         self.assertTrue(all(d["problems"] for d in dead))
+        self.assertTrue(all("event_id" not in d for d in dead))
+        expected = hashlib.sha256(b"ev-squad.chat").hexdigest()[:12]
+        self.assertEqual(dead[0]["event_ref"], expected)
         written = json.dumps(dead) + "\n".join(logs.output)
         self.assertNotIn(SENTINEL, written)
         self.assertNotIn("Error", written)
@@ -173,6 +180,37 @@ class TestPublish(unittest.TestCase):
 
 
 class TestGate(unittest.TestCase):
+    def test_schema_is_loaded_at_first_use_not_at_import(self):
+        code = (
+            "from ryzhuk_os import event_buffer as e; "
+            "print(e._squad_validator.cache_info().currsize); "
+            "e.SquadEventGate().check({'kind': 'squad.chat'}); "
+            "print(e._squad_validator.cache_info().currsize)"
+        )
+        root = Path(__file__).resolve().parents[2]
+        out = subprocess.run(
+            [sys.executable, "-c", code], cwd=root, capture_output=True, text=True, timeout=60
+        )
+        self.assertEqual(out.stdout.split(), ["0", "1"], out.stderr[-400:])
+
+    def test_duplicates_are_recognised_before_reading_the_keys(self):
+        calls = []
+
+        def secrets():
+            calls.append(1)
+            return {}
+
+        gate = event_buffer.SquadEventGate(secrets=secrets)
+        self.assertTrue(gate.check(SAMPLES["squad.chat"])["accepted"])
+        again = gate.check(SAMPLES["squad.chat"])
+        self.assertTrue(again["duplicate"])
+        self.assertEqual(len(calls), 1)
+
+    def test_an_empty_event_id_leaves_an_empty_reference(self):
+        gate = event_buffer.SquadEventGate(secrets=dict)
+        gate.check({"kind": "squad.chat"})
+        self.assertEqual(gate.dead_letters()[0]["event_ref"], "")
+
     def test_empty_and_odd_inputs_do_not_break(self):
         gate = event_buffer.SquadEventGate(secrets=dict)
         self.assertTrue(gate.check({})["accepted"])
@@ -243,6 +281,15 @@ class TestTheKeyNeverReachesTheBrowser(unittest.TestCase):
         self.assertEqual(self.fake.secrets, [SENTINEL])
         self.assertTrue(emitted)
         self.assertNotIn(SENTINEL, json.dumps(emitted, ensure_ascii=False, default=str))
+
+    def test_the_store_unseals_each_key_once_for_the_check(self):
+        other = self.store.add_credential("openai", "", "sk-altra-chiave-finta-1234")
+        with mock.patch("ryzhuk_os.store.unseal", wraps=store_module.unseal) as spy:
+            secrets = self.store.credential_secrets()
+        self.assertEqual(secrets[other["id"]], "sk-altra-chiave-finta-1234")
+        self.assertIn(SENTINEL, secrets.values())
+        self.assertEqual(spy.call_count, 2)
+        self.assertEqual(Store(Path(tempfile.mkdtemp()) / "vuoto.sqlite3").credential_secrets(), {})
 
     def test_a_squad_event_carrying_the_key_is_stopped_at_publish(self):
         browser = _Subscriber(self)

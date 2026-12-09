@@ -13,6 +13,8 @@ eventi del flusso passano come prima.
 
 from __future__ import annotations
 
+import functools
+import hashlib
 import json
 import threading
 from collections import deque
@@ -26,9 +28,21 @@ from .guardrails import leaked_secrets
 SQUAD_EVENT_SCHEMA_PATH = (
     Path(__file__).resolve().parent.parent / "schemas" / "contracts" / "squad-event.schema.json"
 )
-SQUAD_EVENT_SCHEMA = json.loads(SQUAD_EVENT_SCHEMA_PATH.read_text(encoding="utf-8"))
-SQUAD_EVENT_KINDS = frozenset(SQUAD_EVENT_SCHEMA["properties"]["kind"]["enum"])
-_SQUAD_VALIDATOR = jsonschema.Draft202012Validator(SQUAD_EVENT_SCHEMA)
+# Gli stessi `kind` dell'enum dello schema (lo controlla tests/contracts/test_squad_events.py):
+# scritti qui per non leggere lo schema all'import, solo al primo evento della squadra.
+SQUAD_EVENT_KINDS = frozenset(
+    {
+        "squad.chat",
+        "squad.board",
+        "squad.agentMessage",
+        "squad.agentStatus",
+        "squad.turnCost",
+        "edit.live",
+        "edit.proposal",
+        "gate.ask",
+        "squad.checkpoint",
+    }
+)
 _DEAD_LETTER_LIMIT = 200
 
 
@@ -73,6 +87,17 @@ class EventBuffer:
         return len(self._queue)
 
 
+@functools.lru_cache(maxsize=1)
+def _squad_validator() -> jsonschema.Draft202012Validator:
+    schema = json.loads(SQUAD_EVENT_SCHEMA_PATH.read_text(encoding="utf-8"))
+    return jsonschema.Draft202012Validator(schema)
+
+
+def _event_ref(event_id: str) -> str:
+    """Un riferimento all'evento scartato che non ne ripete l'id (potrebbe contenere il dato)."""
+    return hashlib.sha256(event_id.encode("utf-8")).hexdigest()[:12] if event_id else ""
+
+
 def squad_event_problems(event: dict) -> list[str]:
     """Le regole dello schema violate, in italiano e senza i valori dell'evento.
 
@@ -81,7 +106,7 @@ def squad_event_problems(event: dict) -> list[str]:
     """
     problems = []
     for error in sorted(
-        _SQUAD_VALIDATOR.iter_errors(event), key=lambda e: [str(part) for part in e.path]
+        _squad_validator().iter_errors(event), key=lambda e: [str(part) for part in e.path]
     ):
         where = ".".join(str(part) for part in error.path) or "evento"
         problems.append(f"«{where}» non rispetta la regola «{error.validator}» dello schema")
@@ -92,7 +117,7 @@ class SquadEventGate:
     """Decide se un evento della squadra puo' partire verso il browser.
 
     `secrets` restituisce le chiavi del vault (nome -> valore), lette da chi le
-    custodisce (`Store.credential_secret`); il controllo non le conserva.
+    custodisce (`Store.credential_secrets`); il controllo non le conserva.
     """
 
     def __init__(self, secrets: Callable[[], Mapping[str, str]] = dict, memory: int = 1024) -> None:
@@ -109,13 +134,18 @@ class SquadEventGate:
         kind = event.get("kind") if isinstance(event, dict) else None
         if not isinstance(kind, str) or kind not in SQUAD_EVENT_KINDS:
             return {"accepted": True, "squad": False}
+        event_id = str(event.get("event_id") or "")
         problems = squad_event_problems(event)
         if not problems:
+            with self._lock:
+                if event_id in self._seen_set:
+                    return {"accepted": True, "squad": True, "duplicate": True}
             problems = self._secret_problems(event)
-        event_id = str(event.get("event_id") or "")
         if problems:
             with self._lock:
-                self._dead.append({"event_id": event_id, "kind": kind, "problems": problems})
+                self._dead.append(
+                    {"event_ref": _event_ref(event_id), "kind": kind, "problems": problems}
+                )
             return {"accepted": False, "squad": True, "problems": problems}
         with self._lock:
             if event_id in self._seen_set:
