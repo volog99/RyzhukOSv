@@ -5416,42 +5416,6 @@ class TestEvents(unittest.TestCase):
         self.assertEqual(post2.call_count, 0)
 
 
-class TestEventsHttp(ServerCase):
-    """Le rotte dei ganci webhook, da un browser vero."""
-
-    def test_hooks_can_be_added_listed_and_deleted(self):
-        status, body = self.call(
-            "POST", "/api/events/hooks", {"event": "missione", "url": "http://a"}
-        )
-        self.assertEqual(status, 200)
-        hook_id = body["hook"]["id"]
-
-        status, body = self.call("GET", "/api/events/hooks")
-        self.assertEqual(status, 200)
-        self.assertTrue(any(h["id"] == hook_id for h in body["hooks"]))
-
-        status, body = self.call("DELETE", "/api/events/hooks/" + hook_id)
-        self.assertEqual(status, 200)
-        status, body = self.call("GET", "/api/events/hooks")
-        self.assertFalse(any(h["id"] == hook_id for h in body["hooks"]))
-
-    def test_a_hook_without_event_or_url_is_a_400(self):
-        status, body = self.call("POST", "/api/events/hooks", {"event": "x"})
-        self.assertEqual(status, 400)
-
-    def test_emit_runs_the_bus(self):
-        self.call("POST", "/api/events/hooks", {"event": "prova", "url": "http://a"})
-        with (
-            mock.patch("ryzhuk_os.events.safe_http.post") as post,
-            mock.patch("ryzhuk_os.events.threading.Thread", _ImmediateThread),
-        ):
-            status, body = self.call(
-                "POST", "/api/events/emit", {"event": "prova", "payload": {"k": "v"}}
-            )
-        self.assertEqual(status, 200)
-        self.assertEqual(post.call_count, 1)
-
-
 class TestGuardrails(unittest.TestCase):
     """Redazione dei dati personali e moderazione dei contenuti."""
 

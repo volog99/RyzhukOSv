@@ -669,10 +669,6 @@ DELETE /api/tasks/<id>                toglie un compito
 POST   /api/tasks/clear               leva quelli fatti
 GET    /api/search?q=due+parole       cerca fra tutti i messaggi
 GET    /api/alerts                    gli ultimi avvisi
-GET    /api/events/hooks              i webhook in uscita configurati
-POST   /api/events/hooks              {\"event\": \"...\", \"url\": \"...\", \"secret\": \"...\"}
-DELETE /api/events/hooks/<id>         toglie un webhook in uscita
-POST   /api/events/emit               emette un evento verso i webhook configurati
 POST   /api/comparisons               {"prompt": "...", "agentIds": [...]}
 POST   /api/comparisons/<id>/choose   {"winnerId": "<id>"}
 GET    /api/arena?kind=agent|model    la classifica Elo (agenti o modelli)
