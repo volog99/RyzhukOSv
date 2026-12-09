@@ -12,7 +12,7 @@ locali. Dettagli nel quaderno.
    + Synapse/Weave insieme; uffici siti e sportello clienti da eliminare con l'ok del capo sui file.
 3. **Spec «Plancia della squadra» approvato dal capo (08/12/2026)** (`docs/superpowers/specs/2026-12-08-plancia-squadra-design.md`).
 4. **Piano «Plancia della squadra» approvato dal capo (08/12/2026)** (`docs/superpowers/plans/2026-12-08-plancia-squadra.md`,
-   30 tappe S01–S25, una PR ciascuna, registro nel piano). S01 (PR #10), S04 (PR #9), S02 (PR #13), S03 (PR #12), S05 (PR #16), S11 (PR #15), S06 (PR #18), S12 (PR #19), S07 (PR #24), S13 (PR #25) e la tappa extra I13 (PR #20) fatte il 09/12/2026: T1, T2, T3, T4 e T5 chiusi. Potatura P (PR #22): 26 moduli tolti; lo studio del secondo giro, `docs/riuso/potatura-giro-2.md`, aspetta la decisione del capo. Prossimo passo: T6 (S08 e S14a).
+   30 tappe S01–S25, una PR ciascuna, registro nel piano). S01 (PR #10), S04 (PR #9), S02 (PR #13), S03 (PR #12), S05 (PR #16), S11 (PR #15), S06 (PR #18), S12 (PR #19), S07 (PR #24), S13 (PR #25), S08 (PR #27), S14a (PR #28) e la tappa extra I13 (PR #20) fatte il 09/12/2026: T1, T2, T3, T4, T5 e T6 chiusi. Potatura P (PR #22): 26 moduli tolti; lo studio del secondo giro, `docs/riuso/potatura-giro-2.md`, aspetta la decisione del capo. Prossimo passo: T7 (S09 e S14b; prima i due debiti T5).
 
 ## Rischi della prima CI
 - Controlli attesi: 8, confermato sulla PR #3 (4 versioni di Python per push e pull_request, un solo workflow
@@ -34,4 +34,4 @@ Ogni punto passa dalle sei fasi del flusso (idea, riuso, spec, piano, esecuzione
 - 08/12/2026: metodo di lavoro di Carlo unito (PR #2); CI attiva e verde (PR #3); branch già uniti cancellati.
 
 ## Debiti noti
-- Weave §12.5 (S07): `IbctBook.verify` non sa chi ha eseguito i test, quindi un agente potrebbe attestare i propri. Da chiudere in S08/S10b: `verify` accetta solo prove di `CausalFeed.record_test_run(executor=...)` con esecutore diverso dall'autore. §12.6 (sandbox dei test) resta fuori da S07.
+- Weave §12.5 (S07): `IbctBook.verify` non sa chi ha eseguito i test, quindi un agente potrebbe attestare i propri. Da chiudere in S10b (S08 ha l'esecutore dei controlli): `verify` accetta solo prove di `CausalFeed.record_test_run(executor=...)` con esecutore diverso dall'autore. §12.6: in S08 i controlli girano in cartella temporanea e ambiente ripulito, ma la rete non è isolata dal sistema operativo (S16a).

@@ -59,6 +59,12 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   `role_eval` sono idee grandi («evoluzione» e «modelli locali»), gli altri 4 valgono poco. (2) Le 91 rotte mai
   chiamate si tolgono area per area dalla tappa che tocca l'area, con prova (grep dei chiamanti); le 24 d'ingresso
   esterno restano.
+- **09/12/2026 — Decisioni di Carlo del T5:** (1) i campi di `squad-event` sono in snake_case; gli eventi SSE vecchi e
+  `board-post` restano in camelCase finché la tappa che tocca la loro area non li migra. (2) Il debito §12.5
+  (`record_test_run(executor=...)`) si chiude in S10b. (3) Due tappe «debiti T5» prima di S22: sigillare
+  `event_hooks.secret` in `store.py` e mascherare l'URL in `GET /api/events/hooks`; mettere lo schema `squad-event`
+  nel pacchetto (`package-data` o dentro `ryzhuk_os/`). (4) `scripts/commit.sh` spinge a ogni commit, contro la regola
+  «meno push»: errore 58 scritto, correzione proposta in `docs/ottimizzazione/t6.md` ma non applicata.
 
 ## Domande aperte
 - **(09/12/2026, S02) Prezzo vero di FIM ed embedding:** `deepseek-chat` (FIM) e `text-embedding-3-small` (embedding) non hanno un prezzo nel calendario prezzi, quindi contano la stima pessimistica. Serve il prezzo vero da inserire nel calendario.
@@ -88,6 +94,12 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   esce in rete (`api.deepseek.com`, `completion.fim_suggestions`) a file intero in locale; errore 48, da assegnare.
 - **(09/12/2026, T5) `weave_ibct.py` diviso:** le regole sono in `weave_rules.py` (762 + 263 righe);
   `docs/architettura.md` aggiornato in questa chiusura.
+- **(09/12/2026, T6) Token proprio del pannello (decisione per il capo):** il token di `data/token.txt` è quello con
+  cui lavora la plancia ed è lo stesso che si dà ai client MCP: non si distingue. Per questo «Approva piano» in chat
+  vale (`from_owner`) per la sessione e per quel token, non per le chiavi API. Per una distinzione vera il pannello
+  avrebbe un token suo; consigliato farlo in S14b (insieme al pulsante «Approva piano» con `planHash`). Se non si fa,
+  chi ha il token può approvare comunque dalla rotta della Inbox: il rischio non cresce, ma la regola «solo il capo»
+  non è dimostrabile.
 
 ## Domande chiuse (08/12/2026)
 - **09/12/2026 — Guardia di rete nei test:** chiusa, fatta in I13 (PR #20): `tests/guardia_rete.py` blocca ogni connessione verso host non locali in pytest e in `unittest discover`.
