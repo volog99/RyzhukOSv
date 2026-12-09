@@ -674,6 +674,11 @@ class Store:
         self.workflow_store = WorkflowStore(self._db, self._lock)
         self.knowledge_graph = KnowledgeGraph(self._db, self._lock)
         self.tools = ToolCatalog(self.contracts)
+        # S05: Weave, programma esterno, entra nel catalogo in quarantena (una
+        # volta per versione); senza il permesso `weave` resta comunque negato.
+        from .weave_bridge import register_weave_tool
+
+        register_weave_tool(self.tools)
         self.security = SecurityState(self.contracts)
         self.dogfood = DogfoodStore(self.contracts)
 

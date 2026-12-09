@@ -216,6 +216,16 @@ CAPABILITIES: list[Capability] = [
         default=OFF,
         danger=2,
     ),
+    Capability(
+        "weave",
+        "Strumenti",
+        "Usare Weave",
+        "Chiedere a Weave, il programma esterno installato sul PC, i conflitti"
+        " e il riassunto di un file nella sua cartella di lavoro. Solo lettura:"
+        " il ponte non unisce e non scrive niente.",
+        default=OFF,
+        danger=1,
+    ),
     # -- il computer
     Capability(
         "schermo",

@@ -10,6 +10,7 @@ from ryzhuk_os.contracts.tools import BreakerStateRecord
 from ryzhuk_os.resilience import CircuitOpenError
 from ryzhuk_os.store import Store
 from ryzhuk_os.tool_catalog import ToolCatalog, ToolManifestRecord, builtin_records
+from ryzhuk_os.weave_bridge import WEAVE_TOOL
 
 
 class FakeClock:
@@ -50,7 +51,9 @@ class TestToolCatalog(unittest.TestCase):
 
     def test_first_run_seeds_the_catalog_and_it_survives(self):
         rows = self.catalog.status()
-        self.assertEqual(len(rows), len(builtin_records()))
+        # lo Store aggiunge `weave` (S05), in quarantena, ai tool di base
+        self.assertEqual(len(rows), len(builtin_records()) + 1)
+        self.assertIn(WEAVE_TOOL, {row["name"] for row in rows})
         self.assertTrue(all(row["breakerState"] == "closed" for row in rows))
         # un secondo catalogo sulla stessa banca dati non semina due volte
         again = ToolCatalog(self.store.contracts)
@@ -108,8 +111,9 @@ class TestToolCatalog(unittest.TestCase):
     def test_summary_counts_quarantine_and_consent(self):
         self.catalog.register({"name": "solo-mio", "inputs": ["a"], "outputs": ["b"]})
         summary = self.catalog.summary()
-        self.assertEqual(summary["total"], len(builtin_records()) + 1)
-        self.assertEqual(summary["quarantined"], 1)
+        # i tool di base, `weave` (S05) e `solo-mio`: questi ultimi due in quarantena
+        self.assertEqual(summary["total"], len(builtin_records()) + 2)
+        self.assertEqual(summary["quarantined"], 2)
         self.assertGreater(summary["needsConsent"], 0)
 
 
