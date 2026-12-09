@@ -422,4 +422,6 @@ Non misurato, quindi fuori dai numeri sopra:
 | S24 | | da fare | | |
 | S25 | | da fare | | |
 | I13 (extra) | #20 | unita | 09/12/2026 | merge `23ed927`. Guardia di rete nei test (`tests/guardia_rete.py`, `conftest.py`, `test_00_guardia_rete.py`, `test_network_guard.py`); test corretti con finti (safe_http, FIM, tiktoken, HubCase). Limite: `python -m unittest tests.test_x` su un solo file non ha la guardia |
+| P1 (extra, potatura) | #22 | unita | 09/12/2026 | merge `a6b0e56`. Cancellati 26 moduli (16 doppioni, 10 senza uso) e 24 file di test, ridotti 3; tenuti `structured`, `recovery_reuse`, `reusable_result`. Prova di S23 riscritta, righe S24 senza `company_blueprint`/`web_quality`/`release`/`onboarding`. 1 rosso della prima CI (nome `online.py` in una lista chiusa di `test_architecture_costs.py`), corretto. Revisore opus: nessun HIGH |
+| P2 (extra, studio) | chiusura | fatta | 09/12/2026 | `docs/riuso/potatura-giro-2.md`: studio rotta per rotta, sola lettura; decide il capo |
 | cloud-2 | — | rimandata | 08/12/2026 | quaderno `:42`, `decisioni-capo.md:36`; non chiude il criterio 18 reale |
