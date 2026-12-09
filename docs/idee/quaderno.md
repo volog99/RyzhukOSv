@@ -51,6 +51,10 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   - sì a riscrivere `.clinerules/20-frontend-parity.md:19` per cancellare `web_quality.py` e
     `tests/test_web_quality.py` (S24);
   - «Mission Control» è `builderz-labs/mission-control` (MIT): S11 lo legge insieme a SearchJob.
+- **09/12/2026 — Potatura del nucleo (turno P):** ok del capo a togliere 26 moduli doppioni o senza uso, con i loro test
+  (PR #22); tenuti `structured` (lo adatta S14a) e `recovery_reuse` (lo adatta S20). Il codice delle idee grandi
+  (simulazioni, evoluzione, PC-telefono, calcolo remoto, segreti) resta fino alla loro spec. Secondo giro rotta per rotta:
+  studio in `docs/riuso/potatura-giro-2.md`; la cancellazione la decide il capo.
 
 ## Domande aperte
 - **(09/12/2026, S02) Prezzo vero di FIM ed embedding:** `deepseek-chat` (FIM) e `text-embedding-3-small` (embedding) non hanno un prezzo nel calendario prezzi, quindi contano la stima pessimistica. Serve il prezzo vero da inserire nel calendario.
