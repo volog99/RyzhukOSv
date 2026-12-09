@@ -168,6 +168,7 @@ class Editor:
         path = self.resolve(relative)
         if not path.exists():
             raise EditError(f"«{relative}» non esiste")
+        search, replace = self._norm(search or ""), self._norm(replace or "")
         if da > 0:
             lines = self._text(path).splitlines()
             start = max(1, int(da))
@@ -271,37 +272,49 @@ class Editor:
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
     @staticmethod
-    def _text(path: Path) -> str:
-        """Testo del file con le righe normalizzate ("\r\n" di Windows incluso)."""
-        return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    def _read(path: Path) -> tuple:
+        """(testo normalizzato, testo esatto del disco, sha256 dei byte letti).
 
-    def _disk(self, relative: str, text: str) -> str:
-        """Il testo come sta su disco: con "\r\n" se il file li usa, cosi' l'impronta torna."""
-        try:
-            crlf = b"\r\n" in self.resolve(relative).read_bytes()
-        except OSError:
-            crlf = False
-        return text.replace("\n", "\r\n") if crlf else text
+        L'impronta viene dai byte letti una volta sola: coincide con quella che
+        controlla la scrittura anche con fine riga misti.
+        """
+        data = path.read_bytes()
+        raw = data.decode("utf-8")
+        return raw.replace("\r\n", "\n"), raw, hashlib.sha256(data).hexdigest()
 
-    def _commit_checked(self, proposal_id: str, relative: str, before: str, after: str) -> None:
-        """Scrive sotto lock condiviso: nessun overwrite di revisioni concorrenti."""
+    def _text(self, path: Path) -> str:
+        return self._read(path)[0]
+
+    @staticmethod
+    def _norm(text: str) -> str:
+        return text.replace("\r\n", "\n")
+
+    @staticmethod
+    def _disk(raw: str, text: str) -> str:
+        """Il testo con i CRLF se il file li usava, cosi' mantiene i suoi fine riga."""
+        return text.replace("\n", "\r\n") if "\r\n" in raw else text
+
+    def _commit_checked(
+        self, proposal_id: str, relative: str, raw: str, sha: str, after: str
+    ) -> str:
+        """Scrive sotto lock condiviso: nessun overwrite di revisioni concorrenti.
+
+        Restituisce l'impronta di cio' che ha scritto.
+        """
+        data = self._disk(raw, after)
         try:
-            project_files.write(
-                self.root,
-                relative,
-                self._disk(relative, after),
-                expected_sha256=self._fingerprint(self._disk(relative, before)),
-            )
+            project_files.write(self.root, relative, data, expected_sha256=sha)
         except project_files.FileError as error:
             self.store.update_proposal(proposal_id, state="scaduta")
             raise EditError("il file e' cambiato: " + str(error)) from error
+        return self._fingerprint(data)
 
     def _rollback_failed_test(
         self,
         proposal_id: str,
         relative: str,
-        updated: str,
-        original: str,
+        updated_sha: str,
+        original_raw: str,
         output: str,
         checkpoint: str,
         backup: Path,
@@ -311,8 +324,8 @@ class Editor:
             project_files.write(
                 self.root,
                 relative,
-                self._disk(relative, original),
-                expected_sha256=self._fingerprint(self._disk(relative, updated)),
+                original_raw,
+                expected_sha256=updated_sha,
             )
         except project_files.FileError as error:
             self.store.update_proposal(
@@ -340,7 +353,7 @@ class Editor:
         if proposal["state"] != "proposta":
             raise EditError(f"questa proposta e' gia' «{proposal['state']}»")
         path = self.resolve(proposal["path"])
-        current = self._text(path)
+        current, raw, sha = self._read(path)
         occorrenze = int(proposal.get("occorrenze") or 1)
         if current.count(proposal["search"]) != occorrenze:
             self.store.update_proposal(proposal_id, state="scaduta")
@@ -353,21 +366,21 @@ class Editor:
         backup = self.root / "data" / "backup" / f"{int(time.time())}-{proposal_id}"
         backup.mkdir(parents=True, exist_ok=True)
         target = backup / Path(proposal["path"]).name
-        target.write_text(current, encoding="utf-8")
+        target.write_bytes(raw.encode("utf-8"))
         (backup / "dove.json").write_text(
             json.dumps({"path": proposal["path"], "proposal": proposal_id}, ensure_ascii=False),
             encoding="utf-8",
         )
 
         updated = current.replace(proposal["search"], proposal["replace"], occorrenze)
-        self._commit_checked(proposal_id, proposal["path"], current, updated)
+        updated_sha = self._commit_checked(proposal_id, proposal["path"], raw, sha, updated)
         passed, output = self.run_tests()
         if not passed:
             rolled_back = self._rollback_failed_test(
                 proposal_id,
                 proposal["path"],
-                updated,
-                current,
+                updated_sha,
+                raw,
                 output,
                 checkpoint,
                 backup,
@@ -406,11 +419,11 @@ class Editor:
         saved = backup / Path(proposal["path"]).name
         if not saved.is_file():
             raise EditError("la copia non c'e' piu'")
-        original = self._text(saved)
+        original, original_raw, _ = self._read(saved)
         path = self.resolve(proposal["path"])
         if not path.is_file():
             raise EditError("il file non esiste piu'")
-        current = self._text(path)
+        current, _, current_sha = self._read(path)
 
         # I vecchi backup possono avere hunks selezionati: ricostruire
         # esattamente il risultato, non usare git checkout su tutto l'albero.
@@ -439,8 +452,8 @@ class Editor:
             project_files.write(
                 self.root,
                 proposal["path"],
-                self._disk(proposal["path"], original),
-                expected_sha256=self._fingerprint(self._disk(proposal["path"], current)),
+                original_raw,
+                expected_sha256=current_sha,
             )
         except project_files.FileError as error:
             raise EditError("rollback rifiutato: " + str(error)) from error
@@ -457,7 +470,7 @@ class Editor:
         if proposal["state"] != "proposta":
             raise EditError(f"questa proposta e' gia' «{proposal['state']}»")
         path = self.resolve(proposal["path"])
-        current = self._text(path)
+        current, raw, sha = self._read(path)
         hunks = parse_hunks(proposal["diff"])
         chosen = [h for index, h in enumerate(hunks) if index in set(keep)]
         if not chosen:
@@ -469,7 +482,7 @@ class Editor:
         checkpoint = self._checkpoint()
         backup = self.root / "data" / "backup" / f"{int(time.time())}-{proposal_id}"
         backup.mkdir(parents=True, exist_ok=True)
-        (backup / Path(proposal["path"]).name).write_text(current, encoding="utf-8")
+        (backup / Path(proposal["path"]).name).write_bytes(raw.encode("utf-8"))
         (backup / "dove.json").write_text(
             json.dumps(
                 {
@@ -482,14 +495,14 @@ class Editor:
             encoding="utf-8",
         )
 
-        self._commit_checked(proposal_id, proposal["path"], current, updated)
+        updated_sha = self._commit_checked(proposal_id, proposal["path"], raw, sha, updated)
         passed, output = self.run_tests()
         if not passed:
             rolled_back = self._rollback_failed_test(
                 proposal_id,
                 proposal["path"],
-                updated,
-                current,
+                updated_sha,
+                raw,
                 output,
                 checkpoint,
                 backup,
