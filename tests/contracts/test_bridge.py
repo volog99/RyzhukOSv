@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
+import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -41,6 +44,7 @@ from ryzhuk_os.contracts.codec import decode_contract, encode_contract
 from ryzhuk_os.contracts.common import ContractValidationError
 from ryzhuk_os.gate import Gate
 from ryzhuk_os.store import Store
+from ryzhuk_os.tool_catalog import ToolCatalog, builtin_records
 from ryzhuk_os.weave_bridge import (
     WEAVE_PERMISSION,
     WEAVE_PROGRAM_ENV,
@@ -48,6 +52,7 @@ from ryzhuk_os.weave_bridge import (
     WEAVE_VERSION,
     WeaveBridge,
     weave_manifest,
+    weave_record,
 )
 from tests.fakes import program
 
@@ -355,6 +360,23 @@ class TestWeaveBridgeWithFakeProgram(BridgeCase):
         self.assertIn("troppo lungo", response.error.message)
         self.assertLess(time.monotonic() - started, 15.0)
 
+    def test_the_output_limit_is_exact(self):
+        # Esattamente il limite passa; un byte in piu' e' troppo lungo.
+        limit = 1000
+        for size, too_long in ((limit, False), (limit + 1, True)):
+            argv = [
+                sys.executable,
+                "-I",
+                "-c",
+                f"import sys; sys.stdout.buffer.write(b'x' * {size})",
+            ]
+            with self.subTest(size=size):
+                with mock.patch.object(bridge_process, "MAX_OUTPUT_BYTES", limit):
+                    done = bridge_process._spawn(argv, cwd=None, timeout=20.0, extra_env=None)
+                self.assertEqual(done.too_long, too_long)
+                if not too_long:
+                    self.assertEqual(len(done.stdout), size)
+
     def test_another_version_is_refused(self):
         response = self.bridge("--fake-version=0.6.0").run(AGENT_ON, "summary", {"file": "mod.py"})
         self.assertFalse(response.ok)
@@ -487,10 +509,77 @@ class TestWeavePermissionAndCatalog(BridgeCase):
         self.assertEqual(row["toolClass"], "quarantine")
 
     def test_an_empty_seed_list_changes_nothing(self):
-        from ryzhuk_os.tool_catalog import ToolCatalog, builtin_records
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(Path(directory) / "hub.sqlite3")
+            try:
+                names = {row["name"] for row in ToolCatalog(store.contracts, seeds=()).status()}
+            finally:
+                store.close()
+        self.assertEqual(names, {record.name for record in builtin_records()})
 
-        catalog = ToolCatalog(self.store.contracts, seeds=())
-        self.assertGreaterEqual(len(catalog.status()), len(builtin_records()))
+    def _old_promoted_weave(self) -> ToolCatalog:
+        """Archivio con `weave` 0.6.0 promosso e un catalogo nuovo che porta la 0.7.1."""
+        self.store.tools.register(dict(weave_manifest(), version="0.6.0"))
+        self.store.tools.set_class(WEAVE_TOOL, "project-pack", "prova")
+        return ToolCatalog(self.store.contracts, seeds=(weave_record(),))
+
+    @staticmethod
+    def _weave_row(catalog) -> dict:
+        return next(row for row in catalog.status() if row["name"] == WEAVE_TOOL)
+
+    def test_a_concurrent_reader_waits_for_the_seeding(self):
+        # Due richieste insieme dopo un aggiornamento: chi arriva per secondo non
+        # deve leggere la voce vecchia promossa mentre l'altra la sta riseminando.
+        catalog = self._old_promoted_weave()
+        contracts = self.store.contracts
+        original_save = contracts.save
+        started = threading.Event()
+        release = threading.Event()
+
+        def slow_save(*args, **kwargs):
+            started.set()
+            release.wait(10)
+            return original_save(*args, **kwargs)
+
+        rows: dict = {}
+
+        def read(key):
+            rows[key] = self._weave_row(catalog)
+
+        with mock.patch.object(contracts, "save", side_effect=slow_save):
+            first = threading.Thread(target=read, args=("first",))
+            first.start()
+            self.assertTrue(started.wait(10))
+            second = threading.Thread(target=read, args=("second",))
+            second.start()
+            second.join(0.5)
+            self.assertTrue(second.is_alive(), "il secondo lettore non ha aspettato la semina")
+            release.set()
+            first.join(10)
+            second.join(10)
+        for key in ("first", "second"):
+            with self.subTest(reader=key):
+                self.assertEqual(rows[key]["version"], WEAVE_VERSION)
+                self.assertEqual(rows[key]["toolClass"], "quarantine")
+
+    def test_a_failed_seeding_is_tried_again(self):
+        catalog = self._old_promoted_weave()
+        contracts = self.store.contracts
+        original_save = contracts.save
+        calls = []
+
+        def flaky_save(*args, **kwargs):
+            calls.append(1)
+            if len(calls) == 1:
+                raise sqlite3.OperationalError("database is locked")
+            return original_save(*args, **kwargs)
+
+        with mock.patch.object(contracts, "save", side_effect=flaky_save):
+            with self.assertRaises(sqlite3.OperationalError):
+                catalog.status()
+            row = self._weave_row(catalog)
+        self.assertEqual(row["version"], WEAVE_VERSION)
+        self.assertEqual(row["toolClass"], "quarantine")
 
 
 if __name__ == "__main__":

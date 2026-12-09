@@ -11,6 +11,7 @@ vuoto e non direbbe nulla di vero.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
@@ -262,13 +263,26 @@ class ToolCatalog:
         self.registry = registry or CapabilityRegistry()
         self._seeds = tuple(seeds)
         self._seeded = False
+        # Il server serve le richieste in thread: chi legge durante la semina
+        # aspetta, cosi' non vede una voce vecchia promossa al posto del seme.
+        self._seed_lock = threading.Lock()
         self._restored: set[str] = set()
 
     def _seed_once(self) -> None:
-        """Semina i tool di base che mancano, una volta sola per processo."""
+        """Semina i tool di base che mancano, una volta sola per processo.
+
+        La semina e' fatta solo quando e' riuscita tutta: un errore (per esempio
+        l'archivio occupato) esce al chiamante e si riprova al prossimo uso.
+        """
         if self._seeded:
             return
-        self._seeded = True
+        with self._seed_lock:
+            if self._seeded:
+                return
+            self._seed()
+            self._seeded = True
+
+    def _seed(self) -> None:
         present = {record.name for record in self._contracts.list(MANIFEST_TYPE)}
         for record in builtin_records():
             if record.name not in present:

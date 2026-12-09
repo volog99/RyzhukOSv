@@ -141,7 +141,7 @@ def _spawn(argv: Sequence[str], *, cwd: Path | None, timeout: float, extra_env: 
     err: list = []
     readers = [
         threading.Thread(
-            target=_drain, args=(process.stdout, limit + 1, out, stop_for_overflow), daemon=True
+            target=_drain, args=(process.stdout, limit, out, stop_for_overflow), daemon=True
         ),
         threading.Thread(target=_drain, args=(process.stderr, STDERR_KEPT_BYTES, err), daemon=True),
     ]
