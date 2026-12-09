@@ -41,7 +41,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Sequence
 
-from .contracts.channel import PostState, visible_to
+from .contracts.channel import Channel, PostState, visible_to
 
 DB_PATH = Path(__file__).resolve().parents[1] / "data" / "context_builder.sqlite3"
 
@@ -101,6 +101,9 @@ class BoardView:
     e la sua squadra. `output_readers` sono gli agenti che vedranno cio' che
     l'agente produce (per esempio il capo-squadra che riassume un incarico): un
     post entra solo se lo possono vedere tutti, cosi' non esce per via indiretta.
+    `shared_output` vale quando l'uscita finisce in un filo persistente della
+    squadra (per esempio `room:<id>`): lo leggera' anche chi entra dopo, quindi
+    entra solo la bacheca comune.
     """
 
     posts: Sequence
@@ -108,13 +111,14 @@ class BoardView:
     lead_id: str
     squad_id: str
     output_readers: Sequence[str] = ()
+    shared_output: bool = False
 
 
 def board_block(view: BoardView) -> list[dict]:
     """L'unico filtro dei post di bacheca verso un prompt (tabella privacy, spec sez. 4).
 
     Deny-by-default: un post entra solo se `visible_to` dice si' per chi legge e
-    per ogni `output_readers`. I post archiviati restano fuori, quelli fissati
+    per ogni `output_readers` (con `shared_output`, solo la bacheca comune). I post archiviati restano fuori, quelli fissati
     vengono prima. I post esclusi non lasciano traccia (ne' testo ne' conteggio).
     """
     if view is None:
@@ -123,6 +127,8 @@ def board_block(view: BoardView) -> list[dict]:
     pinned: list[dict] = []
     others: list[dict] = []
     for post in view.posts or ():
+        if view.shared_output and post.channel is not Channel.COMMON:
+            continue
         if not all(
             visible_to(post, reader, view.lead_id, squad_id=view.squad_id) for reader in readers
         ):

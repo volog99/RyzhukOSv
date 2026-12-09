@@ -36,12 +36,12 @@ class OrganizationCoordinator:
         self.board = board
 
     def _board_for(self, room, agent_id, lead_id):
-        """La bacheca che l'agente puo' vedere, e che possono vedere tutti i membri.
+        """Solo la bacheca comune che l'agente puo' vedere.
 
         Il risultato dell'incarico entra nella sintesi del capo-squadra, salvata nel filo
-        `room:<id>` che leggono tutti i membri della squadra: per questo i lettori
-        dell'uscita sono tutti i membri, e ogni post privato, incarico o passaggio di
-        consegne resta fuori (in pratica entra solo la bacheca comune).
+        persistente `room:<id>`: lo leggono i membri di oggi e chi entrera' dopo. Per
+        questo l'uscita e' condivisa (`shared_output`) e ogni post privato, incarico o
+        passaggio di consegne resta fuori dal prompt dell'incarico.
         """
         if self.board is None:
             return ""
@@ -58,6 +58,7 @@ class OrganizationCoordinator:
                 lead_id=lead_id,
                 squad_id=room_id,
                 output_readers=readers,
+                shared_output=True,
             )
         )
         if not items:

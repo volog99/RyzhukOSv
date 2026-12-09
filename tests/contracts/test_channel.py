@@ -258,6 +258,18 @@ class TestContextFilter(unittest.TestCase):
         texts = [item["text"] for item in context_builder.board_block(view)]
         self.assertEqual(texts, [SENTINEL_LEAD])
 
+    def test_shared_output_keeps_only_the_common_board(self):
+        # Uscita verso un filo persistente: chi entrera' in squadra non e' noto oggi.
+        posts = _private_posts() + [
+            post(Channel.ASSIGNMENT, LEAD, agent="agente-a", text="incarico"),
+            post(Channel.HANDOFF, "agente-b", agent="agente-a", text="consegna"),
+            post(Channel.COMMON, "agente-b", kind=PostKind.STATO, text="comune"),
+        ]
+        view = context_builder.BoardView(
+            posts=posts, agent_id="agente-a", lead_id=LEAD, squad_id=SQUAD, shared_output=True
+        )
+        self.assertEqual([item["text"] for item in context_builder.board_block(view)], ["comune"])
+
     def test_archived_posts_stay_out_and_pinned_come_first(self):
         first = post(Channel.COMMON, "agente-b", kind=PostKind.STATO, text="primo")
         second = moderate(
@@ -378,6 +390,32 @@ class TestAssignmentFilter(unittest.TestCase):
                     self.assertNotIn(secret, prompt)
                 for message in store.messages:
                     self.assertNotIn(secret, message["text"])
+
+    def test_a_member_who_joins_later_reads_no_private_post_in_the_room_history(self):
+        # Squadra di due (capo-squadra e A): i lettori di oggi vedrebbero tutto, ma la
+        # sintesi resta nel filo `room:` e C, entrato dopo, legge quella storia.
+        store, hub = _Store(), _Hub()
+        store.room_row["members"] = [LEAD, "agente-a"]
+        posts = [
+            post(Channel.PRIVATE_TO_LEAD, "agente-a", agent="agente-a", text=SENTINEL_LEAD),
+            post(Channel.ASSIGNMENT, LEAD, agent="agente-a", text=SENTINEL + "-incarico"),
+            post(Channel.HANDOFF, LEAD, agent="agente-a", text=SENTINEL + "-consegna"),
+            post(Channel.COMMON, "agente-a", kind=PostKind.STATO, text="colori blu"),
+        ]
+        coordinator = OrganizationCoordinator(
+            store, hub, lambda event: None, board=lambda room_id: posts
+        )
+        self.assertTrue(coordinator.room_chat(SQUAD, "sito nuovo")["ok"])
+        store.room_row["members"].append("agente-c")  # C entra in squadra dopo
+        self.assertIn("colori blu", "\n".join(p for aid, p in hub.prompts if aid == "agente-a"))
+        history = [m["text"] for m in store.messages if m["thread"] == "room:" + SQUAD]
+        self.assertTrue(history)
+        for secret in (SENTINEL, SENTINEL_LEAD):
+            with self.subTest(sentinella=secret):
+                for text in history:
+                    self.assertNotIn(secret, text)
+                for _agent_id, prompt in hub.prompts:
+                    self.assertNotIn(secret, prompt)
 
     def test_the_board_block_is_not_saved_in_the_work_thread(self):
         common = post(Channel.COMMON, "agente-b", kind=PostKind.DECISIONE, text="colori blu")
