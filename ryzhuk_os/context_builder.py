@@ -120,7 +120,8 @@ def board_block(view: BoardView) -> list[dict]:
     if view is None:
         return []
     readers = [view.agent_id, *(view.output_readers or ())]
-    pinned, others = [], []
+    pinned: list[dict] = []
+    others: list[dict] = []
     for post in view.posts or ():
         if not all(
             visible_to(post, reader, view.lead_id, squad_id=view.squad_id) for reader in readers
@@ -216,17 +217,17 @@ def build_context(
     # 3b. bacheca: solo i post che il filtro lascia passare (mai il testo negli esclusi)
     board_items: list[dict] = []
     if board is not None:
-        for index, item in enumerate(board_block(board), start=1):
-            item_cost = _estimate_tokens(json.dumps(item, sort_keys=True))
+        for index, entry in enumerate(board_block(board), start=1):
+            item_cost = _estimate_tokens(json.dumps(entry, sort_keys=True))
             if used + item_cost > token_budget_max:
                 excluded.append(
                     {
-                        "item": f"bacheca: post {index} ({item['channel']})",
+                        "item": f"bacheca: post {index} ({entry['channel']})",
                         "reason": "budget token esaurito (priorita' bacheca)",
                     }
                 )
                 continue
-            board_items.append(item)
+            board_items.append(entry)
             used += item_cost
 
     # 4. relevant_memories: solo sui livelli/ambiti passati in input
