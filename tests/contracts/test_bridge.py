@@ -17,7 +17,7 @@ from unittest import mock
 
 import jsonschema
 
-from ryzhuk_os import permissions
+from ryzhuk_os import bridge_process, permissions
 from ryzhuk_os.contracts.bridge import (
     BAD_ARGUMENTS,
     BAD_COMMAND,
@@ -47,7 +47,6 @@ from ryzhuk_os.weave_bridge import (
     WEAVE_TOOL,
     WEAVE_VERSION,
     WeaveBridge,
-    register_weave_tool,
     weave_manifest,
 )
 from tests.fakes import program
@@ -140,6 +139,11 @@ class TestBridgeResponse(unittest.TestCase):
             with self.subTest(ok=response.ok):
                 self.assertEqual(decode_contract(encode_contract(response)), response)
                 self.assertEqual(response.to_dict()["kind"], "response")
+
+    def test_an_error_code_that_is_not_text_is_a_validation_error(self):
+        for code in (None, 7, ""):
+            with self.subTest(code=code), self.assertRaises(ContractValidationError):
+                BridgeError(code, "no")
 
     def test_success_has_no_error(self):
         with self.assertRaises(ContractValidationError) as caught:
@@ -313,6 +317,44 @@ class TestWeaveBridgeWithFakeProgram(BridgeCase):
             response = bridge.run(AGENT_ON, "summary", {"file": "mod.py"})
         self.assertEqual(response.error.code, NOT_INSTALLED)
 
+    def test_a_different_program_is_checked_again(self):
+        # La prima verifica riuscita vale solo per quel programma: se il ponte ne
+        # trova un altro (PATH o RYZHUK_WEAVE_BIN cambiati), lo riverifica.
+        bridge = WeaveBridge(self.gate, self.store.tools, root=self.root)
+        found = [program("fake_weave"), program("fake_weave", "--fake-version=0.6.0")]
+        with mock.patch("ryzhuk_os.weave_bridge.find_weave", side_effect=found):
+            first = bridge.run(AGENT_ON, "summary", {"file": "mod.py"})
+            second = bridge.run(AGENT_ON, "summary", {"file": "mod.py"})
+        self.assertTrue(first.ok, first.error)
+        self.assertEqual(second.error.code, VERSION_MISMATCH)
+
+    def test_a_program_replaced_in_place_is_checked_again(self):
+        copy = Path(self.tmp.name) / "weave_copy.py"
+        source = Path(program("fake_weave")[2]).read_text(encoding="utf-8")
+        copy.write_text(source, encoding="utf-8")
+        bridge = WeaveBridge(
+            self.gate, self.store.tools, root=self.root, program=[program("x")[0], "-I", str(copy)]
+        )
+        self.assertTrue(bridge.run(AGENT_ON, "summary", {"file": "mod.py"}).ok)
+        copy.write_text(
+            source.replace('version = "0.7.1"', 'version = "0.6.0"  # aggiornato'),
+            encoding="utf-8",
+        )
+        response = bridge.run(AGENT_ON, "summary", {"file": "mod.py"})
+        self.assertEqual(response.error.code, VERSION_MISMATCH)
+
+    def test_an_endless_output_is_cut_and_the_program_stopped(self):
+        # Il limite vale mentre si legge: il programma che non smette di scrivere
+        # e' fermato appena lo supera, senza aspettare il tempo massimo.
+        started = time.monotonic()
+        with mock.patch.object(bridge_process, "MAX_OUTPUT_BYTES", 200_000):
+            response = self.bridge("--fake-mode=flood", timeout=20.0).run(
+                AGENT_ON, "summary", {"file": "mod.py"}
+            )
+        self.assertEqual(response.error.code, INVALID_OUTPUT)
+        self.assertIn("troppo lungo", response.error.message)
+        self.assertLess(time.monotonic() - started, 15.0)
+
     def test_another_version_is_refused(self):
         response = self.bridge("--fake-version=0.6.0").run(AGENT_ON, "summary", {"file": "mod.py"})
         self.assertFalse(response.ok)
@@ -335,7 +377,7 @@ class TestWeaveBridgeWithFakeProgram(BridgeCase):
             ("Summary", {"file": "mod.py"}),
             ("", None),
         )
-        with mock.patch("ryzhuk_os.bridge_process.subprocess.run") as spawn:
+        with mock.patch("ryzhuk_os.bridge_process.subprocess.Popen") as spawn:
             for command, arguments in cases:
                 with self.subTest(command=command, arguments=arguments):
                     response = bridge.run(AGENT_ON, command, arguments)
@@ -374,7 +416,7 @@ class TestWeavePermissionAndCatalog(BridgeCase):
         self.assertEqual(permissions.state(self.store, AGENT_DEFAULT, WEAVE_PERMISSION), "off")
 
     def test_weave_is_denied_without_its_permission_and_audited(self):
-        with mock.patch("ryzhuk_os.bridge_process.subprocess.run") as spawn:
+        with mock.patch("ryzhuk_os.bridge_process.subprocess.Popen") as spawn:
             response = self.bridge().run(AGENT_DEFAULT, "summary", {"file": "mod.py"})
         spawn.assert_not_called()
         self.assertFalse(response.ok)
@@ -391,7 +433,7 @@ class TestWeavePermissionAndCatalog(BridgeCase):
 
     def test_a_quarantined_weave_is_denied_even_with_permission(self):
         self.store.tools.set_class(WEAVE_TOOL, "quarantine", "prova")
-        with mock.patch("ryzhuk_os.bridge_process.subprocess.run") as spawn:
+        with mock.patch("ryzhuk_os.bridge_process.subprocess.Popen") as spawn:
             response = self.bridge().run(AGENT_ON, "summary", {"file": "mod.py"})
         spawn.assert_not_called()
         self.assertEqual(response.error.code, DENIED)
@@ -419,13 +461,36 @@ class TestWeavePermissionAndCatalog(BridgeCase):
             again.close()
         self.assertEqual(row["toolClass"], "project-pack")
 
+    def test_opening_the_store_writes_nothing(self):
+        # Il seme si scrive al primo uso del catalogo, non all'apertura: gli
+        # eventi di dominio restano quelli di chi salva davvero qualcosa.
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(Path(directory) / "hub.sqlite3")
+            try:
+                self.assertEqual(store.contracts.events(), [])
+                names = [row["name"] for row in store.tools.status()]
+            finally:
+                store.close()
+        self.assertIn(WEAVE_TOOL, names)
+
     def test_a_new_version_goes_back_to_quarantine(self):
-        payload = dict(weave_manifest(), version="0.6.0")
-        self.store.tools.register(payload)
-        register_weave_tool(self.store.tools)
-        row = next(row for row in self.store.tools.status() if row["name"] == WEAVE_TOOL)
+        # Una voce di una versione vecchia, promossa: al riavvio torna in
+        # quarantena con la versione nuova.
+        self.store.tools.register(dict(weave_manifest(), version="0.6.0"))
+        self.store.tools.set_class(WEAVE_TOOL, "project-pack", "prova")
+        again = Store(self.store.path)
+        try:
+            row = next(row for row in again.tools.status() if row["name"] == WEAVE_TOOL)
+        finally:
+            again.close()
         self.assertEqual(row["version"], WEAVE_VERSION)
         self.assertEqual(row["toolClass"], "quarantine")
+
+    def test_an_empty_seed_list_changes_nothing(self):
+        from ryzhuk_os.tool_catalog import ToolCatalog, builtin_records
+
+        catalog = ToolCatalog(self.store.contracts, seeds=())
+        self.assertGreaterEqual(len(catalog.status()), len(builtin_records()))
 
 
 if __name__ == "__main__":

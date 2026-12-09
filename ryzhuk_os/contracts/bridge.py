@@ -81,7 +81,9 @@ class BridgeError:
 
     def __post_init__(self):
         if self.code not in ERROR_CODES:
-            raise ContractValidationError("codice d'errore del ponte sconosciuto: " + self.code)
+            raise ContractValidationError(
+                "codice d'errore del ponte sconosciuto: " + str(self.code)
+            )
         require_text("message", self.message)
 
     def to_dict(self) -> dict:

@@ -16,7 +16,7 @@ from dataclasses import replace
 from typing import Any
 
 from ryzhuk_os.capability_registry import CapabilityRegistry, ToolClass, ToolManifest
-from ryzhuk_os.contracts.common import ContractValidationError, utc_now
+from ryzhuk_os.contracts.common import ContractError, ContractValidationError, utc_now
 from ryzhuk_os.contracts.tools import (
     TOOL_CLASSES,
     BreakerStateRecord,
@@ -211,12 +211,56 @@ def _manifest_of(record: ToolManifestRecord) -> ToolManifest:
     )
 
 
-class ToolCatalog:
-    """Manifest persistiti, classi, quarantena e stato dei breaker."""
+def manifest_record(payload: dict, created_at: str = "") -> ToolManifestRecord:
+    """Il record di un manifest dal suo payload: nasce sempre in quarantena (§10)."""
+    name = str(payload.get("name") or "").strip()
+    if not name:
+        raise ContractValidationError("serve il nome del tool")
+    record = ToolManifestRecord(
+        name=name,
+        version=str(payload.get("version") or "1.0.0"),
+        author=str(payload.get("author") or "utente"),
+        signature=str(payload.get("signature") or ("sha256:" + name)),
+        inputs=tuple(payload.get("inputs") or ()),
+        outputs=tuple(payload.get("outputs") or ()),
+        required_capabilities=tuple(payload.get("requiredCapabilities") or ("balanced-general",)),
+        network=bool(payload.get("network")),
+        filesystem=bool(payload.get("filesystem")),
+        needs_secrets=bool(payload.get("needsSecrets")),
+        side_effects=tuple(payload.get("sideEffects") or ()),
+        reversible=bool(payload.get("reversible")),
+        timeout_seconds=int(payload.get("timeoutSeconds") or 30),
+        rate_limit_per_minute=int(payload.get("rateLimitPerMinute") or 0),
+        license=str(payload.get("license") or ""),
+        tests=tuple(payload.get("tests") or ()),
+        risk_class=str(payload.get("riskClass") or "low"),
+        description=str(payload.get("description") or "").strip(),
+        tool_class=ToolClass.QUARANTINE.value,
+        created_at=created_at or utc_now(),
+    )
+    _manifest_of(record)  # valida capacita', timeout e campi obbligatori
+    return record
 
-    def __init__(self, contracts: Any, registry: CapabilityRegistry | None = None) -> None:
+
+class ToolCatalog:
+    """Manifest persistiti, classi, quarantena e stato dei breaker.
+
+    `seeds` sono manifest di programmi esterni (S05: Weave) che la piattaforma
+    offre ma non firma: si scrivono al primo uso del catalogo, come i tool di
+    base, ma in quarantena; una versione diversa da quella salvata torna in
+    quarantena, la stessa versione non si tocca (vale la scelta del proprietario).
+    Aprire l'archivio non scrive niente.
+    """
+
+    def __init__(
+        self,
+        contracts: Any,
+        registry: CapabilityRegistry | None = None,
+        seeds: tuple[ToolManifestRecord, ...] = (),
+    ) -> None:
         self._contracts = contracts
         self.registry = registry or CapabilityRegistry()
+        self._seeds = tuple(seeds)
         self._seeded = False
         self._restored: set[str] = set()
 
@@ -229,6 +273,22 @@ class ToolCatalog:
         for record in builtin_records():
             if record.name not in present:
                 self._contracts.save(record)
+        for seed in self._seeds:
+            current = self._contracts.get(MANIFEST_TYPE, seed.name)
+            if current is not None and current.version == seed.version:
+                continue
+            try:
+                self._contracts.save(
+                    replace(
+                        seed,
+                        tool_class=ToolClass.QUARANTINE.value,
+                        created_at=current.created_at if current else seed.created_at,
+                    ),
+                    expected_revision=current.revision if current else 0,
+                )
+            except ContractError:
+                # Un altro processo l'ha appena scritto: la sua voce vale quanto questa.
+                continue
 
     def _sync(self) -> list[ToolManifestRecord]:
         """Legge i record e allinea il registro in memoria (idempotente)."""
@@ -352,31 +412,7 @@ class ToolCatalog:
             raise ContractValidationError("serve il nome del tool")
         self._sync()
         current = self._contracts.get(MANIFEST_TYPE, name)
-        record = ToolManifestRecord(
-            name=name,
-            version=str(payload.get("version") or "1.0.0"),
-            author=str(payload.get("author") or "utente"),
-            signature=str(payload.get("signature") or ("sha256:" + name)),
-            inputs=tuple(payload.get("inputs") or ()),
-            outputs=tuple(payload.get("outputs") or ()),
-            required_capabilities=tuple(
-                payload.get("requiredCapabilities") or ("balanced-general",)
-            ),
-            network=bool(payload.get("network")),
-            filesystem=bool(payload.get("filesystem")),
-            needs_secrets=bool(payload.get("needsSecrets")),
-            side_effects=tuple(payload.get("sideEffects") or ()),
-            reversible=bool(payload.get("reversible")),
-            timeout_seconds=int(payload.get("timeoutSeconds") or 30),
-            rate_limit_per_minute=int(payload.get("rateLimitPerMinute") or 0),
-            license=str(payload.get("license") or ""),
-            tests=tuple(payload.get("tests") or ()),
-            risk_class=str(payload.get("riskClass") or "low"),
-            description=str(payload.get("description") or "").strip(),
-            tool_class=ToolClass.QUARANTINE.value,
-            created_at=current.created_at if current else utc_now(),
-        )
-        _manifest_of(record)  # valida capacita', timeout e campi obbligatori
+        record = manifest_record(payload, current.created_at if current else "")
         self._contracts.save(record, expected_revision=current.revision if current else 0)
         self.registry.register(_manifest_of(record))
         return self._saved(name)

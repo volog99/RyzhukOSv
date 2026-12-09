@@ -35,7 +35,6 @@ from .contracts.bridge import (
     BridgeRequest,
     BridgeResponse,
 )
-from .contracts.common import ContractError
 from .gate import Denied
 from .resilience import CircuitOpenError
 from .worktree import PathEscapeError, confined_path
@@ -110,20 +109,16 @@ def weave_manifest() -> dict:
     }
 
 
-def register_weave_tool(catalog) -> None:
-    """Mette `weave` nel catalogo se manca o se la versione e' cambiata.
+def weave_record():
+    """Il seme della voce `weave` per il catalogo degli strumenti.
 
-    Una voce gia' presente con la stessa versione non si tocca: la scelta del
-    proprietario (promossa o in quarantena) sopravvive al riavvio.
+    Il catalogo lo scrive al primo uso, non all'apertura dell'archivio: una voce
+    gia' presente con la stessa versione non si tocca (la scelta del proprietario
+    sopravvive al riavvio), una versione diversa torna in quarantena.
     """
-    current = next((row for row in catalog.status() if row["name"] == WEAVE_TOOL), None)
-    if current is not None and current["version"] == WEAVE_VERSION:
-        return
-    try:
-        catalog.register(weave_manifest())
-    except ContractError:
-        # Un altro processo l'ha appena scritta: la sua voce vale quanto la nostra.
-        return
+    from .tool_catalog import manifest_record
+
+    return manifest_record(weave_manifest())
 
 
 def _arguments_problem(root: Path, spec: _Command, arguments) -> str:
@@ -155,6 +150,23 @@ def _arguments_problem(root: Path, spec: _Command, arguments) -> str:
     return ""
 
 
+def _program_identity(program: Sequence[str]) -> tuple:
+    """La riga di comando e, per i file che nomina, dimensione e data di modifica.
+
+    Un programma diverso, o lo stesso percorso sostituito da un aggiornamento,
+    da' un'identita' diversa: la versione si riverifica.
+    """
+    parts = []
+    for argument in program:
+        try:
+            info = os.stat(argument)
+        except (OSError, ValueError):
+            parts.append((argument,))
+            continue
+        parts.append((argument, info.st_size, info.st_mtime_ns))
+    return tuple(parts)
+
+
 class WeaveBridge:
     """Il ponte: permessi e catalogo della plancia, Weave come programma esterno."""
 
@@ -172,7 +184,7 @@ class WeaveBridge:
         self.root = Path(root).resolve()
         self._explicit_program = list(program) if program else None
         self.timeout_seconds = timeout_seconds
-        self._version_ok = False
+        self._verified: tuple | None = None  # il programma gia' verificato
 
     def program(self) -> list[str] | None:
         return self._explicit_program or find_weave()
@@ -270,7 +282,8 @@ class WeaveBridge:
             )
 
     def _version_problem(self, program: list[str]) -> tuple[str, str] | None:
-        if self._version_ok:
+        identity = _program_identity(program)
+        if identity == self._verified:
             return None
         line = bridge_process.program_version(program, extra_env=WEAVE_ENV)
         if line is None:
@@ -282,5 +295,5 @@ class WeaveBridge:
                 f"Weave e' alla versione {found or 'sconosciuta'}, il ponte vuole la "
                 + WEAVE_VERSION,
             )
-        self._version_ok = True
+        self._verified = identity
         return None

@@ -65,7 +65,7 @@ risponde «non installato».
 
 | Programma | Versione | Licenza | Release letta | SHA256 dello zip Windows |
 |---|---|---|---|---|
-| Weave CLI (Ataraxy-Labs), ponte `ryzhuk_os/weave_bridge.py` (S05) | v0.7.1 (pubblicata il 02/11/2026, commit del tag `527ccb37a951bc114e6988318ad0774771c6d58f`) | Apache-2.0 (licenza del repository; il README dice «MIT OR Apache-2.0») | https://github.com/Ataraxy-Labs/weave/releases/download/v0.7.1/weave-cli-x86_64-pc-windows-msvc.zip | `1a5bfb56b5e819fb249c9f81dba43c0bf99fafa89004d86c51a6fd610b7e4ab7` (uguale a `checksums.txt` della release, verificato il 09/12/2026) |
+| Weave CLI (Ataraxy-Labs), ponte `ryzhuk_os/weave_bridge.py` (S05) | v0.7.1 (pubblicata il 02/11/2026, commit del tag `527ccb37a951bc114e6988318ad0774771c6d58f`) | Apache-2.0 (licenza del repository; il README dice «MIT OR Apache-2.0») | https://github.com/Ataraxy-Labs/weave/releases/download/v0.7.1/weave-cli-x86_64-pc-windows-msvc.zip | `1a5bfb56b5e819fb249c9f81dba43c0bf99fafa89004d86c51a6fd610b7e4ab7` (verificato il 09/12/2026: coincide con la riga di `checksums.txt` della release e con il digest `sha256:` dell'asset nell'API di GitHub, `gh api repos/Ataraxy-Labs/weave/releases/tags/v0.7.1`; lo zip non è nel repository) |
 
 ## Testi integrali / Full license texts
 

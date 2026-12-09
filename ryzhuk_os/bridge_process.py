@@ -7,6 +7,8 @@ programma e di tradurre ogni esito in una `BridgeResponse`:
 - un ambiente ridotto: le chiavi e i token della plancia non arrivano al
   programma esterno (passano solo le variabili di sistema elencate sotto);
 - un tempo massimo, oltre il quale il programma e' fermato (`timeout`);
+- un'uscita letta a blocchi fino a `MAX_OUTPUT_BYTES`: oltre, il programma e'
+  fermato e la risposta e' `invalid_output` (niente risposte enormi in memoria);
 - un'uscita fuori da quelle ammesse diventa `failed`, con la prima riga di
   stderr; un'uscita che non e' un oggetto JSON diventa `invalid_output`.
 
@@ -19,7 +21,9 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import threading
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from .contracts.bridge import (
@@ -53,6 +57,9 @@ PASSED_ENVIRONMENT = (
 )
 MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 STDERR_CHARS = 300
+STDERR_KEPT_BYTES = 64 * 1024
+CHUNK_BYTES = 64 * 1024
+READER_JOIN_SECONDS = 5.0
 VERSION_TIMEOUT_SECONDS = 10.0
 
 
@@ -70,17 +77,87 @@ def _first_line(text: str) -> str:
     return ""
 
 
+@dataclass
+class _Finished:
+    returncode: int
+    stdout: bytes
+    stderr: bytes
+    too_long: bool
+
+
+def _drain(stream, limit: int, kept: list, on_overflow=None) -> None:
+    """Legge a blocchi e tiene al massimo `limit` byte; il resto si scarta.
+
+    Si continua a leggere fino alla fine anche oltre il limite, cosi' il
+    programma non resta bloccato su una pipe piena.
+    """
+    size = 0
+    overflowed = False
+    try:
+        while True:
+            chunk = stream.read1(CHUNK_BYTES)
+            if not chunk:
+                return
+            if size + len(chunk) > limit:
+                kept.append(chunk[: max(0, limit - size)])
+                size = limit
+                if not overflowed:
+                    overflowed = True
+                    if on_overflow is not None:
+                        on_overflow()
+                continue
+            kept.append(chunk)
+            size += len(chunk)
+    except (OSError, ValueError):
+        return
+    finally:
+        stream.close()
+
+
 def _spawn(argv: Sequence[str], *, cwd: Path | None, timeout: float, extra_env: dict | None):
-    return subprocess.run(
+    """Avvia, legge stdout e stderr con un limite e aspetta al massimo `timeout`.
+
+    Alza `OSError` se il programma non parte e `subprocess.TimeoutExpired` se
+    non finisce in tempo (dopo averlo fermato).
+    """
+    process = subprocess.Popen(
         list(argv),
         shell=False,
         stdin=subprocess.DEVNULL,
-        capture_output=True,
-        timeout=timeout,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         cwd=str(cwd) if cwd else None,
         env=program_environment(extra_env),
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
+    limit = MAX_OUTPUT_BYTES
+    too_long = threading.Event()
+
+    def stop_for_overflow() -> None:
+        too_long.set()
+        process.kill()
+
+    out: list = []
+    err: list = []
+    readers = [
+        threading.Thread(
+            target=_drain, args=(process.stdout, limit + 1, out, stop_for_overflow), daemon=True
+        ),
+        threading.Thread(target=_drain, args=(process.stderr, STDERR_KEPT_BYTES, err), daemon=True),
+    ]
+    for reader in readers:
+        reader.start()
+    try:
+        returncode = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        raise
+    finally:
+        # Un nipote che tiene aperta la pipe non deve bloccare la plancia.
+        for reader in readers:
+            reader.join(READER_JOIN_SECONDS)
+    return _Finished(returncode, b"".join(out), b"".join(err), too_long.is_set())
 
 
 def run_program(
@@ -106,6 +183,10 @@ def run_program(
         return BridgeResponse.failure(
             request, NOT_INSTALLED, f"{label} non e' installato o non si avvia su questo PC"
         )
+    if done.too_long:
+        return BridgeResponse.failure(
+            request, INVALID_OUTPUT, f"{label} ha risposto con un testo troppo lungo"
+        )
     stderr = done.stderr.decode("utf-8", errors="replace") if done.stderr else ""
     if done.returncode not in tuple(ok_exit_codes):
         reason = _first_line(stderr)
@@ -117,10 +198,6 @@ def run_program(
             exit_code=done.returncode,
         )
     stdout = done.stdout or b""
-    if len(stdout) > MAX_OUTPUT_BYTES:
-        return BridgeResponse.failure(
-            request, INVALID_OUTPUT, f"{label} ha risposto con un testo troppo lungo"
-        )
     try:
         result = json.loads(
             stdout.decode("utf-8"),

@@ -12,6 +12,7 @@ comportamento da provare:
     --fake-mode=env      restituisce i nomi delle variabili d'ambiente ricevute
     --fake-mode=argv     restituisce gli argomenti ricevuti
     --fake-mode=list     scrive un array JSON invece di un oggetto
+    --fake-mode=flood    scrive senza fermarsi finche' non lo si ferma
 
 Non usa rete e non legge file: il contenuto del file e' inventato dal nome.
 """
@@ -38,6 +39,10 @@ def main(argv: list[str]) -> int:
         return 0
     if mode == "slow":
         time.sleep(30)
+    if mode == "flood":
+        chunk = b"x" * 65536
+        while True:
+            sys.stdout.buffer.write(chunk)
     if mode == "garbage":
         print("questo non e' JSON")
         return 0
