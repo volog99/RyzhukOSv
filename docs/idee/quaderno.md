@@ -66,6 +66,34 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   nel pacchetto (`package-data` o dentro `ryzhuk_os/`). (4) `scripts/commit.sh` spinge a ogni commit, contro la regola
   «meno push»: errore 58 scritto, correzione proposta in `docs/ottimizzazione/t6.md` ma non applicata.
 
+- **09/12/2026 — Area «Progetti»: spec approvato** (`docs/superpowers/specs/2026-12-09-progetti-design.md`, uscite in
+  `docs/superpowers/specs/2026-12-09-progetti-uscite.md`). Richiesta del capo: riprendere lo sviluppo di progetti
+  iniziati da altri, da un'area dove scegliere un progetto noto o collegare un repo GitHub o una cartella locale.
+  Decisioni:
+  - mappa del progetto nostra più un agente esterno per l'approfondimento;
+  - copia locale dei repo GitHub in una cartella dell'utente, fuori dalla plancia;
+  - PR solo con l'ok del capo;
+  - le regole degli autori (`AGENTS.md`, `CLAUDE.md` e simili) si mostrano al capo, che decide;
+  - i comandi dei progetti altrui chiedono l'ok ogni volta, con comando e recinto davanti;
+  - «Approfondisci» (a pagamento) solo a pulsante, con la stima del costo;
+  - `gh` e `tree-sitter-language-pack` approvati;
+  - recinto anticipato: PG0a nel turno subito dopo T6 (piano, sez. 2ter).
+- **09/12/2026 — Nuova plancia (grafica):** decisioni in breve (dettaglio nello spec della plancia).
+  - Stile sala controllo scura (fondo ~#0B0F14, accento ciano, pannelli in vetro); prima un prototipo cliccabile.
+  - Scheletro nuovo in un blocco dedicato prima di T10; framework moderno (Svelte o React) con build, dipendenze approvate.
+  - Priorità: ordine e comprensione immediata prima dell'effetto «wow»; struttura ispirata ai migliori prodotti.
+  - Editor live = codice + anteprima in tempo reale + differenze da approvare (assunto di Carlo, «dimmi se no»).
+  - Decisioni di Carlo «dimmi se no»: le regole d'ordine restano 11 (si aggiunge la 11, la 7 resta); schema
+    OpenHands/Devin (chat a sinistra, schede Codice | Anteprima | Terminale | Modifiche | Piano a destra); si parte da
+    OpenHands (MIT: React 19, Tailwind 4, Monaco, xterm), con rimpiazzo di HeroUI, zustand e react-query o ok del capo;
+    `@codemirror/merge` 6.13.0 va nell'elenco delle dipendenze da far approvare.
+- **09/12/2026 — Più squadre in parallelo:** il capo vuole completare un progetto nel minor tempo e con qualità
+  altissima, con più squadre insieme (frontend, backend, grafica, animazioni…) e agenti che uniscono i pezzi; la
+  considera «forse la cosa più importante». Scelte: (1) prima i contratti, scritti da una squadra di architetti;
+  (2) unione continua, pezzo per pezzo, con test di contratto, Weave e CI; (3) il piano mostra 2 o 3 ritmi (1, 2 o 4
+  squadre) con tempo e costo, il capo sceglie per progetto; (4) spec in scrittura, allarga la sez. 6bis dello spec
+  della plancia; tappe dopo S19, con «Progetti».
+
 ## Domande aperte
 - **(09/12/2026, S02) Prezzo vero di FIM ed embedding:** `deepseek-chat` (FIM) e `text-embedding-3-small` (embedding) non hanno un prezzo nel calendario prezzi, quindi contano la stima pessimistica. Serve il prezzo vero da inserire nel calendario.
 - **(09/12/2026, S02) Buchi ancora aperti** in `PENDING` di `tests/test_architecture_costs.py`: `assistant_adapter.py` (`providers.run`) e `cloud_bridge.py` (gateway LiteLLM, chiude S21).
