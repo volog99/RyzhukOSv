@@ -2496,6 +2496,39 @@ class TestSelfEdit(unittest.TestCase):
         )
         self.assertEqual(self.store.proposal(proposal["id"])["state"], "annullata")
 
+    def _apply_comment(self, original: bytes, search="def saluta():", tail=""):
+        (self.root / "mini.py").write_bytes(original)
+        proposal = self.editor.propose(
+            self.agent, "mini.py", search, "def saluta():\n    # gentile" + tail
+        )
+        outcome = self.editor.apply(proposal["id"])
+        self.assertTrue(outcome["applied"], outcome["output"])
+        return proposal, (self.root / "mini.py").read_bytes()
+
+    def test_a_file_with_windows_line_endings_is_edited_and_keeps_them(self):
+        crlf = MINI_SOURCE.replace("\n", "\r\n").encode("utf-8")
+        _, raw = self._apply_comment(crlf)
+        expected = "def saluta():\n    # gentile\n    return 'ciao'\n".replace("\n", "\r\n")
+        self.assertEqual(raw, expected.encode("utf-8"))
+
+    def test_search_with_windows_line_endings_is_not_doubled(self):
+        crlf = MINI_SOURCE.replace("\n", "\r\n").encode("utf-8")
+        _, raw = self._apply_comment(
+            crlf, search="def saluta():\r\n    return", tail="\n    return"
+        )
+        self.assertNotIn(b"\r\r", raw)
+
+    def test_rollback_restores_the_windows_file_byte_for_byte(self):
+        crlf = MINI_SOURCE.replace("\n", "\r\n").encode("utf-8")
+        proposal, _ = self._apply_comment(crlf)
+        self.editor.rollback(proposal["id"])
+        self.assertEqual((self.root / "mini.py").read_bytes(), crlf)
+
+    def test_a_file_with_mixed_line_endings_can_be_edited(self):
+        mixed = b"def saluta():\n    return 'ciao'\r\n"
+        _, raw = self._apply_comment(mixed)
+        self.assertIn(b"# gentile", raw)
+
     def test_a_proposal_written_on_an_old_version_is_not_applied(self):
         proposal = self.editor.propose(self.agent, "mini.py", "'ciao'", "'salve'")
         (self.root / "mini.py").write_text("def saluta():\n    return 'altro'\n", encoding="utf-8")

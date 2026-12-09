@@ -138,7 +138,7 @@ class Editor:
         path = self.resolve(relative)
         if not path.exists():
             raise EditError(f"«{relative}» non esiste")
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = self._text(path).splitlines()
         start = max(1, int(start or 1))
         end = int(end or len(lines))
         chunk = lines[start - 1 : end]
@@ -168,8 +168,9 @@ class Editor:
         path = self.resolve(relative)
         if not path.exists():
             raise EditError(f"«{relative}» non esiste")
+        search, replace = self._norm(search or ""), self._norm(replace or "")
         if da > 0:
-            lines = path.read_text(encoding="utf-8").splitlines()
+            lines = self._text(path).splitlines()
             start = max(1, int(da))
             end = min(len(lines), int(a or start))
             if start > end:
@@ -179,7 +180,7 @@ class Editor:
                 raise EditError("l'intervallo indicato e' vuoto")
         if not search:
             raise EditError("manca il testo da cercare")
-        current = path.read_text(encoding="utf-8")
+        current = self._text(path)
         occorrenze = max(1, int(occorrenze or 1))
         found = current.count(search)
         if found == 0:
@@ -270,25 +271,50 @@ class Editor:
     def _fingerprint(text: str) -> str:
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
-    def _commit_checked(self, proposal_id: str, relative: str, before: str, after: str) -> None:
-        """Scrive sotto lock condiviso: nessun overwrite di revisioni concorrenti."""
+    @staticmethod
+    def _read(path: Path) -> tuple:
+        """(testo normalizzato, testo esatto del disco, sha256 dei byte letti).
+
+        L'impronta viene dai byte letti una volta sola: coincide con quella che
+        controlla la scrittura anche con fine riga misti.
+        """
+        data = path.read_bytes()
+        raw = data.decode("utf-8")
+        return raw.replace("\r\n", "\n"), raw, hashlib.sha256(data).hexdigest()
+
+    def _text(self, path: Path) -> str:
+        return self._read(path)[0]
+
+    @staticmethod
+    def _norm(text: str) -> str:
+        return text.replace("\r\n", "\n")
+
+    @staticmethod
+    def _disk(raw: str, text: str) -> str:
+        """Il testo con i CRLF se il file li usava, cosi' mantiene i suoi fine riga."""
+        return text.replace("\n", "\r\n") if "\r\n" in raw else text
+
+    def _commit_checked(
+        self, proposal_id: str, relative: str, raw: str, sha: str, after: str
+    ) -> str:
+        """Scrive sotto lock condiviso: nessun overwrite di revisioni concorrenti.
+
+        Restituisce l'impronta di cio' che ha scritto.
+        """
+        data = self._disk(raw, after)
         try:
-            project_files.write(
-                self.root,
-                relative,
-                after,
-                expected_sha256=self._fingerprint(before),
-            )
+            project_files.write(self.root, relative, data, expected_sha256=sha)
         except project_files.FileError as error:
             self.store.update_proposal(proposal_id, state="scaduta")
             raise EditError("il file e' cambiato: " + str(error)) from error
+        return self._fingerprint(data)
 
     def _rollback_failed_test(
         self,
         proposal_id: str,
         relative: str,
-        updated: str,
-        original: str,
+        updated_sha: str,
+        original_raw: str,
         output: str,
         checkpoint: str,
         backup: Path,
@@ -298,8 +324,8 @@ class Editor:
             project_files.write(
                 self.root,
                 relative,
-                original,
-                expected_sha256=self._fingerprint(updated),
+                original_raw,
+                expected_sha256=updated_sha,
             )
         except project_files.FileError as error:
             self.store.update_proposal(
@@ -327,7 +353,7 @@ class Editor:
         if proposal["state"] != "proposta":
             raise EditError(f"questa proposta e' gia' «{proposal['state']}»")
         path = self.resolve(proposal["path"])
-        current = path.read_text(encoding="utf-8")
+        current, raw, sha = self._read(path)
         occorrenze = int(proposal.get("occorrenze") or 1)
         if current.count(proposal["search"]) != occorrenze:
             self.store.update_proposal(proposal_id, state="scaduta")
@@ -340,21 +366,21 @@ class Editor:
         backup = self.root / "data" / "backup" / f"{int(time.time())}-{proposal_id}"
         backup.mkdir(parents=True, exist_ok=True)
         target = backup / Path(proposal["path"]).name
-        target.write_text(current, encoding="utf-8")
+        target.write_bytes(raw.encode("utf-8"))
         (backup / "dove.json").write_text(
             json.dumps({"path": proposal["path"], "proposal": proposal_id}, ensure_ascii=False),
             encoding="utf-8",
         )
 
         updated = current.replace(proposal["search"], proposal["replace"], occorrenze)
-        self._commit_checked(proposal_id, proposal["path"], current, updated)
+        updated_sha = self._commit_checked(proposal_id, proposal["path"], raw, sha, updated)
         passed, output = self.run_tests()
         if not passed:
             rolled_back = self._rollback_failed_test(
                 proposal_id,
                 proposal["path"],
-                updated,
-                current,
+                updated_sha,
+                raw,
                 output,
                 checkpoint,
                 backup,
@@ -393,11 +419,11 @@ class Editor:
         saved = backup / Path(proposal["path"]).name
         if not saved.is_file():
             raise EditError("la copia non c'e' piu'")
-        original = saved.read_text(encoding="utf-8")
+        original, original_raw, _ = self._read(saved)
         path = self.resolve(proposal["path"])
         if not path.is_file():
             raise EditError("il file non esiste piu'")
-        current = path.read_text(encoding="utf-8")
+        current, _, current_sha = self._read(path)
 
         # I vecchi backup possono avere hunks selezionati: ricostruire
         # esattamente il risultato, non usare git checkout su tutto l'albero.
@@ -426,8 +452,8 @@ class Editor:
             project_files.write(
                 self.root,
                 proposal["path"],
-                original,
-                expected_sha256=self._fingerprint(current),
+                original_raw,
+                expected_sha256=current_sha,
             )
         except project_files.FileError as error:
             raise EditError("rollback rifiutato: " + str(error)) from error
@@ -444,7 +470,7 @@ class Editor:
         if proposal["state"] != "proposta":
             raise EditError(f"questa proposta e' gia' «{proposal['state']}»")
         path = self.resolve(proposal["path"])
-        current = path.read_text(encoding="utf-8")
+        current, raw, sha = self._read(path)
         hunks = parse_hunks(proposal["diff"])
         chosen = [h for index, h in enumerate(hunks) if index in set(keep)]
         if not chosen:
@@ -456,7 +482,7 @@ class Editor:
         checkpoint = self._checkpoint()
         backup = self.root / "data" / "backup" / f"{int(time.time())}-{proposal_id}"
         backup.mkdir(parents=True, exist_ok=True)
-        (backup / Path(proposal["path"]).name).write_text(current, encoding="utf-8")
+        (backup / Path(proposal["path"]).name).write_bytes(raw.encode("utf-8"))
         (backup / "dove.json").write_text(
             json.dumps(
                 {
@@ -469,14 +495,14 @@ class Editor:
             encoding="utf-8",
         )
 
-        self._commit_checked(proposal_id, proposal["path"], current, updated)
+        updated_sha = self._commit_checked(proposal_id, proposal["path"], raw, sha, updated)
         passed, output = self.run_tests()
         if not passed:
             rolled_back = self._rollback_failed_test(
                 proposal_id,
                 proposal["path"],
-                updated,
-                current,
+                updated_sha,
+                raw,
                 output,
                 checkpoint,
                 backup,

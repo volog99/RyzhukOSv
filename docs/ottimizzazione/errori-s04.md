@@ -1,0 +1,3 @@
+| # | Errore | Gravità | Fase/Task | Regola applicata |
+|---|---|---|---|---|
+| 1 | `selfedit.py` leggeva i file con `read_text` (su Windows i CRLF diventano `\n`) e calcolava l'impronta sul testo, mentre `files.write` la confronta con lo sha256 dei byte su disco: ogni modifica a un file CRLF falliva con «il file è cambiato» (anche se nessuno l'aveva toccato) | Medio | S04 (Plancia della squadra) | L'impronta si calcola sempre sui byte come stanno su disco: `selfedit` legge con `_text` (normalizza) e riscrive con `_disk` (rimette i CRLF se il file li usa); i test che creano file con `write_text` su Windows scrivono CRLF, quelli sensibili ai byte usano `write_bytes` |
