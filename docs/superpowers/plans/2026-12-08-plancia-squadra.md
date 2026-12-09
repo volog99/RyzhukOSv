@@ -398,7 +398,7 @@ Non misurato, quindi fuori dai numeri sopra:
 | S05 | #16 | unita | 09/12/2026 | merge `455045b`. Contratto comune dei ponti `contracts/bridge.py`, ponte Weave v0.7.1 (sola lettura: summary, explain, check), permesso `weave`, voce in quarantena nel catalogo, 7 rossi `windows` del gateway risolti (CRLF). Deviazioni: nuovo `bridge_process.py` generico (S16a lo considera nella prova sui `subprocess`); parametro `seeds` in `ToolCatalog` (semina pigra sotto lock, non nel costruttore di `Store`). Nessuna rotta o pulsante chiama ancora il ponte |
 | S06 | #18 | unita | 09/12/2026 | merge `5295d79`. `weave_ibct.py` e `weave_claims.py` (transazioni IBCT e claim semantici con scadenza); `weave_gateway.py` esteso con `expected_sha256` (CAS dentro `_writer_lock`). Deviazioni: payload = testo funzione, solo `replace_symbol` su funzioni Python top-level; dataclass nei moduli (nessun contratto registrato); libro delle transazioni in memoria; commit col gateway Python, non col ponte; `approve()` richiede `approval_check` (Gate) e rifiuta l'auto-approvazione. Restano a S07/S08: persistenza, recovery, permessi/Gate/ledger obbligatori. Banali nel quaderno |
 | S07 | #24 | unita | 09/12/2026 | merge `930ea8d`. `weave_feed.py` (diario, feed causale, outbox), `weave_assign.py` (manuale/auto/mista), `weave_ibct.py` esteso (rebase, classify con API_OVERLAP, regimi per file, SPEC congelata, protezioni §12, recovery) e diviso in `weave_rules.py`. Deviazioni: candidato non persistito (dopo un arresto STALE e rebase), §12.5 e §12.6 rimandati a S08/S10b. 47 test nuovi; 2 giri di revisione (1 grave, 10 medi). Errori 41-46 |
-| S08 | | da fare | | |
+| S08 | #27 | unita | 09/12/2026 | merge `a50fb18`. `weave_live.py` (+ `_fs`, `_leases`, `_rules`, `_verify`): testa unica con CAS e outbox in una transazione SQLite, lease con epoch e fencing, vista isolata, protezioni §9, rollback, recovery, esecutore dei controlli (debito §12.5/§12.6 di S07). Permesso nuovo `weave_scrittura`; `verify` chiede sempre anche `comandi`. Weave v0.7.1 copre solo il merge per entità: il resto della SPEC 003 è in Python (`merge_disjoint` per lo stesso file). 77 test. Debiti: `weave_live.py` è di 1147 righe, da dividere in S10b. Rimandati a S10b: §8 API v1, cablaggio `approval_check`/Gate, `IbctBook`/`ClaimBoard`, persistenza di `CausalFeed`, metriche §12, debito §12.5 `record_test_run(executor=...)` (già assegnato a S10b). Rete non isolata dal sistema operativo (S16a). Errori 49-56 (nella PR 80-87) |
 | S09 | | da fare | | |
 | S10a | | da fare | | |
 | S10b | | da fare | | |
@@ -406,8 +406,8 @@ Non misurato, quindi fuori dai numeri sopra:
 | S11 | #15 | unita | 09/12/2026 | merge `f705de6`. Mappe `docs/riuso/H-mission-control.md` (23 moduli) e `I-searchjob.md` (20) e `scripts/verifica_riuso.py`; criterio 20 chiuso. Deviazione: aggiunta la modalità N. Nessun codice copiato |
 | S12 | #19 | unita | 09/12/2026 | merge `16ff1d4`. `contracts/channel.py` (Channel, BoardPost, visible_to), schema board-post, un solo filtro (`context_builder.board_block`), incarichi con `shared_output`, BACHECA nel prompt ma non nel filo salvato. Deviazioni: `visible_to` vuole anche `squad_id`; per il capo umano è sempre no; BoardPost ha stato (aperto/fissato/archiviato) e `moderate`; lo specialista non riceve la propria bacheca privata verso il capo umano; piano del capo-squadra senza bacheca (S14a). `server.py:264` non passa `board=`: in produzione la bacheca non entra ancora in nessun prompt. Revisione opus a 3 giri (2 gravi di fuga indiretta) |
 | S13 | #25 | unita | 09/12/2026 | merge `c153594`. `squad-event.schema.json` (9 kind), `SquadEventGate` in `publish` (schema, un invio per evento, nessuna chiave del vault), `Store.credential_secrets()`; tolte `POST /api/events/hooks` e `/emit`, tenute `GET`/`DELETE` dei ganci (eccezione alla potatura). Campi in snake_case (da decidere prima di S14b). Errori 47-48 |
-| S14a | | da fare | | |
-| S14b | | da fare | | |
+| S14a | #28 | unita | 09/12/2026 | merge `35787e3`. `room_chat` propone un piano (`OwnerInbox`, hash, ledger) e delega solo dopo «Approva piano» dalla rotta del capo (`from_owner`); un solo `LeadAgent` in `lead_agent.py`; bus e inbox del server collegati; passaggi in copia al capo-squadra con evento `squad.agentMessage`. Nessuna rotta tolta (tutte con chiamante, prova nella PR). Debiti: il piano in attesa sta in memoria e si perde al riavvio; `board=` non passato a `server.py` (nessun archivio bacheca); il token del pannello non si distingue da un client MCP, quindi `from_owner` vale per sessione e token del pannello, non per le chiavi API: serve un token suo per il pannello (S14b o dopo); l'ok in chat ora richiede il codice breve o `planHash`, il pulsante è di S14b. Errore 57 |
+| S14b | | da fare | | **Aggiunta da T6:** token proprio del pannello (distinto da quello dei client MCP) e pulsante «Approva piano» che manda `planHash`, più le copie dei passaggi nella plancia. Il token proprio è una decisione del capo (quaderno) |
 | S15a | | da fare | | |
 | S15b | | da fare | | |
 | S16a | | da fare | | |
@@ -417,6 +417,8 @@ Non misurato, quindi fuori dai numeri sopra:
 | S19 | | da fare | | |
 | S20 | | da fare | | |
 | S21 | | da fare | | |
+| D1 (debiti T5, a) | | da fare | | Prima di S22: sigillare `event_hooks.secret` in `store.py` e mascherare l'URL in `GET /api/events/hooks`. Prova: test che il segreto non è in chiaro su disco né nella risposta |
+| D2 (debiti T5, b) | | da fare | | Prima di S22: lo schema `squad-event` deve trovarsi anche con installazione non editabile (`package-data` in `pyproject.toml` o schema dentro `ryzhuk_os/`). Prova: test che carica lo schema dal pacchetto |
 | S22 | | da fare | | |
 | S23 | | da fare | | |
 | S24 | | da fare | | |
