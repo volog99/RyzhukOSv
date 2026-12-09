@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.cost_reservation",
+  "title": "Porta unica dei costi: riserva prima della chiamata e saldo dopo (S01)",
+  "description": "Forma su filo di `Reservation` (rz.data.cost_reservation) e `Settlement` (rz.data.cost_settlement), da `ryzhuk_os/contracts/costs.py`. Importi come stringhe decimali. Le regole che legano piu' campi (riserva oltre il tetto solo con deny, stima pessimistica mai zero) le fa rispettare la classe.",
+  "oneOf": [
+    {"$ref": "#/$defs/reservation"},
+    {"$ref": "#/$defs/settlement"}
+  ],
+  "$defs": {
+    "amount": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(E[+-]?[0-9]+)?$"},
+    "text": {"type": "string", "minLength": 1},
+    "reservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id", "provider", "model", "estimatedCostUsd", "estimatedCostEur", "monthSpentEur",
+        "monthlyCapEur", "usdPerEur", "decision", "reason", "estimateSource", "expiresAt",
+        "createdAt", "schemaVersion"
+      ],
+      "properties": {
+        "id": {"$ref": "#/$defs/text"},
+        "provider": {"$ref": "#/$defs/text"},
+        "model": {"$ref": "#/$defs/text"},
+        "estimatedCostUsd": {"$ref": "#/$defs/amount"},
+        "estimatedCostEur": {"$ref": "#/$defs/amount"},
+        "monthSpentEur": {"$ref": "#/$defs/amount"},
+        "monthlyCapEur": {"$ref": "#/$defs/amount"},
+        "usdPerEur": {"$ref": "#/$defs/amount"},
+        "decision": {"enum": ["allow", "ask", "deny"]},
+        "reason": {"type": "string"},
+        "estimateSource": {"enum": ["listino", "pessimistico", "gratuito"]},
+        "agentId": {"type": "string"},
+        "purpose": {"type": "string"},
+        "fxWarning": {"type": "string"},
+        "createdAt": {"type": "string"},
+        "expiresAt": {"$ref": "#/$defs/text"},
+        "schemaVersion": {"const": "1.0"}
+      }
+    },
+    "settlement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reservationId", "provider", "model", "actualCostUsd", "costSource", "inputTokens",
+        "outputTokens", "cachedTokens", "settledAt", "schemaVersion"
+      ],
+      "properties": {
+        "reservationId": {"$ref": "#/$defs/text"},
+        "provider": {"$ref": "#/$defs/text"},
+        "model": {"$ref": "#/$defs/text"},
+        "actualCostUsd": {"$ref": "#/$defs/amount"},
+        "costSource": {"enum": ["dichiarato", "listino", "pessimistico", "gratuito"]},
+        "inputTokens": {"type": "integer", "minimum": 0},
+        "outputTokens": {"type": "integer", "minimum": 0},
+        "cachedTokens": {"type": "integer", "minimum": 0},
+        "ledgerEntryId": {"type": "string"},
+        "settledAt": {"type": "string"},
+        "schemaVersion": {"const": "1.0"}
+      }
+    }
+  }
+}

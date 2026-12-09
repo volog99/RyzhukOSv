@@ -37,6 +37,8 @@ __authoritative_service__ = "audit"
 
 VERSION = "v1"
 GENESIS = "0" * 64
+# La voce di costo (S01): la spesa del giorno e del mese si somma da qui.
+COST_ACTION = "costo"
 
 CAMPI = (
     "seq",
@@ -81,6 +83,9 @@ class Ledger:
         self._lock = threading.Lock()
         self._last = self._read_last()
         self._size = self.path.stat().st_size if self.path.exists() else 0
+        self._costs: list[tuple[float, float]] = []
+        self._cost_ids: set[str] = set()
+        self._costs_offset = 0
 
     # -- chiave --------------------------------------------------------
 
@@ -173,6 +178,89 @@ class Ledger:
             self._last = row
             self._size = self.path.stat().st_size
         return row
+
+    # -- voci di costo (S01) -------------------------------------------
+
+    def write_cost(self, entry, outcome: str = "registrato", agent: dict | None = None) -> dict:
+        """Una voce di costo nel registro firmato: il registro costi unico.
+
+        `entry` e' un `CostLedgerEntry` (o qualunque oggetto con `to_dict()`
+        nella stessa forma). Nel dettaglio vanno solo identificativi, token e
+        importi, in JSON compatto: mai testo libero preso dalla chiamata, cosi'
+        una chiave o un segreto non hanno una strada per arrivarci.
+        """
+        data = entry.to_dict()
+        detail = {
+            "id": str(data.get("id", ""))[:64],
+            "res": str(data.get("reservationId", ""))[:64],
+            "task": str(data.get("taskId", ""))[:64],
+            "prov": str(data.get("provider", ""))[:64],
+            "model": str(data.get("model", ""))[:120],
+            "in": int(data.get("inputTokens") or 0),
+            "out": int(data.get("outputTokens") or 0),
+            "stima": str(data.get("estimatedCost", "0")),
+            "usd": str(data.get("actualCost", "0")),
+            "src": str(data.get("costSource", ""))[:20],
+        }
+        return self.write(
+            COST_ACTION,
+            outcome,
+            actor="agente" if agent else "sistema",
+            agent=agent,
+            detail=json.dumps(detail, ensure_ascii=False, separators=(",", ":")),
+            why=str(data.get("reason", "")),
+        )
+
+    def spent_since(self, since: float) -> float:
+        """Dollari delle voci di costo scritte da `since` (epoch) in poi.
+
+        Lettura incrementale: si ricorda fin dove ha letto e, alla chiamata
+        dopo, legge solo le righe nuove. Un file piu' corto di prima (copiato
+        o sostituito) si rilegge da capo.
+        """
+        with self._lock:
+            self._scan_costs()
+            return round(sum(usd for at, usd in self._costs if at >= since), 6)
+
+    def first_cost_at(self) -> float | None:
+        """L'istante (epoch) della prima voce di costo, None se non ce n'e'."""
+        with self._lock:
+            self._scan_costs()
+            return min((at for at, _ in self._costs), default=None)
+
+    def has_cost(self, entry_id: str) -> bool:
+        """Quella voce (per esempio l'id di un messaggio) ha gia' il suo costo qui?"""
+        with self._lock:
+            self._scan_costs()
+            return bool(entry_id) and str(entry_id)[:64] in self._cost_ids
+
+    def _scan_costs(self) -> None:
+        if not self.path.exists():
+            self._costs, self._cost_ids, self._costs_offset = [], set(), 0
+            return
+        size = self.path.stat().st_size
+        if size < self._costs_offset:
+            self._costs, self._cost_ids, self._costs_offset = [], set(), 0
+        if size == self._costs_offset:
+            return
+        with self.path.open("rb") as handle:
+            handle.seek(self._costs_offset)
+            chunk = handle.read(size - self._costs_offset)
+        end = chunk.rfind(b"\n") + 1  # una riga a meta' si legge la volta dopo
+        for line in chunk[:end].splitlines():
+            if COST_ACTION.encode("utf-8") not in line:
+                continue
+            try:
+                row = json.loads(line.decode("utf-8", errors="replace"))
+                if row.get("action") != COST_ACTION:
+                    continue
+                detail = json.loads(row.get("detail") or "{}")
+                usd = float(detail.get("usd") or 0)
+                self._costs.append((float(row.get("at") or 0), max(0.0, usd)))
+                self._cost_ids.add(str(detail.get("id") or ""))
+            except (ValueError, TypeError, AttributeError):
+                continue
+        self._costs_offset += end
 
     # -- lettura e controllo -------------------------------------------
 

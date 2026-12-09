@@ -286,6 +286,28 @@ class Hub:
         self._room_runs: dict[str, bool] = {}
         self._terminals: dict[str, terminal.Terminal] = {}
         self.code_index = code_index.CodeIndex()
+        # S01: le riserve di spesa aperte dal thread della chiamata in corso.
+        self._reservations = threading.local()
+
+    def _hold_reservation(self, agent_id: str, reservation) -> None:
+        held = getattr(self._reservations, "open", None)
+        if held is None:
+            held = self._reservations.open = []
+        held.append((agent_id, reservation))
+
+    def _close_reservation(self, agent_id: str | None = None) -> None:
+        """Chiude la riserva di quell'agente (tutte con `None`) del thread corrente.
+
+        Si chiama quando il costo vero e' scritto, o la chiamata e' finita
+        senza: da li' in poi conta solo la voce di costo, mai tutte e due.
+        """
+        held = getattr(self._reservations, "open", None) or []
+        for owner, reservation in list(held):
+            if agent_id is None or owner == agent_id:
+                cost_governor.release(reservation)
+                held.remove((owner, reservation))
+                if agent_id is not None:
+                    return
 
     def _project_root(self) -> Path:
         """La cartella del pannello, o quella di Ryzhuk OS se non e' stata scelta."""
@@ -544,44 +566,47 @@ class Hub:
         if not provider or not model:
             return ""  # niente da governare senza sapere chi risponde
         mission_spent = self.store.spent_on(mission_thread) if mission_thread else 0.0
-        _, resolved = self._resolve_behavior(agent, mission_thread)
-        if resolved is not None:
-            is_paid = pricing.rates(provider, model) is not None
-            nominal_cost, _ = pricing.cost({"tokensIn": 800, "tokensOut": 400}, provider, model)
-            decision, reason = behavior_profiles.check_governor_override(
-                resolved, is_paid, nominal_cost
-            )
-            if decision:
-                if decision == "ask":
-                    cognitive_service.SERVICE.enqueue(
-                        InboxItem(
-                            id=uuid.uuid4().hex[:12],
-                            kind="cost",
-                            resource_ref=f"agent:{agent.get('id', '')}",
-                            detail=f"{agent.get('name', provider)} ({provider}/{model}): {reason}",
-                        )
-                    )
-                return reason
-        result = cost_governor.estimate(
+        # S01: prima la porta unica dei costi. Un deny del tetto del mese vince
+        # su tutto; il vincolo del profilo puo' solo rendere piu' prudente un
+        # allow (mai trasformare un ask in allow).
+        reservation = cost_governor.guard(
             self.store,
             cost_governor.GovernorRequest(
                 provider=provider,
                 model=model,
                 mission_spent_usd=mission_spent,
+                base_url=agent.get("baseUrl") or "",
             ),
+            agent=agent,
         )
-        if result.decision == "allow":
+        if reservation.decision == "deny":
+            return reservation.reason
+        decision, reason = reservation.decision, reservation.reason
+        _, resolved = self._resolve_behavior(agent, mission_thread)
+        if resolved is not None:
+            is_paid = pricing.rates(provider, model) is not None
+            nominal_cost, _ = pricing.cost({"tokensIn": 800, "tokensOut": 400}, provider, model)
+            override, override_reason = behavior_profiles.check_governor_override(
+                resolved, is_paid, nominal_cost
+            )
+            if override in ("ask", "deny"):
+                cost_governor.release(reservation)
+                decision, reason = override, override_reason
+        if decision == "allow":
+            # La riserva resta aperta finche' il costo vero non e' scritto
+            # (`_close_reservation` dopo il messaggio) o il lavoro non finisce.
+            self._hold_reservation(str(agent.get("id") or ""), reservation)
             return ""
-        if result.decision == "ask":
+        if decision == "ask":
             cognitive_service.SERVICE.enqueue(
                 InboxItem(
                     id=uuid.uuid4().hex[:12],
                     kind="cost",
                     resource_ref=f"agent:{agent.get('id', '')}",
-                    detail=f"{agent.get('name', provider)} ({provider}/{model}): {result.reason}",
+                    detail=f"{agent.get('name', provider)} ({provider}/{model}): {reason}",
                 )
             )
-        return result.reason
+        return reason
 
     def compact(self, thread: str, agent: dict) -> dict | None:
         """Replaces the old part of a thread with a summary of it.
@@ -630,10 +655,12 @@ class Hub:
                 lambda text, channel="text": collected.append(text) if channel == "text" else None,
             )
         except ProviderError as error:
+            self._close_reservation(writer["id"])
             self.publish({"kind": "compactFailed", "thread": thread, "why": str(error)})
             return None
         summary = "".join(collected).strip()
         if not summary:
+            self._close_reservation(writer["id"])
             return None
 
         spent, source = pricing.cost(usage, writer.get("provider") or "", writer.get("model") or "")
@@ -655,7 +682,9 @@ class Hub:
             provider=writer.get("provider") or "",
             model=writer.get("model") or "",
             price_window=price_window,
+            base_url=writer.get("baseUrl") or "",
         )
+        self._close_reservation(writer["id"])  # il costo vero e' scritto
         self.publish({"kind": "message", "message": message})
         self.publish(
             {
@@ -1314,6 +1343,7 @@ class Hub:
             except Exception as error:  # noqa: BLE001 - shown, not raised
                 self._fail(job, agent, f"{type(error).__name__}: {error}")
             finally:
+                self._close_reservation()  # una chiamata finita male non tiene la riserva
                 job.done = True
                 with self._lock:
                     # Un job finito non serve piu' a nessuno: tenerlo sarebbe
@@ -1726,7 +1756,9 @@ class Hub:
             price_window=price_window,
             escalated=bool(usage.get("riserva")),
             reason=("riserva: " + str(usage.get("riserva")) if usage.get("riserva") else ""),
+            base_url=biller.get("baseUrl") or "",
         )
+        self._close_reservation(agent["id"])  # il costo vero e' scritto
         message["trace"] = job.trace[-4000:]
         self.publish({"kind": "message", "message": message})
         self._remember(agent, text)

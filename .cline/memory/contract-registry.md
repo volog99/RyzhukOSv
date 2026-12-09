@@ -413,6 +413,8 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.pricing_calendar | pricing-calendar | PricingCalendarRow | ryzhuk_os/contracts/costs.py | 1.0 | implemented | codec |
 | rz.data.cost_ledger_entry | cost-ledger-entry | CostLedgerEntry | ryzhuk_os/contracts/costs.py | 1.0 | implemented | codec |
 | rz.data.cost_estimate | cost-estimate | CostEstimate | ryzhuk_os/contracts/costs.py | 1.0 | implemented | codec |
+| rz.data.cost_reservation | cost-reservation | Reservation | ryzhuk_os/contracts/costs.py | 1.0 | implemented | codec |
+| rz.data.cost_settlement | cost-settlement | Settlement | ryzhuk_os/contracts/costs.py | 1.0 | implemented | codec |
 | rz.data.division_bundle | division-bundle | DivisionBundleRecord | ryzhuk_os/contracts/division_bundle.py | 1.0 | implemented | codec |
 | rz.data.behavior_profile | behavior-profile | BehaviorProfileRecord | ryzhuk_os/contracts/behavior.py | 1.0 | implemented | codec |
 | rz.data.resolved_profile | resolved-profile | ResolvedProfile | ryzhuk_os/contracts/behavior.py | 1.0 | implemented | codec |
@@ -453,7 +455,7 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.scheduled_job | scheduled-job | ScheduledJob | ryzhuk_os/contracts/schedule.py | 1.0 | implemented | codec |
 | rz.event.scheduled_job_rescheduled | scheduled-job-rescheduled | ScheduledJobRescheduled | ryzhuk_os/contracts/schedule.py | 1.0 | implemented | codec |
 
-Totale: **47 contratti** — 47 entry in `_REGISTRY`, 47 ID distinti (44 chiamate
+Totale: **49 contratti** — 49 entry in `_REGISTRY`, 49 ID distinti (46 chiamate
 `register_contract` esplicite su `ryzhuk_os/contracts/` più i 3 tipi registrati dal
 ciclo `for _cls in (...)` di `model_management.py`: `capability-profile`,
 `model-descriptor`, `model-transition-event`). Nuovi del 27/09: `pricing-calendar`,
@@ -461,7 +463,8 @@ ciclo `for _cls in (...)` di `model_management.py`: `capability-profile`,
 `code-piece-usage` (T-009, `contracts/code_memory.py`); `scheduled-job`,
 `scheduled-job-rescheduled` (T-007, `contracts/schedule.py`); `behavior-profile`,
 `resolved-profile`, `behavior-audit` (T-008, `contracts/behavior.py`); `routing-decision`
-(T-012, `contracts/routing.py`).
+(T-012, `contracts/routing.py`). Nuovi del 09/12: `cost-reservation`, `cost-settlement`
+(S01 «Plancia della squadra», porta unica dei costi, `contracts/costs.py`).
 
 Nota sugli eventi: in questo repository gli envelope evento registrati sono
 `rz.event.domain_event`, `rz.event.experience_event` e, da T-007,

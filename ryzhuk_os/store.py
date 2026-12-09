@@ -22,6 +22,7 @@ import sys
 import threading
 import time
 import uuid
+from decimal import Decimal
 from pathlib import Path
 
 from .arena import INITIAL, duel
@@ -615,6 +616,11 @@ def _id() -> str:
     return uuid.uuid4().hex[:12]
 
 
+def _local(now: dt.datetime | None) -> dt.datetime:
+    """Un istante in ora locale con fuso: `now` puo' essere senza fuso (gia' locale)."""
+    return (now or dt.datetime.now()).astimezone()
+
+
 def _found(row: dict | None) -> dict:
     """Una ricerca appena scritta non puo' fallire: la riga esiste di sicuro."""
     assert row is not None
@@ -826,6 +832,11 @@ class Store:
             return json.loads(row["value"])
         except json.JSONDecodeError:
             return row["value"]
+
+    def setting_updated_at(self, key: str) -> float | None:
+        """Quando la manopola e' stata scritta l'ultima volta (epoch), o None."""
+        row = self._row("SELECT updated_at FROM settings WHERE key = ?", (key,))
+        return float(row["updated_at"]) if row else None
 
     def set_setting(self, key: str, value) -> None:
         self._write(
@@ -1044,17 +1055,68 @@ class Store:
             for r in rows
         ]
 
-    def spent_today(self) -> float:
-        row = (
-            self._row(
-                "SELECT COALESCE(SUM(cost_usd), 0) AS spesa FROM messages"
-                " WHERE role = 'agent'"
-                " AND date(created_at, 'unixepoch', 'localtime') ="
-                "     date('now', 'localtime')"
-            )
-            or {}
+    def spent_today(self, now: dt.datetime | None = None) -> float:
+        """Dollari spesi da mezzanotte (ora locale), letti dal registro costi."""
+        local = _local(now)
+        return self._spent_since(local.replace(hour=0, minute=0, second=0, microsecond=0))
+
+    def spent_month(self, now: dt.datetime | None = None) -> float:
+        """Dollari spesi dal primo del mese (ora locale), letti dal registro costi."""
+        local = _local(now)
+        start = local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        return self._spent_since(start)
+
+    def _spent_since(self, start: dt.datetime) -> float:
+        """La voce di costo del registro firmato e' la fonte (S01, registro unico).
+
+        I messaggi senza la loro voce nel registro (dati di prima di S01) si
+        sommano al registro: nel mese del passaggio non si perde ne' la spesa
+        vecchia ne' quella scritta solo nel registro. Decide l'id del messaggio,
+        mai l'orologio: il registro arrotonda l'istante al millesimo.
+        """
+        since = start.timestamp()
+        rows = self._rows(
+            "SELECT id, cost_usd FROM messages WHERE created_at >= ? AND cost_usd > 0",
+            (since,),
         )
-        return round(row.get("spesa", 0) or 0, 6)
+        from_messages = sum(
+            float(row["cost_usd"] or 0) for row in rows if not self.ledger.has_cost(row["id"])
+        )
+        return round(self.ledger.spent_since(since) + from_messages, 6)
+
+    def record_cost(self, entry, agent: dict | None = None) -> None:
+        """Una voce di costo chiusa da `cost_governor.settle()`: archivio e registro firmato."""
+        data = entry.to_dict()
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO cost_ledger (id, created_at, task_id, behavior_profile, role,"
+                " provider, model, input_tokens, output_tokens, cached_tokens,"
+                " price_window, estimated_cost, actual_cost, currency, result_quality,"
+                " escalated, reason, behavior_audit, event_id)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)",
+                (
+                    data["id"],
+                    _now(),
+                    data["taskId"],
+                    data["behaviorProfile"],
+                    data["role"],
+                    data["provider"],
+                    data["model"],
+                    data["inputTokens"],
+                    data["outputTokens"],
+                    data["cachedTokens"],
+                    data["priceWindow"],
+                    data["estimatedCost"],
+                    data["actualCost"],
+                    data["currency"],
+                    data["resultQuality"],
+                    1 if data["escalated"] else 0,
+                    data["reason"],
+                    data["eventId"],
+                ),
+            )
+            self._db.commit()
+        self.ledger.write_cost(entry, agent=agent)
 
     def spent_on(self, thread: str) -> float:
         row = (
@@ -1589,12 +1651,27 @@ class Store:
         price_window: str = "",
         escalated: bool = False,
         reason: str = "",
+        base_url: str = "",
     ) -> dict:
         message_id = _id()
         # Un riassunto prende il posto di cio' che riassume, quindi va datato
         # li' dove il taglio e' avvenuto e non in fondo: altrimenti la coda
         # tenuta apposta finirebbe prima di lui, cioe' fuori dal contesto.
         created = _now() if created_at is None else float(created_at)
+        # S01: la spesa che entra nel registro costi. Un prezzo sconosciuto su
+        # un servizio a pagamento vale la stima pessimistica, mai zero. Il
+        # messaggio tiene la stessa cifra (cosi' `spent_on`, tetto della
+        # missione, e il tetto del mese concordano) e l'origine arrivata.
+        spend = round(max(0.0, float(cost_usd or 0)), 6)
+        spend_source = cost_source
+        if cost_source == "sconosciuto":
+            from . import cost_governor
+
+            if not cost_governor.is_free(provider, model, base_url):
+                spend = cost_governor.pessimistic_cost_usd(
+                    {"tokensIn": tokens_in, "tokensOut": tokens_out}
+                )
+                spend_source = "pessimistico"
         with self._lock:
             self._db.execute(
                 "INSERT INTO messages (id, thread, role, author, agent_id, text,"
@@ -1612,7 +1689,7 @@ class Store:
                     tokens_out,
                     cache_read,
                     cache_write,
-                    cost_usd,
+                    spend if spend_source == "pessimistico" else cost_usd,
                     cost_source,
                     ms,
                     created,
@@ -1642,14 +1719,36 @@ class Store:
                         tokens_out,
                         cache_read,
                         price_window,
-                        str(round(cost_usd, 6)),
-                        str(round(cost_usd, 6)),
+                        str(spend),
+                        str(spend),
                         1 if escalated else 0,
                         reason,
                         behavior_audit,
                     ),
                 )
             self._db.commit()
+        if cost_source:
+            # S01: la stessa voce nel registro firmato, da cui si somma la spesa.
+            from .contracts.costs import CostLedgerEntry
+
+            self.ledger.write_cost(
+                CostLedgerEntry(
+                    id=message_id,
+                    provider=provider or "sconosciuto",
+                    model=model or "sconosciuto",
+                    role=role,
+                    task_id=task_id,
+                    input_tokens=int(tokens_in or 0),
+                    output_tokens=int(tokens_out or 0),
+                    cached_tokens=int(cache_read or 0),
+                    estimated_cost=Decimal(str(spend)),
+                    actual_cost=Decimal(str(spend)),
+                    cost_source=spend_source,
+                ),
+                agent={"id": agent_id, "name": author, "provider": provider, "model": model}
+                if agent_id
+                else None,
+            )
         return {
             "id": message_id,
             "thread": thread,
@@ -1661,7 +1760,7 @@ class Store:
             "tokensOut": tokens_out,
             "cacheRead": cache_read,
             "cacheWrite": cache_write,
-            "costUsd": cost_usd,
+            "costUsd": spend if spend_source == "pessimistico" else cost_usd,
             "costSource": cost_source,
             "ms": ms,
             "createdAt": created,

@@ -93,7 +93,9 @@ class GovernedAgentRuntime:
             context_provider=self._context_for_order,
         )
         self.durable = (
-            DurableExecutionCoordinator(workflow_store, self.bridge, audit=self._audit)
+            DurableExecutionCoordinator(
+                workflow_store, self.bridge, audit=self._audit, ledger=self.ledger
+            )
             if workflow_store is not None
             else None
         )

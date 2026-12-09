@@ -48,11 +48,14 @@ class DurableExecutionCoordinator:
         *,
         retry_policy: RetryPolicy | None = None,
         audit: Callable[[dict[str, Any]], None] | None = None,
+        ledger: Any = None,
     ) -> None:
         self.workflow_store = workflow_store
         self.bridge = bridge
         self.retry_policy = retry_policy or RetryPolicy()
         self.audit = audit
+        # S01: un esito non confermato accettato a mano conta come spesa.
+        self.ledger = ledger
         self.engine = WorkflowEngine(workflow_store)
 
     def checkpoint(
@@ -247,6 +250,11 @@ class DurableExecutionCoordinator:
             work_order_id,
             {"position": closed.position, "operatorId": operator_id},
         )
+        if hasattr(self.ledger, "write_cost"):
+            # Il fornitore puo' aver addebitato anche senza esito: si conta per eccesso.
+            from .cost_governor import record_unconfirmed
+
+            record_unconfirmed(self.ledger, work_order_id, operator_id)
         return closed
 
     def _finish_returned(
