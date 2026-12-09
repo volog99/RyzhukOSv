@@ -108,6 +108,12 @@ class TestGovernorDecisions(unittest.TestCase):
         self.assertIn("requires approval", decision.reason)
         self.assertIn("g4", decision.reason)
 
+    def test_plan_defaults_to_direction(self):
+        # S03: gli ordini nuovi nascono in DIRECTION (Uffici -> Squadre).
+        order = Governor(_FakeRepository()).plan(self.proposal(AutonomyClass.REVERSIBLE_EXPERIMENT))
+        self.assertEqual(order.owning_office, Office.DIRECTION)
+        self.assertEqual(order.responsible_role, "Portfolio Director")
+
     def test_plan_generates_a_work_order_for_the_office(self):
         order = Governor(_FakeRepository()).plan(
             self.proposal(AutonomyClass.REVERSIBLE_EXPERIMENT), owning_office=Office.WEB

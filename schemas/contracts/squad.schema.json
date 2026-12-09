@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.squad",
+  "title": "Squadra: stanza con capo-squadra e membri (S03)",
+  "description": "Forma su filo di `Squad` (rz.data.squad) e `SquadMember`, da `ryzhuk_os/contracts/squad.py`. L'id e' quello della stanza (`rooms`). Le regole che legano piu' campi o il catalogo dei modelli (capo-squadra fra i membri, agente unico, modello nel `CATALOG` di `providers.py`) le fa rispettare la classe.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "leadAgentId", "members", "schemaVersion"],
+  "properties": {
+    "id": {"$ref": "#/$defs/text"},
+    "name": {"type": "string"},
+    "leadAgentId": {"$ref": "#/$defs/text"},
+    "members": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/member"}},
+    "schemaVersion": {"const": "1.0"}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1},
+    "member": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agentId", "role", "provider", "model"],
+      "properties": {
+        "agentId": {"$ref": "#/$defs/text"},
+        "role": {"$ref": "#/$defs/text"},
+        "provider": {"$ref": "#/$defs/text"},
+        "model": {"$ref": "#/$defs/text"}
+      }
+    }
+  }
+}

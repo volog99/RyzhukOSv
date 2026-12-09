@@ -10,6 +10,13 @@ from .common import ContractValidationError, require_text, utc_now
 
 
 class Office(str, Enum):
+    """Gli uffici di un ordine. Da S03 (Uffici -> Squadre) si scrive solo DIRECTION.
+
+    WEB, DESIGN, STRATEGY e CONTENT restano come valori di sola lettura per le
+    righe gia' salvate (nessuna migrazione dei dati); `tests/test_architecture_offices.py`
+    vieta di aggiungere valori o di scrivere quelli vecchi nel codice nuovo.
+    """
+
     DIRECTION = "direction"
     WEB = "web"
     DESIGN = "design"

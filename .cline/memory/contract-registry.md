@@ -37,6 +37,12 @@ Fonti e verifica:
   `rz.data.team_proposal` 1.0 (`team-proposal.schema.json`), `rz.data.team_observation`
   1.0 (`team-observation.schema.json`). Path distinti registro/server dopo T-044a: 281/281
   (output di `scripts.verify_contract_registry`).
+  S03 «Plancia della squadra» (09/12/2026): `+1` `rz.data.squad` (`contracts/squad.py`,
+  schema `schemas/contracts/squad.schema.json`; `SquadMember` e' annidato, non registrato;
+  il listino servizi/modelli si controlla in `ryzhuk_os/squads.py` alla creazione o modifica,
+  non nella lettura);
+  `rz.data.handoff` resta 1.0 con due campi additivi `fromAgent`/`toAgent` e la regola
+  «cambia ruolo o agente» (campi agente facoltativi nello schema), schema nuovo `schemas/contracts/handoff.schema.json`.
   I conteggi storici sono fermi alle date indicate: il controllo vero e' lo script.
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
   numero di righe API della tabella (sezione 1.1) deve restare 281 (uguale ai path distinti).
@@ -446,6 +452,7 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.capability_lease | capability-lease | CapabilityLease | ryzhuk_os/contracts/security.py | 1.0 | implemented | codec |
 | rz.data.policy_decision | policy-decision | PolicyDecision | ryzhuk_os/contracts/security.py | 1.0 | implemented | codec |
 | rz.data.kill_switch_state | kill-switch-state | KillSwitchState | ryzhuk_os/contracts/security.py | 1.0 | implemented | codec |
+| rz.data.squad | squad | Squad | ryzhuk_os/contracts/squad.py | 1.0 | implemented | codec (listino controllato da ryzhuk_os/squads.py) |
 | rz.data.tool_manifest | tool-manifest | ToolManifestRecord | ryzhuk_os/contracts/tools.py | 1.0 | implemented | codec |
 | rz.data.breaker_state | breaker-state | BreakerStateRecord | ryzhuk_os/contracts/tools.py | 1.0 | implemented | codec |
 | rz.data.work_order | work-order | WorkOrder | ryzhuk_os/contracts/work_order.py | 1.0 | implemented | codec |

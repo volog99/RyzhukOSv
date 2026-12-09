@@ -196,7 +196,9 @@ class Governor:
             )
         )
 
-    def plan(self, proposal: ImprovementProposal, owning_office: Office = Office.WEB) -> WorkOrder:
+    def plan(
+        self, proposal: ImprovementProposal, owning_office: Office = Office.DIRECTION
+    ) -> WorkOrder:
         intake = intake_from_request(
             {
                 "id": "wo-" + proposal.id,

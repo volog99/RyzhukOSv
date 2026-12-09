@@ -34,6 +34,7 @@ from . import (
     providers,
 )
 from .contracts.common import ContractValidationError
+from .contracts.work_order import Office
 from .governor_control import AutonomyClass, GovernanceState, GovernorMode, mode_for
 from .health import HealthCheck, summarize
 from .owner_inbox import InboxItem
@@ -525,17 +526,21 @@ def _office_tag(detail: str) -> str:
 
 
 def create_task(store: Any, office: str, title: str, detail: str = "") -> dict:
-    """Crea un task per un ufficio tramite l'API esistente (`store.add_task`).
+    """Crea un task tramite l'API esistente (`store.add_task`).
 
-    L'ufficio deve essere uno dei 5 reali (`dashboard.offices()`): nessun task
-    "per un ufficio" fantasma. Il tag `[office]` in testa al dettaglio e' cio'
-    che lega poi il task all'ufficio nel grafo (`_office_tag`)."""
+    L'ufficio chiesto deve essere uno dei 5 noti (`dashboard.offices()`): nessun
+    task "per un ufficio" fantasma. Da S03 (Uffici -> Squadre) i valori vecchi
+    si accettano ancora in lettura, ma il task nuovo nasce sempre in DIRECTION:
+    il tag `[direction]` in testa al dettaglio lo lega al nodo nel grafo
+    (`_office_tag`); i task vecchi col loro tag restano legati al loro nodo."""
     from . import dashboard  # importazione tardiva: evita un giro con server.py
 
-    profile = next((item for item in dashboard.offices() if item["office"] == office), None)
-    if profile is None:
+    known = {item["office"]: item for item in dashboard.offices()}
+    if office not in known:
         raise ContractValidationError("ufficio sconosciuto: " + office)
-    tagged_detail = "[" + office + "] " + detail if detail else "[" + office + "]"
+    written = Office.DIRECTION.value
+    profile = known[written]
+    tagged_detail = "[" + written + "] " + detail if detail else "[" + written + "]"
     task = store.add_task(
         title,
         tagged_detail,

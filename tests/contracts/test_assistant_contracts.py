@@ -40,6 +40,17 @@ class TestAssistantSchemas(unittest.TestCase):
         ):
             self.assertIn(field, required)
 
+    def test_action_plan_reads_old_offices_and_writes_direction(self):
+        # S03: i valori vecchi restano leggibili, quelli nuovi sono `direction`.
+        properties = _load("action_plan.schema.json")["properties"]
+        for field in ("owningOffice", "requestingOffice"):
+            with self.subTest(field=field):
+                self.assertEqual(
+                    set(properties[field]["enum"]),
+                    {"direction", "web", "design", "strategy", "content"},
+                )
+                self.assertEqual(properties[field]["default"], "direction")
+
     def test_tool_call_schema_requires_the_tool_core(self):
         required = set(_load("tool_call.schema.json")["required"])
         for field in ("name", "inputs", "outputs"):

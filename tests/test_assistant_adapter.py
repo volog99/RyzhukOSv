@@ -435,12 +435,20 @@ class TestBuildGraphWithRealStore(unittest.TestCase):
         self.assertIn("uses_model", edge_types)
 
     def test_task_created_for_an_office_links_to_its_module_node(self):
+        # S03: il task nuovo nasce in DIRECTION anche se chiesto per «web».
         assistant_adapter.create_task(self.store, "web", "Sistema il modulo pagamenti")
         graph = assistant_adapter.build_graph(self.store, "9.9.9")
         edge_types_by_target = {
-            edge["type"] for edge in graph["edges"] if edge["source"] == "office:web"
+            edge["type"] for edge in graph["edges"] if edge["source"] == "office:direction"
         }
         self.assertIn("executes_task", edge_types_by_target)
+
+    def test_an_old_task_tagged_web_still_links_to_its_office(self):
+        # Riga salvata prima di S03: il tag vecchio resta leggibile.
+        self.store.add_task("Compito vecchio", "[web] dettaglio", author="test")
+        graph = assistant_adapter.build_graph(self.store, "9.9.9")
+        sources = {edge["source"] for edge in graph["edges"] if edge["type"] == "executes_task"}
+        self.assertIn("office:web", sources)
 
     @unittest.skipUnless(
         NODE_SCHEMA is not None, "schema del sito non disponibile in questo checkout"
@@ -491,11 +499,23 @@ class TestCreateTask(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_creates_a_real_task_for_a_real_office(self):
+        # S03: legge il valore vecchio «web» e scrive «direction».
         task = assistant_adapter.create_task(self.store, "web", "Titolo", "dettaglio")
-        self.assertTrue(task["detail"].startswith("[web]"))
+        self.assertTrue(task["detail"].startswith("[direction]"))
         self.assertIn("dettaglio", task["detail"])
         stored = self.store.task(task["id"])
         self.assertIsNotNone(stored)
+
+    def test_every_old_office_is_accepted_and_written_as_direction(self):
+        for office in ("direction", "web", "design", "strategy", "content"):
+            with self.subTest(office=office):
+                task = assistant_adapter.create_task(self.store, office, "Titolo")
+                self.assertEqual(task["detail"], "[direction]")
+                self.assertIn("Direzione", task["ownerName"])
+
+    def test_an_empty_office_is_rejected(self):
+        with self.assertRaises(ContractValidationError):
+            assistant_adapter.create_task(self.store, "", "Titolo")
 
     def test_unknown_office_is_rejected(self):
         with self.assertRaises(ContractValidationError):

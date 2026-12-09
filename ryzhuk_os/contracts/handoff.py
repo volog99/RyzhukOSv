@@ -8,6 +8,16 @@ from .codec import register_contract
 from .common import ContractValidationError, require_text, utc_now
 from .work_order import Office
 
+SAME_HANDS = "un passaggio di consegne deve cambiare ruolo o agente"
+
+
+def changes_role_or_agent(from_role: str, to_role: str, from_agent: str, to_agent: str) -> bool:
+    """Vero se il lavoro passa a un altro ruolo, o fra due agenti nominati e diversi."""
+    if (from_role or "").strip() != (to_role or "").strip():
+        return True
+    source, target = (from_agent or "").strip(), (to_agent or "").strip()
+    return bool(source and target and source != target)
+
 
 class HandoffStatus(str, Enum):
     PROPOSED = "proposed"
@@ -18,7 +28,13 @@ class HandoffStatus(str, Enum):
 
 @dataclass(frozen=True)
 class Handoff:
-    """Il passaggio di consegne fra due uffici, con evidenze e accettazione."""
+    """Il passaggio di consegne fra due ruoli o due agenti, con evidenze e accettazione.
+
+    Regola di S03 (Uffici -> Squadre): un passaggio cambia ruolo o agente, non
+    piu' ufficio. `from_office`/`to_office` restano per compatibilita': le righe
+    vecchie (`web` -> `design`) si leggono ancora. Gli agenti sono facoltativi;
+    un agente vuoto non conta come «agente diverso».
+    """
 
     id: str
     project_id: str
@@ -35,6 +51,8 @@ class Handoff:
     status: HandoffStatus = HandoffStatus.PROPOSED
     note: str = ""
     revision: int = 0
+    from_agent: str = ""
+    to_agent: str = ""
     created_at: str = field(default_factory=utc_now)
     updated_at: str = field(default_factory=utc_now)
     schema_version: str = "1.0"
@@ -50,8 +68,14 @@ class Handoff:
         require_text("to_role", self.to_role)
         require_text("deliverable", self.deliverable)
         require_text("acceptance", self.acceptance)
-        if self.from_office == self.to_office:
-            raise ContractValidationError("a handoff must cross two different offices")
+        # Due uffici diversi bastavano con la regola vecchia: le righe salvate
+        # prima di S03 (anche «Solution Architect» -> «Solution Architect» fra
+        # due uffici) restano leggibili. Gli ordini nuovi stanno tutti in
+        # DIRECTION, quindi per loro vale solo «cambia ruolo o agente».
+        if self.from_office == self.to_office and not changes_role_or_agent(
+            self.from_role, self.to_role, self.from_agent, self.to_agent
+        ):
+            raise ContractValidationError(SAME_HANDS)
         if not self.evidence:
             raise ContractValidationError("a handoff needs at least one evidence reference")
         if (
@@ -81,6 +105,8 @@ class Handoff:
             "status": self.status.value,
             "note": self.note,
             "revision": self.revision,
+            "fromAgent": self.from_agent,
+            "toAgent": self.to_agent,
             "createdAt": self.created_at,
             "updatedAt": self.updated_at,
             "schemaVersion": self.schema_version,
@@ -104,6 +130,8 @@ class Handoff:
             status=HandoffStatus(str(data.get("status", HandoffStatus.PROPOSED.value))),
             note=str(data.get("note", "")),
             revision=int(data.get("revision", 0)),
+            from_agent=str(data.get("fromAgent") or ""),
+            to_agent=str(data.get("toAgent") or ""),
             created_at=str(data.get("createdAt", utc_now())),
             updated_at=str(data.get("updatedAt", utc_now())),
             schema_version=str(data.get("schemaVersion", "1.0")),
