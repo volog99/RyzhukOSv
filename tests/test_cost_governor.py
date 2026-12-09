@@ -792,5 +792,236 @@ class TestPessimisticRatesCoverEveryList(unittest.TestCase):
         self.assertEqual(cost_governor._pessimistic_rates(), {"in": 700.0, "out": 800.0})
 
 
+# ------------------------------------------- S02: i buchi del tetto chiusi
+
+
+def _cost_details(store: Store) -> list[dict]:
+    import json
+
+    return [json.loads(row["detail"]) for row in _cost_rows(store)]
+
+
+class TestMetered(GuardCase):
+    """La porta per le chiamate fuori dall'hub: guard prima, settle dopo, mai release."""
+
+    def test_an_allowed_call_settles_its_usage(self):
+        with cost_governor.Metered(self.store, _request(), purpose="prova") as meter:
+            meter.usage = {"tokensIn": 1000, "tokensOut": 1000}
+        self.assertAlmostEqual(meter.cost_usd, 0.03, places=6)
+        self.assertAlmostEqual(self.store.spent_month(), 0.03, places=6)
+        self.assertEqual(_open_ids(self.store), set())
+
+    def test_a_denied_call_never_runs(self):
+        self.store.set_setting("governor.monthly_cap_eur", 0)
+        ran = []
+        with self.assertRaises(cost_governor.CostDenied) as caught:
+            with cost_governor.Metered(self.store, _request()):
+                ran.append(1)
+        self.assertEqual(ran, [])
+        self.assertIn("tetto del mese", str(caught.exception))
+        self.assertEqual(_cost_rows(self.store), [])
+
+    def test_a_failed_call_pays_the_estimate(self):
+        with self.assertRaises(RuntimeError):
+            with cost_governor.Metered(self.store, _request()):
+                raise RuntimeError("caduta")
+        self.assertGreater(self.store.spent_month(), 0)
+        self.assertEqual(_open_ids(self.store), set())
+
+    def test_no_request_means_nothing_to_govern(self):
+        with cost_governor.Metered(self.store, None) as meter:
+            meter.usage = {"tokensIn": 5}
+        self.assertEqual(meter.cost_usd, 0.0)
+        self.assertEqual(_cost_rows(self.store), [])
+
+    def test_request_for_needs_provider_and_model(self):
+        self.assertIsNone(cost_governor.request_for({}))
+        self.assertIsNone(cost_governor.request_for(None))
+        self.assertIsNone(cost_governor.request_for({"provider": "anthropic", "model": " "}))
+        request = cost_governor.request_for(
+            {"provider": "custom", "model": "m", "baseUrl": "http://127.0.0.1:1234"}
+        )
+        self.assertEqual(request.base_url, "http://127.0.0.1:1234")
+
+
+class TestBudgetRequest(GuardCase):
+    """Un motore esterno chiede un budget, non dei token."""
+
+    def test_a_budget_is_reserved_whole(self):
+        reservation = cost_governor.guard(self.store, _request(budget_usd=0.5))
+        self.assertEqual(reservation.decision, "allow")
+        self.assertEqual(reservation.estimate_source, "pessimistico")
+        self.assertAlmostEqual(float(reservation.estimated_cost_usd), 0.5, places=6)
+
+    def test_a_zero_budget_is_free(self):
+        reservation = cost_governor.guard(self.store, _request(budget_usd=0))
+        self.assertEqual(reservation.estimate_source, "gratuito")
+
+    def test_a_budget_over_the_cap_is_denied(self):
+        self.store.set_setting("governor.monthly_cap_eur", 1)
+        self.assertEqual(
+            cost_governor.guard(self.store, _request(budget_usd=float("inf"))).decision, "deny"
+        )
+
+
+class TestSettleEntryId(GuardCase):
+    def test_the_entry_takes_the_given_id_and_add_message_does_not_repeat_it(self):
+        reservation = cost_governor.guard(self.store, _request())
+        cost_governor.settle(reservation, {"tokensIn": 1000, "tokensOut": 1000}, entry_id="msg1")
+        self.store.add_message(
+            "t", "agent", "Dora", "ok", cost_usd=0.03, cost_source="listino", message_id="msg1"
+        )
+        self.assertEqual([detail["id"] for detail in _cost_details(self.store)], ["msg1"])
+        self.assertAlmostEqual(self.store.spent_month(), 0.03, places=6)
+        self.assertAlmostEqual(self.store.spent_on("t"), 0.03, places=6)
+
+    def test_an_empty_id_gets_a_fresh_one(self):
+        reservation = cost_governor.guard(self.store, _request())
+        done = cost_governor.settle(reservation, {}, entry_id="  ")
+        self.assertTrue(done.ledger_entry_id.startswith("costo-"))
+
+
+class _Flaky:
+    """Un modello finto: i primi `failures` tentativi cadono, poi risponde."""
+
+    def __init__(self, failures: int, retryable: bool = True, usage=None):
+        self.failures = failures
+        self.retryable = retryable
+        self.usage = usage or {"tokensIn": 1000, "tokensOut": 1000}
+        self.seen: list = []
+
+    def __call__(self, agent, secret, system, messages, on_chunk, *args, **kwargs):
+        from ryzhuk_os.providers import ProviderError
+
+        self.seen.append(agent["name"])
+        if len(self.seen) <= self.failures:
+            raise ProviderError("servizio occupato", retryable=self.retryable)
+        on_chunk("fatto")
+        return dict(self.usage)
+
+
+class TestHubEveryCallPassesTheGate(HubCase):
+    """Ritentativi e riserva passano di nuovo da guard; un solo costo per risposta."""
+
+    def setUp(self):
+        super().setUp()
+        from ryzhuk_os import cognitive_service, hub
+
+        self.guarded: list = []
+        original_guard = cost_governor.guard
+
+        def counting_guard(store, request, **kwargs):
+            reservation = original_guard(store, request, **kwargs)
+            self.guarded.append(reservation)
+            return reservation
+
+        cost_governor.guard = counting_guard
+        self.addCleanup(setattr, cost_governor, "guard", original_guard)
+        self.inbox: list = []
+        original_enqueue = cognitive_service.SERVICE.enqueue
+        cognitive_service.SERVICE.enqueue = self.inbox.append
+        self.addCleanup(setattr, cognitive_service.SERVICE, "enqueue", original_enqueue)
+        original_sleep = hub.time.sleep
+        hub.time.sleep = lambda _s: None
+        self.addCleanup(setattr, hub.time, "sleep", original_sleep)
+
+    def _reply(self, agent: dict) -> dict:
+        return self.store.messages("agent:" + agent["id"])[-1]
+
+    def test_each_retry_asks_the_gate_again(self):
+        agent = self._answer(LISTED, _Flaky(2))
+        self.assertEqual(len(self.guarded), 3)
+        reply = self._reply(agent)
+        self.assertEqual(reply["role"], "agent")
+        # la risposta e due tentativi caduti, pagati alla stima: tre voci, il
+        # messaggio porta la somma e la voce col suo id e' quella che ha risposto
+        details = _cost_details(self.store)
+        self.assertEqual(len(details), 3)
+        mine = [detail for detail in details if detail["id"] == reply["id"]]
+        self.assertEqual(mine[0]["src"], "listino")
+        self.assertAlmostEqual(reply["costUsd"], self.store.spent_month(), places=6)
+        self.assertEqual(_open_ids(self.store), set())
+
+    def test_a_retry_over_the_cap_stops_the_job(self):
+        self.store.set_setting("governor.monthly_cap_eur", 0.02)  # basta per un tentativo
+        fake = _Flaky(5)
+        agent = self._answer(LISTED, fake)
+        self.assertEqual(len(fake.seen), 1)
+        reply = self._reply(agent)
+        self.assertEqual(reply["role"], "error")
+        self.assertIn("tetto del mese", reply["text"])
+
+    def test_the_backup_asks_the_gate_again(self):
+        backup = self.store.add_agent(
+            name="Riserva", kind="api", provider="anthropic", model="claude-sonnet-5"
+        )
+        fake = _Flaky(1, retryable=False)
+        agent = self._answer(LISTED, fake, params={"riserva": backup["id"]})
+        self.assertEqual(fake.seen, ["Dora", "Riserva"])
+        self.assertEqual(
+            [(r.provider, r.model) for r in self.guarded],
+            [LISTED, ("anthropic", "claude-sonnet-5")],
+        )
+        self.assertEqual(self._reply(agent)["role"], "agent")
+
+    def test_a_free_agent_with_a_paid_backup_asks(self):
+        backup = self.store.add_agent(
+            name="Riserva", kind="api", provider="anthropic", model="claude-sonnet-5"
+        )
+        fake = _Flaky(1, retryable=False)
+        agent = self._answer(("ollama", "qwen3.5:9b"), fake, params={"riserva": backup["id"]})
+        self.assertEqual(fake.seen, ["Dora"])  # la riserva a pagamento non parte
+        reply = self._reply(agent)
+        self.assertEqual(reply["role"], "error")
+        self.assertIn("serve il tuo ok", reply["text"])
+        self.assertEqual([item.kind for item in self.inbox], ["cost"])
+        self.assertEqual(self.store.spent_month(), 0)
+
+    def test_a_free_agent_with_a_free_backup_just_switches(self):
+        backup = self.store.add_agent(
+            name="Riserva", kind="api", provider="ollama", model="llama3.2"
+        )
+        fake = _Flaky(1, retryable=False)
+        agent = self._answer(("ollama", "qwen3.5:9b"), fake, params={"riserva": backup["id"]})
+        self.assertEqual(fake.seen, ["Dora", "Riserva"])
+        self.assertEqual(self._reply(agent)["role"], "agent")
+        self.assertEqual(self.inbox, [])
+
+    def test_one_reply_one_cost_entry(self):
+        agent = self._answer(LISTED, _Answers({"tokensIn": 1000, "tokensOut": 1000}))
+        reply = self._reply(agent)
+        self.assertEqual([d["id"] for d in _cost_details(self.store)], [reply["id"]])
+        self.assertAlmostEqual(self.store.spent_month(), 0.03, places=6)
+
+    def test_a_failed_job_keeps_its_cost(self):
+        agent = self._answer(LISTED, _Answers(error=True))
+        reply = self._reply(agent)
+        self.assertEqual(reply["role"], "error")
+        self.assertGreater(self.store.spent_month(), 0)
+        self.assertAlmostEqual(reply["costUsd"], self.store.spent_month(), places=6)
+        self.assertEqual([d["src"] for d in _cost_details(self.store)], ["pessimistico"])
+        self.assertEqual(_open_ids(self.store), set())
+
+
+class TestLocalCustomProxyLimit(GuardCase):
+    """Limite dichiarato (S02): un `custom` locale conta zero anche se fa da proxy.
+
+    Da qui non si vede cosa c'e' dietro l'indirizzo locale. Se questo test
+    cambia, va cambiata anche la nota in `cost_governor.is_free`.
+    """
+
+    def test_a_local_custom_service_counts_zero(self):
+        request = _request(("custom", "gpt-a-pagamento"), base_url="http://127.0.0.1:4000")
+        reservation = cost_governor.guard(self.store, request)
+        self.assertEqual(reservation.estimate_source, "gratuito")
+        cost_governor.settle(reservation, {"tokensIn": 100000, "tokensOut": 100000})
+        self.assertEqual(self.store.spent_month(), 0)
+
+    def test_a_remote_custom_service_is_paid(self):
+        request = _request(("custom", "gpt-a-pagamento"), base_url="https://proxy.example.com")
+        reservation = cost_governor.guard(self.store, request)
+        self.assertEqual(reservation.estimate_source, "pessimistico")
+
+
 if __name__ == "__main__":
     unittest.main()

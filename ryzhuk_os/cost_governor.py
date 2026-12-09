@@ -40,6 +40,10 @@ class GovernorRequest:
     when: dt.datetime | None = None
     detail: str = ""
     base_url: str = ""  # solo per `custom`: un indirizzo locale non costa
+    # S02: un tetto di spesa dichiarato dal chiamante (motori esterni), in
+    # dollari. None = si stima dai token; 0 = gratuito; > 0 = la stima e'
+    # tutto il tetto, con origine pessimistica (zero_budget la nega).
+    budget_usd: float | None = None
 
 
 def _usage(request: GovernorRequest) -> dict:
@@ -275,6 +279,12 @@ def is_free(provider: str, model: str, base_url: str | None = "") -> bool:
 
     Un servizio `custom` (LM Studio, llama.cpp...) e' gratuito solo se il suo
     indirizzo e' locale; gli altri servizi non si giudicano dall'indirizzo.
+
+    Limite dichiarato (S02, provato in `tests/test_cost_governor.py`): un
+    `custom` locale che fa da proxy verso un servizio a pagamento (LiteLLM,
+    un gateway tuo) conta zero, perche' da qui non si vede cosa c'e' dietro.
+    Quella spesa resta fuori dal tetto del mese: per farla contare, registra
+    il servizio col suo provider vero invece che come `custom` locale.
     """
     model = (model or "").strip()
     provider = (provider or "").strip()
@@ -368,6 +378,9 @@ def _log_decision(store, reservation: Reservation, agent: dict | None) -> None:
 
 
 def _source_and_estimate(request: GovernorRequest, when: dt.datetime) -> tuple[str, float]:
+    if request.budget_usd is not None:
+        budget = min(_number(request.budget_usd), 1e9)  # infinito: supera ogni tetto
+        return ("pessimistico", budget) if budget > 0 else ("gratuito", 0.0)
     if is_free(request.provider, request.model, request.base_url):
         return "gratuito", 0.0
     usage = _usage(request)
@@ -479,12 +492,14 @@ def _actual_cost(reservation: Reservation, usage: dict) -> tuple[float, str]:
     return max(estimated, pessimistic_cost_usd(clean)), "pessimistico"
 
 
-def settle(reservation: Reservation, usage: dict | None) -> Settlement:
+def settle(reservation: Reservation, usage: dict | None, *, entry_id: str = "") -> Settlement:
     """Chiude la riserva con il costo vero e scrive l'unica voce di costo.
 
     Solo una riserva emessa da `guard()`, ancora aperta, si puo' chiudere: una
     riserva negata, inventata o gia' chiusa e' rifiutata e non scrive niente.
     Dell'uso si leggono solo i numeri: ogni altro campo resta fuori.
+    `entry_id` (S02) e' l'id della voce: l'hub ci mette l'id del messaggio
+    della risposta, cosi' `add_message` sa che quel costo e' gia' scritto.
     """
     with _OPEN_LOCK:
         entry = _OPEN.pop(reservation.id, None)
@@ -494,7 +509,7 @@ def settle(reservation: Reservation, usage: dict | None) -> Settlement:
     usage = usage if isinstance(usage, dict) else {}
     actual, source = _actual_cost(issued, usage)
     cost_entry = CostLedgerEntry(
-        id="costo-" + uuid.uuid4().hex[:16],
+        id=str(entry_id or "").strip()[:64] or "costo-" + uuid.uuid4().hex[:16],
         provider=issued.provider,
         model=issued.model,
         role="agent" if agent else "",
@@ -518,6 +533,85 @@ def settle(reservation: Reservation, usage: dict | None) -> Settlement:
         cached_tokens=cost_entry.cached_tokens,
         ledger_entry_id=cost_entry.id,
     )
+
+
+class CostDenied(RuntimeError):
+    """La porta dei costi non ha dato il via (`ask` o `deny`): il motivo e' per chi usa."""
+
+    def __init__(self, reservation: Reservation):
+        super().__init__(reservation.reason or "chiamata a pagamento non autorizzata")
+        self.reservation = reservation
+
+
+def request_for(
+    agent: dict | None, *, tokens_in: int = 800, tokens_out: int = 400
+) -> GovernorRequest | None:
+    """La domanda per la porta dei costi di un agente; None se non si sa chi risponde."""
+    agent = agent or {}
+    provider = str(agent.get("provider") or "").strip()
+    model = str(agent.get("model") or "").strip()
+    if not provider or not model:
+        return None
+    return GovernorRequest(
+        provider=provider,
+        model=model,
+        estimated_tokens_in=max(0, int(tokens_in)),
+        estimated_tokens_out=max(0, int(tokens_out)),
+        base_url=str(agent.get("baseUrl") or ""),
+    )
+
+
+class Metered:
+    """Una chiamata a pagamento fuori dall'hub (S02): `guard` prima, `settle` dopo.
+
+        with cost_governor.Metered(store, request, purpose="playground") as meter:
+            meter.usage = providers.run(...)
+
+    Se la porta non da' il via solleva `CostDenied` e la chiamata non parte
+    (anche `ask`: fuori dall'hub nessuno puo' confermare). All'uscita la
+    riserva si chiude sempre con `settle`, mai con `release`: con l'uso
+    dichiarato, oppure con la stima se la chiamata e' fallita (il fornitore
+    puo' aver addebitato). Con `request` None (servizio o modello mancanti)
+    non c'e' niente da governare e il blocco gira com'e'.
+    """
+
+    def __init__(
+        self,
+        store,
+        request: GovernorRequest | None,
+        *,
+        agent: dict | None = None,
+        purpose: str = "",
+    ):
+        self.store = store
+        self.request = request
+        self.agent = agent
+        self.purpose = purpose
+        self.usage: dict | None = None
+        self.reservation: Reservation | None = None
+        self.settlement: Settlement | None = None
+
+    def __enter__(self) -> Metered:
+        if self.request is None:
+            return self
+        reservation = guard(self.store, self.request, agent=self.agent, purpose=self.purpose)
+        if reservation.decision != "allow":
+            raise CostDenied(reservation)
+        self.reservation = reservation
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> bool:
+        if self.reservation is not None:
+            try:
+                self.settlement = settle(self.reservation, self.usage or {})
+            except CostGateError:
+                pass  # scaduta dopo un giorno: non c'e' piu' niente da chiudere
+        return False
+
+    @property
+    def cost_usd(self) -> float:
+        """Il costo scritto nel registro, 0 se la chiamata non era governata."""
+        return float(self.settlement.actual_cost_usd) if self.settlement else 0.0
 
 
 def record_unconfirmed(ledger, work_order_id: str, operator_id: str) -> dict:
