@@ -156,7 +156,7 @@ def _program_identity(program: Sequence[str]) -> tuple:
     Un programma diverso, o lo stesso percorso sostituito da un aggiornamento,
     da' un'identita' diversa: la versione si riverifica.
     """
-    parts = []
+    parts: list[tuple] = []
     for argument in program:
         try:
             info = os.stat(argument)
