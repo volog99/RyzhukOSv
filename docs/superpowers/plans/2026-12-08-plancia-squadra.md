@@ -398,8 +398,8 @@ Non misurato, quindi fuori dai numeri sopra:
 |---|---|---|---|---|
 | piano | | da fare | | copia in `docs/superpowers/plans/` |
 | S01 | #10 | unita | 09/12/2026 | merge `feb704e` |
-| S02 | | da fare | | |
-| S03 | | da fare | | |
+| S02 | #13 | unita | 09/12/2026 | merge `23c92cf`. Buchi chiusi con `Metered`; la voce di `settle` riprende tutti i campi di `add_message`; FIM ed embedding fuori listino contano la stima pessimistica; prova d'architettura per funzione. Deviazioni: toccati `store.py` e `scripts/weave_real_provider_smoke.py`; tentativi e job falliti si pagano con `settle`; restano `assistant_adapter.py` e `cloud_bridge.py` (S21) in `PENDING` |
+| S03 | #12 | unita | 09/12/2026 | merge `55f67de`. Squad/SquadMember e schemi; listino controllato in `squads.py` alla creazione o modifica (nessuna rotta crea squadre); regola «cambia ruolo o agente» solo a parità di ufficio; `accept_handoff` accetta solo l'agente atteso; ordini nuovi in DIRECTION. Restano le rotte `/api/operating/handoffs*`, `_accept_chat_submission` e il pannello consegne della PR #1 |
 | S04 | #9 | unita | 09/12/2026 | merge `4faef86`. Causa: `selfedit` calcolava lo sha256 sul testo normalizzato (CRLF→LF) mentre `files.write` lo confronta con i byte su disco |
 | S05 | | da fare | | |
 | S06 | | da fare | | |
