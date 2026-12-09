@@ -18,13 +18,35 @@ import re
 import sys
 
 MODI = {"C", "R", "P", "V", "E", "N"}
-FILE_RIGA = re.compile(r"[\w./\\-]+\.\w+:\d+(?:-\d+)?")
+FILE_RIGA = re.compile(r"(?<![\w/:.\\-])([\w./\\-]+):(\d+)(?:-\d+)?(?!\d)")
+SENZA_ESTENSIONE = {"Dockerfile", "Makefile", "Procfile", "Justfile", "LICENSE", "README"}
+DOMINI = {"com", "org", "net", "io", "it", "eu", "dev", "app", "ai"}
+LICENZA_NOTA = re.compile(
+    r"^(MIT|BSD[\w.-]*|Apache-2\.0|A?GPL[\w.+-]*|LGPL[\w.+-]*|ISC|MPL[\w.-]*|nessuna(?: \(.*\))?)$",
+    re.IGNORECASE,
+)
 COMMIT = re.compile(r"^[-*]?\s*Commit:\s*[0-9a-f]{7,40}\b", re.MULTILINE)
 VUOTI = {"", "-", "—", "–"}
 
 
 def _celle(riga: str) -> list[str]:
-    return [c.strip() for c in riga.strip().strip("|").split("|")]
+    corpo = riga.strip().strip("|")
+    return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", corpo)]
+
+
+def ha_file_riga(cella: str) -> bool:
+    """C'è almeno un `percorso:riga` vero (non un URL né host:porta)?"""
+    for m in FILE_RIGA.finditer(cella):
+        nome = m.group(1)
+        base = nome.replace("\\", "/").rsplit("/", 1)[-1]
+        if "." in base.strip("."):
+            ext = base.rsplit(".", 1)[-1].lower()
+            if "/" not in nome and ext in DOMINI:
+                continue
+            return True
+        if base in SENZA_ESTENSIONE:
+            return True
+    return False
 
 
 def problemi(testo: str) -> list[str]:
@@ -36,6 +58,7 @@ def problemi(testo: str) -> list[str]:
     colonne: dict[str, int] = {}
     for numero, riga in enumerate(testo.splitlines(), start=1):
         if not riga.lstrip().startswith("|"):
+            colonne = {}
             continue
         celle = _celle(riga)
         minuscole = [c.lower() for c in celle]
@@ -58,10 +81,14 @@ def problemi(testo: str) -> list[str]:
         if modo not in MODI:
             trovati.append(f"{dove}: modo «{cella('modo')}» non valido (C, R, P, V, E o N)")
             continue
-        if not FILE_RIGA.search(cella("fonte")):
+        if not ha_file_riga(cella("fonte")):
             trovati.append(f"{dove}: manca file:riga nella colonna Sorgente")
-        if modo == "C" and cella("licenza") in VUOTI:
-            trovati.append(f"{dove}: riga C senza licenza")
+        if modo == "C":
+            licenza = cella("licenza").strip("`")
+            if licenza in VUOTI:
+                trovati.append(f"{dove}: riga C senza licenza")
+            elif not LICENZA_NOTA.match(licenza):
+                trovati.append(f"{dove}: riga C con licenza non riconosciuta «{licenza}»")
         if modo == "N" and cella("note") in VUOTI:
             trovati.append(f"{dove}: «nessun pezzo utile» senza motivo")
     if righe == 0:

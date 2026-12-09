@@ -4,7 +4,7 @@ Mappa di lettura, tappa S11 del piano «Plancia della squadra» (criterio 20). N
 si può prendere, in che modo e da dove. La copia vera avviene nelle tappe che la usano, con `# Adattato da` e la riga
 in `THIRD_PARTY_NOTICES.md`.
 
-- Progetto: `C:/Users/volob/Desktop/SearchJob` (copia locale del capo; solo lettura), app di ricerca lavoro in Python
+- Progetto: copia locale di SearchJob (del capo; solo lettura), app di ricerca lavoro in Python
   (FastAPI + SQLModel) e React
 - Licenza: AGPL-3.0 (`LICENSE`). Ammessa per uso personale (decisione del capo del 08/12/2026, `docs/idee/quaderno.md:43`),
   con la provenienza sempre annotata. Se l'uso cambia (distribuzione, vendita), i pezzi copiati vanno riscritti.
