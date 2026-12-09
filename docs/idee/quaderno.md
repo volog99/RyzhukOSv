@@ -142,7 +142,15 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   - «comandi» (B10, `run_commands`) con `shellCwd` sulla radice resta fuori da PG0a: `cat` consentito può leggere
     `data/`. Per la tappa che tocca `tools.py`;
   - `provider_executor.py` (`_run_terminal`, senza gate) è usato solo da `scripts/weave_real_provider_smoke.py`, non
-    dalla plancia; se entra nella plancia deve passare dal recinto.
+    dalla plancia; se entra nella plancia deve passare dal recinto;
+  - la cartella di lavoro non sta mai dentro la plancia né su un percorso di rete (`\\server`, `\\?\`); un modello
+    lavora solo nella cartella del progetto o nella sua cartella vuota. Chi usa il repo di Ryzhuk OS come cartella
+    del progetto ha gli agenti `terminal` nella cartella vuota per agente;
+  - un comando oltre 2000 caratteri non si approva: si rifiuta, mai tagliato. Con Docker spento un agente scelto da
+    un modello non può mettere `{prompt}` negli argomenti (il prompt arriva solo su stdin);
+  - i file riservati si riconoscono anche nelle varianti di Windows (punto o spazio finale, `:flusso` NTFS, nome
+    corto 8.3, collegamenti) con l'unica lettura per i modelli `files.read_for_model` (menzioni, missione, indice,
+    completamento; niente FIM per un file riservato).
 
 ## Domande chiuse (08/12/2026)
 - **09/12/2026 — Guardia di rete nei test:** chiusa, fatta in I13 (PR #20): `tests/guardia_rete.py` blocca ogni connessione verso host non locali in pytest e in `unittest discover`.
