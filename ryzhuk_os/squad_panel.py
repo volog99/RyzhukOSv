@@ -15,7 +15,7 @@ import hmac
 import secrets
 import threading
 from http.cookies import CookieError, SimpleCookie
-from typing import Any, Callable, Mapping
+from typing import Any, Callable
 
 from .organization import INTERNAL_PREFIX
 
@@ -29,7 +29,7 @@ def cookie_name(port: int) -> str:
     return PANEL_COOKIE_PREFIX + str(int(port or 0))
 
 
-def browser_navigation(headers: Mapping[str, str] | None) -> bool:
+def browser_navigation(headers: Any) -> bool:
     """La richiesta e' il browser che apre la pagina (non un fetch, non un programma)?"""
     if not headers:
         return False

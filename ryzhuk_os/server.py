@@ -6047,7 +6047,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def _port(self) -> int:
-        return int(self.server.server_address[1])
+        address = self.server.server_address
+        return int(address[1]) if isinstance(address, tuple) else 0
 
     def _page(self) -> None:
         if not self._local_host_header():
