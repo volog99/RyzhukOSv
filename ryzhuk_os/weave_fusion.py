@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import difflib
 import hashlib
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum
@@ -158,37 +159,93 @@ def path_is_declared(path: str, declared: tuple[str, ...]) -> bool:
     return False
 
 
+def normalize_path(path: str) -> str:
+    """Un solo modo di scrivere un percorso: barre dritte, niente `.` e `//`."""
+    parts = [part for part in path.replace("\\", "/").split("/") if part not in ("", ".")]
+    return "/".join(parts)
+
+
+def _lines(text: str) -> list[str]:
+    """Le righe con il loro a capo; si divide solo su LF, come fanno `ast` e Tree-sitter."""
+    return re.findall("[^" + chr(10) + "]*" + chr(10) + "|[^" + chr(10) + "]+", text)
+
+
+_LOCKFILES = (
+    "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "pipfile.lock",
+    "cargo.lock", "composer.lock", "go.sum", "gemfile.lock",
+)  # fmt: skip
+_MIGRATION_DIRS = ("migrations", "migrate", "alembic")
+
+
+def _schema_key(path: str) -> str:
+    """Chi tocca la stessa chiave non si unisce da solo: ordine e numerazione contano."""
+    parts = path.lower().split("/")
+    if parts[-1] in _LOCKFILES:
+        return "lockfile"
+    for index, part in enumerate(parts[:-1]):
+        if part in _MIGRATION_DIRS:
+            return "migrations:" + "/".join(parts[: index + 1])
+    return ""
+
+
+def _normalized(proposal: FusionProposal) -> tuple[dict[str, bytes | None], tuple[str, ...]]:
+    files: dict[str, bytes | None] = {}
+    duplicated: list[str] = []
+    for raw, data in proposal.files.items():
+        path = normalize_path(raw)
+        if path in files:
+            duplicated.append(path)
+        files[path] = data
+    return files, tuple(duplicated)
+
+
 def fuse(
     base: Mapping[str, bytes | None],
     proposal_a: FusionProposal,
     proposal_b: FusionProposal,
 ) -> FusionReport:
     """Unisce due proposte nate da `base` (contenuto dei file toccati; None = non esiste)."""
-    outside = tuple(
-        sorted(
-            {
-                path
-                for proposal in (proposal_a, proposal_b)
-                for path in proposal.files
-                if not path_is_declared(path, proposal.declared_paths)
-            }
-        )
-    )
-    if outside:
-        return FusionReport(
-            Outcome.REJECTED,
-            rejected_paths=outside,
-            reason="Una proposta modifica file fuori dai percorsi dichiarati: nessuna unione.",
-        )
+    outside = {
+        path
+        for proposal in (proposal_a, proposal_b)
+        for path in proposal.files
+        if not path_is_declared(path, proposal.declared_paths)
+    }
+    files_a, dup_a = _normalized(proposal_a)
+    files_b, dup_b = _normalized(proposal_b)
+    if outside or dup_a or dup_b:
+        reason = "Una proposta modifica file fuori dai percorsi dichiarati: nessuna unione."
+        if not outside:
+            reason = "Una proposta nomina due volte lo stesso file: nessuna unione."
+        paths = sorted(outside) if outside else sorted(set(dup_a) | set(dup_b))
+        return FusionReport(Outcome.REJECTED, rejected_paths=tuple(paths), reason=reason)
+    clean_base = {normalize_path(key): value for key, value in base.items()}
+    keys_a = {_schema_key(path) for path in files_a} - {""}
+    keys_b = {_schema_key(path) for path in files_b} - {""}
+    schema = keys_a & keys_b
     results = []
-    for path in sorted(set(proposal_a.files) | set(proposal_b.files)):
-        before = base.get(path)
-        if path in proposal_a.files and path not in proposal_b.files:
-            results.append(_single(path, before, proposal_a.files[path], "a"))
-        elif path in proposal_b.files and path not in proposal_a.files:
-            results.append(_single(path, before, proposal_b.files[path], "b"))
+    for path in sorted(set(files_a) | set(files_b)):
+        before = clean_base.get(path)
+        data_a, data_b = files_a.get(path), files_b.get(path)
+        in_a, in_b = path in files_a, path in files_b
+        if _schema_key(path) in schema and not (in_a and in_b and data_a == data_b):
+            results.append(
+                _hold(
+                    path,
+                    ConflictClass.SCHEMA_CONFLICT,
+                    0,
+                    "Migrazioni o lockfile toccati da entrambe le proposte: ordine e numerazione da decidere.",
+                    before,
+                    data_a,
+                    data_b,
+                )  # fmt: skip
+            )
+        elif in_a and not in_b:
+            results.append(_single(path, before, data_a, "a"))
+        elif in_b and not in_a:
+            results.append(_single(path, before, data_b, "b"))
         else:
-            results.append(_fuse_file(path, before, proposal_a.files[path], proposal_b.files[path]))
+            results.append(_fuse_file(path, before, data_a, data_b))
     return _report(tuple(results))
 
 
@@ -343,9 +400,9 @@ def _candidate(path, level, reason, text: str) -> FileFusion:
 
 
 def _fuse_text(path, base, a, b, base_text, a_text, b_text) -> FileFusion:
-    base_lines = base_text.splitlines(keepends=True)
-    hunks_a = _hunks(base_lines, a_text.splitlines(keepends=True))
-    hunks_b = _hunks(base_lines, b_text.splitlines(keepends=True))
+    base_lines = _lines(base_text)
+    hunks_a = _hunks(base_lines, _lines(a_text))
+    hunks_b = _hunks(base_lines, _lines(b_text))
     if _overlap(hunks_a, hunks_b):
         return _hold(
             path,
@@ -391,12 +448,12 @@ def _related(name_a: str, name_b: str) -> bool:
 
 
 def _fuse_structure(path, base, a, b, base_text, a_text, b_text, parsed) -> FileFusion:
-    base_lines = base_text.splitlines(keepends=True)
-    hunks_a = _hunks(base_lines, a_text.splitlines(keepends=True))
-    hunks_b = _hunks(base_lines, b_text.splitlines(keepends=True))
+    base_lines = _lines(base_text)
+    hunks_a = _hunks(base_lines, _lines(a_text))
+    hunks_b = _hunks(base_lines, _lines(b_text))
     sym_base, sym_a, sym_b = (item.symbols or () for item in parsed)
-    touched_a = _changed(sym_base, base_lines, sym_a, a_text.splitlines(keepends=True))
-    touched_b = _changed(sym_base, base_lines, sym_b, b_text.splitlines(keepends=True))
+    touched_a = _changed(sym_base, base_lines, sym_a, _lines(a_text))
+    touched_b = _changed(sym_base, base_lines, sym_b, _lines(b_text))
     added_a = {s.qualname for s in sym_a} - {s.qualname for s in sym_base}
     added_b = {s.qualname for s in sym_b} - {s.qualname for s in sym_base}
     shared = sorted(

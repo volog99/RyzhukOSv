@@ -80,6 +80,17 @@ def parses_cleanly(path: str, text: str) -> bool:
     return parse_symbols(path, text).symbols is not None
 
 
+_BLOCKS = ("body", "orelse", "finalbody", "handlers")
+
+
+def _target_names(node) -> list[str]:
+    if isinstance(node, ast.Name):
+        return [node.id]
+    if isinstance(node, (ast.Tuple, ast.List)):
+        return [name for item in node.elts for name in _target_names(item)]
+    return []
+
+
 def _python_symbols(text: str) -> tuple[Symbol, ...] | None:
     try:
         tree = ast.parse(text)
@@ -87,17 +98,31 @@ def _python_symbols(text: str) -> tuple[Symbol, ...] | None:
         return None
     found: list[Symbol] = []
 
-    def visit(body, prefix: str) -> None:
+    def visit(body, prefix: str, module: bool) -> None:
         for node in body:
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                continue
-            first = min([node.lineno] + [d.lineno for d in node.decorator_list])
-            name = prefix + node.name
-            found.append(Symbol(name, first - 1, node.end_lineno or node.lineno))
-            if isinstance(node, ast.ClassDef):
-                visit(node.body, name + ".")
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                first = min([node.lineno] + [d.lineno for d in node.decorator_list])
+                name = prefix + node.name
+                found.append(Symbol(name, first - 1, node.end_lineno or node.lineno))
+                if isinstance(node, ast.ClassDef):
+                    visit(node.body, name + ".", False)
+            elif module and isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                for target in targets:
+                    for name in _target_names(target):
+                        found.append(
+                            Symbol(prefix + name, node.lineno - 1, node.end_lineno or node.lineno)
+                        )
+            elif isinstance(node, (ast.If, ast.Try, ast.With, ast.AsyncWith, ast.For, ast.While)):
+                for field in _BLOCKS:
+                    for part in getattr(node, field, []):
+                        visit(
+                            part.body if isinstance(part, ast.ExceptHandler) else [part],
+                            prefix,
+                            module,
+                        )
 
-    visit(tree.body, "")
+    visit(tree.body, "", True)
     return tuple(found)
 
 

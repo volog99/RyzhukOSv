@@ -279,12 +279,12 @@ def test_stessa_migration_creata_in_modo_diverso_non_si_unisce():
     assert report.outcome is Outcome.HOLD and report.files[0].ticket
 
 
-def test_migration_con_ordine_diverso_nello_stesso_file_va_in_serie():
+def test_migration_con_ordine_diverso_nello_stesso_file_non_si_unisce():
     base = b"-- 0002\n"
-    report, _item = run(
+    report, item = run(
         "src/migrations/0002_utenti.sql", base, base + b"ALTER a;\n", base + b"ALTER b;\n"
     )
-    assert report.outcome is Outcome.SERIAL
+    assert report.outcome is Outcome.HOLD and item.conflict_class is ConflictClass.SCHEMA_CONFLICT
 
 
 def test_cancellato_da_una_parte_e_modificato_dall_altra_non_si_unisce():
