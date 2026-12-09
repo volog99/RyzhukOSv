@@ -17,6 +17,9 @@ in `docs/STATO-SVILUPPO.md`; i confini di sicurezza in `docs/architecture/`.
 | Segreti | `vault.py`, `vault_key.py`, `secret_broker.py`, sigillatura in `store.py`, `local_vault/` |
 | Archivio e flussi | `store.py` (`Store`), `workflows.py` (`WorkflowStore`), `tool_catalog.py` (`ToolCatalog`), `governor.py` (`Governor`) |
 | Contratti tra moduli | `contracts/` (anche `bridge.py`, ponti verso programmi esterni), `schemas/`, registro verificato da `scripts/verify_contract_registry.py` |
+| Weave: transazioni e claim | `weave_ibct.py` (transazioni IBCT con approvazione), `weave_claims.py` (claim semantici con scadenza), sopra `weave_gateway.py` (scrittura con `expected_sha256`) |
+| Bacheca e canali | `contracts/channel.py` (Channel, BoardPost, `visible_to`); un solo filtro in `context_builder.board_block` |
+| Guardia di rete nei test | `tests/guardia_rete.py` + `conftest.py`: connessioni non locali vietate |
 | Ponti verso programmi esterni | `bridge_process.py` (esecuzione senza shell, ambiente ridotto, uscita limitata), `weave_bridge.py` (Weave v0.7.1); finti in `tests/fakes/` |
 
 ## Gruppi di moduli (`ryzhuk_os/`, circa 250 file)
