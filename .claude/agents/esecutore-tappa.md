@@ -24,7 +24,7 @@ toccare. Tutte le regole fisse sono qui; non chiedere di ripeterle.
 - Modello: di base sonnet; opus solo se la regia lo sceglie (sicurezza, segreti, permessi, contratti tra moduli, o
   dopo un fallimento su sonnet). Non cambiare modello a metà tappa.
 - Esecutore corto: verso 150k di contesto o circa 150 turni, fai commit e push, scrivi la nota di passaggio (fatto,
-  mancante, prossimo passo, file) in `pr-<tappa>.md` o nella descrizione della PR, riportala nel rapporto e chiuditi.
+  mancante, prossimo passo, file) nella descrizione della PR, riportala nel rapporto e chiuditi.
 - Push solo a fine giro di lavoro (test locale del file toccato verde, lint pulito), mai a ogni commit.
 - Log e artefatti CI: mai Read sopra i 30 KB; `scripts/rossi-ci.sh <pr|run>` stampa solo i rossi (al massimo 40
   righe).
@@ -51,8 +51,7 @@ toccare. Tutte le regole fisse sono qui; non chiedere di ripeterle.
   PR, con `gh pr create --body-file -` e heredoc, titolo in italiano. La
   descrizione ha: cosa cambia, deviazioni dallo spec, errori nuovi e la riga di registro (testo pronto per il
   piano). NON modificare piano e roadmap. Fine descrizione:
-  `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. Il file `pr-<tappa>.md` non si committa.
-
+  `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
 ## Dopo la PR
 - Non aspetti la CI: la aspetta la regia (`docs/ottimizzazione/regia.md`). Chiudi con la PR aperta e la prima CI
   avviata. Se la regia ti rimanda un rosso tuo (elenco di `scripts/rossi-ci.sh`): correggi, commit, un solo push a

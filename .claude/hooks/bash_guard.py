@@ -10,7 +10,7 @@ Regole:
 - `gh pr merge` o `gh api .../merge` a mano: si unisce solo con `scripts/unisci-tappa.sh <n>`;
 - `gh pr checks --watch`: si aspetta con `scripts/attendi-ci.sh <n>` in background;
 - `--no-verify`: l'hook pre-push non si salta;
-- un file `pr.md` comune: le bozze delle PR si chiamano `pr-<tappa>.md`;
+- una bozza di PR in un file (`pr.md`, `pr-<tappa>.md`): il testo va nella descrizione della PR;
 - giunzioni o collegamenti simbolici dentro `.claude/worktrees/` (anche in PowerShell): la pulizia di un worktree
   cancellerebbe anche la cartella collegata.
 """
@@ -46,8 +46,8 @@ _RULES = [
         "l'hook pre-push non si salta: correggi il rosso e riprova",
     ),
     (
-        re.compile(r"(?:^|[\s/\\=<>'\"])pr\.md\b"),
-        "bozza comune pr.md: usa pr-<tappa>.md (un pr.md fra subagent si sovrascrive)",
+        re.compile(r"(?:^|[\s/\\=<>'\"])pr(?:-[\w.-]+)?\.md\b"),
+        "bozza di PR in un file (pr.md, pr-<tappa>.md): il testo va nella descrizione della PR (`gh pr create --body-file -`)",
     ),
 ]
 LINK_PROBLEM = (
