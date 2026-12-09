@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.bridge_message",
+  "title": "Messaggio di un ponte P: richiesta o risposta (S05)",
+  "description": "Forma su filo di `BridgeRequest` (rz.data.bridge_request) e `BridgeResponse` (rz.data.bridge_response), da `ryzhuk_os/contracts/bridge.py`. `kind` distingue richiesta e risposta. Una risposta riuscita ha il risultato e nessun errore; una non riuscita ha l'errore tipizzato e un risultato vuoto.",
+  "oneOf": [
+    {"$ref": "#/$defs/request"},
+    {"$ref": "#/$defs/response"}
+  ],
+  "$defs": {
+    "text": {"type": "string", "minLength": 1},
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$"},
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "requestId", "bridge", "programVersion", "command", "arguments", "timeoutSeconds", "schemaVersion"],
+      "properties": {
+        "kind": {"const": "request"},
+        "requestId": {"$ref": "#/$defs/text"},
+        "bridge": {"$ref": "#/$defs/name"},
+        "programVersion": {"$ref": "#/$defs/text"},
+        "command": {"$ref": "#/$defs/name"},
+        "arguments": {"type": "object"},
+        "timeoutSeconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 600},
+        "schemaVersion": {"const": "1.0"}
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": {"enum": ["denied", "not_installed", "version_mismatch", "timeout", "failed", "invalid_output", "invalid_request"]},
+        "message": {"$ref": "#/$defs/text"}
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "requestId", "bridge", "ok", "result", "error", "exitCode", "schemaVersion"],
+      "properties": {
+        "kind": {"const": "response"},
+        "requestId": {"$ref": "#/$defs/text"},
+        "bridge": {"$ref": "#/$defs/name"},
+        "ok": {"type": "boolean"},
+        "result": {"type": "object"},
+        "error": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/error"}]},
+        "exitCode": {"type": ["integer", "null"]},
+        "schemaVersion": {"const": "1.0"}
+      },
+      "if": {"properties": {"ok": {"const": true}}},
+      "then": {"properties": {"error": {"type": "null"}}},
+      "else": {"properties": {"error": {"$ref": "#/$defs/error"}, "result": {"maxProperties": 0}}}
+    }
+  }
+}
