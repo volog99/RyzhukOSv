@@ -8227,7 +8227,8 @@ class TestCompletion(unittest.TestCase):
         (self.root / "lib.py").write_text(
             "def saluta(nome):\n    return 'ciao'\n", encoding="utf-8"
         )
-        out = completion.complete(store, self.root, "def saluta(", len("def saluta("))
+        with mock.patch.object(completion, "_fim_credential", return_value=None):
+            out = completion.complete(store, self.root, "def saluta(", len("def saluta("))
         self.assertIn("nome", out)
 
     def test_complete_prefers_fim_when_a_key_exists(self):
