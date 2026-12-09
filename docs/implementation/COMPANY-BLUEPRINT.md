@@ -1,5 +1,7 @@
 # Incremento 3 — Company Blueprint
 
+> **Superato (potatura del 09/12/2026):** il modulo descritto qui è stato cancellato; il documento resta come storia.
+
 ## Stato
 
 **Completato.**

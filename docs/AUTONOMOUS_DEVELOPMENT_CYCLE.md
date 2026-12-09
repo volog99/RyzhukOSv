@@ -1,5 +1,7 @@
 # Ciclo di sviluppo autonomo
 
+> **Superato (potatura del 09/12/2026):** il modulo descritto qui è stato cancellato; il documento resta come storia.
+
 ## Implementazione conservata dopo l’integrazione del backup
 
 Il percorso attuale è `AutonomousWorkCycle` in `ryzhuk_os/autonomous_cycle.py`, con `CyclePolicy`, `CycleEvent` e `ReviewOutcome`. Coordina `ExecutionEngine` e il motore degli ordini esistente. Una revisione rifiutata può generare un ordine di correzione dipendente dal risultato completato; un revisore assente blocca l’accettazione quando la policy lo richiede.

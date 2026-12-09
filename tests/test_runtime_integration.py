@@ -11,7 +11,6 @@ from ryzhuk_os.governor import Governor
 from ryzhuk_os.model_gateway import Gateway, ProviderKind, ProviderSpec
 from ryzhuk_os.resilience import CircuitRegistry
 from ryzhuk_os.store import Store
-from ryzhuk_os.user_tools import EditEngine
 
 
 class _Clock:
@@ -126,25 +125,6 @@ class TestGovernorKnowledgeGraph(unittest.TestCase):
         self.assertEqual(order_node.kind, "work-order")
         edges = self.store.knowledge_graph.edges("proposal/prop-1")
         self.assertEqual([e.relation for e in edges], ["planned_by"])
-
-
-class TestEditEngineConfinement(unittest.TestCase):
-    def test_a_sibling_with_a_shared_prefix_is_rejected(self):
-        base = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: __import__("shutil").rmtree(base, ignore_errors=True))
-        root = base / "proj"
-        root.mkdir(parents=True, exist_ok=True)
-        (base / "proj-secret").mkdir(parents=True, exist_ok=True)
-        engine = EditEngine(root)
-        with self.assertRaises(ContractValidationError):
-            engine._resolve("../proj-secret/file.txt")
-
-    def test_a_normal_edit_still_works(self):
-        base = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: __import__("shutil").rmtree(base, ignore_errors=True))
-        engine = EditEngine(base / "proj")
-        engine.apply_edit("a.txt", "", "ciao")
-        self.assertEqual(engine.read("a.txt"), "ciao")
 
 
 if __name__ == "__main__":

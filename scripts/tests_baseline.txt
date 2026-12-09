@@ -9,4 +9,3 @@ pytest | tests/test_local_simulation_world.py::test_event_sequence_is_determinis
 pytest | tests/test_recovery_controller.py::test_recovery_controller_reuses_before_escalation | all | RecoveryController legge cycle.status/result/stages (NoProgressGuard) e il finto ciclo del test non li ha | tappa nucleo | 2027-01-31
 pytest | tests/test_recovery_controller.py::test_recovery_controller_escalates_after_one_insufficient_reuse | all | stesso motivo: il finto ciclo non ha status/result/stages | tappa nucleo | 2027-01-31
 pytest | tests/test_provider_executor.py::test_authorized_terminal_loop_is_bounded_and_feeds_results | all | il ciclo terminale restituisce il comando 'pytest -q' invece del risultato finale atteso: comportamento da chiarire | tappa nucleo | 2027-01-31
-pytest | tests/test_workspace_index.py::test_workspace_index_scopes_and_ranks | all | la ricerca nell'indice del workspace restituisce una lista vuota | tappa nucleo | 2027-01-31
