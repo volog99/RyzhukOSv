@@ -8,9 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
-from ryzhuk_os.agent_lifecycle import AgentLifecycle
-from ryzhuk_os.agent_recovery import AgentRecovery
-from ryzhuk_os.durable import WorkflowCheckpoint, WorkflowStore
+from ryzhuk_os.durable import WorkflowStore
 
 
 class QueueConcurrencyTests(unittest.TestCase):
@@ -66,21 +64,3 @@ class QueueConcurrencyTests(unittest.TestCase):
             self.assertEqual(attempt.payload, original.payload)
             self.assertIsNone(observer.requeue_stale(refreshed))
             self.assertIsNone(observer.dequeue())
-
-    def test_recovery_reports_only_an_observation_actually_requeued(self):
-        with self.connect() as observer, self.connect() as worker:
-            observer.enqueue("order", 1, {})
-            original = worker.dequeue()
-            observer.checkpoint(WorkflowCheckpoint("cp-test", "order", "paused", 1))
-            worker.heartbeat(original.id)
-
-            class OldScan:
-                def stale_items(self, _timeout):
-                    return [original]
-
-                requeue_stale = observer.requeue_stale
-                latest_checkpoint = observer.latest_checkpoint
-
-            report = AgentRecovery(AgentLifecycle(), OldScan()).recover(now=100)
-            self.assertEqual(report.stale_queue_items, (original.id,))
-            self.assertEqual(report.restored_work_orders, ())

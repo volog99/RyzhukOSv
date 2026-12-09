@@ -780,8 +780,7 @@ Un solo punto di controllo per tutto il ciclo di vita dei modelli: registro,
 lago di esperienza, fabbrica di dataset, addestramento e promozione. La facciata
 è `ryzhuk_os/model_management.py` (compone registry, experience, dataset,
 training e promozione per frontend e voce); gateway e routing restano in
-`ryzhuk_os/model_gateway.py` e `ryzhuk_os/model_routing.py`. Vedi
-`ryzhuk_os/model_control_plane.py` per il piano di controllo.
+`ryzhuk_os/model_gateway.py` e `ryzhuk_os/model_routing.py`.
 
 ## Calcolo e desktop
 

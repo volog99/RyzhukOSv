@@ -30,7 +30,6 @@ EXEMPT = {
     "marketplace_installer.py": "scarica pacchetti del marketplace, nessun modello",
     "mirofish_tool.py": "servizio MiroFish esterno di simulazione, nessun modello",
     "model_lab/eval_golden.py": "valutazione su Ollama locale, gratuito",
-    "online.py": "ricerca e lettura di pagine web, nessun modello",
     "openapi.py": "scarica la specifica OpenAPI di uno strumento",
     "openrouter_sync.py": "legge il catalogo dei modelli, nessuna chiamata a pagamento",
     "parsers.py": "scarica una pagina da leggere, nessun modello",

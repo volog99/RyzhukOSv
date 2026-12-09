@@ -1,7 +1,6 @@
 from ryzhuk_os.quality_gate import GateDecision, QualityEvidence, evaluate
 from ryzhuk_os.retry_policy import FailureKind, NoProgressGuard, decide_retry
 from ryzhuk_os.structured_output import validate
-from ryzhuk_os.tool_result_cache import ToolResultCache
 
 
 def test_quality_gate_rejects_unauthorized_output():
@@ -45,22 +44,3 @@ def test_no_progress_guard_allows_progress_then_stops_repeats():
     assert guard.observe({"step": 1})
     assert not guard.observe({"step": 1})
     assert guard.observe({"step": 2})
-
-
-def test_tool_result_cache_reuses_versioned_result():
-    cache = ToolResultCache()
-    calls = []
-
-    def producer():
-        calls.append(1)
-        return {"value": 42}
-
-    first, hit1 = cache.get_or_call(
-        tool="catalog", arguments={"q": "x"}, source_version="v1", producer=producer
-    )
-    second, hit2 = cache.get_or_call(
-        tool="catalog", arguments={"q": "x"}, source_version="v1", producer=producer
-    )
-    assert first == second == {"value": 42}
-    assert not hit1 and hit2
-    assert len(calls) == 1

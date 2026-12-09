@@ -25,12 +25,12 @@ in `docs/STATO-SVILUPPO.md`; i confini di sicurezza in `docs/architecture/`.
 ## Gruppi di moduli (`ryzhuk_os/`, circa 250 file)
 | Gruppo | Esempi |
 |---|---|
-| Agenti e coordinamento | `lead_agent.py`, `agent_orchestrator.py`, `agent_daemon.py`, `agent_inbox.py`, `agent_message_bus.py`, `director.py`, `mission.py` |
+| Agenti e coordinamento | `lead_agent.py`, `agent_orchestrator.py`, `agent_daemon.py`, `agent_inbox.py`, `agent_message_bus.py`, `mission.py` |
 | Esecuzione e ripresa | `durable.py`, `durable_execution.py`, `long_running_runtime.py`, `recovery_controller.py`, `scheduler.py`, `work_orders.py` |
 | Modelli e instradamento | `providers.py`, `model_gateway.py`, `model_routing.py`, `router.py`, `cost_governor.py`, `model_lab/`, `compute/` |
 | Memoria e conoscenza | `memory.py`, `memory_fabric.py`, `hierarchical_memory.py`, `knowledge*.py`, `code_index.py`, `repo_index.py` |
-| Strumenti e workspace | `tools.py`, `terminal.py`, `terminal_sessions.py`, `files.py`, `fs_browser.py`, `native_edit.py`, `patch_engine.py`, `worktree.py`, `sandbox.py` |
-| Skill, connettori, plugin | `skills.py`, `skill_runtime.py`, `connectors.py`, `connector_runtime.py`, `marketplace_*.py` |
+| Strumenti e workspace | `tools.py`, `terminal.py`, `terminal_sessions.py`, `files.py`, `fs_browser.py`, `native_edit.py`, `worktree.py`, `sandbox.py` |
+| Skill, connettori, plugin | `skills.py`, `connectors.py`, `connector_runtime.py`, `marketplace_*.py` |
 | Simulazione e valutazione | `simulation_world.py`, `agent_world_simulation.py`, `mirofish_*.py`, `evaluate.py`, `arena.py`, `eval_sets/` |
 | Osservabilità e qualità | `telemetry.py`, `observability_fabric.py`, `health.py`, `alerts.py`, `quality_gate.py`, `release_gate.py` |
 | Remoto e browser | `remote_hosts/`, `remote_executor.py`, `browser_agency/`, `perception_fabric/` |

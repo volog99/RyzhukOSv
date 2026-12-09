@@ -29,15 +29,8 @@ Puoi configurare le chiavi nella plancia. Il componente che controlla la configu
 setx OPENAI_API_KEY "sk-..."   # Windows (persistente, fuori dal repo)
 ```
 
-Verifica con la checklist:
-
-```python
-import os
-from ryzhuk_os.model_gateway import Gateway
-from ryzhuk_os.onboarding import report
-check = report(Gateway(environ=dict(os.environ)))
-print(check.ready, check.missing_keys)
-```
+Per sapere quali provider sono pronti apri la plancia: la pagina dei modelli
+mostra quali chiavi mancano.
 
 I nomi concreti dei modelli restano sempre visibili (provider, nome commerciale,
 model ID, snapshot, costo, motivo e fallback): la trasparenza della sezione 9.1
@@ -73,12 +66,11 @@ print(specialists_for(order))
 |---|---|---|
 | Nessun provider pronto | chiavi assenti | impostare la variabile o usare Ollama |
 | Tool in quarantena | aggiornamento non verificato | verificare manifest, firma, licenza e test, poi `promote` |
-| Rilascio bloccato | revisione o evidenze mancanti | `release_blockers(order)` elenca cosa manca |
+| Rilascio bloccato | revisione o evidenze mancanti | `release_gate` elenca cosa manca |
 | Task in `waiting_dependency` | dipendenze aperte | chiudere le dipendenze; `with_dependency_status` applica la transizione |
 | Spesa rifiutata | budget esaurito | autorizzare un budget o usare un modello gratuito ammesso |
 
-La funzione `ryzhuk_os.onboarding.diagnose` risponde ai casi noti; per gli altri
-controlla il registro degli eventi (`ContractRepository.events`).
+Per gli altri casi controlla il registro degli eventi (`ContractRepository.events`).
 
 ## 6. Formazione
 
