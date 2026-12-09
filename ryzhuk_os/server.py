@@ -1136,7 +1136,9 @@ def _room_say(match, body, _query):
     attach = (lambda message_id: _save_attachments(message_id, wanted)) if wanted else None
     room = STORE.room(match.group(1))
     if room and ORGANIZATION.room_lead(room):
-        result = ORGANIZATION.room_chat(match.group(1), text or "(vedi allegati)", attach)
+        result = ORGANIZATION.room_chat(
+            match.group(1), text or "(vedi allegati)", attach, from_owner=True
+        )
     else:
         result = HUB.room_say(match.group(1), text or "(vedi allegati)", attach)
         if body.get("thenTurn"):

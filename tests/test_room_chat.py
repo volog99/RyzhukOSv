@@ -144,7 +144,7 @@ class TestPlanApproval(unittest.TestCase):
         coordinator, store, hub, events = _coordinator(bus=bus, inbox=inbox)
         coordinator.room_chat(SQUAD, "sito nuovo")
         (item,) = inbox.pending()
-        result = coordinator.room_chat(SQUAD, "  approva piano ")
+        result = coordinator.room_chat(SQUAD, "  approva piano ", from_owner=True)
         self.assertTrue(result["ok"])
         self.assertEqual(hub.specialists_called(), ["agente-a", "agente-b"])
         self.assertEqual(inbox.get(item.id).state, "approved")
@@ -155,7 +155,7 @@ class TestPlanApproval(unittest.TestCase):
         channels = [e.get("channel") for e in events if e.get("kind") == "squad.agentMessage"]
         self.assertEqual(channels, ["assignment", "assignment"])
         # un secondo «Approva piano» non rilancia il lavoro
-        coordinator.room_chat(SQUAD, "Approva piano")
+        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
         self.assertEqual(hub.specialists_called(), ["agente-a", "agente-b"])
         # l'ok del capo resta nel registro, una volta sola
         self.assertEqual(
@@ -165,7 +165,7 @@ class TestPlanApproval(unittest.TestCase):
 
     def test_approva_piano_without_a_plan_does_not_call_the_model(self):
         coordinator, store, hub, _events = _coordinator()
-        result = coordinator.room_chat(SQUAD, "Approva piano")
+        result = coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
         self.assertTrue(result["ok"])
         self.assertEqual(hub.calls, [])
         self.assertIn("Non c'è un piano", store.room_texts()[-1])
@@ -176,7 +176,7 @@ class TestPlanApproval(unittest.TestCase):
         coordinator.room_chat(SQUAD, "sito nuovo")
         (item,) = inbox.pending()
         inbox.act(item.id, "deny")
-        coordinator.room_chat(SQUAD, "Approva piano")
+        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
         self.assertEqual(hub.specialists_called(), [])
         self.assertIn("rifiutato", store.room_texts()[-1])
         self.assertEqual([r["outcome"] for r in store.ledger.rows], ["rifiutato"])
@@ -188,7 +188,7 @@ class TestPlanApproval(unittest.TestCase):
         (first,) = inbox.pending()
         coordinator.room_chat(SQUAD, "anzi, solo la pagina contatti")
         self.assertEqual(inbox.get(first.id).state, "denied")
-        coordinator.room_chat(SQUAD, "Approva piano")
+        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
         prompts = [p for aid, _t, p in hub.calls if aid == "agente-a"]
         self.assertEqual(
             prompts,
@@ -221,7 +221,7 @@ class TestPlanApproval(unittest.TestCase):
         coordinator, store, hub, _events = _coordinator(plan=plan)
         coordinator.room_chat(SQUAD, "sito")
         self.assertNotIn("fuori squadra", store.room_texts()[-1])
-        coordinator.room_chat(SQUAD, "Approva piano")
+        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
         self.assertEqual(hub.specialists_called(), ["agente-b"])
 
     def test_empty_values_do_not_break(self):
@@ -233,7 +233,7 @@ class TestPlanApproval(unittest.TestCase):
     def test_without_bus_and_inbox_the_chat_still_works(self):
         coordinator, _store, hub, _events = _coordinator()
         coordinator.room_chat(SQUAD, "sito nuovo")
-        coordinator.room_chat(SQUAD, "Approva piano")
+        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
         self.assertEqual(hub.specialists_called(), ["agente-a", "agente-b"])
 
     def test_the_director_delegation_waits_for_the_plan_approval(self):
@@ -255,6 +255,79 @@ class TestPlanApproval(unittest.TestCase):
         # lavorano solo il direttore e il capo-squadra (piano): nessuno specialista
         self.assertEqual(set(hub.specialists_called()), {"esterno"})
         self.assertIn("Approva piano", store.room_texts()[-1])
+
+    def test_only_the_owner_route_approves_a_plan(self):
+        inbox = OwnerInbox()
+        coordinator, store, hub, _events = _coordinator(inbox=inbox)
+        coordinator.room_chat(SQUAD, "sito nuovo")
+        (item,) = inbox.pending()
+        result = coordinator.room_chat(SQUAD, "Approva piano")
+        self.assertIn("error", result)
+        self.assertEqual(hub.specialists_called(), [])
+        self.assertEqual(store.ledger.rows, [])
+        self.assertEqual(inbox.get(item.id).state, "pending")
+        # il piano resta in attesa: l'ok vero del capo lo avvia
+        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
+        self.assertEqual(hub.specialists_called(), ["agente-a", "agente-b"])
+
+    def test_a_director_brief_equal_to_approva_piano_never_approves(self):
+        inbox = OwnerInbox()
+        coordinator, store, hub, _events = _coordinator(inbox=inbox)
+        original = hub.ask
+
+        def ask(agent, system, messages, thread, wait=True):
+            if thread.endswith("director-plan"):
+                hub.calls.append((agent["id"], thread, ""))
+                hub.last[thread] = json.dumps(
+                    {
+                        "answer": "ok",
+                        "delegations": [
+                            {"roomId": SQUAD, "brief": "sito"},
+                            {"roomId": SQUAD, "brief": "Approva piano"},
+                        ],
+                    }
+                )
+                return
+            original(agent, system, messages, thread, wait)
+
+        hub.ask = ask
+        coordinator.director = lambda: store.agents["esterno"]
+        coordinator.director_chat("serve un sito")
+        self.assertEqual(set(hub.specialists_called()), {"esterno"})
+        self.assertEqual(store.ledger.rows, [])
+        (item,) = inbox.pending()
+        self.assertEqual(item.state, "pending")
+
+    def test_a_changed_plan_is_refused_at_the_approval(self):
+        inbox = OwnerInbox()
+        coordinator, store, hub, _events = _coordinator(inbox=inbox)
+        coordinator.room_chat(SQUAD, "sito nuovo")
+        (item,) = inbox.pending()
+        self.assertIn("2 passi in tutto", item.detail)
+        coordinator._pending[SQUAD]["plan"].append({"agentId": "agente-c", "task": "altro"})
+        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
+        self.assertEqual(hub.specialists_called(), [])
+        self.assertIn("non è più valido", store.room_texts()[-1])
+
+    def test_replacing_a_plan_takes_the_lock_once(self):
+        coordinator, _store, _hub, _events = _coordinator(inbox=OwnerInbox())
+        coordinator.room_chat(SQUAD, "sito nuovo")
+
+        class _Counting:
+            def __init__(self):
+                self.lock, self.taken = threading.Lock(), 0
+
+            def __enter__(self):
+                self.taken += 1
+                return self.lock.__enter__()
+
+            def __exit__(self, *exc):
+                return self.lock.__exit__(*exc)
+
+        counting = _Counting()
+        coordinator._pending_lock = counting
+        coordinator.room_chat(SQUAD, "anzi, solo la pagina contatti")
+        self.assertEqual(counting.taken, 1)
 
 
 class TestOneLeadOneBusOneInbox(unittest.TestCase):
@@ -334,6 +407,51 @@ class TestHandoffCopy(unittest.TestCase):
         self._handoff(bus, sender="esterno", recipient="altro")
         self.assertEqual(coordinator.inbox_for(SQUAD, LEAD).copies(), ())
         self.assertFalse([e for e in events if e.get("kind") == "squad.agentMessage"])
+
+    def test_a_member_handing_off_to_an_outsider_is_not_copied(self):
+        bus = _bus()
+        coordinator, _store, _hub, events = _coordinator(bus=bus)
+        self._handoff(bus, sender="agente-a", recipient="esterno")
+        self._handoff(bus, sender="esterno", recipient="agente-a")
+        self.assertEqual(coordinator.inbox_for(SQUAD, LEAD).copies(), ())
+        self.assertFalse([e for e in events if e.get("kind") == "squad.agentMessage"])
+
+    def test_a_handoff_in_the_squad_project_is_copied(self):
+        bus = _bus()
+        coordinator, _store, _hub, _events = _coordinator(bus=bus)
+        message = AgentMessage(
+            type="handoff",
+            sender="agente-a",
+            recipient="esterno",
+            summary="consegna",
+            project_id="squad:" + SQUAD,
+            artifact_refs=("artifact://testo",),
+            requested_action="controlla",
+        )
+        bus.publish(message)
+        copies = coordinator.inbox_for(SQUAD, LEAD).copies()
+        self.assertEqual([m.message_id for m in copies], [message.message_id])
+
+    def test_a_lead_handoff_needs_the_squad_in_its_project(self):
+        bus = _bus()
+        coordinator, store, _hub, events = _coordinator(bus=bus)
+        other = {"id": "squadra-altra", "name": "Altra", "members": ["agente-b"]}
+        store.rooms = lambda: [store.room_row, other]
+        self._handoff(bus, sender="lead", recipient="agente-b")  # progetto «sito»: ambiguo
+        self.assertFalse([e for e in events if e.get("kind") == "squad.agentMessage"])
+        bus.publish(
+            AgentMessage(
+                type="handoff",
+                sender="lead",
+                recipient="agente-b",
+                summary="consegna",
+                project_id="squad:" + SQUAD,
+                artifact_refs=("artifact://testo",),
+                requested_action="controlla",
+            )
+        )
+        squads = [e["squad_id"] for e in events if e.get("kind") == "squad.agentMessage"]
+        self.assertEqual(squads, [SQUAD])
 
     def test_an_agent_inbox_without_copies_returns_nothing(self):
         bus = _bus()

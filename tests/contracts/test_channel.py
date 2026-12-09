@@ -363,7 +363,7 @@ def _ask_and_approve(coordinator):
     """S14a: il capo-squadra propone il piano e delega solo dopo «Approva piano»."""
     proposal = coordinator.room_chat(SQUAD, "sito nuovo")
     assert proposal["ok"] and proposal.get("pending"), proposal
-    return coordinator.room_chat(SQUAD, "Approva piano")
+    return coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
 
 
 class TestAssignmentFilter(unittest.TestCase):

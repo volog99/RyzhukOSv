@@ -70,11 +70,13 @@ class OrganizationCoordinator:
             raise ValueError("il bus dei messaggi tra agenti non e' collegato")
         room = self.store.room(room_id) if room_id else None
         copies: tuple = ()
+        project = ""
         if room:
             lead = self.room_lead(room)
             if lead and lead["id"] == agent_id:
                 copies = tuple(room.get("members") or ())
-        return AgentInbox(self.bus, agent_id, copies_from=copies)
+                project = "squad:" + room["id"]
+        return AgentInbox(self.bus, agent_id, copies_from=copies, copies_project=project)
 
     def _on_bus_message(self, message):
         """Ogni incarico o passaggio di consegne di una squadra diventa un evento
@@ -102,17 +104,21 @@ class OrganizationCoordinator:
             )
 
     def _rooms_of(self, message):
-        if message.project_id.startswith("squad:"):
-            room = self.store.room(message.project_id[len("squad:") :])
-            return [room] if room else []
-        found = []
-        for room in self.store.rooms():
-            members = set(room.get("members") or ())
-            if message.recipient in members and (
-                message.sender in members or message.sender == "lead"
-            ):
-                found.append(room)
-        return found
+        """La squadra del messaggio: quella del progetto `squad:<id>`, altrimenti quelle in
+        cui mittente e destinatario sono entrambi membri. Un messaggio del capo generico
+        ("lead") senza squadra nel progetto non si attribuisce: sarebbe un'ipotesi."""
+        for ref in (message.project_id, message.task_id):
+            ref = str(ref or "")
+            if ref.startswith("squad:"):
+                room = self.store.room(ref[len("squad:") :])
+                return [room] if room else []
+        if message.sender == "lead":
+            return []
+        return [
+            room
+            for room in self.store.rooms()
+            if {message.sender, message.recipient} <= set(room.get("members") or ())
+        ]
 
     def _board_for(self, room, agent_id, lead_id):
         """Solo la bacheca comune che l'agente puo' vedere.
@@ -222,7 +228,9 @@ class OrganizationCoordinator:
         )
         return self.hub._reply_of(thread) or ""
 
-    def room_chat(self, room_id, text, attachments=None):
+    def room_chat(self, room_id, text, attachments=None, *, from_owner=False):
+        """`from_owner`: True solo dalla rotta HTTP del capo (`/api/rooms/{id}/say`).
+        Un testo scritto da un modello (la delega del Direttore) non approva mai un piano."""
         room = self.store.room(room_id) if room_id else None
         if not room:
             return {"error": "stanza sconosciuta"}
@@ -230,12 +238,17 @@ class OrganizationCoordinator:
         if not lead:
             return {"error": "questa stanza non ha un capo reparto configurato"}
         text = str(text or "")
+        approve = text.strip().strip(".!").strip().casefold() == APPROVE_PHRASE
+        if approve and not from_owner:
+            return {
+                "error": "solo il capo approva il piano della squadra, dalla chat della squadra"
+            }
         thread = "room:" + room_id
         msg = self.store.add_message(thread, "user", "Operatore", text)
         if attachments:
             msg["attachments"] = attachments(msg["id"])
         self.publish({"kind": "message", "message": msg})
-        if text.strip().strip(".!").strip().casefold() == APPROVE_PHRASE:
+        if approve:
             return self._approve_plan(room, lead, thread)
         return self._propose_plan(room, lead, thread, text)
 
@@ -286,51 +299,64 @@ class OrganizationCoordinator:
             if aid in allowed and task:
                 steps.append({"agentId": aid, "task": task})
         summary = str(answer.get("summary") or "").strip()
-        self._drop_pending(room_id, "sostituito da una richiesta nuova")
-        if not steps:
-            direct = summary or ("" if answer else str(raw or "").strip())
-            return self._reply(thread, lead, direct or "Non sono riuscito a completare il lavoro.")
-        plan_hash = hashlib.sha256(
-            json.dumps(
-                {"room": room_id, "text": text, "plan": steps}, ensure_ascii=False, sort_keys=True
-            ).encode("utf-8")
-        ).hexdigest()
-        pending = {"item_id": "", "hash": plan_hash, "text": text, "plan": steps}
+        pending = None
         lines = ["Piano proposto" + (": " + summary if summary else ":")]
         lines += ["- " + allowed[s["agentId"]]["name"] + ": " + s["task"] for s in steps]
-        if self.owner_inbox is not None:
-            item_id = "squad-plan-" + uuid.uuid4().hex
-            try:
-                self.owner_inbox.enqueue(
-                    InboxItem(
-                        id=item_id,
-                        kind="approval",
-                        resource_ref=PLAN_REF_PREFIX + room_id,
-                        resource_hash=plan_hash,
-                        detail="\n".join(lines)[:500],
-                    )
-                )
-                pending["item_id"] = item_id
-            except Exception:  # la Inbox non ferma la chat: l'ok arriva comunque da qui
-                _log.warning("piano della squadra non messo nella Inbox del capo")
+        if steps:
+            pending = {"item_id": "", "text": text, "plan": steps}
+            pending["item_id"] = self._enqueue_plan(room_id, pending, lines)
+        # un solo passaggio sotto il lucchetto: il vecchio piano esce e il nuovo entra insieme
         with self._pending_lock:
-            self._pending[room_id] = pending
+            old = self._pending.pop(room_id, None)
+            if pending is not None:
+                self._pending[room_id] = pending
+            self._deny(old, "sostituito da una richiesta nuova")
+        if pending is None:
+            direct = summary or ("" if answer else str(raw or "").strip())
+            return self._reply(thread, lead, direct or "Non sono riuscito a completare il lavoro.")
         lines.append("")
         lines.append("Scrivi «Approva piano» per avviarlo, oppure scrivi cosa cambiare.")
         return self._reply(thread, lead, "\n".join(lines), pending=True)
 
-    def _drop_pending(self, room_id, reason):
-        with self._pending_lock:
-            old = self._pending.pop(room_id, None)
-        if old and old["item_id"] and self.owner_inbox is not None:
-            item = self.owner_inbox.get(old["item_id"])
-            if item is not None and item.state == "pending":
-                try:
-                    self.owner_inbox.act(old["item_id"], "deny")
-                except (ContractValidationError, KeyError):
-                    _log.info("piano precedente non chiuso nella Inbox: %s", reason)
+    @staticmethod
+    def _plan_hash(room_id, pending):
+        """L'impronta si ricalcola dal piano: un piano cambiato non corrisponde piu'."""
+        content = {"room": room_id, "text": pending["text"], "plan": pending["plan"]}
+        return hashlib.sha256(
+            json.dumps(content, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        ).hexdigest()
 
-    def _plan_refusal(self, pending):
+    def _enqueue_plan(self, room_id, pending, lines):
+        if self.owner_inbox is None:
+            return ""
+        item_id = "squad-plan-" + uuid.uuid4().hex
+        count = str(len(pending["plan"])) + " passi in tutto"
+        try:
+            self.owner_inbox.enqueue(
+                InboxItem(
+                    id=item_id,
+                    kind="approval",
+                    resource_ref=PLAN_REF_PREFIX + room_id,
+                    resource_hash=self._plan_hash(room_id, pending),
+                    detail=(count + "\n" + "\n".join(lines))[:500],
+                )
+            )
+        except Exception:  # la Inbox non ferma la chat: l'ok arriva comunque da qui
+            _log.warning("piano della squadra non messo nella Inbox del capo")
+            return ""
+        return item_id
+
+    def _deny(self, old, reason):
+        if not old or not old["item_id"] or self.owner_inbox is None:
+            return
+        item = self.owner_inbox.get(old["item_id"])
+        if item is not None and item.state == "pending":
+            try:
+                self.owner_inbox.act(old["item_id"], "deny")
+            except (ContractValidationError, KeyError):
+                _log.info("piano precedente non chiuso nella Inbox: %s", reason)
+
+    def _plan_refusal(self, room_id, pending):
         """None se il piano puo' partire, altrimenti il motivo per il capo."""
         if not pending["item_id"] or self.owner_inbox is None:
             return None
@@ -344,7 +370,7 @@ class OrganizationCoordinator:
         if item.state == "postponed":
             return "Il piano è rimandato nella Inbox: non parte. Scrivi una richiesta nuova."
         try:
-            self.owner_inbox.act(pending["item_id"], "approve", pending["hash"])
+            self.owner_inbox.act(pending["item_id"], "approve", self._plan_hash(room_id, pending))
         except (ContractValidationError, KeyError):
             return "Il piano non è più valido (scaduto o cambiato): chiedi un piano nuovo."
         return None
@@ -357,7 +383,7 @@ class OrganizationCoordinator:
             return self._reply(
                 thread, lead, "Non c'è un piano in attesa di approvazione: scrivi prima cosa serve."
             )
-        refusal = self._plan_refusal(pending)
+        refusal = self._plan_refusal(room_id, pending)
         self._audit(room, lead, pending, "rifiutato" if refusal else "ok", refusal or "")
         if refusal:
             return self._reply(thread, lead, refusal)
