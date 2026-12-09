@@ -228,7 +228,7 @@ class IbctBook:
         journal: Journal | None = None,
         feed: CausalFeed | None = None,
         project: str = "",
-        gate_policy: Callable[[IbctTransaction], Iterable[str]] = policy_gates,
+        gate_policy: Callable[[IbctTransaction], Iterable[str]] | None = None,
     ) -> None:
         self.root = Path(root).resolve(strict=True)
         self._gateway = gateway or WeaveGateway(self.root)
@@ -240,10 +240,13 @@ class IbctBook:
         self._items: dict[str, IbctTransaction] = {}
         self._keys: dict[str, str] = {}
         self._journal = journal
-        self._policy = gate_policy  # controlli obbligatori decisi dalla policy (§12.4)
+        self._policy = gate_policy or self._default_policy  # controlli obbligatori (§12.4)
         self._feed = feed
         self._project = project or self.root.name
         self._spec_versions: dict[str, int] = {}
+        self._tick = 0
+        self._proposed_at: dict[str, int] = {}
+        self._committed_at: dict[str, int] = {}
         if journal is not None:
             self.recover()
 
@@ -304,6 +307,13 @@ class IbctBook:
                 pass
         return tx
 
+    def _default_policy(self, tx: IbctTransaction) -> tuple[str, ...]:
+        try:
+            source = self.current_text(tx.file)
+        except IbctError:
+            source = ""
+        return policy_gates(tx, source)
+
     def _record(self, tx: IbctTransaction) -> None:
         """Scrive nel diario prima di cambiare lo stato in memoria (§11)."""
         if self._journal is not None:
@@ -328,6 +338,8 @@ class IbctBook:
                 raise IbctError("esiste gia' una transazione con questo identificativo")
             tx = replace(tx, state=DRAFT, dependencies=self._dependencies_now(tx))
             self._items[tx.transaction_id] = tx
+            self._tick += 1
+            self._proposed_at[tx.transaction_id] = self._tick
             if tx.idempotency_key:
                 self._keys[tx.idempotency_key] = tx.transaction_id
             return self._move(tx, PROPOSED)
@@ -350,13 +362,30 @@ class IbctBook:
             return self._move(tx, PRECHECKED)
 
     def _moved_symbol(self, tx: IbctTransaction, reason: str) -> IbctTransaction:
-        """Simbolo cambiato: se lo ha gia' pubblicato un'altra transazione e' CONFLICT (§16.2)."""
+        """Simbolo cambiato: CONFLICT (§16.2) solo se e' cambiato per mano di un'altra transazione.
+
+        Cioe' il testo di ora e' quello che `other` ha pubblicato, oppure `other` e' stata
+        unita dopo la proposta di `tx`. Una modifica esterna resta STALE.
+        """
+        try:
+            now = symbol_hash(self.current_text(tx.file), tx.symbol)
+        except IbctError:
+            now = ""
         for other in self._items.values():
             if (
-                other.state == COMMITTED
-                and other.transaction_id != tx.transaction_id
-                and (other.file, other.symbol) == (tx.file, tx.symbol)
+                other.state != COMMITTED
+                or other.transaction_id == tx.transaction_id
+                or (other.file, other.symbol) != (tx.file, tx.symbol)
             ):
+                continue
+            try:
+                published = symbol_hash(other.payload, other.symbol)
+            except IbctError:
+                published = ""
+            after = self._committed_at.get(other.transaction_id, 0) > self._proposed_at.get(
+                tx.transaction_id, 1 << 60
+            )
+            if now == published or after:
                 return self._move(tx, CONFLICT, f"{reason} ({other.transaction_id}): da mediare")
         return self._move(tx, STALE, reason)
 
@@ -410,7 +439,7 @@ class IbctBook:
         current = self.current_text(tx.file)
         if symbol_hash(current, tx.symbol) != tx.symbol_hash:
             raise SymbolMoved("il simbolo e' cambiato: serve ricostruire la proposta")
-        if dependency_hashes(current, tx.symbol) != tx.dependencies:
+        if dependency_hashes(current, tx.symbol, tx.payload) != tx.dependencies:
             raise IbctError("e' cambiato qualcosa da cui il simbolo dipende: da ricostruire")
         first, end, _ = _find_function(current, tx.symbol)
         lines = current.splitlines(keepends=True)
@@ -525,6 +554,8 @@ class IbctBook:
                 requirements=tx.requirements,
                 affected_symbols=affected_symbols(text, tx.symbol),
             )
+        self._tick += 1
+        self._committed_at[tx.transaction_id] = self._tick
         return self._move(tx, COMMITTED, candidate_revision=revision)
 
     def _spec_moved(self, tx: IbctTransaction) -> bool:
@@ -557,7 +588,7 @@ class IbctBook:
     # ---- stesso file, ricostruzione, protezioni ------------------------
     def _dependencies_now(self, tx: IbctTransaction) -> tuple[tuple[str, str], ...]:
         try:
-            return dependency_hashes(self.current_text(tx.file), tx.symbol)
+            return dependency_hashes(self.current_text(tx.file), tx.symbol, tx.payload)
         except IbctError:
             return ()
 
@@ -604,7 +635,7 @@ class IbctBook:
                 raise IbctError(
                     "lo stesso simbolo e' stato cambiato: serve mediare o ripianificare"
                 )
-            if dependency_hashes(current, old.symbol) != old.dependencies:
+            if dependency_hashes(current, old.symbol, old.payload) != old.dependencies:
                 raise IbctError(
                     "e' cambiato qualcosa da cui il simbolo dipende: serve ripianificare"
                 )
@@ -699,7 +730,10 @@ class IbctBook:
                 elif STALE in TRANSITIONS[tx.state]:
                     self._move(tx, STALE, "interrotta da un arresto: da ricostruire")
                     summary["discarded"].append(tx.transaction_id)
-            self._clean_staging()
+            try:
+                self._clean_staging()
+            except OSError:
+                pass  # lock non apribile: la pulizia si rifa' alla prossima ripartenza
         return summary
 
     def _file_revision(self, relative: str) -> str:

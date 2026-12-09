@@ -273,3 +273,27 @@ def test_codice_che_usa_la_rete_richiede_il_controllo_di_rete(root):
     book.precheck(again.transaction_id)
     book.stage(again.transaction_id)
     assert book.verify(again.transaction_id, ["security:network"]).state == w.VERIFIED
+
+
+def test_recover_salta_la_pulizia_se_il_lock_non_si_apre(root, monkeypatch):
+    book = open_book(root)
+    tx = to_approved(book)
+    monkeypatch.setattr(w, "_writer_lock", lambda root: (_ for _ in ()).throw(OSError("occupato")))
+    again = open_book(root)  # non deve fallire
+    assert again.get(tx.transaction_id).state == w.STALE
+
+
+def test_rete_riconosciuta_da_import_in_cima_al_file_e_da_nomi_importati(root):
+    (root / "net.py").write_text(
+        "import requests\nfrom os import system\n\n\ndef f():\n    return 1\n", encoding="utf-8"
+    )
+    book = open_book(root)
+    for key, body in (
+        ("a", "def f():\n    return requests.get('x')\n"),
+        ("b", "def f():\n    return system('ls')\n"),
+        ("c", "def f():\n    return os.popen('ls')\n"),
+    ):
+        tx = book.propose(make(book, file="net.py", payload=body, key=key))
+        assert "security:network" in book._policy(tx), body
+    ok = book.propose(make(book, file="net.py", payload="def f():\n    return 3\n", key="d"))
+    assert "security:network" not in book._policy(ok)

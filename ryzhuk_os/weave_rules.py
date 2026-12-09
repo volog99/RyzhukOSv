@@ -126,8 +126,35 @@ NETWORK_MODULES = frozenset(
 )
 
 
-def policy_gates(tx: Any) -> tuple[str, ...]:
-    """Controlli obbligatori (§12.4) decisi dalla policy: percorso e contenuto, non l'agente."""
+def _network_names(source: str) -> set[str]:
+    """Nomi del file che portano a un modulo di rete (`import requests as r`, `from os import system`)."""
+    names: set[str] = set()
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return names
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.split(".")[0] in NETWORK_MODULES:
+                    names.add((alias.asname or alias.name).split(".")[0])
+        elif isinstance(node, ast.ImportFrom):
+            root = (node.module or "").split(".")[0]
+            for alias in node.names:
+                if root in NETWORK_MODULES or alias.name in _EXEC_NAMES:
+                    names.add(alias.asname or alias.name)
+    return names
+
+
+_EXEC_NAMES = ("system", "popen")
+
+
+def policy_gates(tx: Any, source: str = "") -> tuple[str, ...]:
+    """Controlli obbligatori (§12.4) decisi dalla policy: percorso e contenuto, non l'agente.
+
+    `source` e' il testo attuale del file: serve a riconoscere la rete anche
+    quando l'import sta in cima al file e non dentro il payload.
+    """
     gates: set[str] = set()
     if any(word in str(tx.file).lower() for word in SENSITIVE_WORDS):
         gates.add("security:review")
@@ -135,22 +162,35 @@ def policy_gates(tx: Any) -> tuple[str, ...]:
         tree = ast.parse(tx.payload)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         return tuple(sorted(gates))
+    known = _network_names(source) | _network_names(_imports_of(tree))
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             roots = {alias.name.split(".")[0] for alias in node.names}
         elif isinstance(node, ast.ImportFrom):
             roots = {(node.module or "").split(".")[0]}
-        elif (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr in ("system", "popen")
-        ):
-            roots = {"subprocess"}
+        elif isinstance(node, ast.Call):
+            func = node.func
+            first = func
+            while isinstance(first, ast.Attribute):
+                first = first.value
+            roots = set()
+            if isinstance(first, ast.Name) and (
+                first.id in known or first.id in NETWORK_MODULES or first.id in _EXEC_NAMES
+            ):
+                roots = {"subprocess"}
+            if isinstance(func, ast.Attribute) and func.attr in _EXEC_NAMES:
+                roots = {"subprocess"}
         else:
             continue
         if roots & NETWORK_MODULES:
             gates.add("security:network")
     return tuple(sorted(gates))
+
+
+def _imports_of(tree: ast.AST) -> str:
+    """Le righe di import trovate dentro il payload, come testo."""
+    lines = [ast.unparse(n) for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))]
+    return "\n".join(lines)
 
 
 def claim_plan(tx: Any) -> tuple[str, str]:
@@ -189,16 +229,24 @@ def _signature(node: ast.AST) -> str:
     return ast.dump(node.args) + (ast.dump(returns) if returns else "")  # type: ignore[attr-defined]
 
 
-def dependency_hashes(source: str, name: str) -> tuple[tuple[str, str], ...]:
-    """Hash delle funzioni dello stesso file che il simbolo chiama (i vincoli da cui dipende)."""
+def dependency_hashes(source: str, name: str, payload: str = "") -> tuple[tuple[str, str], ...]:
+    """Hash delle funzioni del file che il simbolo chiama: da cui dipende (§5.1).
+
+    Contano le chiamate del testo attuale e quelle del payload proposto; l'hash
+    e' sempre quello del file di ora.
+    """
     functions = _top_functions(source)
-    node = functions.get(name)
-    if node is None:
+    nodes = [functions.get(name), _top_functions(payload).get(name) if payload else None]
+    callees: set[str] = set()
+    for node in nodes:
+        if node is not None:
+            callees |= _called(node)
+    if not any(node is not None for node in nodes):
         return ()
     return tuple(
         sorted(
             (callee, symbol_hash(source, callee))
-            for callee in _called(node)
+            for callee in callees
             if callee in functions and callee != name
         )
     )

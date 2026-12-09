@@ -224,6 +224,11 @@ def replace_agent(
     agent = pool.get(new_agent_id)
     if agent is None:
         raise AssignError("l'agente scelto non esiste")
+    for other in plan.assignments:  # il piano deve restare calcolabile per intero
+        if other.agent_id not in pool:
+            raise AssignError(f"{other.agent_id} non e' piu' nel gruppo degli agenti")
+        if other.task_id not in by_id:
+            raise AssignError(f"manca la descrizione del compito {other.task_id}")
     reason = _allowed(agent, by_id[task_id], rules)
     if reason:
         raise AssignError(f"{new_agent_id} non puo' fare {task_id}: {reason}")

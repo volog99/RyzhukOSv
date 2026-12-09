@@ -135,3 +135,16 @@ def test_un_testo_nei_dati_non_cambia_i_vincoli():
     task = TaskSpec("t", "implementer", tools=("shell",))
     with pytest.raises(AssignError):
         assign(AUTOMATIC, [task], [sneaky])
+
+
+def test_sostituzione_con_pool_o_compiti_incompleti_da_errore_in_italiano():
+    tasks = [TaskSpec("t1", "implementer"), TaskSpec("t2", "implementer")]
+    plan = assign(MANUAL, tasks, AGENTS, explicit={"t1": "claude", "t2": "codex"})
+    with pytest.raises(AssignError, match="non e' piu' nel gruppo"):
+        replace_agent(
+            plan, "t1", "local", agents=[CLAUDE, LOCAL], tasks=tasks, authorize=lambda *a: True
+        )
+    with pytest.raises(AssignError, match="compito"):
+        replace_agent(
+            plan, "t1", "local", agents=AGENTS, tasks=tasks[:1], authorize=lambda *a: True
+        )

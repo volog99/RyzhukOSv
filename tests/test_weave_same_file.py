@@ -183,3 +183,50 @@ def test_dipendenza_cambiata_prima_dello_stage_rende_stale(book):
     land(book, helper.transaction_id)
     stale = book.stage(dep.transaction_id)
     assert stale.state == w.STALE and "dipende" in stale.reason
+
+
+def test_dipendenza_aggiunta_dal_payload_e_controllata(book):
+    """Il payload aggiunge una chiamata a helper: se helper cambia prima dello stage, STALE."""
+    call = 'def cancel_booking(booking):\n    booking["status"] = helper("x")\n    return booking\n'
+    mine = book.propose(tx_for(book, "cancel_booking", call, "m"))
+    helper = book.propose(tx_for(book, "helper", "def helper(x):\n    return str(x)\n", "e"))
+    book.precheck(mine.transaction_id)
+    book.precheck(helper.transaction_id)
+    land(book, helper.transaction_id)
+    stale = book.stage(mine.transaction_id)
+    assert stale.state == w.STALE and "dipende" in stale.reason
+
+
+def test_rebase_dopo_modifica_esterna_dello_stesso_simbolo(book, tmp_path):
+    tx = book.propose(tx_for(book, "create_booking", CREATE_NEW, "a"))
+    book.precheck(tx.transaction_id)
+    book.stage(tx.transaction_id)
+    path = tmp_path / "booking.py"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace('"active"', '"external"'), encoding="utf-8"
+    )
+    assert book.verify(tx.transaction_id, []).state == w.STALE
+    with pytest.raises(IbctError, match="stesso simbolo"):
+        book.rebase(tx.transaction_id)
+
+
+def test_conflict_solo_se_l_altra_ha_pubblicato_quel_simbolo(book, tmp_path):
+    first = book.propose(tx_for(book, "create_booking", CREATE_NEW, "a"))
+    book.precheck(first.transaction_id)
+    land(book, first.transaction_id)
+    path = tmp_path / "booking.py"
+    path.write_text(path.read_text(encoding="utf-8").replace('"new"', '"ext"'), encoding="utf-8")
+    late = book.propose(tx_for(book, "create_booking", CREATE_NEW.replace("new", "late"), "c"))
+    path.write_text(path.read_text(encoding="utf-8").replace('"ext"', '"ext2"'), encoding="utf-8")
+    # `first` e' stata unita prima della proposta e il testo non e' piu' il suo: STALE
+    assert book.precheck(late.transaction_id).state == w.STALE
+
+
+def test_protezione_sul_percorso_risolto_con_cartella_collegata(book, tmp_path):
+    (tmp_path / ".github").mkdir()
+    try:
+        (tmp_path / "sub").symlink_to(tmp_path / ".github", target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("i collegamenti simbolici non sono permessi qui")
+    assert w.protected_reason("sub/x.py", tmp_path)
+    assert not w.protected_reason("booking.py", tmp_path)

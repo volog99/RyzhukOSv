@@ -84,8 +84,8 @@ def test_02_stessa_funzione_la_seconda_non_sovrascrive(env):
     drive(book, a.transaction_id)
     assert book.stage(b.transaction_id).state == w.CONFLICT  # §16.2: non sovrascrive
     assert "'a'" in book.current_text("booking.py")
-    with pytest.raises(IbctError):
-        book.rebase(b.transaction_id)  # stesso simbolo: serve mediare
+    with pytest.raises(IbctError, match="solo una transazione STALE"):
+        book.rebase(b.transaction_id)  # in CONFLICT: serve mediare, non ricostruire
     assert book.classify(a.transaction_id, b.transaction_id) == w.SYMBOL_OVERLAP
 
 
