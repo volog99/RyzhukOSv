@@ -5,8 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from .agent_orchestrator import LeadAgent, PromptPackage
+from .agent_orchestrator import PromptPackage
 from .dynamic_workflow import DynamicWorkflow, WorkflowAction, WorkflowSignal
+from .lead_agent import LeadAgent
 from .long_running_runtime import CheckpointKind, LongRunningRuntime
 from .model_gateway import Gateway
 from .model_routing import RoutingDecision, route
@@ -123,7 +124,7 @@ class ExecutionEngine:
             current = self.work_orders.get(order.id)
             if current.state != "in_progress":
                 self.work_orders.start(order.id)
-            self.lead.lifecycle.activate(agent.agent_id, order.id)
+            self.lead.concurrency.activate(agent.agent_id, order.id)
             sequence = attempt * 2 - 2
             self.runtime.save(
                 mission_id=mission_id,
@@ -279,7 +280,7 @@ class ExecutionEngine:
                     attempt,
                 )
             finally:
-                self.lead.lifecycle.deactivate(agent.agent_id, order.id)
+                self.lead.concurrency.deactivate(agent.agent_id, order.id)
 
         raise RuntimeError("execution retry loop exited unexpectedly")
 

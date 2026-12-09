@@ -522,6 +522,10 @@ GOVERNED_RUNTIME = GovernedAgentRuntime(
     workflow_store=STORE.workflow_store,
     ledger=STORE.ledger,
 )
+# La squadra usa le istanze uniche gia' esistenti: il bus dei messaggi tra agenti del
+# runtime governato e la Inbox del capo (S14a). `board=` non si passa ancora: manca un
+# archivio dei post di bacheca, e il piano del capo-squadra e' senza bacheca (S12).
+ORGANIZATION.connect(bus=GOVERNED_RUNTIME.bus, owner_inbox=cognitive_service.inbox)
 
 ROUTES: list[tuple[str, re.Pattern, Callable[..., Any]]] = []
 
@@ -1121,6 +1125,19 @@ def _delete_room(match, _body, _query):
     return {"deleted": match.group(1)}
 
 
+def _owner_writes(user: dict) -> bool:
+    """Chi scrive in chat puo' approvare un piano della squadra («Approva piano»)?
+
+    Si': la sessione del pannello (login) e il token del pannello (`data/token.txt`,
+    iniettato nella pagina: e' la credenziale con cui il capo usa la plancia).
+    No: una chiave API (`apiKeyId`), credenziale delegata a un programma.
+    Limite noto: il token del pannello e' lo stesso dato ai client MCP, e il server non
+    li distingue; chi ha quel token e' comunque l'amministratore (approva anche dalla
+    Inbox), quindi negarlo qui non aggiungerebbe protezione e toglierebbe l'ok al capo.
+    """
+    return bool(user) and not user.get("apiKeyId")
+
+
 @route("POST", "/api/rooms/([a-f0-9]+)/say")
 def _room_say(match, body, _query):
     if not owns(STORE.room(match.group(1))):
@@ -1132,7 +1149,15 @@ def _room_say(match, body, _query):
     attach = (lambda message_id: _save_attachments(message_id, wanted)) if wanted else None
     room = STORE.room(match.group(1))
     if room and ORGANIZATION.room_lead(room):
-        result = ORGANIZATION.room_chat(match.group(1), text or "(vedi allegati)", attach)
+        user = current_user() or {}
+        result = ORGANIZATION.room_chat(
+            match.group(1),
+            text or "(vedi allegati)",
+            attach,
+            from_owner=_owner_writes(user),
+            plan_hash=str(body.get("planHash") or ""),
+            actor_name=str(user.get("username") or ""),
+        )
     else:
         result = HUB.room_say(match.group(1), text or "(vedi allegati)", attach)
         if body.get("thenTurn"):

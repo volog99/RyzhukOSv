@@ -22,15 +22,11 @@ from __future__ import annotations
 import hashlib
 import re
 import uuid
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from enum import Enum
 from typing import Iterable
 
-from .agent_message_bus import AgentMessage, AgentMessageBus
-from .context_broker import ContextBroker, ContextRequest
-from .reusable_result import ResultDisposition, ReusableResult, assess_reuse
-from .skill_catalog import resolve_skill_ids
-from .work_orders import WorkOrder, WorkOrderEngine
+from .work_orders import WorkOrder
 
 
 class AgentState(str, Enum):
@@ -348,236 +344,6 @@ class HandoffSubmissionConflict(ValueError):
     """The proposal no longer matches the original request or order revision."""
 
 
-class LeadAgent:
-    """Mission coordinator; it delegates and never becomes a hidden shared chat."""
-
-    def __init__(
-        self,
-        *,
-        work_orders: WorkOrderEngine,
-        bus: AgentMessageBus,
-        context: ContextBroker,
-        agents: Iterable[AgentSpec],
-        prompt_architect: PromptArchitect | None = None,
-    ):
-        self.work_orders = work_orders
-        self.bus = bus
-        self.context = context
-        self.agents = {agent.agent_id: agent for agent in agents}
-        self.prompts = prompt_architect or PromptArchitect()
-        self.budgets = ContextBudgetPolicy()
-        self.team_builder = TeamBuilder(self.agents.values())
-        self.lifecycle = AgentLifecycleManager(self.agents.values())
-
-    def create_team(
-        self,
-        *,
-        project_id: str,
-        mission_id: str,
-        objective: str,
-        required_capabilities: tuple[str, ...],
-        acceptance_criteria: tuple[str, ...],
-        max_agents: int = 6,
-    ) -> TeamPlan:
-        selected = self.team_builder.select(required_capabilities, max_agents=max_agents)
-        orders: list[WorkOrder] = []
-        for spec in selected:
-            order = self.work_orders.create(
-                project_id=project_id,
-                title=f"{spec.role}: {objective[:80]}",
-                objective=objective,
-                acceptance_criteria=acceptance_criteria,
-                priority="normal",
-                max_context_tokens=self.budgets.allocate(
-                    agent=spec,
-                    order=WorkOrder(
-                        id="planning",
-                        title="planning",
-                        objective=objective,
-                        project_id=project_id,
-                        max_context_tokens=spec.max_context_tokens,
-                    ),
-                ),
-            )
-            orders.append(order)
-        groups = self._parallel_groups(orders)
-        return TeamPlan(
-            mission_id=mission_id,
-            project_id=project_id,
-            lead_agent="lead",
-            specialists=tuple(spec.agent_id for spec in selected),
-            work_order_ids=tuple(order.id for order in orders),
-            parallel_groups=groups,
-        )
-
-    def assign(self, order_id: str, agent_id: str) -> WorkOrder:
-        if agent_id not in self.agents:
-            raise ValueError("unknown agent: " + agent_id)
-        order = self.work_orders.assign(order_id, agent_id)
-        self.lifecycle.activate(agent_id, order_id)
-        return order
-
-    def prepare_prompt(
-        self,
-        order_id: str,
-        agent_id: str,
-        *,
-        need: str = "",
-        extra_constraints: tuple[str, ...] = (),
-    ) -> PromptPackage:
-        order = self.work_orders.get(order_id)
-        agent = self.agents[agent_id]
-        budget = self.budgets.allocate(agent=agent, order=order)
-        context = ""
-        refs: tuple[str, ...] = ()
-        if need:
-            answer = self.context.request(
-                ContextRequest(
-                    requester=agent_id,
-                    need=need,
-                    project_id=order.project_id,
-                    task_id=order.id,
-                    max_answer_tokens=budget,
-                    context_refs=order.artifact_refs,
-                    detail_level="focused",
-                )
-            )
-            context, refs = answer.answer, answer.refs
-        active_skills = resolve_skill_ids(
-            agent_skills=agent.skills,
-            work_order_text=f"{order.title} {order.objective} {need}",
-        )
-        # Import locally to keep the policy's AgentSpec dependency acyclic.
-        from .skill_tool_policy import SkillToolPolicy
-
-        runtime = SkillToolPolicy().resolve(agent=agent, order=order, need=need)
-        package = self.prompts.build(
-            agent=agent,
-            order=order,
-            context=context,
-            context_refs=refs,
-            extra_constraints=extra_constraints,
-            token_budget=budget,
-            active_skills=active_skills,
-            authorized_tools=runtime.authorized_tools,
-            model_alias=runtime.model_alias,
-        )
-        quality = self.prompts.critique(package)
-        if quality.missing:
-            raise ValueError("prompt contract incomplete: " + ", ".join(quality.missing))
-        return package
-
-    def _handoff_message(self, packet: CommunicationPacket, order: WorkOrder) -> AgentMessage:
-        if packet.recipient not in self.agents or packet.recipient == packet.sender:
-            raise ValueError("handoff requires a different, registered recipient")
-        if packet.sender not in {"lead", order.assigned_agent} or not packet.sender.strip():
-            raise ValueError("handoff sender must be the lead or assigned agent")
-        if not packet.requested_action.strip():
-            raise ValueError("handoff requires a next action")
-        evidence = tuple(dict.fromkeys(ref.strip() for ref in packet.artifact_refs if ref.strip()))
-        if not evidence:
-            raise ValueError("handoff requires an evidence reference")
-        return AgentMessage(
-            type="handoff",
-            sender=packet.sender,
-            recipient=packet.recipient,
-            summary=packet.summary[:240],
-            project_id=order.project_id,
-            task_id=order.id,
-            artifact_refs=evidence,
-            objective=order.objective,
-            work_order_revision=order.revision,
-            open_questions=tuple(q.strip() for q in packet.open_questions if q.strip()),
-            context_refs=packet.context_refs,
-            requested_action=packet.requested_action,
-            max_context_tokens=packet.max_context_tokens,
-            priority=packet.priority,
-            correlation_id=packet.work_order_id,
-        )
-
-    def send(self, packet: CommunicationPacket, *, operator_id: str = "") -> str:
-        """Propose a documented handoff without changing assignment or permissions."""
-        order = self.work_orders.get(packet.work_order_id)
-        return self.bus.publish(self._handoff_message(packet, order), operator_id=operator_id)
-
-    def send_from_panel(
-        self,
-        packet: CommunicationPacket,
-        *,
-        operator_id: str,
-        expected_revision: int,
-        submission_id: str = "",
-        require_original_revision: bool = False,
-    ) -> str:
-        """Record one proposal for the same browser request and order."""
-        repository = self.work_orders.repository
-        if not operator_id or self.bus.repository is not repository:
-            raise ValueError("Manca l’identità dell’operatore o l’archivio condiviso.")
-        if submission_id and not re.fullmatch(r"[a-f0-9]{32}", submission_id):
-            raise ValueError("Identificatore dell’invio non valido.")
-        with repository.transaction():
-            order = self.work_orders.get(packet.work_order_id)
-            message = self._handoff_message(packet, order)
-            if submission_id:
-                digest = hashlib.sha256(
-                    f"handoff:{operator_id}:{order.id}:{submission_id}".encode()
-                ).hexdigest()
-                message = replace(message, message_id="msg_" + digest[:32])
-                previous = next(
-                    (
-                        m
-                        for m in self.bus.handoffs_for(order.id)
-                        if m.message_id == message.message_id
-                    ),
-                    None,
-                )
-                if previous is not None:
-                    # A receipt is not a new handoff and never updates its revision.
-                    if (
-                        require_original_revision
-                        and previous.work_order_revision != expected_revision
-                    ) or previous != replace(
-                        message,
-                        objective=previous.objective,
-                        work_order_revision=previous.work_order_revision,
-                    ):
-                        raise HandoffSubmissionConflict("L’invio è già legato a un’altra consegna.")
-                    return previous.message_id
-            if order.revision != expected_revision or order.state != "assigned":
-                raise HandoffSubmissionConflict(
-                    "L’incarico è cambiato o è già stato avviato. Riapri il pannello e verifica lo stato."
-                )
-            if packet.recipient == order.assigned_agent:
-                raise ValueError("Scegli un agente diverso da quello già assegnato.")
-            repository.append_event(self.bus.message_event(message, operator_id=operator_id))
-        self.bus.notify(message)
-        return message.message_id
-
-    def accept_handoff(self, message_id: str, recipient: str) -> WorkOrder:
-        if recipient not in self.agents:
-            raise ValueError("unknown agent: " + recipient)
-        return self.work_orders.accept_handoff(message_id, recipient)
-
-    def reuse_or_regenerate(
-        self,
-        result: ReusableResult | None,
-        *,
-        required_parts: tuple[str, ...] = (),
-        quality_threshold: float = 0.8,
-    ) -> ResultDisposition:
-        return assess_reuse(
-            result,
-            required_parts=required_parts,
-            quality_threshold=quality_threshold,
-        ).disposition
-
-    @staticmethod
-    def _parallel_groups(orders: list[WorkOrder]) -> tuple[tuple[str, ...], ...]:
-        # Orders generated by this planner are independent by default.  Dependency
-        # edges can be added later; the groups are intentionally explicit.
-        return (tuple(order.id for order in orders),)
-
-
 DEFAULT_AGENT_SPECS = (
     AgentSpec(
         "prompt-architect",
@@ -641,7 +407,6 @@ __all__ = [
     "CommunicationPacket",
     "ContextBudgetPolicy",
     "DEFAULT_AGENT_SPECS",
-    "LeadAgent",
     "PromptArchitect",
     "PromptPackage",
     "PromptQuality",
@@ -649,3 +414,13 @@ __all__ = [
     "TeamPlan",
     "WorkKind",
 ]
+
+
+def __getattr__(name: str):
+    # Un solo LeadAgent (S14a): vive in `lead_agent`, che importa da qui le primitive.
+    # L'import e' pigro per non creare un ciclo tra i due moduli.
+    if name == "LeadAgent":
+        from .lead_agent import LeadAgent
+
+        return LeadAgent
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
