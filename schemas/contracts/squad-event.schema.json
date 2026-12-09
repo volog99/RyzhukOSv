@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.event.squad_event",
+  "title": "Evento della squadra sul flusso SSE della plancia (S13)",
+  "description": "Eventi nuovi della spec «Plancia della squadra», sez. 6, pubblicati da `publish` (`ryzhuk_os/server.py`) dopo il controllo di `event_buffer.SquadEventGate`. Payload piccolo: il testo lungo si legge via API con l'id; `preview` e' al massimo 280 caratteri. Campi comuni (sez. 9): `event_id`, `kind`, `squad_id`, `agent_id`, `channel`. Lo schema chiude i campi (`unevaluatedProperties: false`, valutato sul ramo scelto da `kind`): un campo in piu' (per esempio una chiave) rende l'evento invalido e non parte.",
+  "type": "object",
+  "required": ["event_id", "kind", "squad_id", "agent_id", "channel"],
+  "properties": {
+    "event_id": {"$ref": "#/$defs/id"},
+    "kind": {
+      "enum": [
+        "squad.chat",
+        "squad.board",
+        "squad.agentMessage",
+        "squad.agentStatus",
+        "squad.turnCost",
+        "edit.live",
+        "edit.proposal",
+        "gate.ask",
+        "squad.checkpoint"
+      ]
+    },
+    "squad_id": {"$ref": "#/$defs/id"},
+    "agent_id": {"type": "string"},
+    "channel": {"enum": ["chat", "private_to_owner", "private_to_lead", "common", "assignment", "handoff"]},
+    "at": {"type": "string"},
+    "schema_version": {"const": "1.0"}
+  },
+  "unevaluatedProperties": false,
+  "oneOf": [
+    {
+      "title": "squad.chat: messaggio capo <-> capo-squadra",
+      "properties": {
+        "kind": {"const": "squad.chat"},
+        "channel": {"const": "chat"},
+        "author": {"enum": ["owner", "lead"]},
+        "message_id": {"$ref": "#/$defs/id"},
+        "preview": {"$ref": "#/$defs/preview"}
+      },
+      "required": ["author", "message_id"]
+    },
+    {
+      "title": "squad.board: post su bacheca comune o privata",
+      "properties": {
+        "kind": {"const": "squad.board"},
+        "channel": {"enum": ["private_to_owner", "private_to_lead", "common"]},
+        "post_id": {"$ref": "#/$defs/id"},
+        "post_kind": {"enum": ["", "stato", "domanda", "risultato", "decisione"]},
+        "preview": {"$ref": "#/$defs/preview"}
+      },
+      "required": ["post_id"]
+    },
+    {
+      "title": "squad.agentMessage: messaggio tra agenti o turno su thread interno",
+      "properties": {
+        "kind": {"const": "squad.agentMessage"},
+        "thread": {"$ref": "#/$defs/id"},
+        "message_id": {"$ref": "#/$defs/id"},
+        "to_agent_id": {"type": "string"},
+        "preview": {"$ref": "#/$defs/preview"}
+      },
+      "required": ["thread", "message_id"]
+    },
+    {
+      "title": "squad.agentStatus: stato e percentuale di un agente",
+      "properties": {
+        "kind": {"const": "squad.agentStatus"},
+        "status": {"enum": ["queued", "working", "waiting_approval", "stopped", "error"]},
+        "progress": {"type": "number", "minimum": 0, "maximum": 100},
+        "detail": {"$ref": "#/$defs/preview"}
+      },
+      "required": ["status"]
+    },
+    {
+      "title": "squad.turnCost: costo del turno dopo settle",
+      "properties": {
+        "kind": {"const": "squad.turnCost"},
+        "reservation_id": {"$ref": "#/$defs/id"},
+        "model": {"$ref": "#/$defs/id"},
+        "cost_eur": {"type": "number", "minimum": 0},
+        "month_spent_eur": {"type": "number", "minimum": 0},
+        "monthly_cap_eur": {"type": "number", "minimum": 0}
+      },
+      "required": ["reservation_id", "model", "cost_eur", "month_spent_eur"]
+    },
+    {
+      "title": "edit.live: scrittura su un file, diff a blocchi",
+      "properties": {
+        "kind": {"const": "edit.live"},
+        "path": {"$ref": "#/$defs/id"},
+        "source": {"enum": ["native", "watcher"]},
+        "seq": {"type": "integer", "minimum": 0},
+        "diff": {"type": "string", "maxLength": 20000}
+      },
+      "required": ["path", "source", "seq", "diff"]
+    },
+    {
+      "title": "edit.proposal: proposta nuova o cambio di stato",
+      "properties": {
+        "kind": {"const": "edit.proposal"},
+        "proposal_id": {"$ref": "#/$defs/id"},
+        "state": {"enum": ["open", "accepted", "rejected", "applied"]},
+        "path": {"type": "string"}
+      },
+      "required": ["proposal_id", "state"]
+    },
+    {
+      "title": "gate.ask: un'approvazione aspetta il capo",
+      "properties": {
+        "kind": {"const": "gate.ask"},
+        "request_id": {"$ref": "#/$defs/id"},
+        "capability": {"$ref": "#/$defs/id"},
+        "label": {"type": "string"},
+        "detail": {"$ref": "#/$defs/preview"}
+      },
+      "required": ["request_id", "capability"]
+    },
+    {
+      "title": "squad.checkpoint: checkpoint salvato",
+      "properties": {
+        "kind": {"const": "squad.checkpoint"},
+        "checkpoint_id": {"$ref": "#/$defs/id"},
+        "label": {"$ref": "#/$defs/preview"},
+        "project_phase": {"enum": ["request", "idea", "spec", "plan", "execute", "verify", "deliver"]}
+      },
+      "required": ["checkpoint_id"]
+    }
+  ],
+  "$defs": {
+    "id": {"type": "string", "minLength": 1, "pattern": "\\S"},
+    "preview": {"type": "string", "maxLength": 280}
+  }
+}
