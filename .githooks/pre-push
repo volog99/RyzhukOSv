@@ -31,6 +31,7 @@ rosso() { echo "  ROSSO: $1"; echo "  Per correggere: $2"; falliti=$((falliti + 
 
 echo "Controlli prima del push (pochi secondi)..."
 $py -I scripts/controlla_errori.py || rosso "registro degli errori" "$py -I scripts/controlla_errori.py (righe «file:riga» sopra)"
+$py -I scripts/controlla_radice.py || rosso "bozza di PR nella radice (pr-*.md)" "git rm <file>; il testo va nella descrizione della PR"
 
 # come la CI (`ruff check` e `ruff format --check` su ryzhuk_os, scripts e tests), solo sui file cambiati
 py_files=()

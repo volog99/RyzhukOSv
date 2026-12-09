@@ -21,8 +21,8 @@ qui c'è come lavorare. Carlo (la sessione di progettazione) dirige i lavori; i 
   - il revisore gira con opus.
 - **Esecutori corti:**
   - verso 150k di contesto, o circa 150 turni, l'esecutore fa commit e push e si chiude;
-  - prima scrive la nota di passaggio (fatto, mancante, prossimo passo, file) in `pr-<tappa>.md` o nella
-    descrizione della PR;
+  - prima scrive la nota di passaggio (fatto, mancante, prossimo passo, file) nella descrizione della
+    PR (mai in un file `pr-*.md`: il pre-push lo blocca);
   - la regia lancia un esecutore nuovo che riparte dalla nota.
 - Tappe in parallelo solo su file disgiunti. Lo sviluppo si anticipa su file disgiunti; le unioni restano
   nell'ordine del piano.

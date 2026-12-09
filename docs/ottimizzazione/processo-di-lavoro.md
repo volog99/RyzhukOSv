@@ -103,7 +103,8 @@ il piano lo approva Carlo (finché il capo non sceglie, quaderno domanda 2, serv
 - **Revisione in parallelo alla CI:** la revisione indipendente parte appena la PR è aperta.
 - **Unione senza riallineare:** una PR senza conflitti con tutti i controlli verdi si unisce subito, senza
   aggiornarla a `main`.
-- **Bozze delle PR con il nome della tappa** (`pr-<tappa>.md`): un `pr.md` comune fra subagent si sovrascrive.
+- **Niente bozze di PR nel repo** (`pr.md`, `pr-<tappa>.md`): il testo va nella descrizione della PR
+  (`gh pr create --body-file -`); `scripts/controlla_radice.py` nel pre-push e il `.gitignore` lo impediscono.
 - **Procedura alla seconda ripetizione = script** (`scripts/`), alla terza = skill.
 
 ## 5. Qualità
