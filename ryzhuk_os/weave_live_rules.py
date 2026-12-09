@@ -6,13 +6,20 @@ SPEC Weave 003 §1 (revisione = hash del manifesto), §5 (politiche per tipo di 
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import re
 from typing import Mapping
 
 from .weave_live_fs import MAX_FILE_BYTES, sha256_hex
-from .weave_rules import _top_functions, protected_reason, symbol_hash
+from .weave_rules import (
+    REGIME_SYMBOLS,
+    _top_functions,
+    file_regime,
+    protected_reason,
+    symbol_hash,
+)
 
 _SERIAL_NAMES = (
     "package-lock.json",
@@ -94,3 +101,28 @@ def _write_problem(path: str, data: bytes | None) -> str:
     if _SECRET.search(bytes(data).decode("utf-8", "ignore")):
         return "sembra contenere un segreto o una chiave"
     return ""
+
+
+def _parts(source: bytes) -> tuple[dict[str, str], list[str]]:
+    """Funzioni top-level (nome -> forma) e il resto del modulo, senza numeri di riga."""
+    tree = ast.parse(source.decode("utf-8"))
+    functions = (ast.FunctionDef, ast.AsyncFunctionDef)
+    named = {n.name: ast.dump(n) for n in tree.body if isinstance(n, functions)}
+    return named, [ast.dump(n) for n in tree.body if not isinstance(n, functions)]
+
+
+def touched_symbols(path: str, before: bytes | None, after: bytes | None) -> set[str] | None:
+    """Le funzioni che una modifica tocca; `None` vuol dire tutto il file.
+
+    Tutto il file quando e' creato o cancellato, quando non e' codice Python leggibile e
+    quando cambia qualcosa fuori dalle funzioni (import, costanti): scelta prudente.
+    """
+    if before is None or after is None or file_regime(path) != REGIME_SYMBOLS:
+        return None
+    try:
+        (old, old_rest), (new, new_rest) = _parts(before), _parts(after)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None  # UnicodeDecodeError e' un ValueError
+    if old_rest != new_rest:
+        return None
+    return {name for name in old.keys() | new.keys() if old.get(name) != new.get(name)}

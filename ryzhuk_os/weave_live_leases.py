@@ -88,19 +88,17 @@ def grant(conn, project_id, resource, owner, mode, head, task_id, ttl, now) -> d
         raise LiveError("POLICY_DENIED", "Modalita' del claim sconosciuta")
     resource = resource_path(resource)
     expire_stale(conn, project_id, now)
-    same = conn.execute(
-        "SELECT * FROM claims WHERE project_id=? AND resource=? AND state=?",
-        (project_id, resource, ACTIVE),
+    active = conn.execute(
+        "SELECT * FROM claims WHERE project_id=? AND state=?", (project_id, ACTIVE)
     ).fetchall()
-    for other in same:
-        if (
-            other["owner"] == owner and other["mode"] == mode
-        ):  # rinnovo: stesso claim e stesso token
+    for other in active:  # rinnovo: stessa risorsa, stesso possessore e modo, stesso token
+        if (other["resource"], other["owner"], other["mode"]) == (resource, owner, mode):
             conn.execute(
                 "UPDATE claims SET lease_until=? WHERE claim_id=?", (now + ttl, other["claim_id"])
             )
             return _fetch(conn, other["claim_id"])
-        if modes_conflict(mode, other["mode"]):
+    for other in active:
+        if overlaps(resource, other["resource"]) and modes_conflict(mode, other["mode"]):
             raise LiveError(
                 "POLICY_DENIED",
                 f"«{resource}» e' gia' in modifica esclusiva o cooperativa di {other['owner']}",
@@ -149,14 +147,32 @@ def reassign(conn, claim_id: str, new_owner: str, ttl: float, now: float) -> dic
     )  # fmt: skip
 
 
-def foreign_exclusive(conn, project_id: str, path: str, owner: str, now: float) -> str:
-    """Chi tiene un claim esclusivo vivo su `path` (o su un suo simbolo) diverso da `owner`, o vuoto."""
+def overlaps(left: str, right: str) -> bool:
+    """Due risorse si toccano: stesso file e (una delle due e' il file intero o stesso simbolo)."""
+    left_file, _, left_symbol = left.partition("::")
+    right_file, _, right_symbol = right.partition("::")
+    return left_file == right_file and (
+        not left_symbol or not right_symbol or left_symbol == right_symbol
+    )
+
+
+def foreign_exclusive(
+    conn, project_id: str, path: str, owner: str, now: float, symbols: set[str] | None = None
+) -> str:
+    """Chi tiene un claim esclusivo vivo che tocca la modifica, diverso da `owner`, o vuoto.
+
+    `symbols` sono le funzioni toccate in `path`; `None` vuol dire tutto il file. Un claim
+    sul file intero blocca sempre; uno su `path::f` solo se la modifica tocca `f` (WS-01).
+    """
     rows = conn.execute(
         "SELECT owner, resource FROM claims WHERE project_id=? AND state=? AND mode=? AND lease_until>?",
         (project_id, ACTIVE, EDIT_EXCLUSIVE, now),
     ).fetchall()
     for row in rows:
-        if row["owner"] != owner and row["resource"].partition("::")[0] == path:
+        held, _, symbol = row["resource"].partition("::")
+        if row["owner"] == owner or held != path:
+            continue
+        if not symbol or symbols is None or symbol in symbols:
             return row["owner"]
     return ""
 

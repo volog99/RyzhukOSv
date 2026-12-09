@@ -40,6 +40,8 @@ from .weave_live_fs import (
     BlobStore,
     LiveError,
     check_collisions,
+    confine_import,
+    confine_view,
     materialize,
     normalize_path,
     scan_directory,
@@ -55,6 +57,7 @@ from .weave_live_rules import (
     _write_problem,
     manifest_json,
     revision_id,
+    touched_symbols,
 )
 from .weave_live_verify import GateCommand, Runner, run_in_view, subprocess_runner
 from .weave_rules import REGIME_DOCUMENT, REGIME_SYMBOLS, file_regime, policy_gates
@@ -125,7 +128,9 @@ class LiveWorkspace:
         approval_check: Callable[[dict, str], bool] | None = None,
         on_event: Callable[[dict], None] | None = None,
         fault: Callable[[str], None] | None = None,
+        projects_root: str | Path | None = None,
     ) -> None:
+        """`projects_root`: la sola cartella da cui `import_directory` legge (vuota = import spento)."""
         self.gate = gate
         self._gates = dict(gates or {})
         self._runner = runner or subprocess_runner
@@ -136,6 +141,9 @@ class LiveWorkspace:
         self._lock = threading.RLock()
         base = Path(state_dir)
         base.mkdir(parents=True, exist_ok=True)
+        self._state_dir = base
+        self._projects_root = projects_root or None
+        self.views_dir = base / "views"  # le viste degli agenti stanno solo qui
         self.blobs = BlobStore(base / "blobs")
         self._conn = sqlite3.connect(
             base / "live.sqlite3", isolation_level=None, check_same_thread=False, timeout=15
@@ -174,9 +182,9 @@ class LiveWorkspace:
                 raise
             self._conn.execute("COMMIT")
 
-    def _allow(self, agent: dict, detail: str) -> None:
+    def _allow(self, agent: dict, detail: str, capability: str = CAPABILITY) -> None:
         try:
-            self.gate.check(agent, CAPABILITY, detail)
+            self.gate.check(agent, capability, detail)
         except Denied as denied:
             raise LiveError("POLICY_DENIED", str(denied)) from None
 
@@ -206,6 +214,15 @@ class LiveWorkspace:
         if row is None:
             raise LiveError("STALE_BASE", "Revisione sconosciuta", details={"revision": rev})
         return _manifest_from(row["manifest"])
+
+    def _past_heads(self, project_id: str) -> set[str]:
+        """Le revisioni che sono state la testa del progetto: l'iniziale, ogni promozione, l'attuale."""
+        heads = {self.head(project_id)}
+        for row in self._ro(
+            "SELECT from_revision, to_revision FROM promotions WHERE project_id=?", (project_id,)
+        ):
+            heads.update((row["from_revision"], row["to_revision"]))
+        return heads
 
     def _files(self, manifest: Mapping[str, Mapping]) -> dict[str, tuple[bytes, bool]]:
         return {p: (self.blobs.get(e["sha256"]), bool(e["exec"])) for p, e in manifest.items()}
@@ -265,8 +282,10 @@ class LiveWorkspace:
         return self._create(project_id, clean)
 
     def import_directory(self, agent: dict, project_id: str, directory: str | Path) -> str:
+        """Solo da una cartella sotto `projects_root`, mai dallo stato del Workspace."""
         self._allow(agent, f"importa cartella in {project_id}")
-        found = scan_directory(directory)  # segreti e dati non entrano mai nel progetto condiviso
+        target = confine_import(self._projects_root, self._state_dir, directory)
+        found = scan_directory(target)  # segreti e dati non entrano mai nel progetto condiviso
         return self._create(project_id, {k: v for k, v in found.items() if not _hidden(k)})
 
     def open_session(self, agent: dict, project_id: str, task_id: str) -> dict:
@@ -304,14 +323,26 @@ class LiveWorkspace:
     def view(
         self, agent: dict, project_id: str, dest: str | Path, revision: str | None = None
     ) -> dict:
-        """Vista isolata per un agente (§4.2): esclude segreti e dati (regole di accesso per i file sensibili)."""
+        """Vista isolata per un agente (§4.2): esclude segreti e dati (regole di accesso per i file sensibili).
+
+        `dest` e' una cartella nuova o vuota dentro `views_dir` (un nome relativo va li');
+        `revision` e' la testa o una revisione gia' stata testa: mai un candidato non promosso.
+        """
         self._allow(agent, f"vista di {project_id}")
-        manifest = self.manifest(project_id, revision)
+        target = confine_view(self.views_dir, dest)
+        rev = revision or self.head(project_id)
+        if rev not in self._past_heads(project_id):
+            raise LiveError(
+                "POLICY_DENIED",
+                "Si vede solo la testa o una revisione gia' promossa del progetto",
+                details={"revision": rev},
+            )
+        manifest = self.manifest(project_id, rev)
         kept = {p: e for p, e in manifest.items() if not _hidden(p)}
-        base = materialize(self._files(kept), dest)
+        base = materialize(self._files(kept), target)
         return {
             "path": str(base),
-            "revision": revision or self.head(project_id),
+            "revision": rev,
             "hidden": sorted(set(manifest) - set(kept)),
         }
 
@@ -431,10 +462,27 @@ class LiveWorkspace:
         with self._tx() as conn:
             return leases.release(conn, claim_id, agent.get("id", ""), fencing_token, self._clock())
 
-    def reassign(self, agent: dict, claim_id: str, new_owner: str, ttl: float = 300.0) -> dict:
-        self._allow(agent, f"riassegna il claim {claim_id} a {new_owner}")
-        if not str(new_owner or "").strip():
+    def reassign(
+        self,
+        agent: dict,
+        claim_id: str,
+        new_owner: str,
+        ttl: float = 300.0,
+        approved_by: str = "",
+    ) -> dict:
+        """Toglie un claim a chi lo tiene: solo con l'approvazione di una terza persona."""
+        by = str(approved_by or "").strip()
+        self._allow(agent, f"riassegna il claim {claim_id} a {new_owner} (approva: {by or '-'})")
+        new_owner = str(new_owner or "").strip()
+        if not new_owner:
             raise LiveError("POLICY_DENIED", "Serve il nuovo proprietario")
+        if not by or by in (agent.get("id", ""), new_owner):
+            raise LiveError(
+                "APPROVAL_REQUIRED", "La riassegnazione richiede l'approvazione di un'altra persona"
+            )
+        subject = {"kind": "reassign", "claim_id": claim_id, "new_owner": new_owner}
+        if self._approval_check is None or self._approval_check(subject, by) is not True:
+            raise LiveError("APPROVAL_REQUIRED", "L'approvazione non e' stata concessa")
         with self._tx() as conn:
             result = leases.reassign(
                 conn, claim_id, new_owner, min(max(float(ttl), 1.0), MAX_TTL), self._clock()
@@ -579,10 +627,30 @@ class LiveWorkspace:
             (state, code, detail, tid),
         )
 
+    def _move(self, conn, seen: Mapping, **fields: object) -> bool:
+        """Cambia una proposta solo se e' ancora come l'ha letta chi chiama (stato e candidato).
+
+        Falso = un'altra azione e' arrivata prima: il risultato e' superato e non si scrive.
+        """
+        # nomi di colonna scritti nel codice, mai dall'esterno
+        columns = ", ".join(f"{name}=?" for name in fields)
+        cursor = conn.execute(
+            f"UPDATE proposals SET {columns} WHERE transaction_id=? AND state=? AND candidate_hash IS ?",  # noqa: S608
+            (*fields.values(), seen["transaction_id"], seen["state"], seen["candidate_hash"]),
+        )
+        return cursor.rowcount > 0
+
+    def _superseded(self, transaction_id: str, **extra: object) -> dict:
+        self._notify("proposal.superseded", transaction_id=transaction_id)
+        return {**self._summary(transaction_id), "status": "SUPERSEDED", **extra}
+
     def cancel(self, agent: dict, transaction_id: str) -> dict:
+        """Solo chi ha proposto ritira la propria proposta."""
         self._allow(agent, f"annulla {transaction_id}")
         with self._tx() as conn:
             p = self.proposal(transaction_id)
+            if p["agent_id"] != agent.get("id", ""):
+                raise LiveError("POLICY_DENIED", "Annulla una proposta solo chi l'ha fatta")
             if p["state"] == PROMOTED:
                 raise LiveError(
                     "POLICY_DENIED", "La modifica e' gia' promossa: si annulla con un rollback"
@@ -602,6 +670,7 @@ class LiveWorkspace:
         base, current = self.manifest(project, p["base_revision"]), self.manifest(project, head)
         candidate = dict(current)
         merged: list[str] = []
+        conflict: tuple[str, LiveError] | None = None
         for path, entry in p["writes"].items():
             b, h = base.get(path), current.get(path)
             wanted = None if entry is None else entry["sha256"]
@@ -612,39 +681,51 @@ class LiveWorkspace:
                 continue
             try:
                 result = self._compose(path, b, h, entry)
-            except LiveError as conflict:
-                with self._tx() as conn:
-                    self._set(conn, transaction_id, CONFLICT, conflict.code, conflict.message)
-                self._notify("proposal.conflict", transaction_id=transaction_id, path=path)
-                return {
-                    **self._summary(transaction_id),
-                    "status": "CONFLICT",
-                    "path": path,
-                    "human_decision_required": True,
-                }
+            except LiveError as error:
+                conflict = (path, error)
+                break
             _apply(candidate, path, result)
             merged.append(path)
-        check_collisions(list(candidate))
-        if candidate == current:
-            with self._tx() as conn:
-                self._set(
-                    conn,
-                    transaction_id,
-                    REJECTED,
-                    "NO_CHANGE",
-                    "la modifica non cambia nulla rispetto alla testa",
-                )
-            return {**self._summary(transaction_id), "status": "NO_CHANGE"}
+        if conflict is None:
+            check_collisions(list(candidate))
         chash = revision_id(candidate)
+        self._fault("reconcile_ready")
+        # Le scritture valgono solo se nessuno ha cambiato la proposta nel frattempo.
         with self._tx() as conn:
-            conn.execute(
-                "UPDATE proposals SET state=?, code='', detail='', candidate=?, candidate_hash=?, candidate_head=?,"
-                " approved_by=NULL WHERE transaction_id=?",
-                (RECONCILED, manifest_json(candidate), chash, head, transaction_id),
-            )
-            conn.execute(
-                "INSERT OR IGNORE INTO revisions VALUES (?,?)", (chash, manifest_json(candidate))
-            )
+            if conflict is not None:
+                done = self._move(
+                    conn, p, state=CONFLICT, code=conflict[1].code, detail=conflict[1].message
+                )
+            elif candidate == current:
+                done = self._move(
+                    conn,
+                    p,
+                    state=REJECTED,
+                    code="NO_CHANGE",
+                    detail="la modifica non cambia nulla rispetto alla testa",
+                )
+            else:
+                spec_hash = self._spec_hash(conn, project, p["spec_id"])  # lo SPEC di adesso
+                done = self._move(conn, p, state=RECONCILED, code="", detail="",
+                                  candidate=manifest_json(candidate), candidate_hash=chash,
+                                  candidate_head=head, approved_by=None, spec_hash=spec_hash)  # fmt: skip
+                if done:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO revisions VALUES (?,?)",
+                        (chash, manifest_json(candidate)),
+                    )
+        if not done:
+            return self._superseded(transaction_id)
+        if conflict is not None:
+            self._notify("proposal.conflict", transaction_id=transaction_id, path=conflict[0])
+            return {
+                **self._summary(transaction_id),
+                "status": "CONFLICT",
+                "path": conflict[0],
+                "human_decision_required": True,
+            }
+        if candidate == current:
+            return {**self._summary(transaction_id), "status": "NO_CHANGE"}
         self._notify("proposal.reconciled", transaction_id=transaction_id, candidate_hash=chash)
         return {
             **self._summary(transaction_id),
@@ -700,9 +781,19 @@ class LiveWorkspace:
 
     # ---- verifica (§4.7; SPEC 002 §12.5 e §12.6) -----------------------------------
     def verify(self, agent: dict, transaction_id: str) -> dict:
-        """Esegue i controlli sul candidato esatto e firma le prove: chi propone non attesta nulla."""
+        """Esegue i controlli sul candidato esatto e firma le prove: chi propone non attesta nulla.
+
+        I controlli sono comandi: serve anche il permesso `comandi`, e chi ha proposto non li
+        avvia (il suo codice girerebbe con i suoi stessi permessi). Limiti dichiarati fino
+        all'isolamento di S16a: i comandi girano come l'utente del PC, in una cartella temporanea
+        ma senza recinto sul resto del disco, senza quota di spazio e senza rete bloccata; contano
+        il tempo massimo del controllo e il log tagliato a 20 KB.
+        """
         self._allow(agent, f"verifica {transaction_id}")
         p = self.proposal(transaction_id)
+        if p["agent_id"] == agent.get("id", ""):
+            raise LiveError("POLICY_DENIED", "Chi propone non avvia i controlli della sua modifica")
+        self._allow(agent, f"controlli di {transaction_id}", "comandi")
         if p["state"] not in (RECONCILED, VERIFIED):
             code = "CONFLICT_UNRESOLVED" if p["state"] == CONFLICT else "HEAD_MOVED"
             raise LiveError(
@@ -717,7 +808,6 @@ class LiveWorkspace:
         candidate = p["candidate"] or {}
         with self._tx() as conn:
             spec_hash = self._spec_hash(conn, p["project_id"], p["spec_id"])
-            conn.execute("DELETE FROM receipts WHERE transaction_id=?", (transaction_id,))
         files = self._files(candidate)  # rilegge ogni blob e ne controlla l'impronta
         outcomes = [("integrity", True, "tutti i contenuti presenti e con l'impronta giusta")]
         for name in p["tests"]:
@@ -726,36 +816,34 @@ class LiveWorkspace:
             }  # i controlli non vedono segreti
             ok, log = run_in_view(self._gates[name], visible, self._runner)
             outcomes.append((name, ok, log))
+        logs = [self.blobs.put(log.encode("utf-8")[:20_000]) for _, _, log in outcomes]
+        failed = [name for name, ok, _ in outcomes if not ok]
+        if failed:
+            moved = {"state": REJECTED, "code": "GATE_FAILED",
+                     "detail": "controlli non superati: " + ", ".join(failed)}  # fmt: skip
+        else:
+            moved = {"state": VERIFIED, "code": "", "detail": ""}
+        # Prove e stato si scrivono solo se la proposta e' ancora quella controllata.
         with self._tx() as conn:
-            for name, ok, log in outcomes:
-                log_sha = self.blobs.put(log.encode("utf-8")[:20_000])
-                conn.execute(
-                    "INSERT INTO receipts VALUES (?,?,?,?,?,?,?,?,?)",
-                    (
-                        "rc-" + uuid.uuid4().hex[:12],
-                        transaction_id,
-                        p["candidate_hash"],
-                        spec_hash,
-                        name,
-                        int(ok),
-                        "gateway",
-                        log_sha,
-                        self._clock(),
-                    ),
-                )
-            failed = [name for name, ok, _ in outcomes if not ok]
-            if failed:
-                self._set(
-                    conn,
-                    transaction_id,
-                    REJECTED,
-                    "GATE_FAILED",
-                    "controlli non superati: " + ", ".join(failed),
-                )
+            if not self._move(conn, p, spec_hash=spec_hash, **moved):
+                done = False
             else:
-                self._set(conn, transaction_id, VERIFIED)
+                done = True
+                conn.execute("DELETE FROM receipts WHERE transaction_id=?", (transaction_id,))
+                for (name, ok, _), log_sha in zip(outcomes, logs):
+                    conn.execute(
+                        "INSERT INTO receipts VALUES (?,?,?,?,?,?,?,?,?)",
+                        ("rc-" + uuid.uuid4().hex[:12], transaction_id, p["candidate_hash"],
+                         spec_hash, name, int(ok), "gateway", log_sha, self._clock()),
+                    )  # fmt: skip
+        if not done:
+            return self._superseded(transaction_id, receipts=self.receipts(transaction_id))
         self._notify("proposal.verified", transaction_id=transaction_id, failed=failed)
-        return {**self._summary(transaction_id), "receipts": self.receipts(transaction_id)}
+        return {
+            **self._summary(transaction_id),
+            "status": "REJECTED" if failed else "VERIFIED",
+            "receipts": self.receipts(transaction_id),
+        }
 
     # ---- approvazione e promozione (§4.8, §4.9, §6) -----------------------------------
     def approve(self, agent: dict, transaction_id: str, approved_by: str) -> dict:
@@ -770,13 +858,17 @@ class LiveWorkspace:
             raise LiveError(
                 "APPROVAL_REQUIRED", "Chi propone non puo' approvare la propria modifica"
             )
+        # cio' che si approva e' letto prima del sì
+        seen = {k: p[k] for k in ("transaction_id", "state", "candidate_hash")}
         if self._approval_check is None or self._approval_check(p, by) is not True:
             raise LiveError("APPROVAL_REQUIRED", "L'approvazione non e' stata concessa")
-        with self._tx() as conn:
-            conn.execute(
-                "UPDATE proposals SET state=?, approved_by=? WHERE transaction_id=? AND state=?",
-                (APPROVED, by, transaction_id, VERIFIED),
-            )
+        with self._tx() as conn:  # il sì vale solo per il candidato che e' stato mostrato
+            if not self._move(conn, seen, state=APPROVED, approved_by=by):
+                raise LiveError(
+                    "APPROVAL_REQUIRED",
+                    "La proposta e' cambiata durante l'approvazione: va riapprovata",
+                    retryable=True,
+                )
         self._notify("proposal.approved", transaction_id=transaction_id, by=by)
         return self._summary(transaction_id)
 
@@ -836,8 +928,11 @@ class LiveWorkspace:
                     "replayed": False,
                 }
                 self._fault("in_transaction")  # un arresto qui annulla tutto: nessuna testa a meta'
-            else:
-                self._set(conn, transaction_id, STALE, failure.code, failure.message)
+            else:  # solo un'approvata diventa vecchia: annullate e respinte restano come sono
+                conn.execute(
+                    "UPDATE proposals SET state=?, code=?, detail=? WHERE transaction_id=? AND state=?",
+                    (STALE, failure.code, failure.message, transaction_id, APPROVED),
+                )
         if failure is not None:
             raise failure
         self._fault("after_commit")
@@ -879,9 +974,9 @@ class LiveWorkspace:
                 leases.check(
                     conn, item["claim_id"], p["agent_id"], item["fencing_token"], self._clock()
                 )
-            for path in p["writes"]:
+            for path, symbols in self._touched(p).items():
                 holder = leases.foreign_exclusive(
-                    conn, p["project_id"], path, p["agent_id"], self._clock()
+                    conn, p["project_id"], path, p["agent_id"], self._clock(), symbols
                 )
                 if holder:
                     return LiveError(
@@ -892,6 +987,22 @@ class LiveWorkspace:
         except LiveError as error:
             return error
         return None
+
+    def _touched(self, p: dict) -> dict[str, set[str] | None]:
+        """Per ogni file scritto, le funzioni che il candidato cambia rispetto alla sua testa."""
+        before = self.manifest(p["project_id"], p["candidate_head"])
+        after = p["candidate"] or {}
+
+        def data(manifest: Mapping[str, Mapping], path: str) -> bytes | None:
+            entry = manifest.get(path)
+            if entry is None or not self.blobs.has(entry["sha256"]):
+                return None  # senza contenuto si considera toccato tutto il file
+            return self.blobs.get(entry["sha256"])
+
+        return {
+            path: touched_symbols(path, data(before, path), data(after, path))
+            for path in p["writes"]
+        }
 
     def rollback(
         self,
@@ -913,6 +1024,10 @@ class LiveWorkspace:
         if self._approval_check is None or self._approval_check(subject, by) is not True:
             raise LiveError("APPROVAL_REQUIRED", "L'approvazione non e' stata concessa")
         target = self.manifest(project_id, to_revision)
+        if to_revision not in self._past_heads(project_id):
+            raise LiveError(
+                "POLICY_DENIED", "Si torna solo a una revisione che e' stata la testa del progetto"
+            )
         for entry in target.values():
             if not self.blobs.has(entry["sha256"]):
                 raise LiveError(

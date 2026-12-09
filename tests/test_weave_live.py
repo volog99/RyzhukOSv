@@ -2,6 +2,7 @@
 
 import os
 import threading
+from pathlib import Path
 
 from ryzhuk_os.weave_live import revision_id
 from ryzhuk_os.weave_live_fs import LiveError, scan_directory
@@ -27,7 +28,7 @@ class TestSameFile(LiveCase):
         )
         self.land(self.a, one["transaction_id"])
         self.assertEqual(self.ws.reconcile(self.b, two["transaction_id"])["merged"], ["m.py"])
-        self.assertEqual(self.ws.verify(self.b, two["transaction_id"])["state"], "VERIFIED")
+        self.assertEqual(self.ws.verify(self.checker, two["transaction_id"])["state"], "VERIFIED")
         self.ws.approve(self.boss, two["transaction_id"], "capo")
         self.ws.promote(self.b, two["transaction_id"])
         text = self.ws.read_file("p", "m.py").decode()
@@ -48,7 +49,7 @@ class TestSameFile(LiveCase):
         self.assertTrue(result["human_decision_required"])
         self.assertEqual(self.ws.proposal(two["transaction_id"])["state"], "CONFLICT")
         self.assertEqual(
-            code_of(self.ws.verify, self.b, two["transaction_id"]), "CONFLICT_UNRESOLVED"
+            code_of(self.ws.verify, self.checker, two["transaction_id"]), "CONFLICT_UNRESOLVED"
         )
         self.assertIn("return 10", self.ws.read_file("p", "m.py").decode())
         self.assertNotIn("return 99", self.ws.read_file("p", "m.py").decode())
@@ -84,7 +85,7 @@ class TestCompareAndSwap(LiveCase):
     def _ready(self, who, head, writes, key):
         tid = self.propose(who, head, writes, key)["transaction_id"]
         self.ws.reconcile(who, tid)
-        self.ws.verify(who, tid)
+        self.ws.verify(self.checker, tid)
         self.ws.approve(self.boss, tid, "capo")
         return tid
 
@@ -96,7 +97,7 @@ class TestCompareAndSwap(LiveCase):
         self.assertEqual(code_of(self.ws.promote, self.b, two), "HEAD_MOVED")
         self.assertEqual(self.ws.proposal(two)["state"], "STALE")
         self.assertEqual(self.ws.reconcile(self.b, two)["status"], "CANDIDATE")
-        self.ws.verify(self.b, two)
+        self.ws.verify(self.checker, two)
         self.ws.approve(self.boss, two, "capo")
         self.ws.promote(self.b, two)
         self.assertEqual(self.ws.read_file("p", "README.md"), b"uno\n")
@@ -149,7 +150,7 @@ class TestClaims(LiveCase):
         tid = self.propose(self.a, head, {"m.py": SRC.encode() + b"#\n"}, key, claims=[claim])
         tid = tid["transaction_id"]
         self.ws.reconcile(self.a, tid)
-        self.ws.verify(self.a, tid)
+        self.ws.verify(self.checker, tid)
         self.ws.approve(self.boss, tid, "capo")
         return tid
 
@@ -172,7 +173,7 @@ class TestClaims(LiveCase):
         head = self.project()
         old = self.ws.claim(self.a, "p", "m.py", "EDIT_EXCLUSIVE", "T")
         tid = self._approved(head, old)
-        new = self.ws.reassign(self.boss, old["claim_id"], "b")
+        new = self.ws.reassign(agent("regia"), old["claim_id"], "b", approved_by="capo")
         self.assertGreater(new["epoch"], old["epoch"])
         self.assertGreater(new["fencing_token"], old["fencing_token"])
         self.assertEqual(
@@ -185,9 +186,10 @@ class TestClaims(LiveCase):
     def test_a_foreign_exclusive_claim_blocks_a_proposal_without_claims(self):
         head = self.project()
         self.ws.claim(self.b, "p", "m.py::f", "EDIT_EXCLUSIVE", "T")
-        tid = self.propose(self.a, head, {"m.py": SRC.encode() + b"#\n"}, "k")["transaction_id"]
+        writes = {"m.py": SRC.replace("return 1", "return 10").encode()}
+        tid = self.propose(self.a, head, writes, "k")["transaction_id"]
         self.ws.reconcile(self.a, tid)
-        self.ws.verify(self.a, tid)
+        self.ws.verify(self.checker, tid)
         self.ws.approve(self.boss, tid, "capo")
         self.assertEqual(code_of(self.ws.promote, self.a, tid), "FENCING_REJECTED")
 
@@ -231,7 +233,10 @@ class TestClaims(LiveCase):
         self.assertEqual(code_of(self.ws.claim, self.a, "p", "", "PROPOSE", "T"), "INVALID_PATH")
         self.assertEqual(code_of(self.ws.claim, self.a, "p", "m.py", "", "T"), "POLICY_DENIED")
         self.assertEqual(code_of(self.ws.reassign, self.boss, "nessuno", ""), "POLICY_DENIED")
-        self.assertEqual(code_of(self.ws.reassign, self.boss, "nessuno", "x"), "CLAIM_EXPIRED")
+        self.assertEqual(
+            code_of(self.ws.reassign, agent("regia"), "nessuno", "x", approved_by="capo"),
+            "CLAIM_EXPIRED",
+        )
 
 
 class TestProtections(LiveCase):
@@ -290,7 +295,7 @@ class TestProtections(LiveCase):
         )  # esiste gia'
 
     def test_scan_refuses_symlinks_and_special_files(self):
-        target = self.base / "src"
+        target = self.sources / "src"
         target.mkdir()
         (target / "ok.txt").write_text("x")
         (target / ".git").mkdir()
@@ -304,7 +309,7 @@ class TestProtections(LiveCase):
         self.assertEqual(code_of(self.ws.import_directory, self.boss, "z", target), "INVALID_PATH")
 
     def test_hardlink_in_scan_is_refused(self):
-        target = self.base / "src2"
+        target = self.sources / "src2"
         target.mkdir()
         (target / "a.txt").write_text("x")
         try:
@@ -314,7 +319,7 @@ class TestProtections(LiveCase):
         self.assertEqual(code_of(scan_directory, target), "INVALID_PATH")
 
     def test_import_leaves_secrets_and_data_out(self):
-        target = self.base / "src4"
+        target = self.sources / "src4"
         (target / "data").mkdir(parents=True)
         (target / "data" / "x.db").write_bytes(b"d")
         (target / ".env").write_bytes(b"K=1")
@@ -323,7 +328,7 @@ class TestProtections(LiveCase):
         self.assertEqual(sorted(self.ws.manifest("z4")), ["ok.txt"])
 
     def test_import_keeps_bytes_and_line_endings(self):
-        target = self.base / "src3"
+        target = self.sources / "src3"
         target.mkdir()
         (target / "w.txt").write_bytes(b"a\r\nb\r\n")
         head = self.ws.import_directory(self.boss, "z", target)
@@ -332,9 +337,10 @@ class TestProtections(LiveCase):
 
     def test_view_hides_secrets_and_projection_drops_removed_files(self):
         head = self.project({"m.py": b"x", ".env": b"K=1", "data/a.db": b"d", "keep.txt": b"k"})
-        view = self.ws.view(self.b, "p", self.base / "vista")
+        view = self.ws.view(self.b, "p", "vista")
         self.assertEqual(sorted(view["hidden"]), [".env", "data/a.db"])
-        self.assertFalse((self.base / "vista" / ".env").exists())
+        self.assertTrue((Path(view["path"]) / "keep.txt").exists())
+        self.assertFalse((Path(view["path"]) / ".env").exists())
         out = self.base / "proj"
         self.ws.project("p", out)
         self.assertTrue((out / "keep.txt").exists())
@@ -352,7 +358,7 @@ class TestVerificationAndApproval(LiveCase):
             "transaction_id"
         ]
         self.ws.reconcile(self.a, tid)
-        result = self.ws.verify(self.a, tid)
+        result = self.ws.verify(self.checker, tid)
         self.assertEqual((result["state"], result["code"]), ("REJECTED", "GATE_FAILED"))
         self.assertEqual({r["executor"] for r in result["receipts"]}, {"gateway"})
         self.assertEqual(code_of(self.ws.approve, self.boss, tid, "capo"), "APPROVAL_REQUIRED")
@@ -361,7 +367,7 @@ class TestVerificationAndApproval(LiveCase):
         head = self.project()
         tid = self.propose(self.a, head, {"n.txt": b"1"}, "k", tests=["ok"])["transaction_id"]
         self.ws.reconcile(self.a, tid)
-        self.ws.verify(self.a, tid)
+        self.ws.verify(self.checker, tid)
         candidate = self.ws.proposal(tid)["candidate_hash"]
         rows = self.ws.receipts(tid)
         self.assertEqual({r["candidate_hash"] for r in rows}, {candidate})
@@ -371,7 +377,7 @@ class TestVerificationAndApproval(LiveCase):
         head = self.project()
         tid = self.propose(self.a, head, {"n.txt": b"1"}, "k")["transaction_id"]
         self.ws.reconcile(self.a, tid)
-        self.ws.verify(self.a, tid)
+        self.ws.verify(self.checker, tid)
         self.assertEqual(code_of(self.ws.approve, self.boss, tid, "a"), "APPROVAL_REQUIRED")
         self.assertEqual(code_of(self.ws.approve, self.boss, tid, "intruso"), "APPROVAL_REQUIRED")
         self.assertEqual(code_of(self.ws.promote, self.a, tid), "APPROVAL_REQUIRED")
@@ -384,7 +390,7 @@ class TestVerificationAndApproval(LiveCase):
         self.ws.set_spec(self.boss, "p", "S1", "versione uno")
         tid = self.propose(self.a, head, {"n.txt": b"1"}, "k", spec_id="S1")["transaction_id"]
         self.ws.reconcile(self.a, tid)
-        self.ws.verify(self.a, tid)
+        self.ws.verify(self.checker, tid)
         self.ws.approve(self.boss, tid, "capo")
         self.ws.set_spec(self.boss, "p", "S1", "versione due")
         self.assertEqual(self.ws.proposal(tid)["state"], "STALE")
@@ -396,7 +402,7 @@ class TestVerificationAndApproval(LiveCase):
         self.ws.set_spec(self.boss, "p", "S1", "uno")
         tid = self.propose(self.a, head, {"n.txt": b"1"}, "k", spec_id="S1")["transaction_id"]
         self.ws.reconcile(self.a, tid)
-        self.ws.verify(self.a, tid)
+        self.ws.verify(self.checker, tid)
         self.ws.approve(self.boss, tid, "capo")
         self.ws._conn.execute("UPDATE specs SET spec_hash='sha256:altro' WHERE spec_id='S1'")
         self.assertEqual(code_of(self.ws.promote, self.a, tid), "SPEC_STALE")

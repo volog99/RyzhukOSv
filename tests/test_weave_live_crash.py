@@ -28,7 +28,7 @@ class TestCrashRecovery(LiveCase):
     def _approved(self, head, key="k", writes=None):
         tid = self.propose(self.a, head, writes or {"n.txt": b"1"}, key)["transaction_id"]
         self.ws.reconcile(self.a, tid)
-        self.ws.verify(self.a, tid)
+        self.ws.verify(self.checker, tid)
         self.ws.approve(self.boss, tid, "capo")
         return tid
 
@@ -204,7 +204,7 @@ class TestVerificationRunner(LiveCase):
         head = self.project()
         tid = self.propose(self.a, head, {"n.txt": b"1"}, "k", tests=["env"])["transaction_id"]
         self.ws.reconcile(self.a, tid)
-        self.assertEqual(self.ws.verify(self.a, tid)["state"], "VERIFIED")
+        self.assertEqual(self.ws.verify(self.checker, tid)["state"], "VERIFIED")
 
     def test_the_candidate_is_what_the_command_sees_and_a_timeout_fails(self):
         from ryzhuk_os.weave_live_verify import GateCommand
@@ -225,9 +225,9 @@ class TestVerificationRunner(LiveCase):
             "transaction_id"
         ]
         self.ws.reconcile(self.a, one)
-        self.assertEqual(self.ws.verify(self.a, one)["state"], "VERIFIED")
+        self.assertEqual(self.ws.verify(self.checker, one)["state"], "VERIFIED")
         self.ws.reconcile(self.a, two)
-        result = self.ws.verify(self.a, two)
+        result = self.ws.verify(self.checker, two)
         self.assertEqual(result["code"], "GATE_FAILED")
         slow_receipt = [r for r in self.ws.receipts(two) if r["gate"] == "slow"][0]
         self.assertIn("tempo massimo", self.ws.blobs.get(slow_receipt["log_sha"]).decode())
@@ -240,7 +240,27 @@ class TestVerificationRunner(LiveCase):
         )
         tid = self.propose(self.a, head, {"n.txt": b"1"}, "k2", tests=["fail"])["transaction_id"]
         self.ws.reconcile(self.a, tid)
-        self.assertEqual(self.ws.verify(self.a, tid)["code"], "GATE_FAILED")
-        self.ws._conn.execute("DELETE FROM receipts")  # nemmeno cancellando le prove si promuove
-        self.assertEqual(code_of(self.ws.promote, self.a, tid), "APPROVAL_REQUIRED")
+        self.assertEqual(self.ws.verify(self.checker, tid)["code"], "GATE_FAILED")
         self.assertEqual(sorted(GATES), ["fail", "ok"])
+
+    def test_altered_or_missing_receipts_block_an_approved_promotion(self):
+        head = self.project()
+        tampering = (
+            "DELETE FROM receipts WHERE transaction_id=?",
+            "UPDATE receipts SET passed=0 WHERE transaction_id=? AND gate='ok'",
+            "UPDATE receipts SET candidate_hash='sha256:altro' WHERE transaction_id=?",
+            "UPDATE receipts SET executor='proponente' WHERE transaction_id=?",
+        )
+        for number, sql in enumerate(tampering):
+            with self.subTest(sql=sql):
+                tid = self.propose(
+                    self.a, head, {f"n{number}.txt": b"1"}, f"k{number}", tests=["ok"]
+                )
+                tid = tid["transaction_id"]
+                self.ws.reconcile(self.a, tid)
+                self.ws.verify(self.checker, tid)
+                self.ws.approve(self.boss, tid, "capo")
+                self.assertEqual(self.ws.proposal(tid)["state"], "APPROVED")
+                self.ws._conn.execute(sql, (tid,))
+                self.assertEqual(code_of(self.ws.promote, self.a, tid), "RECEIPT_MISMATCH")
+                self.assertEqual(self.ws.head("p"), head)
