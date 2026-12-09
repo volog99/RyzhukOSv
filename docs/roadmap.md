@@ -12,7 +12,7 @@ locali. Dettagli nel quaderno.
    + Synapse/Weave insieme; uffici siti e sportello clienti da eliminare con l'ok del capo sui file.
 3. **Spec «Plancia della squadra» approvato dal capo (08/12/2026)** (`docs/superpowers/specs/2026-12-08-plancia-squadra-design.md`).
 4. **Piano «Plancia della squadra» approvato dal capo (08/12/2026)** (`docs/superpowers/plans/2026-12-08-plancia-squadra.md`,
-   30 tappe S01–S25, una PR ciascuna, registro nel piano). S01 (PR #10) e S04 (PR #9) fatte il 09/12/2026. Prossimo passo: T2 (S02 e S03).
+   30 tappe S01–S25, una PR ciascuna, registro nel piano). S01 (PR #10), S04 (PR #9), S02 (PR #13) e S03 (PR #12) fatte il 09/12/2026. Prossimo passo: T3.
 
 ## Rischi della prima CI
 - Controlli attesi: 8, confermato sulla PR #3 (4 versioni di Python per push e pull_request, un solo workflow
