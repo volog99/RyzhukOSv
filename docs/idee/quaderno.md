@@ -55,6 +55,10 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   (PR #22); tenuti `structured` (lo adatta S14a) e `recovery_reuse` (lo adatta S20). Il codice delle idee grandi
   (simulazioni, evoluzione, PC-telefono, calcolo remoto, segreti) resta fino alla loro spec. Secondo giro rotta per rotta:
   studio in `docs/riuso/potatura-giro-2.md`; la cancellazione la decide il capo.
+- **09/12/2026 — Potatura, giro 2 (decisioni del capo):** (1) dal giro 2 non si toglie nessun modulo: `team_dev` e
+  `role_eval` sono idee grandi («evoluzione» e «modelli locali»), gli altri 4 valgono poco. (2) Le 91 rotte mai
+  chiamate si tolgono area per area dalla tappa che tocca l'area, con prova (grep dei chiamanti); le 24 d'ingresso
+  esterno restano.
 
 ## Domande aperte
 - **(09/12/2026, S02) Prezzo vero di FIM ed embedding:** `deepseek-chat` (FIM) e `text-embedding-3-small` (embedding) non hanno un prezzo nel calendario prezzi, quindi contano la stima pessimistica. Serve il prezzo vero da inserire nel calendario.
@@ -69,6 +73,21 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
 - **(09/12/2026, T4) Banali di S06 non corretti** (`weave_ibct.py`, `weave_gateway.py`): fine riga CRLF/LF misti riscrivono tutto il file; il ramo `expected_sha256` del gateway non verifica `base_text == current`; `approval_check` è chiamato prima del controllo di stato; `agent_id` non è normalizzato (strip); `current_text()` è riletto fuori dal `try` dopo la scrittura; l'fsync della cartella dopo `os.replace` dà REJECTED con «file intatto» ma il file è cambiato; l'id automatico `weave-tx-N` può collidere con id scelti. Per S07/S08.
 - **(09/12/2026, I13) Limite della guardia di rete:** un singolo file lanciato con `python -m unittest tests.test_x` non ha la guardia (vale con pytest e con `unittest discover`).
 - **(09/12/2026, T4) `mypy_baseline` nel pre-push:** non aggiunto, in locale supera 150 s (limite voluto 20 s). Da rivalutare se `mypy_baseline` diventa incrementale sui soli file toccati.
+- **(09/12/2026, T5) snake_case contro camelCase:** i campi degli eventi della squadra sono in snake_case (spec
+  sez. 6 e 9); gli eventi SSE vecchi e `board-post` usano camelCase. Da decidere prima di S14b.
+- **(09/12/2026, T5) Debito §12.5:** `IbctBook.verify` non sa chi ha eseguito i test, quindi un agente potrebbe
+  attestare i propri. Da cablare in S08/S10b con `record_test_run(executor=...)`.
+- **(09/12/2026, T5) Ganci in uscita (`GET /api/events/hooks`):** ripristinato come eccezione alla potatura: i ganci
+  già salvati continuano a partire con `events.dispatch`. L'URL è in chiaro e `event_hooks.secret` non è sigillato in
+  `store.py`: da sigillare o mascherare. `events.py` e `event_hooks` sono candidati a potatura (decisione del capo).
+- **(09/12/2026, T5) Schema `squad-event` fuori dal pacchetto:** se l'installazione non è editabile lo schema non
+  si trova; serve `package-data` in `pyproject.toml` (o lo schema dentro `ryzhuk_os/`).
+- **(09/12/2026, T5) Tipi mypy già rossi su `local_simulation_runtime.py`:** preesistenti, rossi anche prima di S07.
+  Da verificare se `tests_baseline` (`mypy_baseline`) li copre o se sono fuori dalla baseline.
+- **(09/12/2026, T5) Test bloccato dalla guardia di rete:** `TestCodeHttp::test_completion_is_available_over_http`
+  esce in rete (`api.deepseek.com`, `completion.fim_suggestions`) a file intero in locale; errore 48, da assegnare.
+- **(09/12/2026, T5) `weave_ibct.py` diviso:** le regole sono in `weave_rules.py` (762 + 263 righe);
+  `docs/architettura.md` aggiornato in questa chiusura.
 
 ## Domande chiuse (08/12/2026)
 - **09/12/2026 — Guardia di rete nei test:** chiusa, fatta in I13 (PR #20): `tests/guardia_rete.py` blocca ogni connessione verso host non locali in pytest e in `unittest discover`.
