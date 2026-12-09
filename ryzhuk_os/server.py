@@ -44,6 +44,7 @@ from . import (
     connectors,
     context_builder,
     control_center,
+    cost_governor,
     dashboard,
     design_tokens,
     division_bundle,
@@ -4398,22 +4399,28 @@ def _playground(_match, body, _query):
         if channel == "text":
             parts.append(text)
 
+    system = (body.get("system") or "").strip()
+    # S02: anche il playground passa dalla porta dei costi e finisce nel mese.
+    request = cost_governor.request_for(agent, tokens_in=max(800, (len(prompt) + len(system)) // 3))
     try:
-        usage = providers.run(
-            agent,
-            secret,
-            (body.get("system") or "").strip(),
-            [{"role": "user", "content": [{"text": prompt}]}],
-            on_chunk,
-            lambda: False,
-            lambda _p: None,
-        )
+        with cost_governor.Metered(STORE, request, agent=agent, purpose="playground") as meter:
+            meter.usage = usage = providers.run(
+                agent,
+                secret,
+                system,
+                [{"role": "user", "content": [{"text": prompt}]}],
+                on_chunk,
+                lambda: False,
+                lambda _p: None,
+            )
+    except cost_governor.CostDenied as denied:
+        return {"error": str(denied)}, 402
     except providers.ProviderError as error:
         return {"error": str(error)}, 502
     latency_ms = int((time.time() - started) * 1000)
     tokens_in = int(usage.get("tokensIn") or 0)
     tokens_out = int(usage.get("tokensOut") or 0)
-    cost_usd = float(usage.get("costUsd") or 0)
+    cost_usd = meter.cost_usd if meter.settlement else float(usage.get("costUsd") or 0)
     result = {
         "text": "".join(parts),
         "latencyMs": latency_ms,
@@ -6276,16 +6283,23 @@ def _offices_generate(_match, body, _query):
         if channel == "text":
             parts.append(text)
 
+    # S02: governata, non tolta (la toglie la tappa degli Uffici).
+    request = cost_governor.request_for(
+        agent, tokens_in=max(800, len(prompt) // 3), tokens_out=2000
+    )
     try:
-        usage = providers.run(
-            agent,
-            secret,
-            "",
-            [{"role": "user", "content": [{"text": prompt}]}],
-            on_chunk,
-            lambda: False,
-            lambda _p: None,
-        )
+        with cost_governor.Metered(STORE, request, agent=agent, purpose="uffici") as meter:
+            meter.usage = usage = providers.run(
+                agent,
+                secret,
+                "",
+                [{"role": "user", "content": [{"text": prompt}]}],
+                on_chunk,
+                lambda: False,
+                lambda _p: None,
+            )
+    except cost_governor.CostDenied as denied:
+        return {"error": str(denied)}, 402
     except providers.ProviderError as error:
         return {"error": str(error)}, 502
     draft = dashboard.parse_office_draft("".join(parts))

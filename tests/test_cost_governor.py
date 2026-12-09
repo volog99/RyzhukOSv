@@ -5,6 +5,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from ryzhuk_os import cost_governor, pricing
 from ryzhuk_os.store import Store
@@ -1021,6 +1022,129 @@ class TestLocalCustomProxyLimit(GuardCase):
         request = _request(("custom", "gpt-a-pagamento"), base_url="https://proxy.example.com")
         reservation = cost_governor.guard(self.store, request)
         self.assertEqual(reservation.estimate_source, "pessimistico")
+
+
+class _Http:
+    """`httpx.post` finto: risponde col corpo dato e conta le chiamate."""
+
+    def __init__(self, body: dict):
+        self.body = body
+        self.urls: list[str] = []
+
+    def __call__(self, url, **kwargs):
+        self.urls.append(url)
+        return mock.Mock(raise_for_status=lambda: None, json=lambda: self.body)
+
+
+class TestCallsOutsideTheHubCountInTheMonth(GuardCase):
+    """S02, criterio 4b: riassunto della missione, FIM ed embedding entrano nel mese.
+
+    Il playground e' provato col server vero in `tests/test_ryzhuk_os.py`
+    (`TestPromptVersioningHttp`).
+    """
+
+    def test_the_mission_summary_spends(self):
+        from types import SimpleNamespace
+
+        from ryzhuk_os import mission, providers
+
+        def fake_run(agent, secret, system, messages, on_chunk, *args, **kwargs):
+            on_chunk("riassunto")
+            return {"tokensIn": 1000, "tokensOut": 1000}
+
+        boss = {"provider": LISTED[0], "model": LISTED[1], "credentialId": ""}
+        owner = SimpleNamespace(store=self.store, boss=boss)
+        with mock.patch.object(providers, "run", fake_run):
+            text = mission.Mission._summarize_log(owner, "mosse passate")
+        self.assertEqual(text, "riassunto")
+        self.assertAlmostEqual(self.store.spent_month(), 0.03, places=6)
+        self.assertEqual(_open_ids(self.store), set())
+
+    def test_a_denied_mission_summary_is_empty_and_never_runs(self):
+        from types import SimpleNamespace
+
+        from ryzhuk_os import mission, providers
+
+        self.store.set_setting("governor.monthly_cap_eur", 0)
+        boss = {"provider": LISTED[0], "model": LISTED[1], "credentialId": ""}
+        owner = SimpleNamespace(store=self.store, boss=boss)
+        never = _NeverCalled()
+        with mock.patch.object(providers, "run", never):
+            self.assertEqual(mission.Mission._summarize_log(owner, "mosse"), "")
+        self.assertEqual(never.calls, 0)
+
+    def _fim(self, model: str, body: dict) -> tuple[list, _Http]:
+        from ryzhuk_os import completion
+
+        http = _Http(body)
+        credential = {"provider": "deepseek", "model": model}
+        with mock.patch("httpx.post", http):
+            out = completion.fim_suggestions(credential, "chiave", "def f(", ")", store=self.store)
+        return out, http
+
+    def test_fim_on_a_listed_model_spends(self):
+        usage = {"prompt_tokens": 300, "completion_tokens": 20}
+        body = {"choices": [{"text": "x"}], "usage": usage}
+        out, http = self._fim("deepseek-flash", body)
+        self.assertEqual(out, "x")
+        self.assertEqual(len(http.urls), 1)
+        expected = pricing.cost({"tokensIn": 300, "tokensOut": 20}, "deepseek", "deepseek-flash")
+        self.assertGreater(self.store.spent_month(), 0)
+        self.assertAlmostEqual(self.store.spent_month(), expected[0], places=6)
+        self.assertEqual(_open_ids(self.store), set())
+
+    def test_fim_with_an_unknown_price_does_not_start(self):
+        out, http = self._fim("deepseek-chat", {"choices": [{"text": "x"}]})
+        self.assertIsNone(out)
+        self.assertEqual(http.urls, [])  # resta il trigramma, niente spesa fantasma
+        self.assertEqual(_cost_rows(self.store), [])
+
+    def test_fim_over_the_cap_falls_back_to_the_trigram(self):
+        from ryzhuk_os import completion
+
+        self.store.set_setting("governor.monthly_cap_eur", 0)
+        pair = ({"provider": "deepseek", "model": "deepseek-flash"}, "chiave")
+        http = _Http({"choices": [{"text": "x"}]})
+        with (
+            mock.patch.object(completion, "_fim_credential", return_value=pair),
+            mock.patch("httpx.post", http),
+        ):
+            out = completion.complete(self.store, Path(tempfile.mkdtemp()), "a b a b a", 9)
+        self.assertEqual(http.urls, [])
+        self.assertNotEqual(out, ["x"])
+
+    def _embed(self, model: str, base: str, body: dict):
+        from ryzhuk_os import embeddings
+
+        http = _Http(body)
+        fn = embeddings.openai_embedder("chiave", model, base, store=self.store)
+        with mock.patch.object(embeddings.httpx, "post", http):
+            return fn("testo da indicizzare"), http
+
+    def test_an_embedding_on_a_listed_model_spends(self):
+        row = {"provider": "openai", "model": "emb-a-listino", "in": 2.0, "out": 0.0}
+        original = pricing.load_calendar
+        pricing.load_calendar = lambda: {"rows": [row]}
+        self.addCleanup(setattr, pricing, "load_calendar", original)
+        body = {"data": [{"embedding": [0.1]}], "usage": {"prompt_tokens": 1000}}
+        vector, http = self._embed("emb-a-listino", "https://api.openai.com/v1", body)
+        self.assertEqual(vector, [0.1])
+        self.assertAlmostEqual(self.store.spent_month(), 0.002, places=6)
+        self.assertEqual(_open_ids(self.store), set())
+
+    def test_an_embedding_with_an_unknown_price_does_not_start(self):
+        from ryzhuk_os import embeddings
+
+        with self.assertRaises(embeddings.PriceUnknown) as caught:
+            self._embed("text-embedding-3-small", "https://api.openai.com/v1", {})
+        self.assertIn("calendario prezzi", str(caught.exception))
+        self.assertEqual(_cost_rows(self.store), [])
+
+    def test_a_local_embedding_service_is_free(self):
+        body = {"data": [{"embedding": [0.3]}], "usage": {"prompt_tokens": 1000}}
+        vector, http = self._embed("qualunque", "http://127.0.0.1:8000/v1", body)
+        self.assertEqual(vector, [0.3])
+        self.assertEqual(self.store.spent_month(), 0)
 
 
 if __name__ == "__main__":

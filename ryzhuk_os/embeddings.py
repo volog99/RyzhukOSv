@@ -20,6 +20,8 @@ from typing import Any
 
 import httpx
 
+from . import cost_governor, pricing
+
 DIM = 256
 
 _embedder = None  # callable(text) -> list[float] | None, se vuoi un modello
@@ -101,29 +103,69 @@ def cosine(a: list[float], b: list[float]) -> float:
 # -- modelli veri ---------------------------------------------------------
 
 
+OPENAI_BASE = "https://api.openai.com/v1"
+
+
+class PriceUnknown(RuntimeError):
+    """Un modello a pagamento senza prezzo in listino: non si chiama."""
+
+
+def embedding_request(model: str, base_url: str, text: str):
+    """La domanda per la porta dei costi, o `PriceUnknown` se il prezzo non si sa.
+
+    Gli embedding partono per ogni pezzo indicizzato: a prezzo sconosciuto
+    ogni chiamata varrebbe la stima pessimistica e il tetto del mese finirebbe
+    in spesa fantasma. Un modello a pagamento senza listino quindi non parte
+    e si ripiega sul vettore deterministico, con il motivo nello stato.
+    """
+    base = (base_url or OPENAI_BASE).rstrip("/")
+    provider = "openai" if base == OPENAI_BASE else "custom"
+    if not cost_governor.is_free(provider, model, base) and pricing.rates(provider, model) is None:
+        raise PriceUnknown(
+            f"il modello di embedding {model} non ha un prezzo in listino: "
+            "aggiungilo al calendario prezzi per usarlo"
+        )
+    return cost_governor.GovernorRequest(
+        provider=provider,
+        model=model,
+        estimated_tokens_in=max(1, len(text) // 3),
+        estimated_tokens_out=0,
+        base_url=base,
+    )
+
+
 def openai_embedder(
     api_key: str,
     model: str = "text-embedding-3-small",
-    base_url: str = "https://api.openai.com/v1",
+    base_url: str = OPENAI_BASE,
+    *,
+    store,
 ):
     """Un modello di embedding OpenAI-compatibile, chiamato via HTTP.
 
     Vale per OpenAI e per qualunque servizio che parla la stessa forma di
-    `/embeddings` (DeepInfra, Fireworks, Together, un vLLM tuo).
+    `/embeddings` (DeepInfra, Fireworks, Together, un vLLM tuo). Ogni chiamata
+    passa dalla porta dei costi (S02): riserva prima, saldo dopo con i token
+    dichiarati dal servizio.
     """
     url = base_url.rstrip("/") + "/embeddings"
 
     def embed(text: str) -> list[float] | None:
         if not (text or "").strip():
             return None
-        response = httpx.post(
-            url,
-            headers={"Authorization": "Bearer " + api_key},
-            json={"model": model, "input": text},
-            timeout=20,
-        )
-        response.raise_for_status()
-        data = response.json().get("data") or []
+        request = embedding_request(model, base_url, text)
+        with cost_governor.Metered(store, request, purpose="embedding") as meter:
+            response = httpx.post(
+                url,
+                headers={"Authorization": "Bearer " + api_key},
+                json={"model": model, "input": text},
+                timeout=20,
+            )
+            response.raise_for_status()
+            body = response.json()
+            usage = body.get("usage") or {}
+            meter.usage = {"tokensIn": int(usage.get("prompt_tokens") or 0)}
+        data = body.get("data") or []
         return list(data[0]["embedding"]) if data else None
 
     return embed
@@ -160,7 +202,8 @@ def configure(store) -> None:
             openai_embedder(
                 key,
                 model or "text-embedding-3-small",
-                base or "https://api.openai.com/v1",
+                base or OPENAI_BASE,
+                store=store,
             ),
             provider="openai",
         )

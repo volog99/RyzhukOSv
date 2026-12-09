@@ -5537,7 +5537,10 @@ class TestEmbeddings(unittest.TestCase):
     """I modelli di embedding veri, con la rete simulata."""
 
     def test_openai_embedder_returns_the_vector(self):
-        fn = embeddings_module.openai_embedder("chiave")
+        # un servizio compatibile in locale: gratuito, la porta dei costi lo fa passare
+        fn = embeddings_module.openai_embedder(
+            "chiave", "m", "http://127.0.0.1:8000/v1", store=_temp_store()
+        )
         with mock.patch("ryzhuk_os.embeddings.httpx.post") as post:
             post.return_value = mock.Mock(
                 raise_for_status=lambda: None,
@@ -7591,6 +7594,45 @@ class TestPromptVersioningHttp(ServerCase):
         finally:
             self.server_module.STORE.delete_prompt(prompt["id"])
             self.server_module.STORE.delete_agent(agent["id"])
+
+    def _paid_playground(self, usage):
+        """Il playground su un modello a listino, con il servizio finto."""
+        calls = []
+
+        def fake_run(agent, secret, system, messages, on_chunk, *args, **kwargs):
+            calls.append(agent["model"])
+            on_chunk("ciao")
+            return dict(usage)
+
+        body = {"provider": "anthropic", "model": "claude-opus-5", "prompt": "ciao"}
+        with (
+            mock.patch.object(providers, "probe", return_value=(True, "")),
+            mock.patch.object(providers, "run", fake_run),
+        ):
+            status, out = self.call("POST", "/api/playground", body)
+        return status, out, calls
+
+    def test_the_playground_spends_in_the_month(self):
+        """S02: il playground passa dalla porta dei costi e la spesa entra nel mese."""
+        store = self.server_module.STORE
+        before = store.spent_month()
+        status, out, calls = self._paid_playground({"tokensIn": 1000, "tokensOut": 1000})
+        self.assertEqual(status, 200)
+        self.assertEqual(calls, ["claude-opus-5"])
+        self.assertAlmostEqual(out["costUsd"], 0.03, places=6)  # 5 + 25 $ per milione
+        self.assertAlmostEqual(store.spent_month() - before, 0.03, places=6)
+
+    def test_the_playground_over_the_cap_never_calls_the_model(self):
+        store = self.server_module.STORE
+        old_cap = store.setting("governor.monthly_cap_eur")
+        store.set_setting("governor.monthly_cap_eur", 0)
+        try:
+            status, out, calls = self._paid_playground({"tokensIn": 1, "tokensOut": 1})
+        finally:
+            store.set_setting("governor.monthly_cap_eur", old_cap)
+        self.assertEqual(status, 402)
+        self.assertEqual(calls, [])
+        self.assertIn("tetto", out["error"])
 
 
 class TestProductivityHttp(ServerCase):
