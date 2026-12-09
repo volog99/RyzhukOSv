@@ -1069,19 +1069,33 @@ class Store:
     def _spent_since(self, start: dt.datetime) -> float:
         """La voce di costo del registro firmato e' la fonte (S01, registro unico).
 
-        I messaggi scritti prima che esistesse la voce nel registro restano
-        contati: vale la cifra piu' alta fra le due somme, mai la piu' bassa.
+        I messaggi scritti prima della prima voce di costo del registro (dati
+        di prima di S01) si sommano al registro: nel mese del passaggio non si
+        perde ne' la spesa vecchia ne' quella scritta solo nel registro.
         """
         since = start.timestamp()
-        row = (
-            self._row(
-                "SELECT COALESCE(SUM(cost_usd), 0) AS spesa FROM messages WHERE created_at >= ?",
-                (since,),
+        first = self.ledger.first_cost_at()
+        if first is None:
+            row = (
+                self._row(
+                    "SELECT COALESCE(SUM(cost_usd), 0) AS spesa FROM messages"
+                    " WHERE created_at >= ?",
+                    (since,),
+                )
+                or {}
             )
-            or {}
-        )
-        from_messages = float(row.get("spesa", 0) or 0)
-        return round(max(self.ledger.spent_since(since), from_messages), 6)
+            from_messages = float(row.get("spesa", 0) or 0)
+        else:
+            # Un messaggio che ha gia' la sua voce nel registro non conta due volte.
+            rows = self._rows(
+                "SELECT id, cost_usd FROM messages"
+                " WHERE created_at >= ? AND created_at < ? AND cost_usd > 0",
+                (since, first),
+            )
+            from_messages = sum(
+                float(row["cost_usd"] or 0) for row in rows if not self.ledger.has_cost(row["id"])
+            )
+        return round(self.ledger.spent_since(since) + from_messages, 6)
 
     def record_cost(self, entry, agent: dict | None = None) -> None:
         """Una voce di costo chiusa da `cost_governor.settle()`: archivio e registro firmato."""
@@ -1656,6 +1670,19 @@ class Store:
         # li' dove il taglio e' avvenuto e non in fondo: altrimenti la coda
         # tenuta apposta finirebbe prima di lui, cioe' fuori dal contesto.
         created = _now() if created_at is None else float(created_at)
+        # S01: la spesa che entra nel registro costi. Un prezzo sconosciuto su
+        # un servizio a pagamento vale la stima pessimistica, mai zero; il
+        # messaggio tiene la cifra arrivata e la sua origine.
+        spend = round(max(0.0, float(cost_usd or 0)), 6)
+        spend_source = cost_source
+        if cost_source == "sconosciuto":
+            from . import cost_governor
+
+            if not cost_governor.is_free(provider, model):
+                spend = cost_governor.pessimistic_cost_usd(
+                    {"tokensIn": tokens_in, "tokensOut": tokens_out}
+                )
+                spend_source = "pessimistico"
         with self._lock:
             self._db.execute(
                 "INSERT INTO messages (id, thread, role, author, agent_id, text,"
@@ -1703,8 +1730,8 @@ class Store:
                         tokens_out,
                         cache_read,
                         price_window,
-                        str(round(cost_usd, 6)),
-                        str(round(cost_usd, 6)),
+                        str(spend),
+                        str(spend),
                         1 if escalated else 0,
                         reason,
                         behavior_audit,
@@ -1725,9 +1752,9 @@ class Store:
                     input_tokens=int(tokens_in or 0),
                     output_tokens=int(tokens_out or 0),
                     cached_tokens=int(cache_read or 0),
-                    estimated_cost=Decimal(str(round(max(0.0, cost_usd or 0), 6))),
-                    actual_cost=Decimal(str(round(max(0.0, cost_usd or 0), 6))),
-                    cost_source=cost_source,
+                    estimated_cost=Decimal(str(spend)),
+                    actual_cost=Decimal(str(spend)),
+                    cost_source=spend_source,
                 ),
                 agent={"id": agent_id, "name": author, "provider": provider, "model": model}
                 if agent_id

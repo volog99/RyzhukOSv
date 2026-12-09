@@ -84,6 +84,7 @@ class Ledger:
         self._last = self._read_last()
         self._size = self.path.stat().st_size if self.path.exists() else 0
         self._costs: list[tuple[float, float]] = []
+        self._cost_ids: set[str] = set()
         self._costs_offset = 0
 
     # -- chiave --------------------------------------------------------
@@ -221,13 +222,25 @@ class Ledger:
             self._scan_costs()
             return round(sum(usd for at, usd in self._costs if at >= since), 6)
 
+    def first_cost_at(self) -> float | None:
+        """L'istante (epoch) della prima voce di costo, None se non ce n'e'."""
+        with self._lock:
+            self._scan_costs()
+            return min((at for at, _ in self._costs), default=None)
+
+    def has_cost(self, entry_id: str) -> bool:
+        """Quella voce (per esempio l'id di un messaggio) ha gia' il suo costo qui?"""
+        with self._lock:
+            self._scan_costs()
+            return bool(entry_id) and str(entry_id)[:64] in self._cost_ids
+
     def _scan_costs(self) -> None:
         if not self.path.exists():
-            self._costs, self._costs_offset = [], 0
+            self._costs, self._cost_ids, self._costs_offset = [], set(), 0
             return
         size = self.path.stat().st_size
         if size < self._costs_offset:
-            self._costs, self._costs_offset = [], 0
+            self._costs, self._cost_ids, self._costs_offset = [], set(), 0
         if size == self._costs_offset:
             return
         with self.path.open("rb") as handle:
@@ -241,8 +254,10 @@ class Ledger:
                 row = json.loads(line.decode("utf-8", errors="replace"))
                 if row.get("action") != COST_ACTION:
                     continue
-                usd = float(json.loads(row.get("detail") or "{}").get("usd") or 0)
+                detail = json.loads(row.get("detail") or "{}")
+                usd = float(detail.get("usd") or 0)
                 self._costs.append((float(row.get("at") or 0), max(0.0, usd)))
+                self._cost_ids.add(str(detail.get("id") or ""))
             except (ValueError, TypeError, AttributeError):
                 continue
         self._costs_offset += end

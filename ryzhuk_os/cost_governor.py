@@ -165,8 +165,10 @@ def _dec(value: float) -> Decimal:
 # sconosciuti diventano una stima pessimistica, mai una chiamata gratis.
 
 FREE_PROVIDERS = frozenset({"ollama"})
-RESERVATION_TTL_S = 900  # una riserva aperta pesa sul tetto per 15 minuti
-_SETTLE_WINDOW_S = 24 * 3600  # e si puo' chiudere entro un giorno
+# Una riserva aperta pesa sul tetto finche' non e' chiusa e si puo' chiudere
+# per un giorno: un lavoro a piu' giri non la perde dopo pochi minuti.
+RESERVATION_TTL_S = 24 * 3600
+_SETTLE_WINDOW_S = RESERVATION_TTL_S
 FX_STALE_DAYS = 30
 _CAP_DEFAULT = 10.0
 _FX_DEFAULT = 1.0
@@ -176,6 +178,9 @@ _SIX = Decimal("0.000001")
 # id della riserva -> (store, riserva, agente minimo, istante di emissione)
 _OPEN: dict[str, tuple] = {}
 _OPEN_LOCK = threading.Lock()
+# id dell'archivio -> lucchetto che tiene insieme lettura della spesa,
+# controllo del tetto e inserimento della riserva (mai due `guard` a meta').
+_GUARD_LOCKS: dict[int, threading.Lock] = {}
 
 
 class CostGateError(ValueError):
@@ -253,12 +258,36 @@ def is_free(provider: str, model: str) -> bool:
     )
 
 
+def _rate(row, key: str, factor=1.0) -> float:
+    """Una tariffa positiva e finita, altrimenti 0 (OpenRouter usa -1 per «variabile»)."""
+    try:
+        value = float(row.get(key)) * max(1.0, float(factor or 1.0))
+    except (AttributeError, TypeError, ValueError):
+        return 0.0
+    return value if 0 < value < float("inf") else 0.0
+
+
 def _pessimistic_rates() -> dict:
-    """La tariffa piu' alta del listino, entrata e uscita prese separatamente."""
+    """La tariffa piu' alta che conosciamo, entrata e uscita prese separatamente.
+
+    Guarda il listino nel codice, il calendario prezzi e il listino OpenRouter
+    scaricato: un modello ignoto non costa meno del piu' caro di tutti.
+    """
     rows = [row for models in pricing.TABLE.values() for row in models.values()]
+    calendar = pricing.load_calendar() or {}
+    rows += [
+        {
+            "in": _rate(row, "in", row.get("offPeakMultiplier")),
+            "out": _rate(row, "out", row.get("offPeakMultiplier")),
+        }
+        for row in calendar.get("rows") or []
+        if isinstance(row, dict)
+    ]
+    with pricing.LOCK:
+        rows += list(pricing.DOWNLOADED.values())
     return {
-        "in": max(float(row["in"]) for row in rows),
-        "out": max(float(row["out"]) for row in rows),
+        "in": max(_rate(row, "in") for row in rows),
+        "out": max(_rate(row, "out") for row in rows),
     }
 
 
@@ -272,12 +301,18 @@ def pessimistic_cost_usd(usage: dict | None) -> float:
 
 
 def _open_usd(store, now: float) -> float:
+    """Dollari riservati e non ancora chiusi; le voci scadute si tolgono qui."""
     with _OPEN_LOCK:
+        for key in [key for key, entry in _OPEN.items() if now - entry[3] > RESERVATION_TTL_S]:
+            del _OPEN[key]
         return sum(
-            float(entry[1].estimated_cost_usd)
-            for entry in _OPEN.values()
-            if entry[0] is store and now - entry[3] < RESERVATION_TTL_S
+            float(entry[1].estimated_cost_usd) for entry in _OPEN.values() if entry[0] is store
         )
+
+
+def _guard_lock(store) -> threading.Lock:
+    with _OPEN_LOCK:
+        return _GUARD_LOCKS.setdefault(id(store), threading.Lock())
 
 
 def _agent_card(agent: dict | None) -> dict | None:
@@ -319,11 +354,22 @@ def guard(
     """La porta unica: riserva la spesa stimata prima della chiamata.
 
     `allow` lascia la riserva aperta (pesa sul tetto finche' `settle()` o
-    `release()` non la chiudono, al massimo 15 minuti); `ask` e `deny` non
-    riservano nulla e lasciano una riga nel registro firmato. Le regole di
+    `release()` non la chiudono, al massimo un giorno); `ask` e `deny` non
+    riservano nulla e lasciano una riga nel registro firmato. Lettura della
+    spesa, controllo e riserva stanno sotto un solo lucchetto per archivio:
+    due chiamate in parallelo vicine al tetto non passano tutte e due. Le regole di
     `estimate()` (escalation, zero_budget, tetti del giorno e della missione,
     soglia di conferma) restano tutte valide: il tetto del mese si aggiunge.
     """
+    with _guard_lock(store):
+        reservation = _decide(store, request, agent, purpose)
+    if reservation.decision != "allow":
+        _log_decision(store, reservation, agent)
+    return reservation
+
+
+def _decide(store, request: GovernorRequest, agent: dict | None, purpose: str) -> Reservation:
+    """Spesa del mese, controllo e riserva: si chiama solo col lucchetto dell'archivio."""
     when = request.when or dt.datetime.now(dt.timezone.utc)
     now = time.time()
     source, estimate_usd = _source_and_estimate(request, when)
@@ -369,8 +415,6 @@ def guard(
     if decision == "allow":
         with _OPEN_LOCK:
             _OPEN[reservation.id] = (store, reservation, _agent_card(agent), now)
-    else:
-        _log_decision(store, reservation, agent)
     return reservation
 
 

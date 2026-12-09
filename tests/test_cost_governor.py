@@ -479,5 +479,221 @@ class TestHubPassesThroughGuard(GuardCase):
         self.assertEqual(self.fake.calls, 0)
 
 
+# ------------------------------------- S01, revisione: le correzioni chieste
+
+
+def _open_ids(store) -> set:
+    with cost_governor._OPEN_LOCK:
+        return {key for key, entry in cost_governor._OPEN.items() if entry[0] is store}
+
+
+class _Answers:
+    """Un modello finto che risponde «fatto» oppure fallisce con una chiave sbagliata."""
+
+    def __init__(self, usage=None, error: bool = False):
+        self.usage = usage if usage is not None else {"tokensIn": 1000, "tokensOut": 1000}
+        self.error = error
+
+    def __call__(self, agent, secret, system, messages, on_chunk, *args, **kwargs):
+        if self.error:
+            from ryzhuk_os.providers import ProviderError
+
+            raise ProviderError("chiave non valida")
+        on_chunk("fatto")
+        return dict(self.usage)
+
+
+class HubCase(GuardCase):
+    def setUp(self):
+        super().setUp()
+        from ryzhuk_os import providers
+        from ryzhuk_os.hub import Hub
+
+        self.hub = Hub(self.store, lambda _event: None)
+        original_run = providers.run
+        self.addCleanup(setattr, providers, "run", original_run)
+
+    def _answer(self, provider_model, fake) -> dict:
+        from ryzhuk_os import providers
+
+        providers.run = fake
+        agent = self.store.add_agent(
+            name="Dora", kind="api", provider=provider_model[0], model=provider_model[1]
+        )
+        thread = "agent:" + agent["id"]
+        self.store.add_message(thread, "user", "Operatore", "ciao")
+        self.hub._start(thread, agent, self.hub._private_turn, wait=True)
+        return agent
+
+
+class TestUnknownPriceCountsWithoutSettle(HubCase):
+    """Punto 1: un modello fuori listino, nessun settle, il tetto lo conta comunque."""
+
+    def test_add_message_writes_the_pessimistic_figure_never_zero(self):
+        self.store.add_message(
+            "t",
+            "agent",
+            "Dora",
+            "ok",
+            cost_usd=0.0,
+            cost_source="sconosciuto",
+            provider=UNKNOWN[0],
+            model=UNKNOWN[1],
+            tokens_in=10,
+            tokens_out=10,
+        )
+        self.assertGreater(self.store.spent_month(), 0)
+        self.assertEqual(
+            self.store.spent_month(),
+            cost_governor.pessimistic_cost_usd({"tokensIn": 10, "tokensOut": 10}),
+        )
+        self.assertIn('"src":"pessimistico"', _cost_rows(self.store)[0]["detail"])
+
+    def test_a_free_model_without_a_price_stays_at_zero(self):
+        self.store.add_message(
+            "t",
+            "agent",
+            "Olga",
+            "ok",
+            cost_source="sconosciuto",
+            provider="ollama",
+            model="qwen3.5:9b",
+        )
+        self.assertEqual(self.store.spent_month(), 0)
+
+    def test_an_unknown_model_through_the_hub_counts_after_the_reservation_closes(self):
+        self._answer(UNKNOWN, _Answers())
+        self.assertEqual(_open_ids(self.store), set())
+        spent = self.store.spent_month()
+        self.assertGreater(spent, 0)
+        self.store.set_setting("governor.monthly_cap_eur", spent)
+        self.assertEqual(cost_governor.guard(self.store, _request()).decision, "deny")
+
+
+class TestNoDoubleCount(HubCase):
+    """Punto 3: il costo vero scritto chiude la riserva; le voci scadute si tolgono."""
+
+    def test_after_a_reply_the_month_counts_the_real_cost_once(self):
+        self._answer(LISTED, _Answers({"tokensIn": 1000, "tokensOut": 1000}))
+        self.assertEqual(_open_ids(self.store), set())
+        self.assertAlmostEqual(self.store.spent_month(), 0.03, places=6)
+        after = cost_governor.guard(self.store, _request())
+        self.assertAlmostEqual(float(after.month_spent_eur), 0.03, places=6)
+
+    def test_a_failed_call_closes_its_reservation(self):
+        self._answer(LISTED, _Answers(error=True))
+        self.assertEqual(_open_ids(self.store), set())
+
+    def test_expired_entries_are_removed(self):
+        reservation = cost_governor.guard(self.store, _request())
+        with cost_governor._OPEN_LOCK:
+            entry = cost_governor._OPEN[reservation.id]
+            stale = time.time() - cost_governor.RESERVATION_TTL_S - 1
+            cost_governor._OPEN[reservation.id] = entry[:3] + (stale,)
+        self.assertEqual(cost_governor._open_usd(self.store, time.time()), 0)
+        self.assertNotIn(reservation.id, _open_ids(self.store))
+
+
+class TestLongJobsKeepTheirReservation(GuardCase):
+    """Punto 4: una riserva pesa sul tetto finche' si puo' ancora chiudere."""
+
+    def test_a_reservation_older_than_15_minutes_still_counts_and_settles(self):
+        reservation = cost_governor.guard(self.store, _request())
+        with cost_governor._OPEN_LOCK:
+            entry = cost_governor._OPEN[reservation.id]
+            cost_governor._OPEN[reservation.id] = entry[:3] + (time.time() - 3600,)
+        self.assertEqual(
+            cost_governor._open_usd(self.store, time.time()),
+            float(reservation.estimated_cost_usd),
+        )
+        cost_governor.settle(reservation, {"tokensIn": 1, "tokensOut": 1})
+
+    def test_the_reservation_lasts_as_long_as_the_settle_window(self):
+        self.assertEqual(cost_governor.RESERVATION_TTL_S, 24 * 3600)
+
+
+class TestGuardIsAtomic(GuardCase):
+    """Punto 2: due chiamate vicine al tetto, in parallelo: ne passa una sola."""
+
+    def test_two_threads_near_the_cap_only_one_passes(self):
+        import threading
+
+        cost = float(cost_governor.guard(self.store, _request()).estimated_cost_usd)
+        cost_governor.forget_reservations(self.store)
+        self.store.set_setting("governor.monthly_cap_eur", cost * 1.5)
+        barrier = threading.Barrier(2)
+        original = self.store.spent_month
+
+        def slow_spent_month(*args, **kwargs):
+            try:
+                barrier.wait(timeout=0.5)  # senza lucchetto le due letture si incrociano
+            except threading.BrokenBarrierError:
+                pass
+            return original(*args, **kwargs)
+
+        self.store.spent_month = slow_spent_month
+        decisions: list = []
+        workers = [
+            threading.Thread(
+                target=lambda: decisions.append(
+                    cost_governor.guard(self.store, _request()).decision
+                )
+            )
+            for _ in range(2)
+        ]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=10)
+        self.assertEqual(sorted(decisions), ["allow", "deny"])
+
+
+class TestTransitionMonth(GuardCase):
+    """Punto 5: registro piu' messaggi scritti prima della prima voce di costo."""
+
+    def test_old_messages_and_ledger_only_costs_add_up(self):
+        self.store.add_message("t", "agent", "Dora", "vecchio", cost_usd=0.5)
+        time.sleep(0.01)  # la voce del registro viene dopo il messaggio vecchio
+        cost_governor.record_unconfirmed(self.store.ledger, "wo-1", "op")
+        self.store.add_message("t", "agent", "Dora", "", cost_usd=0.25, cost_source="listino")
+        expected = 0.5 + cost_governor.pessimistic_cost_usd({}) + 0.25
+        self.assertAlmostEqual(self.store.spent_month(), expected, places=6)
+
+    def test_without_ledger_costs_every_message_counts(self):
+        self.store.add_message("t", "agent", "Dora", "vecchio", cost_usd=0.5)
+        self.assertAlmostEqual(self.store.spent_month(), 0.5, places=6)
+
+
+class TestPessimisticRatesCoverEveryList(unittest.TestCase):
+    """Punto 6: il massimo guarda listino, calendario e listino OpenRouter scaricato."""
+
+    def test_the_downloaded_list_raises_the_maximum(self):
+        with pricing.LOCK:
+            saved = dict(pricing.DOWNLOADED)
+            pricing.DOWNLOADED.clear()
+            pricing.DOWNLOADED.update(
+                {
+                    "caro/modello": {"in": 900.0, "out": 2000.0},
+                    "openrouter/auto": {"in": -1000000.0, "out": -1000000.0},
+                }
+            )
+
+        def restore():
+            with pricing.LOCK:
+                pricing.DOWNLOADED.clear()
+                pricing.DOWNLOADED.update(saved)
+
+        self.addCleanup(restore)
+        self.assertEqual(cost_governor._pessimistic_rates(), {"in": 900.0, "out": 2000.0})
+
+    def test_the_calendar_raises_the_maximum(self):
+        original = pricing.load_calendar
+        pricing.load_calendar = lambda: {
+            "rows": [{"provider": "x", "model": "y", "in": 700, "out": 800}, {"in": "rotto"}]
+        }
+        self.addCleanup(setattr, pricing, "load_calendar", original)
+        self.assertEqual(cost_governor._pessimistic_rates(), {"in": 700.0, "out": 800.0})
+
+
 if __name__ == "__main__":
     unittest.main()
