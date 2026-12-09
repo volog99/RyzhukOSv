@@ -532,7 +532,7 @@ class Mission:
         path = (action.get("percorso") or action.get("file") or "").strip()
         try:
             if path:
-                data = project_files.read(self._root(), path)
+                data = project_files.read_for_model(self._root(), path)
                 if data.get("binary"):
                     return (
                         f"errore: {path} e' un file binario ({data.get('why') or data.get('size')})"
@@ -547,6 +547,8 @@ class Mission:
                 if entries
                 else "ok: nessun file nel progetto"
             )
+        except project_files.Reserved:
+            return f"errore: {path} e' un {project_files.RISERVATO}"
         except project_files.FileError as error:
             return f"errore: {error}"
 

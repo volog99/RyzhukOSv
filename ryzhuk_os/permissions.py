@@ -207,6 +207,17 @@ CAPABILITIES: list[Capability] = [
         danger=2,
     ),
     Capability(
+        "fuori_recinto",
+        "Strumenti",
+        "Comandi fuori dal recinto",
+        "Con Docker spento i comandi scelti da un modello (terminale degli agenti,"
+        " agenti CLI creati da una missione) girano sul tuo computer, con i tuoi"
+        " permessi, e possono leggere anche data/ della plancia. Ogni comando"
+        " chiede il tuo si'; acceso, passano tutti senza chiedere.",
+        default=ASK,
+        danger=2,
+    ),
+    Capability(
         "codice",
         "Strumenti",
         "Modificare Ryzhuk OS",

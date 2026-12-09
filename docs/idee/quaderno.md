@@ -128,6 +128,53 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   avrebbe un token suo; consigliato farlo in S14b (insieme al pulsante «Approva piano» con `planHash`). Se non si fa,
   chi ha il token può approvare comunque dalla rotta della Inbox: il rischio non cresce, ma la regola «solo il capo»
   non è dimostrabile.
+- **(09/12/2026, PG0a) Limiti del recinto degli agenti** (`ryzhuk_os/enclosure.py`; prova in
+  `tests/test_recinto.py`):
+  - la barriera vera c'è solo con Docker acceso: i comandi scelti da un modello girano nel contenitore, con montata
+    solo la cartella di lavoro. Con Docker spento ogni comando chiede il sì del capo (permesso `fuori_recinto`, di
+    base «chiede»); se il capo lo accende, i comandi girano con i suoi permessi e possono leggere `data/`;
+  - una CLI aggiunta dal capo (agente `terminal` senza `createdBy`) gira fuori dal contenitore: le si toglie la
+    plancia come cartella, ma con un percorso assoluto legge ancora `data/fernet.key`
+    (`test_limite_una_cli_del_capo_non_claude_legge_ancora_con_percorso_assoluto`);
+  - Claude Code riceve con `--settings` i deny `Read`/`Edit` su `data/**` e sulla radice della plancia. Per la
+    documentazione ufficiale (https://code.claude.com/docs/en/permissions.md) quei deny non fermano un sottoprocesso
+    (uno script Python o Node che apre il file da sé): serve il sandbox di Claude Code o Docker;
+  - «comandi» (B10, `run_commands`) con `shellCwd` sulla radice resta fuori da PG0a: `cat` consentito può leggere
+    `data/`. Per la tappa che tocca `tools.py`;
+  - `provider_executor.py` (`_run_terminal`, senza gate) è usato solo da `scripts/weave_real_provider_smoke.py`, non
+    dalla plancia; se entra nella plancia deve passare dal recinto;
+  - la cartella di lavoro non sta mai dentro la plancia né su un percorso di rete (`\\server`, `\\?\`); un modello
+    lavora solo nella cartella del progetto o nella sua cartella vuota. Chi usa il repo di Ryzhuk OS come cartella
+    del progetto ha gli agenti `terminal` nella cartella vuota per agente;
+  - un comando oltre 2000 caratteri non si approva: si rifiuta, mai tagliato. Con Docker spento un agente scelto da
+    un modello non può mettere `{prompt}` negli argomenti (il prompt arriva solo su stdin);
+  - i file riservati si riconoscono anche nelle varianti di Windows (punto o spazio finale, `:flusso` NTFS, nome
+    corto 8.3, collegamenti) con l'unica lettura per i modelli `files.read_for_model` (menzioni, missione, indice,
+    completamento; niente FIM per un file riservato).
+  - lancio sull'host (`enclosure.host_argv`): l'eseguibile si cerca solo nelle cartelle assolute del PATH (mai nella
+    cartella di lavoro, anche `NoDefaultCurrentDirectoryInExePath=1` per i figli); un percorso relativo si rifiuta.
+    `cmd` (`/d /s /c`) solo per `.bat`/`.cmd` trovati nel PATH o per `cmd` esplicito, e allora niente `{prompt}`
+    negli argomenti né caratteri `& | < > ^ % "` o a capo. Claude Code del capo parte con `--setting-sources user`
+    (https://code.claude.com/docs/en/cli-reference.md): ignora `.claude/settings.json` e `settings.local.json` del
+    progetto, dove un modello potrebbe aver scritto hook; con `--strict-mcp-config` (`claude --help`: «Only use MCP
+    servers from --mcp-config») ignora anche `.mcp.json` del progetto e i server MCP dell'utente: chi li vuole li
+    passa nel comando con `--mcp-config <file>`;
+  - anche il terminale degli agenti e quello del capo (`terminal.py`, ogni shell) partono con
+    `NoDefaultCurrentDirectoryInExePath=1`: `git` non lancia un `git.bat` scritto nella cartella. Nel terminale cmd
+    un file della cartella si lancia con `.\nome.bat`;
+  - scelta: la cartella del progetto resta montata in scrittura per i modelli (devono scrivere codice). Il lancio
+    sull'host chiude solo la ricerca dell'eseguibile nella cartella e le impostazioni di progetto di Claude Code; un
+    programma del capo che legge la propria configurazione dalla cartella esegue ancora ciò che un modello ci ha
+    scritto. Residui scoperti:
+    - `.gemini/settings.json` del progetto (`mcpServers`) per la CLI Gemini;
+    - `node_modules/.bin` usato da `npx`;
+    - `conftest.py` caricato da `pytest`;
+    - hook di git e `core.fsmonitor` in `.git/config`;
+    - un comando del capo che è una shell (`bash -c`, `powershell`) con `{prompt}` messo da lui negli argomenti;
+    - il lancio di `docker` stesso, cercato come prima;
+    - rimedio vero: progetto montato in sola lettura o copia di lavoro separata per i modelli (decide il capo);
+  - da sistemare in una tappa che può toccare `index.html`: il suggerimento «Usa {prompt} negli argomenti» (riga
+    5637 circa) è falso per le CLI `.cmd`/`.bat` su Windows, dove `{prompt}` negli argomenti si rifiuta (solo stdin).
 
 ## Domande chiuse (08/12/2026)
 - **09/12/2026 — Guardia di rete nei test:** chiusa, fatta in I13 (PR #20): `tests/guardia_rete.py` blocca ogni connessione verso host non locali in pytest e in `unittest discover`.

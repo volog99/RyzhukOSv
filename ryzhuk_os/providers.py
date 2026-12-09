@@ -38,7 +38,7 @@ from collections.abc import Callable
 
 import httpx
 
-from . import local_model_profile, pricing
+from . import enclosure, local_model_profile, pricing
 from .tools import split_command
 
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
@@ -938,10 +938,17 @@ def _terminal(
         parts = split_command(command)
     else:
         parts = list(command)
+    prompt_in_args = any("{prompt}" in p for p in parts)
     parts = [p.replace("{prompt}", prompt) for p in parts]
-    if sys.platform.startswith("win"):
-        # CreateProcess cannot run a .cmd or .bat on its own; cmd /c can.
-        parts = ["cmd", "/c"] + parts
+    # PG0a: the enclosure picks the working folder (never inside the plancia),
+    # runs model-chosen commands in Docker or through the `fuori_recinto` gate
+    # (showing the real argv, `cmd /c` included), and adds the Claude Code deny
+    # rules. The argv it returns is the one that runs (a string only for a
+    # .bat/.cmd passed to cmd.exe with its own quoting).
+    try:
+        final, cwd, _confined = enclosure.prepare(agent, parts, prompt_in_args)
+    except enclosure.Refused as refused:
+        raise ProviderError(str(refused)) from None
     limit = float(params.get("timeoutSeconds") or TERMINAL_TIMEOUT)
     stream_json = bool(params.get("streamJson"))
     usage = {}
@@ -952,14 +959,15 @@ def _terminal(
     # The context manager is what closes stdin, stdout and stderr: without it
     # every reply leaks three file descriptors.
     with subprocess.Popen(
-        parts,
+        final,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
         errors="replace",
-        cwd=params.get("cwd") or None,
+        cwd=cwd,
+        env=enclosure.host_env(),
     ) as process:
         register(process)
         assert process.stdin is not None

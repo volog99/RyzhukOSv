@@ -62,7 +62,15 @@ def derive_event_kind(kind: str) -> str:
     deducibile; altrimenti 'other' (mai un valore inventato)."""
     if kind == "modello":
         return "model_call"
-    if kind in ("strumenti", "comandi", "codice", "desktop", "compiti", "terminale"):
+    if kind in (
+        "strumenti",
+        "comandi",
+        "codice",
+        "desktop",
+        "compiti",
+        "terminale",
+        "fuori_recinto",
+    ):
         return "tool_call"
     return "other"
 

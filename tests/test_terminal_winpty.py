@@ -21,7 +21,7 @@ def _fake_winpty(accepts: type) -> tuple[types.ModuleType, list]:
 
     class FakePtyProcess:
         @staticmethod
-        def spawn(argv, cwd=None, dimensions=None):
+        def spawn(argv, cwd=None, env=None, dimensions=None):
             return FakeProc()
 
     module = types.ModuleType("winpty")

@@ -51,7 +51,9 @@ def available() -> bool:
     return _checked_ready
 
 
-def wrap(parts: list[str], cwd: str, strict: bool = False) -> list[str] | None:
+def wrap(
+    parts: list[str], cwd: str, strict: bool = False, interactive: bool = False
+) -> list[str] | None:
     """Il comando dentro Docker, o None se Docker non e' disponibile.
 
     La cartella di lavoro viene montata in /work: l'agente continua a vedere i
@@ -62,6 +64,9 @@ def wrap(parts: list[str], cwd: str, strict: bool = False) -> list[str] | None:
     Con `strict=True` un plugin non fidato viene rifiutato (fail-closed) invece
     di degradare al recinto di sola shell: l'isolamento e' una precondizione,
     non un'opzione (criterio 19).
+
+    `interactive=True` tiene aperto l'ingresso del contenitore (`-i`): serve a
+    chi manda il prompt su stdin o scrive comandi in una shell che resta su.
     """
     if not available():
         if strict:
@@ -71,6 +76,7 @@ def wrap(parts: list[str], cwd: str, strict: bool = False) -> list[str] | None:
         "docker",
         "run",
         "--rm",
+        *(["-i"] if interactive else []),
         f"--network={NETWORK}",
         "-w",
         "/work",

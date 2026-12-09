@@ -8419,6 +8419,8 @@ class TestTerminalAgent(HubCase):
 
     def test_a_command_runs_in_the_session_when_allowed(self):
         self.store.set_setting("cap.terminale", permissions.ON)
+        # PG0a: senza Docker la sessione e' fuori dal recinto e chiede il suo si'.
+        self.store.set_setting("cap.fuori_recinto", permissions.ON)
         agent = self.store.add_agent(name="Operaio")
 
         class FakeSession:
