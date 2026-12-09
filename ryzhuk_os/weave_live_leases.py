@@ -31,6 +31,13 @@ def _row(conn: sqlite3.Connection, claim_id: str) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM claims WHERE claim_id=?", (claim_id,)).fetchone()
 
 
+def _fetch(conn: sqlite3.Connection, claim_id: str) -> dict:
+    row = _row(conn, claim_id)
+    if row is None:
+        raise LiveError("CLAIM_EXPIRED", "Il claim non esiste piu'")
+    return _public(row)
+
+
 def _public(row: sqlite3.Row) -> dict:
     return {key: row[key] for key in row.keys()}
 
@@ -73,7 +80,7 @@ def _insert(conn, project_id, resource, owner, mode, head, ttl, now, task_id) ->
         (claim_id, project_id, resource, owner, mode, head, now + ttl, epoch,
          _next_token(conn, project_id), task_id, ACTIVE),
     )  # fmt: skip
-    return _public(_row(conn, claim_id))
+    return _fetch(conn, claim_id)
 
 
 def grant(conn, project_id, resource, owner, mode, head, task_id, ttl, now) -> dict:
@@ -92,7 +99,7 @@ def grant(conn, project_id, resource, owner, mode, head, task_id, ttl, now) -> d
             conn.execute(
                 "UPDATE claims SET lease_until=? WHERE claim_id=?", (now + ttl, other["claim_id"])
             )
-            return _public(_row(conn, other["claim_id"]))
+            return _fetch(conn, other["claim_id"])
         if modes_conflict(mode, other["mode"]):
             raise LiveError(
                 "POLICY_DENIED",
@@ -106,7 +113,7 @@ def heartbeat(conn, claim_id: str, owner: str, token: int, ttl: float, now: floa
     """Allunga il lease solo se il claim e' ancora vivo, e' di chi lo chiede e il token e' quello giusto."""
     row = check(conn, claim_id, owner, token, now)
     conn.execute("UPDATE claims SET lease_until=? WHERE claim_id=?", (now + ttl, row["claim_id"]))
-    return _public(_row(conn, claim_id))
+    return _fetch(conn, claim_id)
 
 
 def check(conn, claim_id: str, owner: str, token: int, now: float) -> sqlite3.Row:
@@ -127,7 +134,7 @@ def check(conn, claim_id: str, owner: str, token: int, now: float) -> sqlite3.Ro
 def release(conn, claim_id: str, owner: str, token: int, now: float) -> dict:
     row = check(conn, claim_id, owner, token, now)
     conn.execute("UPDATE claims SET state='released' WHERE claim_id=?", (row["claim_id"],))
-    return _public(_row(conn, claim_id))
+    return _fetch(conn, claim_id)
 
 
 def reassign(conn, claim_id: str, new_owner: str, ttl: float, now: float) -> dict:
