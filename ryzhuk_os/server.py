@@ -1176,6 +1176,9 @@ def _room_say(match, body, _query):
             plan_hash=str(body.get("planHash") or ""),
             actor_name=str(user.get("username") or ""),
         )
+        if result.get("error") and not from_panel():
+            # Pagina aperta prima di un riavvio: il cookie del pannello e' cambiato.
+            result = {**result, "error": result["error"] + ". " + squad_panel.PANEL_ONLY}
     else:
         result = HUB.room_say(match.group(1), text or "(vedi allegati)", attach)
         if body.get("thenTurn"):

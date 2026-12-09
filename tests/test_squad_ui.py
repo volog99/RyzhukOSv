@@ -219,6 +219,14 @@ class TestPanelTokenRoutes(SquadServerCase):
         ((_room, _text, kwargs),) = calls
         self.assertFalse(kwargs["from_owner"])
 
+    def test_a_refused_chat_ok_says_to_reload_the_panel(self):
+        status, body, _headers = self.request(
+            "POST", f"/api/rooms/{self.room['id']}/say", {"text": "Approva piano"}
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("solo il capo approva", body["error"])
+        self.assertIn("ricarica la pagina", body["error"])
+
     def test_the_mcp_token_is_refused_by_the_approval_route(self):
         status, body, calls = self._approve_calls(
             "POST", f"/api/squads/{self.room['id']}/plan/approve", {"planHash": "abc"}
