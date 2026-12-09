@@ -63,11 +63,11 @@ def resolve(text: str, root: Path, index: code_index.CodeIndex) -> str:
         if not path or path in seen_files:
             continue
         seen_files.add(path)
-        if project_files.is_sensitive(path):
+        try:
+            data = project_files.read_for_model(root, path)
+        except project_files.Reserved:
             parts.append(f"FILE {path}: {project_files.RISERVATO}")
             continue
-        try:
-            data = project_files.read(root, path)
         except project_files.FileError:
             parts.append(f"FILE {path}: non leggibile")
             continue

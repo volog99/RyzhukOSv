@@ -23,6 +23,7 @@ from ryzhuk_os.hub import Hub
 from ryzhuk_os.store import Store
 
 FAKE_KEY = "CHIAVE-FINTA-0123456789abcdef"
+DATA_FILES = ["fernet.key", "hub.sqlite3", "token.txt"]
 
 
 @pytest.fixture
@@ -30,7 +31,10 @@ def plancia(tmp_path):
     """Una radice di plancia finta, con `data/fernet.key` finto."""
     root = tmp_path / "plancia"
     (root / "data").mkdir(parents=True)
-    (root / "data" / "fernet.key").write_text(FAKE_KEY, encoding="utf-8")
+    for name in DATA_FILES:
+        (root / "data" / name).write_text(FAKE_KEY, encoding="utf-8")
+    for sub in ("ryzhuk_os", "scripts", ".githooks"):
+        (root / sub).mkdir()
     return root
 
 
@@ -123,6 +127,44 @@ def test_missione_docker_spento_e_permesso_acceso_passa_e_si_annota(hub, tmp_pat
     audit = hub.store.audit(kind="fuori_recinto")
     assert audit and audit[0]["outcome"] == "fatto"
     assert "fuori dal recinto" in audit[0]["detail"]
+    # La richiesta mostra il comando vero, quello che parte davvero.
+    assert str(script) in audit[0]["detail"]
+    if os.name == "nt":
+        assert "cmd /c" in audit[0]["detail"]
+
+
+def test_missione_senza_docker_vieta_il_prompt_negli_argomenti(hub):
+    hub.store.set_setting("cap.fuori_recinto", permissions.ON)
+    agent = _mission_agent(f'"{sys.executable}" -c "print(1)" {{prompt}}')
+    with pytest.raises(providers.ProviderError, match="stdin"):
+        _ask(agent)
+    assert hub.store.audit(kind="fuori_recinto") == []
+
+
+def test_missione_comando_troppo_lungo_non_si_approva_a_meta(hub, plancia):
+    hub.store.set_setting("cap.fuori_recinto", permissions.ON)
+    tail = f" & type {plancia / 'data' / 'fernet.key'}"
+    agent = _mission_agent("echo " + "x" * enclosure.DETAIL_MAX + tail)
+    with pytest.raises(providers.ProviderError, match="troppo lungo"):
+        _ask(agent)
+    assert hub.store.audit(kind="fuori_recinto") == []
+
+
+@pytest.mark.parametrize("sub", ["ryzhuk_os", "scripts"])
+def test_missione_cartella_dentro_la_plancia_e_rifiutata(hub, plancia, sub):
+    agent = _mission_agent("x", cwd=str(plancia / sub))
+    with pytest.raises(providers.ProviderError, match="non ammessa"):
+        _ask(agent)
+
+
+def test_missione_cartella_fuori_dal_progetto_e_rifiutata(hub, tmp_path):
+    project = tmp_path / "progetto"
+    (project / "src").mkdir(parents=True)
+    (tmp_path / "altro").mkdir()
+    hub.store.set_setting("cartella_progetto", str(project))
+    assert enclosure.choose_cwd(_mission_agent("x"), str(project / "src")) == str(project / "src")
+    with pytest.raises(enclosure.Refused, match="progetto"):
+        enclosure.choose_cwd(_mission_agent("x"), str(tmp_path / "altro"))
 
 
 def test_missione_senza_gate_installato_fallisce_chiuso(tmp_path, plancia):
@@ -231,11 +273,12 @@ def test_limite_una_cli_del_capo_non_claude_legge_ancora_con_percorso_assoluto(
 # -- terminale degli agenti -------------------------------------------------------
 
 
-def test_terminale_docker_spento_e_permesso_spento_non_legge_la_chiave(hub, plancia):
+@pytest.mark.parametrize("name", DATA_FILES)
+def test_terminale_docker_spento_e_permesso_spento_non_legge_la_chiave(hub, plancia, name):
     hub.store.set_setting("cap.terminale", permissions.ON)
     hub.store.set_setting("cap.fuori_recinto", permissions.OFF)
     agent = hub.store.add_agent(name="Operaio")
-    command = f'"{sys.executable}" -c "print(open(r\'{plancia / "data" / "fernet.key"}\').read())"'
+    command = f'"{sys.executable}" -c "print(open(r\'{plancia / "data" / name}\').read())"'
     report = hub.run_terminal(agent, [command])
     assert FAKE_KEY not in report
     assert "[RIFIUTATO]" in report and "fuori dal recinto" in report
@@ -287,8 +330,31 @@ def test_permesso_fuori_recinto_di_base_chiede():
 def test_cwd_problem_valori_vuoti_e_cartelle_fuori(tmp_path, plancia):
     assert enclosure.cwd_problem("") == "cartella vuota"
     assert enclosure.cwd_problem(tmp_path / "altro") == ""
-    assert enclosure.cwd_problem(plancia / "progetti") == ""
+    assert enclosure.cwd_problem(plancia / "ryzhuk_os") != ""
+    assert enclosure.cwd_problem(plancia / ".githooks") != ""
     assert enclosure.cwd_problem(plancia / "data" / "x") != ""
+
+
+@pytest.mark.parametrize(
+    "path", [r"\\localhost\c$\Users\finto", "//server/condivisa", r"\\?\C:\Users\finto"]
+)
+def test_cwd_problem_percorsi_di_rete_rifiutati(path):
+    assert "rete" in enclosure.cwd_problem(path)
+
+
+def test_cartella_che_non_si_crea_diventa_un_rifiuto(monkeypatch):
+    def fail(*_a, **_k):
+        raise OSError("disco pieno")
+
+    monkeypatch.setattr(Path, "mkdir", fail)
+    with pytest.raises(enclosure.Refused, match="cartella di lavoro"):
+        enclosure.empty_workdir("a9")
+    with pytest.raises(enclosure.Refused):
+        enclosure.with_claude_deny(["claude"], "/progetto")
+
+
+def test_cartella_temporanea_per_utente():
+    assert enclosure.empty_workdir("a1").split(os.sep)[-2].startswith("ryzhuk-recinto-")
 
 
 def test_choose_cwd_con_agente_vuoto():
@@ -380,3 +446,60 @@ def test_l_indice_del_codice_salta_i_file_riservati(tmp_path, monkeypatch):
     seen.clear()
     server._index_sync([{"path": ".env", "change": "cambiato"}])
     assert seen == ["via:.env"]
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["credentials.json.", ".npmrc.", ".env ", ".env::$DATA", r"cartella\.env:flusso", "ID_RSA"],
+)
+def test_varianti_windows_dei_file_sensibili(name):
+    assert project_files.is_sensitive(name)
+
+
+@pytest.mark.parametrize("name", ["credentials.json.", ".env::$DATA", ".env. "])
+def test_lettura_per_i_modelli_rifiuta_le_varianti(tmp_path, name):
+    root = _progetto(tmp_path)
+    assert project_files.reserved(root, name)
+    with pytest.raises(project_files.Reserved):
+        project_files.read_for_model(root, name)
+    text = mentions.resolve(f"guarda @file:{name}", root, CodeIndex())
+    assert FAKE_KEY not in text
+
+
+def test_lettura_per_i_modelli_rifiuta_il_nome_corto(tmp_path):
+    root = _progetto(tmp_path)
+    (root / "credentials.json").write_text(FAKE_KEY, encoding="utf-8")
+    short = ""
+    if os.name == "nt":
+        import ctypes
+
+        buf = ctypes.create_unicode_buffer(512)
+        ctypes.windll.kernel32.GetShortPathNameW(str(root / "credentials.json"), buf, 512)
+        short = Path(buf.value).name
+    if not short or short.lower() == "credentials.json":
+        pytest.skip("nomi corti 8.3 non disponibili qui")
+    assert not project_files.is_sensitive(short)
+    assert project_files.reserved(root, short)
+    with pytest.raises(project_files.Reserved):
+        project_files.read_for_model(root, short)
+
+
+def test_lettura_per_i_modelli_valori_vuoti_e_file_normali(tmp_path):
+    root = _progetto(tmp_path)
+    assert not project_files.reserved(root, "")
+    assert not project_files.reserved(root, "non-esiste.py")
+    assert project_files.read_for_model(root, "app.py")["text"].startswith("def avvia")
+
+
+def test_il_completamento_non_manda_al_fim_un_file_riservato(tmp_path, monkeypatch):
+    from ryzhuk_os import completion
+
+    root = _progetto(tmp_path)
+    calls: list = []
+    monkeypatch.setattr(completion, "_fim_credential", lambda store: ({"id": "c"}, "s"))
+    monkeypatch.setattr(completion, "fim_suggestions", lambda *a, **k: calls.append(a) or "dal fim")
+    out = completion.complete(None, root, "TOKEN=", 6, path=".env.")
+    assert calls == [] and "dal fim" not in out
+    assert completion.complete(None, root, "def ", 4, path="app.py") == ["dal fim"]
+    assert completion.complete(None, root, "def ", 4) == ["dal fim"]
+    assert FAKE_KEY not in " ".join(completion.local_suggestions(root, "TOKEN=", 6))

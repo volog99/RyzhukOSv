@@ -938,18 +938,16 @@ def _terminal(
         parts = split_command(command)
     else:
         parts = list(command)
+    prompt_in_args = any("{prompt}" in p for p in parts)
     parts = [p.replace("{prompt}", prompt) for p in parts]
-    # PG0a: the enclosure picks the working folder (never the plancia root or
-    # data/), runs model-chosen commands in Docker or through the
-    # `fuori_recinto` gate, and adds the Claude Code deny rules.
-    label = command if isinstance(command, str) else " ".join(command)
+    # PG0a: the enclosure picks the working folder (never inside the plancia),
+    # runs model-chosen commands in Docker or through the `fuori_recinto` gate
+    # (showing the real argv, `cmd /c` included), and adds the Claude Code deny
+    # rules. The argv it returns is the one that runs.
     try:
-        parts, cwd, confined = enclosure.prepare(agent, parts, label)
+        parts, cwd, _confined = enclosure.prepare(agent, parts, prompt_in_args)
     except enclosure.Refused as refused:
         raise ProviderError(str(refused)) from None
-    if sys.platform.startswith("win") and not confined:
-        # CreateProcess cannot run a .cmd or .bat on its own; cmd /c can.
-        parts = ["cmd", "/c"] + parts
     limit = float(params.get("timeoutSeconds") or TERMINAL_TIMEOUT)
     stream_json = bool(params.get("streamJson"))
     usage = {}

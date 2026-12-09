@@ -67,7 +67,10 @@ def _corpus(root: Path) -> str:
         for entry in project_files.tree(root):
             if entry.get("dir"):
                 continue
-            data = project_files.read(root, entry["path"])
+            try:
+                data = project_files.read_for_model(root, entry["path"])
+            except project_files.Reserved:
+                continue
             if data.get("binary") or not data.get("text"):
                 continue
             parts.append(data["text"])
@@ -156,8 +159,15 @@ def _fim_credential(store) -> tuple[dict, str] | None:
     return None
 
 
-def complete(store, root: Path, text: str, cursor: int, k: int = MAX_SUGGESTIONS) -> list[str]:
-    """Le continuazioni per il cursore: FIM se c'e' una chiave, trigramma sempre."""
+def complete(
+    store, root: Path, text: str, cursor: int, k: int = MAX_SUGGESTIONS, path: str = ""
+) -> list[str]:
+    """Le continuazioni per il cursore: FIM se c'e' una chiave, trigramma sempre.
+
+    Spec progetti 7.4: il testo di un file riservato (`path`) non va al FIM.
+    """
+    if path and project_files.reserved(root, path):
+        return local_suggestions(root, text, cursor, k)
     pair = _fim_credential(store)
     if pair is not None:
         cred, secret = pair

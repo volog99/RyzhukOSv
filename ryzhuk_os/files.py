@@ -45,9 +45,19 @@ SENSIBILI_SUFFISSI = (".pem", ".key", ".p12", ".pfx")
 ENV_AMMESSI = {".env.example", ".env.sample"}
 
 
+def _plain_name(path: str | Path) -> str:
+    """Il nome come lo apre Windows: senza `:flusso` NTFS, punti e spazi finali.
+
+    `credentials.json.`, `.env ` e `.env::$DATA` aprono lo stesso file di
+    `credentials.json` e `.env`: il confronto si fa sul nome che conta.
+    """
+    name = str(path or "").replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+    return name.split(":", 1)[0].rstrip(". ").lower()
+
+
 def is_sensitive(path: str | Path) -> bool:
     """Il file porta segreti (chiavi, credenziali, `.env`): non si legge per i modelli."""
-    name = Path(str(path or "")).name.lower()
+    name = _plain_name(path)
     if not name:
         return False
     if name in ENV_AMMESSI:
@@ -63,6 +73,10 @@ class FileError(RuntimeError):
     """Qualcosa che l'operatore deve leggere."""
 
 
+class Reserved(FileError):
+    """Il file porta segreti: a un modello non arriva."""
+
+
 def inside(root: Path, relative: str) -> Path:
     """Il percorso, se e' davvero dentro la cartella scelta."""
     wanted = (relative or "").strip().replace("\\", "/").lstrip("/")
@@ -74,6 +88,30 @@ def inside(root: Path, relative: str) -> Path:
     if any(part in NASCOSTE for part in path.parts):
         raise FileError("cartella riservata")
     return path
+
+
+def reserved(root: Path, relative: str) -> bool:
+    """Il file e' riservato: per il nome chiesto o per quello vero sul disco.
+
+    Il nome vero (`resolve`) riconduce i nomi corti 8.3 (`CREDEN~1.JSO`) e i
+    collegamenti al file a cui portano. Un percorso che non si risolve non e'
+    riservato qui: la lettura lo rifiuta comunque.
+    """
+    if is_sensitive(relative):
+        return True
+    if not str(relative or "").strip():
+        return False
+    try:
+        return is_sensitive(inside(root, relative).name)
+    except (FileError, OSError, ValueError):
+        return False
+
+
+def read_for_model(root: Path, relative: str) -> dict:
+    """L'unica lettura per i modelli: come `read`, ma mai un file riservato."""
+    if reserved(root, relative):
+        raise Reserved(RISERVATO)
+    return read(root, relative)
 
 
 def tree(root: Path) -> list[dict]:

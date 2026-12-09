@@ -209,12 +209,15 @@ def _index_sync(changes: list[dict] | None = None) -> None:
     if changes:
         for change in changes:
             path = change.get("path") or ""
-            if change.get("change") == "sparito" or project_files.is_sensitive(path):
-                # PG0a: un file riservato non entra mai nell'indice.
+            if change.get("change") == "sparito":
                 HUB.code_index.forget(path)
                 continue
             try:
-                data = project_files.read(root, path)
+                data = project_files.read_for_model(root, path)
+            except project_files.Reserved:
+                # PG0a: un file riservato non entra mai nell'indice.
+                HUB.code_index.forget(path)
+                continue
             except project_files.FileError:
                 continue
             if not data.get("binary") and data.get("text"):
@@ -222,9 +225,12 @@ def _index_sync(changes: list[dict] | None = None) -> None:
         return
     fresh = code_index.CodeIndex()
     for entry in project_files.tree(root):
-        if entry.get("dir") or project_files.is_sensitive(entry["path"]):
+        if entry.get("dir"):
             continue
-        data = project_files.read(root, entry["path"])
+        try:
+            data = project_files.read_for_model(root, entry["path"])
+        except project_files.Reserved:
+            continue  # PG0a: un file riservato non entra mai nell'indice.
         if not data.get("binary") and data.get("text"):
             fresh.index_file(entry["path"], data["text"])
     HUB.code_index = fresh
@@ -5501,7 +5507,8 @@ def _complete(_match, body, _query):
         cursor = int(body.get("cursor") or 0)
     except (TypeError, ValueError):
         cursor = 0
-    return {"suggestions": completion.complete(STORE, project_root(), text, cursor)}
+    path = str(body.get("path") or "")
+    return {"suggestions": completion.complete(STORE, project_root(), text, cursor, path=path)}
 
 
 @route("GET", "/api/skills")
