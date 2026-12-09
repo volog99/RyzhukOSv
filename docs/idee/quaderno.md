@@ -151,6 +151,15 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   - i file riservati si riconoscono anche nelle varianti di Windows (punto o spazio finale, `:flusso` NTFS, nome
     corto 8.3, collegamenti) con l'unica lettura per i modelli `files.read_for_model` (menzioni, missione, indice,
     completamento; niente FIM per un file riservato).
+  - lancio sull'host (`enclosure.host_argv`): l'eseguibile si cerca solo nelle cartelle assolute del PATH (mai nella
+    cartella di lavoro, anche `NoDefaultCurrentDirectoryInExePath=1` per i figli); un percorso relativo si rifiuta.
+    `cmd` (`/d /s /c`) solo per `.bat`/`.cmd` trovati nel PATH o per `cmd` esplicito, e allora niente `{prompt}`
+    negli argomenti né caratteri `& | < > ^ % "` o a capo. Claude Code del capo parte con `--setting-sources user`
+    (https://code.claude.com/docs/en/cli-reference.md): ignora `.claude/settings.json` e `settings.local.json` del
+    progetto, dove un modello potrebbe aver scritto hook;
+  - scelta: la cartella del progetto resta montata in scrittura per i modelli (devono scrivere codice); la difesa sta
+    nel lancio sull'host. Restano scoperti: un comando del capo che è una shell (`bash -c`, `powershell`) con
+    `{prompt}` messo da lui negli argomenti, e il lancio di `docker` stesso, cercato come prima.
 
 ## Domande chiuse (08/12/2026)
 - **09/12/2026 — Guardia di rete nei test:** chiusa, fatta in I13 (PR #20): `tests/guardia_rete.py` blocca ogni connessione verso host non locali in pytest e in `unittest discover`.

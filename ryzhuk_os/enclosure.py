@@ -243,11 +243,96 @@ def with_claude_deny(parts: list[str], cwd: str) -> list[str]:
         target.write_text(body, encoding="utf-8")
     except OSError:
         raise Refused(f"impossibile scrivere le regole di Claude Code in {target}") from None
-    return [parts[0], "--settings", str(target), *parts[1:]]
+    # `--setting-sources user` (cli-reference): niente `.claude/settings.json`
+    # del progetto, dove un modello puo' aver scritto hook che girano sull'host.
+    return [parts[0], "--settings", str(target), "--setting-sources", "user", *parts[1:]]
 
 
-def argv_text(parts: list[str]) -> str:
+# Caratteri che cmd interpreta anche dentro le virgolette di `list2cmdline`
+# (che protegge `"` con `\\"`, forma che cmd non conosce).
+CMD_SPECIAL = set('&|<>^%"\r\n')
+CMD_NAMES = {"cmd", "cmd.exe"}
+
+
+def host_env() -> dict:
+    """L'ambiente per un comando sull'host: cmd non cerca nella cartella corrente."""
+    return {**os.environ, "NoDefaultCurrentDirectoryInExePath": "1"}
+
+
+def resolve_executable(name: str) -> str:
+    """L'eseguibile assoluto, cercato solo nelle cartelle assolute del PATH.
+
+    Mai nella cartella di lavoro: li' un modello puo' aver scritto un
+    `claude.bat` finto. `shutil.which` su Python 3.10 per Windows mette la
+    cartella corrente in testa alla ricerca, quindi qui la ricerca e' a mano.
+    """
+    name = str(name or "").strip()
+    if not name:
+        raise Refused("comando vuoto")
+    if os.path.isabs(name):
+        return name
+    if "/" in name or "\\" in name:
+        raise Refused(
+            f"comando «{name}» con percorso relativo: usa un percorso assoluto o un nome nel PATH"
+        )
+    exts = [""]
+    if os.name == "nt":
+        known = [
+            e.lower() for e in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";") if e
+        ]
+        exts = [""] if os.path.splitext(name)[1].lower() in known else known
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        folder = folder.strip().strip('"')
+        if not folder or not os.path.isabs(folder):
+            continue
+        for ext in exts:
+            candidate = os.path.join(folder, name + ext)
+            if os.path.isfile(candidate) and (os.name == "nt" or os.access(candidate, os.X_OK)):
+                return candidate
+    raise Refused(f"comando «{name}» non trovato nel PATH")
+
+
+def _cmd_exe() -> str:
+    return os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "cmd.exe")
+
+
+def host_argv(parts: list[str], prompt_in_args: bool = False) -> list[str] | str:
+    """Il comando per l'host: eseguibile risolto, argomenti diretti, cmd solo se serve.
+
+    Su Windows un `.bat`/`.cmd` (o `cmd` scritto dal capo) passa da cmd, che
+    rilegge `& | < > ^ %` e le virgolette: li' `{prompt}` e quei caratteri si
+    rifiutano. Il resto parte senza shell, con l'argv cosi' com'e'.
+    """
+    if not parts:
+        raise Refused("comando vuoto")
+    exe = resolve_executable(parts[0])
+    args = [str(a) for a in parts[1:]]
+    if os.name != "nt":
+        return [exe, *args]
+    batch = Path(exe).suffix.lower() in (".bat", ".cmd")
+    if batch or Path(exe).name.lower() in CMD_NAMES:
+        if prompt_in_args:
+            raise Refused(
+                "il comando passa da cmd: il prompt arriva solo su stdin, "
+                "togli {prompt} dagli argomenti"
+            )
+        bad = next((a for a in [exe, *args] if CMD_SPECIAL & set(a)), None)
+        if bad is not None:
+            raise Refused(
+                "argomento con caratteri speciali di cmd (& | < > ^ % virgolette o a capo): "
+                f"«{bad[:80]}»"
+            )
+    if batch:
+        # /d: niente AutoRun; /s /c "...": cmd toglie solo le virgolette esterne.
+        inner = subprocess.list2cmdline([exe, *args])
+        return f'"{_cmd_exe()}" /d /s /c "{inner}"'
+    return [exe, *args]
+
+
+def argv_text(parts: list[str] | str) -> str:
     """La riga di comando che parte davvero, come la legge il capo."""
+    if isinstance(parts, str):
+        return parts
     if os.name == "nt":
         return subprocess.list2cmdline(parts)
     return shlex.join(parts)
@@ -255,14 +340,15 @@ def argv_text(parts: list[str]) -> str:
 
 def prepare(
     agent: dict, parts: list[str], prompt_in_args: bool = False
-) -> tuple[list[str], str, bool]:
+) -> tuple[list[str] | str, str, bool]:
     """Comando finale, cartella e «dentro il contenitore» per un agente `terminal`.
 
     Agente scelto da un modello: Docker se c'e', altrimenti il gate
-    `fuori_recinto` con il comando vero (anche `cmd /c` su Windows); in quel
-    caso `{prompt}` negli argomenti si rifiuta, perche' il prompt cambierebbe
-    il comando dopo l'approvazione. Agente del capo: cartella del progetto e
-    deny di Claude Code. Alza Refused con il motivo.
+    `fuori_recinto` con il comando vero; in quel caso `{prompt}` negli
+    argomenti si rifiuta, perche' il prompt cambierebbe il comando dopo
+    l'approvazione. Ogni comando sull'host parte da `host_argv` (eseguibile dal
+    PATH, mai dalla cartella; cmd solo per `.bat`/`.cmd`). Agente del capo:
+    cartella del progetto e deny di Claude Code. Alza Refused con il motivo.
     """
     model = model_chosen(agent)
     params = (agent or {}).get("params") or {}
@@ -276,10 +362,7 @@ def prepare(
                 "fuori dal recinto: con Docker spento il prompt arriva solo su stdin, "
                 "togli {prompt} dagli argomenti del comando"
             )
-    final = with_claude_deny(list(parts), cwd)
-    if os.name == "nt":
-        # CreateProcess non lancia da solo un .cmd o un .bat; cmd /c si'.
-        final = ["cmd", "/c", *final]
+    final = host_argv(with_claude_deny(list(parts), cwd), prompt_in_args)
     if model:
         outside(agent, f"{argv_text(final)} (cartella {cwd})")
     return final, cwd, False

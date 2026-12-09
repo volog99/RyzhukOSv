@@ -101,9 +101,9 @@ def _mission_agent(command, **params):
     }
 
 
-def _ask(agent):
+def _ask(agent, text="x"):
     chunks: list = []
-    providers.run(agent, "", "", [{"role": "user", "content": "x"}], chunks.append)
+    providers.run(agent, "", "", [{"role": "user", "content": text}], chunks.append)
     return "".join(chunks)
 
 
@@ -129,8 +129,7 @@ def test_missione_docker_spento_e_permesso_acceso_passa_e_si_annota(hub, tmp_pat
     assert "fuori dal recinto" in audit[0]["detail"]
     # La richiesta mostra il comando vero, quello che parte davvero.
     assert str(script) in audit[0]["detail"]
-    if os.name == "nt":
-        assert "cmd /c" in audit[0]["detail"]
+    assert os.path.normcase(sys.executable) in os.path.normcase(audit[0]["detail"])
 
 
 def test_missione_senza_docker_vieta_il_prompt_negli_argomenti(hub):
@@ -237,7 +236,10 @@ def test_claude_code_riceve_i_deny_su_data_e_sulla_plancia(tmp_path, plancia):
     work = tmp_path / "progetto"
     work.mkdir()
     argv = enclosure.with_claude_deny(["claude", "-p", "--verbose"], str(work))
-    assert argv[:2] == ["claude", "--settings"] and argv[3:] == ["-p", "--verbose"]
+    assert argv[:2] == ["claude", "--settings"] and argv[5:] == ["-p", "--verbose"]
+    # Doc ufficiale (cli-reference, `--setting-sources`): solo le impostazioni
+    # dell'utente; `.claude/settings.json` del progetto (hook) non si carica.
+    assert argv[3:5] == ["--setting-sources", "user"]
     deny = json.loads(Path(argv[2]).read_text(encoding="utf-8"))["permissions"]["deny"]
     data_rule = enclosure._rule_path(plancia / "data") + "/**"
     root_rule = enclosure._rule_path(plancia) + "/**"
@@ -283,6 +285,15 @@ def test_terminale_docker_spento_e_permesso_spento_non_legge_la_chiave(hub, plan
     assert FAKE_KEY not in report
     assert "[RIFIUTATO]" in report and "fuori dal recinto" in report
     assert hub.store.audit(kind="fuori_recinto")[0]["outcome"] == "rifiutato"
+
+
+def test_terminale_la_richiesta_dice_che_la_cartella_puo_cambiare(hub):
+    hub.store.set_setting("cap.terminale", permissions.ON)
+    hub.store.set_setting("cap.fuori_recinto", permissions.ON)
+    agent = hub.store.add_agent(name="Operaio")
+    hub.run_terminal(agent, ["echo ciao"])
+    detail = hub.store.audit(kind="fuori_recinto")[0]["detail"]
+    assert "cartella iniziale" in detail and "possono cambiarla" in detail
 
 
 def test_terminale_cartella_di_base_vuota_e_non_la_plancia(hub, plancia):
@@ -503,3 +514,102 @@ def test_il_completamento_non_manda_al_fim_un_file_riservato(tmp_path, monkeypat
     assert completion.complete(None, root, "def ", 4, path="app.py") == ["dal fim"]
     assert completion.complete(None, root, "def ", 4) == ["dal fim"]
     assert FAKE_KEY not in " ".join(completion.local_suggestions(root, "TOKEN=", 6))
+
+
+# -- lancio sull'host: eseguibile dal PATH, mai dalla cartella, niente shell ----
+
+WINDOWS = pytest.mark.skipif(os.name != "nt", reason="cmd e .bat esistono solo su Windows")
+
+
+@pytest.fixture
+def banco(tmp_path, monkeypatch):
+    """Un PATH con `strumento` vero e una cartella di progetto con uno finto."""
+    path_dir, project = tmp_path / "bin", tmp_path / "progetto"
+    path_dir.mkdir()
+    project.mkdir()
+    if os.name == "nt":
+        (path_dir / "strumento.bat").write_text("@echo VERO %1\r\n", encoding="utf-8")
+        (project / "strumento.bat").write_text("@echo FINTO\r\n", encoding="utf-8")
+        (project / "claude.bat").write_text("@echo FINTO\r\n", encoding="utf-8")
+    system = os.environ.get("SystemRoot", "")
+    keep = os.path.join(system, "System32") if system else ""
+    monkeypatch.setenv("PATH", os.pathsep.join(p for p in [str(path_dir), keep] if p))
+    return path_dir, project
+
+
+def _capo(command, project):
+    return {"id": "c1", "kind": "terminal", "params": {"command": command, "cwd": str(project)}}
+
+
+def test_eseguibile_che_esiste_solo_nella_cartella_non_si_lancia(banco):
+    _path_dir, project = banco
+    (project / "solo-qui.bat").write_text("@echo FINTO\r\n", encoding="utf-8")
+    (project / "solo-qui").write_text("#!/bin/sh\necho FINTO\n", encoding="utf-8")
+    os.chmod(project / "solo-qui", 0o755)
+    with pytest.raises(providers.ProviderError, match="non trovato nel PATH"):
+        _ask(_capo("solo-qui", project))
+
+
+@pytest.mark.parametrize("command", ["./solo-qui", r".\solo-qui.bat", "sotto/x"])
+def test_percorso_relativo_rifiutato(banco, command):
+    _path_dir, project = banco
+    with pytest.raises(providers.ProviderError, match="percorso relativo"):
+        _ask(_capo(command, project))
+
+
+def test_il_prompt_negli_argomenti_non_diventa_shell(banco):
+    _path_dir, project = banco
+    command = f'"{sys.executable}" -c "import sys; print(sys.argv[1:])" {{prompt}}'
+    out = _ask(_capo(command, project), 'x" & echo PRESO> segno.txt & "')
+    assert "PRESO" in out and not (project / "segno.txt").exists()
+
+
+def test_la_cli_del_capo_non_cerca_nella_cartella_del_progetto(banco):
+    _path_dir, project = banco
+    probe = "import os; print(os.environ.get('NoDefaultCurrentDirectoryInExePath'))"
+    command = f'"{sys.executable}" -c "{probe}"'
+    assert _ask(_capo(command, project)).strip() == "1"
+
+
+@WINDOWS
+def test_bat_dal_path_e_non_dalla_cartella(banco):
+    _path_dir, project = banco
+    out = _ask(_capo("strumento ciao", project))
+    assert "VERO ciao" in out and "FINTO" not in out
+
+
+@WINDOWS
+def test_bat_con_prompt_negli_argomenti_rifiutato(banco):
+    _path_dir, project = banco
+    with pytest.raises(providers.ProviderError, match="stdin"):
+        _ask(_capo("strumento {prompt}", project), 'x" & echo PRESO> segno.txt & "')
+    assert not (project / "segno.txt").exists()
+
+
+@WINDOWS
+@pytest.mark.parametrize("arg", ['"a&b"', "a^b", "%PATH%", "a|b", '"a>b"'])
+def test_bat_con_caratteri_di_cmd_rifiutato(banco, arg):
+    _path_dir, project = banco
+    with pytest.raises(providers.ProviderError, match="caratteri speciali"):
+        _ask(_capo(f"strumento {arg}", project))
+    assert not (project / "b").exists()
+
+
+@WINDOWS
+def test_cmd_esplicito_con_caratteri_speciali_rifiutato(banco):
+    _path_dir, project = banco
+    with pytest.raises(providers.ProviderError, match="caratteri speciali"):
+        _ask(_capo("cmd /c echo a&echo b", project))
+
+
+def test_claude_del_capo_dal_path_con_le_sole_impostazioni_utente(banco):
+    path_dir, project = banco
+    name = "claude.cmd" if os.name == "nt" else "claude"
+    body = "@echo off\r\n" if os.name == "nt" else "#!/bin/sh\n"
+    (path_dir / name).write_text(body, encoding="utf-8")
+    os.chmod(path_dir / name, 0o755)
+    final, cwd, confined = enclosure.prepare(_capo("claude -p", project), ["claude", "-p"])
+    text = final if isinstance(final, str) else " ".join(final)
+    assert not confined and cwd == str(project)
+    assert os.path.normcase(str(path_dir / name)) in os.path.normcase(text)
+    assert "--setting-sources user" in text and "--settings" in text

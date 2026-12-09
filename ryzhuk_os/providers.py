@@ -966,6 +966,7 @@ def _terminal(
         encoding="utf-8",
         errors="replace",
         cwd=cwd,
+        env=enclosure.host_env(),
     ) as process:
         register(process)
         assert process.stdin is not None

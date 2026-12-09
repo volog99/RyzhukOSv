@@ -925,7 +925,11 @@ class Hub:
                 # PG0a: Docker is off, the session runs as the capo. Every
                 # command needs the `fuori_recinto` gate, never a free pass.
                 try:
-                    enclosure.outside(agent, f"{command} (cartella {getattr(session, 'cwd', '')})")
+                    enclosure.outside(
+                        agent,
+                        f"{command} (cartella iniziale {getattr(session, 'cwd', '')}; "
+                        "i comandi della sessione possono cambiarla)",
+                    )
                 except enclosure.Refused as refused:
                     lines.append(f"→ {command}\n[RIFIUTATO] {refused}")
                     continue
