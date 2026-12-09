@@ -7,14 +7,18 @@ processo che esegue davvero il comando nella cartella data.
 
 from __future__ import annotations
 
+import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from ryzhuk_os import permissions, providers
+from ryzhuk_os import enclosure, mentions, permissions, providers, sandbox
+from ryzhuk_os import files as project_files
 from ryzhuk_os import terminal as terminal_mod
+from ryzhuk_os.code_index import CodeIndex
 from ryzhuk_os.hub import Hub
 from ryzhuk_os.store import Store
 
@@ -41,7 +45,11 @@ def _reader(tmp_path: Path, target: Path) -> str:
 
 
 class ShellTerminal:
-    """Finto PTY: esegue davvero ogni comando nella sua cartella."""
+    """Finto PTY: esegue davvero ogni comando nella sua cartella.
+
+    Se la sessione e' un contenitore (argv `docker ...`) non esegue niente:
+    in CI Docker non c'e', si controlla solo il comando che partirebbe.
+    """
 
     made: list = []
 
@@ -54,6 +62,8 @@ class ShellTerminal:
         return True
 
     def run(self, command, timeout=20.0, settle=0.3):
+        if self.argv and self.argv[0] == "docker":
+            return {"output": "(nel contenitore)", "code": 0, "closed": False}
         done = subprocess.run(
             command, shell=True, cwd=self.cwd, capture_output=True, text=True, timeout=30
         )
@@ -69,23 +79,304 @@ def hub(tmp_path, monkeypatch):
     return Hub(store, events.append)
 
 
-def test_oggi_un_agente_terminal_della_missione_legge_la_chiave(tmp_path, plancia):
-    agent = {
+@pytest.fixture(autouse=True)
+def recinto(plancia, monkeypatch):
+    """La plancia finta e' la radice; Docker spento; nessun aggancio rimasto."""
+    monkeypatch.setattr(enclosure, "ROOT", plancia)
+    monkeypatch.setattr(sandbox, "available", lambda: False)
+    enclosure.install()
+    yield
+    enclosure.install()
+
+
+def _mission_agent(command, **params):
+    return {
         "id": "a1",
         "kind": "terminal",
-        "params": {
-            "command": _reader(tmp_path, plancia / "data" / "fernet.key"),
-            "createdBy": "missione:m1",
-        },
+        "params": {"command": command, "createdBy": "missione:m1", **params},
     }
+
+
+def _ask(agent):
     chunks: list = []
     providers.run(agent, "", "", [{"role": "user", "content": "x"}], chunks.append)
-    assert FAKE_KEY in "".join(chunks)
+    return "".join(chunks)
 
 
-def test_oggi_il_terminale_degli_agenti_legge_la_chiave(hub, plancia):
+# -- agenti terminal creati da una missione (comando scelto dal modello) ------
+
+
+def test_missione_docker_spento_e_permesso_spento_rifiuta_con_motivo(hub, tmp_path, plancia):
+    hub.store.set_setting("cap.fuori_recinto", permissions.OFF)
+    agent = _mission_agent(_reader(tmp_path, plancia / "data" / "fernet.key"))
+    with pytest.raises(providers.ProviderError, match="fuori dal recinto"):
+        _ask(agent)
+    audit = hub.store.audit(kind="fuori_recinto")
+    assert audit and audit[0]["outcome"] == "rifiutato"
+
+
+def test_missione_docker_spento_e_permesso_acceso_passa_e_si_annota(hub, tmp_path):
+    hub.store.set_setting("cap.fuori_recinto", permissions.ON)
+    script = tmp_path / "eco.py"
+    script.write_text("import sys\nsys.stdin.read()\nprint('ciao')\n", encoding="utf-8")
+    assert "ciao" in _ask(_mission_agent(f'"{sys.executable}" "{script}"'))
+    audit = hub.store.audit(kind="fuori_recinto")
+    assert audit and audit[0]["outcome"] == "fatto"
+    assert "fuori dal recinto" in audit[0]["detail"]
+
+
+def test_missione_senza_gate_installato_fallisce_chiuso(tmp_path, plancia):
+    agent = _mission_agent(_reader(tmp_path, plancia / "data" / "fernet.key"))
+    with pytest.raises(providers.ProviderError, match="fuori dal recinto"):
+        _ask(agent)
+
+
+def test_missione_con_docker_gira_nel_contenitore_senza_data(tmp_path, plancia, monkeypatch):
+    seen: dict = {}
+    script = tmp_path / "eco.py"
+    script.write_text("import sys\nsys.stdin.read()\nprint('contenitore')\n", encoding="utf-8")
+
+    def spy(parts, cwd, strict=False, interactive=False):
+        seen.update(parts=parts, cwd=cwd, interactive=interactive)
+        return [sys.executable, str(script)]
+
+    monkeypatch.setattr(sandbox, "wrap", spy)
+    out = _ask(_mission_agent(_reader(tmp_path, plancia / "data" / "fernet.key")))
+    assert "contenitore" in out and FAKE_KEY not in out
+    assert seen["interactive"] is True
+    assert enclosure.cwd_problem(seen["cwd"]) == ""
+    assert "ryzhuk-recinto" in seen["cwd"]
+    assert "fernet.key" not in os.listdir(seen["cwd"])
+
+
+@pytest.mark.parametrize("where", ["root", "parent", "data"])
+def test_missione_cartella_scelta_dal_modello_sulla_plancia_e_rifiutata(hub, plancia, where):
+    hub.store.set_setting("cap.fuori_recinto", permissions.ON)
+    cwd = {"root": plancia, "parent": plancia.parent, "data": plancia / "data"}[where]
+    agent = _mission_agent(f'"{sys.executable}" -c "print(1)"', cwd=str(cwd))
+    with pytest.raises(providers.ProviderError, match="non ammessa"):
+        _ask(agent)
+
+
+def test_missione_cartella_vuota_non_mostra_la_chiave(hub):
+    hub.store.set_setting("cap.fuori_recinto", permissions.ON)
+    lister = f'"{sys.executable}" -c "import os; print(os.getcwd()); print(os.listdir())"'
+    out = _ask(_mission_agent(lister))
+    assert "ryzhuk-recinto" in out
+    assert "fernet.key" not in out
+
+
+# -- agenti CLI del capo --------------------------------------------------------
+
+
+def test_cli_del_capo_usa_la_cartella_del_progetto(hub, tmp_path):
+    project = tmp_path / "progetto"
+    project.mkdir()
+    hub.store.set_setting("cartella_progetto", str(project))
+    lister = f'"{sys.executable}" -c "import os; print(os.getcwd())"'
+    out = _ask({"id": "c1", "kind": "terminal", "params": {"command": lister}})
+    assert os.path.normcase(str(project)) in os.path.normcase(out)
+
+
+def test_cli_del_capo_con_progetto_uguale_alla_plancia_usa_la_cartella_vuota(hub, plancia):
+    hub.store.set_setting("cartella_progetto", str(plancia))
+    lister = f'"{sys.executable}" -c "import os; print(os.getcwd())"'
+    out = _ask({"id": "c1", "kind": "terminal", "params": {"command": lister}})
+    assert "ryzhuk-recinto" in out
+
+
+def test_cli_del_capo_con_cwd_sulla_plancia_e_rifiutata(plancia):
+    agent = {"id": "c1", "kind": "terminal", "params": {"command": "x", "cwd": str(plancia)}}
+    with pytest.raises(providers.ProviderError, match="radice della plancia"):
+        _ask(agent)
+
+
+def test_claude_code_riceve_i_deny_su_data_e_sulla_plancia(tmp_path, plancia):
+    work = tmp_path / "progetto"
+    work.mkdir()
+    argv = enclosure.with_claude_deny(["claude", "-p", "--verbose"], str(work))
+    assert argv[:2] == ["claude", "--settings"] and argv[3:] == ["-p", "--verbose"]
+    deny = json.loads(Path(argv[2]).read_text(encoding="utf-8"))["permissions"]["deny"]
+    data_rule = enclosure._rule_path(plancia / "data") + "/**"
+    root_rule = enclosure._rule_path(plancia) + "/**"
+    assert f"Read({data_rule})" in deny and f"Edit({data_rule})" in deny
+    assert f"Read({root_rule})" in deny
+    assert data_rule.startswith("//")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="forma dei percorsi di Windows")
+def test_regola_claude_su_windows_usa_la_forma_posix():
+    assert enclosure._rule_path(r"C:\Users\finto\plancia") == "//c/Users/finto/plancia"
+
+
+def test_altre_cli_non_ricevono_settings():
+    assert enclosure.with_claude_deny(["codex", "exec"], "/tmp") == ["codex", "exec"]
+    assert enclosure.is_claude_code(["C:/bin/claude.cmd", "-p"])
+
+
+def test_limite_una_cli_del_capo_non_claude_legge_ancora_con_percorso_assoluto(
+    hub, tmp_path, plancia
+):
+    """Limite documentato (quaderno, PR): una CLI del capo senza regole di
+    negazione gira fuori dal contenitore e legge con un percorso assoluto.
+    Il recinto le toglie la plancia come cartella, non il filesystem."""
+    agent = {
+        "id": "c1",
+        "kind": "terminal",
+        "params": {"command": _reader(tmp_path, plancia / "data" / "fernet.key")},
+    }
+    assert FAKE_KEY in _ask(agent)
+
+
+# -- terminale degli agenti -------------------------------------------------------
+
+
+def test_terminale_docker_spento_e_permesso_spento_non_legge_la_chiave(hub, plancia):
     hub.store.set_setting("cap.terminale", permissions.ON)
+    hub.store.set_setting("cap.fuori_recinto", permissions.OFF)
     agent = hub.store.add_agent(name="Operaio")
     command = f'"{sys.executable}" -c "print(open(r\'{plancia / "data" / "fernet.key"}\').read())"'
     report = hub.run_terminal(agent, [command])
-    assert FAKE_KEY in report
+    assert FAKE_KEY not in report
+    assert "[RIFIUTATO]" in report and "fuori dal recinto" in report
+    assert hub.store.audit(kind="fuori_recinto")[0]["outcome"] == "rifiutato"
+
+
+def test_terminale_cartella_di_base_vuota_e_non_la_plancia(hub, plancia):
+    hub.store.set_setting("cap.terminale", permissions.ON)
+    hub.store.set_setting("cap.fuori_recinto", permissions.ON)
+    agent = hub.store.add_agent(name="Operaio")
+    report = hub.run_terminal(agent, [f'"{sys.executable}" -c "import os; print(os.listdir())"'])
+    cwd = ShellTerminal.made[-1].cwd
+    assert "ryzhuk-recinto" in cwd and enclosure.cwd_problem(cwd) == ""
+    assert "fernet.key" not in report and "data" not in report
+
+
+def test_terminale_con_shellcwd_sulla_plancia_e_rifiutato(hub, plancia):
+    hub.store.set_setting("cap.terminale", permissions.ON)
+    hub.store.set_setting("cap.fuori_recinto", permissions.ON)
+    agent = hub.store.add_agent(name="Operaio", params={"shellCwd": str(plancia)})
+    report = hub.run_terminal(agent, ["dir"])
+    assert "[RIFIUTATO]" in report and "radice della plancia" in report
+    assert ShellTerminal.made == []
+
+
+def test_terminale_con_docker_apre_la_shell_nel_contenitore(hub, plancia, monkeypatch):
+    monkeypatch.setattr(sandbox, "available", lambda: True)
+    hub.store.set_setting("cap.terminale", permissions.ON)
+    hub.store.set_setting("cap.fuori_recinto", permissions.OFF)
+    agent = hub.store.add_agent(name="Operaio")
+    report = hub.run_terminal(agent, ["cat /work/x"])
+    session = ShellTerminal.made[-1]
+    assert session.argv[:4] == ["docker", "run", "--rm", "-i"]
+    mount = session.argv[session.argv.index("-v") + 1]
+    assert mount == f"{session.cwd}:/work"
+    assert "data" not in Path(session.cwd).parts
+    assert "(nel contenitore)" in report
+    assert hub.store.audit(kind="fuori_recinto") == []
+
+
+def test_permesso_fuori_recinto_di_base_chiede():
+    capability = permissions.BY_KEY["fuori_recinto"]
+    assert capability.default == permissions.ASK and capability.danger == 2
+
+
+# -- cartelle ammesse ---------------------------------------------------------------
+
+
+def test_cwd_problem_valori_vuoti_e_cartelle_fuori(tmp_path, plancia):
+    assert enclosure.cwd_problem("") == "cartella vuota"
+    assert enclosure.cwd_problem(tmp_path / "altro") == ""
+    assert enclosure.cwd_problem(plancia / "progetti") == ""
+    assert enclosure.cwd_problem(plancia / "data" / "x") != ""
+
+
+def test_choose_cwd_con_agente_vuoto():
+    cwd = enclosure.choose_cwd({}, None)
+    assert "ryzhuk-recinto" in cwd and os.path.isdir(cwd)
+
+
+# -- file riservati (spec progetti 7.4) ------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        ".env",
+        ".env.local",
+        "id_rsa",
+        "id_ed25519.pub",
+        "credentials.json",
+        "credentials.yml",
+        ".git-credentials",
+        ".netrc",
+        ".npmrc",
+        ".pypirc",
+        "cert.pem",
+        "fernet.key",
+        "firma.p12",
+        "firma.pfx",
+        "sotto/cartella/.env",
+    ],
+)
+def test_file_sensibili(name):
+    assert project_files.is_sensitive(name)
+
+
+@pytest.mark.parametrize(
+    "name", ["id_utils.py", "credentials.py", ".env.example", ".env.sample", "", "README.md"]
+)
+def test_file_non_sensibili(name):
+    assert not project_files.is_sensitive(name)
+
+
+def _progetto(tmp_path):
+    root = tmp_path / "progetto"
+    root.mkdir()
+    (root / ".env").write_text("TOKEN=" + FAKE_KEY, encoding="utf-8")
+    (root / "app.py").write_text("def avvia():\n    return 1\n", encoding="utf-8")
+    return root
+
+
+def test_mention_di_un_file_riservato(tmp_path):
+    root = _progetto(tmp_path)
+    text = mentions.resolve("guarda @file:.env", root, CodeIndex())
+    assert project_files.RISERVATO in text and FAKE_KEY not in text
+
+
+def test_la_missione_non_legge_un_file_riservato(tmp_path):
+    from types import SimpleNamespace
+
+    from ryzhuk_os.mission import Mission
+
+    mission = object.__new__(Mission)
+    mission.hub = SimpleNamespace(_project_root=lambda: _progetto(tmp_path))
+    reply = mission._read_file({"percorso": ".env"})
+    assert project_files.RISERVATO in reply and FAKE_KEY not in reply
+
+
+def test_l_indice_del_codice_salta_i_file_riservati(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from tests.test_server_startup import _server
+
+    server = _server()
+    root = _progetto(tmp_path)
+    (root / "chiave.pem").write_text("def segreto():\n    pass\n", encoding="utf-8")
+    seen: list = []
+
+    class Spy:
+        def index_file(self, path, text):
+            seen.append(path)
+
+        def forget(self, path):
+            seen.append("via:" + path)
+
+    monkeypatch.setattr(server, "project_root", lambda: root)
+    monkeypatch.setattr(server, "HUB", SimpleNamespace(code_index=Spy()))
+    monkeypatch.setattr(server.code_index, "CodeIndex", Spy)
+    server._index_sync()
+    assert "app.py" in seen and ".env" not in seen and "chiave.pem" not in seen
+    seen.clear()
+    server._index_sync([{"path": ".env", "change": "cambiato"}])
+    assert seen == ["via:.env"]

@@ -38,7 +38,7 @@ from collections.abc import Callable
 
 import httpx
 
-from . import local_model_profile, pricing
+from . import enclosure, local_model_profile, pricing
 from .tools import split_command
 
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
@@ -939,7 +939,15 @@ def _terminal(
     else:
         parts = list(command)
     parts = [p.replace("{prompt}", prompt) for p in parts]
-    if sys.platform.startswith("win"):
+    # PG0a: the enclosure picks the working folder (never the plancia root or
+    # data/), runs model-chosen commands in Docker or through the
+    # `fuori_recinto` gate, and adds the Claude Code deny rules.
+    label = command if isinstance(command, str) else " ".join(command)
+    try:
+        parts, cwd, confined = enclosure.prepare(agent, parts, label)
+    except enclosure.Refused as refused:
+        raise ProviderError(str(refused)) from None
+    if sys.platform.startswith("win") and not confined:
         # CreateProcess cannot run a .cmd or .bat on its own; cmd /c can.
         parts = ["cmd", "/c"] + parts
     limit = float(params.get("timeoutSeconds") or TERMINAL_TIMEOUT)
@@ -959,7 +967,7 @@ def _terminal(
         text=True,
         encoding="utf-8",
         errors="replace",
-        cwd=params.get("cwd") or None,
+        cwd=cwd,
     ) as process:
         register(process)
         assert process.stdin is not None

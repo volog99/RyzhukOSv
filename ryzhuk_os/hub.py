@@ -32,6 +32,7 @@ from . import (
     contracts,
     cost_governor,
     desktop,
+    enclosure,
     events,
     mentions,
     permissions,
@@ -39,6 +40,7 @@ from . import (
     providers,
     router,
     rules,
+    sandbox,
     selfedit,
     skills,
     tasks,
@@ -295,7 +297,13 @@ class Hub:
         self._lock = threading.Lock()
         self._room_runs: dict[str, bool] = {}
         self._terminals: dict[str, terminal.Terminal] = {}
+        # PG0a: True when the agent's terminal runs inside the Docker enclosure.
+        self._terminal_confined: dict[str, bool] = {}
         self.code_index = code_index.CodeIndex()
+        enclosure.install(
+            guard=self.gate.check,
+            project=lambda: permissions.setting(self.store, "cartella_progetto") or "",
+        )
         # S01: le riserve di spesa aperte dal thread della chiamata in corso.
         self._reservations = threading.local()
 
@@ -905,10 +913,22 @@ class Hub:
             except gates.Denied as denied:
                 lines.append(f"→ {command}\n[RIFIUTATO] {denied}")
                 continue
-            session = self._terminal_for(agent)
+            try:
+                session = self._terminal_for(agent)
+            except enclosure.Refused as refused:
+                lines.append(f"→ {command}\n[RIFIUTATO] {refused}")
+                continue
             if session is None:
                 lines.append(f"→ {command}\n[errore] nessun terminale disponibile")
                 continue
+            if not self._terminal_confined.get(agent["id"]):
+                # PG0a: Docker is off, the session runs as the capo. Every
+                # command needs the `fuori_recinto` gate, never a free pass.
+                try:
+                    enclosure.outside(agent, f"{command} (cartella {getattr(session, 'cwd', '')})")
+                except enclosure.Refused as refused:
+                    lines.append(f"→ {command}\n[RIFIUTATO] {refused}")
+                    continue
             outcome = session.run(command, timeout=120)
             body = (outcome["output"] or "").strip() or "(nessun output)"
             if len(body) > 4000:
@@ -922,12 +942,17 @@ class Hub:
         existing = self._terminals.get(agent["id"])
         if existing and existing.alive():
             return existing
-        cwd = tools.workdir(agent) or str(Path(__file__).resolve().parents[1])
+        # PG0a (B11): never the plancia root; without `shellCwd` an empty
+        # folder per agent. With Docker the shell lives in the container and
+        # sees only that folder.
+        cwd = enclosure.choose_cwd(agent, tools.workdir(agent), project=False)
+        wrapped = sandbox.wrap(["sh"], cwd, interactive=True)
         try:
-            session = terminal.Terminal(cwd=cwd)
+            session = terminal.Terminal(command=wrapped, cwd=cwd)
         except terminal.TerminalError:
             return None
         self._terminals[agent["id"]] = session
+        self._terminal_confined[agent["id"]] = bool(wrapped)
         return session
 
     def edit_code(self, agent: dict, operations: list[dict], sandbox_required: bool = False) -> str:
