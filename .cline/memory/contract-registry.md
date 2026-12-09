@@ -56,9 +56,11 @@ Fonti e verifica:
   `squad.agentMessage`, `squad.agentStatus`, `squad.turnCost`, `edit.live`, `edit.proposal`, `gate.ask`,
   `squad.checkpoint`); nessuna entry di `register_contract`, quindi nessuna riga nella sezione 2. Lo applica
   `event_buffer.SquadEventGate` dentro `publish` (`server.py`): schema, un invio per `event_id`, mai una
-  chiave del vault. Test: `tests/contracts/test_squad_events.py`. Tolte le 4 rotte mai chiamate
-  `/api/events/hooks` (GET, POST), `/api/events/hooks/<id>` (DELETE), `/api/events/emit` (POST), con le
-  3 righe API (decisione del capo 09/12, `docs/riuso/potatura-giro-2.md` sez. 3).
+  chiave del vault. Test: `tests/contracts/test_squad_events.py`. Tolte 2 delle 4 rotte mai chiamate
+  (decisione del capo 09/12, `docs/riuso/potatura-giro-2.md` sez. 3): `POST /api/events/hooks` e
+  `POST /api/events/emit`. Restano, per eccezione motivata, `GET /api/events/hooks` (ora senza il segreto
+  HMAC, solo `hasSecret`) e `DELETE /api/events/hooks/<id>`: i ganci gia' salvati partono ancora con
+  `events.dispatch` e devono restare visibili e rimovibili.
   I conteggi storici sono fermi alle date indicate: il controllo vero e' lo script.
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
   numero di righe API della tabella (sezione 1.1) deve restare 281 (uguale ai path distinti).
@@ -219,6 +221,8 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.evaluations | GET, POST | /api/evaluations | token/sessione | implemented |
 | rz.api.evaluations_item | GET | /api/evaluations/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.evaluations_annotate_item | POST | /api/evaluations/([a-f0-9]+)/annotate | token/sessione | implemented |
+| rz.api.events_hooks | GET | /api/events/hooks | token/sessione | implemented |
+| rz.api.events_hooks_item_delete | DELETE | /api/events/hooks/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.evaluations_promote | POST | /api/evaluations/promote | token/sessione + solo-admin | implemented |
 | rz.api.export | POST | /api/export | token/sessione | implemented |
 | rz.api.errors | GET | /api/errors | token/sessione | implemented |

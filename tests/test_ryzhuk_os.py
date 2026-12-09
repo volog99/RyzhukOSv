@@ -5416,6 +5416,33 @@ class TestEvents(unittest.TestCase):
         self.assertEqual(post2.call_count, 0)
 
 
+class TestEventsHttp(ServerCase):
+    """I ganci webhook gia' salvati si vedono e si tolgono; crearli via API non si puo' piu' (S13)."""
+
+    def test_saved_hooks_can_be_listed_without_secret_and_deleted(self):
+        hook = self.server_module.STORE.add_event_hook("missione", "http://a", "seg-hmac-finto")
+        status, body = self.call("GET", "/api/events/hooks")
+        self.assertEqual(status, 200)
+        listed = [h for h in body["hooks"] if h["id"] == hook["id"]]
+        self.assertEqual(len(listed), 1)
+        self.assertNotIn("secret", listed[0])
+        self.assertTrue(listed[0]["hasSecret"])
+        self.assertNotIn("seg-hmac-finto", json.dumps(body))
+
+        status, body = self.call("DELETE", "/api/events/hooks/" + hook["id"])
+        self.assertEqual(status, 200)
+        status, body = self.call("GET", "/api/events/hooks")
+        self.assertFalse(any(h["id"] == hook["id"] for h in body["hooks"]))
+        status, _body = self.call("DELETE", "/api/events/hooks/" + hook["id"])
+        self.assertEqual(status, 404)
+
+    def test_creating_or_emitting_is_gone(self):
+        status, _body = self.call("POST", "/api/events/hooks", {"event": "x", "url": "http://a"})
+        self.assertNotEqual(status, 200)
+        status, _body = self.call("POST", "/api/events/emit", {"event": "x"})
+        self.assertNotEqual(status, 200)
+
+
 class TestGuardrails(unittest.TestCase):
     """Redazione dei dati personali e moderazione dei contenuti."""
 
