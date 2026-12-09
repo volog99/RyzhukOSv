@@ -1,0 +1,431 @@
+"""Semantic Fusion, livelli 1 e 2 (SPEC 005 §1-3, §10, §11; tappa S09).
+
+Date due proposte A e B nate dalla stessa base, dice se si possono unire e in
+che modo, in modo prudente e deterministico:
+
+- livello 1 (testo): le modifiche a righe distinte di un file di testo semplice
+  (`.md`, `.txt`, `.rst`) si uniscono se non si toccano;
+- livello 2 (struttura): per i file con un parser (Python con `ast`;
+  JavaScript, TypeScript e TSX con Tree-sitter, vedi `weave_fusion_symbols.py`)
+  ogni modifica e' legata ai simboli che tocca. Simboli diversi e righe lontane
+  danno un candidato; lo stesso simbolo da' un ticket di risoluzione e nessun
+  candidato (il mediatore e i gate sono S10a); un file senza parser va in serie.
+
+Non e' mai «fusione garantita»: il candidato nasce solo da modifiche disgiunte
+e deve rileggersi con il parser. Le prove (test, scansioni, revisione) e i
+livelli 3-5 restano a S10a.
+
+Idea da Ataraxy-Labs/weave `crates/weave-core/src/merge.rs` (unione a livello
+di entita' invece che di righe), riscritta per Python senza copiare codice.
+Weave resta un programma esterno (`weave_bridge.py`, sola lettura): qui non
+si chiama, perche' non ha un comando di unione senza scrittura.
+"""
+
+from __future__ import annotations
+
+import difflib
+import hashlib
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from enum import Enum
+from pathlib import PurePosixPath
+
+from .weave_fusion_symbols import Symbol, language_of, parse_symbols
+
+
+class ConflictClass(str, Enum):
+    """Le classi di SPEC 005 §2. I livelli 1-2 ne producono cinque."""
+
+    NO_OVERLAP = "NO_OVERLAP"
+    TEXT_OVERLAP = "TEXT_OVERLAP"
+    SYMBOL_OVERLAP = "SYMBOL_OVERLAP"
+    INTERFACE_DRIFT = "INTERFACE_DRIFT"
+    INVARIANT_CONFLICT = "INVARIANT_CONFLICT"
+    SCHEMA_CONFLICT = "SCHEMA_CONFLICT"
+    POLICY_CONFLICT = "POLICY_CONFLICT"
+    BINARY_UNMERGEABLE = "BINARY_UNMERGEABLE"
+    UNKNOWN_PARSER = "UNKNOWN_PARSER"
+    STALE_PROOF = "STALE_PROOF"
+
+
+class Outcome(str, Enum):
+    AUTO_CANDIDATE = "AUTO_CANDIDATE"  # c'e' un candidato, da provare con i gate
+    HOLD = "HOLD"  # niente candidato: ticket di risoluzione
+    SERIAL = "SERIAL"  # nessun parser: una proposta dopo l'altra
+    REJECTED = "REJECTED"  # patch fuori dai percorsi dichiarati
+
+
+PLAIN_TEXT_SUFFIXES = (".md", ".txt", ".rst")
+
+
+def _hash(data: bytes | None) -> str:
+    return hashlib.sha256(data).hexdigest() if data is not None else ""
+
+
+@dataclass(frozen=True)
+class FusionProposal:
+    """Una proposta: i soli file che cambia (None = file cancellato) e dove puo' scrivere."""
+
+    name: str
+    files: Mapping[str, bytes | None]
+    declared_paths: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ResolutionTicket:
+    ticket_id: str
+    path: str
+    conflict_class: ConflictClass
+    symbols: tuple[str, ...]
+    base_hash: str
+    a_hash: str
+    b_hash: str
+    reason: str
+
+    def to_dict(self) -> dict:
+        return {
+            "ticket_id": self.ticket_id,
+            "path": self.path,
+            "conflict_class": self.conflict_class.value,
+            "symbols": list(self.symbols),
+            "base_hash": self.base_hash,
+            "a_hash": self.a_hash,
+            "b_hash": self.b_hash,
+            "reason": self.reason,
+        }
+
+
+@dataclass(frozen=True)
+class FileFusion:
+    path: str
+    conflict_class: ConflictClass
+    outcome: Outcome
+    level: int  # 0 = una sola proposta tocca il file, 1 = testo, 2 = struttura
+    reason: str
+    candidate: bytes | None = None
+    deleted: bool = False
+    candidate_hash: str = ""
+    symbols_a: tuple[str, ...] = ()
+    symbols_b: tuple[str, ...] = ()
+    shared_symbols: tuple[str, ...] = ()
+    ticket: ResolutionTicket | None = None
+
+    def to_dict(self) -> dict:
+        return {
+            "path": self.path,
+            "conflict_class": self.conflict_class.value,
+            "outcome": self.outcome.value,
+            "level": self.level,
+            "reason": self.reason,
+            "deleted": self.deleted,
+            "candidate_hash": self.candidate_hash,
+            "symbols_a": list(self.symbols_a),
+            "symbols_b": list(self.symbols_b),
+            "shared_symbols": list(self.shared_symbols),
+            "ticket": self.ticket.to_dict() if self.ticket else None,
+        }
+
+
+@dataclass(frozen=True)
+class FusionReport:
+    outcome: Outcome
+    files: tuple[FileFusion, ...] = ()
+    rejected_paths: tuple[str, ...] = ()
+    reason: str = ""
+    tickets: tuple[ResolutionTicket, ...] = field(default=(), compare=False)
+
+    def to_dict(self) -> dict:
+        return {
+            "outcome": self.outcome.value,
+            "reason": self.reason,
+            "rejected_paths": list(self.rejected_paths),
+            "files": [item.to_dict() for item in self.files],
+        }
+
+
+def path_is_declared(path: str, declared: tuple[str, ...]) -> bool:
+    """Vero se `path` sta sotto un percorso dichiarato (file esatto o cartella)."""
+    clean = path.replace("\\", "/")
+    parts = PurePosixPath(clean).parts
+    if not clean or clean.startswith("/") or ".." in parts or (parts and parts[0].endswith(":")):
+        return False
+    for entry in declared:
+        base = entry.replace("\\", "/").strip().rstrip("/")
+        if not base or ".." in PurePosixPath(base).parts:
+            continue
+        if clean == base or clean.startswith(base + "/"):
+            return True
+    return False
+
+
+def fuse(
+    base: Mapping[str, bytes | None],
+    proposal_a: FusionProposal,
+    proposal_b: FusionProposal,
+) -> FusionReport:
+    """Unisce due proposte nate da `base` (contenuto dei file toccati; None = non esiste)."""
+    outside = tuple(
+        sorted(
+            {
+                path
+                for proposal in (proposal_a, proposal_b)
+                for path in proposal.files
+                if not path_is_declared(path, proposal.declared_paths)
+            }
+        )
+    )
+    if outside:
+        return FusionReport(
+            Outcome.REJECTED,
+            rejected_paths=outside,
+            reason="Una proposta modifica file fuori dai percorsi dichiarati: nessuna unione.",
+        )
+    results = []
+    for path in sorted(set(proposal_a.files) | set(proposal_b.files)):
+        before = base.get(path)
+        if path in proposal_a.files and path not in proposal_b.files:
+            results.append(_single(path, before, proposal_a.files[path], "a"))
+        elif path in proposal_b.files and path not in proposal_a.files:
+            results.append(_single(path, before, proposal_b.files[path], "b"))
+        else:
+            results.append(_fuse_file(path, before, proposal_a.files[path], proposal_b.files[path]))
+    return _report(tuple(results))
+
+
+def _report(files: tuple[FileFusion, ...]) -> FusionReport:
+    tickets = tuple(item.ticket for item in files if item.ticket)
+    for outcome in (Outcome.HOLD, Outcome.SERIAL):
+        if any(item.outcome == outcome for item in files):
+            reason = {
+                Outcome.HOLD: "Almeno un file ha bisogno di una decisione: nessun candidato per quel file.",
+                Outcome.SERIAL: "Almeno un file non ha un parser: le proposte vanno una dopo l'altra.",
+            }[outcome]
+            return FusionReport(outcome, files, reason=reason, tickets=tickets)
+    return FusionReport(
+        Outcome.AUTO_CANDIDATE, files, reason="Candidato da provare con i gate.", tickets=tickets
+    )
+
+
+def _single(path: str, before: bytes | None, after: bytes | None, who: str) -> FileFusion:
+    return FileFusion(
+        path,
+        ConflictClass.NO_OVERLAP,
+        Outcome.AUTO_CANDIDATE,
+        0,
+        f"Solo la proposta {who.upper()} tocca questo file.",
+        candidate=after,
+        deleted=after is None,
+        candidate_hash=_hash(after),
+    )
+
+
+def _ticket(path, conflict, symbols, base, a, b, reason) -> ResolutionTicket:
+    digest = hashlib.sha256(
+        "|".join([path, conflict.value, _hash(base), _hash(a), _hash(b)]).encode()
+    ).hexdigest()
+    return ResolutionTicket(
+        f"fus-{digest[:16]}",
+        path,
+        conflict,
+        tuple(symbols),
+        _hash(base),
+        _hash(a),
+        _hash(b),
+        reason,
+    )
+
+
+def _hold(
+    path, conflict, level, reason, base, a, b, *, sym_a=(), sym_b=(), shared=()
+) -> FileFusion:
+    ticket = _ticket(path, conflict, shared or sym_a + sym_b, base, a, b, reason)
+    return FileFusion(
+        path,
+        conflict,
+        Outcome.HOLD,
+        level,
+        reason,
+        symbols_a=tuple(sym_a),
+        symbols_b=tuple(sym_b),
+        shared_symbols=tuple(shared),
+        ticket=ticket,
+    )
+
+
+def _serial(path, reason) -> FileFusion:
+    return FileFusion(path, ConflictClass.UNKNOWN_PARSER, Outcome.SERIAL, 0, reason)
+
+
+def _text(data: bytes | None) -> str | None:
+    if data is None:
+        return ""
+    if b"\x00" in data:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def _fuse_file(path: str, base: bytes | None, a: bytes | None, b: bytes | None) -> FileFusion:
+    if a == b:
+        return FileFusion(
+            path, ConflictClass.NO_OVERLAP, Outcome.AUTO_CANDIDATE, 0,
+            "Le due proposte danno lo stesso risultato.", candidate=a, deleted=a is None, candidate_hash=_hash(a),
+        )  # fmt: skip
+    if a == base:
+        return _single(path, base, b, "b")
+    if b == base:
+        return _single(path, base, a, "a")
+    texts = [_text(item) for item in (base, a, b)]
+    if any(item is None for item in texts):
+        return _hold(
+            path, ConflictClass.BINARY_UNMERGEABLE, 0,
+            "File non di testo: si sceglie una versione, niente unione.", base, a, b,
+        )  # fmt: skip
+    if base is None or a is None or b is None:
+        return _hold(
+            path, ConflictClass.TEXT_OVERLAP, 0,
+            "Un file creato o cancellato da una parte e cambiato dall'altra: serve una scelta.", base, a, b,
+        )  # fmt: skip
+    base_text, a_text, b_text = (item or "" for item in texts)
+    language = language_of(path)
+    if language:
+        parsed = [parse_symbols(path, item) for item in (base_text, a_text, b_text)]
+        if any(item.symbols is None for item in parsed):
+            return _serial(
+                path, f"Il file {language} non si legge con il parser: si procede in serie."
+            )
+        return _fuse_structure(path, base, a, b, base_text, a_text, b_text, parsed)
+    if path.lower().endswith(PLAIN_TEXT_SUFFIXES):
+        return _fuse_text(path, base, a, b, base_text, a_text, b_text)
+    return _serial(path, "Nessun parser affidabile per questo tipo di file: si procede in serie.")
+
+
+Hunk = tuple[int, int, list[str]]  # righe [start, end) della base sostituite da queste
+
+
+def _hunks(base_lines: list[str], other_lines: list[str]) -> list[Hunk]:
+    matcher = difflib.SequenceMatcher(None, base_lines, other_lines, autojunk=False)
+    return [
+        (i1, i2, other_lines[j1:j2])
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes()
+        if tag != "equal"
+    ]
+
+
+def _touch(h1: Hunk, h2: Hunk) -> bool:
+    """Due blocchi che si sfiorano contano come sovrapposti: l'ordine sarebbe ambiguo."""
+    return h1[0] <= h2[1] and h2[0] <= h1[1]
+
+
+def _overlap(hunks_a: list[Hunk], hunks_b: list[Hunk]) -> bool:
+    return any(_touch(x, y) for x in hunks_a for y in hunks_b)
+
+
+def _compose(base_lines: list[str], hunks: list[Hunk]) -> str:
+    lines = list(base_lines)
+    for start, end, new in sorted(hunks, key=lambda item: (item[0], item[1]), reverse=True):
+        lines[start:end] = new
+    return "".join(lines)
+
+
+def _encode(text: str) -> bytes:
+    return text.encode("utf-8")
+
+
+def _candidate(path, level, reason, text: str) -> FileFusion:
+    data = _encode(text)
+    return FileFusion(
+        path, ConflictClass.NO_OVERLAP, Outcome.AUTO_CANDIDATE, level, reason,
+        candidate=data, candidate_hash=_hash(data),
+    )  # fmt: skip
+
+
+def _fuse_text(path, base, a, b, base_text, a_text, b_text) -> FileFusion:
+    base_lines = base_text.splitlines(keepends=True)
+    hunks_a = _hunks(base_lines, a_text.splitlines(keepends=True))
+    hunks_b = _hunks(base_lines, b_text.splitlines(keepends=True))
+    if _overlap(hunks_a, hunks_b):
+        return _hold(
+            path,
+            ConflictClass.TEXT_OVERLAP,
+            1,
+            "Le due proposte toccano le stesse righe o righe vicine.",
+            base,
+            a,
+            b,
+        )
+    merged = _compose(base_lines, hunks_a + hunks_b)
+    return _candidate(path, 1, "Righe distinte in un file di testo semplice.", merged)
+
+
+def _own_text(sym: Symbol, symbols: tuple[Symbol, ...], lines: list[str]) -> str:
+    """Il testo del simbolo senza i suoi figli (una classe senza i metodi)."""
+    skip: set[int] = set()
+    for other in symbols:
+        if (
+            other.qualname.startswith(sym.qualname + ".")
+            and other.qualname.count(".") == sym.qualname.count(".") + 1
+        ):
+            skip.update(range(other.start, other.end))
+    return "".join(
+        line for i, line in enumerate(lines[sym.start : sym.end], sym.start) if i not in skip
+    )
+
+
+def _changed(sym_base, lines_base, sym_other, lines_other) -> tuple[str, ...]:
+    """I simboli della base che l'altra versione cambia o toglie (testo proprio, decoratori inclusi)."""
+    now = {s.qualname: _own_text(s, sym_other, lines_other) for s in sym_other}
+    return tuple(
+        sorted(
+            s.qualname
+            for s in sym_base
+            if now.get(s.qualname) != _own_text(s, sym_base, lines_base)
+        )
+    )
+
+
+def _related(name_a: str, name_b: str) -> bool:
+    return name_a == name_b or name_a.startswith(name_b + ".") or name_b.startswith(name_a + ".")
+
+
+def _fuse_structure(path, base, a, b, base_text, a_text, b_text, parsed) -> FileFusion:
+    base_lines = base_text.splitlines(keepends=True)
+    hunks_a = _hunks(base_lines, a_text.splitlines(keepends=True))
+    hunks_b = _hunks(base_lines, b_text.splitlines(keepends=True))
+    sym_base, sym_a, sym_b = (item.symbols or () for item in parsed)
+    touched_a = _changed(sym_base, base_lines, sym_a, a_text.splitlines(keepends=True))
+    touched_b = _changed(sym_base, base_lines, sym_b, b_text.splitlines(keepends=True))
+    added_a = {s.qualname for s in sym_a} - {s.qualname for s in sym_base}
+    added_b = {s.qualname for s in sym_b} - {s.qualname for s in sym_base}
+    shared = sorted(
+        {x for x in touched_a for y in touched_b if _related(x, y)}
+        | {x for x in touched_b for y in touched_a if _related(x, y)}
+        | (added_a & added_b)
+    )
+    common = dict(
+        sym_a=touched_a + tuple(sorted(added_a)), sym_b=touched_b + tuple(sorted(added_b))
+    )
+    if shared:
+        return _hold(
+            path, ConflictClass.SYMBOL_OVERLAP, 2,
+            "Le due proposte cambiano lo stesso simbolo: serve una decisione.", base, a, b, shared=tuple(shared), **common,
+        )  # fmt: skip
+    if _overlap(hunks_a, hunks_b):
+        return _hold(
+            path, ConflictClass.TEXT_OVERLAP, 2,
+            "Simboli diversi, ma le modifiche si toccano nelle righe: l'ordine e' ambiguo.", base, a, b, **common,
+        )  # fmt: skip
+    merged = _compose(base_lines, hunks_a + hunks_b)
+    if parse_symbols(path, merged).symbols is None:
+        return _hold(
+            path, ConflictClass.UNKNOWN_PARSER, 2,
+            "Il risultato dell'unione non si legge piu' con il parser: nessun candidato.", base, a, b, **common,
+        )  # fmt: skip
+    data = _encode(merged)
+    return FileFusion(
+        path, ConflictClass.NO_OVERLAP, Outcome.AUTO_CANDIDATE, 2,
+        "Simboli distinti e righe lontane: candidato da provare con i gate.",
+        candidate=data, candidate_hash=_hash(data), symbols_a=common["sym_a"], symbols_b=common["sym_b"],
+    )  # fmt: skip
