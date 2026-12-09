@@ -12,7 +12,12 @@ def test_rejects_loopback_and_private_addresses(monkeypatch):
         safe_http.validate_url("http://example.test")
 
 
-def test_rejects_private_literal_address():
+def test_rejects_private_literal_address(monkeypatch):
+    monkeypatch.setattr(
+        safe_http.socket,
+        "getaddrinfo",
+        lambda host, port, **kwargs: [(0, 0, 0, "", (host, port))],
+    )
     with pytest.raises(safe_http.UnsafeUrl):
         safe_http.validate_url("http://10.0.0.1/secret")
 
