@@ -23,6 +23,7 @@ INTERNAL_PREFIX = "organization.internal."
 DIRECTOR_SYSTEM = """Sei il Direttore di Ryzhuk OS. L'utente parla con te. Coordina solo i reparti configurati nel contesto. Rispondi con JSON valido senza markdown: {"answer":"risposta breve","delegations":[{"roomId":"ID","brief":"incarico"}]}. Se non serve un reparto, usa delegations []."""
 LEAD_SYSTEM = """Sei il capo-squadra di Ryzhuk OS. Parli con il capo e coordini gli agenti della tua squadra. Prima che un agente lavori proponi un piano breve: chi fa cosa. Il piano parte solo quando il capo scrive «Approva piano»; fino ad allora nessuno lavora. Rispondi con JSON valido senza markdown: {"summary":"il piano in breve per il capo","plan":[{"agentId":"ID","task":"incarico"}]}. Se puoi rispondere da solo, senza agenti, usa plan [] e metti la risposta in summary."""
 APPROVE_PHRASE = "approva piano"
+CODE_LENGTH = 8  # il codice breve del piano: le prime cifre della sua impronta
 PLAN_REF_PREFIX = "squad-plan:"
 SYNTHESIS_SYSTEM = """Produci la risposta finale per l'utente: chiara, concreta, senza parlare di JSON o del coordinamento interno."""
 
@@ -38,6 +39,17 @@ def _obj(text):
         except (TypeError, ValueError):
             pass
     return {}
+
+
+def _approval(text):
+    """(è un «Approva piano»?, codice breve del piano scritto dopo la frase o "")."""
+    words = text.strip().strip(".!").strip().casefold().split()
+    if " ".join(words[:2]) != APPROVE_PHRASE or len(words) > 3:
+        return False, ""
+    code = words[2].strip(".!") if len(words) == 3 else ""
+    if code and not all(c in "0123456789abcdef" for c in code):
+        return False, ""
+    return True, code
 
 
 class OrganizationCoordinator:
@@ -228,9 +240,14 @@ class OrganizationCoordinator:
         )
         return self.hub._reply_of(thread) or ""
 
-    def room_chat(self, room_id, text, attachments=None, *, from_owner=False):
-        """`from_owner`: True solo dalla rotta HTTP del capo (`/api/rooms/{id}/say`).
-        Un testo scritto da un modello (la delega del Direttore) non approva mai un piano."""
+    def room_chat(
+        self, room_id, text, attachments=None, *, from_owner=False, plan_hash="", actor_name=""
+    ):
+        """`from_owner`: True solo dalla rotta HTTP del capo (`/api/rooms/{id}/say`), mai
+        con una chiave API. Un testo scritto da un modello (la delega del Direttore) non
+        approva mai un piano. `plan_hash`: l'impronta del piano che il capo ha davanti
+        (in alternativa il codice breve scritto dopo «Approva piano»). `actor_name`: chi
+        approva, per il registro."""
         room = self.store.room(room_id) if room_id else None
         if not room:
             return {"error": "stanza sconosciuta"}
@@ -238,7 +255,7 @@ class OrganizationCoordinator:
         if not lead:
             return {"error": "questa stanza non ha un capo reparto configurato"}
         text = str(text or "")
-        approve = text.strip().strip(".!").strip().casefold() == APPROVE_PHRASE
+        approve, code = _approval(text)
         if approve and not from_owner:
             return {
                 "error": "solo il capo approva il piano della squadra, dalla chat della squadra"
@@ -249,7 +266,8 @@ class OrganizationCoordinator:
             msg["attachments"] = attachments(msg["id"])
         self.publish({"kind": "message", "message": msg})
         if approve:
-            return self._approve_plan(room, lead, thread)
+            seen = {"hash": str(plan_hash or "").strip(), "code": code, "by": actor_name}
+            return self._approve_plan(room, lead, thread, seen)
         return self._propose_plan(room, lead, thread, text)
 
     def _reply(self, thread, lead, text, **extra):
@@ -315,8 +333,27 @@ class OrganizationCoordinator:
             direct = summary or ("" if answer else str(raw or "").strip())
             return self._reply(thread, lead, direct or "Non sono riuscito a completare il lavoro.")
         lines.append("")
-        lines.append("Scrivi «Approva piano» per avviarlo, oppure scrivi cosa cambiare.")
-        return self._reply(thread, lead, "\n".join(lines), pending=True)
+        plan_hash = self._plan_hash(room_id, pending)
+        lines.append(
+            "Scrivi «Approva piano "
+            + plan_hash[:CODE_LENGTH]
+            + "» per avviarlo, oppure scrivi cosa cambiare."
+        )
+        return self._reply(thread, lead, "\n".join(lines), pending=True, planHash=plan_hash)
+
+    def pending_plan(self, room_id):
+        """Il piano in attesa del capo nella squadra (impronta, codice breve, passi), o None."""
+        with self._pending_lock:
+            pending = self._pending.get(room_id) if room_id else None
+            if not pending:
+                return None
+            plan_hash = self._plan_hash(room_id, pending)
+            return {
+                "hash": plan_hash,
+                "code": plan_hash[:CODE_LENGTH],
+                "itemId": pending["item_id"],
+                "plan": [dict(step) for step in pending["plan"]],
+            }
 
     @staticmethod
     def _plan_hash(room_id, pending):
@@ -375,16 +412,46 @@ class OrganizationCoordinator:
             return "Il piano non è più valido (scaduto o cambiato): chiedi un piano nuovo."
         return None
 
-    def _approve_plan(self, room, lead, thread):
+    def _unbound(self, room_id, pending, seen):
+        """None se l'ok riguarda proprio il piano in attesa, altrimenti cosa dire al capo.
+
+        L'ok vale per il piano che il capo ha davanti: impronta mandata dalla plancia,
+        codice breve scritto in chat, oppure l'ok gia' dato a quel piano nella Inbox."""
+        current = self._plan_hash(room_id, pending)
+        changed = (
+            "Il piano in attesa è cambiato da quando l'hai visto: rileggi l'ultimo piano "
+            "e approva quello."
+        )
+        if seen["hash"]:
+            return None if seen["hash"] == current else changed
+        if seen["code"]:
+            code_ok = len(seen["code"]) >= CODE_LENGTH and current.startswith(seen["code"])
+            return None if code_ok else changed
+        if pending["item_id"] and self.owner_inbox is not None:
+            item = self.owner_inbox.get(pending["item_id"])
+            if item is not None and item.state == "approved":
+                return None
+        return (
+            "Per avviare il piano scrivi «Approva piano "
+            + current[:CODE_LENGTH]
+            + "»: così l'ok vale per il piano che hai davanti."
+        )
+
+    def _approve_plan(self, room, lead, thread, seen):
         room_id = room["id"]
         with self._pending_lock:
-            pending = self._pending.pop(room_id, None)
+            pending = self._pending.get(room_id)
+            unbound = self._unbound(room_id, pending, seen) if pending else None
+            if pending and unbound is None:
+                self._pending.pop(room_id, None)
         if not pending:
             return self._reply(
                 thread, lead, "Non c'è un piano in attesa di approvazione: scrivi prima cosa serve."
             )
+        if unbound:  # il piano resta in attesa: nessun ok e' stato dato
+            return self._reply(thread, lead, unbound)
         refusal = self._plan_refusal(room_id, pending)
-        self._audit(room, lead, pending, "rifiutato" if refusal else "ok", refusal or "")
+        self._audit(room, lead, pending, "rifiutato" if refusal else "ok", refusal or "", seen)
         if refusal:
             return self._reply(thread, lead, refusal)
         text = pending["text"]
@@ -412,11 +479,14 @@ class OrganizationCoordinator:
         )
         return self._reply(thread, lead, final or "Non sono riuscito a completare il lavoro.")
 
-    def _audit(self, room, lead, pending, outcome, why):
-        """L'ok al piano resta nel registro (`ledger.py`), con chi lo propone e cosa avvia."""
+    def _audit(self, room, lead, pending, outcome, why, seen):
+        """L'ok al piano resta nel registro (`ledger.py`): chi approva, chi propone, cosa
+        avvia. `actor` resta la categoria del registro («operatore»); il nome di chi
+        approva va nel dettaglio."""
         ledger = getattr(self.store, "ledger", None)
         if ledger is None:
             return
+        by = str(seen.get("by") or "").strip() or "capo"
         try:
             ledger.write(
                 action="squad.plan.approve",
@@ -426,6 +496,8 @@ class OrganizationCoordinator:
                 detail=room["name"]
                 + " (capo-squadra "
                 + lead["name"]
+                + ", ok di "
+                + by
                 + "): "
                 + ", ".join(s["agentId"] for s in pending["plan"]),
                 why=why or "«Approva piano» dal capo nella chat della squadra",

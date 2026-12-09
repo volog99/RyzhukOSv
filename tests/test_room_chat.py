@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 import sqlite3
 import threading
 import unittest
@@ -38,7 +39,9 @@ class _Ledger:
         self.rows = []
 
     def write(self, action, outcome, actor="operatore", agent=None, detail="", why=""):
-        self.rows.append({"action": action, "outcome": outcome, "actor": actor, "why": why})
+        self.rows.append(
+            {"action": action, "outcome": outcome, "actor": actor, "detail": detail, "why": why}
+        )
 
 
 class _Store:
@@ -118,6 +121,137 @@ def _coordinator(plan=PLAN, *, bus=None, inbox=None):
     return coordinator, store, hub, events
 
 
+def _owner_ok(coordinator, text="Approva piano"):
+    """L'ok del capo dalla rotta della chat, legato al piano che ha davanti."""
+    pending = coordinator.pending_plan(SQUAD)
+    return coordinator.room_chat(
+        SQUAD,
+        text,
+        from_owner=True,
+        actor_name="anna",
+        plan_hash=pending["hash"] if pending else "",
+    )
+
+
+class TestPlanBinding(unittest.TestCase):
+    def test_the_ok_is_for_the_plan_the_owner_saw(self):
+        inbox = OwnerInbox()
+        coordinator, store, hub, _events = _coordinator(inbox=inbox)
+        coordinator.room_chat(SQUAD, "sito nuovo")
+        seen = coordinator.pending_plan(SQUAD)["hash"]
+        coordinator.room_chat(SQUAD, "anzi, solo la pagina contatti")  # es. dal Direttore
+        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True, plan_hash=seen)
+        self.assertEqual(hub.specialists_called(), [])
+        self.assertIn("è cambiato", store.room_texts()[-1])
+        # il piano nuovo resta in attesa e parte con il suo ok
+        self.assertIsNotNone(coordinator.pending_plan(SQUAD))
+        _owner_ok(coordinator)
+        self.assertEqual(hub.specialists_called(), ["agente-a", "agente-b"])
+
+    def test_an_ok_without_the_plan_fingerprint_does_not_start(self):
+        coordinator, store, hub, _events = _coordinator(inbox=OwnerInbox())
+        coordinator.room_chat(SQUAD, "sito nuovo")
+        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
+        self.assertEqual(hub.specialists_called(), [])
+        self.assertIsNotNone(coordinator.pending_plan(SQUAD))
+        self.assertEqual(store.ledger.rows, [])
+
+    def test_the_short_code_in_the_chat_binds_the_ok(self):
+        coordinator, store, hub, _events = _coordinator(inbox=OwnerInbox())
+        coordinator.room_chat(SQUAD, "sito nuovo")
+        code = coordinator.pending_plan(SQUAD)["code"]
+        self.assertIn("Approva piano " + code, store.room_texts()[-1])
+        coordinator.room_chat(SQUAD, "approva piano " + code.upper() + ".", from_owner=True)
+        self.assertEqual(hub.specialists_called(), ["agente-a", "agente-b"])
+
+    def test_a_wrong_code_does_not_start(self):
+        coordinator, _store, hub, _events = _coordinator()
+        coordinator.room_chat(SQUAD, "sito nuovo")
+        coordinator.room_chat(SQUAD, "Approva piano 00000000", from_owner=True)
+        self.assertEqual(hub.specialists_called(), [])
+
+    def test_an_ok_already_given_in_the_inbox_is_enough(self):
+        inbox = OwnerInbox()
+        coordinator, _store, hub, _events = _coordinator(inbox=inbox)
+        coordinator.room_chat(SQUAD, "sito nuovo")
+        (item,) = inbox.pending()
+        inbox.act(item.id, "approve", coordinator.pending_plan(SQUAD)["hash"])
+        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
+        self.assertEqual(hub.specialists_called(), ["agente-a", "agente-b"])
+
+    def test_the_ledger_names_who_approved(self):
+        coordinator, store, _hub, _events = _coordinator()
+        coordinator.room_chat(SQUAD, "sito nuovo")
+        _owner_ok(coordinator)
+        (row,) = store.ledger.rows
+        self.assertEqual(row["actor"], "operatore")
+        self.assertIn("anna", row["detail"])
+
+    def test_pending_plan_is_empty_without_a_plan(self):
+        coordinator, _store, _hub, _events = _coordinator()
+        self.assertIsNone(coordinator.pending_plan(SQUAD))
+        self.assertIsNone(coordinator.pending_plan(""))
+
+
+class TestRoomSayRoute(unittest.TestCase):
+    """Solo chi scrive dal pannello (sessione o token del pannello) approva in chat;
+    una chiave API e' una credenziale delegata: il suo testo non approva mai."""
+
+    def _say(self, user, body):
+        from unittest import mock
+
+        from ryzhuk_os import server
+
+        room = {"id": "abc123", "name": "Sito", "owner": "u1", "members": []}
+        calls = []
+
+        def room_chat(room_id, text, attachments=None, **kwargs):
+            calls.append(kwargs)
+            return {"ok": True}
+
+        previous = getattr(server._ctx, "user", None)
+        server._ctx.user = user
+        try:
+            with (
+                mock.patch.object(server.STORE, "room", return_value=room),
+                mock.patch.object(
+                    server.ORGANIZATION, "room_lead", return_value={"id": LEAD, "name": LEAD}
+                ),
+                mock.patch.object(server.ORGANIZATION, "room_chat", side_effect=room_chat),
+            ):
+                match = re.match(r"/api/rooms/([a-f0-9]+)/say", "/api/rooms/abc123/say")
+                server._room_say(match, body, {})
+        finally:
+            server._ctx.user = previous
+        (kwargs,) = calls
+        return kwargs
+
+    def test_the_owner_session_approves_with_the_plan_shown(self):
+        kwargs = self._say(
+            {"id": "u1", "username": "anna", "role": "operator"},
+            {"text": "Approva piano", "planHash": "abc"},
+        )
+        self.assertEqual(
+            (kwargs["from_owner"], kwargs["actor_name"], kwargs["plan_hash"]),
+            (True, "anna", "abc"),
+        )
+
+    def test_the_panel_token_is_the_owner(self):
+        kwargs = self._say({"id": "admin", "username": "admin", "role": "admin"}, {"text": "x"})
+        self.assertTrue(kwargs["from_owner"])
+
+    def test_an_api_key_never_approves(self):
+        user = {
+            "id": "u1",
+            "username": "anna",
+            "role": "operator",
+            "scopes": ["all"],
+            "apiKeyId": "k1",
+        }
+        kwargs = self._say(user, {"text": "Approva piano", "planHash": "abc"})
+        self.assertFalse(kwargs["from_owner"])
+
+
 class TestPlanApproval(unittest.TestCase):
     def test_the_lead_prompt_asks_for_a_plan_to_approve(self):
         self.assertIn("Approva piano", LEAD_SYSTEM)
@@ -144,7 +278,7 @@ class TestPlanApproval(unittest.TestCase):
         coordinator, store, hub, events = _coordinator(bus=bus, inbox=inbox)
         coordinator.room_chat(SQUAD, "sito nuovo")
         (item,) = inbox.pending()
-        result = coordinator.room_chat(SQUAD, "  approva piano ", from_owner=True)
+        result = _owner_ok(coordinator, "  approva piano ")
         self.assertTrue(result["ok"])
         self.assertEqual(hub.specialists_called(), ["agente-a", "agente-b"])
         self.assertEqual(inbox.get(item.id).state, "approved")
@@ -155,7 +289,7 @@ class TestPlanApproval(unittest.TestCase):
         channels = [e.get("channel") for e in events if e.get("kind") == "squad.agentMessage"]
         self.assertEqual(channels, ["assignment", "assignment"])
         # un secondo «Approva piano» non rilancia il lavoro
-        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
+        _owner_ok(coordinator)
         self.assertEqual(hub.specialists_called(), ["agente-a", "agente-b"])
         # l'ok del capo resta nel registro, una volta sola
         self.assertEqual(
@@ -165,7 +299,7 @@ class TestPlanApproval(unittest.TestCase):
 
     def test_approva_piano_without_a_plan_does_not_call_the_model(self):
         coordinator, store, hub, _events = _coordinator()
-        result = coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
+        result = _owner_ok(coordinator)
         self.assertTrue(result["ok"])
         self.assertEqual(hub.calls, [])
         self.assertIn("Non c'è un piano", store.room_texts()[-1])
@@ -176,7 +310,7 @@ class TestPlanApproval(unittest.TestCase):
         coordinator.room_chat(SQUAD, "sito nuovo")
         (item,) = inbox.pending()
         inbox.act(item.id, "deny")
-        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
+        _owner_ok(coordinator)
         self.assertEqual(hub.specialists_called(), [])
         self.assertIn("rifiutato", store.room_texts()[-1])
         self.assertEqual([r["outcome"] for r in store.ledger.rows], ["rifiutato"])
@@ -188,7 +322,7 @@ class TestPlanApproval(unittest.TestCase):
         (first,) = inbox.pending()
         coordinator.room_chat(SQUAD, "anzi, solo la pagina contatti")
         self.assertEqual(inbox.get(first.id).state, "denied")
-        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
+        _owner_ok(coordinator)
         prompts = [p for aid, _t, p in hub.calls if aid == "agente-a"]
         self.assertEqual(
             prompts,
@@ -221,7 +355,7 @@ class TestPlanApproval(unittest.TestCase):
         coordinator, store, hub, _events = _coordinator(plan=plan)
         coordinator.room_chat(SQUAD, "sito")
         self.assertNotIn("fuori squadra", store.room_texts()[-1])
-        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
+        _owner_ok(coordinator)
         self.assertEqual(hub.specialists_called(), ["agente-b"])
 
     def test_empty_values_do_not_break(self):
@@ -233,7 +367,7 @@ class TestPlanApproval(unittest.TestCase):
     def test_without_bus_and_inbox_the_chat_still_works(self):
         coordinator, _store, hub, _events = _coordinator()
         coordinator.room_chat(SQUAD, "sito nuovo")
-        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
+        _owner_ok(coordinator)
         self.assertEqual(hub.specialists_called(), ["agente-a", "agente-b"])
 
     def test_the_director_delegation_waits_for_the_plan_approval(self):
@@ -267,7 +401,7 @@ class TestPlanApproval(unittest.TestCase):
         self.assertEqual(store.ledger.rows, [])
         self.assertEqual(inbox.get(item.id).state, "pending")
         # il piano resta in attesa: l'ok vero del capo lo avvia
-        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
+        _owner_ok(coordinator)
         self.assertEqual(hub.specialists_called(), ["agente-a", "agente-b"])
 
     def test_a_director_brief_equal_to_approva_piano_never_approves(self):
@@ -305,7 +439,7 @@ class TestPlanApproval(unittest.TestCase):
         (item,) = inbox.pending()
         self.assertIn("2 passi in tutto", item.detail)
         coordinator._pending[SQUAD]["plan"].append({"agentId": "agente-c", "task": "altro"})
-        coordinator.room_chat(SQUAD, "Approva piano", from_owner=True)
+        _owner_ok(coordinator)
         self.assertEqual(hub.specialists_called(), [])
         self.assertIn("non è più valido", store.room_texts()[-1])
 
