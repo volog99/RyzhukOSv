@@ -532,6 +532,8 @@ class Mission:
         path = (action.get("percorso") or action.get("file") or "").strip()
         try:
             if path:
+                if project_files.is_sensitive(path):
+                    return f"errore: {path} e' un {project_files.RISERVATO}"
                 data = project_files.read(self._root(), path)
                 if data.get("binary"):
                     return (

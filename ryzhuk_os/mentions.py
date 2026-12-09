@@ -27,7 +27,8 @@ CANDIDATES = 8  # voci del picker per ciascun tipo
 
 
 def _clean_path(raw: str) -> str:
-    return (raw or "").strip().strip(".,;:!?()[]{}'\"")
+    # Solo le parentesi in apertura a sinistra: il punto iniziale di `.env` resta.
+    return (raw or "").strip().lstrip("([{'\"").rstrip(".,;:!?)]}'\"")
 
 
 def candidates(
@@ -62,6 +63,9 @@ def resolve(text: str, root: Path, index: code_index.CodeIndex) -> str:
         if not path or path in seen_files:
             continue
         seen_files.add(path)
+        if project_files.is_sensitive(path):
+            parts.append(f"FILE {path}: {project_files.RISERVATO}")
+            continue
         try:
             data = project_files.read(root, path)
         except project_files.FileError:

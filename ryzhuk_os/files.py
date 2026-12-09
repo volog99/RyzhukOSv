@@ -29,6 +29,36 @@ MAX_VOCI = 4000  # oltre, la cartella e' troppo grande per un elenco
 INTERVALLO = 2.0  # secondi fra due sguardi alla cartella
 
 
+RISERVATO = "file riservato"
+# Spec progetti 7.4: i file che portano segreti non arrivano mai a un modello.
+SENSIBILI_ESATTI = {
+    ".env",
+    "credentials.json",
+    "credentials.yml",
+    ".git-credentials",
+    ".netrc",
+    ".npmrc",
+    ".pypirc",
+}
+SENSIBILI_PREFISSI = ("id_rsa", "id_dsa", "id_ecdsa", "id_ed25519")
+SENSIBILI_SUFFISSI = (".pem", ".key", ".p12", ".pfx")
+ENV_AMMESSI = {".env.example", ".env.sample"}
+
+
+def is_sensitive(path: str | Path) -> bool:
+    """Il file porta segreti (chiavi, credenziali, `.env`): non si legge per i modelli."""
+    name = Path(str(path or "")).name.lower()
+    if not name:
+        return False
+    if name in ENV_AMMESSI:
+        return False
+    if name in SENSIBILI_ESATTI or name.startswith(".env."):
+        return True
+    if name.startswith(SENSIBILI_PREFISSI):
+        return True
+    return name.endswith(SENSIBILI_SUFFISSI)
+
+
 class FileError(RuntimeError):
     """Qualcosa che l'operatore deve leggere."""
 

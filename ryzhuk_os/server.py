@@ -209,7 +209,8 @@ def _index_sync(changes: list[dict] | None = None) -> None:
     if changes:
         for change in changes:
             path = change.get("path") or ""
-            if change.get("change") == "sparito":
+            if change.get("change") == "sparito" or project_files.is_sensitive(path):
+                # PG0a: un file riservato non entra mai nell'indice.
                 HUB.code_index.forget(path)
                 continue
             try:
@@ -221,7 +222,7 @@ def _index_sync(changes: list[dict] | None = None) -> None:
         return
     fresh = code_index.CodeIndex()
     for entry in project_files.tree(root):
-        if entry.get("dir"):
+        if entry.get("dir") or project_files.is_sensitive(entry["path"]):
             continue
         data = project_files.read(root, entry["path"])
         if not data.get("binary") and data.get("text"):
