@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests._guardia_rete import RetePrivataVietata, controlla, tentativi
+from tests.guardia_rete import RetePrivataVietata, controlla, tentativi
 
 TESTS = Path(__file__).resolve().parent
 

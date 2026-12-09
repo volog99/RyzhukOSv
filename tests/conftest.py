@@ -1,8 +1,8 @@
-"""Guardia di rete per pytest; la logica sta in `_guardia_rete.py` (condivisa con unittest)."""
+"""Guardia di rete per pytest; la logica sta in `guardia_rete.py` (condivisa con unittest)."""
 
 import pytest
 
-from tests._guardia_rete import install, messaggio_tentativi, tentativi, uninstall
+from tests.guardia_rete import install, messaggio_tentativi, tentativi, uninstall
 
 
 @pytest.fixture(autouse=True)
