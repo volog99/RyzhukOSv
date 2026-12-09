@@ -699,6 +699,23 @@ class TestUnknownMessageCarriesItsFigure(HubCase):
         self.assertAlmostEqual(self.store.spent_month(), expected, places=6)
         self.assertAlmostEqual(self.store.spent_on("t"), expected, places=6)
 
+    def test_the_count_does_not_depend_on_the_clock(self):
+        """Il registro arrotonda al millesimo: prima, uguale o dopo, conta una volta sola."""
+        self.store.add_message(
+            "t", "agent", "Dora", "ok", cost_source="sconosciuto", provider=UNKNOWN[0], model="x"
+        )
+        first = self.store.ledger.first_cost_at()
+        priced = cost_governor.pessimistic_cost_usd({})
+        for offset in (-0.0004, 0.0, 0.0004):
+            with self.subTest(offset=offset):
+                store = self.store
+                message = store.add_message(
+                    "t", "agent", "Dora", "vecchio", cost_usd=0.25, created_at=first + offset
+                )
+                self.assertAlmostEqual(store.spent_month(), priced + 0.25, places=6)
+                store._db.execute("DELETE FROM messages WHERE id = ?", (message["id"],))
+                store._db.commit()
+
 
 class TestLocalCustomIsFree(HubCase):
     """Ri-revisione A: un servizio `custom` all'indirizzo locale non consuma il tetto."""

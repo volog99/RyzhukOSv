@@ -1069,33 +1069,19 @@ class Store:
     def _spent_since(self, start: dt.datetime) -> float:
         """La voce di costo del registro firmato e' la fonte (S01, registro unico).
 
-        I messaggi scritti prima della prima voce di costo del registro (dati
-        di prima di S01) si sommano al registro: nel mese del passaggio non si
-        perde ne' la spesa vecchia ne' quella scritta solo nel registro.
+        I messaggi senza la loro voce nel registro (dati di prima di S01) si
+        sommano al registro: nel mese del passaggio non si perde ne' la spesa
+        vecchia ne' quella scritta solo nel registro. Decide l'id del messaggio,
+        mai l'orologio: il registro arrotonda l'istante al millesimo.
         """
         since = start.timestamp()
-        first = self.ledger.first_cost_at()
-        if first is None:
-            row = (
-                self._row(
-                    "SELECT COALESCE(SUM(cost_usd), 0) AS spesa FROM messages"
-                    " WHERE created_at >= ?",
-                    (since,),
-                )
-                or {}
-            )
-            from_messages = float(row.get("spesa", 0) or 0)
-        else:
-            # Un messaggio che ha gia' la sua voce nel registro non conta due volte.
-            # `<=`: sull'orologio di Windows due messaggi vicini hanno lo stesso istante.
-            rows = self._rows(
-                "SELECT id, cost_usd FROM messages"
-                " WHERE created_at >= ? AND created_at <= ? AND cost_usd > 0",
-                (since, first),
-            )
-            from_messages = sum(
-                float(row["cost_usd"] or 0) for row in rows if not self.ledger.has_cost(row["id"])
-            )
+        rows = self._rows(
+            "SELECT id, cost_usd FROM messages WHERE created_at >= ? AND cost_usd > 0",
+            (since,),
+        )
+        from_messages = sum(
+            float(row["cost_usd"] or 0) for row in rows if not self.ledger.has_cost(row["id"])
+        )
         return round(self.ledger.spent_since(since) + from_messages, 6)
 
     def record_cost(self, entry, agent: dict | None = None) -> None:
