@@ -245,13 +245,29 @@ def with_claude_deny(parts: list[str], cwd: str) -> list[str]:
         raise Refused(f"impossibile scrivere le regole di Claude Code in {target}") from None
     # `--setting-sources user` (cli-reference): niente `.claude/settings.json`
     # del progetto, dove un modello puo' aver scritto hook che girano sull'host.
-    return [parts[0], "--settings", str(target), "--setting-sources", "user", *parts[1:]]
+    # `--strict-mcp-config`: solo i server MCP passati con `--mcp-config`, mai
+    # quelli di `.mcp.json` del progetto (il capo puo' aggiungere i suoi).
+    strict = [] if "--strict-mcp-config" in parts else ["--strict-mcp-config"]
+    return [
+        parts[0],
+        "--settings",
+        str(target),
+        "--setting-sources",
+        "user",
+        *strict,
+        *parts[1:],
+    ]
 
 
 # Caratteri che cmd interpreta anche dentro le virgolette di `list2cmdline`
 # (che protegge `"` con `\\"`, forma che cmd non conosce).
 CMD_SPECIAL = set('&|<>^%"\r\n')
 CMD_NAMES = {"cmd", "cmd.exe"}
+
+
+def _windows() -> bool:
+    """Le regole di Windows (PATHEXT, cmd); separato per provarle ovunque."""
+    return os.name == "nt"
 
 
 def host_env() -> dict:
@@ -276,7 +292,7 @@ def resolve_executable(name: str) -> str:
             f"comando «{name}» con percorso relativo: usa un percorso assoluto o un nome nel PATH"
         )
     exts = [""]
-    if os.name == "nt":
+    if _windows():
         known = [
             e.lower() for e in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";") if e
         ]
@@ -287,7 +303,7 @@ def resolve_executable(name: str) -> str:
             continue
         for ext in exts:
             candidate = os.path.join(folder, name + ext)
-            if os.path.isfile(candidate) and (os.name == "nt" or os.access(candidate, os.X_OK)):
+            if os.path.isfile(candidate) and (_windows() or os.access(candidate, os.X_OK)):
                 return candidate
     raise Refused(f"comando «{name}» non trovato nel PATH")
 
@@ -307,10 +323,10 @@ def host_argv(parts: list[str], prompt_in_args: bool = False) -> list[str] | str
         raise Refused("comando vuoto")
     exe = resolve_executable(parts[0])
     args = [str(a) for a in parts[1:]]
-    if os.name != "nt":
+    if not _windows():
         return [exe, *args]
-    batch = Path(exe).suffix.lower() in (".bat", ".cmd")
-    if batch or Path(exe).name.lower() in CMD_NAMES:
+    batch = os.path.splitext(exe)[1].lower() in (".bat", ".cmd")
+    if batch or os.path.basename(exe).lower() in CMD_NAMES:
         if prompt_in_args:
             raise Refused(
                 "il comando passa da cmd: il prompt arriva solo su stdin, "

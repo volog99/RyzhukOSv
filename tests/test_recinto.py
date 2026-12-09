@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -236,10 +237,11 @@ def test_claude_code_riceve_i_deny_su_data_e_sulla_plancia(tmp_path, plancia):
     work = tmp_path / "progetto"
     work.mkdir()
     argv = enclosure.with_claude_deny(["claude", "-p", "--verbose"], str(work))
-    assert argv[:2] == ["claude", "--settings"] and argv[5:] == ["-p", "--verbose"]
+    assert argv[:2] == ["claude", "--settings"] and argv[6:] == ["-p", "--verbose"]
     # Doc ufficiale (cli-reference, `--setting-sources`): solo le impostazioni
     # dell'utente; `.claude/settings.json` del progetto (hook) non si carica.
-    assert argv[3:5] == ["--setting-sources", "user"]
+    # `--strict-mcp-config` (claude --help): niente server di `.mcp.json`.
+    assert argv[3:6] == ["--setting-sources", "user", "--strict-mcp-config"]
     deny = json.loads(Path(argv[2]).read_text(encoding="utf-8"))["permissions"]["deny"]
     data_rule = enclosure._rule_path(plancia / "data") + "/**"
     root_rule = enclosure._rule_path(plancia) + "/**"
@@ -564,7 +566,8 @@ def test_il_prompt_negli_argomenti_non_diventa_shell(banco):
     assert "PRESO" in out and not (project / "segno.txt").exists()
 
 
-def test_la_cli_del_capo_non_cerca_nella_cartella_del_progetto(banco):
+def test_la_cli_del_capo_non_cerca_nella_cartella_del_progetto(banco, monkeypatch):
+    monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath", raising=False)
     _path_dir, project = banco
     probe = "import os; print(os.environ.get('NoDefaultCurrentDirectoryInExePath'))"
     command = f'"{sys.executable}" -c "{probe}"'
@@ -612,4 +615,121 @@ def test_claude_del_capo_dal_path_con_le_sole_impostazioni_utente(banco):
     text = final if isinstance(final, str) else " ".join(final)
     assert not confined and cwd == str(project)
     assert os.path.normcase(str(path_dir / name)) in os.path.normcase(text)
-    assert "--setting-sources user" in text and "--settings" in text
+    assert "--setting-sources user --strict-mcp-config" in text and "--settings" in text
+
+
+def test_claude_con_strict_mcp_del_capo_non_lo_ripete(tmp_path, plancia):
+    argv = enclosure.with_claude_deny(
+        ["claude", "--strict-mcp-config", "--mcp-config", "mio.json"], str(tmp_path)
+    )
+    assert argv.count("--strict-mcp-config") == 1 and argv[-2:] == ["--mcp-config", "mio.json"]
+
+
+# -- regole di Windows simulate: girano su ogni sistema (la CI e' solo Linux) --
+
+
+@pytest.fixture
+def finto_windows(tmp_path, monkeypatch):
+    """PATHEXT e cmd simulati: `strumento.bat`, `cmd.exe` e `prog.exe` nel PATH."""
+    path_dir, project = tmp_path / "bin", tmp_path / "progetto"
+    path_dir.mkdir()
+    project.mkdir()
+    for name in ("strumento.bat", "cmd.exe", "prog.exe"):
+        (path_dir / name).write_text("finto", encoding="utf-8")
+    (project / "solo-qui.bat").write_text("finto", encoding="utf-8")
+    monkeypatch.setattr(enclosure, "_windows", lambda: True)
+    monkeypatch.setenv("PATHEXT", ".COM;.EXE;.BAT;.CMD")
+    monkeypatch.setenv("SystemRoot", str(tmp_path / "Windows"))
+    monkeypatch.setenv("PATH", os.pathsep.join([".", "relativa", str(path_dir)]))
+    monkeypatch.chdir(project)
+    return path_dir, project
+
+
+def test_simulato_pathext_trova_il_bat_nel_path(finto_windows):
+    path_dir, _project = finto_windows
+    assert enclosure.resolve_executable("strumento") == str(path_dir / "strumento.bat")
+    assert enclosure.resolve_executable("prog") == str(path_dir / "prog.exe")
+
+
+def test_simulato_mai_dalla_cartella_corrente_ne_dal_path_relativo(finto_windows):
+    with pytest.raises(enclosure.Refused, match="non trovato nel PATH"):
+        enclosure.resolve_executable("solo-qui")
+
+
+@pytest.mark.parametrize("name", ["", "  ", r".\solo-qui.bat", "sotto/x"])
+def test_simulato_nome_vuoto_o_relativo_rifiutato(finto_windows, name):
+    with pytest.raises(enclosure.Refused):
+        enclosure.resolve_executable(name)
+
+
+def test_simulato_bat_passa_da_cmd_con_d_e_s(finto_windows, tmp_path):
+    path_dir, _project = finto_windows
+    line = enclosure.host_argv(["strumento", "ciao"])
+    cmd = os.path.join(str(tmp_path / "Windows"), "System32", "cmd.exe")
+    assert isinstance(line, str) and line.startswith(f'"{cmd}" /d /s /c "')
+    assert str(path_dir / "strumento.bat") in line and line.endswith(' ciao"')
+
+
+def test_simulato_exe_con_prompt_negli_argomenti_resta_argv(finto_windows):
+    path_dir, _project = finto_windows
+    hostile = 'x" & echo PRESO> segno.txt & "'
+    argv = enclosure.host_argv(["prog", hostile], prompt_in_args=True)
+    assert argv == [str(path_dir / "prog.exe"), hostile]
+
+
+def test_simulato_bat_con_prompt_negli_argomenti_rifiutato(finto_windows):
+    with pytest.raises(enclosure.Refused, match="stdin"):
+        enclosure.host_argv(["strumento", "innocuo"], prompt_in_args=True)
+
+
+@pytest.mark.parametrize("arg", ['"a&b"', "a^b", "%PATH%", "a|b", "a<b", "a>b", "a\nb", "a\rb"])
+def test_simulato_bat_con_caratteri_di_cmd_rifiutato(finto_windows, arg):
+    with pytest.raises(enclosure.Refused, match="caratteri speciali"):
+        enclosure.host_argv(["strumento", arg])
+
+
+def test_simulato_cmd_esplicito_con_caratteri_speciali_rifiutato(finto_windows):
+    with pytest.raises(enclosure.Refused, match="caratteri speciali"):
+        enclosure.host_argv(["cmd", "/c", "echo a&echo b"])
+
+
+def test_simulato_cmd_esplicito_pulito_resta_argv(finto_windows):
+    path_dir, _project = finto_windows
+    assert enclosure.host_argv(["cmd", "/c", "ver"]) == [str(path_dir / "cmd.exe"), "/c", "ver"]
+
+
+def test_simulato_comando_vuoto_rifiutato(finto_windows):
+    with pytest.raises(enclosure.Refused, match="vuoto"):
+        enclosure.host_argv([])
+
+
+# -- terminale degli agenti: la shell non cerca nella cartella di lavoro -------
+
+
+def test_ogni_shell_del_terminale_riceve_l_ambiente_dell_host(monkeypatch):
+    seen = {}
+
+    class Finto:
+        def __init__(self, *args):
+            seen["env"] = args[-1]
+
+    for name in ("_WinPty", "_PosixPty", "_Pipe"):
+        monkeypatch.setattr(terminal_mod, name, Finto)
+    assert terminal_mod._start_backend(["sh"], None, 80, 24) is not None
+    assert seen["env"]["NoDefaultCurrentDirectoryInExePath"] == "1"
+
+
+def test_terminale_vero_ha_la_variabile_nella_shell(monkeypatch):
+    monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath", raising=False)
+    probe = "import os; print('VAR=' + str(os.environ.get('NoDefaultCurrentDirectoryInExePath')))"
+    term = terminal_mod.Terminal(command=[sys.executable, "-u", "-c", probe])
+    collected = bytearray()
+    for _ in range(250):
+        collected += term.read_available()
+        if b"VAR=" in collected and b"\n" in collected.split(b"VAR=")[1]:
+            break
+        if not term.alive() and not collected:
+            break
+        threading.Event().wait(0.02)
+    term.close()
+    assert b"VAR=1" in bytes(collected)

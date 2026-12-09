@@ -943,9 +943,10 @@ def _terminal(
     # PG0a: the enclosure picks the working folder (never inside the plancia),
     # runs model-chosen commands in Docker or through the `fuori_recinto` gate
     # (showing the real argv, `cmd /c` included), and adds the Claude Code deny
-    # rules. The argv it returns is the one that runs.
+    # rules. The argv it returns is the one that runs (a string only for a
+    # .bat/.cmd passed to cmd.exe with its own quoting).
     try:
-        parts, cwd, _confined = enclosure.prepare(agent, parts, prompt_in_args)
+        final, cwd, _confined = enclosure.prepare(agent, parts, prompt_in_args)
     except enclosure.Refused as refused:
         raise ProviderError(str(refused)) from None
     limit = float(params.get("timeoutSeconds") or TERMINAL_TIMEOUT)
@@ -958,7 +959,7 @@ def _terminal(
     # The context manager is what closes stdin, stdout and stderr: without it
     # every reply leaks three file descriptors.
     with subprocess.Popen(
-        parts,
+        final,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,

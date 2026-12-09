@@ -156,10 +156,25 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
     `cmd` (`/d /s /c`) solo per `.bat`/`.cmd` trovati nel PATH o per `cmd` esplicito, e allora niente `{prompt}`
     negli argomenti né caratteri `& | < > ^ % "` o a capo. Claude Code del capo parte con `--setting-sources user`
     (https://code.claude.com/docs/en/cli-reference.md): ignora `.claude/settings.json` e `settings.local.json` del
-    progetto, dove un modello potrebbe aver scritto hook;
-  - scelta: la cartella del progetto resta montata in scrittura per i modelli (devono scrivere codice); la difesa sta
-    nel lancio sull'host. Restano scoperti: un comando del capo che è una shell (`bash -c`, `powershell`) con
-    `{prompt}` messo da lui negli argomenti, e il lancio di `docker` stesso, cercato come prima.
+    progetto, dove un modello potrebbe aver scritto hook; con `--strict-mcp-config` (`claude --help`: «Only use MCP
+    servers from --mcp-config») ignora anche `.mcp.json` del progetto e i server MCP dell'utente: chi li vuole li
+    passa nel comando con `--mcp-config <file>`;
+  - anche il terminale degli agenti e quello del capo (`terminal.py`, ogni shell) partono con
+    `NoDefaultCurrentDirectoryInExePath=1`: `git` non lancia un `git.bat` scritto nella cartella. Nel terminale cmd
+    un file della cartella si lancia con `.\nome.bat`;
+  - scelta: la cartella del progetto resta montata in scrittura per i modelli (devono scrivere codice). Il lancio
+    sull'host chiude solo la ricerca dell'eseguibile nella cartella e le impostazioni di progetto di Claude Code; un
+    programma del capo che legge la propria configurazione dalla cartella esegue ancora ciò che un modello ci ha
+    scritto. Residui scoperti:
+    - `.gemini/settings.json` del progetto (`mcpServers`) per la CLI Gemini;
+    - `node_modules/.bin` usato da `npx`;
+    - `conftest.py` caricato da `pytest`;
+    - hook di git e `core.fsmonitor` in `.git/config`;
+    - un comando del capo che è una shell (`bash -c`, `powershell`) con `{prompt}` messo da lui negli argomenti;
+    - il lancio di `docker` stesso, cercato come prima;
+    - rimedio vero: progetto montato in sola lettura o copia di lavoro separata per i modelli (decide il capo);
+  - da sistemare in una tappa che può toccare `index.html`: il suggerimento «Usa {prompt} negli argomenti» (riga
+    5637 circa) è falso per le CLI `.cmd`/`.bat` su Windows, dove `{prompt}` negli argomenti si rifiuta (solo stdin).
 
 ## Domande chiuse (08/12/2026)
 - **09/12/2026 — Guardia di rete nei test:** chiusa, fatta in I13 (PR #20): `tests/guardia_rete.py` blocca ogni connessione verso host non locali in pytest e in `unittest discover`.

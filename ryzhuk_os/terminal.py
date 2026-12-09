@@ -25,6 +25,8 @@ import subprocess
 import threading
 import time
 
+from . import enclosure
+
 READ_CHUNK = 4096
 SETTLE = 0.30  # secondi di silenzio prima di considerare finito un comando
 
@@ -80,10 +82,10 @@ def parse(text: str) -> list[str]:
 
 
 class _WinPty:
-    def __init__(self, argv, cwd, cols, rows):
+    def __init__(self, argv, cwd, cols, rows, env=None):
         from winpty import PtyProcess
 
-        self.proc = PtyProcess.spawn(argv, cwd=cwd or None, dimensions=(rows, cols))
+        self.proc = PtyProcess.spawn(argv, cwd=cwd or None, env=env, dimensions=(rows, cols))
 
     def write(self, data: bytes) -> None:
         # pywinpty 3.x accetta solo str; 2.x accettava bytes: prima str, ripiego su bytes.
@@ -126,7 +128,7 @@ class _WinPty:
 
 
 class _PosixPty:
-    def __init__(self, argv, cwd, cols, rows):
+    def __init__(self, argv, cwd, cols, rows, env=None):
         import pty
 
         self.master, self.slave = pty.openpty()  # type: ignore[attr-defined, unused-ignore]
@@ -134,6 +136,7 @@ class _PosixPty:
         self.proc = subprocess.Popen(
             argv,
             cwd=cwd or None,
+            env=env,
             stdin=self.slave,
             stdout=self.slave,
             stderr=self.slave,
@@ -191,10 +194,11 @@ class _PosixPty:
 class _Pipe:
     """Processo con le pipe: niente TTY, ma i comandi girano lo stesso."""
 
-    def __init__(self, argv, cwd):
+    def __init__(self, argv, cwd, env=None):
         self.proc = subprocess.Popen(
             argv,
             cwd=cwd or None,
+            env=env,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -244,19 +248,24 @@ class _Pipe:
 
 
 def _start_backend(argv, cwd, cols, rows):
-    """Prova il PTY vero, poi la pipe: l'importante e' avere un processo."""
+    """Prova il PTY vero, poi la pipe: l'importante e' avere un processo.
+
+    PG0a: ogni shell ha `NoDefaultCurrentDirectoryInExePath=1`, cosi' cmd non
+    lancia un `git.bat` scritto da un modello nella cartella di lavoro.
+    """
+    env = enclosure.host_env()
     if os.name == "nt":
         try:
-            return _WinPty(argv, cwd, cols, rows)
+            return _WinPty(argv, cwd, cols, rows, env)
         except Exception:
             pass
     else:
         try:
-            return _PosixPty(argv, cwd, cols, rows)
+            return _PosixPty(argv, cwd, cols, rows, env)
         except Exception:
             pass
     try:
-        return _Pipe(argv, cwd)
+        return _Pipe(argv, cwd, env)
     except Exception:
         return None
 
