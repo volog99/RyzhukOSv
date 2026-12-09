@@ -5,6 +5,7 @@
 # se è failed o done esce con errore e stampa il `detail` di ~/.claude/jobs/<id>/state.json.
 # Stampa solo l'id della sessione; con --dry-run stampa il testo e non lancia nulla.
 # Senza server MCP (--strict-mcp-config con elenco vuoto: esclude anche quelli dei plugin, ~0,2 GB l'uno).
+# Con il freno dei limiti attivo (NO_LANCI, STOP, FINE) esce con 3 senza lanciare.
 # Modello Sonnet di default (la regia instrada e basta); --opus per Opus.
 set -uo pipefail
 uso="Uso: scripts/avvia-regia.sh [--dry-run] [--opus] <nome> <brief.md>  (regia in background con Sonnet, stampa l'id)"
@@ -29,6 +30,17 @@ righe=$(wc -l < "$brief" | tr -d ' ')
 [ "$righe" -le 25 ] || echo "avvia-regia: il brief ha $righe righe (consigliate al massimo 25), avvio comunque" >&2
 testo="$(cat "$brief")"$'\n\n'"$(cat "$regole")"
 [ "$dry" -eq 1 ] && { printf '%s\n' "$testo"; exit 0; }
+# freno dei limiti d'uso (capo 09/12/2026): con NO_LANCI, STOP o FINE non parte nessuna regia.
+# Usa ~/.claude/tools/sessions/limiti.py se c'è; senza, avvisa e prosegue. Sblocco: LIMITI_OK="<ok del capo>".
+lim="${RYZHUK_LIMITI_DIR:-$HOME/.claude/tools/sessions}"
+if [ -z "${LIMITI_OK:-}" ] && [ -f "$lim/limiti.py" ]; then
+  freno=$(timeout 20 python -I -c 'import sys,time;sys.path.insert(0,sys.argv[1]);import limiti as l
+d=l.decisione(l.leggi(l.limiti_file()),time.time(),l.carica_config())
+print("%s (%s)"%(d.get("reason"),d.get("why")) if d.get("blocked") else "")' "$lim" 2>/dev/null)
+  [ -z "$freno" ] || { echo "avvia-regia: limite d'uso $freno: niente lanci; con l'ok del capo LIMITI_OK=\"<ok>\"" >&2; exit 3; }
+elif [ -z "${LIMITI_OK:-}" ]; then
+  echo "avvia-regia: limiti.py non trovato, freno dei limiti saltato" >&2
+fi
 # parte sempre dal worktree principale: due regie in un worktree secondario condividono la cartella
 if comune=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) \
    && [ "$(git rev-parse --path-format=absolute --git-dir)" != "$comune" ]; then
