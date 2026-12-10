@@ -364,6 +364,37 @@ senza correzioni da parte sua; tappa MZ13); nel frattempo il piano **raccoglie g
 - File: `ryzhuk_os/motore/esempi.py`, `schemas/motore/esempio.schema.json`, `ryzhuk_os/migrazioni.py`,
   `tests/motore/test_esempi.py`. Criteri 39 e 40.
 
+### 3.10 Lacune fine a fine (aggiunta del 10/12/2026, L1-L10)
+
+Il capo ha chiesto che ogni «manca» diventi progetto. Le dieci lacune emerse dal confronto del ciclo di vita
+(idea → consegna) sono qui chiuse; L2 e L4 stanno anche nello spec Ambienti-sessioni (sezione 8, regole R7 e R8).
+Tutte le soglie sono voci di `motore.*` (sezione 2.4), modificabili dal capo.
+
+| # | Lacuna | Soluzione (modulo e comportamento) | Limiti | Tappa |
+|---|---|---|---|---|
+| L1 | Quota o limite d'uso del provider esaurito (abbonamento, 429, «usage limit»): nessuna rilevazione né ripiego | `provider_quota.py` e `provider_fallback.py` (spec Provider-cloud, 3.2): `QUOTA_EXHAUSTED` in `retry_policy.py`; il profilo dell'agente in `agent_profiles/` porta `segnale_quota` (regex dell'uscita, codice d'uscita, errore ACP); stato di sessione `quota_esaurita` con `riprendi_dopo` (orario letto o attesa 5, 15, 60 min); la tappa passa alla coppia agente-provider successiva della `motore.catena_ripiego` già approvata al piano (consenso A10 chiesto una volta sola); il gestore riprende la prima coppia all'orario | senza catena: una sola domanda al capo; nessuna pausa e ripresa a raffica (isteresi di 5 min) | PC2 + AS4b + MZ5a |
+| L2 | Dopo il riavvio del PC niente riparte | `motore.recover()` all'avvio: chiama `DurableExecutionCoordinator.recover` (`durable_execution.py:287`) e rimette in coda le sessioni `resumable` delle tappe `running`; R3 resta il limite e il freno generale è rispettato; `Avvia.cmd` può creare, **con ok del capo una sola volta**, una voce nell'Utilità di pianificazione di Windows (attivazione all'accesso) | non rifà le tappe `closed`; senza ok la voce non si crea | MZ4d |
+| L3 | Branch indietro e conflitti tra tappe parallele | `Forge.aggiorna_branch(tappa)`: merge di `main` nel branch (mai `push --force`) prima di `decidi_unione`; con un conflitto nasce una tappa figlia «risolvi conflitto» assegnata all'agente autore, con CI e revisione di nuovo; dopo 2 tentativi domanda **tecnica alla regia**, mai al capo; controllo «file toccati ⊆ file dichiarati» sul diff, che riusa `IbctBook.classify` e `API_OVERLAP` (`weave_ibct.py`) | un file non dichiarato blocca l'unione automatica | MZ4c |
+| L4 | Agente bloccato o in un ciclo senza progresso | regola R7 del gestore (Ambienti-sessioni 8): senza commit, test verdi in più o file cambiati per `motore.minuti_senza_progresso` (30), o oltre `motore.turni_max_tappa` turni → Pausa, nuova sessione col riassunto di consegna e cambio di approccio; al secondo blocco agente o modello diverso dalla catena di L1; al terzo, rapporto al capo | una sessione in pausa R1 non resta `paused` per sempre: è ripresa o sostituita | AS7 |
+| L5 | Dipendenze non installabili con registri chiusi | ogni tappa dichiara `dipendenze_nuove` (ok del capo una sola volta, al piano, categoria «dipendenze»); un errore di rete verso un registro crea **una** `Domanda` «informazione mancante» con pacchetto e host; un pacchetto che non si installa (versione o sistema operativo) → decisione tecnica: alternativa dal riuso (F7), riga nel ledger | ferma solo quel ramo | MZ3 + MZ5 |
+| L6 | Segreti e servizi scoperti a metà lavoro | il piano elenca `risorse_esterne` (segreti, account, servizi, Docker acceso, `gh` autenticato); `motore/preflight.py` le controlla prima di `approved`; tutte le domande «informazione mancante» vanno al capo in un solo gruppo, all'inizio | un piano con un segreto assente dal vault non passa a `approved`; nessuna tappa parte per poi fermarsi su quel segreto | MZ3b |
+| L7 | Nessuna regola di assegnazione agente-modello | `motore/assegnazione.py` (plugin di fase, F11): sceglie la coppia da rischio e tipo (regola della sezione 6: Sonnet di base, Opus per sicurezza, segreti e contratti), filtrata dai consensi A10 e dalla quota di L1; fornisce al gestore la sostituzione di L4 | una coppia senza consenso non è mai scelta | MZ5a |
+| L8 | CI rossa per cause esterne | in `decidi_unione`: classe `rosso_infrastruttura` (job annullato o in timeout, «runner lost», «rate limit», nessun log di test) → fino a 2 ripetizioni con attesa crescente, **non** contate in `rossi_uguali_max`; poi prova con la CI locale (`pre-push`) con etichetta «prova locale» | l'unione automatica resta bloccata sulla sola prova locale (serve la CI) | MZ4c |
+| L9 | Tetto di 1 € per tappa: cosa succede | al 100 % la tappa va in pausa e nasce una domanda «spesa» (non scade mai) con due opzioni, alzare il tetto della tappa o dividerla; le altre tappe continuano | l'abbonamento (costo 0) usa il segnale di L4, non gli euro | MZ5 |
+| L10 | L'MVP si ferma a `human_approval` | MZ7 entra **nell'MVP** (documenti dallo store e «fine pulita» costano poco); il collaudo (MZ8) e il critico delle spec (MZ6) restano dopo | nell'MVP la critica delle spec resta a mano | MZ7 |
+
+### 3.11 Pause volute
+
+Le undici pause volute (non difetti) restano pause e **non** si automatizzano:
+1. ok del capo su idea, spec e prodotto (sezione 3.2); 2. domande di categoria che non scadono mai (idee, spec,
+dipendenze, regole, segreti, storia, cancellazioni, spesa, irreversibili, informazioni senza opzione: si ferma solo
+quel ramo, sezione 3.3); 3. preferenze senza risposta per 1 ora: decide la consigliata «da confermare»; 4. tetto di
+spesa (10 € al mese, 1 € per tappa, più il tetto cloud a 0 € dello spec Provider-cloud); 5. unione fuori dalle quattro
+condizioni o su file protetti; 6. revisione o critica con difetti dopo 3 giri; 7. due rossi uguali; 8. consenso per
+coppia agente-provider prima della prima sessione CLI (criterio 35); 9. registri npm/pip e git remoto chiusi salvo ok
+per ambiente; 10. R6 orfani solo come proposta, freno generale e pausa per agente; 11. CLI che ignora il proxy:
+`fuori_recinto` con ok esplicito.
+
 ## 4. Attori, permessi e privacy
 
 Attori: **capo** (approva idea, spec, prodotto; risponde alle domande), **regia** (il motore: decide le fasi), **gestore**
@@ -430,6 +461,8 @@ Sonnet di base; Opus per sicurezza, segreti e contratti. Dipendenze dagli altri 
 | MZ4e | Guardie dei comandi vietati come regole del catalogo strumenti | F22 | MZ4c | medio | Opus |
 | MZ4d | Ripresa dopo riavvio verde (oggi le prove di ripresa falliscono, STATO-SVILUPPO) | F19 | MZ0b | medio | Opus |
 | MZ5 | Esecuzione di una tappa: porta `AmbienteSessioni`, `AgentExecutor` su `providers.run` (prompt filtrati da `egress.outbound`, criterio 34), consenso del capo per ogni sessione CLI (criterio 35), ciclo di correzione, tetti di spesa, scrittura degli esiti in `esempi_motore` (sez. 3.9), F27 | F11, F12, F20, F27 | MZ4c, MZ4d, MZ4e, AS4a, AS4b (AS4a: AS1, AS3, AS3b, S16b) | alto | Opus |
+| MZ3b | Controllo preventivo `motore/preflight.py`: `risorse_esterne` e `dipendenze_nuove` del piano, domande in un solo gruppo (L5, L6) | F9, F4 | MZ1, MZ3 | medio | Sonnet |
+| MZ5a | `motore/assegnazione.py`: scelta agente-modello per tappa e sostituzione (L7, L1, L4) | F11 | MZ5, PC2 (spec Provider-cloud) | medio | Sonnet |
 | MZ6a | Revisione minima del diff (revisore indipendente, tetto giri 2 della scelta 1) | F14 | MZ5 | medio | Sonnet |
 | MZ6 | Critico fresco delle spec, `Revisione` tipizzata, tetto 3 | F14 | MZ6a | medio | Sonnet |
 | MZ7 | Rilascio e chiusura: «fine pulita», documenti dallo store, registro errori | F16, F18 | MZ5 | medio | Sonnet |
@@ -443,11 +476,11 @@ Sonnet di base; Opus per sicurezza, segreti e contratti. Dipendenze dagli altri 
 | MZ4h | Adattatore Forge Bitbucket, dopo l'MVP | F26 | MZ4b | medio | Sonnet |
 | MZ13 | DSPy dopo l'MVP: esportazione degli esempi, metrica, ottimizzazione dei prompt (sez. 3.9) | F27 | MZ5, MZ9 | medio | Opus |
 
-**MVP:** MZ0a → MZ0b → MZ1 → MZ3 → MZ4a → MZ4b → MZ4c → MZ4e → MZ4d → MZ5 → MZ6a (con AS4a e AS4b dallo spec Ambienti, e PG10).
+**MVP:** MZ0a → MZ0b → MZ1 → MZ3 → MZ3b → MZ4a → MZ4b → MZ4c → MZ4e → MZ4d → MZ5 → MZ5a → MZ6a → MZ7 (con AS4a, AS4b e AS7 dallo spec Ambienti, PC2 dallo spec Provider-cloud, e PG10). MZ7 è nell'MVP dal 10/12/2026 (lacuna L10, sezione 3.10); le tappe MZ4c (L3, L8), MZ4d (L2) e MZ5 (L5, L9) assorbono i comportamenti della sezione 3.10 senza una PR a parte.
 La catena è più lunga di quanto sembrava: MZ4 è una famiglia di cinque PR e la revisione minima MZ6a è dentro l'MVP,
 altrimenti ogni tappa su `ryzhuk_os/` aspetterebbe una revisione a mano. Con questo il capo dà un'idea, risponde solo
 alle domande di preferenza o di dato mancante (più un ok solo per le unioni che non soddisfano le quattro condizioni, domanda 9 decisa), e il motore produce spec, piano, tappe con PR, CI letta e
-unione decisa, riprendendo dopo un riavvio. Mancano ancora (a mano come oggi) chiusura (MZ7) e collaudo (MZ8).
+unione decisa, riprendendo dopo un riavvio. Manca ancora (a mano come oggi) il collaudo reale (MZ8) e il critico delle spec (MZ6).
 **L'MVP si chiude con i test e con una prova su un progetto finto in CI** (criterio 28, per l'MVP fino a `human_approval`:
 la prova del collaudo è la CI e l'allegato si fa a mano; chiusura e collaudo reale sono fuori), senza prova reale
 intermedia: il collaudo reale avviene solo a motore finito (decisione del capo 10/12/2026, `quaderno.md:8`, sez. 8
@@ -503,6 +536,16 @@ Ognuno ha il suo test (`tests/motore/` salvo dove indicato). Nessuno usa rete o 
 | 38 | Un solo test di contratto, parametrizzato sugli adattatori presenti (ogni tappa MZ4a/b/f/g/h aggiunge il proprio parametro; all'MVP: `github`, `locale`; a regime anche `gitea`, `forgejo`, `gitlab`, `bitbucket`) con trasporto finto: stesse operazioni e stessa forma d'esito; un'operazione non supportata (PR sul `locale`) è dichiarata da `capacita()`, mai simulata; nessun testo esce senza `egress.outbound`; nessun `shell=True` | `test_forge_contratto_tutti_gli_adattatori` |
 | 39 | Ogni domanda del triage e ogni esito di tappa scrive un esempio in `esempi_motore`, redatto (valore sentinella assente) e valido contro lo schema | `test_esempi_raccolti_e_redatti` |
 | 40 | `pyproject.toml` non elenca `alembic`, `sqlalchemy` né `dspy`; il runner porta `user_version` da N a N+1 | `test_nessuna_libreria_migrazioni_e_dspy` |
+| 41 | (L1) Un agente finto stampa «usage limit reached, resets 15:00»: con l'orologio finto la tappa continua sulla seconda coppia della `motore.catena_ripiego` entro un ciclo del gestore e alle 15:00 la prima torna disponibile; senza catena una sola domanda al capo, nessuna pausa e ripresa a raffica | `tests/motore/test_quota_ripiego.py` |
+| 42 | (L2) Con riavvio simulato (store su disco, processo nuovo) una tappa a metà torna `running` senza clic entro un ciclo del gestore e senza rifare le tappe `closed`; la voce di Windows non si crea senza l'ok del capo | `test_ripresa_all_avvio` |
+| 43 | (L3) Due tappe finte che toccano righe vicine dello stesso file: la seconda viene aggiornata e unita senza clic; con un conflitto vero nasce una tappa di risoluzione e dopo 2 tentativi una domanda alla regia (non al capo); un file toccato e non dichiarato blocca l'unione automatica; nessun `push --force` | `test_aggiorna_branch_conflitti` |
+| 44 | (L4) Un agente finto che ripete lo stesso output per 30 minuti (orologio finto) è fermato e sostituito; un agente in pausa R1 è ripreso o sostituito, non resta `paused`; al terzo blocco il rapporto va al capo | `tests/ambienti/test_r7_senza_progresso.py` |
+| 45 | (L5) Un `pip install` finto rifiutato dal proxy produce **una** domanda con pacchetto e host e ferma solo quel ramo; un pacchetto che non si installa scrive l'alternativa nel ledger | `test_dipendenze_non_installabili` |
+| 46 | (L6) Un piano con un segreto assente dal vault non passa a `approved` senza la domanda; le domande «informazione mancante» arrivano in un solo gruppo; nessuna tappa parte e poi si ferma per quel segreto | `test_preflight_risorse` |
+| 47 | (L7) Le tappe a rischio alto ricevono Opus; una coppia senza consenso A10 o in quota esaurita non è mai scelta | `test_assegnazione` |
+| 48 | (L8) Un check finto «runner lost» è rilanciato (massimo 2, attesa crescente) e non conta in `rossi_uguali_max`; due rossi di codice uguali si fermano come prima; la sola prova locale non basta all'unione automatica | `test_rosso_infrastruttura` |
+| 49 | (L9) Al 100 % del tetto di 1 € la tappa va in pausa, nasce una domanda «spesa» non scadente con due opzioni e le altre tappe continuano | `tests/motore/test_tetto_tappa.py` |
+| 50 | (L10) Il percorso A-Z del criterio 28 arriva a «fine pulita» con documenti dallo store (MZ7 dentro l'MVP) | `test_percorso_az_fine_pulita` |
 
 ## 8. Decisioni del capo (10/12/2026, tutte chiuse)
 
