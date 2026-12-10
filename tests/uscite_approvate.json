@@ -1,0 +1,2250 @@
+[
+ {
+  "file": "a2a.py",
+  "funzione": "send_message",
+  "primitiva": "ryzhuk_os.safe_http.post",
+  "colonna": "coperta",
+  "voce": "B9",
+  "motivo": "coperta: B9"
+ },
+ {
+  "file": "action_executor.py",
+  "funzione": "DesktopActionExecutor.execute",
+  "primitiva": "ryzhuk_os.desktop.act",
+  "colonna": "coperta",
+  "voce": "B12",
+  "motivo": "coperta: B12 (secondo percorso: `compute/control.py:548`, `execute_action` senza chiamanti)"
+ },
+ {
+  "file": "alerts.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "coperta",
+  "voce": "B6",
+  "motivo": "coperta: B6"
+ },
+ {
+  "file": "alerts.py",
+  "funzione": "_email.send",
+  "primitiva": "smtplib",
+  "colonna": "coperta",
+  "voce": "B6",
+  "motivo": "coperta: B6"
+ },
+ {
+  "file": "alerts.py",
+  "funzione": "_email.send",
+  "primitiva": "smtplib.SMTP",
+  "colonna": "coperta",
+  "voce": "B6",
+  "motivo": "coperta: B6"
+ },
+ {
+  "file": "alerts.py",
+  "funzione": "_email.send",
+  "primitiva": "smtplib.SMTP(...).send_message",
+  "colonna": "coperta",
+  "voce": "B6",
+  "motivo": "coperta: B6"
+ },
+ {
+  "file": "alerts.py",
+  "funzione": "_ntfy.send",
+  "primitiva": "httpx.post",
+  "colonna": "coperta",
+  "voce": "B6",
+  "motivo": "coperta: B6"
+ },
+ {
+  "file": "alerts.py",
+  "funzione": "_pushover.send",
+  "primitiva": "httpx.post",
+  "colonna": "coperta",
+  "voce": "B6",
+  "motivo": "coperta: B6"
+ },
+ {
+  "file": "alerts.py",
+  "funzione": "_webhook.send",
+  "primitiva": "httpx.post",
+  "colonna": "coperta",
+  "voce": "B6",
+  "motivo": "coperta: B6"
+ },
+ {
+  "file": "assistant_adapter.py",
+  "funzione": "chat_via_models",
+  "primitiva": "ryzhuk_os.providers.run",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1"
+ },
+ {
+  "file": "assistant_proxy.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "coperta",
+  "voce": "B4",
+  "motivo": "coperta: B4"
+ },
+ {
+  "file": "assistant_proxy.py",
+  "funzione": "EventStream.__init__",
+  "primitiva": "httpx.Client",
+  "colonna": "coperta",
+  "voce": "B4",
+  "motivo": "coperta: B4"
+ },
+ {
+  "file": "assistant_proxy.py",
+  "funzione": "_decrypt_dpapi",
+  "primitiva": "ctypes.windll.crypt32",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: DPAPI: cifra e decifra il token locale, nulla esce"
+ },
+ {
+  "file": "assistant_proxy.py",
+  "funzione": "_decrypt_dpapi",
+  "primitiva": "ctypes.windll.crypt32.CryptUnprotectData",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: DPAPI: cifra e decifra il token locale, nulla esce"
+ },
+ {
+  "file": "assistant_proxy.py",
+  "funzione": "_decrypt_dpapi",
+  "primitiva": "ctypes.windll.kernel32",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: DPAPI: cifra e decifra il token locale, nulla esce"
+ },
+ {
+  "file": "assistant_proxy.py",
+  "funzione": "_decrypt_dpapi",
+  "primitiva": "ctypes.windll.kernel32.LocalFree",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: DPAPI: cifra e decifra il token locale, nulla esce"
+ },
+ {
+  "file": "assistant_proxy.py",
+  "funzione": "_encrypt_dpapi",
+  "primitiva": "ctypes.windll.crypt32",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: DPAPI: cifra e decifra il token locale, nulla esce"
+ },
+ {
+  "file": "assistant_proxy.py",
+  "funzione": "_encrypt_dpapi",
+  "primitiva": "ctypes.windll.crypt32.CryptProtectData",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: DPAPI: cifra e decifra il token locale, nulla esce"
+ },
+ {
+  "file": "assistant_proxy.py",
+  "funzione": "_encrypt_dpapi",
+  "primitiva": "ctypes.windll.kernel32",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: DPAPI: cifra e decifra il token locale, nulla esce"
+ },
+ {
+  "file": "assistant_proxy.py",
+  "funzione": "_encrypt_dpapi",
+  "primitiva": "ctypes.windll.kernel32.LocalFree",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: DPAPI: cifra e decifra il token locale, nulla esce"
+ },
+ {
+  "file": "assistant_proxy.py",
+  "funzione": "forward",
+  "primitiva": "httpx.request",
+  "colonna": "coperta",
+  "voce": "B4",
+  "motivo": "coperta: B4"
+ },
+ {
+  "file": "assistant_proxy.py",
+  "funzione": "open_event_stream",
+  "primitiva": "httpx.Client",
+  "colonna": "coperta",
+  "voce": "B4",
+  "motivo": "coperta: B4"
+ },
+ {
+  "file": "assistant_proxy.py",
+  "funzione": "open_event_stream",
+  "primitiva": "httpx.Client(...).send",
+  "colonna": "coperta",
+  "voce": "B4",
+  "motivo": "coperta: B4"
+ },
+ {
+  "file": "assistant_proxy.py",
+  "funzione": "open_event_stream",
+  "primitiva": "httpx.Timeout",
+  "colonna": "coperta",
+  "voce": "B4",
+  "motivo": "coperta: B4"
+ },
+ {
+  "file": "bridge_process.py",
+  "funzione": "<modulo>",
+  "primitiva": "subprocess",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`bridge_process.py:123`, programma locale, argomenti nostri)"
+ },
+ {
+  "file": "bridge_process.py",
+  "funzione": "_spawn",
+  "primitiva": "subprocess.Popen",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`bridge_process.py:123`, programma locale, argomenti nostri)"
+ },
+ {
+  "file": "channels.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "coperta",
+  "voce": "B5",
+  "motivo": "coperta: B5"
+ },
+ {
+  "file": "channels.py",
+  "funzione": "Telegram._call",
+  "primitiva": "httpx.post",
+  "colonna": "coperta",
+  "voce": "B5",
+  "motivo": "coperta: B5"
+ },
+ {
+  "file": "cli.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: `cli.call` (`cli.py:41`): CLI del capo verso la plancia (`127.0.0.1` di base, `cli.py:27`); con `--url` (`cli.py:262`) manda il token di `token.txt` (`cli.py:33`, `:45`) all'host scelto dal capo (limite 10)"
+ },
+ {
+  "file": "cli.py",
+  "funzione": "_bundle_command",
+  "primitiva": "subprocess",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`cli.py:174`, `shell.run`)"
+ },
+ {
+  "file": "cli.py",
+  "funzione": "_bundle_command",
+  "primitiva": "subprocess.run",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`cli.py:174`, `shell.run`)"
+ },
+ {
+  "file": "cli.py",
+  "funzione": "call",
+  "primitiva": "httpx.request",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: `cli.call` (`cli.py:41`): CLI del capo verso la plancia (`127.0.0.1` di base, `cli.py:27`); con `--url` (`cli.py:262`) manda il token di `token.txt` (`cli.py:33`, `:45`) all'host scelto dal capo (limite 10)"
+ },
+ {
+  "file": "cli.py",
+  "funzione": "main",
+  "primitiva": "ryzhuk_os.shell.run",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`cli.py:174`, `shell.run`)"
+ },
+ {
+  "file": "cloud_bridge.py",
+  "funzione": "<modulo>",
+  "primitiva": "ssl",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "cloud_bridge.py",
+  "funzione": "<modulo>",
+  "primitiva": "urllib.request",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "cloud_bridge.py",
+  "funzione": "LiteLLMCloudGateway.chat",
+  "primitiva": "ssl.create_default_context",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "cloud_bridge.py",
+  "funzione": "LiteLLMCloudGateway.chat",
+  "primitiva": "urllib.request.Request",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "cloud_bridge.py",
+  "funzione": "LiteLLMCloudGateway.chat",
+  "primitiva": "urllib.request.urlopen",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "cloud_bridge.py",
+  "funzione": "VaultCloudStore._request",
+  "primitiva": "ssl.create_default_context",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "cloud_bridge.py",
+  "funzione": "VaultCloudStore._request",
+  "primitiva": "urllib.request.Request",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "cloud_bridge.py",
+  "funzione": "VaultCloudStore._request",
+  "primitiva": "urllib.request.urlopen",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "completion.py",
+  "funzione": "fim_suggestions",
+  "primitiva": "httpx",
+  "colonna": "coperta",
+  "voce": "A5",
+  "motivo": "coperta: A5"
+ },
+ {
+  "file": "completion.py",
+  "funzione": "fim_suggestions",
+  "primitiva": "httpx.post",
+  "colonna": "coperta",
+  "voce": "A5",
+  "motivo": "coperta: A5"
+ },
+ {
+  "file": "compute/api.py",
+  "funzione": "inventory_state",
+  "primitiva": "ryzhuk_os.performance.inventory.collect_inventory",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: legge l'inventario hardware, nulla esce"
+ },
+ {
+  "file": "connectors.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "coperta",
+  "voce": "B1",
+  "motivo": "coperta: B1 (`:109` avvio, `:166` invio; l'invio ha il filtro, l'avvio no)"
+ },
+ {
+  "file": "connectors.py",
+  "funzione": "<modulo>",
+  "primitiva": "subprocess",
+  "colonna": "coperta",
+  "voce": "B1",
+  "motivo": "coperta: B1 (`:109` avvio, `:166` invio; l'invio ha il filtro, l'avvio no)"
+ },
+ {
+  "file": "connectors.py",
+  "funzione": "Connector.__init__",
+  "primitiva": "subprocess.Popen",
+  "colonna": "coperta",
+  "voce": "B1",
+  "motivo": "coperta: B1 (`:109` avvio, `:166` invio; l'invio ha il filtro, l'avvio no)"
+ },
+ {
+  "file": "connectors.py",
+  "funzione": "Connector._send",
+  "primitiva": "subprocess.Popen(...).stdin.write",
+  "colonna": "coperta",
+  "voce": "B1",
+  "motivo": "coperta: B1 (`:109` avvio, `:166` invio; l'invio ha il filtro, l'avvio no)"
+ },
+ {
+  "file": "connectors.py",
+  "funzione": "Connector.start",
+  "primitiva": "subprocess.Popen",
+  "colonna": "coperta",
+  "voce": "B1",
+  "motivo": "coperta: B1 (`:109` avvio, `:166` invio; l'invio ha il filtro, l'avvio no)"
+ },
+ {
+  "file": "connectors.py",
+  "funzione": "HttpConnector._request",
+  "primitiva": "httpx.post",
+  "colonna": "coperta",
+  "voce": "B2",
+  "motivo": "coperta: B2"
+ },
+ {
+  "file": "dashboard.py",
+  "funzione": "model_roster",
+  "primitiva": "ryzhuk_os.providers.installed_models_detailed",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: elenco dei modelli installati: lettura"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_capture_powershell",
+  "primitiva": "subprocess",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1 (immagini, `hub.py:1819`; powershell e' anche E `desktop.py:601`)"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_capture_powershell",
+  "primitiva": "subprocess.run",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1 (immagini, `hub.py:1819`; powershell e' anche E `desktop.py:601`)"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_capture_win",
+  "primitiva": "ctypes.windll.gdi32",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1 (immagini, `hub.py:1819`; powershell e' anche E `desktop.py:601`)"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_capture_win",
+  "primitiva": "ctypes.windll.gdi32.CreateCompatibleBitmap",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1 (immagini, `hub.py:1819`; powershell e' anche E `desktop.py:601`)"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_capture_win",
+  "primitiva": "ctypes.windll.gdi32.CreateCompatibleDC",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1 (immagini, `hub.py:1819`; powershell e' anche E `desktop.py:601`)"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_capture_win",
+  "primitiva": "ctypes.windll.gdi32.DeleteDC",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1 (immagini, `hub.py:1819`; powershell e' anche E `desktop.py:601`)"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_capture_win",
+  "primitiva": "ctypes.windll.gdi32.DeleteObject",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1 (immagini, `hub.py:1819`; powershell e' anche E `desktop.py:601`)"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_capture_win",
+  "primitiva": "ctypes.windll.gdi32.GetDIBits",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1 (immagini, `hub.py:1819`; powershell e' anche E `desktop.py:601`)"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_capture_win",
+  "primitiva": "ctypes.windll.gdi32.SelectObject",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1 (immagini, `hub.py:1819`; powershell e' anche E `desktop.py:601`)"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_capture_win",
+  "primitiva": "ctypes.windll.gdi32.SetStretchBltMode",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1 (immagini, `hub.py:1819`; powershell e' anche E `desktop.py:601`)"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_capture_win",
+  "primitiva": "ctypes.windll.gdi32.StretchBlt",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1 (immagini, `hub.py:1819`; powershell e' anche E `desktop.py:601`)"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_capture_win",
+  "primitiva": "ctypes.windll.user32",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1 (immagini, `hub.py:1819`; powershell e' anche E `desktop.py:601`)"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_capture_win",
+  "primitiva": "ctypes.windll.user32.GetDC",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1 (immagini, `hub.py:1819`; powershell e' anche E `desktop.py:601`)"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_capture_win",
+  "primitiva": "ctypes.windll.user32.ReleaseDC",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1 (immagini, `hub.py:1819`; powershell e' anche E `desktop.py:601`)"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_cursor_position",
+  "primitiva": "ctypes.windll.user32.GetCursorPos",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: legge dimensioni e posizione dello schermo"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_ensure_windows",
+  "primitiva": "ctypes.windll.shcore.SetProcessDpiAwareness",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: legge dimensioni e posizione dello schermo"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_ensure_windows",
+  "primitiva": "ctypes.windll.user32.SetProcessDPIAware",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: legge dimensioni e posizione dello schermo"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_send",
+  "primitiva": "ctypes.windll.user32.SendInput",
+  "colonna": "nuova",
+  "voce": "B12",
+  "motivo": "nuova voce: B12"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_virtual_bounds",
+  "primitiva": "ctypes.windll.user32",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: legge dimensioni e posizione dello schermo"
+ },
+ {
+  "file": "desktop.py",
+  "funzione": "_virtual_bounds",
+  "primitiva": "ctypes.windll.user32.GetSystemMetrics",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: legge dimensioni e posizione dello schermo"
+ },
+ {
+  "file": "division_bundle.py",
+  "funzione": "_read_vault_pem",
+  "primitiva": "ryzhuk_os.store.unseal",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: `store.unseal` della chiave del vault, locale"
+ },
+ {
+  "file": "egress.py",
+  "funzione": "_read_literals",
+  "primitiva": "ryzhuk_os.store.unseal",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: `store.unseal` di `data/registro.key` per avere il valore da togliere (DPAPI locale, nessun invio). Riga nata con PG0b-1"
+ },
+ {
+  "file": "embeddings.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "coperta",
+  "voce": "A6",
+  "motivo": "coperta: A6"
+ },
+ {
+  "file": "embeddings.py",
+  "funzione": "ollama_embedder.embed",
+  "primitiva": "httpx.post",
+  "colonna": "coperta",
+  "voce": "A7",
+  "motivo": "coperta: A7"
+ },
+ {
+  "file": "embeddings.py",
+  "funzione": "openai_embedder.embed",
+  "primitiva": "httpx.post",
+  "colonna": "coperta",
+  "voce": "A6",
+  "motivo": "coperta: A6"
+ },
+ {
+  "file": "enclosure.py",
+  "funzione": "<modulo>",
+  "primitiva": "subprocess",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: import usato solo per `subprocess.list2cmdline` (costruisce una stringa), nessun lancio; il lancio e' A2 (`providers._terminal`). Proposta PG0b-1, decisione aperta"
+ },
+ {
+  "file": "enclosure.py",
+  "funzione": "argv_text",
+  "primitiva": "subprocess.list2cmdline",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: `list2cmdline` costruisce il testo del comando per il gate, nessun lancio. Proposta PG0b-1, decisione aperta"
+ },
+ {
+  "file": "enclosure.py",
+  "funzione": "host_argv",
+  "primitiva": "subprocess.list2cmdline",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: `list2cmdline` costruisce la riga di comando come stringa, nessun lancio. Proposta PG0b-1, decisione aperta"
+ },
+ {
+  "file": "enclosure.py",
+  "funzione": "prepare",
+  "primitiva": "ryzhuk_os.sandbox.wrap",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`sandbox.wrap` prepara l'argv Docker senza rete e chiama `sandbox.available`, `sandbox.py:42`; il lancio e' A2). Proposta PG0b-1, decisione aperta"
+ },
+ {
+  "file": "events.py",
+  "funzione": "_send",
+  "primitiva": "ryzhuk_os.safe_http.post",
+  "colonna": "coperta",
+  "voce": "B7",
+  "motivo": "coperta: B7"
+ },
+ {
+  "file": "gate.py",
+  "funzione": "Gate.__init__",
+  "primitiva": "ryzhuk_os.alerts.Budget",
+  "colonna": "coperta",
+  "voce": "B6",
+  "motivo": "coperta: B6"
+ },
+ {
+  "file": "gate.py",
+  "funzione": "Gate.ask",
+  "primitiva": "ryzhuk_os.alerts.notify",
+  "colonna": "coperta",
+  "voce": "B6",
+  "motivo": "coperta: B6"
+ },
+ {
+  "file": "grafica_api.py",
+  "funzione": "<modulo>",
+  "primitiva": "urllib.request",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `probe_ollama`)"
+ },
+ {
+  "file": "grafica_api.py",
+  "funzione": "probe_ollama",
+  "primitiva": "urllib.request.urlopen",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `probe_ollama`)"
+ },
+ {
+  "file": "hub.py",
+  "funzione": "Hub.__init__",
+  "primitiva": "ryzhuk_os.alerts.ErrorRateGuard",
+  "colonna": "coperta",
+  "voce": "B6",
+  "motivo": "coperta: B6"
+ },
+ {
+  "file": "hub.py",
+  "funzione": "Hub.__init__",
+  "primitiva": "ryzhuk_os.alerts.LatencyGuard",
+  "colonna": "coperta",
+  "voce": "B6",
+  "motivo": "coperta: B6"
+ },
+ {
+  "file": "hub.py",
+  "funzione": "Hub._provider_call",
+  "primitiva": "ryzhuk_os.alerts.notify",
+  "colonna": "coperta",
+  "voce": "B6",
+  "motivo": "coperta: B6"
+ },
+ {
+  "file": "hub.py",
+  "funzione": "Hub._provider_call.run",
+  "primitiva": "ryzhuk_os.providers.run",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1"
+ },
+ {
+  "file": "hub.py",
+  "funzione": "Hub._terminal_for",
+  "primitiva": "ryzhuk_os.sandbox.wrap",
+  "colonna": "coperta",
+  "voce": "B11",
+  "motivo": "coperta: B11"
+ },
+ {
+  "file": "hub.py",
+  "funzione": "Hub._terminal_for",
+  "primitiva": "ryzhuk_os.terminal.Terminal",
+  "colonna": "coperta",
+  "voce": "B11",
+  "motivo": "coperta: B11"
+ },
+ {
+  "file": "hub.py",
+  "funzione": "Hub.compact",
+  "primitiva": "ryzhuk_os.providers.run",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1"
+ },
+ {
+  "file": "hub.py",
+  "funzione": "Hub.connectors_of",
+  "primitiva": "ryzhuk_os.connectors.get",
+  "colonna": "coperta",
+  "voce": "B1",
+  "motivo": "coperta: B1"
+ },
+ {
+  "file": "hub.py",
+  "funzione": "Hub.edit_code",
+  "primitiva": "ryzhuk_os.selfedit.Editor",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`selfedit`)"
+ },
+ {
+  "file": "hub.py",
+  "funzione": "Hub.run_commands",
+  "primitiva": "ryzhuk_os.tools.execute",
+  "colonna": "coperta",
+  "voce": "B10",
+  "motivo": "coperta: B10"
+ },
+ {
+  "file": "hub.py",
+  "funzione": "Hub.run_desktop",
+  "primitiva": "ryzhuk_os.desktop.execute",
+  "colonna": "nuova",
+  "voce": "B12",
+  "motivo": "nuova voce: B12"
+ },
+ {
+  "file": "hub.py",
+  "funzione": "Hub.use_tools",
+  "primitiva": "ryzhuk_os.connectors.get",
+  "colonna": "coperta",
+  "voce": "B1",
+  "motivo": "coperta: B1"
+ },
+ {
+  "file": "ledger.py",
+  "funzione": "Ledger._load_key",
+  "primitiva": "ryzhuk_os.store.seal",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: chiave del registro (`seal`/`unseal`), locale; il valore va nell'elenco da togliere (M2)"
+ },
+ {
+  "file": "ledger.py",
+  "funzione": "Ledger._load_key",
+  "primitiva": "ryzhuk_os.store.unseal",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: chiave del registro (`seal`/`unseal`), locale; il valore va nell'elenco da togliere (M2)"
+ },
+ {
+  "file": "local_team.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, Ollama locale)"
+ },
+ {
+  "file": "local_team.py",
+  "funzione": "_ollama_ps",
+  "primitiva": "httpx.get",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, Ollama locale)"
+ },
+ {
+  "file": "local_team.py",
+  "funzione": "_preview_inventory",
+  "primitiva": "httpx.stream",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, Ollama locale)"
+ },
+ {
+  "file": "local_team.py",
+  "funzione": "_unload_now",
+  "primitiva": "httpx.post",
+  "colonna": "solo locale",
+  "voce": "esente",
+  "motivo": "coperta: esente (`local_team.py:436`, solo il nome del modello)"
+ },
+ {
+  "file": "local_team.py",
+  "funzione": "configure_embedder",
+  "primitiva": "ryzhuk_os.embeddings.ollama_embedder",
+  "colonna": "coperta",
+  "voce": "A7",
+  "motivo": "coperta: A7"
+ },
+ {
+  "file": "lsp.py",
+  "funzione": "<modulo>",
+  "primitiva": "subprocess",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`lsp.py:100`/`:157`, language server locale)"
+ },
+ {
+  "file": "lsp.py",
+  "funzione": "LspClient.__init__",
+  "primitiva": "subprocess.Popen",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`lsp.py:100`/`:157`, language server locale)"
+ },
+ {
+  "file": "lsp.py",
+  "funzione": "LspClient._send",
+  "primitiva": "subprocess.Popen(...).stdin.write",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`lsp.py:100`/`:157`, language server locale)"
+ },
+ {
+  "file": "lsp.py",
+  "funzione": "LspClient.start",
+  "primitiva": "subprocess.Popen",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`lsp.py:100`/`:157`, language server locale)"
+ },
+ {
+  "file": "marketplace_discovery.py",
+  "funzione": "<modulo>",
+  "primitiva": "socket",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `getaddrinfo` solo DNS)"
+ },
+ {
+  "file": "marketplace_discovery.py",
+  "funzione": "<modulo>",
+  "primitiva": "urllib.request",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `getaddrinfo` solo DNS)"
+ },
+ {
+  "file": "marketplace_discovery.py",
+  "funzione": "SafeJsonFetcher._reject_private_host",
+  "primitiva": "socket.getaddrinfo",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `getaddrinfo` solo DNS)"
+ },
+ {
+  "file": "marketplace_discovery.py",
+  "funzione": "SafeJsonFetcher.get",
+  "primitiva": "urllib.request.Request",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `getaddrinfo` solo DNS)"
+ },
+ {
+  "file": "marketplace_discovery.py",
+  "funzione": "SafeJsonFetcher.get",
+  "primitiva": "urllib.request.urlopen",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `getaddrinfo` solo DNS)"
+ },
+ {
+  "file": "marketplace_installer.py",
+  "funzione": "<modulo>",
+  "primitiva": "socket",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `getaddrinfo` solo DNS)"
+ },
+ {
+  "file": "marketplace_installer.py",
+  "funzione": "<modulo>",
+  "primitiva": "urllib.request",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `getaddrinfo` solo DNS)"
+ },
+ {
+  "file": "marketplace_installer.py",
+  "funzione": "HttpPackageFetcher._reject_private_host",
+  "primitiva": "socket.getaddrinfo",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `getaddrinfo` solo DNS)"
+ },
+ {
+  "file": "marketplace_installer.py",
+  "funzione": "HttpPackageFetcher.fetch",
+  "primitiva": "urllib.request.Request",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `getaddrinfo` solo DNS)"
+ },
+ {
+  "file": "marketplace_installer.py",
+  "funzione": "HttpPackageFetcher.fetch",
+  "primitiva": "urllib.request.urlopen",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `getaddrinfo` solo DNS)"
+ },
+ {
+  "file": "mirofish_tool.py",
+  "funzione": "<modulo>",
+  "primitiva": "urllib.request",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "mirofish_tool.py",
+  "funzione": "MiroFishTool._request",
+  "primitiva": "urllib.request.Request",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "mirofish_tool.py",
+  "funzione": "MiroFishTool._request",
+  "primitiva": "urllib.request.urlopen",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "mission.py",
+  "funzione": "Mission._run",
+  "primitiva": "ryzhuk_os.alerts.notify",
+  "colonna": "coperta",
+  "voce": "B6",
+  "motivo": "coperta: B6"
+ },
+ {
+  "file": "mission.py",
+  "funzione": "Mission._summarize_log",
+  "primitiva": "ryzhuk_os.providers.run",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1"
+ },
+ {
+  "file": "mission.py",
+  "funzione": "compose_brief",
+  "primitiva": "ryzhuk_os.providers.models_menu",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: elenco dei modelli, lettura"
+ },
+ {
+  "file": "model_lab/eval_golden.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "coperta",
+  "voce": "A9",
+  "motivo": "coperta: A9"
+ },
+ {
+  "file": "model_lab/eval_golden.py",
+  "funzione": "ask_ollama",
+  "primitiva": "httpx.post",
+  "colonna": "coperta",
+  "voce": "A9",
+  "motivo": "coperta: A9"
+ },
+ {
+  "file": "model_lab/local_executor.py",
+  "funzione": "<modulo>",
+  "primitiva": "subprocess",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (processo locale)"
+ },
+ {
+  "file": "model_lab/local_executor.py",
+  "funzione": "LocalGpuExecutor._terminate",
+  "primitiva": "subprocess.Popen",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (processo locale)"
+ },
+ {
+  "file": "model_lab/local_executor.py",
+  "funzione": "LocalGpuExecutor.run",
+  "primitiva": "subprocess.Popen",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (processo locale)"
+ },
+ {
+  "file": "model_lab/ollama_export.py",
+  "funzione": "<modulo>",
+  "primitiva": "subprocess",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (processo locale)"
+ },
+ {
+  "file": "model_lab/ollama_export.py",
+  "funzione": "convert_to_gguf",
+  "primitiva": "subprocess.run",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (processo locale)"
+ },
+ {
+  "file": "model_lab/ollama_export.py",
+  "funzione": "ollama_create",
+  "primitiva": "subprocess.run",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (processo locale)"
+ },
+ {
+  "file": "model_lab/service.py",
+  "funzione": "ModelLabService._run_local_gpu",
+  "primitiva": "ryzhuk_os.model_lab.local_executor.LocalGpuExecutor",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (processo locale)"
+ },
+ {
+  "file": "openapi.py",
+  "funzione": "fetch",
+  "primitiva": "ryzhuk_os.safe_http.get",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `safe_http.get`)"
+ },
+ {
+  "file": "openrouter_sync.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura)"
+ },
+ {
+  "file": "openrouter_sync.py",
+  "funzione": "fetch_models",
+  "primitiva": "httpx.get",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura)"
+ },
+ {
+  "file": "parsers.py",
+  "funzione": "fetch_text",
+  "primitiva": "ryzhuk_os.safe_http.get",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `safe_http.get`)"
+ },
+ {
+  "file": "performance/inventory.py",
+  "funzione": "_total_ram_gb",
+  "primitiva": "ctypes.windll.kernel32.GlobalMemoryStatusEx",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: legge la RAM, nulla esce"
+ },
+ {
+  "file": "pricing.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura)"
+ },
+ {
+  "file": "pricing.py",
+  "funzione": "refresh",
+  "primitiva": "httpx.get",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura)"
+ },
+ {
+  "file": "provider_executor.py",
+  "funzione": "<modulo>",
+  "primitiva": "urllib.request",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "provider_executor.py",
+  "funzione": "ProviderExecutor._post",
+  "primitiva": "urllib.request.Request",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "provider_executor.py",
+  "funzione": "ProviderExecutor._post",
+  "primitiva": "urllib.request.urlopen",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "provider_executor.py",
+  "funzione": "ProviderExecutor._run_terminal",
+  "primitiva": "ryzhuk_os.terminal.Terminal",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "<modulo>",
+  "primitiva": "subprocess",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "_browser",
+  "primitiva": "playwright.sync_api.sync_playwright",
+  "colonna": "coperta",
+  "voce": "A3",
+  "motivo": "coperta: A3"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "_kill_tree",
+  "primitiva": "subprocess.run",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`providers.py:902`, taskkill)"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "_litellm",
+  "primitiva": "litellm",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "_litellm",
+  "primitiva": "litellm.completion",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "_open",
+  "primitiva": "httpx.Client",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "_open",
+  "primitiva": "httpx.Client(...).send",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "_open",
+  "primitiva": "httpx.Request",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "_terminal",
+  "primitiva": "ryzhuk_os.enclosure.prepare",
+  "colonna": "coperta",
+  "voce": "A2",
+  "motivo": "coperta: A2"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "_terminal",
+  "primitiva": "subprocess.Popen",
+  "colonna": "coperta",
+  "voce": "A2",
+  "motivo": "coperta: A2"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "_terminal",
+  "primitiva": "subprocess.Popen(...).stdin.write",
+  "colonna": "coperta",
+  "voce": "A2",
+  "motivo": "coperta: A2"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "installed_models_detailed",
+  "primitiva": "httpx.get",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `providers.py:1193`)"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "probe",
+  "primitiva": "litellm",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: prova se il modulo si importa, nessuna chiamata"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "probe",
+  "primitiva": "playwright",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: prova se il modulo si importa, nessuna chiamata"
+ },
+ {
+  "file": "remote_adapters.py",
+  "funzione": "<modulo>",
+  "primitiva": "ssl",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "remote_adapters.py",
+  "funzione": "<modulo>",
+  "primitiva": "urllib.request",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "remote_adapters.py",
+  "funzione": "RunPodAdapter.graphql",
+  "primitiva": "ssl.create_default_context",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "remote_adapters.py",
+  "funzione": "RunPodAdapter.graphql",
+  "primitiva": "urllib.request.Request",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "remote_adapters.py",
+  "funzione": "RunPodAdapter.graphql",
+  "primitiva": "urllib.request.urlopen",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "remote_adapters.py",
+  "funzione": "SSHRemoteAdapter.__init__",
+  "primitiva": "paramiko",
+  "colonna": "coperta",
+  "voce": "D",
+  "motivo": "coperta: D (senza chiamanti)"
+ },
+ {
+  "file": "role_eval.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "coperta",
+  "voce": "A8",
+  "motivo": "coperta: A8"
+ },
+ {
+  "file": "role_eval.py",
+  "funzione": "default_ask",
+  "primitiva": "httpx.post",
+  "colonna": "coperta",
+  "voce": "A8",
+  "motivo": "coperta: A8"
+ },
+ {
+  "file": "role_eval.py",
+  "funzione": "default_embedder",
+  "primitiva": "ryzhuk_os.embeddings.ollama_embedder",
+  "colonna": "coperta",
+  "voce": "A7",
+  "motivo": "coperta: A7"
+ },
+ {
+  "file": "router.py",
+  "funzione": "_free_menu",
+  "primitiva": "ryzhuk_os.providers.installed_models",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: elenco dei modelli installati, lettura"
+ },
+ {
+  "file": "router.py",
+  "funzione": "compose_router_prompt",
+  "primitiva": "ryzhuk_os.providers.models_menu",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: elenco dei modelli installati, lettura"
+ },
+ {
+  "file": "router.py",
+  "funzione": "resolve_model._ollama_ready",
+  "primitiva": "ryzhuk_os.providers.installed_models",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: elenco dei modelli installati, lettura"
+ },
+ {
+  "file": "router.py",
+  "funzione": "route",
+  "primitiva": "ryzhuk_os.providers.installed_models",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: elenco dei modelli installati, lettura"
+ },
+ {
+  "file": "safe_http.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "coperta",
+  "voce": "B7",
+  "motivo": "coperta: B7 / C"
+ },
+ {
+  "file": "safe_http.py",
+  "funzione": "<modulo>",
+  "primitiva": "socket",
+  "colonna": "coperta",
+  "voce": "B7",
+  "motivo": "coperta: B7 / C"
+ },
+ {
+  "file": "safe_http.py",
+  "funzione": "_resolve_public",
+  "primitiva": "socket.getaddrinfo",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: solo DNS"
+ },
+ {
+  "file": "safe_http.py",
+  "funzione": "get",
+  "primitiva": "httpx.Client",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura)"
+ },
+ {
+  "file": "safe_http.py",
+  "funzione": "post",
+  "primitiva": "httpx.Client",
+  "colonna": "coperta",
+  "voce": "B7",
+  "motivo": "coperta: B7 (mappa del test: `events._send`; `a2a` esente B9)"
+ },
+ {
+  "file": "safe_http.py",
+  "funzione": "post",
+  "primitiva": "httpx.Client(...).post",
+  "colonna": "coperta",
+  "voce": "B7",
+  "motivo": "coperta: B7 (mappa del test: `events._send`; `a2a` esente B9)"
+ },
+ {
+  "file": "sandbox.py",
+  "funzione": "<modulo>",
+  "primitiva": "subprocess",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`sandbox.py:42`)"
+ },
+ {
+  "file": "sandbox.py",
+  "funzione": "available",
+  "primitiva": "subprocess.run",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`sandbox.py:42`)"
+ },
+ {
+  "file": "schedule.py",
+  "funzione": "Scheduler._alert",
+  "primitiva": "ryzhuk_os.alerts.notify",
+  "colonna": "coperta",
+  "voce": "B6",
+  "motivo": "coperta: B6"
+ },
+ {
+  "file": "schedule.py",
+  "funzione": "Scheduler.fire",
+  "primitiva": "ryzhuk_os.alerts.notify",
+  "colonna": "coperta",
+  "voce": "B6",
+  "motivo": "coperta: B6"
+ },
+ {
+  "file": "secure_tool_runtime.py",
+  "funzione": "SecureToolRuntime.prepare_execution",
+  "primitiva": "ryzhuk_os.sandbox.available",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`sandbox.available`)"
+ },
+ {
+  "file": "selfedit.py",
+  "funzione": "<modulo>",
+  "primitiva": "subprocess",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`selfedit.py:255`/`:573`/`:595`)"
+ },
+ {
+  "file": "selfedit.py",
+  "funzione": "Editor._checkpoint",
+  "primitiva": "subprocess.run",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`selfedit.py:255`/`:573`/`:595`)"
+ },
+ {
+  "file": "selfedit.py",
+  "funzione": "Editor.diagnostics",
+  "primitiva": "subprocess.run",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`selfedit.py:255`/`:573`/`:595`)"
+ },
+ {
+  "file": "selfedit.py",
+  "funzione": "Editor.run_tests",
+  "primitiva": "subprocess.run",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`selfedit.py:255`/`:573`/`:595`)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: import usato solo per `httpx.HTTPError` nelle eccezioni, nessuna chiamata"
+ },
+ {
+  "file": "server.py",
+  "funzione": "<modulo>",
+  "primitiva": "ryzhuk_os.channels.Telegram",
+  "colonna": "coperta",
+  "voce": "B5",
+  "motivo": "coperta: B5"
+ },
+ {
+  "file": "server.py",
+  "funzione": "<modulo>",
+  "primitiva": "ryzhuk_os.embeddings.configure",
+  "colonna": "coperta",
+  "voce": "A6",
+  "motivo": "coperta: A6/A7 (configurazione)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "<modulo>",
+  "primitiva": "ryzhuk_os.lsp.LspClient",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`lsp.py`)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "<modulo>",
+  "primitiva": "ryzhuk_os.marketplace_discovery.GitHubRepositoryDiscovery",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "<modulo>",
+  "primitiva": "ryzhuk_os.marketplace_discovery.MCPRegistryDiscovery",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "<modulo>",
+  "primitiva": "ryzhuk_os.marketplace_installer.GovernedMarketplaceInstaller",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "<modulo>",
+  "primitiva": "ryzhuk_os.store.Store",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: apre il database locale"
+ },
+ {
+  "file": "server.py",
+  "funzione": "Handler._assistant_events",
+  "primitiva": "ryzhuk_os.assistant_proxy.open_event_stream",
+  "colonna": "coperta",
+  "voce": "B4",
+  "motivo": "coperta: B4"
+ },
+ {
+  "file": "server.py",
+  "funzione": "Handler._assistant_graph_events",
+  "primitiva": "ryzhuk_os.assistant_proxy.open_event_stream",
+  "colonna": "coperta",
+  "voce": "B4",
+  "motivo": "coperta: B4"
+ },
+ {
+  "file": "server.py",
+  "funzione": "Handler._terminal_ws",
+  "primitiva": "ryzhuk_os.terminal.Terminal",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: terminale del capo: scrive il capo, non il modello (E, `server.py:6086`)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_adapter_create_proposal",
+  "primitiva": "ryzhuk_os.selfedit.Editor",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`selfedit`, `server.py:2828`)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_apply_hunks",
+  "primitiva": "ryzhuk_os.selfedit.Editor",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`selfedit`, `server.py:2828`)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_apply_proposal",
+  "primitiva": "ryzhuk_os.selfedit.Editor",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`selfedit`, `server.py:2828`)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_assistant_forward",
+  "primitiva": "ryzhuk_os.assistant_proxy.forward",
+  "colonna": "coperta",
+  "voce": "B4",
+  "motivo": "coperta: B4"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_complete",
+  "primitiva": "ryzhuk_os.completion.complete",
+  "colonna": "coperta",
+  "voce": "A5",
+  "motivo": "coperta: A5"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_compute_inventory",
+  "primitiva": "ryzhuk_os.performance.inventory.collect_inventory",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: stato locale (`store.secret_protection`, inventario)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_division_bundle_parse_body",
+  "primitiva": "subprocess",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`selfedit`, `server.py:2828`)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_division_bundle_parse_body",
+  "primitiva": "subprocess.run",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`selfedit`, `server.py:2828`)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_local_model_installed_by_tag",
+  "primitiva": "ryzhuk_os.providers.installed_models_detailed",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, Ollama locale)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_local_model_profile_quick_test",
+  "primitiva": "ryzhuk_os.providers.ollama_quick_test",
+  "colonna": "coperta",
+  "voce": "A4",
+  "motivo": "coperta: A4"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_local_model_profile_role_eval_run",
+  "primitiva": "ryzhuk_os.role_eval.run_role_eval",
+  "colonna": "coperta",
+  "voce": "A8",
+  "motivo": "coperta: A8"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_models",
+  "primitiva": "ryzhuk_os.providers.installed_models",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, Ollama locale)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_models_local_refresh",
+  "primitiva": "ryzhuk_os.performance.inventory.collect_inventory",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, Ollama locale)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_models_team_ensure_vram",
+  "primitiva": "ryzhuk_os.local_team.ensure_vram_budget",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, Ollama locale)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_offices_generate",
+  "primitiva": "ryzhuk_os.providers.run",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_otel_export",
+  "primitiva": "ryzhuk_os.telemetry.export",
+  "colonna": "coperta",
+  "voce": "B8",
+  "motivo": "coperta: B8"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_playground",
+  "primitiva": "ryzhuk_os.providers.run",
+  "colonna": "coperta",
+  "voce": "A1",
+  "motivo": "coperta: A1"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_probe_server",
+  "primitiva": "ryzhuk_os.connectors.get",
+  "colonna": "coperta",
+  "voce": "B1",
+  "motivo": "coperta: B1"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_refresh_pricing",
+  "primitiva": "ryzhuk_os.pricing.refresh",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_rollback_proposal",
+  "primitiva": "ryzhuk_os.selfedit.Editor",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`selfedit`, `server.py:2828`)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_set_setting",
+  "primitiva": "ryzhuk_os.embeddings.configure",
+  "colonna": "coperta",
+  "voce": "A6",
+  "motivo": "coperta: A6/A7 (configurazione)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_sso_authorize",
+  "primitiva": "ryzhuk_os.sso.discover",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `sso.py:45`/`:93`)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_sso_callback",
+  "primitiva": "ryzhuk_os.sso.discover",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `sso.py:45`/`:93`)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_sso_callback",
+  "primitiva": "ryzhuk_os.sso.exchange",
+  "colonna": "nuova",
+  "voce": "B13",
+  "motivo": "nuova voce: B13"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_sso_callback",
+  "primitiva": "ryzhuk_os.sso.fetch_jwks",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `sso.py:45`/`:93`)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_start_local_team",
+  "primitiva": "ryzhuk_os.local_team.install_vram_guard",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, Ollama locale)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_start_local_team",
+  "primitiva": "ryzhuk_os.providers.installed_models_detailed",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, Ollama locale)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "_stt",
+  "primitiva": "ryzhuk_os.stt.listen",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`stt.py:54`, SAPI locale)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "main",
+  "primitiva": "ryzhuk_os.store.secret_protection",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: stato locale (`store.secret_protection`, inventario)"
+ },
+ {
+  "file": "server.py",
+  "funzione": "snapshot",
+  "primitiva": "ryzhuk_os.store.secret_protection",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: stato locale (`store.secret_protection`, inventario)"
+ },
+ {
+  "file": "shell.py",
+  "funzione": "<modulo>",
+  "primitiva": "subprocess",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`shell.py:50`)"
+ },
+ {
+  "file": "shell.py",
+  "funzione": "<modulo>",
+  "primitiva": "urllib.request",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`shell.py:50`)"
+ },
+ {
+  "file": "shell.py",
+  "funzione": "ensure_server",
+  "primitiva": "subprocess.Popen",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`shell.py:50`)"
+ },
+ {
+  "file": "shell.py",
+  "funzione": "is_up",
+  "primitiva": "urllib.request.urlopen",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: sonda `127.0.0.1` della plancia, nulla esce"
+ },
+ {
+  "file": "sso.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `sso.py:45`/`:93`)"
+ },
+ {
+  "file": "sso.py",
+  "funzione": "discover",
+  "primitiva": "httpx.get",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `sso.py:45`/`:93`)"
+ },
+ {
+  "file": "sso.py",
+  "funzione": "exchange",
+  "primitiva": "httpx.post",
+  "colonna": "nuova",
+  "voce": "B13",
+  "motivo": "nuova voce: B13"
+ },
+ {
+  "file": "sso.py",
+  "funzione": "fetch_jwks",
+  "primitiva": "httpx.get",
+  "colonna": "coperta",
+  "voce": "C",
+  "motivo": "coperta: C (sola lettura, `sso.py:45`/`:93`)"
+ },
+ {
+  "file": "store.py",
+  "funzione": "_dpapi",
+  "primitiva": "ctypes.windll.crypt32",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: DPAPI: protegge il segreto in locale"
+ },
+ {
+  "file": "store.py",
+  "funzione": "_dpapi",
+  "primitiva": "ctypes.windll.crypt32.CryptProtectData",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: DPAPI: protegge il segreto in locale"
+ },
+ {
+  "file": "store.py",
+  "funzione": "_dpapi",
+  "primitiva": "ctypes.windll.crypt32.CryptUnprotectData",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: DPAPI: protegge il segreto in locale"
+ },
+ {
+  "file": "store.py",
+  "funzione": "_dpapi",
+  "primitiva": "ctypes.windll.kernel32.LocalFree",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: DPAPI: protegge il segreto in locale"
+ },
+ {
+  "file": "stt.py",
+  "funzione": "_listen_sapi",
+  "primitiva": "pythoncom",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`stt.py:54`, SAPI locale: microfono in ingresso; limite 11)"
+ },
+ {
+  "file": "stt.py",
+  "funzione": "_listen_sapi",
+  "primitiva": "pythoncom.CoInitialize",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`stt.py:54`, SAPI locale: microfono in ingresso; limite 11)"
+ },
+ {
+  "file": "stt.py",
+  "funzione": "_listen_sapi",
+  "primitiva": "pythoncom.CoUninitialize",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`stt.py:54`, SAPI locale: microfono in ingresso; limite 11)"
+ },
+ {
+  "file": "stt.py",
+  "funzione": "_listen_sapi",
+  "primitiva": "pythoncom.PumpWaitingMessages",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`stt.py:54`, SAPI locale: microfono in ingresso; limite 11)"
+ },
+ {
+  "file": "stt.py",
+  "funzione": "_listen_sapi",
+  "primitiva": "win32com.client",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`stt.py:54`, SAPI locale: microfono in ingresso; limite 11)"
+ },
+ {
+  "file": "stt.py",
+  "funzione": "_listen_sapi",
+  "primitiva": "win32com.client.Dispatch",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`stt.py:54`, SAPI locale: microfono in ingresso; limite 11)"
+ },
+ {
+  "file": "stt.py",
+  "funzione": "_listen_sapi",
+  "primitiva": "win32com.client.Dispatch(...).CreateRecoContext",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`stt.py:54`, SAPI locale: microfono in ingresso; limite 11)"
+ },
+ {
+  "file": "stt.py",
+  "funzione": "_listen_sapi",
+  "primitiva": "win32com.client.Dispatch(...).CreateRecoContext(...).CreateGrammar",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`stt.py:54`, SAPI locale: microfono in ingresso; limite 11)"
+ },
+ {
+  "file": "stt.py",
+  "funzione": "_listen_sapi",
+  "primitiva": "win32com.client.Dispatch(...).CreateRecoContext(...).CreateGrammar(...).DictationSetState",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`stt.py:54`, SAPI locale: microfono in ingresso; limite 11)"
+ },
+ {
+  "file": "stt.py",
+  "funzione": "_listen_sapi",
+  "primitiva": "win32com.client.WithEvents",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`stt.py:54`, SAPI locale: microfono in ingresso; limite 11)"
+ },
+ {
+  "file": "stt.py",
+  "funzione": "available",
+  "primitiva": "win32com.client",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`stt.py:54`, SAPI locale: microfono in ingresso; limite 11)"
+ },
+ {
+  "file": "team_dev.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "coperta",
+  "voce": "A8",
+  "motivo": "coperta: A8 (`role_eval`)"
+ },
+ {
+  "file": "team_dev.py",
+  "funzione": "execute_experiment",
+  "primitiva": "ryzhuk_os.role_eval.run_role_eval",
+  "colonna": "coperta",
+  "voce": "A8",
+  "motivo": "coperta: A8 (`role_eval`)"
+ },
+ {
+  "file": "team_dev.py",
+  "funzione": "execute_experiment.bounded",
+  "primitiva": "ryzhuk_os.role_eval.default_ask",
+  "colonna": "coperta",
+  "voce": "A8",
+  "motivo": "coperta: A8 (`role_eval`)"
+ },
+ {
+  "file": "telemetry.py",
+  "funzione": "<modulo>",
+  "primitiva": "httpx",
+  "colonna": "coperta",
+  "voce": "B8",
+  "motivo": "coperta: B8"
+ },
+ {
+  "file": "telemetry.py",
+  "funzione": "export",
+  "primitiva": "httpx.post",
+  "colonna": "coperta",
+  "voce": "B8",
+  "motivo": "coperta: B8"
+ },
+ {
+  "file": "terminal.py",
+  "funzione": "<modulo>",
+  "primitiva": "subprocess",
+  "colonna": "coperta",
+  "voce": "B11",
+  "motivo": "coperta: B11"
+ },
+ {
+  "file": "terminal.py",
+  "funzione": "_Pipe.__init__",
+  "primitiva": "subprocess.Popen",
+  "colonna": "coperta",
+  "voce": "B11",
+  "motivo": "coperta: B11"
+ },
+ {
+  "file": "terminal.py",
+  "funzione": "_PosixPty.__init__",
+  "primitiva": "pty",
+  "colonna": "coperta",
+  "voce": "B11",
+  "motivo": "coperta: B11"
+ },
+ {
+  "file": "terminal.py",
+  "funzione": "_PosixPty.__init__",
+  "primitiva": "pty.openpty",
+  "colonna": "coperta",
+  "voce": "B11",
+  "motivo": "coperta: B11"
+ },
+ {
+  "file": "terminal.py",
+  "funzione": "_PosixPty.__init__",
+  "primitiva": "subprocess.Popen",
+  "colonna": "coperta",
+  "voce": "B11",
+  "motivo": "coperta: B11"
+ },
+ {
+  "file": "terminal.py",
+  "funzione": "_WinPty.__init__",
+  "primitiva": "winpty.PtyProcess",
+  "colonna": "coperta",
+  "voce": "B11",
+  "motivo": "coperta: B11"
+ },
+ {
+  "file": "terminal.py",
+  "funzione": "_WinPty.__init__",
+  "primitiva": "winpty.PtyProcess.spawn",
+  "colonna": "coperta",
+  "voce": "B11",
+  "motivo": "coperta: B11"
+ },
+ {
+  "file": "terminal.py",
+  "funzione": "_WinPty.write",
+  "primitiva": "winpty.PtyProcess.spawn(...).write",
+  "colonna": "coperta",
+  "voce": "B11",
+  "motivo": "coperta: B11"
+ },
+ {
+  "file": "terminal_sessions.py",
+  "funzione": "TerminalSession.start",
+  "primitiva": "ryzhuk_os.terminal.Terminal",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: terminale del capo: scrive il capo (E, `terminal_sessions.py:104`)"
+ },
+ {
+  "file": "tools.py",
+  "funzione": "<modulo>",
+  "primitiva": "subprocess",
+  "colonna": "coperta",
+  "voce": "B10",
+  "motivo": "coperta: B10"
+ },
+ {
+  "file": "tools.py",
+  "funzione": "run",
+  "primitiva": "ryzhuk_os.sandbox.wrap",
+  "colonna": "coperta",
+  "voce": "B10",
+  "motivo": "coperta: B10"
+ },
+ {
+  "file": "tools.py",
+  "funzione": "run",
+  "primitiva": "subprocess.run",
+  "colonna": "coperta",
+  "voce": "B10",
+  "motivo": "coperta: B10"
+ },
+ {
+  "file": "tts.py",
+  "funzione": "_speak_sync",
+  "primitiva": "pythoncom",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`tts.py:47`, SAPI locale: voce dagli altoparlanti; `Dispatch` puo' pilotare qualunque server COM, limite 11)"
+ },
+ {
+  "file": "tts.py",
+  "funzione": "_speak_sync",
+  "primitiva": "pythoncom.CoInitialize",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`tts.py:47`, SAPI locale: voce dagli altoparlanti; `Dispatch` puo' pilotare qualunque server COM, limite 11)"
+ },
+ {
+  "file": "tts.py",
+  "funzione": "_speak_sync",
+  "primitiva": "pythoncom.CoUninitialize",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`tts.py:47`, SAPI locale: voce dagli altoparlanti; `Dispatch` puo' pilotare qualunque server COM, limite 11)"
+ },
+ {
+  "file": "tts.py",
+  "funzione": "_speak_sync",
+  "primitiva": "win32com.client",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`tts.py:47`, SAPI locale: voce dagli altoparlanti; `Dispatch` puo' pilotare qualunque server COM, limite 11)"
+ },
+ {
+  "file": "tts.py",
+  "funzione": "_speak_sync",
+  "primitiva": "win32com.client.Dispatch",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`tts.py:47`, SAPI locale: voce dagli altoparlanti; `Dispatch` puo' pilotare qualunque server COM, limite 11)"
+ },
+ {
+  "file": "tts.py",
+  "funzione": "_speak_sync",
+  "primitiva": "win32com.client.Dispatch(...).Speak",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`tts.py:47`, SAPI locale: voce dagli altoparlanti; `Dispatch` puo' pilotare qualunque server COM, limite 11)"
+ },
+ {
+  "file": "tts.py",
+  "funzione": "available",
+  "primitiva": "win32com.client",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`tts.py:47`, SAPI locale: voce dagli altoparlanti; `Dispatch` puo' pilotare qualunque server COM, limite 11)"
+ },
+ {
+  "file": "vault_key.py",
+  "funzione": "dpapi",
+  "primitiva": "ctypes.WinDLL",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: DPAPI: protegge la chiave del vault in locale"
+ },
+ {
+  "file": "vault_key.py",
+  "funzione": "dpapi",
+  "primitiva": "ctypes.WinDLL(...).LocalFree",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: DPAPI: protegge la chiave del vault in locale"
+ },
+ {
+  "file": "weave_bridge.py",
+  "funzione": "WeaveBridge._version_problem",
+  "primitiva": "ryzhuk_os.bridge_process.program_version",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`bridge_process.run_program`)"
+ },
+ {
+  "file": "weave_bridge.py",
+  "funzione": "WeaveBridge.run.call",
+  "primitiva": "ryzhuk_os.bridge_process.run_program",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`bridge_process.run_program`)"
+ },
+ {
+  "file": "weave_live_verify.py",
+  "funzione": "<modulo>",
+  "primitiva": "subprocess",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`weave_live_verify.py:62`, `subprocess_runner`: gate di verifica del Workspace, programma locale, `shell=False`)"
+ },
+ {
+  "file": "weave_live_verify.py",
+  "funzione": "subprocess_runner",
+  "primitiva": "subprocess.run",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`weave_live_verify.py:62`, `subprocess_runner`: gate di verifica del Workspace, programma locale, `shell=False`)"
+ }
+]
