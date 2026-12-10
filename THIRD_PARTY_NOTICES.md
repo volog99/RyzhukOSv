@@ -32,6 +32,12 @@ Licenze verificate sui metadati dei pacchetti installati il 21/09/2026.
 | cryptography | Apache-2.0 OR BSD-3-Clause | https://github.com/pyca/cryptography |
 | cffi | MIT | https://github.com/python-cffi/cffi |
 | pycparser | BSD-3-Clause | https://github.com/eliben/pycparser |
+| tree-sitter (S09, parser dei livelli di struttura di `weave_fusion_symbols.py`) | MIT | https://github.com/tree-sitter/py-tree-sitter |
+| tree-sitter-language-pack (S09, versione provata 1.29.0, `>=1.9,<2`) | MIT | https://github.com/Goldziher/tree-sitter-language-pack |
+
+`tree-sitter-language-pack` scarica le grammatiche dalla rete alla prima richiesta. `weave_fusion_symbols.py` non
+scarica mai: usa solo le grammatiche gia' nella cache locale (`get_language_cache_only`); senza grammatica il file
+va in serie. Chi vuole JavaScript/TypeScript le prepara a mano con `tree_sitter_language_pack.download`.
 
 `certifi` e' sotto MPL-2.0: si usa senza modificarlo. Se un giorno lo si
 modificasse, i file modificati andrebbero resi disponibili con la stessa
