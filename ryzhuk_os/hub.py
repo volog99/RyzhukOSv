@@ -72,32 +72,60 @@ TOOL_ARGS_MAX = 300  # caratteri di argomenti mostrati al capo nel gate dei conn
 
 
 RESERVED = "[riservato]"
-_SENSITIVE_NAMES = (
-    "password",
-    "passwd",
-    "token",
-    "secret",
-    "segret",
-    "key",
-    "auth",
-    "credential",
-    "cookie",
+MASK_DEPTH_MAX = 32  # oltre, il valore si nasconde intero: niente ricorsione infinita
+_SENSITIVE_NAMES = frozenset(
+    {
+        "password",
+        "passwd",
+        "passphrase",
+        "pwd",
+        "pass",
+        "pin",
+        "token",
+        "secret",
+        "segret",
+        "segreto",
+        "key",
+        "apikey",
+        "auth",
+        "authorization",
+        "credential",
+        "cookie",
+        "jwt",
+        "bearer",
+        "session",
+        "private",
+        "signature",
+    }
 )
+_NAME_PARTS = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 
 
-def _mask_arguments(value, secrets: tuple[str, ...]):
+def _sensitive_name(name: str) -> bool:
+    """Vero se il nome intero o una sua parte e' sensibile.
+
+    Parti: separate da `_`, `-`, `.`, spazi e camelCase (`apiKey`, `X-Auth-Token`);
+    un plurale in `s` conta come il singolare. `author` o `keyword` non lo sono.
+    """
+    parts = [name.lower()] + [p.lower() for p in _NAME_PARTS.findall(name)]
+    return any(p in _SENSITIVE_NAMES or p.rstrip("s") in _SENSITIVE_NAMES for p in parts)
+
+
+def _mask_arguments(value, secrets: tuple[str, ...], depth: int = 0):
     """Copia degli argomenti con i valori riservati nascosti, a ogni livello."""
+    if depth > MASK_DEPTH_MAX and isinstance(value, (dict, list, tuple)):
+        return RESERVED
     if isinstance(value, dict):
         out = {}
         for name, inner in value.items():
             label = _mask_arguments(str(name), secrets)
-            if any(word in str(name).lower() for word in _SENSITIVE_NAMES):
+            if _sensitive_name(str(name)):
                 out[label] = RESERVED
             else:
-                out[label] = _mask_arguments(inner, secrets)
+                out[label] = _mask_arguments(inner, secrets, depth + 1)
         return out
     if isinstance(value, (list, tuple)):
-        return [_mask_arguments(inner, secrets) for inner in value]
+        return [_mask_arguments(inner, secrets, depth + 1) for inner in value]
     if isinstance(value, str):
         for secret in secrets:
             value = value.replace(secret, RESERVED)
@@ -116,7 +144,10 @@ def tool_call_detail(server: str, tool: str, arguments: dict, secrets: Iterable 
     head = f"{server}/{tool}"
     if not arguments:
         return head + " (nessun argomento)"
-    known = {s for s in secrets if isinstance(s, str) and len(s.strip()) >= 8}
+    known = set()
+    for secret in secrets:
+        if isinstance(secret, str) and len(secret.strip()) >= 8:
+            known.update({secret, secret.strip()})
     masked = _mask_arguments(arguments, tuple(sorted(known, key=len, reverse=True)))
     text = guardrails.redact(json.dumps(masked, ensure_ascii=False, sort_keys=True, default=str))
     if len(text) > TOOL_ARGS_MAX:

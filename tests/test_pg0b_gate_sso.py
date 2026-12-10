@@ -145,6 +145,60 @@ def test_connettori_chiavi_sensibili_riservate_anche_annidate(equipped):
     assert fake.calls == [("saluta", arguments)]
 
 
+def _detail_of(hub, agent, asked, arguments):
+    hub.store.set_setting("cap.connettori", permissions.ASK)
+    asked.clear()
+    _call(hub, agent, arguments)
+    ((_key, detail),) = asked
+    return detail
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["pwd", "api_key", "apiKey", "X-Auth-Token", "Authorization", "client.secret", "PIN", "jwt"],
+)
+def test_connettori_nomi_sensibili_per_parti(equipped, name):
+    hub, agent, _fake, asked = equipped
+    detail = _detail_of(hub, agent, asked, {name: "VALORE-MARCATORE"})
+    assert "VALORE-MARCATORE" not in detail and "[riservato]" in detail
+
+
+@pytest.mark.parametrize("name", ["author", "keyword", "monkey", "passaggio", "spinta"])
+def test_connettori_nomi_innocui_non_mascherati(equipped, name):
+    hub, agent, _fake, asked = equipped
+    detail = _detail_of(hub, agent, asked, {name: "VALORE-MARCATORE"})
+    assert "VALORE-MARCATORE" in detail and "[riservato]" not in detail
+
+
+def test_connettori_segreto_custodito_con_spazi_in_coda(equipped):
+    hub, agent, _fake, asked = equipped
+    hub.store.add_credential("openai", "prova", "CHIAVE-CON-SPAZI-ABCDEFGH1234 \n")
+    detail = _detail_of(hub, agent, asked, {"testo": "x CHIAVE-CON-SPAZI-ABCDEFGH1234 y"})
+    assert "CHIAVE-CON-SPAZI" not in detail and "[riservato]" in detail
+
+
+def test_connettori_valori_dell_ambiente_del_connettore_mascherati(equipped, monkeypatch):
+    hub, agent, _fake, asked = equipped
+    hub.store.add_server("conenv", "comando-finto", env={"X": "valore-lungo-123"})
+    monkeypatch.setattr(hub, "connectors_of", lambda _agent: [("conenv", [{"name": "saluta"}])])
+    hub.store.set_setting("cap.connettori", permissions.ASK)
+    call = {"connettore": "conenv", "strumento": "saluta", "argomenti": {"q": "valore-lungo-123"}}
+    hub.use_tools(agent, [call])
+    ((_key, detail),) = asked
+    assert detail.startswith("conenv/saluta")
+    assert "valore-lungo-123" not in detail and "[riservato]" in detail
+
+
+def test_connettori_argomenti_annidati_profondissimi(equipped):
+    hub, agent, fake, asked = equipped
+    deep: dict = {"fondo": "VALORE-MARCATORE"}
+    for _ in range(2000):  # oltre il limite di ricorsione di Python
+        deep = {"livello": deep}
+    detail = _detail_of(hub, agent, asked, deep)
+    assert "VALORE-MARCATORE" not in detail
+    assert len(fake.calls) == 1
+
+
 def test_connettori_valori_delle_chiavi_custodite_mascherati(equipped):
     hub, agent, _fake, asked = equipped
     hub.store.set_setting("cap.connettori", permissions.ASK)
