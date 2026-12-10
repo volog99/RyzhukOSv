@@ -24,7 +24,7 @@ import threading
 import time
 import uuid
 
-from . import alerts, cost_governor, events, permissions, providers, router
+from . import alerts, cost_governor, permissions, providers, router
 from . import files as project_files
 from .hub import (
     AUTO_MAX_TURNS,
@@ -846,15 +846,6 @@ class Mission:
             str(permissions.setting(self.store, "avvisi_ntfy") or ""),
             missionId=self.id,
             thread=self.thread,
-        )
-        events.dispatch(
-            self.store,
-            "missione",
-            {
-                "missionId": self.id,
-                "thread": self.thread,
-                "why": self.finished_because or "interrotta",
-            },
         )
         return {
             "missionId": self.id,

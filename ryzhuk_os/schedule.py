@@ -28,9 +28,8 @@ import time
 import uuid
 from zoneinfo import ZoneInfo
 
-from . import alerts, cognitive_service, events, permissions, pricing
-from .contracts.codec import encode_contract
-from .contracts.schedule import PRIORITIES, ScheduledJobRescheduled
+from . import alerts, cognitive_service, permissions, pricing
+from .contracts.schedule import PRIORITIES
 from .owner_inbox import InboxItem
 
 CONTROLLO = 20.0  # secondi fra due sguardi all'orologio
@@ -356,22 +355,9 @@ class Scheduler:
                 or dt.datetime.fromtimestamp(decision["nextRun"], tz=dt.timezone.utc) <= deadline
             )
         )
-        previous_next_run = row["nextRun"]
         if better_window:
             self._apply_decision(row, decision, publish=False)
             self.store.update_schedule(row["id"], status="rescheduled")
-            events.dispatch(
-                self.store,
-                "lavoro_pianificato_riprogrammato",
-                encode_contract(
-                    ScheduledJobRescheduled(
-                        id=row["id"],
-                        previous_next_run_utc=to_local_iso(previous_next_run, "UTC"),
-                        new_next_run_utc=to_local_iso(decision["nextRun"], "UTC"),
-                        reason="prezzo cambiato oltre il tetto: riprogrammato",
-                    )
-                ),
-            )
             self.publish({"kind": "schedules", "schedules": self.store.schedules()})
             self._alert(
                 f"{self._agent_name(row)}: riprogrammato nella prossima finestra economica",

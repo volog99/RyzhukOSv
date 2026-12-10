@@ -24,7 +24,6 @@ EXEMPT = {
     "channels.py": "API dei bot Telegram, nessun modello",
     "cli.py": "la riga di comando parla con la plancia locale",
     "connectors.py": "server MCP via HTTP, strumenti e non modelli",
-    "events.py": "webhook degli eventi, nessun modello",
     "local_team.py": "Ollama locale, gratuito",
     "marketplace_discovery.py": "catalogo del marketplace, nessun modello",
     "marketplace_installer.py": "scarica pacchetti del marketplace, nessun modello",

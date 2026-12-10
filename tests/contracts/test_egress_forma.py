@@ -13,14 +13,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from ryzhuk_os import channels, completion, connectors, egress, events, files, guardrails, providers
+from ryzhuk_os import channels, completion, connectors, egress, files, guardrails, providers
 from ryzhuk_os.mission import Mission
 from tests.contracts.test_egress_contract import MARCATORI, StoreFinto, radice  # noqa: F401
 from tests.contracts.test_egress_uscite_vere import (  # noqa: F401
     CHIAVE_PROVIDER,
     _ArchivioTelegram,
     aperture,
-    ganci,
     posta,
 )
 
@@ -94,16 +93,6 @@ def test_prompt_del_provider_toglie_i_segreti_e_lascia_la_forma(radice, aperture
     _url, payload, _headers = aperture[0]
     for messaggio in payload["messages"]:
         _verifica(messaggio["content"])
-
-
-def test_gancio_toglie_i_segreti_e_lascia_ora_e_id(radice, ganci):  # noqa: F811
-    quando = "2026-12-10T09:00:00+01:00"
-    ident = "a1b2c3d4" * 4
-    corpo = {"testo": TESTO, "quando": quando, "id": ident}
-    events._send({"url": "https://example.invalid/h"}, json.dumps(corpo).encode("utf-8"))
-    inviato = json.loads(ganci[0][1])
-    _verifica(inviato["testo"])
-    assert inviato["quando"] == quando and inviato["id"] == ident
 
 
 def test_argomenti_mcp_con_data_percorso_ed_email_restano(radice, posta):  # noqa: F811

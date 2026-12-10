@@ -37,6 +37,7 @@ Ogni punto passa dalle sei fasi del flusso (idea, riuso, spec, piano, esecuzione
 5. Due agenti sul lavoro condiviso.
 
 ## Fatto
+- 10/12/2026: G1, ganci in uscita tolti (domanda 12.1): `events.py`, rotte `/api/events/hooks`, metodi dello Store; la tabella resta nei DB vecchi, non letta.
 - 08/12/2026: metodo di lavoro di Carlo unito (PR #2); CI attiva e verde (PR #3); branch già uniti cancellati.
 
 ## Debiti noti

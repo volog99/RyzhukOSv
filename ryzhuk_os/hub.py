@@ -35,7 +35,6 @@ from . import (
     desktop,
     egress,
     enclosure,
-    events,
     guardrails,
     mentions,
     permissions,
@@ -502,16 +501,6 @@ class Hub:
         if attach:
             message["attachments"] = attach(message["id"])
         self.publish({"kind": "message", "message": message})
-        events.dispatch(
-            self.store,
-            "messaggio",
-            {
-                "thread": thread,
-                "author": "Operatore",
-                "agentId": agent_id,
-                "text": text[:200],
-            },
-        )
         job = self._start(thread, agent, self._private_turn)
         return {"jobId": job.id}
 
@@ -1292,15 +1281,6 @@ class Hub:
                     f"Risponde la riserva {backup['name']}.]\n",
                     "trace",
                 )
-                events.dispatch(
-                    self.store,
-                    "riserva",
-                    {
-                        "agentId": agent["id"],
-                        "backup": backup["name"],
-                        "why": str(error)[:200],
-                    },
-                )
                 return run(backup), backup
 
     def ask(
@@ -1378,16 +1358,6 @@ class Hub:
         if attach:
             message["attachments"] = attach(message["id"])
         self.publish({"kind": "message", "message": message})
-        events.dispatch(
-            self.store,
-            "messaggio",
-            {
-                "thread": "room:" + room_id,
-                "author": "Operatore",
-                "roomId": room_id,
-                "text": text[:200],
-            },
-        )
         return {"ok": True}
 
     def room_turn(self, room_id: str, agent_ids: list[str] | None = None, rounds: int = 1) -> dict:

@@ -22,7 +22,6 @@ from ryzhuk_os import (
     cost_governor,
     egress,
     embeddings,
-    events,
     local_model_profile,
     providers,
 )
@@ -361,38 +360,7 @@ def test_avvisi_archivio_rotto(rotto, posta, monkeypatch):
     assert posta == [] and _Smtp.inviati == []
 
 
-@pytest.fixture
-def ganci(monkeypatch):
-    registro = []
-
-    def finto(url, content=b"", headers=None, **_k):
-        registro.append((url, content, headers or {}))
-
-    monkeypatch.setattr(events.safe_http, "post", finto)
-    return registro
-
-
-def test_gancio_firmato_sul_corpo_filtrato(radice, ganci):  # noqa: F811
-    hook = {"url": "https://example.invalid/h", "secret": "segreto-del-gancio"}
-    events._send(hook, json.dumps({"testo": TESTO, "n": 3}).encode("utf-8"))
-    _url, corpo, headers = ganci[0]
-    _pulito(corpo.decode("utf-8"))
-    assert json.loads(corpo)["n"] == 3
-    assert headers["X-Hub-Signature"] == events.signature("segreto-del-gancio", corpo)
-
-
-def test_gancio_testo_non_json(radice, ganci):  # noqa: F811
-    events._send({"url": "https://example.invalid/h"}, TESTO.encode("utf-8"))
-    _pulito(ganci[0][1].decode("utf-8"))
-
-
-def test_gancio_archivio_rotto(rotto, ganci):
-    events._send({"url": "https://example.invalid/h"}, b'{"testo": "x"}')
-    assert ganci == []
-
-
-def test_valori_vuoti_non_rompono(radice, posta, ganci, aperture):  # noqa: F811
-    events._send({"url": "https://example.invalid/h"}, b"")
+def test_valori_vuoti_non_rompono(radice, posta, aperture):  # noqa: F811
     alerts._webhook("http://127.0.0.1:9/gancio", {})
     channels.Telegram(_ArchivioTelegram(), hub=None)._call("getUpdates", {})
     c = connectors.Connector("srv", "finto")
@@ -400,4 +368,4 @@ def test_valori_vuoti_non_rompono(radice, posta, ganci, aperture):  # noqa: F811
     c._send({"jsonrpc": "2.0", "id": 1, "method": "ping"})
     with pytest.raises(providers.ProviderError):
         providers.run({"provider": "openai"}, CHIAVE_PROVIDER, "", [], lambda *_a: None)
-    assert ganci and posta and c.process.stdin.scritto and aperture
+    assert posta and c.process.stdin.scritto and aperture

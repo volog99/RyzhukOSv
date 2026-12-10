@@ -86,7 +86,7 @@ Esame prima/dopo: la scansione ha trovato da sola `desktop.py:300` (`SendInput`,
 | B4 | `assistant_proxy.py:286`, `:337` | `forward`, `open_event_stream` | richieste al processo dell'assistente, solo `127.0.0.1` (`:261`) | `server.py:1835`, `:5944`, `:5982` |
 | B5 | `channels.py:62` | `Telegram._call` | risposte degli agenti al capo (`channels.py:88`) | `server.py:1697` |
 | B6 | `alerts.py:46`, `:56`, `:71`, `:102` (SMTP) | `send`, `_email` | testo degli avvisi (webhook, ntfy, Pushover, posta) | `alerts.notify` ← `gate.py:151`, `hub.py:1191`, `mission.py:818`/`:838`, `schedule.py:252` |
-| B7 | `events.py:47` (`safe_http`) | `_send` | eventi ai webhook, anche `text[:200]` dei messaggi del capo (`hub.py:440`, `:1290`) | `events.dispatch` ← `hub.py:440`/`:1204`/`:1290`, `mission.py:848`, `schedule.py:363` |
+| B7 | `events.py:47` (`safe_http`) | `_send` | **TOLTA (G1, 10/12/2026: ganci in uscita eliminati).** Era: eventi ai webhook, anche `text[:200]` dei messaggi del capo (`hub.py:440`, `:1290`) | `events.dispatch` ← `hub.py:440`/`:1204`/`:1290`, `mission.py:848`, `schedule.py:363` |
 | B8 | `telemetry.py:139` | `export` | span OTLP (nomi e tempi) | `server.py:3312` |
 | B9 | `a2a.py:69` | `send_message` | messaggio a un agente A2A | solo `cli.py:1106` |
 | B10 | `tools.py:283` | `run` | comandi di shell degli agenti: possono uscire in rete se non girano nel recinto | `hub.py:856` (`run_commands`) |
@@ -164,7 +164,7 @@ ricava da questa tabella `tests/uscite_approvate.json` (chiave: file, funzione, 
 | `embeddings.py:21` | `httpx` | `<modulo>` | import | coperta: A6 |
 | `embeddings.py:147` | `httpx.post` | `openai_embedder.embed` | chiamata | coperta: A6 |
 | `embeddings.py:170` | `httpx.post` | `ollama_embedder.embed` | chiamata | coperta: A7 |
-| `events.py:47` | `ryzhuk_os.safe_http.post` | `_send` | indiretta | coperta: B7 |
+| `events.py:47` | `ryzhuk_os.safe_http.post` | `_send` | indiretta | tolta (G1): i ganci in uscita non esistono più |
 | `gate.py:66` | `ryzhuk_os.alerts.Budget` | `Gate.__init__` | indiretta | coperta: B6 |
 | `gate.py:151` | `ryzhuk_os.alerts.notify` | `Gate.ask` | indiretta | coperta: B6 |
 | `grafica_api.py:17` | `urllib.request` | `<modulo>` | import | coperta: C (sola lettura, `probe_ollama`) |
@@ -239,7 +239,7 @@ ricava da questa tabella `tests/uscite_approvate.json` (chiave: file, funzione, 
 | `router.py:369` | `ryzhuk_os.providers.installed_models` | `route` | indiretta | solo locale: elenco dei modelli installati, lettura |
 | `safe_http.py:11, :14` | `httpx, socket` | `<modulo>` | import | coperta: B7 / C |
 | `safe_http.py:38` | `socket.getaddrinfo` | `_resolve_public` | chiamata | solo locale: solo DNS |
-| `safe_http.py:75, :76` | `httpx.Client, httpx.Client().post` | `post` | chiamata | coperta: B7 (mappa del test: `events._send`; `a2a` esente B9) |
+| `safe_http.py:75, :76` | `httpx.Client, httpx.Client().post` | `post` | chiamata | coperta: B7 (i ganci, `events._send`, sono stati tolti in G1; resta l'unico chiamante `a2a`, esente B9) |
 | `safe_http.py:91` | `httpx.Client` | `get` | chiamata | coperta: C (sola lettura) |
 | `sandbox.py:14` | `subprocess` | `<modulo>` | import | coperta: E (`sandbox.py:42`) |
 | `sandbox.py:42` | `subprocess.run` | `available` | chiamata | coperta: E (`sandbox.py:42`) |
