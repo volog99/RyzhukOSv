@@ -1,6 +1,6 @@
 # Ambienti di lavoro e sessioni degli agenti — spec di design (10/12/2026)
 
-Stato: **da approvare dal capo**. Fase 3 del flusso (solo documenti). Fonte del riuso: `docs/riuso/ambienti-sessioni.md`.
+Stato: **approvata dal capo il 10/12/2026 con le risposte della sezione 12**. Fase 3 del flusso (solo documenti). Fonte del riuso: `docs/riuso/ambienti-sessioni.md`.
 
 ## 1. Scopo e scelte del capo
 
@@ -86,8 +86,7 @@ Sessione:  queued -> starting -> running <-> paused(turn) ; running <-> frozen ;
 
 «Riprendi» rimette in coda la **stessa** sessione Ryzhuk (stesso `session_id`, `resumable -> queued`): tetti, `budget_turns`, `budget_minutes` e `cost` restano quelli della sessione. Cambia solo la sessione nativa della CLI.
 
-Una sessione `running` ha un solo ambiente; più sessioni sullo stesso worktree solo con ok del capo (conflitti di
-scrittura). Ambienti e sessioni stanno nello `Store` (SQLite esistente) e si riprendono al riavvio.
+Una sessione `running` ha un solo ambiente; più sessioni sullo stesso ambiente e sullo stesso worktree sono libere (decisione del capo 10/12/2026, domanda 1; Carlo ha detto il rischio di sovrascritture e il capo lo accetta); la plancia mostra un avviso quando due sessioni scrivono nello stesso worktree. Ambienti e sessioni stanno nello `Store` (SQLite esistente) e si riprendono al riavvio.
 
 ## 4. API e rotte
 
@@ -101,7 +100,7 @@ del terminale sono del solo proprietario, `server.py:627-631`, e non passano dal
 |---|---|---|---|
 | Capo | `is_admin()` (`server.py:366`) | nessun `Gate.check` (è lui che approva); ogni azione scrive il ledger con attore `capo` | nessuno, tranne la conferma con elenco per l'eliminazione |
 | Regia AI | `permissions.assistant_agent` (`:761`), livelli da `assistant_levels` (`:787`) | stesse API del capo, ma ogni chiamata passa da `Gate.check`; con «chiedi» attende `Gate.answer` (`Gate.ask`, `gate.py:162`; silenzio entro `attesa_approvazione`, 120 s di base, vale no) | `sessioni_input` e `ambienti_elimina`: **mai oltre «chiedi»** (un tetto fissato in `permissions.py`, non una scelta del capo); mai in batch |
-| Gestore | **nuovo** agente con id proprio (`ryzhuk-session-manager`), dalla nuova `permissions.manager_agent(store)` (AS0): stessa logica di `assistant_agent` (`permissions.py:761`, che ha un id fisso e non è un registro) con setting `agent_permessi.ryzhuk-session-manager`, livello effettivo = min(memorizzato, generale) | **da solo decide solo R1, R4 e il tetto**; per tutto il resto fa **proposte** salvate nello `Store` | nessun `ambienti_elimina`, nessun `sessioni_input`; non cambia le soglie |
+| Gestore | **nuovo** agente con id proprio (`ryzhuk-session-manager`), dalla nuova `permissions.manager_agent(store)` (AS0): stessa logica di `assistant_agent` (`permissions.py:761`, che ha un id fisso e non è un registro) con setting `agent_permessi.ryzhuk-session-manager`, livello effettivo = min(memorizzato, generale) | **da solo decide R1-R5 e il tetto** (tutte le regole attive subito); fa **proposta** solo per R6 (orfani) e per la ripresa con segreti senza `connettori` a «sì» | nessun `ambienti_elimina`, nessun `sessioni_input`; non cambia le soglie |
 
 Il permesso si controlla **nei servizi**, non solo nelle rotte: ogni funzione pubblica di `environments.py` e
 `agent_sessions.py` prende un argomento `actor` e chiama `authorize(actor, capacità, dettaglio)` come prima istruzione,
@@ -152,12 +151,11 @@ AI lo imposta il capo (`assistant_levels`). Stati come le altre: spento / chiedi
 | pausa, riprendi, stop | `sessioni_controllo` | libero per il capo, chiedi per la regia | sì |
 | congela | `sessioni_congela` | chiedi | sì |
 | soglie e decisioni del gestore | `gestore_controllo` | solo il capo | sì |
-| eliminare ambiente | `ambienti_elimina` | **ok esplicito del capo, anche alla regia e al gestore** | sì, con elenco dei file |
+| eliminare ambiente | `ambienti_elimina` | **ok esplicito del capo**; la regia può eliminare (a «chiedi») solo un ambiente senza modifiche non salvate né commit non pubblicati; il gestore mai | sì, con elenco dei file |
 | avviare senza Docker | `fuori_recinto` (esiste, `permissions.py:210`) | chiedi, sempre, a ogni avvio | sì: comando, cartella, avviso mostrato |
 
 Chi può fare cosa (capo, regia, gestore) è in sezione 4. Livelli della regia: tetto «chiedi» per `sessioni_input` e
-`ambienti_elimina`. Il gestore decide da solo solo `sessioni_controllo` per R1 (Pausa) e R4 (stop) e il tetto; il resto
-sono proposte.
+`ambienti_elimina`. Il gestore decide da solo `sessioni_controllo` per R1-R5 (Pausa, coda, ripresa, stop per il tetto) e il tetto; R2 congela solo se `sessioni_congela` è «libero» per il gestore, altrimenti Pausa; R6 è solo proposta.
 
 ### 5.1 Dati, percorsi e controlli (privacy)
 
@@ -208,7 +206,7 @@ Lo spec tocca segreti, codice dei progetti e provider AI esterni. Ogni riga ha u
    bridge. Il contenitore della CLI sta **solo** sulla rete interna (`docker run --network=<interna>`, `HTTPS_PROXY`
    verso il compagno), che ha il proxy come unico ponte: anche se la CLI ignora `HTTPS_PROXY`, non ha altra uscita.
    **Nessun proxy sull'host** (una rete `--internal` non ha via verso l'host). Profilo di rete nuovo in `sandbox.py`. Se
-   il compagno non parte o la rete non si crea, la sessione parte con rete `none` o non parte, mai con rete libera.
+   il compagno non parte, la rete non si crea o in Docker vero la CLI ignora il proxy, la sessione parte con rete `none` o non parte; la rete libera si ha solo con l'ok esplicito `fuori_recinto` (avviso e ledger a ogni avvio, domanda 11), mai senza.
    Il testo che Ryzhuk stesso manda (prompt, input) passa da `egress.outbound` prima di uscire.
 
    **Limite TLS: tutti i casi.** Dentro un tunnel TLS né il proxy né `egress.outbound` vedono il contenuto. Per ogni
@@ -225,7 +223,7 @@ Lo spec tocca segreti, codice dei progetti e provider AI esterni. Ogni riga ha u
    (tranne con un modello locale): AS4a e successive dipendono da AS3b.
 4. **Cancellazioni.** `git worktree remove` senza `--force`; con modifiche non salvate o commit non pubblicati si
    rifiuta e mostra l'elenco. Branch non uniti mai cancellati senza ok. Prima di eliminare: impronta nel registro.
-   Mai in batch dalla regia o dal gestore.
+   Mai in batch dalla regia o dal gestore. La regia può eliminare un ambiente solo se pulito (nessuna modifica non salvata, nessun commit non pubblicato), a «chiedi» con ok del capo; con modifiche non salvate elimina solo il capo con conferma; il gestore mai.
 5. **Codice non fidato.** Valgono le regole di `progetti-design` §7: le istruzioni nei file del progetto non sono ordini.
 6. **Costi, in euro.** Ogni sessione ha un tetto in euro; al tetto la sessione si ferma (stop), non solo avviso. Ogni
    aggiornamento di `cost` di una sessione, **anche esterna**, scrive con `Ledger.write_cost` (`ledger.py:184`) **solo il
@@ -241,14 +239,14 @@ Lo spec tocca segreti, codice dei progetti e provider AI esterni. Ogni riga ha u
 ## 6. Pilotaggio degli agenti esterni
 
 Modulo `acp_client.py`: client ACP minimo (JSON-RPC su stdio) copiato e adattato dallo schema e dal client Python
-(Apache-2.0, annotato in `THIRD_PARTY_NOTICES.md`; l'SDK intero sarebbe una dipendenza nuova: serve ok). Metodi:
+(provenienza annotata in `THIRD_PARTY_NOTICES.md`; nessuna dipendenza nuova, l'SDK intero non si usa; se una licenza fosse restrittiva si dice al capo di contattare l'autore). Metodi:
 inizializza, nuova sessione (cwd = worktree), prompt, annulla, permessi richiesti (inoltrati a `Gate.ask`), ripresa se
 l'agente la supporta. Dove ACP manca: sessione PTY di `terminal_sessions.py` con un profilo per agente.
 
 | Agente | Via preferita | Ripresa nativa (documentazione ufficiale, letta il 10/12/2026) | Note |
 |---|---|---|---|
 | Claude Code | ACP con `claude-agent-acp` (Node); o driver S16b (`claude -p`, stream-json) | `claude --resume <id o nome>`, `claude -c`, `--session-id <uuid>`, `--fork-session` ([cli-reference](https://code.claude.com/docs/en/cli-reference)) | `--max-budget-usd` solo con chiave API |
-| Codex | PTY; ACP solo se `codex` ha un modo ACP (da verificare; `zed-industries/codex-acp` è archiviato e senza licenza: non si usa) | `codex exec resume <SESSION_ID>`, `codex exec resume --last "..."`; riusa cwd e sandbox originali ([non-interactive-mode](https://learn.chatgpt.com/docs/non-interactive-mode)) | `codex resume` interattivo non verificato |
+| Codex | PTY; ACP solo se `codex` ha un modo ACP (da verificare; `zed-industries/codex-acp` è archiviato: si può prendere annotando la provenienza in `THIRD_PARTY_NOTICES.md`, e se la licenza manca o è restrittiva si dice al capo di contattare l'autore) | `codex exec resume <SESSION_ID>`, `codex exec resume --last "..."`; riusa cwd e sandbox originali ([non-interactive-mode](https://learn.chatgpt.com/docs/non-interactive-mode)) | `codex resume` interattivo non verificato |
 | Cline | ACP: `cline --acp` ([cli-reference](https://docs.cline.bot/cli/cli-reference.md)); in ACP l'auto-approvazione è spenta | `cline --id <session-id>` (stessa fonte) | formato dell'id da provare con la CLI vera |
 | Goose | ACP (dettagli da verificare) o PTY | `goose session --resume -n <nome>` o `--session-id <id>` ([goose-cli-commands](https://goose-docs.ai/docs/guides/goose-cli-commands)); `goose run --resume` | `run --resume -n` non confermato |
 | OpenHands | ACP: `openhands acp` | `openhands --resume <ID>`, `--resume --last`, `openhands acp --resume <id>` ([command-reference](https://docs.openhands.dev/usage/cli/command-reference)) | la pagina dice CLI non più mantenuta attivamente |
@@ -299,12 +297,12 @@ Un controllo ogni ciclo del gestore e a ogni avvio/ripresa; i quattro percorsi s
 non sopravvive al riavvio del PC (la sessione diventa allora `resumable` col livello 1).
 Modulo `session_freeze.py`: `freeze(handle)`, `thaw(handle)`, tre implementazioni.
 
-## 8. Gestore automatico (proposta di Carlo, da approvare con lo spec)
+## 8. Gestore automatico (approvato dal capo il 10/12/2026: tutte le regole attive subito, R6 solo proposta)
 
 Modulo `session_manager.py` (nome del ruolo: «gestore»; non è `Governor`). Gira in un ciclo ogni 30 s e **non ha poteri
 suoi**: ogni azione è una chiamata alle stesse API della sezione 4 con l'identità «gestore», quindi passa da
-`permissions.py`, `gate.py` e `ledger.py`. Con l'identità «gestore» (sezione 4) **decide da solo solo R1, R4 e il tetto**; ogni altra
-decisione (R2, R3, R5, R6) è una proposta nello `Store` (`manager_decision.state=proposta`) che il capo applica o
+`permissions.py`, `gate.py` e `ledger.py`. Con l'identità «gestore» (sezione 4) **decide da solo R1-R5 e il tetto** (tutte attive subito, domanda 8); solo
+R6 (è una cancellazione) e la ripresa con segreti senza `connettori` a «sì» sono una proposta nello `Store` (`manager_decision.state=proposta`) che il capo applica o
 annulla con la rotta `forza`/`annulla`, senza passare da `Gate.ask`. Se la capacità è «spento», non produce neppure la
 proposta, solo la riga nel ledger.
 
@@ -327,7 +325,7 @@ con `permissions.setting` (`permissions.py:722`)):
 | # | Regola | Soglia predefinita (prudente) | Azione |
 |---|---|---|---|
 | R1 | Sessione ferma da N minuti | 15 min senza eventi | Pausa (livello 1), **da solo** |
-| R2 | Poca RAM | RAM libera sotto 15 % per 2 letture di fila | prima congela, poi pausa o stop, dalla meno prioritaria; mai la sessione `foreground` |
+| R2 | Poca RAM | RAM libera sotto 15 % per 2 letture di fila | prima congela (se Congela è acceso, altrimenti Pausa), poi pausa o stop, dalla meno prioritaria; mai la sessione `foreground` |
 | R3 | Troppe sessioni insieme | massimo = min(RAM libera / 1,5 GB, core fisici / 2), tra 1 e 3 | la nuova sessione va in `queued` |
 | R4 | Tetto di spesa | 100 % del tetto mensile (10 €); avviso all'80 % | Pausa a tutte le sessioni con N = 0 (annulla subito, ACP cancel o `Ctrl+C`, senza attendere la fine del turno) (con ripresa nativa o di riserva, nessun lavoro perso) e blocca avvii nuovi fino al mese dopo o a un rialzo del capo, **da solo**; la spesa include le sessioni esterne (sezione 5, punto 6) |
 | R5 | Ripresa | quando c'è spazio (R2 e R3 rientrati) | riprende in ordine di priorità, poi di arrivo, mai oltre il massimo |
@@ -365,7 +363,7 @@ registro di capo, regia e gestore. Si mostra sempre il comando sottostante. «El
 1. I contratti fanno andata e ritorno e passano gli schemi; gli esempi non validi no.
 2. Creare un ambiente produce un `git worktree` vero (`git worktree list`) sul branch richiesto.
 3. Collegare un worktree esistente non lo modifica (impronta uguale).
-4. Eliminare con modifiche non salvate o commit non pubblicati è rifiutato; con ok e senza, rimuove worktree e contenitore finto.
+4. Eliminare con modifiche non salvate o commit non pubblicati è rifiutato; con ok e senza, rimuove worktree e contenitore finto. La regia elimina (con ok) un ambiente pulito e viene rifiutata su uno con modifiche non salvate; il gestore non elimina mai.
 5. Le transizioni fuori tabella alzano errore; la tabella è testata cella per cella.
 6. Ogni funzione pubblica dei servizi chiama `authorize` per prima; una rotta senza capacità rifiuta e non chiama il servizio (test AST e a runtime).
 7. Per la regia, con «chiedi» l'azione attende `Gate.answer` (il silenzio oltre `attesa_approvazione` vale no); con «spento» non parte.
@@ -391,13 +389,13 @@ registro di capo, regia e gestore. Si mostra sempre il comando sottostante. «El
 27. Isteresi: la stessa regola non ricolpisce la stessa sessione entro 5 minuti (orologio finto).
 28. Forzare e annullare una decisione cambiano lo stato e scrivono nel ledger; annullare una pausa riprende la sessione.
 29. Se `snapshot()` non legge la RAM, R2 e R3 non agiscono e il gestore segnala «risorse non leggibili».
-30. Il gestore decide da solo solo R1, R4 e il tetto; ogni altra decisione resta `proposta` nello `Store` senza bloccare il ciclo finché il capo non usa `forza` o `annulla`; il ciclo da 30 s non perde proposte né si blocca. Caso con la capacità a «chiedi»: il Gate finto fallisce se `check` o `ask` sono chiamati, e il gestore crea comunque la proposta (legge solo `allows`); con «spento» solo la riga nel ledger. R5 con `connettori` a «chiedi» non blocca il ciclo.
+30. Il gestore decide da solo R1-R5 e il tetto; R6 (e la ripresa con segreti senza `connettori` a «sì») resta `proposta` nello `Store` senza bloccare il ciclo finché il capo non usa `forza` o `annulla`; il ciclo da 30 s non perde proposte né si blocca. Caso con la capacità a «chiedi»: il Gate finto fallisce se `check` o `ask` sono chiamati, e il gestore crea comunque la proposta (legge solo `allows`); con «spento» solo la riga nel ledger. R5 con `connettori` a «chiedi» non blocca il ciclo.
 31. Plancia: l'area mostra elenco, stato, costi, decisioni; i pulsanti non permessi sono spenti (parità del frontend).
 32. Prompt e `sessioni_input` passano da `egress.outbound` prima di stdin/ACP: un segreto finto nel prompt esce redatto (trasporto finto).
 33. Il consenso del capo per agente e provider manca: la sessione non parte; con il consenso, solo gli host ammessi di quel provider sono nella lista del proxy (AS3b); il consenso nomina anche i segreti collegati.
 34. Ogni aggiornamento di `cost` di una sessione, anche esterna, scrive `Ledger.write_cost`; la spesa compare in `Store.spent_month`; per una CLI in abbonamento non c'è nessuna voce di costo e la plancia dice «costo non misurabile». Tre aggiornamenti cumulativi di `cost` (con delta, id `session_id:seq`) danno in `spent_month` la somma giusta, una volta sola; `reported` è `dichiarato`, `estimated` è `listino`, il cambio è in `reason`. Caso Riprendi: dopo Pausa e Riprendi il costo riportato riparte da 0 (per esempio 0,40 poi 0,10 e 0,25): la somma in `spent_month` è giusta e non ci sono voci negative.
 35. Il freno generale (`pausa`) mette in Pausa tutte le sessioni e blocca avvii e riprese; la pausa S14b di un agente mette in Pausa le sue sessioni (`Gate.agent_paused` finto); con il freno tirato R5 non riprende nulla.
-36. Il proxy di uscita (AS3b, non verificato con Docker vero) è un contenitore compagno: il Docker finto riceve `docker network create --internal`, il contenitore compagno collegato a rete interna e bridge, e `docker run --network=<interna>` per la CLI (mai bridge, mai `host`); il proxy lascia passare gli host ammessi del provider e rifiuta ogni altro, scrivendo il rifiuto nel ledger; due sessioni hanno due reti interne e due compagni distinti; senza compagno la sessione non ha rete (`none`) o non parte.
+36. Il proxy di uscita (AS3b, non verificato con Docker vero) è un contenitore compagno: il Docker finto riceve `docker network create --internal`, il contenitore compagno collegato a rete interna e bridge, e `docker run --network=<interna>` per la CLI (mai bridge, mai `host`); il proxy lascia passare gli host ammessi del provider e rifiuta ogni altro, scrivendo il rifiuto nel ledger; due sessioni hanno due reti interne e due compagni distinti; senza compagno la sessione non ha rete (`none`) o non parte; con l'ok esplicito `fuori_recinto` (avviso e ledger) può avere la rete libera, mai senza.
 
 ## 11. Tappe proposte (una PR ciascuna, in ordine)
 
@@ -412,7 +410,7 @@ registro di capo, regia e gestore. Si mostra sempre il comando sottostante. «El
 | AS4b | `agent_profiles/` dei cinque agenti, sessioni PTY, ripresa nativa (vettori della sezione 6), `egress.outbound` su prompt e input | AS4a | Opus / medio |
 | AS5 | `acp_client.py` e profili ACP con agente finto | AS4b | Sonnet / medio |
 | AS6 | `session_freeze.py` (Docker, Job Object, POSIX) | AS4a | Opus / medio (API non documentate) |
-| AS7 | `resources.py`, estrazione di `month_spent_eur` in `cost_governor.py`, `session_manager.py` (R1-R6, proposte nello `Store`, decisioni nel ledger, soglie); chiama i servizi con l'attore «gestore» e `authorize`, **non** le rotte | AS4a, AS6 | Opus / alto (ferma e cancella) |
+| AS7 | `resources.py`, estrazione di `month_spent_eur` in `cost_governor.py`, `session_manager.py` (R1-R5 azioni, R6 proposta nello `Store`, decisioni nel ledger, soglie); chiama i servizi con l'attore «gestore» e `authorize`, **non** le rotte | AS4a, AS6 | Opus / alto (ferma e cancella) |
 | AS8a | Rotte `/api/ambienti`, `/api/sessioni`, `/api/gestore` (sottili: ricavano l'attore e chiamano i servizi), eventi SSE, test AST | AS1-AS7 | Sonnet / medio |
 | AS8b | Area della plancia, regia AI sulle stesse rotte, documenti | AS8a, S15b | Sonnet / medio |
 
@@ -421,16 +419,18 @@ Il controllo dei permessi sta nei servizi dalla tappa che li crea (AS1 per `envi
 delle rotte di AS8a. Ogni tappa porta il suo test e aggiorna `docs/roadmap.md`. AS2, AS3, AS3b, AS4a, AS4b e AS7 toccano recinto, segreti, rete, driver o
 cancellazioni: revisione indipendente del diff.
 
-## 12. Domande aperte per il capo (opzioni, una consigliata)
+## 12. Decisioni del capo (10/12/2026, tutte chiuse)
 
-1. **Più sessioni sullo stesso ambiente?** (a) solo con ok e stesso worktree; (b) **consigliata:** un worktree per sessione di scrittura, sola lettura per le altre; (c) libero.
-2. **Isolamento predefinito per gli agenti esterni.** (a) **scelta del capo:** contenitore Docker con uscita solo verso l'host del provider (AS3b); senza Docker l'agente non parte, salvo l'ok esplicito `fuori_recinto` con avviso e ledger (`enclosure` non è isolamento); (b) sempre in contenitore senza deroga; (c) nessuno (sconsigliato).
-3. **Chi elimina ambienti?** (a) **consigliata:** solo il capo con conferma; regia e gestore possono solo archiviare o proporre; (b) la regia può eliminare ambienti senza modifiche non salvate.
-4. **Pausa e congela.** (a) **consigliata:** prima la Pausa, poi Congela (AS6) dopo la prova su Windows; (b) solo la Pausa; (c) solo Congela.
-5. **Client ACP.** (a) **consigliata:** copiare solo il client minimo, nessuna dipendenza; (b) aggiungere l'SDK Python di ACP (serve il tuo ok; è giovane).
-6. **Agenti subito.** (a) **consigliata:** Claude Code e Cline (ACP), poi Goose, Codex, OpenHands; (b) tutti e cinque insieme. La CLI di OpenHands risulta non più mantenuta attivamente.
-7. **Ordine rispetto alla squadra.** AS3 dipende da S16a e AS4a da S16b: (a) **consigliata:** aspettare quelle tappe; (b) driver proprio, unito dopo (rischio di doppio lavoro).
-8. **Gestore: quanta autonomia.** (a) **consigliata:** all'inizio il gestore decide da solo solo R1 e R4 (e il tetto); R2, R3, R5, R6 sono proposte, e passano ad azione dopo una settimana di prova; (b) tutte le regole attive subito; (c) solo proposte, mai azioni.
-9. **Soglie predefinite** (15 min, RAM libera sotto 15 %, massimo 1-3 sessioni, avviso all'80 %): (a) **consigliate** come in sezione 8; (b) le scegli tu ora. Il tetto di 10 € al mese resta quello dell'08/12.
-10. **Codice e segreti verso il provider.** Le CLI mandano al loro provider il codice del worktree e i segreti collegati senza filtro possibile, e lo stesso host può ricevere un'altra chiave (limite TLS, sezione 5.1). (a) **consigliata:** consenso del capo per ogni coppia agente-provider, che nomina anche i segreti collegati, rivedibile; (b) un solo consenso generale; (c) solo modelli locali.
-11. **Proxy di uscita (AS3b).** Se in Docker vero una CLI ignora il proxy: (a) **consigliata:** la sessione parte senza rete o non parte; (b) si accetta la rete libera con `fuori_recinto`.
+Nessuna domanda resta aperta. Il corpo della spec è allineato a queste scelte.
+
+1. **Più sessioni sullo stesso ambiente.** Decisa (capo 10/12/2026): libero (c). Carlo ha detto il rischio di sovrascritture; la plancia avvisa (sezione 3).
+2. **Isolamento predefinito per gli agenti esterni.** Decisa (capo 10/12/2026): contenitore Docker con uscita solo verso l'host del provider (AS3b); senza Docker l'agente non parte, salvo l'ok esplicito `fuori_recinto` con avviso e ledger (`enclosure` non è isolamento).
+3. **Chi elimina ambienti.** Decisa (capo 10/12/2026): anche la regia, se l'ambiente non ha modifiche non salvate né commit non pubblicati (a «chiedi»); con modifiche solo il capo con conferma; il gestore mai (sezioni 4, 5, criterio 4).
+4. **Pausa e congela.** Decisa (capo 10/12/2026): prima la Pausa, poi Congela (AS6) dopo la prova su Windows.
+5. **Client ACP.** Decisa (capo 10/12/2026): copia minima, nessuna dipendenza. Licenze: mai un limite; si prende, si annota la provenienza in `THIRD_PARTY_NOTICES.md` e, se la licenza è restrittiva, si dice al capo di contattare l'autore.
+6. **Agenti subito.** Decisa (capo 10/12/2026): Claude Code e Cline, poi Goose, Codex, OpenHands (la CLI di OpenHands risulta non più mantenuta attivamente).
+7. **Ordine rispetto alla squadra.** Decisa (capo 10/12/2026): aspettare S16a (per AS3) e S16b (per AS4a).
+8. **Gestore: autonomia.** Decisa (capo 10/12/2026): tutte le regole attive subito (R1-R5 e il tetto); R6 resta proposta perché è una cancellazione (sezione 8).
+9. **Soglie predefinite.** Decisa (capo 10/12/2026): quelle consigliate della sezione 8 (15 min, RAM libera sotto 15 %, massimo 1-3 sessioni, avviso all'80 %); il tetto di 10 € al mese resta quello dell'08/12.
+10. **Codice e segreti verso il provider.** Decisa (capo 10/12/2026): consenso per ogni coppia agente-provider, che nomina anche i segreti collegati, rivedibile.
+11. **Proxy di uscita (AS3b), CLI che lo ignora.** Decisa (capo 10/12/2026): rete libera con `fuori_recinto` (ok esplicito, avviso e ledger a ogni avvio); mai senza quell'ok.
