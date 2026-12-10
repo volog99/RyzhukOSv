@@ -112,12 +112,21 @@ class Gate:
     def allows(self, agent: dict, key: str) -> str:
         return permissions.state(self.store, agent, key)
 
-    def check(self, agent: dict, key: str, detail: str = "", subkey: str = "") -> None:
+    def check(
+        self,
+        agent: dict,
+        key: str,
+        detail: str = "",
+        subkey: str = "",
+        alert_detail: str | None = None,
+    ) -> None:
         """Lascia passare, oppure alza Denied con il motivo. Scrive sempre.
 
         `subkey` permette un giro di vite piu' fine: un agente puo' avere
         `permessiDettaglio` con `chiave:sottotasto` (es. `comandi:ls`) che
-        vince sullo stato della capacita' intera.
+        vince sullo stato della capacita' intera. `alert_detail`, se dato,
+        sostituisce `detail` solo nell'avviso che esce dalla macchina
+        (webhook, ntfy): plancia e registro vedono sempre `detail`.
         """
         state = self.allows(agent, key)
         if subkey:
@@ -141,14 +150,18 @@ class Gate:
             self.store.note_action(key, "rifiutato", agent, detail, why)
             raise Denied(f"«{label}» non e' concesso: {why}")
 
-        approved = self.ask(agent, key, detail)
+        if alert_detail is None:
+            approved = self.ask(agent, key, detail)
+        else:
+            approved = self.ask(agent, key, detail, alert_detail=alert_detail)
         if not approved:
             self.store.note_action(key, "negato", agent, detail, "nessuna approvazione")
             raise Denied(f"«{label}» richiedeva un'approvazione che non e' arrivata")
         self.store.note_action(key, "approvato", agent, detail)
 
-    def ask(self, agent: dict, key: str, detail: str) -> bool:
+    def ask(self, agent: dict, key: str, detail: str, alert_detail: str | None = None) -> bool:
         """Chiede a una persona e aspetta. Il silenzio e' un no."""
+        outside = detail if alert_detail is None else alert_detail
         request = Request(agent, key, detail)
         with self._lock:
             self.pending[request.id] = request
@@ -156,7 +169,7 @@ class Gate:
         alerts.notify(
             self.publish,
             "permesso",
-            f"{request.agent_name} chiede: {request.as_dict()['label']} — {request.detail[:120]}",
+            f"{request.agent_name} chiede: {request.as_dict()['label']} — {outside[:120]}",
             "attenzione",
             self.alert_url(),
             self.alert_ntfy(),

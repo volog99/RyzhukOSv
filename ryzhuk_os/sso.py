@@ -20,7 +20,7 @@ import hmac
 import json
 import os
 import time
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 from cryptography.hazmat.primitives import hashes, serialization
@@ -67,12 +67,61 @@ def authorization_url(
     return config["authorization_endpoint"] + "?" + query
 
 
+_DEFAULT_PORTS = {"https": 443, "http": 80}
+
+
+def _origin(url: str) -> tuple[str, str, int] | None:
+    """Schema, host (minuscolo) e porta effettiva di un URL, o None se non valido."""
+    try:
+        parts = urlsplit((url or "").strip())
+        port = parts.port
+    except ValueError:
+        return None
+    scheme = parts.scheme.lower()
+    if scheme not in _DEFAULT_PORTS or not parts.hostname or parts.username is not None:
+        return None
+    return scheme, parts.hostname.lower(), port or _DEFAULT_PORTS[scheme]
+
+
+def token_endpoint_for(config: dict, issuer: str) -> str:
+    """Il token endpoint, solo se e' sullo stesso host dell'issuer configurato (PG0b, B13).
+
+    Il documento di discovery si scarica dalla rete: se indicasse un altro host,
+    `client_secret` e `code` andrebbero li'. Si confrontano schema, host e porta
+    effettiva con l'issuer delle variabili d'ambiente, mai con quello del documento.
+    """
+    endpoint = (config or {}).get("token_endpoint") or ""
+    expected = _origin(issuer)
+    if expected is None:
+        raise ValueError("SSO: l'issuer configurato manca o non e' un indirizzo valido")
+    found = _origin(endpoint)
+    if found is None:
+        raise ValueError("SSO: il token endpoint del provider manca o non e' un indirizzo valido")
+    if found != expected:
+        raise ValueError(
+            f"SSO: il token endpoint ({found[0]}://{found[1]}:{found[2]}) non e' sullo stesso "
+            f"host dell'issuer configurato ({expected[0]}://{expected[1]}:{expected[2]}); "
+            "il segreto non e' stato inviato"
+        )
+    return endpoint.strip()
+
+
 def exchange(
-    config: dict, client_id: str, client_secret: str, code: str, redirect_uri: str
+    config: dict,
+    client_id: str,
+    client_secret: str,
+    code: str,
+    redirect_uri: str,
+    issuer: str | None = None,
 ) -> dict:
-    """Il code scambiato con i token al token endpoint."""
+    """Il code scambiato con i token al token endpoint.
+
+    `issuer` e' quello configurato; se manca si legge dall'ambiente.
+    """
+    if issuer is None:
+        issuer = (configured() or {}).get("issuer", "")
     response = httpx.post(
-        config["token_endpoint"],
+        token_endpoint_for(config, issuer or ""),
         data={
             "grant_type": "authorization_code",
             "code": code,

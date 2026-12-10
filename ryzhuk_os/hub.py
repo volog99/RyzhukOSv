@@ -15,12 +15,13 @@ from __future__ import annotations
 
 import base64
 import datetime as dt
+import json
 import re
 import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 
 from . import (
     alerts,
@@ -34,6 +35,7 @@ from . import (
     desktop,
     enclosure,
     events,
+    guardrails,
     mentions,
     permissions,
     pricing,
@@ -64,6 +66,125 @@ def _rules_text() -> str:
         return RULES_FILE.read_text(encoding="utf-8").strip()[:RULES_LIMIT]
     except OSError:
         return ""
+
+
+TOOL_ARGS_MAX = 300  # caratteri di argomenti mostrati al capo nel gate dei connettori
+
+
+RESERVED = "[riservato]"
+MASK_DEPTH_MAX = 32  # oltre, il valore si nasconde intero: niente ricorsione infinita
+_SENSITIVE_NAMES = frozenset(
+    {
+        "password",
+        "passwd",
+        "passphrase",
+        "pwd",
+        "pass",
+        "pin",
+        "token",
+        "secret",
+        "segret",
+        "segreto",
+        "key",
+        "apikey",
+        "auth",
+        "authorization",
+        "credential",
+        "cookie",
+        "jwt",
+        "bearer",
+        "session",
+        "private",
+        "signature",
+        "oauth",
+        "authentication",
+    }
+)
+# Radici lunghe cercate come prefisso o suffisso dei nomi composti senza
+# separatori (`accesstoken`, `clientsecret`, `xapikey`); quelle corte (`key`,
+# `auth`, `pass`) no, altrimenti `keyword`, `author` e `passaggio` sparirebbero.
+_SENSITIVE_ROOTS = (
+    "token",
+    "secret",
+    "password",
+    "passwd",
+    "credential",
+    "cookie",
+    "apikey",
+    "privatekey",
+    "accesskey",
+    "passphrase",
+)
+# Un nome che finisce in `key` (`encryptionkey`, `sshkey`) e' sensibile, salvo
+# queste parole innocue; `keyword` e `keyboard` restano visibili (prefisso).
+_HARMLESS_KEY_WORDS = frozenset({"monkey", "turkey", "donkey", "hockey", "jockey", "whiskey"})
+_NAME_PARTS = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
+
+
+def _sensitive_part(part: str) -> bool:
+    for word in (part, part.rstrip("s")):
+        if word in _SENSITIVE_NAMES:
+            return True
+        if any(word.startswith(root) or word.endswith(root) for root in _SENSITIVE_ROOTS):
+            return True
+        if word.endswith("key") and word not in _HARMLESS_KEY_WORDS:
+            return True
+    return False
+
+
+def _sensitive_name(name: str) -> bool:
+    """Vero se il nome intero o una sua parte e' sensibile.
+
+    Parti: separate da `_`, `-`, `.`, spazi e camelCase (`apiKey`, `X-Auth-Token`),
+    in minuscolo; un plurale in `s` conta come il singolare. I composti senza
+    separatori si prendono con le radici lunghe. `author` o `keyword` non lo sono.
+    """
+    parts = [name.lower()] + [p.lower() for p in _NAME_PARTS.findall(name)]
+    return any(_sensitive_part(p) for p in parts)
+
+
+def _mask_arguments(value, secrets: tuple[str, ...], depth: int = 0):
+    """Copia degli argomenti con i valori riservati nascosti, a ogni livello."""
+    if depth > MASK_DEPTH_MAX and isinstance(value, (dict, list, tuple)):
+        return RESERVED
+    if isinstance(value, dict):
+        out = {}
+        for name, inner in value.items():
+            label = _mask_arguments(str(name), secrets)
+            if _sensitive_name(str(name)):
+                out[label] = RESERVED
+            else:
+                out[label] = _mask_arguments(inner, secrets, depth + 1)
+        return out
+    if isinstance(value, (list, tuple)):
+        return [_mask_arguments(inner, secrets, depth + 1) for inner in value]
+    if isinstance(value, str):
+        for secret in secrets:
+            value = value.replace(secret, RESERVED)
+    return value
+
+
+def tool_call_detail(server: str, tool: str, arguments: dict, secrets: Iterable = ()) -> str:
+    """Il dettaglio del gate «connettori»: strumento e argomenti (PG0b, B1).
+
+    L'ok vale per lo strumento, non per l'argomento: il capo vede almeno cosa
+    parte. Prima si nascondono i valori delle chiavi dal nome sensibile e i
+    valori custoditi (`secrets`, con la soglia di `guardrails.leaked_secrets`:
+    almeno 8 caratteri), poi `redact`, poi il taglio: cosi' un dato personale
+    non resta visibile a meta'.
+    """
+    head = f"{server}/{tool}"
+    if not arguments:
+        return head + " (nessun argomento)"
+    known = set()
+    for secret in secrets:
+        if isinstance(secret, str) and len(secret.strip()) >= 8:
+            known.update({secret, secret.strip()})
+    masked = _mask_arguments(arguments, tuple(sorted(known, key=len, reverse=True)))
+    text = guardrails.redact(json.dumps(masked, ensure_ascii=False, sort_keys=True, default=str))
+    if len(text) > TOOL_ARGS_MAX:
+        text = text[:TOOL_ARGS_MAX] + " [...argomenti troncati]"
+    return f"{head} argomenti: {text}"
 
 
 HISTORY_LIMIT = 30  # scambi passati passati a un agente in privato
@@ -1086,14 +1207,19 @@ class Hub:
                 lines.append(f"→ {head}\n[RIFIUTATO] «{tool}» non e' fra gli strumenti di {server}")
                 continue
             row = self.store.server(server)
+            passed = arguments if isinstance(arguments, dict) else {}
+            env = self.store.server_env(row["id"])
+            secrets = [*self.store.credential_secrets().values(), *env.values()] if passed else []
+            detail = tool_call_detail(server, tool, passed, secrets)
             try:
-                self.gate.check(agent, "connettori", f"{server}/{tool}", subkey=tool)
+                # Fuori dalla macchina (avvisi) va solo `server/strumento`.
+                self.gate.check(agent, "connettori", detail, subkey=tool, alert_detail=head)
             except gates.Denied as denied:
                 lines.append(f"→ {head}\n[RIFIUTATO] {denied}")
                 continue
-            connector = connectors.get({**row, "env": self.store.server_env(row["id"])})
+            connector = connectors.get({**row, "env": env})
             try:
-                result = connector.call(tool, arguments if isinstance(arguments, dict) else {})
+                result = connector.call(tool, passed)
             except connectors.ConnectorError as error:
                 lines.append(f"→ {head}\n[errore] {error}")
                 continue

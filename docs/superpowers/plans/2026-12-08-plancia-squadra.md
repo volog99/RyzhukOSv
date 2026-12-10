@@ -272,6 +272,7 @@ Non fanno parte delle 30 tappe S01–S25. Una PR ciascuna; tutte toccano `ryzhuk
   `data/token.txt`. Non dipende da S19.
 - **PG0b:** il resto della riga PG0 dello spec (`egress.outbound`, test AST `tests/test_egress_choke.py`, gate dei
   connettori, `sso`). Nel turno dopo T7.
+- **S14c** (abbinamento del pannello con codice): dopo PG0b, decisione del 10/12/2026 da confermare dal capo (quaderno).
 - **PG1–PG10:** dopo S19 (dopo T18), con le dipendenze e l'ordine della tabella dello spec, sez. 11.
 
 ## 3. Uffici da cancellare (elenco approvato dal capo, sez. 0)
