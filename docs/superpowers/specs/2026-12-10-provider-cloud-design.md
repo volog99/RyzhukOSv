@@ -99,15 +99,14 @@ errori. Nessuna chiave si mostra: solo l'ultimo gruppo di 4 caratteri.
 Un **ambiente remoto** è un lease di `compute` con un adattatore cloud: stesse rotte, stessi stati, stesso gate degli
 ambienti locali dello spec Ambienti-sessioni. Non si crea nessuna strada parallela.
 
-### 4.1 Backend reali (estensione di `cloud_backends.py`)
+### 4.1 Backend reali (adattatori in `compute/adapters/cloud/`, collegati a `cloud_backends.py`)
 
-Nessuna dipendenza nuova: chiamate REST con `urllib` dentro funzioni iniettabili che si passano a `CloudAdapter`.
-- **`hetzner`** (primo): crea/elimina server, listino tipi e prezzi, chiave SSH, firewall; payload adattati da
-  hcloud-python (MIT), che non si importa. Token API nel vault.
+Nessuna dipendenza nuova: adattatori REST propri con `httpx` (già in `pyproject.toml:21`), ogni chiamata attraverso `egress.outbound`, dentro funzioni iniettabili che si passano a `CloudAdapter` (`compute/adapters/cloud_backends.py:62`: quote/provision/destroy). Apache Libcloud (trunk 590aaf2b, Apache-2.0) non ha driver per Hetzner, RunPod né Vast: non è dipendenza e non si crea `vendor/libcloud`.
+- **`hetzner`** (primo cloud reale, tappa PC5): crea/elimina server, listino tipi e prezzi, chiave SSH, firewall; schema del driver DigitalOcean di Libcloud come modello e parti utili di hcloud-python (chiamate server, modelli dati) copiate se adatte. Token API nel vault.
 - **`gpu_generic`**: due sottobackend, `runpod` (create/terminate pod) e `vast` (search offers / create instance),
-  payload adattati da runpod-python e vast-cli (MIT).
+  parti utili (chiamate pod/istanza, modelli dati) copiate da runpod-python e vast-python se adatte.
 - `sandbox_saas` (E2B, chiave API), dopo il primo giro.
-- Ogni backend è un file `compute/adapters/cloud_<nome>.py` con le tre funzioni (`quote_fn`, `provision_fn`,
+- Ogni backend è un file in `compute/adapters/cloud/` (`hetzner.py`, `runpod.py`, `vast.py`) con le tre funzioni (`quote_fn`, `provision_fn`,
   `destroy_fn`) più `start_fn`/`stop_fn` dove il servizio le ha; `CloudAdapter` guadagna `start`/`stop` opzionali
   (metodo mancante → `CloudProviderError`, come oggi per `provision`).
 - Senza credenziali: `availability()` resta `UNKNOWN`; mai un successo simulato.
@@ -127,7 +126,7 @@ il watchdog la ferma, e il kill-switch (`server.py:829`) blocca le creazioni e *
 - **Cambio.** Il watchdog e `ComputeOffer` lavorano in USD (`contracts/compute.py:167` `max_cost_usd`, `:236` `estimated_total_usd`), il tetto in EUR: setting `cloud.cambio_usd_eur`, scelto dal capo, applicato con arrotondamento per eccesso (si sovrastima); senza cambio impostato le creazioni rispondono 403.
 - Ogni creazione produce un preventivo (`ComputeOffer.estimated_total_usd`) mostrato al capo; la `ApprovalReceipt` lega
   approvazione, importo massimo e orario di scadenza. Senza ricevuta valida `provision` non parte.
-- Le macchine con costo orario hanno **durata massima obbligatoria** (default 4 ore) e spegnimento automatico.
+- Le macchine con costo orario hanno **durata massima obbligatoria** (default 4 ore, configurabile per richiesta, mai senza limite) e spegnimento automatico.
 - Il costo realmente speso si legge dal servizio (fatturazione del provider) e si scrive nel ledger; se la lettura
   fallisce si conta il costo massimo (si sovrastima, non si sottostima).
 - **Distruggi**: le macchine sono tutte etichettate (`ryzhuk=<id>`); `POST /api/compute/cloud/sweep` elenca le risorse con
@@ -196,8 +195,7 @@ In `ryzhuk_os/contracts/` (i test di contratto esistenti li registrano; `scripts
   `api.runpod.io`, `console.vast.ai`, il `baseUrl` del `custom`, i registri di OpenTofu); host non in elenco = rifiuto.
   Il payload verso un provider passa da `egress.outbound` (`egress.py:559`).
 - **Kill-switch:** il kill-switch esistente (`/api/compute/kill-switch`) blocca le creazioni cloud e spegne le macchine (stop); nessun destroy senza ok del capo.
-- **Provenienza:** codice copiato da hcloud-python, runpod-python, vast-cli, LiteLLM (dati): riga `# Adattato da` e
-  voce in `THIRD_PARTY_NOTICES.md`. La licenza non è mai un limite (AGENTS.md, «Riuso»).
+- **Provenienza:** codice copiato da `libcloud/utils/retry.py` (adattato), dal driver DigitalOcean di Libcloud (schema), da hcloud-python, runpod-python, vast-python, LiteLLM (dati): l'esecutore verifica commit e percorso, intestazione `# Adattato da <progetto>/<percorso>` e voce in `THIRD_PARTY_NOTICES.md`. La licenza non è mai un limite (AGENTS.md, «Riuso»).
 
 ### 8b. Privacy: dato, percorsi, controllo
 
@@ -214,7 +212,7 @@ Per ogni uscita nuova: cosa esce, cosa non esce mai. Redazione sempre via `egres
 
 ## 9. Test e prove senza rete
 
-Nessun test chiama la rete né spende. Trasporti finti iniettati nelle funzioni: un `urllib` finto che risponde da
+Nessun test chiama la rete né spende. Trasporti finti iniettati nelle funzioni: un trasporto `httpx` finto che risponde da
 fixture (create, delete, listino, 429, «usage limit reached, resets 15:00», fatturazione), un `tofu` finto (script che
 stampa un piano JSON), un orologio finto, il vault in memoria. Un solo test marcato `manuale` e fuori dalla CI può
 provare un server vero da 0,01 € con il tetto alzato a mano: lo lancia il capo, mai la CI. Test in `tests/compute/` e
@@ -237,6 +235,7 @@ provare un server vero da 0,01 € con il tetto alzato a mano: lo lancia il capo
 10. Con tetto cloud 0 (default) `POST /api/compute/cloud/machines` risponde 403; un preventivo `GET .../offers` funziona.
 11. Con il tetto a 5 € e un preventivo da 2 €, `provision_fn` finta riceve una chiamata; senza `ApprovalReceipt` valida
     non ne riceve nessuna.
+11d. Tetto per provider: vedi decisione 5d (sezione 13), con test.
 11b. Tetto 5 €, preventivo 6 € → 403 e `provision_fn` mai chiamata; due richieste da 3 € in parallelo → una sola passa; la prenotazione si rilascia a fine macchina e se `provision` fallisce.
 11c. Con un cambio finto (`cloud.cambio_usd_eur`) il preventivo in USD è convertito e arrotondato per eccesso; senza cambio → 403.
 12. Il tetto cloud e il tetto AI sono indipendenti: spendere tutto l'uno non cambia il residuo dell'altro.
@@ -262,9 +261,9 @@ provare un server vero da 0,01 € con il tetto alzato a mano: lo lancia il capo
 | PC2 | `provider_quota.py`, `QUOTA_EXHAUSTED` in `retry_policy.py`, `provider_fallback.py` (catena e cooldown), uso in `hub.py` e `providers.run` | PC1 | Opus / alto (instradamento) |
 | PC3 | `usage_limits.py` (consumo delle CLI, finestre, previsione), righe a costo 0 nel ledger | PC2 | Sonnet / medio |
 | PC4 | Pagina «Provider» della plancia | PC1-PC3, S15b | Sonnet / medio (file caldi) |
-| PC5 | `CloudAdapter` con `start`/`stop`, backend `hetzner` con trasporto finto, rotte `/api/compute/cloud/*`, ricevuta, durata massima, etichette | PC0, AS1 | Opus / alto (spesa) |
-| PC6 | Tetto cloud separato: filtro del ledger, avviso 80 %, spegnimento al 100 %, pannello «Cloud» | PC5 | Opus / alto (spesa) |
-| PC7 | Backend `gpu_generic` (RunPod, Vast) | PC5 | Sonnet / medio |
+| PC5 | `CloudAdapter` con `start`/`stop`, adattatore `cloud/hetzner.py` (primo cloud reale) con `retry.py` adattato e trasporto finto, rotte `/api/compute/cloud/*`, ricevuta, durata massima, etichette | PC0, AS1 | Opus / alto (spesa) |
+| PC6 | Tetto cloud separato e tetto per provider (`cloud_reservations` per provider): filtro del ledger, avviso 80 %, spegnimento al 100 %, pannello «Cloud» | PC5 | Opus / alto (spesa) |
+| PC7 | Adattatori `cloud/runpod.py` poi `cloud/vast.py` (ordine Hetzner, RunPod, Vast) | PC5 | Sonnet / medio |
 | PC8 | `iac_runner.py` con `tofu` finto, piano con costo stimato, `approve` legato all'hash, moduli base | PC6 | Opus / alto (cancellazioni, segreti) |
 | PC9 | Sessioni su macchine remote (SSH, consenso, ritorno in git), orfani come proposta | PC5, AS4b, AS7 | Opus / alto |
 | PC10 | Prova manuale reale da 0,01 € con tetto alzato dal capo, documenti e retrospettiva | PC9 | Sonnet / basso |
@@ -275,19 +274,32 @@ caldi): in serie con le altre.
 
 ## 12. Riuso (provenienza)
 
-Nessuna dipendenza nuova. Tutto è REST con `urllib` o un programma esterno. Fonti, da annotare in `THIRD_PARTY_NOTICES.md`
-alla tappa che le copia: hcloud-python (MIT, Hetzner), runpod-python (MIT), vast-cli (MIT), LiteLLM (MIT, file prezzi
+Nessuna dipendenza nuova: REST con `httpx` o un programma esterno. Fonti, da annotare in `THIRD_PARTY_NOTICES.md`
+alla tappa che le copia: Apache Libcloud (Apache-2.0, `libcloud/utils/retry.py` e schema del driver DigitalOcean; nessun
+driver Hetzner/RunPod/Vast), hcloud-python (MIT, Hetzner), runpod-python (MIT), vast-python (MIT), LiteLLM (MIT, file prezzi
 come dato, router come idea), Portkey (MIT, solo formato di configurazione come idea), ccusage e
 Claude-Code-Usage-Monitor (MIT, calcolo delle finestre come idea), OpenTofu (MPL-2.0, programma esterno), E2B
 (Apache-2.0, interfaccia), SkyPilot e dstack (Apache/MPL, solo programmi esterni opzionali). Scartati: Daytona
-(archiviato), DevPod (poco mantenuto), Modal (chiuso), Coder (troppo grosso). **Apache Libcloud** (Apache-2.0, Python
-puro) solo come dipendenza opzionale se i backend scritti a mano diventano troppi, e solo con l'ok del capo.
+(archiviato), DevPod (poco mantenuto), Modal (chiuso), Coder (troppo grosso). Libcloud non è dipendenza né vendor.
 
-## 13. Domande aperte per il capo
+## 13. Decisioni del capo (10/12/2026)
 
-1. Primo cloud: Hetzner come proposto, o un altro account già in uso?
-2. Durata massima predefinita di una macchina a ore (proposta 4 ore) e se lasciare la distruzione automatica anche
-   con dati non salvati (proposta: no, solo spegnimento).
-3. Quali account della parte B2 per primi (proposta: Cloudflare per DNS e Hetzner per la rete, poi AWS se serve).
-4. Il sotto-tetto per provider (3.3) serve o basta il tetto mensile totale?
-5. Libcloud: lo teniamo fuori finché non serve (proposta) o lo vuoi subito?
+- **5a.** Hetzner è il primo cloud reale (tappa PC5, primo adattatore).
+- **5b.** Durata massima predefinita di una macchina: 4 ore, configurabile per richiesta, mai senza limite.
+- **5c.** Ordine: Hetzner, poi RunPod, poi Vast (tappe PC5, PC7 e catena di ripiego nello stesso ordine).
+- **5d.** Un tetto di spesa per provider oltre al totale mensile cloud, che resta a 0 € finché il capo non lo alza.
+  Chiavi: `cloud.monthly_cap_eur` (totale) e `cloud.provider_cap_eur.<hetzner|runpod|vast>` (default 0). Il controllo
+  preventivo (4.3) richiede `ore_max × costo_orario` ≤ residuo del totale **e** ≤ residuo del provider, meno le prenotazioni
+  aperte di entrambi; la prenotazione in `cloud_reservations` ha la colonna `provider` ed è atomica come sopra.
+  Criterio di accettazione 11d, con test: totale 10 €, Hetzner 3 €, preventivo 4 € su Hetzner → 403 e `provision_fn`
+  mai chiamata; lo stesso preventivo su RunPod (tetto 5 €) passa; prenotazioni di due provider non si sommano nel tetto dell'altro.
+- **5e.** La funzione sta dentro Ryzhuk OS copiando i moduli, senza dipendenze nuove. Adattatori REST propri in
+  `ryzhuk_os/compute/adapters/cloud/` con `httpx` e `egress.outbound`, collegati a `CloudAdapter`
+  (`compute/adapters/cloud_backends.py`). Si copiano `libcloud/utils/retry.py` (adattato) e lo schema del driver
+  DigitalOcean (modello per Hetzner), più le parti utili dei client ufficiali se la tappa le trova adatte; verifica di
+  commit e percorso, intestazione `# Adattato da`, riga in `THIRD_PARTY_NOTICES.md`. La licenza non è mai una condizione.
+
+## 14. Domande ancora aperte
+
+1. Distruzione automatica con dati non salvati (proposta: no, solo spegnimento).
+2. Quali account della parte B2 per primi (proposta: Cloudflare per DNS e Hetzner per la rete, poi AWS se serve).
