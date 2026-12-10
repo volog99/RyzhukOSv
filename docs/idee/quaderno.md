@@ -4,6 +4,11 @@ Idee, decisioni del capo e domande aperte delle conversazioni di progettazione. 
 voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`.
 
 ## Decisioni
+- **10/12/2026 — Ambienti di lavoro e sessioni degli agenti (spec da approvare):** A1 il controllo ce l'hanno il capo
+  dalla plancia e una regia AI con le stesse API, sempre da permessi, gate e registro; B1 un ambiente è cartella del
+  progetto + `git worktree` vero + contenitore Docker o recinto + strumenti, segreti e permessi; C1 le sessioni sono di
+  agenti interni ed esterni (Claude Code, Codex, Cline, Goose, OpenHands), con avvio, terminale dal vivo, pausa e
+  ripresa, stop, stato e costi. Spec: `docs/superpowers/specs/2026-12-10-ambienti-sessioni-design.md`.
 - **10/12/2026 — Collaudo solo a progetto finito:** la prova reale della plancia sui flussi nuovi si fa una volta, a
   progetto terminato, non a fine di ogni blocco; nei blocchi bastano CI verde e test di contratto.
 - **10/12/2026 — Domanda senza risposta per 1 ora:** la regia la scrive in testo con opzioni numerate, lancia un timer a +1 ora e, allo scatto, decide come il capo (da confermare) e prosegue in modalità notte; restano esclusi segreti, cancellazioni, storia, dipendenze e cambi di regole. Regola in `docs/ottimizzazione/regia.md`.
