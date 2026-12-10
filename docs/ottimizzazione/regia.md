@@ -83,3 +83,4 @@ qui c'è come lavorare. Carlo (la sessione di progettazione) dirige i lavori; i 
 7. Contesto della regia: verso 150k si propone `/compact` a Carlo. Lo stato sta già nel repo.
 8. La sessione di Carlo controlla le regie ogni ~40 min con `scripts/stato-lavori.sh`; una "REGIA FERMA" si sblocca
    subito (SendMessage) o si chiude, decidendo come il capo.
+9. Il brief del revisore chiede sempre l'effetto sui dati legittimi (lezione PG0b: `redact` rompeva sha256 e date).

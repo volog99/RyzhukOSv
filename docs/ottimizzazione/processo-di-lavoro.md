@@ -30,6 +30,8 @@ il piano lo approva Carlo (finché il capo non sceglie, quaderno domanda 2, serv
      sempre), errori;
    - una funzione per il proprietario ha backend, persistenza, permesso, audit, controllo nell'interfaccia, stati di
      errore, test e documentazione (`.clinerules/00-ryzhukos-core.md`);
+   - se riusa un filtro esistente (es. `redact`), prima elenca i pattern che quel filtro tocca e l'effetto sui dati
+     legittimi (lezione PG0b);
    - uscita: ok del capo.
 4. **Piano di sviluppo** (`docs/superpowers/plans/<data>-<nome>.md` + registro `-avanzamento.md`)
    - skill `superpowers:writing-plans`;
