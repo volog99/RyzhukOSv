@@ -21,7 +21,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 
 from . import (
     alerts,
@@ -71,17 +71,54 @@ def _rules_text() -> str:
 TOOL_ARGS_MAX = 300  # caratteri di argomenti mostrati al capo nel gate dei connettori
 
 
-def tool_call_detail(server: str, tool: str, arguments: dict) -> str:
+RESERVED = "[riservato]"
+_SENSITIVE_NAMES = (
+    "password",
+    "passwd",
+    "token",
+    "secret",
+    "segret",
+    "key",
+    "auth",
+    "credential",
+    "cookie",
+)
+
+
+def _mask_arguments(value, secrets: tuple[str, ...]):
+    """Copia degli argomenti con i valori riservati nascosti, a ogni livello."""
+    if isinstance(value, dict):
+        out = {}
+        for name, inner in value.items():
+            label = _mask_arguments(str(name), secrets)
+            if any(word in str(name).lower() for word in _SENSITIVE_NAMES):
+                out[label] = RESERVED
+            else:
+                out[label] = _mask_arguments(inner, secrets)
+        return out
+    if isinstance(value, (list, tuple)):
+        return [_mask_arguments(inner, secrets) for inner in value]
+    if isinstance(value, str):
+        for secret in secrets:
+            value = value.replace(secret, RESERVED)
+    return value
+
+
+def tool_call_detail(server: str, tool: str, arguments: dict, secrets: Iterable = ()) -> str:
     """Il dettaglio del gate «connettori»: strumento e argomenti (PG0b, B1).
 
     L'ok vale per lo strumento, non per l'argomento: il capo vede almeno cosa
-    parte. Gli argomenti passano da `redact` prima del taglio, cosi' un dato
-    personale non resta a meta' visibile.
+    parte. Prima si nascondono i valori delle chiavi dal nome sensibile e i
+    valori custoditi (`secrets`, con la soglia di `guardrails.leaked_secrets`:
+    almeno 8 caratteri), poi `redact`, poi il taglio: cosi' un dato personale
+    non resta visibile a meta'.
     """
     head = f"{server}/{tool}"
     if not arguments:
         return head + " (nessun argomento)"
-    text = guardrails.redact(json.dumps(arguments, ensure_ascii=False, sort_keys=True, default=str))
+    known = {s for s in secrets if isinstance(s, str) and len(s.strip()) >= 8}
+    masked = _mask_arguments(arguments, tuple(sorted(known, key=len, reverse=True)))
+    text = guardrails.redact(json.dumps(masked, ensure_ascii=False, sort_keys=True, default=str))
     if len(text) > TOOL_ARGS_MAX:
         text = text[:TOOL_ARGS_MAX] + " [...argomenti troncati]"
     return f"{head} argomenti: {text}"
@@ -1108,13 +1145,16 @@ class Hub:
                 continue
             row = self.store.server(server)
             passed = arguments if isinstance(arguments, dict) else {}
-            detail = tool_call_detail(server, tool, passed)
+            env = self.store.server_env(row["id"])
+            secrets = [*self.store.credential_secrets().values(), *env.values()] if passed else []
+            detail = tool_call_detail(server, tool, passed, secrets)
             try:
-                self.gate.check(agent, "connettori", detail, subkey=tool)
+                # Fuori dalla macchina (avvisi) va solo `server/strumento`.
+                self.gate.check(agent, "connettori", detail, subkey=tool, alert_detail=head)
             except gates.Denied as denied:
                 lines.append(f"→ {head}\n[RIFIUTATO] {denied}")
                 continue
-            connector = connectors.get({**row, "env": self.store.server_env(row["id"])})
+            connector = connectors.get({**row, "env": env})
             try:
                 result = connector.call(tool, passed)
             except connectors.ConnectorError as error:

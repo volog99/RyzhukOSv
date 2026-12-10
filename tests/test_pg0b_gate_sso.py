@@ -9,6 +9,7 @@ from __future__ import annotations
 import pytest
 
 from ryzhuk_os import connectors, permissions, sso
+from ryzhuk_os import gate as gates
 from ryzhuk_os import hub as hub_mod
 from ryzhuk_os.hub import Hub
 from ryzhuk_os.store import Store
@@ -36,7 +37,7 @@ def equipped(tmp_path, monkeypatch):
     agent = store.add_agent(name="Dora", params={"connettori": ["files"]})
     asked: list = []
 
-    def ask(_agent, key, detail):
+    def ask(_agent, key, detail, alert_detail=None):
         asked.append((key, detail))
         return True
 
@@ -107,6 +108,97 @@ def test_connettori_dettaglio_argomenti_funzione_pura():
     assert hub_mod.tool_call_detail("s", "t", {}) == "s/t (nessun argomento)"
     detail = hub_mod.tool_call_detail("s", "t", {"a": "b" * 1000})
     assert detail.endswith("[...argomenti troncati]")
+
+
+def test_connettori_email_a_cavallo_del_taglio_e_redatta_prima(equipped):
+    """Si redige prima di tagliare: nessun pezzo dell'email resta."""
+    hub, agent, _fake, asked = equipped
+    hub.store.set_setting("cap.connettori", permissions.ASK)
+    email = "mario.rossi.lunghissimo@example.com"
+    # `{"a": "` occupa 7 caratteri: l'email comincia a 290 e passa il 300.
+    _call(hub, agent, {"a": "y " * 141 + " " + email + " coda" * 20})
+    ((_key, detail),) = asked
+    assert "troncat" in detail
+    for piece in ("mario", "rossi", "lunghissimo", "@example", "example.com"):
+        assert piece not in detail
+
+
+SK = "sk-proj-ABCDEFGHIJKLMNOPQRSTUVWX0123456789"
+GHP = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef0123"
+
+
+def test_connettori_chiavi_sensibili_riservate_anche_annidate(equipped):
+    hub, agent, fake, asked = equipped
+    hub.store.set_setting("cap.connettori", permissions.ASK)
+    arguments = {
+        "api_key": SK,
+        "opzioni": {"token": GHP, "lista": [{"Password": "Pw-Segreta-99"}]},
+        "Authorization": "Basic QUJDREVGRw==",
+        "cookie": "sessione=abc",
+        "nome": "Bruno",
+    }
+    _call(hub, agent, arguments)
+    ((_key, detail),) = asked
+    for value in (SK, GHP, "Pw-Segreta-99", "QUJDREVGRw", "sessione=abc"):
+        assert value not in detail
+    assert "[riservato]" in detail and "Bruno" in detail
+    assert fake.calls == [("saluta", arguments)]
+
+
+def test_connettori_valori_delle_chiavi_custodite_mascherati(equipped):
+    hub, agent, _fake, asked = equipped
+    hub.store.set_setting("cap.connettori", permissions.ASK)
+    hub.store.add_credential("openai", "prova", "CHIAVE-CUSTODITA-ABCDEFGH1234")
+    hub.store.add_credential("altro", "corta", "abc")
+    _call(hub, agent, {"testo": "usa CHIAVE-CUSTODITA-ABCDEFGH1234 e abc"})
+    ((_key, detail),) = asked
+    assert "CHIAVE-CUSTODITA-ABCDEFGH1234" not in detail
+    assert "[riservato]" in detail and "e abc" in detail
+
+
+def test_connettori_l_avviso_esterno_riceve_solo_server_e_strumento(equipped, monkeypatch):
+    hub, agent, _fake, _asked = equipped
+    monkeypatch.undo()  # il gate vero, non quello finto della fixture
+    monkeypatch.setattr(connectors, "get", lambda _row: FakeConnector())
+    monkeypatch.setattr(hub, "connectors_of", lambda _agent: [("files", [{"name": "saluta"}])])
+    hub.store.set_setting("cap.connettori", permissions.ASK)
+    sent: list = []
+
+    def notify(_publish, kind, text, *args, **extra):
+        sent.append(text)
+        hub.gate.answer(extra["requestId"], True)
+        return {}
+
+    monkeypatch.setattr(gates.alerts, "notify", notify)
+    report = _call(hub, agent, {"nome": "Bruno", "email": "mario.rossi@example.com"})
+    assert "[ok]" in report
+    (text,) = sent
+    assert text.endswith("files/saluta")
+    assert "Bruno" not in text and "argomenti" not in text
+    # Il capo, nella plancia e nel registro, vede invece gli argomenti redatti.
+    assert "Bruno" in hub.store.audit(kind="connettori")[0]["detail"]
+
+
+def test_gate_check_senza_alert_detail_non_cambia(tmp_path, monkeypatch):
+    store = Store(tmp_path / "g.sqlite3")
+    store.set_setting("cap.connettori", permissions.ASK)
+    events: list = []
+    gate = gates.Gate(store, events.append)
+    sent: list = []
+
+    def notify(_publish, kind, text, *args, **extra):
+        sent.append(text)
+        gate.answer(extra["requestId"], True)
+        return {}
+
+    monkeypatch.setattr(gates.alerts, "notify", notify)
+    agent = store.add_agent(name="Dora")
+    gate.check(agent, "connettori", "dettaglio pieno")
+    gate.check(agent, "connettori", "dettaglio pieno", alert_detail="corto")
+    assert sent[0].endswith("dettaglio pieno")
+    assert sent[1].endswith("corto") and "dettaglio pieno" not in sent[1]
+    needed = [e for e in events if e.get("kind") == "approvalNeeded"]
+    assert [e["request"]["detail"] for e in needed] == ["dettaglio pieno", "dettaglio pieno"]
 
 
 # -- B13: il segreto OAuth va solo all'host dell'issuer ----------------------
