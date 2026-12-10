@@ -22,8 +22,16 @@ PRIMITIVE = (
     "os.popen",
     "os.exec*",
     "os.spawn*",
-    "os.posix_spawn",
+    "os.posix_spawn*",
     "asyncio.create_subprocess_*",
+    "asyncio.subprocess.create_subprocess_*",
+    "asyncio.open_connection",
+    "multiprocessing.connection",
+    "logging.handlers.SMTPHandler",
+    "logging.handlers.HTTPHandler",
+    "logging.handlers.SocketHandler",
+    "logging.handlers.DatagramHandler",
+    "logging.handlers.SysLogHandler",
     "pty",
     "winpty",
     "pexpect",
@@ -223,6 +231,7 @@ class Scan(ast.NodeVisitor):
         self.stack = []
         self.klass = []
         self.rows = []
+        self.imports = []  # (riga, modulo assoluto, funzione): anche quelli dentro una funzione
 
     def lookup(self, head):
         if head.startswith("self.") and self.klass:
@@ -257,6 +266,7 @@ class Scan(ast.NodeVisitor):
 
     def visit_Import(self, node):
         for a in node.names:
+            self.imports.append((node.lineno, a.name, self.where()))
             self.alias[a.asname or a.name.split(".")[0]] = (
                 a.name if a.asname else a.name.split(".")[0]
             )
@@ -273,6 +283,7 @@ class Scan(ast.NodeVisitor):
             for a in node.names:
                 self.alias[a.asname or a.name] = base + "." + a.name
             return
+        self.imports.append((node.lineno, node.module or "", self.where()))
         for a in node.names:
             canon = (node.module or "") + "." + a.name
             self.alias[a.asname or a.name] = canon
@@ -325,6 +336,10 @@ class Scan(ast.NodeVisitor):
     def visit_Call(self, node):
         name = self.resolve(dotted(node.func))
         reported = False
+        if name in ("importlib.import_module", "__import__") and node.args:
+            arg = node.args[0]
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                self.imports.append((node.lineno, arg.value, self.where()))
         if name and match(name):
             self.add(node, name, "chiamata")
             reported = True
@@ -360,8 +375,24 @@ class Scan(ast.NodeVisitor):
             self.add(node, name, "riferimento")
 
 
-def scan(root):
-    rows, errors, interne = [], [], []
+def scan_file(path, rel, modname):
+    """Scansione di un solo file: l'oggetto `Scan` (righe, chiamate interne, import)."""
+    with open(path, encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    s = Scan(rel, modname)
+    s.defs = {
+        n.name
+        for n in tree.body
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    }
+    s.visit(tree)
+    return s
+
+
+def analizza(root):
+    """Righe, file illeggibili, chiamate interne (rel, mod, riga, nome, funzione) e import
+    (rel, riga, modulo, funzione) di tutto `root`."""
+    rows, errors, interne, imports = [], [], [], []
     for d, _, fs in os.walk(root):
         if "__pycache__" in d:
             continue
@@ -370,23 +401,17 @@ def scan(root):
                 continue
             p = os.path.join(d, f)
             rel = os.path.relpath(p, os.path.dirname(root)).replace(os.sep, "/")
-            try:
-                tree = ast.parse(open(p, encoding="utf-8").read())
-            except (SyntaxError, UnicodeDecodeError) as e:
-                errors.append((rel, str(e)))
-                continue
             mod = rel[:-3].replace("/", ".")
             if mod.endswith(".__init__"):
                 mod = mod[:-9]
-            s = Scan(rel, mod)
-            s.defs = {
-                n.name
-                for n in tree.body
-                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-            }
-            s.visit(tree)
+            try:
+                s = scan_file(p, rel, mod)
+            except (SyntaxError, UnicodeDecodeError) as e:
+                errors.append((rel, str(e)))
+                continue
             rows.extend(s.rows)
             interne.extend((rel, mod) + i for i in s.interne)
+            imports.extend((rel,) + i for i in s.imports)
     # wrapper pubblici: funzione o classe di primo livello, senza underscore, che contiene
     # una chiamata a primitiva; i suoi chiamanti in altri moduli sono usi indiretti
     tutti = set()
@@ -419,6 +444,11 @@ def scan(root):
             if (name == w or name.startswith(w + ".")) and not w.startswith(mod + "."):
                 rows.append((rel, line, w, fn, "indiretta"))
     rows = sorted(set(rows), key=lambda r: (r[0], r[1], r[2]))
+    return rows, errors, interne, imports
+
+
+def scan(root):
+    rows, errors, _, _ = analizza(root)
     return rows, errors
 
 
