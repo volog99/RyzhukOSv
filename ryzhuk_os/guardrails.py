@@ -66,6 +66,40 @@ def redact_credentials(text: str | None) -> str:
     return out
 
 
+# Un hash (sha256, SHA di git, id): 32-64 cifre esadecimali tutte minuscole o
+# tutte maiuscole, con almeno una lettera. Le sole cifre restano un numero.
+_HASH = re.compile(r"\b(?=[0-9a-fA-F]*[a-fA-F])(?:[0-9a-f]{32,64}|[0-9A-F]{32,64})\b")
+_EMAIL = _PERSONAL[1]
+# I dati personali senza la riga degli esadecimali e senza l'email (gia' fatta).
+_PERSONAL_NO_HEX = _PERSONAL[2:]
+
+
+def redact_personal(text: str | None) -> str:
+    """Maschera i dati personali ma lascia interi gli hash.
+
+    Per il filtro d'uscita (`egress.outbound` con `redazione_pii`): lo sha256 di
+    `leggi_file` deve tornare intero a `scrivi_file`. Prima l'email (cosi' un
+    hash nell'indirizzo sparisce con lui), poi carte, IBAN e numeri solo fuori
+    dagli hash: una fila di cifre dentro uno sha256 non diventa un numero.
+    Le credenziali dalla forma non sono qui: `redact_credentials`.
+    """
+    out = _EMAIL[0].sub(_EMAIL[1], text or "")
+    parts = []
+    start = 0
+    for match in _HASH.finditer(out):
+        parts.append(_redact_segment(out[start : match.start()]))
+        parts.append(match.group(0))
+        start = match.end()
+    parts.append(_redact_segment(out[start:]))
+    return "".join(parts)
+
+
+def _redact_segment(text: str) -> str:
+    for pattern, replacement in _PERSONAL_NO_HEX:
+        text = pattern.sub(replacement, text)
+    return text
+
+
 def blocked(text: str, extra: tuple[str, ...] = ()) -> list[str]:
     """Le regole violate, con un motivo leggibile. Vuota = tutto a posto.
 
