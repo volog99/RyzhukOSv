@@ -13,7 +13,8 @@ modello o un servizio. Toglie, mettendo `[riservato]`:
   impostazioni con segreti in chiaro (`IMPOSTAZIONI_SEGRETE`);
 poi toglie le credenziali riconoscibili (`guardrails.redact_credentials`: `Bearer ...`,
 `X-Hub-Token: ...`). Hash, SHA di git, date, numeri ed email restano: la redazione
-dei dati personali e' facoltativa (`redazione_pii`) e non sta qui. Deviazione dalla
+dei dati personali e' facoltativa (`redazione_pii`, `guardrails.redact_personal`) e
+anche con lei accesa il digest sha256 etichettato esce intero. Deviazione dalla
 spec 7.4, che chiedeva tutto `redact`: decisa da Carlo il 10/12/2026, da confermare
 dal capo. Annota destinazione e byte tolti, mai il valore.
 
@@ -558,7 +559,9 @@ def redazione_pii() -> bool:
 def outbound(text: str | None, dest: str | None) -> str:
     """Il testo pronto per uscire verso `dest`: segreti tolti, poi le credenziali riconoscibili.
 
-    Con `redazione_pii` accesa si mascherano anche i dati personali (`guardrails.redact`).
+    Con `redazione_pii` accesa si mascherano anche i dati personali
+    e gli esadecimali (`guardrails.redact_personal`); esce intero solo il digest
+    sha256 etichettato (`sha256: <digest>`), che serve a `scrivi_file`.
     """
     if not text:
         return ""
@@ -577,7 +580,7 @@ def outbound(text: str | None, dest: str | None) -> str:
         out = pattern.sub(_sub, out)
     out = guardrails.redact_credentials(out)
     if pii:
-        out = guardrails.redact(out)
+        out = guardrails.redact_personal(out)
     if removed:
         LOG.info("uscita verso %s: %d byte riservati tolti", dest or "?", removed)
     return out
