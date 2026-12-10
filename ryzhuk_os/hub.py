@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import datetime as dt
+import json
 import re
 import threading
 import time
@@ -34,6 +35,7 @@ from . import (
     desktop,
     enclosure,
     events,
+    guardrails,
     mentions,
     permissions,
     pricing,
@@ -64,6 +66,25 @@ def _rules_text() -> str:
         return RULES_FILE.read_text(encoding="utf-8").strip()[:RULES_LIMIT]
     except OSError:
         return ""
+
+
+TOOL_ARGS_MAX = 300  # caratteri di argomenti mostrati al capo nel gate dei connettori
+
+
+def tool_call_detail(server: str, tool: str, arguments: dict) -> str:
+    """Il dettaglio del gate «connettori»: strumento e argomenti (PG0b, B1).
+
+    L'ok vale per lo strumento, non per l'argomento: il capo vede almeno cosa
+    parte. Gli argomenti passano da `redact` prima del taglio, cosi' un dato
+    personale non resta a meta' visibile.
+    """
+    head = f"{server}/{tool}"
+    if not arguments:
+        return head + " (nessun argomento)"
+    text = guardrails.redact(json.dumps(arguments, ensure_ascii=False, sort_keys=True, default=str))
+    if len(text) > TOOL_ARGS_MAX:
+        text = text[:TOOL_ARGS_MAX] + " [...argomenti troncati]"
+    return f"{head} argomenti: {text}"
 
 
 HISTORY_LIMIT = 30  # scambi passati passati a un agente in privato
@@ -1086,14 +1107,16 @@ class Hub:
                 lines.append(f"→ {head}\n[RIFIUTATO] «{tool}» non e' fra gli strumenti di {server}")
                 continue
             row = self.store.server(server)
+            passed = arguments if isinstance(arguments, dict) else {}
+            detail = tool_call_detail(server, tool, passed)
             try:
-                self.gate.check(agent, "connettori", f"{server}/{tool}", subkey=tool)
+                self.gate.check(agent, "connettori", detail, subkey=tool)
             except gates.Denied as denied:
                 lines.append(f"→ {head}\n[RIFIUTATO] {denied}")
                 continue
             connector = connectors.get({**row, "env": self.store.server_env(row["id"])})
             try:
-                result = connector.call(tool, arguments if isinstance(arguments, dict) else {})
+                result = connector.call(tool, passed)
             except connectors.ConnectorError as error:
                 lines.append(f"→ {head}\n[errore] {error}")
                 continue
