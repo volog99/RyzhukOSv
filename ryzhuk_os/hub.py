@@ -115,6 +115,9 @@ _SENSITIVE_ROOTS = (
     "accesskey",
     "passphrase",
 )
+# Un nome che finisce in `key` (`encryptionkey`, `sshkey`) e' sensibile, salvo
+# queste parole innocue; `keyword` e `keyboard` restano visibili (prefisso).
+_HARMLESS_KEY_WORDS = frozenset({"monkey", "turkey", "donkey", "hockey", "jockey", "whiskey"})
 _NAME_PARTS = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 
 
@@ -123,6 +126,8 @@ def _sensitive_part(part: str) -> bool:
         if word in _SENSITIVE_NAMES:
             return True
         if any(word.startswith(root) or word.endswith(root) for root in _SENSITIVE_ROOTS):
+            return True
+        if word.endswith("key") and word not in _HARMLESS_KEY_WORDS:
             return True
     return False
 

@@ -181,6 +181,13 @@ def _detail_of(hub, agent, asked, arguments):
         "CLIENTSECRET",
         "OAUTH",
         "user_accesstoken",
+        # composti che finiscono in `key`
+        "encryptionkey",
+        "signingkey",
+        "sshkey",
+        "masterkey",
+        "authkey",
+        "licensekey",
     ],
 )
 def test_connettori_nomi_sensibili_per_parti(equipped, name):
@@ -189,7 +196,9 @@ def test_connettori_nomi_sensibili_per_parti(equipped, name):
     assert "VALORE-MARCATORE" not in detail and "[riservato]" in detail
 
 
-@pytest.mark.parametrize("name", ["author", "keyword", "monkey", "passaggio", "spinta"])
+@pytest.mark.parametrize(
+    "name", ["author", "keyword", "keyboard", "monkey", "turkey", "passaggio", "spinta"]
+)
 def test_connettori_nomi_innocui_non_mascherati(equipped, name):
     hub, agent, _fake, asked = equipped
     detail = _detail_of(hub, agent, asked, {name: "VALORE-MARCATORE"})
