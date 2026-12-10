@@ -76,3 +76,7 @@ voci=$(cat docs/ottimizzazione/errori*.md 2>/dev/null | grep -E '^\| *[A-Za-z0-9
 t=$(printf '%s' "$voci" | grep -c . || true)
 m=$(printf '%s' "$voci" | grep -c 'Progettazione (Carlo)' || true)
 echo "Errori: $t totali ($m miei)"
+
+# Regie ferme da più di un'ora (non fa fallire lo script)
+if python3 -c '' 2>/dev/null; then py=(python3 -I); else py=(py -3 -I); fi
+timeout 60 "${py[@]}" scripts/regie_ferme.py 2>&1 || true

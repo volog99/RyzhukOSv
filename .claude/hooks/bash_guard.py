@@ -13,6 +13,9 @@ Regole:
 - una bozza di PR in un file (`pr.md`, `pr-<tappa>.md`): il testo va nella descrizione della PR;
 - giunzioni o collegamenti simbolici dentro `.claude/worktrees/` (anche in PowerShell): la pulizia di un worktree
   cancellerebbe anche la cartella collegata.
+
+Regola gemella (hook `ask_guard.py`, su AskUserQuestion): niente AskUserQuestion, blocca la sessione e il timer
+dell'ora. La domanda va in chat con opzioni numerate, la consigliata per prima, poi un CronCreate una tantum a +1 ora.
 """
 
 import json

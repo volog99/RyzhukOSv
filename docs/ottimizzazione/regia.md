@@ -75,3 +75,5 @@ qui c'è come lavorare. Carlo (la sessione di progettazione) dirige i lavori; i 
    PowerShell: quel comando finisce su `System32\bash.exe` e accende WSL.
 6. Log e artefatti CI: mai Read sopra i 30 KB, si usa `scripts/rossi-ci.sh <pr|run>` (al massimo 40 righe).
 7. Contesto della regia: verso 150k si propone `/compact` a Carlo. Lo stato sta già nel repo.
+8. La sessione di Carlo controlla le regie ogni ~40 min con `scripts/stato-lavori.sh`; una "REGIA FERMA" si sblocca
+   subito (SendMessage) o si chiude, decidendo come il capo.
