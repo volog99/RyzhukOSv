@@ -111,7 +111,8 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
 - **(09/12/2026, I13) Limite della guardia di rete:** un singolo file lanciato con `python -m unittest tests.test_x` non ha la guardia (vale con pytest e con `unittest discover`).
 - **(09/12/2026, T4) `mypy_baseline` nel pre-push:** non aggiunto, in locale supera 150 s (limite voluto 20 s). Da rivalutare se `mypy_baseline` diventa incrementale sui soli file toccati.
 - **(09/12/2026, T5) snake_case contro camelCase:** i campi degli eventi della squadra sono in snake_case (spec
-  sez. 6 e 9); gli eventi SSE vecchi e `board-post` usano camelCase. Da decidere prima di S14b.
+  sez. 6 e 9); gli eventi SSE vecchi e `board-post` usano camelCase. Da decidere prima di S14b. S14b ha usato snake_case per l’evento nuovo
+  (`squad.agentStatus`); i vecchi eventi restano da allineare.
 - **(09/12/2026, T5) Debito §12.5:** `IbctBook.verify` non sa chi ha eseguito i test, quindi un agente potrebbe
   attestare i propri. Da cablare in S08/S10b con `record_test_run(executor=...)`.
 - **(09/12/2026, T5) Ganci in uscita (`GET /api/events/hooks`):** ripristinato come eccezione alla potatura: i ganci
@@ -128,10 +129,9 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
 - **(09/12/2026, T6bis) Progetto montato in scrittura in Docker (decisione per il capo):** i modelli in Docker hanno la
   cartella del progetto in scrittura, quindi un modello può lasciarvi file che l'host poi esegue (`.bat`, `conftest.py`,
   hook di git). Il rimedio vero è la sola lettura o una copia separata da cui il capo riporta le modifiche, ma rompe il
-  caso d'uso «scrivere codice nel progetto». Consigliato: decidere con PG1. Da sistemare anche `index.html:5637`: il
-  suggerimento «Usa {prompt} negli argomenti» è falso per le CLI `.cmd` su Windows; serve una tappa che può toccare
-  `index.html`.
-- **(09/12/2026, T6) Token proprio del pannello (decisione per il capo):** il token di `data/token.txt` è quello con
+  caso d'uso «scrivere codice nel progetto». Consigliato: decidere con PG1. Il suggerimento «Usa {prompt} negli argomenti»
+  di `index.html` è stato corretto in S14b (PR #35).
+- **(09/12/2026, T6; fatto in S14b, resta la domanda del 10/12 qui sopra) Token proprio del pannello:** il token di `data/token.txt` è quello con
   cui lavora la plancia ed è lo stesso che si dà ai client MCP: non si distingue. Per questo «Approva piano» in chat
   vale (`from_owner`) per la sessione e per quel token, non per le chiavi API. Per una distinzione vera il pannello
   avrebbe un token suo; consigliato farlo in S14b (insieme al pulsante «Approva piano» con `planHash`). Se non si fa,
