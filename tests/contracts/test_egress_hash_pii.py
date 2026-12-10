@@ -178,3 +178,20 @@ def test_flusso_leggi_scrivi_con_redazione_pii_accesa(pii, aperture, tmp_path): 
     )
     assert esito.startswith("ok:"), esito
     assert (lavoro / "a.py").read_text() == "dopo\n"
+
+
+def test_due_scritture_di_fila_senza_rileggere(pii, tmp_path):
+    lavoro = tmp_path / "lavoro"
+    lavoro.mkdir()
+    (lavoro / "a.py").write_bytes(CONTENUTO)
+    missione = _missione(lavoro)
+    prima = missione._write_file({"percorso": "a.py", "testo": "uno\n", "sha256_atteso": SHA256})
+    assert prima.startswith("ok:"), prima
+    visto = re.search(r"sha256: ([0-9a-fA-F]{64})\)", _esce(prima))
+    assert visto, "il digest della scrittura non e' uscito intero"
+    assert visto.group(1) == hashlib.sha256(b"uno\n").hexdigest()
+    seconda = missione._write_file(
+        {"percorso": "a.py", "testo": "due\n", "sha256_atteso": visto.group(1)}
+    )
+    assert seconda.startswith("ok:"), seconda
+    assert (lavoro / "a.py").read_text() == "due\n"
