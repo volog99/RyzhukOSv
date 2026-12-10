@@ -75,23 +75,9 @@ ESENTI_FUNZIONE = {
     ("desktop.py", "_capture_powershell"): "legge lo schermo: l'immagine esce da A1",
     ("connectors.py", "Connector.__init__"): "annotazione di tipo `subprocess.Popen`, nessun invio",
 }
-# Funzioni che mandano contenuto senza ancora `egress.outbound`: le cuce PG0b-2.
-# L'elenco puo' solo calare: una funzione cucita va tolta da qui.
-DA_CUCIRE = {
-    ("providers.py", "run"),
-    ("providers.py", "ollama_quick_test"),
-    ("completion.py", "fim_suggestions"),
-    ("embeddings.py", "openai_embedder.embed"),
-    ("embeddings.py", "ollama_embedder.embed"),
-    ("connectors.py", "Connector._send"),
-    ("connectors.py", "HttpConnector._request"),
-    ("channels.py", "Telegram._call"),
-    ("alerts.py", "_webhook.send"),
-    ("alerts.py", "_ntfy.send"),
-    ("alerts.py", "_pushover.send"),
-    ("alerts.py", "_email.send"),
-    ("events.py", "_send"),
-}
+# Funzioni che mandano contenuto senza ancora `egress.outbound`. Vuoto da PG0b-2b:
+# ogni invio nuovo nasce cucito, e l'elenco puo' solo calare (resta vuoto).
+DA_CUCIRE: set = set()
 # Nome dell'import -> distribuzione di pyproject, quando differiscono
 DISTRIBUZIONE = {"winpty": "pywinpty"}
 # Librerie importate oggi e fuori da pyproject, col motivo. Puo' solo calare.

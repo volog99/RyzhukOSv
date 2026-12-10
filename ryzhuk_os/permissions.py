@@ -620,7 +620,7 @@ SETTINGS: list[dict] = [
         "group": "Sicurezza",
         "label": "Maschera i dati personali nelle risposte",
         "help": "Acceso: email, carte, IBAN, token e numeri vengono mascherati"
-        " quando leggi i messaggi.",
+        " quando leggi i messaggi e in tutto ciò che esce verso modelli e servizi esterni.",
         "type": "switch",
         "default": False,
         "danger": 0,

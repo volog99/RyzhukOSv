@@ -11,7 +11,11 @@ modello o un servizio. Toglie, mettendo `[riservato]`:
   di `data/token.txt`, `data/assistant_peer_token.txt`, `data/fernet.key`,
   `data/registro.key` (forma protetta e valore dopo `unseal`) e delle
   impostazioni con segreti in chiaro (`IMPOSTAZIONI_SEGRETE`);
-poi applica `guardrails.redact`. Annota destinazione e byte tolti, mai il valore.
+poi toglie le credenziali riconoscibili (`guardrails.redact_credentials`: `Bearer ...`,
+`X-Hub-Token: ...`). Hash, SHA di git, date, numeri ed email restano: la redazione
+dei dati personali e' facoltativa (`redazione_pii`) e non sta qui. Deviazione dalla
+spec 7.4, che chiedeva tutto `redact`: decisa da Carlo il 10/12/2026, da confermare
+dal capo. Annota destinazione e byte tolti, mai il valore.
 
 Limite dichiarato: un segreto trasformato (base64, spezzato su piu' righe,
 dentro un'immagine) esce lo stesso; il filtro non e' una garanzia sul contenuto.
@@ -82,23 +86,60 @@ VALORI_COMUNI = frozenset(
         "utf-8",
     }
 )
-# Nei JSON si prendono solo i valori delle chiavi con questi pezzi di nome
-# (stessa idea di `contracts.code_memory._GENERIC_SECRET_ASSIGN`, copia piccola).
-CHIAVI_SENSIBILI = (
-    "secret",
+# Nomi sensibili, elenco unico per il filtro d'uscita (chiavi dei JSON nei file
+# sensibili) e per il gate dei connettori (`hub.tool_call_detail`). Un nome lo e'
+# se lo e' una sua parte: vedi `is_sensitive_name`.
+CHIAVI_SENSIBILI = frozenset(
+    {
+        "password",
+        "passwd",
+        "passphrase",
+        "pwd",
+        "pass",
+        "pin",
+        "token",
+        "secret",
+        "segret",
+        "segreto",
+        "key",
+        "apikey",
+        "auth",
+        "authorization",
+        "credential",
+        "cookie",
+        "jwt",
+        "bearer",
+        "session",
+        "private",
+        "signature",
+        "oauth",
+        "authentication",
+    }
+)
+# Radici lunghe cercate come prefisso o suffisso dei nomi composti senza
+# separatori (`accesstoken`, `clientsecret`, `xapikey`, `dbpwd`); quelle corte
+# (`key`, `auth`, `pass`) no, altrimenti `keyword`, `author` e `passaggio` sparirebbero.
+RADICI_SENSIBILI = (
     "token",
+    "secret",
     "password",
     "passwd",
     "pwd",
-    "private",
     "credential",
+    "cookie",
     "apikey",
-    "api_key",
-    "api-key",
-    "bearer",
-    "authorization",
-    "key",
+    "privatekey",
+    "accesskey",
+    "passphrase",
 )
+# Un nome che finisce in `key` (`encryptionkey`, `sshkey`) e' sensibile, salvo
+# queste parole innocue; `keyword` e `keyboard` restano visibili (prefisso).
+PAROLE_INNOCUE = frozenset({"monkey", "turkey", "donkey", "hockey", "jockey", "whiskey"})
+# Nelle chiavi dei JSON sensibili una radice di almeno tanti caratteri conta anche
+# in mezzo al nome; `pwd` no, e' troppo corta.
+MIN_RADICE_INTERNA = 5
+_PARTI_DEL_NOME = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
+MAX_PROFONDITA = 64  # oltre, `map_strings` mette `[riservato]`: niente ricorsione infinita
 # Nelle righe senza `=` o `:` (formato `.netrc`) si prende solo la parola dopo queste.
 PAROLE_SEGRETE = ("password", "passwd", "token", "secret")
 MIN_SEGMENTO_URL = 16  # un pezzo di percorso cosi' lungo in un URL e' un segreto (webhook)
@@ -121,6 +162,7 @@ _data_dir: Path = PLANCIA / "data"
 _cache_paths: tuple[float, tuple[str, ...], list[Path]] | None = None
 _cache_valori: dict[str, tuple[int, int, frozenset[str]]] = {}
 _cache_letterali: tuple[float, int, str, frozenset[str]] | None = None
+_cache_pii: tuple[float, int, bool] | None = None
 _avviso_senza_archivio = False
 
 
@@ -145,10 +187,11 @@ def refresh() -> None:
     Va chiamata quando cambia un segreto (vault, impostazioni); senza, il valore
     nuovo entra nel filtro entro `CACHE_SECONDI`.
     """
-    global _cache_paths, _cache_letterali
+    global _cache_paths, _cache_letterali, _cache_pii
     with _lock:
         _cache_paths = None
         _cache_letterali = None
+        _cache_pii = None
         _cache_valori.clear()
 
 
@@ -220,9 +263,62 @@ def _strings(value: Any) -> Iterable[str]:
             yield from _strings(v)
 
 
-def _chiave_sensibile(nome: Any) -> bool:
-    n = str(nome).lower()
-    return any(p in n for p in CHIAVI_SENSIBILI)
+def _parte_sensibile(part: str) -> bool:
+    for word in (part, part.rstrip("s")):
+        if word in CHIAVI_SENSIBILI:
+            return True
+        if any(word.startswith(root) or word.endswith(root) for root in RADICI_SENSIBILI):
+            return True
+        if word.endswith("key") and word not in PAROLE_INNOCUE:
+            return True
+    return False
+
+
+def is_sensitive_name(name: Any) -> bool:
+    """Vero se il nome intero o una sua parte e' sensibile (elenco unico).
+
+    Parti: separate da `_`, `-`, `.`, spazi e camelCase (`apiKey`, `X-Auth-Token`),
+    in minuscolo; un plurale in `s` conta come il singolare. I composti senza
+    separatori si prendono con `RADICI_SENSIBILI`. `author` o `keyword` non lo sono.
+    Un nome vuoto o non testuale non lo e'.
+    """
+    if not isinstance(name, str) or not name:
+        return False
+    parts = [name.lower()] + [p.lower() for p in _PARTI_DEL_NOME.findall(name)]
+    return any(_parte_sensibile(p) for p in parts)
+
+
+def map_strings(value: Any, fn: Callable[[str], str], skip: Iterable[str] = ()) -> Any:
+    """Copia di `value` con `fn` su ogni stringa (dict, liste, tuple diventano liste).
+
+    Le chiavi dei dict restano; i valori sotto le chiavi di `skip` (per esempio
+    `image`, i dati base64 di un allegato) restano come sono. Oltre
+    `MAX_PROFONDITA` livelli il resto diventa `[riservato]`: si toglie, mai si
+    lascia passare senza filtro.
+    """
+    return _map(value, fn, frozenset(skip), 0)
+
+
+def _map(value: Any, fn: Callable[[str], str], skip: frozenset, depth: int) -> Any:
+    if isinstance(value, str):
+        return fn(value)
+    if not isinstance(value, (dict, list, tuple)):
+        return value
+    if depth >= MAX_PROFONDITA:
+        return RISERVATO
+    if isinstance(value, dict):
+        return {k: v if k in skip else _map(v, fn, skip, depth + 1) for k, v in value.items()}
+    return [_map(v, fn, skip, depth + 1) for v in value]
+
+
+def _chiave_json_sensibile(name: str) -> bool:
+    """Per le chiavi dei JSON dei file sensibili si e' piu' larghi di `is_sensitive_name`:
+    una radice lunga anche in mezzo al nome (`mysecretvalue`, `dbpasswordprod`) basta.
+    """
+    low = name.lower()
+    return is_sensitive_name(name) or any(
+        root in low for root in RADICI_SENSIBILI if len(root) >= MIN_RADICE_INTERNA
+    )
 
 
 def _json_values(value: Any, sensibile: bool = False) -> Iterable[str]:
@@ -233,7 +329,7 @@ def _json_values(value: Any, sensibile: bool = False) -> Iterable[str]:
             yield from value.splitlines()
     elif isinstance(value, dict):
         for k, v in value.items():
-            yield from _json_values(v, sensibile or _chiave_sensibile(k))
+            yield from _json_values(v, sensibile or _chiave_json_sensibile(str(k)))
     elif isinstance(value, (list, tuple)):
         for v in value:
             yield from _json_values(v, sensibile)
@@ -300,7 +396,7 @@ def _file_di_chiave(path: Path) -> bool:
 def values_from_text(text: str, intere: bool = False) -> set[str]:
     """I valori da togliere che un file sensibile porta (regole della spec 7.4).
 
-    JSON: solo i valori delle chiavi sensibili (`CHIAVI_SENSIBILI`). Righe di testo:
+    JSON: solo i valori delle chiavi sensibili (`is_sensitive_name`). Righe di testo:
     commenti saltati, il valore dopo `=` o `:`, righe senza separatori intere,
     corpi PEM riga per riga; mai i valori comuni (`VALORI_COMUNI`) ne' gli URL
     senza credenziali, segmenti lunghi o query. Una riga base64 col padding `=`
@@ -418,16 +514,56 @@ def secrets() -> set[str]:
     with _lock:
         store, data_dir = _store, _data_dir
     values = set(_literal_values(store, data_dir))
-    for path in _sensitive_paths(_radici(), data_dir):
-        values.update(_file_values(path))
+    try:
+        for path in _sensitive_paths(_radici(), data_dir):
+            values.update(_file_values(path))
+    except Exception as exc:  # noqa: BLE001 - radici o file illeggibili fermano l'invio
+        LOG.error(
+            "filtro d'uscita: lettura dei file riservati non riuscita (%s)", type(exc).__name__
+        )
+        raise EgressError(
+            "il filtro d'uscita non riesce a leggere i file riservati del progetto: invio fermato"
+        ) from exc
     return values
 
 
+def redazione_pii() -> bool:
+    """La manopola `redazione_pii` dell'archivio, valida `CACHE_SECONDI`.
+
+    Senza archivio e' spenta. Un guasto nella lettura ferma l'invio con `EgressError`.
+    """
+    global _cache_pii
+    now = time.monotonic()
+    with _lock:
+        store = _store
+        cached = _cache_pii
+        if cached and cached[1] == id(store) and now - cached[0] < CACHE_SECONDI:
+            return cached[2]
+    if store is None:
+        return False
+    try:
+        from . import permissions  # import tardivo: permissions importa egress
+
+        acceso = bool(permissions.setting(store, "redazione_pii"))
+    except Exception as exc:  # noqa: BLE001 - qualunque guasto ferma l'invio
+        LOG.error("filtro d'uscita: lettura di redazione_pii non riuscita (%s)", type(exc).__name__)
+        raise EgressError(
+            "il filtro d'uscita non riesce a leggere le impostazioni: invio fermato"
+        ) from exc
+    with _lock:
+        _cache_pii = (now, id(store), acceso)
+    return acceso
+
+
 def outbound(text: str | None, dest: str | None) -> str:
-    """Il testo pronto per uscire verso `dest`: segreti tolti, poi `redact`."""
+    """Il testo pronto per uscire verso `dest`: segreti tolti, poi le credenziali riconoscibili.
+
+    Con `redazione_pii` accesa si mascherano anche i dati personali (`guardrails.redact`).
+    """
     if not text:
         return ""
     values = secrets()
+    pii = redazione_pii()
     removed = 0
     out = text
     if values:
@@ -439,7 +575,9 @@ def outbound(text: str | None, dest: str | None) -> str:
             return RISERVATO
 
         out = pattern.sub(_sub, out)
-    out = guardrails.redact(out)
+    out = guardrails.redact_credentials(out)
+    if pii:
+        out = guardrails.redact(out)
     if removed:
         LOG.info("uscita verso %s: %d byte riservati tolti", dest or "?", removed)
     return out

@@ -153,9 +153,10 @@ def test_impostazioni_non_testuali(tmp_path):
         egress.configure()
 
 
-def test_redact_dopo_i_segreti(ambiente):
-    out = egress.outbound("scrivi a mario@example.com", "prova")
-    assert out == "scrivi a indirizzo@rimosso"
+def test_credenziali_dopo_i_segreti_e_dati_personali_intatti(ambiente):
+    """Solo le credenziali riconoscibili; email e date sono di `redazione_pii`."""
+    out = egress.outbound("Bearer abcdefghijklmnop a mario@example.com il 2026-12-10", "prova")
+    assert out == "Bearer RIMOSSO a mario@example.com il 2026-12-10"
 
 
 def test_annota_destinazione_e_byte_mai_il_valore(ambiente, caplog):

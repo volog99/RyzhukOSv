@@ -33,6 +33,7 @@ from . import (
     contracts,
     cost_governor,
     desktop,
+    egress,
     enclosure,
     events,
     guardrails,
@@ -73,85 +74,20 @@ TOOL_ARGS_MAX = 300  # caratteri di argomenti mostrati al capo nel gate dei conn
 
 RESERVED = "[riservato]"
 MASK_DEPTH_MAX = 32  # oltre, il valore si nasconde intero: niente ricorsione infinita
-_SENSITIVE_NAMES = frozenset(
-    {
-        "password",
-        "passwd",
-        "passphrase",
-        "pwd",
-        "pass",
-        "pin",
-        "token",
-        "secret",
-        "segret",
-        "segreto",
-        "key",
-        "apikey",
-        "auth",
-        "authorization",
-        "credential",
-        "cookie",
-        "jwt",
-        "bearer",
-        "session",
-        "private",
-        "signature",
-        "oauth",
-        "authentication",
-    }
-)
-# Radici lunghe cercate come prefisso o suffisso dei nomi composti senza
-# separatori (`accesstoken`, `clientsecret`, `xapikey`); quelle corte (`key`,
-# `auth`, `pass`) no, altrimenti `keyword`, `author` e `passaggio` sparirebbero.
-_SENSITIVE_ROOTS = (
-    "token",
-    "secret",
-    "password",
-    "passwd",
-    "credential",
-    "cookie",
-    "apikey",
-    "privatekey",
-    "accesskey",
-    "passphrase",
-)
-# Un nome che finisce in `key` (`encryptionkey`, `sshkey`) e' sensibile, salvo
-# queste parole innocue; `keyword` e `keyboard` restano visibili (prefisso).
-_HARMLESS_KEY_WORDS = frozenset({"monkey", "turkey", "donkey", "hockey", "jockey", "whiskey"})
-_NAME_PARTS = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
-
-
-def _sensitive_part(part: str) -> bool:
-    for word in (part, part.rstrip("s")):
-        if word in _SENSITIVE_NAMES:
-            return True
-        if any(word.startswith(root) or word.endswith(root) for root in _SENSITIVE_ROOTS):
-            return True
-        if word.endswith("key") and word not in _HARMLESS_KEY_WORDS:
-            return True
-    return False
-
-
-def _sensitive_name(name: str) -> bool:
-    """Vero se il nome intero o una sua parte e' sensibile.
-
-    Parti: separate da `_`, `-`, `.`, spazi e camelCase (`apiKey`, `X-Auth-Token`),
-    in minuscolo; un plurale in `s` conta come il singolare. I composti senza
-    separatori si prendono con le radici lunghe. `author` o `keyword` non lo sono.
-    """
-    parts = [name.lower()] + [p.lower() for p in _NAME_PARTS.findall(name)]
-    return any(_sensitive_part(p) for p in parts)
 
 
 def _mask_arguments(value, secrets: tuple[str, ...], depth: int = 0):
-    """Copia degli argomenti con i valori riservati nascosti, a ogni livello."""
+    """Copia degli argomenti con i valori riservati nascosti, a ogni livello.
+
+    I nomi sensibili sono quelli dell'elenco unico (`egress.is_sensitive_name`).
+    """
     if depth > MASK_DEPTH_MAX and isinstance(value, (dict, list, tuple)):
         return RESERVED
     if isinstance(value, dict):
         out = {}
         for name, inner in value.items():
             label = _mask_arguments(str(name), secrets)
-            if _sensitive_name(str(name)):
+            if egress.is_sensitive_name(str(name)):
                 out[label] = RESERVED
             else:
                 out[label] = _mask_arguments(inner, secrets, depth + 1)
