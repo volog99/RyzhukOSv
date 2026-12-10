@@ -97,6 +97,10 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
 - **10/12/2026: il capo approva il prototipo v7 della plancia**, schede dell'Editor comprese (Lavoro · Modifiche · Piano); 8/10 dal critico; difetti noti in `docs/plancia/requisiti-dal-prototipo.md`.
 
 ## Domande aperte
+- **(10/12/2026, PG0b) Deviazione su `redact`, da confermare:** `outbound` toglie sempre segreti letterali, valori dei file sensibili e credenziali dalla forma (Bearer, X-Hub-Token); PII ed esadecimali solo con `redazione_pii` accesa (spec 7.4). Deciso da Carlo per assenza del capo. Motivo: con `redact` sempre attivo lo sha256 di `leggi_file` diventava `TOKEN-RIMOSSO`, `scrivi_file` falliva, e date, SHA di git ed email negli argomenti MCP venivano rotti.
+- **(10/12/2026, PG0b) Limite noto:** con `redazione_pii` accesa anche lo sha256 di `leggi_file` viene mascherato e `scrivi_file` sui file esistenti fallisce. Proposta: escludere dalla PII gli esadecimali lunghi, oppure far mandare a `leggi_file` lo sha in una forma non toccata.
+- **(10/12/2026, PG0b) Google SSO:** con la regola «stesso host» (#44) il login Google si rompe, perché l'emittente è accounts.google.com e il token sta su oauth2.googleapis.com. Proposta fuori spec: un'impostazione `RYZHUK_OS_OIDC_TOKEN_HOST`. Serve la decisione del capo.
+- **(10/12/2026, PG0b) Dipendenze mancanti:** 12 librerie sono importate ma mancano in `pyproject.toml` (elenco `FUORI_PYPROJECT` in `tests/test_egress_choke.py`). Si aggiungono come dipendenze dichiarate o si tolgono gli import? Serve l'ok del capo.
 - **(10/12/2026, S14b) Token del pannello:** la separazione pannello/agenti non regge contro un processo locale ostile con shell sull'host (Sec-Fetch-Dest falsificabile; cookie non legati alla porta). Correzione proposta: abbinamento una tantum con un codice mostrato in console o nella tray. Cambia la spec: decide il capo.
   **Deciso (10/12/2026): opzione 1, abbinamento con codice (consigliata).** Deciso da Carlo per assenza del capo, da confermare. Scartate: 2 lasciare il limite documentato, 3 rimandare a PG0b. Tappa da fare dopo PG0b (che tocca `server.py`), prima di esporre il pannello fuori da 127.0.0.1.
 - **(09/12/2026, S02) Prezzo vero di FIM ed embedding:** `deepseek-chat` (FIM) e `text-embedding-3-small` (embedding) non hanno un prezzo nel calendario prezzi, quindi contano la stima pessimistica. Serve il prezzo vero da inserire nel calendario.
@@ -190,7 +194,7 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
 - **Decisione:** il capo congela la spec «Più squadre» come bozza di direzione, non approvata: `docs/superpowers/specs/2026-12-09-piu-squadre-bozza.md`.
 - **Motivo:** 12 giri di critica, voti 8, 8, 8, 7, 6, 5; le falle sono quasi tutte preesistenti o legate a codice futuro.
 - **Prossimo passo:** riverifica della spec a S19, quando esisterà il codice da cui dipende.
-- **Debito attuale:** `hub.py:953`, `Hub._terminal_for` chiama `sandbox.wrap` senza `strict`: con Docker spento la shell parte sull'host e ha solo il gate `fuori_recinto`. Proposto per PG0b.
+- **Debito attuale:** `hub.py:953`, `Hub._terminal_for` chiama `sandbox.wrap` senza `strict`: con Docker spento la shell parte sull'host e ha solo il gate `fuori_recinto`. **Voluto (decisione di Carlo, opzione 1, 10/12/2026, da PG0b):** niente modalità rigida; il test fissa che nulla parte senza il sì di `fuori_recinto`. Vedi PG0a (#31).
 
 ## Domande chiuse (08/12/2026)
 - **09/12/2026 — Guardia di rete nei test:** chiusa, fatta in I13 (PR #20): `tests/guardia_rete.py` blocca ogni connessione verso host non locali in pytest e in `unittest discover`.

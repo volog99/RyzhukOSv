@@ -613,7 +613,7 @@
   "primitiva": "subprocess",
   "colonna": "solo locale",
   "voce": "",
-  "motivo": "solo locale: import usato solo per `subprocess.list2cmdline` (costruisce una stringa), nessun lancio; il lancio e' A2 (`providers._terminal`). Proposta PG0b-1, decisione aperta"
+  "motivo": "solo locale: import usato solo per `subprocess.list2cmdline` (costruisce una stringa), nessun lancio; il lancio e' A2 (`providers._terminal`). decisa dalla regia PG0b, 10/12/2026"
  },
  {
   "file": "enclosure.py",
@@ -621,7 +621,7 @@
   "primitiva": "subprocess.list2cmdline",
   "colonna": "solo locale",
   "voce": "",
-  "motivo": "solo locale: `list2cmdline` costruisce il testo del comando per il gate, nessun lancio. Proposta PG0b-1, decisione aperta"
+  "motivo": "solo locale: `list2cmdline` costruisce il testo del comando per il gate, nessun lancio. decisa dalla regia PG0b, 10/12/2026"
  },
  {
   "file": "enclosure.py",
@@ -629,7 +629,7 @@
   "primitiva": "subprocess.list2cmdline",
   "colonna": "solo locale",
   "voce": "",
-  "motivo": "solo locale: `list2cmdline` costruisce la riga di comando come stringa, nessun lancio. Proposta PG0b-1, decisione aperta"
+  "motivo": "solo locale: `list2cmdline` costruisce la riga di comando come stringa, nessun lancio. decisa dalla regia PG0b, 10/12/2026"
  },
  {
   "file": "enclosure.py",
@@ -637,7 +637,7 @@
   "primitiva": "ryzhuk_os.sandbox.wrap",
   "colonna": "coperta",
   "voce": "E",
-  "motivo": "coperta: E (`sandbox.wrap` prepara l'argv Docker senza rete e chiama `sandbox.available`, `sandbox.py:42`; il lancio e' A2). Proposta PG0b-1, decisione aperta"
+  "motivo": "coperta: E (`sandbox.wrap` prepara l'argv Docker senza rete e chiama `sandbox.available`, `sandbox.py:42`; il lancio e' A2). decisa dalla regia PG0b, 10/12/2026"
  },
  {
   "file": "events.py",

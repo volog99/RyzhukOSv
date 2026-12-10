@@ -271,7 +271,7 @@ Non fanno parte delle 30 tappe S01–S25. Una PR ciascuna; tutte toccano `ryzhuk
   `hub.py:925`); `files.is_sensitive` alla fonte; test che un agente non legge `data/fernet.key`, il vault e
   `data/token.txt`. Non dipende da S19.
 - **PG0b:** il resto della riga PG0 dello spec (`egress.outbound`, test AST `tests/test_egress_choke.py`, gate dei
-  connettori, `sso`). Nel turno dopo T7.
+  connettori, `sso`). Nel turno dopo T7. **Fatta il 10/12/2026**, divisa in tre PR (#44, #45, #47): PG0b-1 il filtro e il test AST; PG0b-2 era troppo grande per una PR rivedibile, quindi 2a (gate, sso, terminale) e 2b (cuciture).
 - **S14c** (abbinamento del pannello con codice): dopo PG0b, decisione del 10/12/2026 da confermare dal capo (quaderno).
 - **PG1–PG10:** dopo S19 (dopo T18), con le dipendenze e l'ordine della tabella dello spec, sez. 11.
 
@@ -444,3 +444,6 @@ Non misurato, quindi fuori dai numeri sopra:
 | P2 (extra, studio) | chiusura | fatta | 09/12/2026 | `docs/riuso/potatura-giro-2.md`: studio rotta per rotta, sola lettura; decide il capo |
 | cloud-2 | — | rimandata | 08/12/2026 | quaderno `:42`, `decisioni-capo.md:36`; non chiude il criterio 18 reale |
 | PG0a | #31 | unita | 09/12/2026 | recinto: Docker per i comandi dei modelli, gate `fuori_recinto` con Docker spento, cwd mai sulla plancia, deny Claude Code, file riservati (7.4). 4 giri di revisione Opus (gravi 3→2→1→0); limiti e residui nel quaderno; errori 59-73 |
+| PG0b-1 | #45 | unita | 10/12/2026 | `egress.py` (`outbound`), test AST `tests/test_egress_choke.py` con `tests/uscite_approvate.json` e controllo di se stesso su `tests/fakes/egress_bypass.py`. Revisione con giri di correzione (padding base64); errori in `errori-pg0b-1.md` |
+| PG0b-2a | #44 | unita | 10/12/2026 | gate dei connettori con argomenti mascherati (B1), `sso.exchange` solo verso l'host dell'emittente (B13), test del terminale fuori recinto. Divisione: PG0b-2 in due PR piccole e rivedibili, 2a su gate/sso/terminale |
+| PG0b-2b | #47 | unita | 10/12/2026 | `outbound` cucito su provider, FIM, embedding, connettori, Telegram, avvisi ed events; `DA_CUCIRE` vuoto; `egress.configure` in `server.py`; `refresh` in `Store`; `egress.is_sensitive_name` condiviso con `hub.py`. Deviazione: `redact` solo con `redazione_pii` (spec 7.4); errori in `errori-pg0b-2b.md` |
