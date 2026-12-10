@@ -4,6 +4,11 @@ Idee, decisioni del capo e domande aperte delle conversazioni di progettazione. 
 voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`.
 
 ## Decisioni
+- **10/12/2026 — Provider e cloud, lacune chiuse (spec da approvare):** C1 = 1 e 2 (macchine o container remoti
+  gestiti come gli ambienti locali **e** account cloud completi via OpenTofu); C2 = 1 (tetto di spesa cloud separato, 0 €
+  finché il capo non lo alza dal pannello). Regola: **ogni «manca» elencato diventa subito progetto disegnato**; le dieci
+  lacune L1-L10 del ciclo A-Z sono chiuse nelle spec Motore e Ambienti-sessioni. Spec:
+  `docs/superpowers/specs/2026-12-10-provider-cloud-design.md`.
 - **10/12/2026 — Ambienti di lavoro e sessioni degli agenti (spec da approvare):** A1 il controllo ce l'hanno il capo
   dalla plancia e una regia AI con le stesse API, sempre da permessi, gate e registro; B1 un ambiente è cartella del
   progetto + `git worktree` vero + contenitore Docker o recinto + strumenti, segreti e permessi; C1 le sessioni sono di
@@ -48,7 +53,10 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
     uPlot), con licenza e provenienza annotate;
   - bacheca privata a due canali: `private_to_owner` (il capo-squadra non vede né contenuto né conteggio) e
     `private_to_lead`;
-  - cloud: niente server per ora (0 €); criterio 18 chiuso con l'esecutore finto, prova reale alla tappa «cloud-2».
+  - cloud: niente server per ora (0 €), **superato il 10/12/2026**: ora è progettato (macchine remote e account via
+    OpenTofu, tetto cloud separato a 0 € finché il capo non lo alza), vedi
+    `docs/superpowers/specs/2026-12-10-provider-cloud-design.md`; criterio 18 chiuso con l'esecutore finto, prova reale
+    alla tappa «cloud-2».
 - **08/12/2026 — Licenze:** RyzhukOS è solo per uso personale e non sarà distribuito, venduto o ceduto. Codice GPL,
   AGPL o senza licenza ammesso; la provenienza si annota sempre (`# Adattato da` e `THIRD_PARTY_NOTICES.md`). Se l'uso
   cambia, quei pezzi vanno riscritti.
