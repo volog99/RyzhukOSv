@@ -39,7 +39,8 @@ Sei fasi in ordine. Dettagli in `docs/ottimizzazione/processo-di-lavoro.md`.
    - le sessioni di regia si avviano con `scripts/avvia-regia.sh` e seguono `docs/ottimizzazione/regia.md`.
 6. **Fine:**
    - CI verde su `main`;
-   - prova reale della plancia (`Avvia.cmd` o `python -m ryzhuk_os.server`) sui flussi nuovi;
+   - prova reale della plancia (`Avvia.cmd` o `python -m ryzhuk_os.server`) sui flussi nuovi, solo a progetto
+     terminato e non a fine blocco (decisione del capo, 10/12/2026);
    - documenti aggiornati: roadmap, architettura, `STATO-SVILUPPO.md` se cambia ciò che si può fare;
    - retrospettiva;
    - niente in sospeso.
