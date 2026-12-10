@@ -57,6 +57,7 @@ class ShellTerminal:
     """
 
     made: list = []
+    ran: list = []
 
     def __init__(self, command=None, cwd=None, cols=80, rows=24):
         self.argv = terminal_mod.split_command(command) if command else None
@@ -67,6 +68,7 @@ class ShellTerminal:
         return True
 
     def run(self, command, timeout=20.0, settle=0.3):
+        ShellTerminal.ran.append(command)
         if self.argv and self.argv[0] == "docker":
             return {"output": "(nel contenitore)", "code": 0, "closed": False}
         done = subprocess.run(
@@ -80,6 +82,7 @@ def hub(tmp_path, monkeypatch):
     store = Store(tmp_path / "archivio" / "hub.sqlite3")
     events: list = []
     ShellTerminal.made = []
+    ShellTerminal.ran = []
     monkeypatch.setattr(terminal_mod, "Terminal", ShellTerminal)
     return Hub(store, events.append)
 
@@ -287,6 +290,31 @@ def test_terminale_docker_spento_e_permesso_spento_non_legge_la_chiave(hub, plan
     assert FAKE_KEY not in report
     assert "[RIFIUTATO]" in report and "fuori dal recinto" in report
     assert hub.store.audit(kind="fuori_recinto")[0]["outcome"] == "rifiutato"
+    # Il comando rifiutato non arriva alla shell (debito `hub.py:953` voluto, PG0b-2a).
+    assert ShellTerminal.ran == []
+
+
+def test_terminale_docker_spento_nessun_comando_senza_il_si_del_capo(hub, monkeypatch):
+    """Decisione PG0b-2a: niente `strict`. Con Docker spento la shell nasce
+    sull'host, ma ogni comando aspetta il si' di `fuori_recinto` (di base
+    «chiede»); senza risposta non parte niente."""
+    hub.store.set_setting("cap.terminale", permissions.ON)
+    assert hub.gate.allows({"id": "x"}, "fuori_recinto") == permissions.ASK
+    asked: list = []
+
+    def ask(_agent, key, detail):
+        asked.append((key, detail))
+        return key != "fuori_recinto"
+
+    monkeypatch.setattr(hub.gate, "ask", ask)
+    agent = hub.store.add_agent(name="Operaio")
+    report = hub.run_terminal(agent, ["echo uno", "echo due"])
+    assert ShellTerminal.ran == []
+    assert report.count("[RIFIUTATO]") == 2
+    assert [key for key, _ in asked] == ["fuori_recinto", "fuori_recinto"]
+    assert "echo uno" in asked[0][1] and "echo due" in asked[1][1]
+    session = ShellTerminal.made[-1]
+    assert session.argv is None  # sull'host, non nel contenitore
 
 
 def test_terminale_la_richiesta_dice_che_la_cartella_puo_cambiare(hub):
