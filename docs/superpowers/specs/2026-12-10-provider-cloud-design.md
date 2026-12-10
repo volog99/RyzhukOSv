@@ -61,8 +61,8 @@ Portkey; solo idea e riscrittura piccola).
   un elenco di testi per provider e per CLI, **verificato sulle CLI installate** (mai a memoria) e tenuto in
   `ryzhuk_os/provider_quota.py`. Il messaggio di ripristino («resets 15:00», «retry after 30s», intestazione
   `Retry-After`) viene letto in `riprendi_dopo`; se non c'è: attesa crescente 5, 15, 60 minuti.
-- Catena: elenco ordinato di coppie provider-modello approvato dal capo (setting `provider.catena_ripiego`; è la stessa
-  catena della soglia `motore.catena_ripiego` di L1). Su `RATE_LIMIT` o `QUOTA_EXHAUSTED` la voce va in **cooldown**
+- Catena: elenco ordinato di coppie provider-modello approvato dal capo (setting `provider.catena_ripiego`, **fonte unica**: il
+  motore, L1, la legge da qui e non ha una chiave propria). Su `RATE_LIMIT` o `QUOTA_EXHAUSTED` la voce va in **cooldown**
   fino a `riprendi_dopo` e la chiamata passa alla successiva; a cooldown scaduto la voce torna in testa, senza
   attendere un riavvio.
 - Una coppia senza il consenso della decisione A10 (coppia agente-provider) non entra mai in catena; il codice e i
@@ -119,10 +119,12 @@ Rotte nuove, sottili, sulle stesse regole delle esistenti (kill-switch, watchdog
 l'approvazione, 4.3), `POST .../machines/<id>/start`, `.../stop`, `DELETE .../machines/<id>` (distrugge e verifica con
 `destroy()` che le risorse siano sparite), `GET /api/compute/cloud/machines`. Ogni macchina creata è iscritta al
 watchdog esistente (`POST /api/compute/leases`, `server.py:889`) con `hourlyUsd` e `budgetUsd`: quando il budget finisce
-il watchdog la ferma, e il kill-switch (`server.py:829`) distrugge tutto il cloud.
+il watchdog la ferma, e il kill-switch (`server.py:829`) blocca le creazioni e **spegne** (stop, dati conservati) tutte le macchine cloud: la distruzione non è mai automatica, resta una proposta con ok del capo (R6, `Gate`).
 
 ### 4.3 Costi, tetto e approvazione
 
+- **Controllo preventivo e prenotazione (B1).** Prima di `provision`: `ore_max × costo_orario` (in euro, vedi cambio sotto) deve essere ≤ residuo del tetto cloud **meno le prenotazioni aperte**. Controllo e prenotazione sono un'unica operazione atomica nello `Store` (tabella `cloud_reservations`): due creazioni approvate in parallelo non superano insieme il tetto. La prenotazione si rilascia a fine macchina (stop, distruzione, scadenza) sostituita dal costo reale; se `provision` fallisce si rilascia subito.
+- **Cambio.** Il watchdog e `ComputeOffer` lavorano in USD (`contracts/compute.py:167` `max_cost_usd`, `:236` `estimated_total_usd`), il tetto in EUR: setting `cloud.cambio_usd_eur`, scelto dal capo, applicato con arrotondamento per eccesso (si sovrastima); senza cambio impostato le creazioni rispondono 403.
 - Ogni creazione produce un preventivo (`ComputeOffer.estimated_total_usd`) mostrato al capo; la `ApprovalReceipt` lega
   approvazione, importo massimo e orario di scadenza. Senza ricevuta valida `provision` non parte.
 - Le macchine con costo orario hanno **durata massima obbligatoria** (default 4 ore) e spegnimento automatico.
@@ -145,21 +147,20 @@ Il lavoro finito torna in git sul branch della tappa; la macchina si distrugge a
   destroy` con `subprocess` (come `run_text_program` del motore), in una cartella `data/iac/<progetto>/`, con
   l'ambiente ridotto a quello necessario e le credenziali passate come variabili d'ambiente del solo processo.
 - `plan` produce un `IaCPlan` (`plan_json` da `tofu show -json`, conteggio risorse, **stima del costo mensile**).
-  `IaCPlan.approve()` richiede il sì del capo nel `Gate`, legato all'hash del piano; `apply` rifiuta un piano
-  modificato dopo l'approvazione e un piano non revisionato (già vero oggi, `cloud_backends.py:129`).
+  `IaCPlan` (`cloud_backends.py:115`) guadagna `plan_hash` (sha256 di `plan_json`); `approve(receipt)` (oggi `:122`, senza attore né gate) richiede una ricevuta del `Gate` legata all'hash; `apply` ricalcola l'hash e rifiuta un piano modificato dopo l'approvazione. Oggi è già vero solo che `apply` rifiuta un piano non revisionato (`:129`).
 - Cancellazioni (`destroy`, risorse da eliminare nel piano) e modifiche a DNS, IAM e database di produzione sono
   **sempre** ok esplicito del capo, mai automatici; i piani che creano costo oltre il tetto (sezione 6) non partono.
-- Lo stato (`terraform.tfstate`) è un segreto: sta cifrato dal vault, mai nel repository né nel ledger.
+- Lo stato (`terraform.tfstate`) è un segreto, mai nel repository né nel ledger. `tofu` lo deve leggere in chiaro durante il run, quindi: cifratura nativa dello stato di OpenTofu (≥ 1.7, chiave data dal broker con scadenza) oppure cartella temporanea cancellata a fine run; a riposo non resta nessun `*.tfstate` in chiaro sul disco.
 - Moduli HCL: un modulo per scopo (database, bucket, DNS, rete) in `docs/` o `data/iac/modelli/`, scritti da noi o
   copiati dal registro di OpenTofu con la provenienza annotata.
 - SkyPilot e dstack: solo programmi esterni opzionali, non in questo spec (decisione del capo se servono).
 
 ## 6. Tetto di spesa cloud separato
 
-- Setting `cloud.monthly_cap_eur`, **default 0** (scelta C2). Funzione `cost_governor.cloud_monthly_cap_eur(store)`,
+- Setting `cloud.monthly_cap_eur`, **default 0** (scelta C2). Funzione `cost_governor.cloud_monthly_cap_eur(store)` (converte con `cloud.cambio_usd_eur`),
   gemella di `monthly_cap_eur` (`cost_governor.py:217`) ma **senza** il default 10: vuoto, illeggibile o negativo = 0.
 - Il tetto AI da 10 €/mese e quello cloud **non si sommano e non si prendono in prestito**: uno speso non libera
-  l'altro. `Ledger.spent_since` ha un filtro per categoria `cloud`.
+  l'altro. `Ledger.spent_since` (`ledger.py:214`, oggi senza categoria) **guadagna** un filtro per categoria `cloud`.
 - Con tetto 0 le rotte che creano risorse rispondono 403 con il motivo «tetto cloud a 0 €: alzalo dal pannello»;
   preventivi e letture restano permessi (non costano).
 - Il capo lo alza dal pannello «Cloud» (campo in euro, scritto con `permissions.setting` e registrato nel ledger con
@@ -167,7 +168,8 @@ Il lavoro finito torna in git sul branch della tappa; la macchina si distrugge a
 - Avviso all'80 %; al 100 % il gestore mette in pausa le sessioni sulle macchine remote e **spegne** le macchine
   (le distrugge solo su ok del capo se hanno dati non salvati). Le spese ricorrenti (storage, IP, database) contano
   nel tetto per il loro costo mensile intero, il primo giorno.
-- Un piano IaC la cui stima supera il residuo del mese non passa all'approvazione.
+- Un piano IaC la cui stima supera il residuo del mese (meno le prenotazioni aperte) non passa all'approvazione.
+- **Kill-switch e tetto: stop, non distruzione.** Oltre il tetto, o col kill-switch, le macchine si fermano (stop) con i dati conservati e le creazioni sono bloccate. La distruzione passa sempre dal `Gate` con l'ok del capo.
 
 ## 7. Contratti
 
@@ -190,12 +192,25 @@ In `ryzhuk_os/contracts/` (i test di contratto esistenti li registrano; `scripts
   livello predefinito è «chiedi» e la cancellazione è solo del capo.
 - **Registro:** ogni azione è una riga firmata nel ledger (`Ledger.write`) con attore, risorsa, costo stimato e
   esito; mai i segreti.
-- **Uscite:** ogni chiamata ai servizi cloud e ai provider passa da `egress.py` (host in elenco: `api.hetzner.cloud`,
+- **Uscite:** ogni chiamata ai servizi cloud e ai provider passa da `egress.py` (nuova funzione `egress.host_ammesso(url)` e setting `cloud.host_ammessi`, tappa PC0: `api.hetzner.cloud`,
   `api.runpod.io`, `console.vast.ai`, il `baseUrl` del `custom`, i registri di OpenTofu); host non in elenco = rifiuto.
   Il payload verso un provider passa da `egress.outbound` (`egress.py:559`).
-- **Kill-switch:** il kill-switch esistente (`/api/compute/kill-switch`) ferma tutte le creazioni cloud.
+- **Kill-switch:** il kill-switch esistente (`/api/compute/kill-switch`) blocca le creazioni cloud e spegne le macchine (stop); nessun destroy senza ok del capo.
 - **Provenienza:** codice copiato da hcloud-python, runpod-python, vast-cli, LiteLLM (dati): riga `# Adattato da` e
   voce in `THIRD_PARTY_NOTICES.md`. La licenza non è mai un limite (AGENTS.md, «Riuso»).
+
+### 8b. Privacy: dato, percorsi, controllo
+
+Per ogni uscita nuova: cosa esce, cosa non esce mai. Redazione sempre via `egress.outbound` (`egress.py:559`); i segreti e `data/` non escono mai.
+
+| Dato | Percorso nel codice | Cosa esce / non esce | Controllo e test-esca |
+|---|---|---|---|
+| Chiave del provider AI | `POST /api/credentials` (`server.py:937`) → vault → `credential_for` (`providers.py:1348`) | esce solo come intestazione verso l'host del provider; mai in ledger, log, prompt, risposte | `egress.outbound` redige; test con chiave-esca |
+| Token cloud | vault → `StoreSecretBroker.issue` / `revoke` (`store_secret_broker.py:46`/`:95`) → env del solo processo `tofu` o intestazione REST | esce solo verso host ammessi; mai in `data/iac`, log, ledger | scadenza corta, `revoke` a fine uso; test con token-esca |
+| tfstate | `data/iac/<progetto>/` | non esce mai (né repository, né ledger, né provider) | cifratura nativa o cartella temporanea (sez. 5); test: nessun `*.tfstate` in chiaro |
+| Log locali delle CLI | `usage_limits.py` (3.3: contengono prompt e codice) | nel ledger e nell'SSE solo conteggi e finestre; mai testo dei prompt né del codice; il percorso non esce | test con log-esca: il testo non compare nelle uscite |
+| Payload di `probe` | `providers.py:1362` → `egress.outbound` (`egress.py:559`) | esce un messaggio di prova minimo; il corpo della risposta non va nel ledger | test: payload senza `data/` né segreti |
+| Uscite cloud (REST, SSH, registri OpenTofu) | `egress.host_ammesso` | codice solo dopo il consenso della coppia agente-provider-macchina; `data/` e segreti mai | host fuori elenco rifiutato; test-esca su `data/` |
 
 ## 9. Test e prove senza rete
 
@@ -222,24 +237,27 @@ provare un server vero da 0,01 € con il tetto alzato a mano: lo lancia il capo
 10. Con tetto cloud 0 (default) `POST /api/compute/cloud/machines` risponde 403; un preventivo `GET .../offers` funziona.
 11. Con il tetto a 5 € e un preventivo da 2 €, `provision_fn` finta riceve una chiamata; senza `ApprovalReceipt` valida
     non ne riceve nessuna.
+11b. Tetto 5 €, preventivo 6 € → 403 e `provision_fn` mai chiamata; due richieste da 3 € in parallelo → una sola passa; la prenotazione si rilascia a fine macchina e se `provision` fallisce.
+11c. Con un cambio finto (`cloud.cambio_usd_eur`) il preventivo in USD è convertito e arrotondato per eccesso; senza cambio → 403.
 12. Il tetto cloud e il tetto AI sono indipendenti: spendere tutto l'uno non cambia il residuo dell'altro.
 13. Regia e gestore non possono alzare il tetto cloud (rifiuto in `permissions`); il capo sì, con riga nel ledger.
 14. A durata massima la macchina finta viene spenta; al 100 % del tetto il gestore la spegne e mette in pausa la
-    sessione; il kill-switch distrugge tutto.
+    sessione; il kill-switch spegne tutto e blocca le creazioni; nessun destroy senza ok del capo.
 15. `destroy_fn` che lascia una risorsa residua fa restituire `False` e il lease non va in `destroyed`.
 16. Un orfano con etichetta `ryzhuk` senza lease compare in una proposta e non viene cancellato senza ok.
 17. Un `IaCPlan` non approvato non fa partire `tofu apply` (finto); un piano modificato dopo l'approvazione è rifiutato
-    (hash diverso); un piano con cancellazioni chiede sempre l'ok.
+    (hash diverso); un piano con cancellazioni chiede sempre l'ok; dopo il run nessun `*.tfstate` in chiaro sul disco.
 18. Un piano con stima oltre il residuo del tetto non arriva all'approvazione.
 19. Nessun segreto compare in ledger, log, risposte delle rotte, prompt (test con segreto-esca).
-20. Un host fuori elenco è rifiutato da `egress`; i test non aprono nessun socket (guardia sul socket).
+20. Un host fuori elenco è rifiutato da `egress.host_ammesso`; i test non aprono nessun socket (fixture `no_socket` in `tests/conftest.py`, PC0).
+22. Privacy: per ogni riga della tabella di sezione 8b un test con dato-esca verifica che non compaia dove non deve.
 21. Un `CloudAdapter` senza credenziali resta `UNKNOWN` e non simula successi.
 
 ## 11. Tappe proposte (una PR ciascuna, in ordine)
 
 | Tappa | Contenuto | Dipende da | Modello / rischio |
 |---|---|---|---|
-| PC0 | Contratti `cloud`, `provider_entry`, `iac`, schemi, registro, capacità in `permissions.py`, setting `cloud.monthly_cap_eur` (default 0) e `cloud_monthly_cap_eur` | spec approvata | Opus / medio (contratti) |
+| PC0 | Contratti `cloud`, `provider_entry`, `iac`, schemi, registro, capacità in `permissions.py`, setting `cloud.monthly_cap_eur` (default 0), `cloud.cambio_usd_eur`, `cloud.host_ammessi`, `cloud_monthly_cap_eur`, `egress.host_ammesso`, fixture `no_socket` | spec approvata | Opus / medio (contratti) |
 | PC1 | `provider_registry.py`, tabella `provider_entries`, rotte `/api/providers`, prezzi come dato con provenienza | PC0 | Sonnet / medio |
 | PC2 | `provider_quota.py`, `QUOTA_EXHAUSTED` in `retry_policy.py`, `provider_fallback.py` (catena e cooldown), uso in `hub.py` e `providers.run` | PC1 | Opus / alto (instradamento) |
 | PC3 | `usage_limits.py` (consumo delle CLI, finestre, previsione), righe a costo 0 nel ledger | PC2 | Sonnet / medio |
