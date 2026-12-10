@@ -4,6 +4,7 @@ Idee, decisioni del capo e domande aperte delle conversazioni di progettazione. 
 voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`.
 
 ## Decisioni
+- **10/12/2026 — Motore del progetto A-Z:** spec madre dedicato (scelta 1 del capo), costruito sopra Progetti e Ambienti-sessioni; da approvare.
 - **10/12/2026 — Collaudo solo a progetto finito:** la prova reale della plancia sui flussi nuovi si fa una volta, a
   progetto terminato, non a fine di ogni blocco; nei blocchi bastano CI verde e test di contratto.
 - **10/12/2026 — Domanda senza risposta per 1 ora:** la regia la scrive in testo con opzioni numerate, lancia un timer a +1 ora e, allo scatto, decide come il capo (da confermare) e prosegue in modalità notte; restano esclusi segreti, cancellazioni, storia, dipendenze e cambi di regole. Regola in `docs/ottimizzazione/regia.md`.
