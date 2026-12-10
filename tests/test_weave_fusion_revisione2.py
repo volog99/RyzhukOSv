@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from ryzhuk_os import weave_fusion as fusion
 from ryzhuk_os import weave_fusion_symbols as symbols
 from ryzhuk_os.weave_fusion import ConflictClass, FusionProposal, Outcome
@@ -97,5 +99,6 @@ def test_ricorsione_nel_parser_python_restituisce_none(monkeypatch):
     def boom(_text):
         raise RecursionError
 
-    monkeypatch.setattr(symbols.ast, "parse", boom)
+    # Finto solo nel modulo dei simboli: `ast` globale resta intatto (pytest lo usa).
+    monkeypatch.setattr(symbols, "ast", SimpleNamespace(parse=boom))
     assert symbols._python_symbols("x = 1\n") is None
