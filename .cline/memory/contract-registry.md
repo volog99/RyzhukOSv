@@ -61,9 +61,14 @@ Fonti e verifica:
   `POST /api/events/emit`. Restano, per eccezione motivata, `GET /api/events/hooks` (ora senza il segreto
   HMAC, solo `hasSecret`) e `DELETE /api/events/hooks/<id>`: i ganci gia' salvati partono ancora con
   `events.dispatch` e devono restare visibili e rimovibili.
+  S14b «Plancia della squadra» (09/12/2026): `+6` rotte `/api/squads/<id>/*` (chat del capo-squadra,
+  approvazione del piano, conversazioni tra agenti in sola lettura, bacheche, copie dei passaggi, pausa
+  per agente). L'approvazione del piano (e la ripresa di un agente fermato) vuole anche il cookie del
+  pannello (`squad_panel.PanelToken`, in memoria, nuovo a ogni avvio), che i client MCP non hanno;
+  `POST /api/cognitive/inbox/squad-plan-*/approve` lo vuole a sua volta. Nessuna rotta tolta.
   I conteggi storici sono fermi alle date indicate: il controllo vero e' lo script.
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
-  numero di righe API della tabella (sezione 1.1) deve restare 281 (uguale ai path distinti).
+  numero di righe API della tabella (sezione 1.1) deve restare uguale ai path distinti (308 dopo S14b).
 
 Convenzioni:
 
@@ -385,6 +390,12 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.settings | POST | /api/settings | token/sessione | implemented |
 | rz.api.skills | GET, POST | /api/skills | token/sessione | implemented |
 | rz.api.skills__item_delete | DELETE | /api/skills/([^/]+) | token/sessione | implemented |
+| rz.api.squads_chat_item | GET | /api/squads/([a-f0-9]+)/chat | token/sessione + solo-proprietario | implemented |
+| rz.api.squads_plan_approve_item | POST | /api/squads/([a-f0-9]+)/plan/approve | token/sessione + cookie del pannello + solo-proprietario | implemented |
+| rz.api.squads_conversations_item | GET | /api/squads/([a-f0-9]+)/conversations | token/sessione + solo-proprietario | implemented |
+| rz.api.squads_boards_item | GET | /api/squads/([a-f0-9]+)/boards | token/sessione + solo-proprietario | implemented |
+| rz.api.squads_handoffs_item | GET | /api/squads/([a-f0-9]+)/handoffs | token/sessione + solo-proprietario | implemented |
+| rz.api.squads_agent_pause_item | POST | /api/squads/([a-f0-9]+)/agents/([a-f0-9]+)/pause | token/sessione + solo-proprietario (riprendere + cookie del pannello) | implemented |
 | rz.api.sso_authorize | GET | /api/sso/authorize | senza token (solo loopback) | implemented |
 | rz.api.sso_callback | GET | /api/sso/callback | senza token (solo loopback) | implemented |
 | rz.api.sso_status | GET | /api/sso/status | senza token (solo loopback) | implemented |

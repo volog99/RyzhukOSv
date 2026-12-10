@@ -82,6 +82,7 @@ from . import (
     security_state,
     selfedit,
     skills,
+    squad_panel,
     sso,
     stt,
     surfaces,
@@ -110,6 +111,7 @@ from .execution_plane import ExecutionRequest
 from .failure_memory import lookup_before_fix as _lookup_before_fix
 from .governed_runtime import GovernedAgentRuntime
 from .hub import Hub
+from .lead_agent import LeadAgent
 from .marketplace_discovery import (
     GitHubRepositoryDiscovery,
     MarketplaceDiscoveryError,
@@ -533,6 +535,12 @@ GOVERNED_RUNTIME = GovernedAgentRuntime(
 # runtime governato e la Inbox del capo (S14a). `board=` non si passa ancora: manca un
 # archivio dei post di bacheca, e il piano del capo-squadra e' senza bacheca (S12).
 ORGANIZATION.connect(bus=GOVERNED_RUNTIME.bus, owner_inbox=cognitive_service.inbox)
+# Plancia della squadra (S14b): un solo LeadAgent per la pausa dei singoli agenti, che
+# il Gate rispetta in `may_start`; il token del pannello vive solo in memoria.
+LEAD_AGENT = LeadAgent()
+AGENT_PAUSES = squad_panel.AgentPauses(STORE, LEAD_AGENT)
+HUB.gate.agent_paused = AGENT_PAUSES.is_paused
+PANEL_TOKEN = squad_panel.PanelToken()
 
 ROUTES: list[tuple[str, re.Pattern, Callable[..., Any]]] = []
 
@@ -1132,17 +1140,20 @@ def _delete_room(match, _body, _query):
     return {"deleted": match.group(1)}
 
 
+def from_panel() -> bool:
+    """La richiesta in corso porta il cookie del pannello (S14b)?"""
+    return bool(getattr(_ctx, "panel", False))
+
+
 def _owner_writes(user: dict) -> bool:
     """Chi scrive in chat puo' approvare un piano della squadra («Approva piano»)?
 
-    Si': la sessione del pannello (login) e il token del pannello (`data/token.txt`,
-    iniettato nella pagina: e' la credenziale con cui il capo usa la plancia).
-    No: una chiave API (`apiKeyId`), credenziale delegata a un programma.
-    Limite noto: il token del pannello e' lo stesso dato ai client MCP, e il server non
-    li distingue; chi ha quel token e' comunque l'amministratore (approva anche dalla
-    Inbox), quindi negarlo qui non aggiungerebbe protezione e toglierebbe l'ok al capo.
+    Solo il capo dalla plancia: credenziale del pannello (token o sessione) piu' il
+    cookie del pannello (`squad_panel.PanelToken`). Il token di `data/token.txt` da
+    solo non basta: e' lo stesso dato ai client MCP. Una chiave API (`apiKeyId`) e'
+    una credenziale delegata a un programma: mai.
     """
-    return bool(user) and not user.get("apiKeyId")
+    return bool(user) and not user.get("apiKeyId") and from_panel()
 
 
 @route("POST", "/api/rooms/([a-f0-9]+)/say")
@@ -1165,11 +1176,146 @@ def _room_say(match, body, _query):
             plan_hash=str(body.get("planHash") or ""),
             actor_name=str(user.get("username") or ""),
         )
+        if (
+            result.get("error")
+            and not from_panel()
+            and "solo il capo approva" in str(result["error"])
+        ):
+            # «Approva piano» senza cookie del pannello (pagina aperta prima di un riavvio).
+            result = {**result, "error": result["error"] + ". " + squad_panel.PANEL_ONLY}
     else:
         result = HUB.room_say(match.group(1), text or "(vedi allegati)", attach)
         if body.get("thenTurn"):
             HUB.room_turn(match.group(1), body.get("speakers"), body.get("rounds") or 1)
     return (result, 400) if result.get("error") else result
+
+
+# -- plancia della squadra (S14b) ----------------------------------------
+
+
+def _squad(room_id: str) -> dict | None:
+    room = STORE.room(room_id)
+    return room if room and owns(room) else None
+
+
+def _pii_redact():
+    return guardrails.redact if permissions.setting(STORE, "redazione_pii") else None
+
+
+@route("GET", "/api/squads/([a-f0-9]+)/chat")
+def _squad_chat(match, _body, _query):
+    room = _squad(match.group(1))
+    if room is None:
+        return {"error": "stanza sconosciuta"}, 404
+    return squad_panel.chat_view(
+        STORE,
+        ORGANIZATION,
+        room,
+        paused=HUB.gate.paused(),
+        pauses=AGENT_PAUSES,
+        redact=_pii_redact(),
+    )
+
+
+@route("POST", "/api/squads/([a-f0-9]+)/plan/approve")
+def _squad_plan_approve(match, body, _query):
+    """«Approva piano» dal pannello: vale solo con il cookie del pannello, mai con il
+    token dei client MCP o con una chiave API."""
+    room = _squad(match.group(1))
+    if room is None:
+        return {"error": "stanza sconosciuta"}, 404
+    user = current_user() or {}
+    if not _owner_writes(user):
+        STORE.note_action(
+            "squadra", "negato", detail="approva piano " + room["id"], why="fuori dal pannello"
+        )
+        return {"error": "Il piano si approva solo dal pannello. " + squad_panel.PANEL_ONLY}, 403
+    plan_hash = str(body.get("planHash") or "").strip()
+    if not plan_hash:
+        return {"error": "manca l'impronta del piano che hai davanti"}, 400
+    if not ORGANIZATION.room_lead(room):
+        return {"error": "questa squadra non ha un capo-squadra"}, 400
+    result = ORGANIZATION.room_chat(
+        room["id"],
+        "Approva piano",
+        from_owner=True,
+        plan_hash=plan_hash,
+        actor_name=str(user.get("username") or ""),
+    )
+    return (result, 400) if result.get("error") else result
+
+
+@route("GET", "/api/squads/([a-f0-9]+)/conversations")
+def _squad_conversations(match, _body, query):
+    room = _squad(match.group(1))
+    if room is None:
+        return {"error": "stanza sconosciuta"}, 404
+    wanted = (query.get("agent") or [""])[0]
+    return squad_panel.conversations_view(STORE, room, wanted, redact=_pii_redact())
+
+
+@route("GET", "/api/squads/([a-f0-9]+)/boards")
+def _squad_boards(match, _body, _query):
+    """Le bacheche della squadra; vuote finche' manca l'archivio dei post (S12)."""
+    room = _squad(match.group(1))
+    if room is None:
+        return {"error": "stanza sconosciuta"}, 404
+    if ORGANIZATION.board is None:
+        return {"posts": [], "archive": False}
+    return {"posts": [post.to_dict() for post in ORGANIZATION.board(room["id"])], "archive": True}
+
+
+@route("GET", "/api/squads/([a-f0-9]+)/handoffs")
+def _squad_handoffs(match, _body, _query):
+    room = _squad(match.group(1))
+    if room is None:
+        return {"error": "stanza sconosciuta"}, 404
+    return squad_panel.handoffs_view(ORGANIZATION, room)
+
+
+@route("POST", "/api/squads/([a-f0-9]+)/agents/([a-f0-9]+)/pause")
+def _squad_agent_pause(match, body, _query):
+    """Ferma o riprende un agente della squadra. Fermare si puo' sempre; riprendere un
+    agente fermato dal capo solo dal pannello."""
+    room = _squad(match.group(1))
+    if room is None:
+        return {"error": "stanza sconosciuta"}, 404
+    agent_id = match.group(2)
+    agent = STORE.agent(agent_id)
+    if agent is None or agent_id not in (room.get("members") or []):
+        return {"error": "l'agente non fa parte di questa squadra"}, 400
+    paused = body.get("paused")
+    if not isinstance(paused, bool):
+        return {"error": "indica se fermare (paused: true) o riprendere (paused: false)"}, 400
+    if not paused and not _owner_writes(current_user() or {}):
+        STORE.note_action("squadra", "negato", agent, "riprendi", why="fuori dal pannello")
+        return {
+            "error": "Un agente fermato si riprende solo dal pannello. " + squad_panel.PANEL_ONLY
+        }, 403
+    try:
+        changed = AGENT_PAUSES.set(agent_id, paused)
+    except ValueError:
+        return {"error": "questo agente e' disattivato: non si mette in pausa"}, 400
+    if changed:
+        STORE.note_action(
+            "squadra",
+            "in pausa" if paused else "ripreso",
+            agent,
+            "squadra " + room["id"],
+            actor=str((current_user() or {}).get("username") or ""),
+        )
+        publish(
+            {
+                "kind": "squad.agentStatus",
+                "event_id": "agent-status-" + uuid.uuid4().hex,
+                "squad_id": room["id"],
+                "agent_id": agent_id,
+                "channel": "assignment",
+                "status": "stopped" if paused else "queued",
+                "detail": "fermato dal capo" if paused else "ripreso dal capo",
+            }
+        )
+    return {"agentId": agent_id, "paused": AGENT_PAUSES.is_paused(agent_id)}
 
 
 @route("POST", "/api/rooms/([a-f0-9]+)/turn")
@@ -5182,6 +5328,18 @@ def _cognitive_layout(_match, body, _query):
 @route("POST", "/api/cognitive/inbox/([a-zA-Z0-9_-]+)/(approve|deny|postpone)")
 def _cognitive_inbox_act(match, body, _query):
     """Agisce su una voce dell'Owner Inbox (binding hash per l'approvazione)."""
+    if (
+        match.group(2) == "approve"
+        and match.group(1).startswith("squad-plan-")
+        and not _owner_writes(current_user() or {})
+    ):
+        STORE.note_action(
+            "squadra", "negato", detail="approva piano " + match.group(1), why="fuori dal pannello"
+        )
+        return {
+            "error": "Il piano della squadra si approva solo dal pannello. "
+            + squad_panel.PANEL_ONLY
+        }, 403
     try:
         return {
             "item": cognitive_service.inbox_act(
@@ -5842,6 +6000,7 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 return
             _ctx.user = user
+            _ctx.panel = PANEL_TOKEN.matches(self.headers.get("Cookie"), self._port())
             scopes = user.get("scopes") or ["all"]
             if "all" not in scopes and method not in ("GET", "HEAD"):
                 self._json({"error": "questa chiave e' di sola lettura"}, 403)
@@ -5875,6 +6034,7 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             _ctx.user = None
             _ctx.headers = None
+            _ctx.panel = False
 
     def _json(self, payload: dict, status: int = 200) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -5890,6 +6050,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def _port(self) -> int:
+        address = self.server.server_address
+        return int(address[1]) if isinstance(address, tuple) else 0
+
     def _page(self) -> None:
         if not self._local_host_header():
             self._json({"error": "host non consentito"}, 403)
@@ -5902,6 +6066,10 @@ class Handler(BaseHTTPRequestHandler):
         body = page.replace("__HUB_TOKEN__", TOKEN).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        # Il token del pannello (S14b) a chi dichiara di aprire la plancia da browser.
+        # Limite noto: Sec-Fetch-Dest e' falsificabile (vedi squad_panel.browser_navigation).
+        if squad_panel.browser_navigation(self.headers):
+            self.send_header("Set-Cookie", PANEL_TOKEN.cookie(self._port()))
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)

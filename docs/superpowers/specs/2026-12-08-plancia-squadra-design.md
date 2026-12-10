@@ -655,3 +655,5 @@ Ogni criterio ha un comando o una prova. I test non usano rete né token (modell
 - **Mission Control e SearchJob: restano**, perché il capo ha scelto il riuso «tutte e 4». Una tappa
   di lettura, prima delle sez. 4 e 6, produce la mappa C/R/P/E di entrambi (sez. 10.1). Il ponte JSON sostituisce
   la copia solo per Weave.
+
+**Limite noto (revisione 10/12/2026), token del pannello S14b:** il cookie del pannello si dà a chi manda `Sec-Fetch-Dest: document`, intestazione falsificabile; i cookie non distinguono le porte. Protegge da client MCP che non imitano un browser, non da un processo locale ostile con shell sull'host. Correzione proposta (decide il capo): abbinamento una tantum con un codice mostrato in console o nella tray.

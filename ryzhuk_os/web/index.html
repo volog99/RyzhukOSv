@@ -5634,7 +5634,7 @@ function agentForm() {
     } else if (kind === 'terminal') {
       box.innerHTML = `
         <div class="field"><label>comando</label><input type="text" id="nCommand" placeholder="claude -p --output-format stream-json --verbose">
-          <div style="font-size:11px;color:#64748b;margin-top:4px">Il testo del messaggio arriva sullo standard input. Usa {prompt} negli argomenti se il programma lo vuole come parametro.</div></div>
+          <div style="font-size:11px;color:#64748b;margin-top:4px">Il testo del messaggio arriva sullo standard input. Puoi mettere {prompt} negli argomenti solo se il programma parte direttamente: con un .cmd o .bat su Windows viene rifiutato e il testo arriva solo dallo standard input.</div></div>
         <div class="campo-percorso" data-kind="dir"><label for="nCwd">cartella di lavoro</label><div class="cp-riga"><input id="nCwd" type="text" autocomplete="off" placeholder="C:\\Users\\..."><button type="button" class="ghost" data-sfoglia>Sfoglia…</button></div><div class="cp-stato" aria-live="polite"></div></div>
         <div class="field"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="nStreamJson"> l'output e' stream-json (Claude Code)</label></div>`;
     } else {

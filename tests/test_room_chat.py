@@ -194,10 +194,11 @@ class TestPlanBinding(unittest.TestCase):
 
 
 class TestRoomSayRoute(unittest.TestCase):
-    """Solo chi scrive dal pannello (sessione o token del pannello) approva in chat;
-    una chiave API e' una credenziale delegata: il suo testo non approva mai."""
+    """Solo chi scrive dal pannello (token o sessione piu' il cookie del pannello, S14b)
+    approva in chat; il token da solo e' anche dei client MCP, una chiave API e' una
+    credenziale delegata: il loro testo non approva mai."""
 
-    def _say(self, user, body):
+    def _say(self, user, body, panel=True):
         from unittest import mock
 
         from ryzhuk_os import server
@@ -211,6 +212,7 @@ class TestRoomSayRoute(unittest.TestCase):
 
         previous = getattr(server._ctx, "user", None)
         server._ctx.user = user
+        server._ctx.panel = panel
         try:
             with (
                 mock.patch.object(server.STORE, "room", return_value=room),
@@ -223,6 +225,7 @@ class TestRoomSayRoute(unittest.TestCase):
                 server._room_say(match, body, {})
         finally:
             server._ctx.user = previous
+            server._ctx.panel = False
         (kwargs,) = calls
         return kwargs
 
@@ -239,6 +242,11 @@ class TestRoomSayRoute(unittest.TestCase):
     def test_the_panel_token_is_the_owner(self):
         kwargs = self._say({"id": "admin", "username": "admin", "role": "admin"}, {"text": "x"})
         self.assertTrue(kwargs["from_owner"])
+
+    def test_the_token_without_the_panel_cookie_never_approves(self):
+        admin = {"id": "admin", "username": "admin", "role": "admin"}
+        kwargs = self._say(admin, {"text": "Approva piano", "planHash": "abc"}, panel=False)
+        self.assertFalse(kwargs["from_owner"])
 
     def test_an_api_key_never_approves(self):
         user = {
