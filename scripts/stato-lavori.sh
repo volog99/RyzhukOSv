@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stato dei lavori in al massimo 10 righe, senza scrivere nulla (solo `git fetch -q`): PR aperte con i controlli,
+# Stato dei lavori in al massimo 10 righe (più le righe «REGIA FERMA»), senza scrivere nulla (solo `git fetch -q`): PR aperte con i controlli,
 # («ferma da Nd» se aperta da più di 1 giorno), worktree e branch oltre a main, main rispetto a origin/main, errori dei registri.
 # Uso: scripts/stato-lavori.sh   (-h per l'aiuto)
 set -uo pipefail
@@ -76,3 +76,7 @@ voci=$(cat docs/ottimizzazione/errori*.md 2>/dev/null | grep -E '^\| *[A-Za-z0-9
 t=$(printf '%s' "$voci" | grep -c . || true)
 m=$(printf '%s' "$voci" | grep -c 'Progettazione (Carlo)' || true)
 echo "Errori: $t totali ($m miei)"
+
+# Regie ferme da più di un'ora (non fa fallire lo script)
+if python3 -c '' 2>/dev/null; then py=(python3 -I); else py=(py -3 -I); fi
+timeout 60 "${py[@]}" scripts/regie_ferme.py 2>&1 || true
