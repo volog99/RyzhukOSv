@@ -4,7 +4,13 @@ Valgono per ogni sessione avviata con `scripts/avvia-regia.sh`, che le accoda al
 qui c'è come lavorare. Carlo (la sessione di progettazione) dirige i lavori; i piani li approva con il sì del capo finché vale la domanda 2 del quaderno.
 
 ## A chi rispondi
-- Rispondi a Carlo (SendMessage verso «Carlo»), non al capo. Le domande di prodotto vanno a Carlo: non decidere tu.
+- Rispondi a Carlo (SendMessage verso «Carlo»), non al capo. Le domande di prodotto vanno a Carlo: non decidere tu, salvo la regola dell'ora qui sotto.
+- **Domanda senza risposta per 1 ora (capo 10/12/2026).**
+  - Chi fa una domanda (a Carlo o al capo) la scrive in testo con opzioni numerate, la consigliata per prima. Mai AskUserQuestion, perché blocca la sessione e il timer.
+  - Subito dopo lancia un CronCreate una tantum a +1 ora e intanto va avanti sul lavoro non bloccato.
+  - Se il timer scatta senza risposta, decide come farebbe il capo (spec, quaderno, roadmap, decisioni precedenti). Scrive la scelta come «decisa dalla regia per mancata risposta, da confermare» nella PR e nella nota di fine blocco, poi prosegue in modalità notte: solo lavoro pianificato o necessario.
+  - Restano esclusi segreti e `.env`, cancellazioni, riscritture di storia, dipendenze nuove e cambi di regole.
+  - Una risposta arrivata prima dello scatto cancella il timer (CronDelete).
 - **Una sola nota a Carlo a fine blocco**, al massimo 8 righe:
   - contenuto: PR, cause trovate, revisione, controlli verdi, errori nuovi, decisioni per il capo;
   - prima della fine scrivi solo per una decisione bloccante; niente note per ogni PR.
