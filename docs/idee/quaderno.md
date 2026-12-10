@@ -4,6 +4,7 @@ Idee, decisioni del capo e domande aperte delle conversazioni di progettazione. 
 voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`.
 
 ## Decisioni
+- **10/12/2026:** velocità e token, regole in `processo-di-lavoro.md` e `checklist-spec.md`.
 - **10/12/2026 — Provider e cloud, lacune chiuse (spec da approvare):** C1 = 1 e 2 (macchine o container remoti
   gestiti come gli ambienti locali **e** account cloud completi via OpenTofu); C2 = 1 (tetto di spesa cloud separato, 0 €
   finché il capo non lo alza dal pannello). Regola: **ogni «manca» elencato diventa subito progetto disegnato**; le dieci
