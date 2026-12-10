@@ -39,11 +39,13 @@ def sessioni_nel_repo(agenti, repo: str):
 
 
 def ultima_attivita(session_id: str, progetti: Path):
-    """Tempo di modifica del file di sessione, o None se non si trova."""
+    """Tempo di modifica più recente del file di sessione e dei suoi subagent, o None se non si trova."""
     tempi = []
     try:
         for f in progetti.glob(f"*/{session_id}.jsonl"):
             tempi.append(f.stat().st_mtime)
+            for sub in (f.parent / session_id).glob("**/*.jsonl"):
+                tempi.append(sub.stat().st_mtime)
     except OSError:
         return None
     return max(tempi) if tempi else None

@@ -86,6 +86,19 @@ def test_regie_ferme_segnala_solo_oltre_soglia(tmp_path):
     assert rf.regie_ferme(agenti, repo, tmp_path, ora, 5)[-1].startswith("REGIA FERMA: Fresca")
 
 
+def test_regie_con_subagent_recente_non_e_ferma(tmp_path):
+    ora = 1_000_000.0
+    repo = "/r"
+    agenti = [{"id": "a1", "cwd": repo, "sessionId": "s-a1", "name": "Regia", "state": "working"}]
+    _sessione(tmp_path, "s-a1", 120, ora)
+    sub = tmp_path / "C--proj" / "s-a1" / "subagents"
+    sub.mkdir(parents=True)
+    f = sub / "agent-x.jsonl"
+    f.write_text("{}", encoding="utf-8")
+    os.utime(f, (ora - 300, ora - 300))
+    assert rf.regie_ferme(agenti, repo, tmp_path, ora, 60) == []
+
+
 def test_regie_ferme_valori_vuoti(tmp_path):
     assert rf.regie_ferme([], "/r", tmp_path, 1.0) == []
     assert rf.regie_ferme(None, "/r", tmp_path, 1.0) == []

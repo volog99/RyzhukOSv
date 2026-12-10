@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stato dei lavori in al massimo 10 righe, senza scrivere nulla (solo `git fetch -q`): PR aperte con i controlli,
+# Stato dei lavori in al massimo 10 righe (più le righe «REGIA FERMA»), senza scrivere nulla (solo `git fetch -q`): PR aperte con i controlli,
 # («ferma da Nd» se aperta da più di 1 giorno), worktree e branch oltre a main, main rispetto a origin/main, errori dei registri.
 # Uso: scripts/stato-lavori.sh   (-h per l'aiuto)
 set -uo pipefail
