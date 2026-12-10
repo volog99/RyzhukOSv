@@ -65,29 +65,42 @@ solo da `draft/clarified/scoped` (`durable.py:93-95`) ed esce solo verso `clarif
 `planned` non hanno `rolled_back` (`:96-99`); `rolled_back` va solo a `planned/cancelled` (`:126`); `independent_review`
 non può tornare a `running` (`:111`). Nessuno stato nuovo. Gli archi da aggiungere sono questi (con test), e ogni ritorno è
 un dato in `fasi.json` (campo `ritorni`: da, a, condizione, tetto):
-1. **Domanda a metà lavoro.** Archi nuovi: `risk_assessed|planned|running|independent_review → waiting_input` e
-   `waiting_input → cancelled`. All'entrata il run salva `return_to`, lo stato da cui è entrato (campo opzionale di
-   `WorkOrder`, `contracts/work_order.py:106`, scritto dentro la transizione da `apply`, `durable.py:1004`, che passa da
-   `WorkflowStore`). **Guardia nel contratto** (`contracts/work_order.py`, funzione `uscita_waiting_input_ammessa(return_to,
-   target)`, chiamata da `apply` prima di `can_transition`): da `waiting_input` si esce solo verso `return_to` o
-   `cancelled`, nessun'altra uscita libera, qualunque cosa dica la tabella. Per le entrate da `draft` si aggiunge l'arco
-   `waiting_input → draft`; i `→ clarified/scoped` di oggi restano solo se uguali a `return_to` (a MZ0b si cercano con
-   grep i chiamanti attuali). Test di contratto: una pausa da `risk_assessed` seguita da `→ running` è rifiutata
-   (criterio 1b).
+1. **Domanda a metà lavoro.** Archi di entrata nuovi: `risk_assessed|planned|running|independent_review → waiting_input`.
+   Archi di ritorno, **uno per ogni stato da cui si può entrare**: `waiting_input → draft|clarified|scoped|risk_assessed|
+   planned|running|independent_review`, più `waiting_input → cancelled`. `:122` diventa quindi
+   `{draft, clarified, scoped, risk_assessed, planned, running, independent_review, cancelled}`. All'entrata il run salva
+   `return_to`, lo stato da cui è entrato (campo opzionale di `WorkOrder`, `contracts/work_order.py:106`, scritto dentro la
+   transizione da `WorkflowEngine.apply`, `durable.py:1004`; la classe è `WorkflowEngine`, `:980`, non `WorkflowStore`).
+   **Guardia nel contratto** (`contracts/work_order.py`, funzione `uscita_waiting_input_ammessa(return_to, target)`),
+   chiamata da `apply` prima di `can_transition` **e da `replay` (`:951`)**, che ricostruisce `return_to` dallo stato
+   precedente all'entrata in `waiting_input`: da `waiting_input` si esce solo verso `return_to` o `cancelled`; la tabella
+   da sola ammette sette uscite, la guardia ne lascia una. Punti aperti del giro 2, chiusi con grep su `main`: l'arco
+   `waiting_input → draft` serve per le entrate da `draft`; nessun chiamante passa da `apply` verso `→ clarified/scoped`
+   (solo `durable.py:122` li nomina), quindi restano in tabella soltanto come ritorni a `return_to`.
+   **Chi scrive `waiting_input` oggi.** `update_from_mission_result` (`mission_contracts.py:47-53`) salva lo stato con
+   `repository.save`, senza `apply`: niente `return_to` e nessun controllo di tabella. **A MZ0b lo si fa passare da
+   `apply`** (anche il ramo `closed`), con un test che lo dimostra (`test_mission_result_passa_da_apply`: un risultato
+   «waiting» salva `return_to`, e dopo di esso un'uscita diversa da `return_to` è rifiutata). A MZ0b si cambia anche
+   `tests/test_durable.py:86`, che oggi afferma `running → waiting_input` vietato e diventa ammesso. Test di contratto:
+   una pausa da `risk_assessed` seguita da `→ running` è rifiutata (criterio 1b).
 2. **Revisione con difetti.** Arco nuovo `independent_review → running`, al massimo N giri (`motore.giri_revisione_max`, di
    base 2); poi decide il capo (domanda in `OwnerInbox`, la tappa resta ferma).
 3. **Riavvolgimento** (cambio di una decisione, rifiuto di spec o di piano). `risk_assessed` e `planned` non hanno
-   un'uscita verso un passo precedente, e `rejected` è terminale (`durable.py:96-99`, `:126`): serve un'estensione minima.
-   Si aggiunge in `durable.py`, accanto a `TRANSITIONS`, una tabella `RIAVVOLGIMENTI` (da uno stato fra `risk_assessed` e
-   `release_candidate` a uno stato **precedente** della catena: `scoped`, `risk_assessed`, `planned`) e
-   `WorkflowStore.riavvolgi(run, a_stato, motivo, attore)`. Il riavvolgimento è una transizione normale registrata da
-   `record_transition` (`:586`, dentro `atomic_step`), non una scorciatoia: `apply` la rifiuta fuori tabella. Nella
-   stessa transizione i risultati dei passi successivi sono **invalidati** (checkpoint e `stage_runs` marcati
-   `invalidato`, non cancellati) e ognuno scrive una riga nel ledger (`ledger.py:134`); `evidence` porta l'elenco dei
-   passi invalidati. Usi: spec rifiutata `risk_assessed → scoped` (si riscrive); piano rifiutato `planned → risk_assessed`;
-   cambio di decisione → `risk_assessed`, e serve l'ok del capo prima di ripartire. Le tappe figlie già in corso non si
-   riavvolgono: usano archi che esistono (`running → compensating → rolled_back → planned`, `durable.py:105,125-126`;
-   `approved/queued → cancelled`). `rejected` resta per lo stop definitivo.
+   un'uscita verso un passo precedente, e `rejected` è terminale (`durable.py:96-99`, `:126`): serve un'estensione minima,
+   **che non passa da `record_transition`** (`:586`, non controlla nulla). Si aggiunge in `durable.py`, accanto a
+   `TRANSITIONS`, una tabella `RIAVVOLGIMENTI` (da uno stato fra `risk_assessed` e `release_candidate` a uno stato
+   **precedente** della catena: `scoped`, `risk_assessed`, `planned`) e il metodo
+   `WorkflowEngine.riavvolgi(order, a_stato, motivo, attore)`. Il metodo scrive un **evento dedicato** `rewound` (passo di
+   destinazione e passi invalidati), dentro `atomic_step` e con la revisione controllata come `apply`. `apply` (`:1033`) e
+   `replay` (`:951`) sono **estesi** per gestirlo: `replay` accetta `rewound` solo se la destinazione è in `RIAVVOLGIMENTI`
+   per lo stato corrente, altrimenti «replay diverged»; così la ripresa di MZ4d ricostruisce lo stato giusto. Nello stesso
+   passo i risultati dei passi successivi sono **invalidati** (checkpoint e `stage_runs` marcati `invalidato`, non
+   cancellati) e il riavvolgimento scrive **una riga nel ledger** (`ledger.py:134`) con l'elenco dei passi invalidati in
+   `evidence`. La forma esatta dell'evento nel registro delle transizioni si fissa a MZ0b (non verificata qui). Usi: spec
+   rifiutata `risk_assessed → scoped` (si riscrive); piano rifiutato `planned → risk_assessed`; cambio di decisione →
+   `risk_assessed`, e serve l'ok del capo prima di ripartire. Le tappe figlie già in corso non si riavvolgono: usano archi
+   che esistono (`running → compensating → rolled_back → planned`, `durable.py:105,125-126`; `approved/queued → cancelled`).
+   `rejected` resta per lo stop definitivo.
 Un test per ciascun ritorno e per il riavvolgimento (criteri 1b e 1c).
 
 **Chi muove l'approvazione.** Per una tappa figlia `human_approval -> released` lo muove la regia, solo con la decisione
@@ -320,25 +333,25 @@ Nessun plugin ha un canale proprio.
 | Approvare idea, spec, prodotto | sì | no | no | no | solo capo |
 | Approvare il piano | sì | proposta (decide Carlo o capo, quaderno 08/12) | no | no | chiedi |
 | Creare ambiente e sessione | sì | sì | sì (propone) | no | come spec AS |
-| Commit, push su un branch di tappa | sì | sì, solo con il permesso `github_scrittura` | no | solo nel proprio ambiente | **ASK** (Progetti 5.3) |
-| Aprire e aggiornare PR | sì | sì, solo con `github_scrittura` | no | no | **ASK**, testi via `egress.outbound` |
-| Unire una PR | sì | sì, solo con la decisione `decidi_unione` verde e revisione | no | no | chiedi (`unione`, nuovo permesso) |
+| Commit, push su un branch di tappa | sì | sì, solo con il permesso `github_scrittura` | no | solo nel proprio ambiente | **ASK** (Progetti 5.3); domanda 9 opz. 1: `ON` sui soli `tappa/*` |
+| Aprire e aggiornare PR | sì | sì, solo con `github_scrittura` | no | no | **ASK**, testi via `egress.outbound`; domanda 9 opz. 1: `ON` sui soli `tappa/*` |
+| Unire una PR | sì | sì, solo con `decidi_unione` verde, revisione senza difetti ALTA, diff senza file protetti e tetto di spesa rispettato | no | no | chiedi (`unione`, nuovo permesso); domanda 9 opz. 1: automatica sui soli `tappa/*` alle quattro condizioni, altrimenti chiede |
 | Scrivere fuori dal progetto, toccare moduli autorevoli | sì, con ok per ogni volta | no | no | no | vietato |
 | Spesa oltre il tetto | solo il capo lo alza | no | ferma tutto | no | blocco |
 | Lasciare una decisione «da confermare» | conferma | sì | no | no | consentito, etichettata |
 
-**Push e PR contro `max_state=ASK`.** Lo spec Progetti approvato (`progetti-design.md:346`, «5.3 Push e PR: ogni volta con il
-sì del capo») dà a `github_scrittura` default `ASK` con tetto `max_state=ASK`: non lo si contraddice. Di base resta ASK.
-Onestamente: **con ASK ogni tappa si ferma per l'ok, quindi la A-Z senza interruzioni dipende dalla scelta del capo**
-(domanda 9): l'allentamento esplicito consente push e PR sui soli branch del progetto (`tappa/*` del Progetto-run) e
-**richiede un emendamento di Progetti 5.3** (sottochiave `github_scrittura:tappa/*` sotto il tetto: oggi 5.3 applica
-`max_state=ASK` a ogni fonte e rifiuta `ON`, `progetti-design.md:347-351`); mai l'unione automatica senza la sua scelta
-(domanda 2).
+**Push, PR e unione contro Progetti.** Lo spec Progetti approvato dice tre cose: `github_scrittura` ha default `ASK` con
+tetto `max_state=ASK` (`progetti-design.md:346-351`, «5.3 Push e PR: ogni volta con il sì del capo»); «mai unione di PR dalla
+plancia» (`:359`); «Unire PR» è fuori scopo (`:665`). Questo spec **non le contraddice**: di base resta tutto ASK/chiedi
+(opzione 2 della domanda 9). **Onestamente: con ASK il motore si ferma a ogni push, PR e unione, quindi la A-Z senza
+interruzioni dipende dalla scelta del capo.** L'allentamento (opzione 1) richiede **emendamenti di Progetti 5.3, `:359` e
+`:665`**, scritti per intero nella domanda 9; il file di Progetti non si tocca finché il capo non sceglie.
 
 **Privacy (come nello spec Progetti, sez. 7.4): dato → percorsi nel codice → controllo.**
 | Dato | Percorsi nel codice | Controllo (e test) |
 |---|---|---|
-| Testo verso i modelli (prompt con estratti di codice e preferenze) | **Stato vero su main.** `execution_engine.py` non chiama il modello (usa il `Protocol AgentExecutor`, `:32`). `providers.run` (`providers.py:1183`) filtra con `egress.outbound` (`:1198-1199`, `:1262` per ollama) prima di `_anthropic` (`:1215`) e `_openai_compat` (`:1220`). `ProviderExecutor._post` (`provider_executor.py:203`, urlopen `:212`, raggiunto da `_openai_compatible`:229-232 e `_anthropic`:260-261) **non** passa da `egress.outbound`: è esente solo perché senza chiamanti (voce D in `tests/uscite_approvate.json`, come `cloud_bridge.py:183`) | `files.is_sensitive` (`files.py:58`) prima di prendere un estratto; l'`AgentExecutor` del motore (MZ5) manda i prompt **solo** via `providers.run`, mai via `ProviderExecutor`; `guardrails.redact` (`guardrails.py:49`); nei prompt solo il fatto che serve (criteri 17 e 34). Usare `ProviderExecutor` richiede prima una tappa che cucia `_post` su `egress.outbound` e toglie le sue voci D da `uscite_approvate.json` (non è nell'MVP) |
+| Testo verso i modelli (prompt con estratti di codice e preferenze) | **Stato vero su main.** `execution_engine.py` non chiama il modello (usa il `Protocol AgentExecutor`, `:32`). `providers.run` (`providers.py:1183`) filtra con `egress.outbound` (`:1198-1199`, `:1262` per ollama) prima di `_anthropic` (`:1215`) e `_openai_compat` (`:1220`). `ProviderExecutor._post` (`provider_executor.py:203`, urlopen `:212`, raggiunto dalle chiamate a `_post` in `provider_executor.py:245` e `:269`) **non** passa da `egress.outbound`: è esente solo perché senza chiamanti (voce D in `tests/uscite_approvate.json`, come `cloud_bridge.py:183`) | `files.is_sensitive` (`files.py:58`) prima di prendere un estratto; l'`AgentExecutor` del motore (MZ5) manda i prompt **solo** via `providers.run`, mai via `ProviderExecutor`; `guardrails.redact` (`guardrails.py:49`); nei prompt solo il fatto che serve (criteri 17 e 34). Usare `ProviderExecutor` richiede prima una tappa che cucia `_post` su `egress.outbound` e toglie le sue voci D da `uscite_approvate.json` (non è nell'MVP) |
+| Codice del worktree letto dalla CLI → provider (sessioni di MZ5) | la CLI stessa (Claude Code, Codex, ...) legge i file del worktree e li manda al suo provider, fuori da `providers.run`; i prompt del motore passano dallo stdin/ACP di `agent_sessions.py` (AS4a/AS4b). Dettaglio, limite TLS e consenso: `ambienti-sessioni-design.md` sez. 5.1 e domanda 10 (non si ripetono qui; spec su `origin/spec-ambienti-sessioni`) | **limite dichiarato** (nessun filtro sul contenuto che la CLI manda da sola). Controllo del motore: **non avvia una sessione CLI su un progetto senza il consenso del capo per quell'agente e quel provider**; senza consenso la sessione non parte e il motore crea la domanda (informazione mancante, non scade mai: sez. 3.3). Criterio 35 |
 | Codice di progetti altrui | solo lettura nell'ambiente | non fidato, mai eseguito fuori recinto (Progetti 7.1) |
 | `git push`, messaggi di commit, titolo e corpo delle PR | `run_program` (`bridge_process.py:163`) per `git` e `gh`; non passano da `egress.outbound` da soli | `is_sensitive` sui file in stage prima del commit; `egress.outbound` su messaggio, titolo e corpo; permesso `github_scrittura` ASK (criterio 17 e 32) |
 | Segreti (token GitHub, chiavi API) | `StoreSecretBroker.issue`/`redeem` (`store_secret_broker.py:46,75`); `vault.py`, `store.add_credential` (`store.py:798`) | mai nei prompt, log, diff; il plugin riceve un riferimento (`chiedi_segreto`), mai il valore; `redact_credentials` (`guardrails.py:57`) (criterio 30) |
@@ -361,7 +374,7 @@ Sonnet di base; Opus per sicurezza, segreti e contratti. Dipendenze dagli altri 
 | Tappa | Contenuto | Funzioni | Dipende da | Rischio | Modello |
 |---|---|---|---|---|---|
 | MZ0a | Contratti `motore.py`, schemi, `fasi.json` (con i ritorni), registro e protocollo dei plugin, flag, soglie, test di contratto | F1, F2 | spec approvato | medio | Opus |
-| MZ0b | `migrazioni.py`, tabelle `projects_runs` e `stage_runs`, archi nuovi in `TRANSITIONS`, guardia `waiting_input` (`return_to`), `RIAVVOLGIMENTI` e `WorkflowStore.riavvolgi` | F1, F2 | MZ0a | medio | Opus |
+| MZ0b | `migrazioni.py`, tabelle `projects_runs` e `stage_runs`, archi nuovi in `TRANSITIONS` (con i ritorni da `waiting_input`), guardia `waiting_input` (`return_to`) in `apply` e `replay`, `update_from_mission_result` fatto passare da `apply`, modifica di `tests/test_durable.py:86`, `RIAVVOLGIMENTI`, evento `rewound` e `WorkflowEngine.riavvolgi` | F1, F2 | MZ0a | medio | Opus |
 | MZ1 | Domande: `Domanda`, triage, regola dell'ora, accodamento in `OwnerInbox` (reso durevole: oggi è in memoria, verificato, `owner_inbox.py:42`) | F3, F4, F6 | MZ0b | medio | Sonnet |
 | MZ2 | Profilo preferenze: fatti datati, importazione dal quaderno, previsione e misura | F5 | MZ1 | basso | Sonnet |
 | MZ3 | Fasi di documento: riuso, spec con principi fissi, piano a tappe con registro, generatori da `templates.render` | F7, F8, F9 | MZ0a | basso | Sonnet |
@@ -370,7 +383,7 @@ Sonnet di base; Opus per sicurezza, segreti e contratti. Dipendenze dagli altri 
 | MZ4c | `decidi_unione`, strumento `unisci`, elenco protetto e controllo anti «verde ad arte» | F13, F15 | MZ4b | alto | Opus |
 | MZ4e | Guardie dei comandi vietati come regole del catalogo strumenti | F22 | MZ4c | medio | Opus |
 | MZ4d | Ripresa dopo riavvio verde (oggi le prove di ripresa falliscono, STATO-SVILUPPO) | F19 | MZ0b | medio | Opus |
-| MZ5 | Esecuzione di una tappa: porta `AmbienteSessioni`, `AgentExecutor` su `providers.run` (prompt filtrati da `egress.outbound`, criterio 34), ciclo di correzione, tetti di spesa | F11, F12, F20 | MZ4c, MZ4d, MZ4e, AS4a, AS4b (AS4a: AS1, AS3, AS3b, S16b) | alto | Opus |
+| MZ5 | Esecuzione di una tappa: porta `AmbienteSessioni`, `AgentExecutor` su `providers.run` (prompt filtrati da `egress.outbound`, criterio 34), consenso del capo per ogni sessione CLI (criterio 35), ciclo di correzione, tetti di spesa | F11, F12, F20 | MZ4c, MZ4d, MZ4e, AS4a, AS4b (AS4a: AS1, AS3, AS3b, S16b) | alto | Opus |
 | MZ6a | Revisione minima del diff (revisore indipendente, tetto giri 2 della scelta 1) | F14 | MZ5 | medio | Sonnet |
 | MZ6 | Critico fresco delle spec, `Revisione` tipizzata, tetto 3 | F14 | MZ6a | medio | Sonnet |
 | MZ7 | Rilascio e chiusura: «fine pulita», documenti dallo store, registro errori | F16, F18 | MZ5 | medio | Sonnet |
@@ -382,8 +395,9 @@ Sonnet di base; Opus per sicurezza, segreti e contratti. Dipendenze dagli altri 
 **MVP:** MZ0a → MZ0b → MZ1 → MZ3 → MZ4a → MZ4b → MZ4c → MZ4e → MZ4d → MZ5 → MZ6a (con AS4a e AS4b dallo spec Ambienti, e PG10).
 La catena è più lunga di quanto sembrava: MZ4 è una famiglia di cinque PR e la revisione minima MZ6a è dentro l'MVP,
 altrimenti ogni tappa su `ryzhuk_os/` aspetterebbe una revisione a mano. Con questo il capo dà un'idea, risponde solo
-alle domande di preferenza o di dato mancante, e il motore produce spec, piano, tappe con PR, CI letta e unione decisa,
-riprendendo dopo un riavvio. Mancano ancora (a mano come oggi) chiusura (MZ7) e collaudo (MZ8).
+alle domande di preferenza o di dato mancante (più un ok per ogni push, PR e unione se vale l'opzione 2 della domanda 9; con
+la 1, solo per le unioni che non soddisfano le quattro condizioni), e il motore produce spec, piano, tappe con PR, CI letta e
+unione decisa, riprendendo dopo un riavvio. Mancano ancora (a mano come oggi) chiusura (MZ7) e collaudo (MZ8).
 **L'MVP si chiude con i test e con una prova su un progetto finto in CI** (criterio 28, per l'MVP fino a `human_approval`:
 la prova del collaudo è la CI e l'allegato si fa a mano; chiusura e collaudo reale sono fuori), senza prova reale
 intermedia: il collaudo reale avviene solo a motore finito (decisione del capo 10/12/2026, `quaderno.md:8`, sez. 8
@@ -398,8 +412,8 @@ Ognuno ha il suo test (`tests/motore/` salvo dove indicato). Nessuno usa rete o 
 | # | Criterio | Test |
 |---|---|---|
 | 1 | Ogni fase di `fasi.json` ha uno stato di `WorkOrderStatus` e il passaggio tra fasi consecutive è ammesso da `TRANSITIONS` | `test_fasi_coerenti_con_transizioni` |
-| 1b | Per ogni ritorno di `fasi.json` (domanda a metà lavoro, revisione con difetti entro N giri poi capo) esiste il cammino in `TRANSITIONS` verso lo stato di ripresa; da `waiting_input` si esce solo verso `return_to` o `cancelled` (una pausa da `risk_assessed` seguita da `→ running` è rifiutata) | `test_ritorno_domanda`, `test_ritorno_revisione_giri`, `tests/contracts/test_work_order_waiting_input.py::test_waiting_input_torna_solo_alla_provenienza` |
-| 1c | Riavvolgimento: spec rifiutata (`risk_assessed → scoped`), piano rifiutato (`planned → risk_assessed`) e cambio di decisione da `running` (`→ risk_assessed`, tappe figlie in corso compensate, ok del capo prima di ripartire) passano da `WorkflowStore` e `apply`; i risultati dei passi successivi sono marcati `invalidato` con una riga di ledger ciascuno (`Ledger.verify` valido); un riavvolgimento verso uno stato successivo, o da `human_approval` in poi, è rifiutato | `test_riavvolgimento_invalida_e_registra`, `test_riavvolgimento_fuori_tabella_rifiutato` |
+| 1b | Per ogni ritorno di `fasi.json` (domanda a metà lavoro, revisione con difetti entro N giri poi capo) esiste il cammino in `TRANSITIONS` verso lo stato di ripresa (un arco `waiting_input → X` per ogni stato di entrata); da `waiting_input` si esce solo verso `return_to` o `cancelled`, sia in `apply` sia in `replay` (una pausa da `risk_assessed` seguita da `→ running` è rifiutata); `update_from_mission_result` passa da `apply` e salva `return_to`; `test_durable.py:86` aggiornato | `test_ritorno_domanda`, `test_ritorno_revisione_giri`, `test_mission_result_passa_da_apply`, `tests/contracts/test_work_order_waiting_input.py::test_waiting_input_torna_solo_alla_provenienza` |
+| 1c | Riavvolgimento (`WorkflowEngine.riavvolgi`, evento `rewound`, ledger per ogni riavvolgimento con `Ledger.verify` valido): (a) `replay` di un registro che contiene un riavvolgimento (spec rifiutata `risk_assessed → scoped`, piano rifiutato `planned → risk_assessed`, cambio di decisione da `running`) ricostruisce lo stato giusto e non solleva «replay diverged»; i risultati dei passi successivi sono marcati `invalidato` e il cambio di decisione compensa le tappe figlie in corso e chiede l'ok del capo; (b) un riavvolgimento verso un passo inesistente o futuro, o da `human_approval` in poi, è rifiutato | `test_replay_dopo_riavvolgimento`, `test_riavvolgimento_fuori_tabella_rifiutato`, `test_riavvolgimento_invalida_e_registra` |
 | 2 | Un plugin si registra, si esegue solo con il flag acceso, e un plugin con `versione_contratto` maggiore è rifiutato | `test_registro_flag_e_versione` |
 | 3 | Per ogni plugin del registro: dichiarazione e esito validi contro lo schema, nessun import dei moduli autorevoli; un plugin finto che usa `ctx.store` o `set_flag` fallisce | `tests/contracts/test_motore_plugin_contratto.py` (scansione AST) |
 | 4 | I tipi di `contracts/motore.py` fanno andata e ritorno e rifiutano i campi non validi; un campo sconosciuto in lettura è ignorato | `tests/contracts/test_motore_contratti.py` |
@@ -417,7 +431,7 @@ Ognuno ha il suo test (`tests/motore/` salvo dove indicato). Nessuno usa rete o 
 | 16 | `Forge` finto: crea worktree, branch, commit, push e PR in cartelle temporanee; nessuna chiamata a `shell=True` né a `subprocess` fuori da `run_program` | `test_forge_senza_shell` (scansione AST) |
 | 17 | Ogni testo verso GitHub passa da `egress.outbound`; il test AST di punto unico resta verde con il nuovo modulo | `tests/test_egress_choke.py` (esteso) |
 | 18 | `decidi_unione`, stessi casi di `controlli_pr.esito` (`scripts/controlli_pr.py:56`): bozza = no; controlli in corso = attendi; N verdi attesi, ciascuna versione con push e pull_request = unisci; un solo rosso con gli altri verdi = rilancia; altri casi = no | `test_decidi_unione` |
-| 19 | Lo strumento `unisci` non accetta `--no-verify` né merge senza `decidi_unione` verde e revisione | `test_unisci_non_aggirabile` |
+| 19 | Lo strumento `unisci` non accetta `--no-verify` né merge senza `decidi_unione` verde e revisione; l'unione automatica (domanda 9 opz. 1) avviene solo con le quattro condizioni (CI verdi, nessun difetto ALTA, nessun file protetto, tetto di spesa rispettato), altrimenti chiede | `test_unisci_non_aggirabile`, `test_unione_automatica_quattro_condizioni` |
 | 20 | Gli stessi comandi che oggi blocca `bash_guard.py` sono rifiutati dal catalogo strumenti | `test_guardie_comandi_vietati` |
 | 21 | Due rossi con la stessa impronta e correzioni diverse = stop con rapporto; due giri senza progresso = stop | `test_ciclo_correzione_stop` |
 | 22 | Dopo un riavvio simulato, un Progetto-run con una tappa a metà riprende dall'ultimo checkpoint senza rifare la tappa già `closed` | `test_ripresa_dopo_riavvio` |
@@ -430,17 +444,19 @@ Ognuno ha il suo test (`tests/motore/` salvo dove indicato). Nessuno usa rete o 
 | 29 | Ogni azione del motore lascia una riga nel ledger e `Ledger.verify` (`ledger.py:294`) resta valido | `test_ledger_verificabile` |
 | 30 | Nessun segreto compare in ledger, log, prompt e diff dei test (vault finto con valore sentinella) | `test_nessun_segreto_in_uscita` |
 | 31 | Il controllo anti «verde ad arte» blocca l'unione automatica se il diff cancella test, fa calare il conteggio dei test, aggiunge `skip`/`xfail` o abbassa una soglia | `test_anti_verde_ad_arte` |
-| 32 | Push e PR senza il permesso `github_scrittura` sono rifiutati; con ASK ogni push chiede; **solo con la domanda 9 opzione 2** (emendamento di Progetti 5.3) l'allentamento vale sui branch `tappa/*` e mai per l'unione | `test_push_pr_permesso_ask` |
+| 32 | Push e PR senza il permesso `github_scrittura` sono rifiutati; con ASK ogni push chiede; **solo con la domanda 9 opzione 1** (emendamenti di Progetti 5.3, `:359`, `:665`) l'allentamento vale sui branch `tappa/*`, e mai su altri branch né su `main` | `test_push_pr_permesso_ask` |
 | 33 | Il profilo delle preferenze non compare in nessun testo verso modelli, git o GitHub oltre al fatto necessario | `test_profilo_resta_locale` |
 | 34 | Un prompt del motore con un valore sentinella (segreto finto) esce redatto dal percorso `AgentExecutor` → `providers.run` → `egress.outbound` (trasporto finto); un test AST fallisce se il motore importa `ProviderExecutor` finché `_post` non passa da `egress.outbound` | `test_prompt_motore_esce_redatto`, `test_motore_non_usa_provider_executor` |
+| 35 | Il motore non avvia una sessione CLI su un progetto senza il consenso del capo per quell'agente e quel provider: la sessione non parte e il motore crea la domanda in `OwnerInbox`; con il consenso parte. Il caso con valore sentinella nel prompt di sessione è coperto dal criterio 32 di AS | `test_sessione_cli_senza_consenso` |
 
 ## 8. Domande per il capo (solo di preferenza; opzioni numerate, la consigliata in grassetto)
 
 1. **Come si aggiungono i plugin?** (1) **solo registro interno; `entry_points` spento di default** (2) anche pacchetti
    esterni subito (3) solo `entry_points`. Motivo della 1: sicurezza e semplicità (sez. 2.2).
-2. **Quanta autonomia ha il motore nell'MVP?** (1) **decide da solo le tecniche e le preferenze con previsione
-   sicura, chiede il resto; unione automatica solo con CI verde e revisione** (2) unisce sempre con il tuo ok
-   (3) tutto automatico, anche approvazioni.
+2. **Quanta autonomia ha il motore sulle decisioni?** (1) **decide da solo le tecniche e le preferenze con previsione
+   sicura, chiede il resto (approvazioni di idea, spec e prodotto sempre a te)** (2) chiede anche le preferenze, decide
+   solo le tecniche (3) tutto automatico, anche approvazioni (sconsigliata: contro sez. 3.2). Push, PR e unione non sono
+   in questa domanda: li decide la 9.
 3. **Domanda senza risposta oltre la scadenza.** (1) **1 ora, poi la consigliata «da confermare» (come oggi)** (2) 4 ore
    (3) mai: il ramo resta fermo. Restano sempre escluse le categorie della sez. 3.3.
 4. **Dipendenze facoltative** (nessuna entra senza il tuo ok): Alembic per le migrazioni, DSPy per ottimizzare i
@@ -454,11 +470,15 @@ Ognuno ha il suo test (`tests/motore/` salvo dove indicato). Nessuno usa rete o 
 8. **Quando si collauda.** Decisione del capo del 10/12/2026, «collaudo solo a progetto finito»: (1) **l'MVP si chiude con
    test e una prova su un progetto finto in CI; il collaudo reale solo a motore finito** (2) una prova reale su un
    progetto piccolo appena l'MVP è unita (richiede una tua nuova decisione). Nessuna riga dello spec chiede una prova reale prima.
-9. **Autonomia di push e PR.** Lo spec Progetti 5.3 fissa `github_scrittura` a `ASK` con tetto: ogni push e PR chiede il
-   tuo sì, quindi ogni tappa si ferma. (1) **resta ASK: il motore si ferma a ogni tappa** (2) allentamento esplicito:
-   push e PR consentiti sui soli branch del progetto (`tappa/*`), unione mai automatica senza la tua scelta (domanda 2);
-   richiede un emendamento di Progetti 5.3 (sottochiave `github_scrittura:tappa/*` sotto il tetto). Senza la 2 la A-Z
-   senza interruzioni non c'è: anche con la 1 il motore chiede un ok per ogni push.
+9. **Autonomia di push, PR e unione.** Lo spec Progetti fissa `github_scrittura` a `ASK` con tetto (5.3, `:346-351`), vieta
+   l'unione dalla plancia (`:359`) e mette «Unire PR» fuori scopo (`:665`). (1) **consigliata: allentamento sui soli
+   branch `tappa/*`.** Push e PR sono automatici. L'unione è automatica solo se: i controlli CI sono verdi; la revisione
+   indipendente non ha trovato difetti ALTA; il diff non tocca file protetti; il tetto di spesa è rispettato. Altrimenti
+   l'unione chiede. **Emendamenti a Progetti, da approvare insieme** (questo spec non tocca il suo file): 5.3 (sottochiave
+   `github_scrittura:tappa/*` sotto il tetto, ora `ON` rifiutato), `:359` («mai unione» salvo i branch `tappa/*` del
+   Progetto-run con `decidi_unione` verde e le quattro condizioni), `:665` («Unire PR» esce dai fuori scopo entro quel limite);
+   e r.325 di questo spec si allinea (`unione` passa a `ON` sui soli `tappa/*`). (2) resta `ASK`: **il motore si ferma a
+   ogni push, PR e unione: la A-Z senza interruzioni non è realizzabile.**
 
 ## 9. Spec figli e fuori scopo
 
