@@ -349,14 +349,14 @@ fonte (file e riga) e una confidenza `alta`, `media` o `bassa`. Niente viene ese
   applicato al valore che `state()` restituisce, qualunque sia la fonte (`permissions.py:695-708`: `params.permessi`
   dell'agente e stato globale `cap.<key>`), nel ramo `subkey` di `gate.check` (`gate.py:117-121`) e nel rifiuto di
   `ON` in `POST /api/permissions` (`server.py:3026`). Un test per ciascuno dei tre percorsi: il capo ha scelto
-  «ogni volta» (scelta 2).
+  «ogni volta» (scelta 2). **Emendamento del capo 10/12/2026** (spec motore, domanda 9): la sottochiave `github_scrittura:tappa/*` può essere `ON` per i soli branch `tappa/*` del Progetto-run; il tetto `max_state=ASK` vale per la chiave generale e per ogni altro branch, e il test per ciascuno dei tre percorsi verifica `ON` rifiutato altrove e ammesso su `tappa/*`.
 - Prima di ogni push o PR si chiama `gate.check(agent, "github_scrittura", detail)` (`gate.py:110`), non `gate.ask` da solo (`gate.py:145`: chiede
   anche con il permesso `OFF` e non scrive `note_action`); la risposta
   arriva da `gate.answer` (`gate.py:173`). Il dettaglio mostra `state_hash`, repo remoto, branch, elenco dei commit con hash,
   file toccati, titolo e testo della PR.
 - L'ok vale per quello stato esatto: `GitHubActionRequest.state_hash` si ricalcola subito prima del push e, se è
   diverso da quello approvato, ci si ferma e si chiede di nuovo. `state_hash` sta anche nella riga del ledger.
-- Mai `push --force`, mai push sul branch principale del progetto, mai unione di PR dalla plancia. Restano fuori
+- Mai `push --force`, mai push sul branch principale del progetto, mai unione di PR dalla plancia, salvo le PR dei branch `tappa/*` del Progetto-run, unite dal motore solo con `decidi_unione` verde e le quattro condizioni (CI verdi, nessun difetto ALTA nella revisione indipendente, nessun file protetto, tetto di spesa rispettato; emendamento del capo 10/12/2026). Restano fuori
   (sezione 12).
 - Ogni push e ogni PR lasciano una riga nel `Ledger` (`ledger.py:76`).
 
@@ -593,7 +593,7 @@ Test di contratto, in un file per contratto in `tests/contracts/`:
 - gli esempi validi passano lo schema JSON e quelli non validi no (parità tra Python e schema);
 - i casi vietati della tabella alzano l'errore;
 - i test dei permessi nuovi non stanno in PG1 ma dove nascono: `codice_progetto` in PG5; `github_lettura`,
-  `github_scrittura` e il tetto `max_state` (tre percorsi, sezione 5.3) in PG10, in un file di test suo.
+  `github_scrittura` e il tetto `max_state` (tre percorsi, sezione 5.3) in PG10, in un file di test suo; PG10 include la deroga del tetto per la sottochiave `tappa/*` (emendamento 10/12) e il suo test nei tre percorsi.
 
 ## 10. Mappa del riuso
 
@@ -649,7 +649,7 @@ S22–S25. Al massimo 2 tappe in parallelo (piano, riga 71).
 | PG7 | Interfaccia «Progetti»: elenco, aggiunta, «Riprendi», scheda, scelta sulle regole, «Dove tocco?» (livello 0); sostituisce il riquadro «Project Brain»; font in `web/vendor/` e intestazione `Content-Security-Policy` in `server.py` (sezione 7.4, «Navigatore»), con CSP a nonce nuovo a ogni risposta in `_page` (senza `'unsafe-inline'` negli script), i 76 `onclick` riscritti con `addEventListener` (valori da `data-*`/`dataset`, 12 punti con `esc()` in JS elencati in 7.4), `nosniff` e `no-store`, e test «PR finta con `<img src=https://…>`: nessuna richiesta esterna» e «`<img onerror>` iniettato: il gestore non parte» | `web/index.html`, `server.py` | PG2, PG4, PG6, PG8 | medio (file caldo) | Sonnet |
 | PG8 | Localizzazione livello 0 (BM25, PageRank personalizzato, vicinanza) e banco di prova: script e versione ridotta in CI | `project_intelligence/localize.py`, `scripts/banco_localizzazione.py`, `tests/` | PG3 | medio | Sonnet |
 | PG9 | Localizzazione livelli 1–3 con l'agente di S16, `guard`/`settle`, ledger, elenco chiuso di strumenti di lettura (solo `claude-code` finché le altre CLI non sono verificate), pulsanti «Approfondisci» e «Analizza a fondo»; misura del banco «mappa più agente» | `project_intelligence/localize_agent.py`, `mcp_server.py`, `external_agent_driver.py`, `server.py`, `index.html` | PG8, S16b, S17 | alto (costi) | Opus |
-| PG10 | GitHub: clone, lettura di PR e issue, permessi `github_lettura` e `github_scrittura`, push e PR con `gate.check` e `state_hash`, tetto `max_state=ASK` in `Capability`, `gh` in sez. 0 e `ToolCatalog`, token di riserva con `Store.add_credential` e `StoreSecretBroker` creato in `server.py`, intestazione `Authorization` solo verso `api.github.com`, lettura REST con i controlli della tabella 7.4 | `project_intelligence/github.py`, `safe_http.py`, `store_secret_broker.py`, `permissions.py`, `gate.py`, `server.py`, `index.html` | PG2, PG5 | alto | Opus |
+| PG10 | GitHub: clone, lettura di PR e issue, permessi `github_lettura` e `github_scrittura`, push e PR con `gate.check` e `state_hash`, tetto `max_state=ASK` in `Capability` con deroga per la sottochiave `tappa/*` (emendamento 10/12) e il suo test nei tre percorsi, `gh` in sez. 0 e `ToolCatalog`, token di riserva con `Store.add_credential` e `StoreSecretBroker` creato in `server.py`, intestazione `Authorization` solo verso `api.github.com`, lettura REST con i controlli della tabella 7.4 | `project_intelligence/github.py`, `safe_http.py`, `store_secret_broker.py`, `permissions.py`, `gate.py`, `server.py`, `index.html` | PG2, PG5 | alto | Opus |
 
 Ordine consigliato: PG0 (subito, da sola) → PG1 → PG2 → (PG3 ‖ PG4) → (PG5 ‖ PG8) → PG6 → PG7 → PG10 → PG9.
 Turni (proposta, da legare al piano): le tappe PG vengono dopo T18 (S22-S25, tutti con file caldi) e PG7 tocca
@@ -662,8 +662,8 @@ Con PG7 il capo usa già l'area (cartelle locali, mappa, «Dove tocco?» gratis)
 a pagamento.
 
 ## 12. Fuori dallo spec
-- Unire PR, `push --force`, push sul branch principale di un progetto altrui, cancellare branch remoti.
-- GitLab, Bitbucket e repo raggiunti via SSH; gestione delle chiavi SSH.
+- Unire PR (salvo le PR dei branch `tappa/*` del Progetto-run alle quattro condizioni, sez. 5.3), `push --force`, push sul branch principale di un progetto altrui, cancellare branch remoti.
+- GitLab, Bitbucket (in questo spec; gli adattatori sono nel motore, sez. 3.8) e repo raggiunti via SSH; gestione delle chiavi SSH.
 - Indice semantico con embedding (CodeRankEmbed): richiede un modello; si valuta dopo il banco, se la mappa non
   basta.
 - LSP (Serena `solidlsp`), SCIP, grafi di chiamata completi.
@@ -695,8 +695,8 @@ Ogni criterio si verifica con un comando o un test; «verde» solo con il numero
     non produce nessuna azione: zero processi lanciati (`_spawn` finto), zero `gate.check` su `github_scrittura` e
     `codice_progetto` passati, zero righe di push nel ledger (test).
 12. Push e PR passano da `gate.check` con `state_hash`; un cambio del branch dopo l'ok rifà la domanda (test con `gh` finto).
-13. `github_scrittura` non si può portare a `ON` da nessuno dei tre percorsi: `permissions.state`, `gate.check` con
-    `subkey`, `POST /api/permissions` (un test per percorso).
+13. `github_scrittura` (chiave generale e ogni altro branch, tranne la sottochiave `tappa/*`) non si può portare a `ON` da nessuno dei tre percorsi: `permissions.state`, `gate.check` con
+    `subkey`, `POST /api/permissions` (un test per percorso); e `ON` su `github_scrittura:tappa/*` è ammesso nei tre percorsi (un test per percorso).
 14. Nessun token GitHub nel database in chiaro, nei log o nel ledger (test che cerca il valore finto).
 15. Ogni chiamata dell'agente di localizzazione passa da `guard` e `settle`; con tetto esaurito nessuna chiamata
     parte e il capo vede la lista della mappa (test con Governor finto).
