@@ -162,6 +162,7 @@ _data_dir: Path = PLANCIA / "data"
 _cache_paths: tuple[float, tuple[str, ...], list[Path]] | None = None
 _cache_valori: dict[str, tuple[int, int, frozenset[str]]] = {}
 _cache_letterali: tuple[float, int, str, frozenset[str]] | None = None
+_cache_pii: tuple[float, int, bool] | None = None
 _avviso_senza_archivio = False
 
 
@@ -186,10 +187,11 @@ def refresh() -> None:
     Va chiamata quando cambia un segreto (vault, impostazioni); senza, il valore
     nuovo entra nel filtro entro `CACHE_SECONDI`.
     """
-    global _cache_paths, _cache_letterali
+    global _cache_paths, _cache_letterali, _cache_pii
     with _lock:
         _cache_paths = None
         _cache_letterali = None
+        _cache_pii = None
         _cache_valori.clear()
 
 
@@ -525,11 +527,43 @@ def secrets() -> set[str]:
     return values
 
 
+def redazione_pii() -> bool:
+    """La manopola `redazione_pii` dell'archivio, valida `CACHE_SECONDI`.
+
+    Senza archivio e' spenta. Un guasto nella lettura ferma l'invio con `EgressError`.
+    """
+    global _cache_pii
+    now = time.monotonic()
+    with _lock:
+        store = _store
+        cached = _cache_pii
+        if cached and cached[1] == id(store) and now - cached[0] < CACHE_SECONDI:
+            return cached[2]
+    if store is None:
+        return False
+    try:
+        from . import permissions  # import tardivo: permissions importa egress
+
+        acceso = bool(permissions.setting(store, "redazione_pii"))
+    except Exception as exc:  # noqa: BLE001 - qualunque guasto ferma l'invio
+        LOG.error("filtro d'uscita: lettura di redazione_pii non riuscita (%s)", type(exc).__name__)
+        raise EgressError(
+            "il filtro d'uscita non riesce a leggere le impostazioni: invio fermato"
+        ) from exc
+    with _lock:
+        _cache_pii = (now, id(store), acceso)
+    return acceso
+
+
 def outbound(text: str | None, dest: str | None) -> str:
-    """Il testo pronto per uscire verso `dest`: segreti tolti, poi le credenziali riconoscibili."""
+    """Il testo pronto per uscire verso `dest`: segreti tolti, poi le credenziali riconoscibili.
+
+    Con `redazione_pii` accesa si mascherano anche i dati personali (`guardrails.redact`).
+    """
     if not text:
         return ""
     values = secrets()
+    pii = redazione_pii()
     removed = 0
     out = text
     if values:
@@ -542,6 +576,8 @@ def outbound(text: str | None, dest: str | None) -> str:
 
         out = pattern.sub(_sub, out)
     out = guardrails.redact_credentials(out)
+    if pii:
+        out = guardrails.redact(out)
     if removed:
         LOG.info("uscita verso %s: %d byte riservati tolti", dest or "?", removed)
     return out

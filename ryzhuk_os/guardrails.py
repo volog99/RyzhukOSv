@@ -20,7 +20,7 @@ from collections.abc import Mapping
 # Le credenziali riconoscibili dalla forma: un prefisso le annuncia. Valgono
 # sempre, anche nel filtro d'uscita (`egress.outbound`).
 _CREDENTIALS = (
-    (re.compile(r"\bBearer\s+[A-Za-z0-9._\-]{12,}\b"), "Bearer RIMOSSO"),
+    (re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/\-]{12,}=*"), "Bearer RIMOSSO"),
     (re.compile(r"X-Hub-Token:\s*\S+"), "X-Hub-Token: RIMOSSO"),
 )
 # I dati personali e gli esadecimali lunghi: redazione facoltativa

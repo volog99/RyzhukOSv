@@ -870,13 +870,13 @@ class Store:
             " updated_at = excluded.updated_at",
             (key, json.dumps(value, ensure_ascii=False), _now()),
         )
-        if key in egress.IMPOSTAZIONI_SEGRETE:
+        if key in egress.IMPOSTAZIONI_SEGRETE or key == "redazione_pii":
             egress.refresh()  # il valore nuovo entra subito nel filtro d'uscita
 
     def delete_setting(self, key: str) -> None:
         """Toglie una manopola: chi la legge torna al default (rollback)."""
         self._write("DELETE FROM settings WHERE key = ?", (key,))
-        if key in egress.IMPOSTAZIONI_SEGRETE:
+        if key in egress.IMPOSTAZIONI_SEGRETE or key == "redazione_pii":
             egress.refresh()
 
     def code_memory_root(self) -> Path | None:

@@ -198,3 +198,59 @@ def test_radici_che_falliscono_fermano_l_invio(tmp_path):
             egress.secrets()
     finally:
         egress.configure()
+
+
+IBAN = "IT60X0542811101000000123456"
+
+
+@pytest.fixture
+def archivio_pii(tmp_path):
+    from ryzhuk_os.store import Store
+
+    store = Store(tmp_path / "hub.sqlite3")
+    egress.configure(store=store, roots=lambda: [], data_dir=tmp_path / "d")
+    yield store
+    egress.configure()
+
+
+def test_redazione_pii_spenta_email_e_iban_intatti(archivio_pii):
+    testo = f"scrivi a {EMAIL}, iban {IBAN}, hash {SHA256}"
+    assert egress.outbound(testo, "prova") == testo
+    archivio_pii.set_setting("redazione_pii", False)
+    assert egress.outbound(testo, "prova") == testo
+
+
+def test_redazione_pii_accesa_maschera_email_e_iban(archivio_pii):
+    archivio_pii.set_setting("redazione_pii", True)
+    out = egress.outbound(f"scrivi a {EMAIL}, iban {IBAN} Bearer {BEARER_VALORE}", "prova")
+    assert EMAIL not in out and IBAN not in out and BEARER_VALORE not in out
+    assert "indirizzo@rimosso" in out and "IBAN-RIMOSSO" in out and "Bearer RIMOSSO" in out
+    archivio_pii.delete_setting("redazione_pii")
+    assert EMAIL in egress.outbound(f"scrivi a {EMAIL}", "prova")
+
+
+def test_redazione_pii_illeggibile_ferma_l_invio(tmp_path):
+    class Guasto(StoreFinto):
+        def setting(self, key):
+            if key == "redazione_pii":
+                raise OSError("archivio finto illeggibile")
+            return super().setting(key)
+
+    egress.configure(store=Guasto(), roots=lambda: [], data_dir=tmp_path / "d")
+    try:
+        with pytest.raises(egress.EgressError):
+            egress.outbound("testo", "prova")
+    finally:
+        egress.configure()
+
+
+def test_bearer_minuscolo_tolto():
+    assert guardrails.redact_credentials(f"bearer {BEARER_VALORE}") == "Bearer RIMOSSO"
+    assert guardrails.redact_credentials(f"BEARER {BEARER_VALORE} ok") == "Bearer RIMOSSO ok"
+
+
+def test_bearer_base64_tolto_per_intero():
+    token = "abc+DEF/ghi123+456/xyz=="
+    assert guardrails.redact_credentials(f"Bearer {token}") == "Bearer RIMOSSO"
+    esce = guardrails.redact_credentials(f"auth: Bearer {token}, fine")
+    assert esce == "auth: Bearer RIMOSSO, fine"
