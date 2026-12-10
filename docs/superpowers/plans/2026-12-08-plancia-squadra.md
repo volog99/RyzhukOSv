@@ -272,6 +272,7 @@ Non fanno parte delle 30 tappe S01–S25. Una PR ciascuna; tutte toccano `ryzhuk
   `data/token.txt`. Non dipende da S19.
 - **PG0b:** il resto della riga PG0 dello spec (`egress.outbound`, test AST `tests/test_egress_choke.py`, gate dei
   connettori, `sso`). Nel turno dopo T7. **Fatta il 10/12/2026**, divisa in tre PR (#44, #45, #47): PG0b-1 il filtro e il test AST; PG0b-2 era troppo grande per una PR rivedibile, quindi 2a (gate, sso, terminale) e 2b (cuciture).
+- **PG0c:** i due difetti lasciati da PG0b (hash mascherati con `redazione_pii`, login Google). **Fatta il 10/12/2026** (PR #54, #53), decisioni di Carlo da confermare dal capo (quaderno).
 - **S14c** (abbinamento del pannello con codice): dopo PG0b, decisione del 10/12/2026 da confermare dal capo (quaderno).
 - **PG1–PG10:** dopo S19 (dopo T18), con le dipendenze e l'ordine della tabella dello spec, sez. 11.
 
@@ -447,3 +448,5 @@ Non misurato, quindi fuori dai numeri sopra:
 | PG0b-1 | #45 | unita | 10/12/2026 | `egress.py` (`outbound`), test AST `tests/test_egress_choke.py` con `tests/uscite_approvate.json` e controllo di se stesso su `tests/fakes/egress_bypass.py`. Revisione con giri di correzione (padding base64); errori in `errori-pg0b-1.md` |
 | PG0b-2a | #44 | unita | 10/12/2026 | gate dei connettori con argomenti mascherati (B1), `sso.exchange` solo verso l'host dell'emittente (B13), test del terminale fuori recinto. Divisione: PG0b-2 in due PR piccole e rivedibili, 2a su gate/sso/terminale |
 | PG0b-2b | #47 | unita | 10/12/2026 | `outbound` cucito su provider, FIM, embedding, connettori, Telegram, avvisi ed events; `DA_CUCIRE` vuoto; `egress.configure` in `server.py`; `refresh` in `Store`; `egress.is_sensitive_name` condiviso con `hub.py`. Deviazione: `redact` solo con `redazione_pii` (spec 7.4); errori in `errori-pg0b-2b.md` |
+| PG0c-1 | #54 | unita | 10/12/2026 | con `redazione_pii` il filtro usa `guardrails.redact_personal`: esce intero solo il digest sha256 etichettato (lista permessa); `redact` invariato. Test `tests/contracts/test_egress_hash_pii.py`; errori in `errori.md` (90) |
+| PG0c-2 | #53 | unita | 10/12/2026 | SSO Google: `token_endpoint` ammesso se pubblicato in https dalla discovery dell'`issuer` configurato, riserva `RYZHUK_OS_OIDC_TOKEN_HOST`, niente redirect. Test `tests/test_pg0c_sso_google.py` |
