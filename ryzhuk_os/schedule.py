@@ -29,7 +29,8 @@ import uuid
 from zoneinfo import ZoneInfo
 
 from . import alerts, cognitive_service, permissions, pricing
-from .contracts.schedule import PRIORITIES
+from .contracts import encode_contract
+from .contracts.schedule import PRIORITIES, ScheduledJobRescheduled
 from .owner_inbox import InboxItem
 
 CONTROLLO = 20.0  # secondi fra due sguardi all'orologio
@@ -51,6 +52,10 @@ DEFAULT_USAGE = {"tokensIn": 800, "tokensOut": 400}
 
 def _usage() -> dict:
     return dict(DEFAULT_USAGE)
+
+
+def _utc_iso(ts: float) -> str:
+    return dt.datetime.fromtimestamp(ts, tz=dt.timezone.utc).isoformat()
 
 
 def _parse_deadline(deadline_utc: str) -> dt.datetime | None:
@@ -359,6 +364,17 @@ class Scheduler:
             self._apply_decision(row, decision, publish=False)
             self.store.update_schedule(row["id"], status="rescheduled")
             self.publish({"kind": "schedules", "schedules": self.store.schedules()})
+            # Evento di dominio sul bus interno della plancia: nessuna uscita.
+            self.publish(
+                encode_contract(
+                    ScheduledJobRescheduled(
+                        id=row["id"],
+                        previous_next_run_utc=_utc_iso(row["nextRun"]),
+                        new_next_run_utc=_utc_iso(decision["nextRun"]),
+                        reason="prezzo cambiato oltre il tetto: prossima finestra economica",
+                    )
+                )
+            )
             self._alert(
                 f"{self._agent_name(row)}: riprogrammato nella prossima finestra economica",
                 "attenzione",

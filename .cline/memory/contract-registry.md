@@ -511,6 +511,8 @@ Nota sugli eventi: in questo repository gli envelope evento registrati sono
 envelope generico); il registro dell'ecosistema usa `rz.event.envelope` per lo
 stesso `EventEnvelope`. La riconciliazione dei due nomi è una decisione del
 Director e non viene presa qui.
+Produttore di `rz.event.scheduled_job_rescheduled` (G1b): `schedule.py`, ramo di
+riprogrammazione in `_recompute_one`, sul bus interno della plancia (nessuna uscita di rete).
 
 ## 3. Componenti non registrate come contratto
 
