@@ -217,3 +217,108 @@ def test_cartelle_nascoste_e_dati_saltati(tmp_path):
         assert egress.outbound(ENV, "p") == ENV
     finally:
         egress.configure()
+
+
+def test_cartella_data_del_progetto_filtrata(tmp_path):
+    radice = tmp_path / "progetto"
+    _scrivi(radice / "sub" / "data" / ".env", f"K={ENV}\n")
+    egress.configure(store=None, roots=lambda: [radice], data_dir=tmp_path / "plancia" / "data")
+    try:
+        assert egress.outbound(ENV, "p") == RISERVATO
+    finally:
+        egress.configure()
+
+
+def test_cartella_data_della_plancia_non_riletta(tmp_path):
+    data = tmp_path / "plancia" / "data"
+    _scrivi(data / "chiave.pem", f"-----BEGIN PRIVATE KEY-----\n{PEM_RIGA}\n")
+    egress.configure(store=None, roots=lambda: [tmp_path / "plancia"], data_dir=data)
+    try:
+        assert egress.outbound(PEM_RIGA, "p") == PEM_RIGA
+    finally:
+        egress.configure()
+
+
+RISERVATO = "[riservato]"
+HOOK = "https://hooks.example.com/services/T000/AbCdEfGhIjKlMnOpQrStUv"
+VISIBILI = (
+    "configuration",
+    "Database",
+    "production",
+    "localhost",
+    "postgres",
+    "service_account",
+    "https://api.example.com/v1/items",
+    "https://accounts.google.com/o/oauth2/auth",
+    "example.com",
+)
+
+
+def test_commenti_e_valori_comuni_restano(tmp_path):
+    radice = tmp_path / "progetto"
+    _scrivi(
+        radice / ".env",
+        "# Database configuration\nDB_HOST=localhost\nAPP_ENV=production\n"
+        "export DB_ENGINE=postgres\nDB_PASSWORD=Segreto-Vero-123\n"
+        f"API_URL=https://api.example.com/v1/items\nHOOK={HOOK}\n",
+    )
+    _scrivi(
+        radice / "credentials.json",
+        '{\n "type": "service_account",\n'
+        ' "auth_uri": "https://accounts.google.com/o/oauth2/auth",\n'
+        f' "client_secret": "{JSON_SEGRETO}"\n}}\n',
+    )
+    _scrivi(radice / ".netrc", "machine example.com login mario password Netrc-Segreto-99\n")
+    _scrivi(radice / ".git-credentials", "https://mario:Git-Segreto-4567@example.com\n")
+    egress.configure(store=None, roots=lambda: [radice], data_dir=tmp_path / "d")
+    try:
+        visibile = " ".join(VISIBILI)
+        assert egress.outbound(visibile, "p") == visibile
+        for segreto in ("Segreto-Vero-123", HOOK, JSON_SEGRETO, "Netrc-Segreto-99"):
+            assert egress.outbound(f"a {segreto} b", "p") == f"a {RISERVATO} b", segreto
+        assert "Git-Segreto-4567" not in egress.outbound("Git-Segreto-4567", "p")
+    finally:
+        egress.configure()
+
+
+def test_registro_rotto_blocca_l_uscita(tmp_path):
+    _scrivi(tmp_path / "registro.key", "plain:%%%non-base64")
+    egress.configure(store=StoreFinto(), roots=lambda: [], data_dir=tmp_path)
+    try:
+        with pytest.raises(egress.EgressError) as err:
+            egress.outbound("testo", "p")
+        assert "Error" not in str(err.value)
+    finally:
+        egress.configure()
+
+
+def test_senza_archivio_un_solo_avviso(tmp_path, caplog):
+    egress.configure(store=None, roots=lambda: [], data_dir=tmp_path)
+    try:
+        with caplog.at_level(logging.WARNING, logger="ryzhuk_os.egress"):
+            egress.outbound("uno", "p")
+            egress.outbound("due", "p")
+        avvisi = [r for r in caplog.records if "senza archivio" in r.getMessage()]
+        assert len(avvisi) == 1
+    finally:
+        egress.configure()
+
+
+def test_valori_letterali_in_cache(ambiente, monkeypatch):
+    from ryzhuk_os import store
+
+    chiamate = []
+    vero = store.unseal
+
+    def conta(valore):
+        chiamate.append(valore)
+        return vero(valore)
+
+    monkeypatch.setattr(store, "unseal", conta)
+    egress.refresh()
+    egress.outbound("uno", "p")
+    egress.outbound("due", "p")
+    assert len(chiamate) == 1
+    egress.refresh()
+    egress.outbound("tre", "p")
+    assert len(chiamate) == 2

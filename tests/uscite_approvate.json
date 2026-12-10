@@ -577,7 +577,7 @@
  },
  {
   "file": "egress.py",
-  "funzione": "_literal_values",
+  "funzione": "_read_literals",
   "primitiva": "ryzhuk_os.store.unseal",
   "colonna": "solo locale",
   "voce": "",

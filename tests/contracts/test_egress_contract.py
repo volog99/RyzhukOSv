@@ -4,6 +4,8 @@ Un trasporto finto registra cio' che uscirebbe verso ogni voce non esente
 dell'inventario (A1-A7, B1-B2, B5-B7) dopo il filtro: nessun marcatore dei file
 sensibili finti, del vault, delle impostazioni, di `registro.key` e di
 `fernet.key` compare. Le cuciture nei chiamanti veri sono di PG0b-2.
+Limite dichiarato: il parametro `voce` e' solo un'etichetta, il trasporto finto e'
+lo stesso per tutte; la prova sulle uscite vere (criterio 28) resta a PG0b-2b.
 Solo cartelle temporanee: mai `data/` vera, nessuna rete.
 """
 

@@ -3,9 +3,10 @@
 `outbound(text, dest)` si chiama sul testo appena prima dell'invio, verso un
 modello o un servizio. Toglie, mettendo `[riservato]`:
 - i valori dei file sensibili (`files.is_sensitive`) delle radici note (la
-  cartella del progetto e quella della plancia): valori dopo `=`, `:` o spazio
-  lunghi almeno 8 caratteri, corpi PEM, e per i file senza struttura
-  `chiave=valore` ogni riga di almeno 8 caratteri;
+  cartella del progetto e quella della plancia, anche nelle loro `data/` tranne
+  quella della plancia): valori dopo `=` o `:` lunghi almeno 8 caratteri, corpi
+  PEM, righe senza separatori, nei JSON i valori delle chiavi sensibili; mai
+  commenti, valori comuni (`VALORI_COMUNI`) e URL senza credenziali;
 - come corrispondenze letterali, i valori del vault (`credential_secrets`),
   di `data/token.txt`, `data/assistant_peer_token.txt`, `data/fernet.key`,
   `data/registro.key` (forma protetta e valore dopo `unseal`) e delle
@@ -27,6 +28,7 @@ import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from . import files, guardrails
 
@@ -44,10 +46,62 @@ IMPOSTAZIONI_SEGRETE = (
 )
 FILE_DATI = ("token.txt", "assistant_peer_token.txt", "fernet.key")
 FILE_SIGILLATI = ("registro.key",)  # contenuto protetto con `store.seal`
-SALTATE = files.NASCOSTE | {".claude", ".mypy_cache", ".ruff_cache", ".pytest_cache"}
+# `data` si scende nelle radici del progetto; si salta solo la `data/` della plancia,
+# gia' letta per valori letterali da `_literal_values`.
+SALTATE = (files.NASCOSTE - {"data"}) | {".claude", ".mypy_cache", ".ruff_cache", ".pytest_cache"}
 MAX_FILE_VISTI = 20_000  # oltre, la cartella non si guarda tutta (limite dichiarato)
 MAX_BYTE_FILE = 256 * 1024
-CACHE_SECONDI = 5.0  # quanto vale l'elenco dei file sensibili prima di riguardare
+CACHE_SECONDI = 5.0  # quanto valgono elenco dei file sensibili e valori letterali
+# Valori di configurazione comuni: nei file sensibili non sono segreti, e toglierli
+# romperebbe il testo senza proteggere nulla.
+VALORI_COMUNI = frozenset(
+    {
+        "localhost",
+        "127.0.0.1",
+        "0.0.0.0",
+        "::1",
+        "production",
+        "development",
+        "staging",
+        "testing",
+        "postgres",
+        "postgresql",
+        "mysql",
+        "sqlite",
+        "sqlite3",
+        "mongodb",
+        "redis",
+        "true",
+        "false",
+        "none",
+        "null",
+        "debug",
+        "service_account",
+        "authorized_user",
+        "external_account",
+        "utf-8",
+    }
+)
+# Nei JSON si prendono solo i valori delle chiavi con questi pezzi di nome
+# (stessa idea di `contracts.code_memory._GENERIC_SECRET_ASSIGN`, copia piccola).
+CHIAVI_SENSIBILI = (
+    "secret",
+    "token",
+    "password",
+    "passwd",
+    "pwd",
+    "private",
+    "credential",
+    "apikey",
+    "api_key",
+    "api-key",
+    "bearer",
+    "authorization",
+    "key",
+)
+# Nelle righe senza `=` o `:` (formato `.netrc`) si prende solo la parola dopo queste.
+PAROLE_SEGRETE = ("password", "passwd", "token", "secret")
+MIN_SEGMENTO_URL = 16  # un pezzo di percorso cosi' lungo in un URL e' un segreto (webhook)
 
 PLANCIA = Path(__file__).resolve().parents[1]
 _SEPARATORI = re.compile(r"[=:\s]")
@@ -63,6 +117,8 @@ _roots: Callable[[], Iterable[Any]] = lambda: [PLANCIA]  # noqa: E731
 _data_dir: Path = PLANCIA / "data"
 _cache_paths: tuple[float, tuple[str, ...], list[Path]] | None = None
 _cache_valori: dict[str, tuple[int, int, frozenset[str]]] = {}
+_cache_letterali: tuple[float, int, str, frozenset[str]] | None = None
+_avviso_senza_archivio = False
 
 
 def configure(
@@ -71,19 +127,25 @@ def configure(
     data_dir: str | Path | None = None,
 ) -> None:
     """Aggancia archivio, radici note e cartella `data/`. Senza argomenti: i valori di base."""
-    global _store, _roots, _data_dir
+    global _store, _roots, _data_dir, _avviso_senza_archivio
     with _lock:
         _store = store
         _roots = roots or (lambda: [PLANCIA])
         _data_dir = Path(data_dir) if data_dir else PLANCIA / "data"
+        _avviso_senza_archivio = False
     refresh()
 
 
 def refresh() -> None:
-    """Dimentica l'elenco dei file sensibili: il prossimo invio riguarda le cartelle."""
-    global _cache_paths
+    """Dimentica file sensibili e valori letterali: il prossimo invio rilegge tutto.
+
+    Va chiamata quando cambia un segreto (vault, impostazioni); senza, il valore
+    nuovo entra nel filtro entro `CACHE_SECONDI`.
+    """
+    global _cache_paths, _cache_letterali
     with _lock:
         _cache_paths = None
+        _cache_letterali = None
         _cache_valori.clear()
 
 
@@ -98,12 +160,14 @@ def _radici() -> tuple[str, ...]:
     return tuple(out)
 
 
-def _sensitive_paths(radici: tuple[str, ...]) -> list[Path]:
+def _sensitive_paths(radici: tuple[str, ...], data_dir: Path) -> list[Path]:
     global _cache_paths
     now = time.monotonic()
+    plancia_data = os.path.normcase(str(Path(data_dir).resolve()))
+    chiave = radici + (plancia_data,)
     with _lock:
         cached = _cache_paths
-        if cached and cached[1] == radici and now - cached[0] < CACHE_SECONDI:
+        if cached and cached[1] == chiave and now - cached[0] < CACHE_SECONDI:
             return cached[2]
     found: list[Path] = []
     seen = 0
@@ -111,14 +175,18 @@ def _sensitive_paths(radici: tuple[str, ...]) -> list[Path]:
         if not os.path.isdir(radice):
             continue
         for d, dirs, names in os.walk(radice):
-            dirs[:] = [x for x in dirs if x not in SALTATE]
+            dirs[:] = [
+                x
+                for x in dirs
+                if x not in SALTATE and os.path.normcase(os.path.join(d, x)) != plancia_data
+            ]
             seen += len(names)
             found.extend(Path(d) / n for n in names if files.is_sensitive(n))
             if seen > MAX_FILE_VISTI:
                 LOG.warning("filtro d'uscita: %s ha troppi file, guardati i primi", radice)
                 break
     with _lock:
-        _cache_paths = (now, radici, found)
+        _cache_paths = (now, chiave, found)
     return found
 
 
@@ -149,13 +217,94 @@ def _strings(value: Any) -> Iterable[str]:
             yield from _strings(v)
 
 
+def _chiave_sensibile(nome: Any) -> bool:
+    n = str(nome).lower()
+    return any(p in n for p in CHIAVI_SENSIBILI)
+
+
+def _json_values(value: Any, sensibile: bool = False) -> Iterable[str]:
+    """Le stringhe che stanno sotto una chiave sensibile, a qualunque profondita'."""
+    if isinstance(value, str):
+        if sensibile:
+            yield value
+            yield from value.splitlines()
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            yield from _json_values(v, sensibile or _chiave_sensibile(k))
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            yield from _json_values(v, sensibile)
+
+
+def _url_values(value: str) -> set[str] | None:
+    """None se `value` non e' un URL; se lo e', i pezzi da togliere (vuoto: nessuno)."""
+    if any(c.isspace() for c in value):
+        return None
+    try:
+        parts = urlsplit(value)
+        password = parts.password
+    except ValueError:
+        return None
+    if not parts.scheme or not parts.netloc:
+        return None
+    out: set[str] = set()
+    if password:
+        out.update((value, password))
+    elif (
+        parts.query
+        or parts.fragment
+        or any(len(s) >= MIN_SEGMENTO_URL for s in parts.path.split("/"))
+    ):
+        out.add(value)
+    return out
+
+
+def _valori(raw: str) -> set[str]:
+    """Il valore pulito, se puo' essere un segreto: niente valori comuni, niente URL puliti."""
+    value = _pulito(raw)
+    if len(value) < MIN_VALORE or value.lower() in VALORI_COMUNI:
+        return set()
+    url = _url_values(value)
+    if url is not None:
+        return {u for u in url if len(u) >= MIN_VALORE}
+    return {value}
+
+
+def _dopo_parole(words: list[str]) -> set[str]:
+    """Formato `.netrc`: la parola dopo `password`, `token`..."""
+    out: set[str] = set()
+    for i, word in enumerate(words[:-1]):
+        if word.lower() in PAROLE_SEGRETE:
+            out |= _valori(words[i + 1])
+    return out
+
+
+def _valore_della_riga(line: str) -> str:
+    """Il valore di `chiave=valore` o `chiave: valore` (separatore della chiave)."""
+    eq = line.find("=")
+    if eq >= 0 and not any(c.isspace() for c in line[:eq].strip()):
+        return line[eq + 1 :]
+    col = line.find(":")
+    return line[col + 1 :] if col >= 0 else line[eq + 1 :]
+
+
 def values_from_text(text: str) -> set[str]:
-    """I valori da togliere che un file sensibile porta (regole della spec 7.4)."""
+    """I valori da togliere che un file sensibile porta (regole della spec 7.4).
+
+    JSON: solo i valori delle chiavi sensibili (`CHIAVI_SENSIBILI`). Righe di testo:
+    commenti saltati, il valore dopo `=` o `:`, righe senza separatori intere,
+    corpi PEM riga per riga; mai i valori comuni (`VALORI_COMUNI`) ne' gli URL
+    senza credenziali, segmenti lunghi o query.
+    """
     out: set[str] = set()
     try:
-        out.update(_strings(json.loads(text)))
+        data = json.loads(text)
     except ValueError:
-        pass
+        data = None
+    if isinstance(data, (dict, list)):
+        for v in _json_values(data):
+            out |= _valori(v)
+        return out
     in_pem = False
     for raw_line in text.splitlines():
         line = raw_line.strip()
@@ -164,17 +313,28 @@ def values_from_text(text: str) -> set[str]:
         if line.startswith("-----"):
             in_pem = "BEGIN" in line
             continue
-        first = _SEPARATORI.search(line)
-        if in_pem or first is None:
-            out.add(line)
+        if in_pem:
+            if len(line) >= MIN_VALORE:
+                out.add(line)
             continue
-        candidates = [line[first.end() :]]
-        for sep in ("=", ":"):
-            if sep in line:
-                candidates.append(line.rsplit(sep, 1)[1])
-        candidates.append(line.split()[-1])
-        out.update(_pulito(c) for c in candidates)
-    return {v for v in out if len(v) >= MIN_VALORE}
+        if line.startswith(("#", ";")) or (line.startswith("[") and line.endswith("]")):
+            continue
+        url = _url_values(line)
+        if url is not None:
+            out |= url
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        if _SEPARATORI.search(line) is None:
+            out |= _valori(line)
+            continue
+        if "=" in line or ":" in line:
+            value = _valore_della_riga(line)
+            out |= _valori(value)
+            out |= _dopo_parole(value.split())
+            continue
+        out |= _dopo_parole(line.split())
+    return out
 
 
 def _file_values(path: Path) -> frozenset[str]:
@@ -193,8 +353,8 @@ def _file_values(path: Path) -> frozenset[str]:
     return values
 
 
-def _literal_values(store: Any, data_dir: Path) -> set[str]:
-    from .store import unseal  # importazione tardiva: niente giri
+def _read_literals(store: Any, data_dir: Path) -> set[str]:
+    from . import store as archivio  # importazione tardiva: niente giri
 
     out: set[str] = set()
     for name in FILE_DATI:
@@ -205,26 +365,50 @@ def _literal_values(store: Any, data_dir: Path) -> set[str]:
         content = _read(data_dir / name).strip()
         if content:
             out.add(content)
-            out.add(unseal(content).strip())
+            out.add(archivio.unseal(content).strip())
     if store is not None:
-        try:
-            out.update(_strings(list(store.credential_secrets().values())))
-            for key in IMPOSTAZIONI_SEGRETE:
-                out.update(_strings(store.setting(key)))
-        except Exception as exc:  # noqa: BLE001 - qualunque guasto ferma l'invio
-            LOG.error("filtro d'uscita: lettura dei segreti non riuscita (%s)", type(exc).__name__)
-            raise EgressError(
-                "il filtro d'uscita non riesce a leggere le chiavi salvate: invio fermato"
-            ) from exc
+        out.update(_strings(list(store.credential_secrets().values())))
+        for key in IMPOSTAZIONI_SEGRETE:
+            out.update(_strings(store.setting(key)))
     return {v.strip() for v in out if v and len(v.strip()) >= MIN_LETTERALE}
+
+
+def _literal_values(store: Any, data_dir: Path) -> frozenset[str]:
+    """Valori letterali (vault, impostazioni, file di `data/`), validi `CACHE_SECONDI`.
+
+    La cache evita `unseal` (DPAPI) e letture dell'archivio a ogni invio. Qualunque
+    guasto nella lettura ferma l'invio con `EgressError`.
+    """
+    global _cache_letterali, _avviso_senza_archivio
+    now = time.monotonic()
+    chiave = (id(store), str(data_dir))
+    with _lock:
+        cached = _cache_letterali
+        if cached and cached[1:3] == chiave and now - cached[0] < CACHE_SECONDI:
+            return cached[3]
+        avvisa = store is None and not _avviso_senza_archivio
+        if avvisa:
+            _avviso_senza_archivio = True
+    if avvisa:
+        LOG.warning("filtro d'uscita senza archivio: le chiavi salvate non sono nel filtro")
+    try:
+        values = frozenset(_read_literals(store, data_dir))
+    except Exception as exc:  # noqa: BLE001 - qualunque guasto ferma l'invio
+        LOG.error("filtro d'uscita: lettura dei segreti non riuscita (%s)", type(exc).__name__)
+        raise EgressError(
+            "il filtro d'uscita non riesce a leggere le chiavi salvate: invio fermato"
+        ) from exc
+    with _lock:
+        _cache_letterali = (now, chiave[0], chiave[1], values)
+    return values
 
 
 def secrets() -> set[str]:
     """Tutti i valori che non devono uscire (per i test e per i controlli)."""
     with _lock:
         store, data_dir = _store, _data_dir
-    values = _literal_values(store, data_dir)
-    for path in _sensitive_paths(_radici()):
+    values = set(_literal_values(store, data_dir))
+    for path in _sensitive_paths(_radici(), data_dir):
         values.update(_file_values(path))
     return values
 
