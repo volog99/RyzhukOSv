@@ -611,7 +611,7 @@ class Mission:
                 + " tx="
                 + receipt.transaction_id
             )
-            return "ok: scritto " + path + " (sha256 " + receipt.after_sha256 + ")"
+            return "ok: scritto " + path + " (sha256: " + receipt.after_sha256 + ")"
         except (NativeEditError, EditConflict, PermissionError, OSError) as error:
             return "errore: scrivi_file: " + str(error)
 

@@ -66,6 +66,45 @@ def redact_credentials(text: str | None) -> str:
     return out
 
 
+# Lista permessa: un digest sha256 (esattamente 64 caratteri esadecimali)
+# subito dopo un'etichetta sha256 (`sha256`, `sha256_atteso`, `sha-256`) con
+# `:` o `=`, virgolette facoltative anche con barra, solo spazi o tab in mezzo.
+_SHA256_LABELED = re.compile(
+    r"(?i:\bsha-?256(?:_atteso)?)(?:\\?[\"'])?[ \t]*[:=][ \t]*(?:\\?[\"'])?"
+    r"[0-9a-fA-F]{64}\b"
+)
+_EMAIL = _PERSONAL[1]
+
+
+def redact_personal(text: str | None) -> str:
+    """Maschera i dati personali come `redact`, tranne il digest sha256 etichettato.
+
+    Per il filtro d'uscita (`egress.outbound` con `redazione_pii`): lo sha256 di
+    `leggi_file` (`sha256: <digest>`) deve tornare intero a `scrivi_file`
+    (`"sha256_atteso": "<digest>"`). Esce intero solo un digest di 64 caratteri
+    subito dopo un'etichetta sha256 con `:` o `=`, anche se contiene lunghe file
+    di cifre. Tutto il resto e' mascherato come da `redact`: SHA di git,
+    esadecimali nudi, valori senza etichetta (anche sotto una chiave di dict).
+    Prima l'email, cosi' un digest dentro un indirizzo sparisce con lui.
+    Le credenziali dalla forma non sono qui: `redact_credentials`.
+    """
+    out = _EMAIL[0].sub(_EMAIL[1], text or "")
+    parts = []
+    start = 0
+    for match in _SHA256_LABELED.finditer(out):
+        parts.append(_redact_segment(out[start : match.start()]))
+        parts.append(match.group(0))
+        start = match.end()
+    parts.append(_redact_segment(out[start:]))
+    return "".join(parts)
+
+
+def _redact_segment(text: str) -> str:
+    for pattern, replacement in _PERSONAL:
+        text = pattern.sub(replacement, text)
+    return text
+
+
 def blocked(text: str, extra: tuple[str, ...] = ()) -> list[str]:
     """Le regole violate, con un motivo leggibile. Vuota = tutto a posto.
 
