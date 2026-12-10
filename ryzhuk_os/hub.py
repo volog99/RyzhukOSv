@@ -96,19 +96,46 @@ _SENSITIVE_NAMES = frozenset(
         "session",
         "private",
         "signature",
+        "oauth",
+        "authentication",
     }
 )
+# Radici lunghe cercate come prefisso o suffisso dei nomi composti senza
+# separatori (`accesstoken`, `clientsecret`, `xapikey`); quelle corte (`key`,
+# `auth`, `pass`) no, altrimenti `keyword`, `author` e `passaggio` sparirebbero.
+_SENSITIVE_ROOTS = (
+    "token",
+    "secret",
+    "password",
+    "passwd",
+    "credential",
+    "cookie",
+    "apikey",
+    "privatekey",
+    "accesskey",
+    "passphrase",
+)
 _NAME_PARTS = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
+
+
+def _sensitive_part(part: str) -> bool:
+    for word in (part, part.rstrip("s")):
+        if word in _SENSITIVE_NAMES:
+            return True
+        if any(word.startswith(root) or word.endswith(root) for root in _SENSITIVE_ROOTS):
+            return True
+    return False
 
 
 def _sensitive_name(name: str) -> bool:
     """Vero se il nome intero o una sua parte e' sensibile.
 
-    Parti: separate da `_`, `-`, `.`, spazi e camelCase (`apiKey`, `X-Auth-Token`);
-    un plurale in `s` conta come il singolare. `author` o `keyword` non lo sono.
+    Parti: separate da `_`, `-`, `.`, spazi e camelCase (`apiKey`, `X-Auth-Token`),
+    in minuscolo; un plurale in `s` conta come il singolare. I composti senza
+    separatori si prendono con le radici lunghe. `author` o `keyword` non lo sono.
     """
     parts = [name.lower()] + [p.lower() for p in _NAME_PARTS.findall(name)]
-    return any(p in _SENSITIVE_NAMES or p.rstrip("s") in _SENSITIVE_NAMES for p in parts)
+    return any(_sensitive_part(p) for p in parts)
 
 
 def _mask_arguments(value, secrets: tuple[str, ...], depth: int = 0):

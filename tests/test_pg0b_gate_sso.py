@@ -155,7 +155,33 @@ def _detail_of(hub, agent, asked, arguments):
 
 @pytest.mark.parametrize(
     "name",
-    ["pwd", "api_key", "apiKey", "X-Auth-Token", "Authorization", "client.secret", "PIN", "jwt"],
+    [
+        "pwd",
+        "api_key",
+        "apiKey",
+        "X-Auth-Token",
+        "Authorization",
+        "client.secret",
+        "PIN",
+        "jwt",
+        # nomi composti senza separatori, anche in maiuscolo
+        "accesstoken",
+        "refreshtoken",
+        "apitoken",
+        "clientsecret",
+        "secretkey",
+        "privatekey",
+        "accesskey",
+        "xapikey",
+        "newpassword",
+        "oauth",
+        "authentication",
+        "setcookie",
+        "ACCESSTOKEN",
+        "CLIENTSECRET",
+        "OAUTH",
+        "user_accesstoken",
+    ],
 )
 def test_connettori_nomi_sensibili_per_parti(equipped, name):
     hub, agent, _fake, asked = equipped
@@ -197,6 +223,21 @@ def test_connettori_argomenti_annidati_profondissimi(equipped):
     detail = _detail_of(hub, agent, asked, deep)
     assert "VALORE-MARCATORE" not in detail
     assert len(fake.calls) == 1
+    # Prima del taglio: oltre MASK_DEPTH_MAX il resto e' [riservato].
+    masked = hub_mod._mask_arguments(deep, ())
+    level = 0
+    while isinstance(masked, dict):
+        masked = masked["livello"]
+        level += 1
+    assert masked == hub_mod.RESERVED
+    assert level == hub_mod.MASK_DEPTH_MAX + 1
+
+
+def test_connettori_annidamento_entro_il_limite_resta_visibile():
+    shallow: dict = {"fondo": "VALORE-MARCATORE"}
+    for _ in range(hub_mod.MASK_DEPTH_MAX):
+        shallow = {"livello": shallow}
+    assert "VALORE-MARCATORE" in str(hub_mod._mask_arguments(shallow, ()))
 
 
 def test_connettori_valori_delle_chiavi_custodite_mascherati(equipped):
