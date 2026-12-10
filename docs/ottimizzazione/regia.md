@@ -18,7 +18,7 @@ qui c'è come lavorare. Carlo (la sessione di progettazione) dirige i lavori; i 
 ## Regia
 - **Sei la regia, non scrivi codice.**
   - Ogni tappa va a un subagent `esecutore-tappa` nuovo in un worktree: TDD e PR aperta; non unisce.
-  - L'unione di una PR verde va a un subagent di tipo `unione-pr` (base leggera, haiku), mai a un agente generico.
+  - L'unione di una PR, dopo `revisore-pr` e CI verde, va a un subagent di tipo `unione-pr` (base leggera, haiku), mai a un agente generico.
   - Poi il diff va a `revisore-pr`.
   - Un difetto HIGH blocca.
 - **Modelli:**
