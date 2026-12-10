@@ -222,6 +222,9 @@ Lo spec tocca segreti, codice dei progetti e provider AI esterni. Ogni riga ha u
 
    Fino ad AS3b gli agenti esterni in contenitore non hanno rete e quindi non lavorano
    (tranne con un modello locale): AS4a e successive dipendono da AS3b.
+
+**Emendamento (decisione del capo, 10/12/2026, domanda 10).** Il progetto non è mai montato in scrittura per i modelli in Docker: ogni agente scrive solo nella sua copia separata (`git worktree`). L'unione nel progetto la fa un agente unificatore, mai il capo. L'unificatore unisce solo dopo una revisione indipendente e con la CI verde. Se il diff tocca file che l'host esegue (`.bat`/`.cmd`, `conftest.py`, hook e config di git, `.gemini/`, `.claude/`, `node_modules/.bin`, `pyproject.toml`) serve un secondo revisore indipendente.
+
 4. **Cancellazioni.** `git worktree remove` senza `--force`; con modifiche non salvate o commit non pubblicati si
    rifiuta e mostra l'elenco. Branch non uniti mai cancellati senza ok. Prima di eliminare: impronta nel registro.
    Mai in batch dalla regia o dal gestore. La regia può eliminare un ambiente solo se pulito (nessuna modifica non salvata, nessun commit non pubblicato), con livello predefinito «chiedi» (ok del capo); con modifiche non salvate elimina solo il capo con conferma; il gestore mai.

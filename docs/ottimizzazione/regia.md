@@ -1,7 +1,7 @@
 # Regole comuni delle sessioni di regia
 
 Valgono per ogni sessione avviata con `scripts/avvia-regia.sh`, che le accoda al brief. Il brief dice cosa fare;
-qui c'è come lavorare. Carlo (la sessione di progettazione) dirige i lavori; i piani li approva con il sì del capo finché vale la domanda 2 del quaderno.
+qui c'è come lavorare. Carlo (la sessione di progettazione) dirige i lavori; i piani li approva da solo (decisione del capo, 08/12 e 10/12/2026).
 
 ## A chi rispondi
 - Rispondi a Carlo (SendMessage verso «Carlo»), non al capo. Le domande di prodotto vanno a Carlo: non decidere tu, salvo la regola dell'ora qui sotto.
