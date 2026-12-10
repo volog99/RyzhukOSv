@@ -53,7 +53,7 @@ Un **nodo** è un punto di collegamento esterno, non un'uscita del codice: più 
 | Desktop (mouse e tastiera) | Locale | B12 | permessi `mouse`/`tastiera` non spenti |
 | Accesso SSO | Servizi | B13 | SSO configurato |
 
-I **gruppi** servono alla disposizione (sezione 7): modelli in alto, agenti e strumenti a lato, canali in basso, locale a sinistra. Le **linee nodo-nodo** si disegnano solo dove c'è un legame reale nei dati (decisione del capo, 10/12/2026): due nodi sono uniti se una stessa richiesta li attraversa davvero in sequenza, non per decorazione. La catena nasce in un punto preciso: nel `hub` (o dove il risultato di `Connector._send` entra nei messaggi di `providers.run`) si chiama `meter.chain(nodo_connettore, nodo_provider)`; il gancio è in MC3 (sezione 11). Le linee decorative sono vietate: ogni linea ha un contatore dietro.
+I **gruppi** servono alla disposizione (sezione 7): modelli in alto, agenti e strumenti a lato, canali in basso, locale a sinistra. Le **linee nodo-nodo** si disegnano solo dove c'è un legame reale nei dati (decisione del capo, 10/12/2026): due nodi sono uniti se una stessa richiesta li attraversa davvero in sequenza, non per decorazione. La catena nasce in un punto preciso: `hub.py:1158`, subito dopo `connector.call`, si chiama `meter.chain(nodo del connettore, nodo del provider dell'agente)`; il gancio è in MC3a (sezione 11). Le linee decorative sono vietate: ogni linea ha un contatore dietro.
 
 **Relazione uscita → nodi.** Un'uscita può alimentare più nodi: il nodo si risolve **dal punto di chiamata** (per A1, dal provider della chiamata). A2 e A3 stanno solo nel nodo «Agenti CLI e browser». Ogni ID ha almeno un nodo e una regola di risoluzione scritta nella tabella.
 
@@ -63,7 +63,7 @@ Le uscite **C** (sole letture), **D** (senza chiamanti) ed **E** (processi local
 
 Contratti: `ryzhuk_os/contracts/connection_map.py` e `schemas/contracts/connection-map.schema.json` (come gli altri file di `schemas/contracts/`); test in `tests/contracts/`; registro in `.cline/memory/contract-registry.md` e `scripts/verify_contract_registry.py`.
 
-**Regola d'oro: la mappa conosce solo destinazione, direzione, quantità e tempo. Mai il valore, mai il testo, mai l'indirizzo completo.** Un indirizzo può portare un segreto (il token del bot di Telegram sta nel percorso, `channels.py:62`): quindi la destinazione si risolve in un `node_id` della tabella dei nodi **dal punto di chiamata**, non dall'URL; se un URL non è in tabella il nodo è «sconosciuto» (arancione, con il solo dominio registrabile (eTLD+1) e non il nome host intero, che può contenere identificativi di tunnel o webhook; senza percorso né parametri) e il test di scansione lo segnala.
+**Regola d'oro: la mappa conosce solo destinazione, direzione, quantità e tempo. Mai il valore, mai il testo, mai l'indirizzo completo.** Un indirizzo può portare un segreto (il token del bot di Telegram sta nel percorso, `channels.py:62`): quindi la destinazione si risolve in un `node_id` della tabella dei nodi **dal punto di chiamata**, non dall'URL; se un URL non è in tabella il nodo è «sconosciuto» (arancione, con il solo dominio registrabile (eTLD+1, calcolato con la Public Suffix List copiata come file di dati nel pacchetto e un parser minimo, senza libreria nuova: sezione 4) e non il nome host intero, che può contenere identificativi di tunnel o webhook; senza percorso né parametri) e il test di scansione lo segnala.
 
 **Misuratore** nuovo: `ryzhuk_os/connection_meter.py`, un solo oggetto in memoria con una piccola API:
 - `sent(node, module, nbytes, redacted=0)`: byte usciti dopo il filtro, quanti valori ha tolto il filtro;
@@ -98,7 +98,7 @@ Modulo `connection_map.py` (servizio) e rotte sottili in `server.py`, **solo del
 | `GET /api/connessioni/<nodo>` | dettaglio: cosa esce (tipi e quantità, mai testo), cosa entra, byte totali oggi e nel mese, valori redatti (numero), ultimo contatto, latenza (mediana e p95 degli ultimi 15 min), errori per tipo, spesa del mese, moduli da cui passa |
 | `GET /api/connessioni/<nodo>/serie` | serie a secchi (minuto, ora) per il piccolo grafico del pannello |
 
-Evento dal vivo `connections.tick` sul flusso esistente (`server.py:_events`, `:6111`), **un messaggio ogni 2 secondi** solo se almeno un nodo è cambiato, con i soli archi cambiati; la pagina non fa polling. `SUBSCRIBERS` (`server.py:245`) sono tutte le plance, anche non amministratori: il tick parte **solo dopo un `GET /api/connessioni` recente (meno di 30 s) di un admin** e porta solo numeri e id di nodo; altrimenti non si compone. Errori in italiano con codice stabile.
+Evento dal vivo `connections.tick` sul flusso esistente (`server.py:_events`, `:6111`), **un messaggio ogni 2 secondi** solo se almeno un nodo è cambiato, con i soli archi cambiati; la pagina non fa polling. `server.publish` (`server.py:263`) manda a tutti i `SUBSCRIBERS` (`:245`), anche non amministratori: **scelta, il tick non porta valori sensibili**. Porta solo numeri (byte, conteggi) e id di nodo, come tutta la mappa (regola d'oro), e parte solo dopo un `GET /api/connessioni` recente (meno di 30 s) di un admin; senza quel `GET` non si compone nessun tick. Motivo: un SSE dedicato con `is_admin` obbligherebbe a toccare `server.py` più del necessario, mentre numeri e id di nodo non rivelano nulla oltre al fatto che il traffico c'è; l'abbonato non admin può quindi vedere il tick quando un admin ha la pagina aperta, ma mai altro. Errori in italiano con codice stabile.
 
 **Cosa può vedere il pannello (privacy).** «Cosa esce» è una **descrizione fissa per tipo di uscita** (per esempio «prompt e messaggi della conversazione», «argomenti degli strumenti», «testo degli avvisi»), scritta nella tabella dei nodi a partire dalla colonna «Contenuto» della tabella delle uscite, mai il contenuto vero; accanto i **byte** e il **numero di valori redatti**. L'«ultimo contatto» è un'ora, la latenza un numero, l'errore un tipo: nessun testo libero entra nel pannello. Un test (criterio 11) lo prova con un segreto finto.
 
@@ -118,7 +118,7 @@ Evento dal vivo `connections.tick` sul flusso esistente (`server.py:_events`, `:
 | Byte e conteggi (usciti, entrati, valori redatti) | ganci su `providers._open` (`:298`), `Connector._send` (`:178`), ecc. (sezione 4) → `connection_meter` (nuovo, verificato in MC1); conteggio redazioni da `egress.outbound` (`egress.py:559`) | solo numeri; mai valore né testo; il misuratore non blocca | 3, 8, 11 |
 | Nome host sconosciuto | punto di chiamata → nodo «sconosciuto» | solo eTLD+1, mai percorso, parametri o nome host intero | 11, 12 |
 | `connection_totals` | tabella nello `Store` (`store.py`, nuova in MC1) | colonne solo numeriche e id di nodo | 11, 18 |
-| Evento `connections.tick` | `server.publish` (`server.py:263`) → tutti gli abbonati di `/events`, che controlla solo host e `TOKEN`, non `is_admin` | parte solo dopo un `GET /api/connessioni` recente di un admin; porta solo numeri e id di nodo | 11, 14 |
+| Evento `connections.tick` | `server.publish` (`server.py:263`) → tutti gli abbonati di `/events`, che controlla solo host e `TOKEN`, non `is_admin` | parte solo dopo un `GET /api/connessioni` recente di un admin; porta solo numeri e id di nodo, quindi può arrivare anche a non admin senza rivelare nulla | 11, 14 |
 | Spesa per nodo | `Ledger.write_cost` (`ledger.py:184`), tabella `cost_ledger` (`store.py:289`), campo `provider` | solo importi e identificativi; letta nel riquadro di dettaglio | 6, 11 |
 
 ## 7. Interfaccia
@@ -149,14 +149,14 @@ La mappa non costa denaro. Memoria: al massimo `nodi × 900 secchi × 6 numeri` 
 9. **Il misuratore non apre la rete e non tiene lock durante la chiamata** (test con spie sul lock del `Store` e su `socket`).
 10. **Nodi spenti:** un connettore non avviato, Ollama spento e un canale senza token risultano `acceso=false` senza nessuna chiamata di rete (socket finto e `httpx` finto: zero connessioni; `installed_models` non è chiamata da `node_state()`).
 11. **Privacy:** con un segreto finto nel prompt e nell'URL, nessuna risposta di `/api/connessioni*`, nessuna tabella `connection_totals` e nessun evento `connections.tick` contiene il segreto, il testo, un percorso d'URL o un nome di file; il Telegram con token nel percorso è un nodo «Telegram», senza token.
-12. **Host sconosciuto:** una richiesta a un host non in tabella crea un nodo «sconosciuto» con il solo dominio registrabile (eTLD+1), e il test di scansione lo segnala.
+12. **Host sconosciuto:** una richiesta a un host non in tabella crea un nodo «sconosciuto» con il solo dominio registrabile (eTLD+1); il parser dà `example.co.uk` per `a.b.example.co.uk`, `example.com` per `x.example.com`, e un nome host intero con identificativo di tunnel non compare; il file `.dat` e il parser portano `# Adattato da tldextract` e `THIRD_PARTY_NOTICES.md` ha la riga; il test di scansione lo segnala.
 13. **Rotte:** rifiutano chi non è amministratore; sono sottili e chiamano il servizio con `actor`; `GET /api/connessioni/<nodo>` ha tutti i campi richiesti dal capo (cosa esce, cosa entra, byte, valori redatti, ultimo contatto, latenza, errori, spesa, modulo).
-14. **Evento dal vivo:** `connections.tick` esce al massimo ogni 2 s, solo se qualcosa è cambiato, e solo dopo un `GET /api/connessioni` di un admin negli ultimi 30 s (un abbonato non admin non riceve nulla); riconnettendosi il client riceve lo stato completo.
+14. **Evento dal vivo:** `connections.tick` esce al massimo ogni 2 s, solo se qualcosa è cambiato, e solo dopo un `GET /api/connessioni` di un admin negli ultimi 30 s; senza un `GET` admin recente non esce nessun tick; il tick, anche se un abbonato non admin lo riceve, ha solo chiavi numeriche e id di nodo (verificato sullo schema, con un segreto finto nel prompt e nell'URL assente); riconnettendosi il client riceve lo stato completo.
 15. **Pagina:** ambra in uscita e azzurro in entrata (classi e attributi verificati nel DOM), spessore monotono rispetto al traffico, nodi spenti grigi con linea tratteggiata, etichette «↑/↓» sopra ogni linea, pannello al passaggio del mouse e al focus; con `prefers-reduced-motion` nessuna animazione; vista elenco con le stesse cifre (suite del browser, `scripts/run_browser_suite.py`).
 16. **Limite dichiarato:** con una CLI esterna finta che esce da sola, il nodo mostra «traffico della CLI non misurabile» e non zero.
 17. **Costo di CPU:** 10.000 chiamate finte con i ganci restano entro una soglia fissata nel test; nessun test apre la rete o `data/`; nessuna nuova dipendenza in `pyproject.toml`.
 18. **Conservazione:** le righe di `connection_totals` più vecchie di 90 giorni (orologio finto) sono tolte all'avvio.
-19. **Catene:** una catena finta (`chain(connettore, provider)`) disegna un arco nodo-nodo con il suo contatore; senza catena non c'è nessuna linea nodo-nodo.
+19. **Catene:** con un hub finto, un connettore finto e un provider finto, una chiamata di strumento dal punto `hub.py:1158` crea l'arco connettore → provider con il suo contatore; senza catena non c'è nessuna linea nodo-nodo.
 
 ## 10. Rapporto con le altre spec
 
@@ -169,8 +169,8 @@ La mappa non costa denaro. Memoria: al massimo `nodi × 900 secchi × 6 numeri` 
 | Tappa | Contenuto | Dipende da | Modello / rischio |
 |---|---|---|---|
 | MC0 | Contratti `connection_map`, schema, registro; `connection_nodes.py` dalla tabella delle uscite con il test che la confronta (criteri 1, 2, 12) | spec approvata | Sonnet / basso |
-| MC1 | `connection_meter.py` (secchi, totali per ora, tabella nello `Store`, pulizia a 90 giorni) e contatore dei valori redatti in `egress.py` (criteri 7, 8, 9, 18) | MC0 | Sonnet / medio |
-| MC2 | Ganci in **uscita** e **entrata** sui punti di A1-A9 (modelli e Ollama): `_open`, `run`, `embeddings`, `completion` (criteri 3, 4, 5) | MC1 | Opus / medio (percorso caldo) |
+| MC1 | `connection_meter.py` (secchi, totali per ora, tabella nello `Store`, pulizia a 90 giorni), contatore dei valori redatti in `egress.py`, e `public_suffix.py` con la Public Suffix List come file di dati nel pacchetto (parser minimo `# Adattato da tldextract`, riga in `THIRD_PARTY_NOTICES.md`) (criteri 7, 8, 9, 12, 18) | MC0 | Sonnet / medio |
+| MC2 | Ganci in **uscita** e **entrata** sui punti di A1 e A4-A9 (modelli e Ollama, ciascuno con il suo file:riga della tabella: `providers.py:1233` per A4, `role_eval.py:349` per A8, `eval_golden.py:55` per A9, più `_open`, `run`, `embeddings`, `completion`); A2 e A3 solo in MC4 (criteri 3, 4, 5) | MC1 | Opus / medio (percorso caldo) |
 | MC3a | Ganci su B1-B4: connettori, server MCP, assistente locale, e la catena `chain()` (criteri 3, 4, 5, 19) | MC2 | Sonnet / medio |
 | MC3b | Ganci su B5-B9 e B13: Telegram, avvisi, webhook, telemetria, A2A, SSO (criteri 3, 4, 5, 11) | MC3a | Sonnet / medio |
 | MC4 | Ganci su B10-B12 e agenti CLI/browser con il limite «non misurabile»; spesa per nodo e stato acceso/spento (criteri 6, 10, 16) | MC3b | Sonnet / medio |
@@ -179,13 +179,14 @@ La mappa non costa denaro. Memoria: al massimo `nodi × 900 secchi × 6 numeri` 
 
 MC2 tocca il percorso di ogni chiamata ai modelli: revisione indipendente del diff e prova di prestazioni (criterio 17). Ogni tappa porta il suo test e aggiorna `docs/roadmap.md`.
 
-## 12. Decisioni del capo e domanda aperta
+## 12. Decisioni di Carlo
 
-**Decise dal capo il 10/12/2026:**
+**Decise da Carlo il 10/12/2026 (il capo può cambiarle):**
 
 1. **Nodi dei provider:** un nodo per provider (non un solo nodo «Modelli remoti»).
 2. **Linee nodo-nodo:** solo dove una richiesta attraversa davvero due nodi (sezione 3); niente linee decorative.
 3. **Conservazione:** totali orari tenuti 90 giorni.
 4. **Spesa:** nel riquadro di dettaglio, non sull'etichetta della linea.
+5. **Traffico delle CLI esterne:** «non misurabile» fino ad AS3b; il proxy di uscita resta nella sua spec e non si anticipa.
 
-**Domanda aperta.** **Traffico delle CLI esterne.** Fino ad AS3b la mappa dice «non misurabile» per le CLI di agenti. Basta (consigliato), oppure vuoi anticipare il proxy?
+Nessuna domanda aperta.
