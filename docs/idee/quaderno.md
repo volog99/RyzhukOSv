@@ -4,6 +4,7 @@ Idee, decisioni del capo e domande aperte delle conversazioni di progettazione. 
 voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`.
 
 ## Decisioni
+- **10/12/2026 — Domanda senza risposta per 1 ora:** la regia la scrive in testo con opzioni numerate, lancia un timer a +1 ora e, allo scatto, decide come il capo (da confermare) e prosegue in modalità notte; restano esclusi segreti, cancellazioni, storia, dipendenze e cambi di regole. Regola in `docs/ottimizzazione/regia.md`.
 - **08/12/2026 — Obiettivo: solo uso personale.** Niente vendita: `ROADMAP-PREZZO` non è più un obiettivo.
 - **08/12/2026 — Traguardo «finito»:** nucleo (incarico dalla plancia, modello vero, approvazione delle modifiche,
   ferma/riprendi, costi) + agenti di codice esterni pilotati (Goose, Cline, OpenHands, Claude Code) + più agenti
