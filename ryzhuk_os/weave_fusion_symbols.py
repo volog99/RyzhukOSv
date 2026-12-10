@@ -94,7 +94,7 @@ def _target_names(node) -> list[str]:
 def _python_symbols(text: str) -> tuple[Symbol, ...] | None:
     try:
         tree = ast.parse(text)
-    except (SyntaxError, ValueError):
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
         return None
     found: list[Symbol] = []
 

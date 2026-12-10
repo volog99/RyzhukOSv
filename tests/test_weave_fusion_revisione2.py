@@ -83,3 +83,19 @@ def test_il_pack_senza_get_language_cache_only_va_in_serie(monkeypatch):
         assert symbols.parse_symbols("src/a.js", "let a = 1;\n").symbols is None
     finally:
         symbols._PARSERS.clear()
+
+
+def test_annidamento_patologico_manda_il_file_in_serie():
+    deep = enc("x = " + "-" * 100000 + "1\n")
+    base = enc("x = 1\n")
+    assert symbols._python_symbols(deep.decode()) is None
+    _r, item = run("src/m.py", base, deep, base)
+    assert item is not None
+
+
+def test_ricorsione_nel_parser_python_restituisce_none(monkeypatch):
+    def boom(_text):
+        raise RecursionError
+
+    monkeypatch.setattr(symbols.ast, "parse", boom)
+    assert symbols._python_symbols("x = 1\n") is None
