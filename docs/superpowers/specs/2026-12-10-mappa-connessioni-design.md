@@ -1,6 +1,6 @@
 # Mappa delle connessioni — spec di design (10/12/2026)
 
-Stato: **da approvare**. L'idea e l'anteprima sono approvate dal capo; il disegno qui sotto no, e ha una domanda aperta (sezione 12); le decisioni del 10/12/2026 sono scritte lì. Fase 3 del flusso (solo documenti, niente codice). Fonte dell'elenco dei nodi: `docs/superpowers/specs/2026-12-09-progetti-uscite.md` (A1-A9, B1-B13).
+Stato: **da approvare**. L'idea e l'anteprima sono approvate dal capo; il disegno qui sotto no, e non ha nessuna domanda aperta; le decisioni del 10/12/2026 sono nella sezione 12. Fase 3 del flusso (solo documenti, niente codice). Fonte dell'elenco dei nodi: `docs/superpowers/specs/2026-12-09-progetti-uscite.md` (A1-A9, B1-B13).
 
 ## 1. Scopo e scelte del capo
 
@@ -86,7 +86,7 @@ Il gancio è un **adattatore** (`meter.wrap_response(node, module, response)`), 
 
 **Modulo da cui passa**: ogni gancio dichiara il nome del modulo (`providers`, `connectors`, `channels`, …) come costante; è un'etichetta fissa, non un percorso di file.
 
-**Accesi/spenti.** La funzione `node_state()` per nodo legge dal `Store`, da `connectors.get` e dall'ultimo `done()` del misuratore (ultimo contatto e ultimo esito) **senza nessuna chiamata di rete**, nemmeno `providers.installed_models` (`providers.py:1233-1235`, `httpx.get` con timeout 3 s): accesso = configurato; il «colore» ambra/azzurro è del traffico, il grigio è «spento».
+**Accesi/spenti.** La funzione `node_state()` per nodo legge dal `Store`, da `connectors.get` e dall'ultimo `done()` del misuratore (ultimo contatto e ultimo esito) **senza nessuna chiamata di rete**, nemmeno `providers.installed_models` (`providers.py:1223`, `httpx.get` con timeout 3 s): accesso = configurato; il «colore» ambra/azzurro è del traffico, il grigio è «spento».
 
 ## 5. API e rotte
 
@@ -125,7 +125,13 @@ Evento dal vivo `connections.tick` sul flusso esistente (`server.py:_events`, `:
 
 Pagina «Mappa» nel menu (`web/index.html:1296`, `renderMenu` `:7816`); HTML, CSS e JS a mano nello stesso file; **nessuna libreria**.
 - **Disegno SVG a mano**: un `<svg viewBox>` che si adatta alla finestra; il nodo centrale al centro; i nodi esterni su un cerchio, ordinati per gruppo (modelli in alto, strumenti e agenti a lato, canali in basso, locale a sinistra); le linee sono `<path>` curve; lo spessore va da 1 a 8 px con scala logaritmica sui byte al secondo degli ultimi 5 s, con una soglia minima visibile (una linea ferma ma accesa resta sottile, non sparisce); ambra in uscita (`#e0a030`), azzurro in entrata (`#4aa8e8`), grigio per i nodi spenti e per le linee senza traffico. Le due direzioni di un nodo sono **due linee affiancate** (una ambra, una azzurra), non una linea sola di due colori.
-- **Animazione**: piccoli punti che scorrono sulle linee con traffico (solo CSS `stroke-dashoffset`, velocità proporzionale al traffico); con `prefers-reduced-motion` niente animazione, restano spessore e numeri.
+- **Animazione**: vedi lo stile qui sotto (particelle sulle linee con traffico recente); con `prefers-reduced-motion` niente animazione, restano spessore, cifre e forme.
+- **Stile hi-tech (decisione del capo 9.1, 10/12/2026; anteprima v3 approvata) - requisito.** Tema scuro quasi nero, testo chiaro, accenti netti, cifre in carattere monospace. Regola madre: **ogni effetto ha un trigger** (traffico, richiesta, errore, hover, clic) **e una voce nella legenda**; **a riposo niente si muove**, mai luci senza motivo. Colori: uscita viola `#C4B5FD`, entrata ciano, degradato `#FFB949`, errore rosso; non sono l'unico segnale (cerchio contro rombo, ↑/↓, stile del tratto). Sostituiscono ambra e azzurro scritti sopra.
+  - **Particelle:** la curva volume-velocità è copiata da Vizceral, `src/base/connectionView.js` righe ~376-398 (Netflix, **Apache-2.0**; riga di provenienza `# Adattato da Netflix/vizceral src/base/connectionView.js (Apache-2.0)` nel codice e in `THIRD_PARTY_NOTICES.md`). Al massimo **12 particelle per linea**; si muovono solo se la linea ha avuto traffico negli **ultimi 5 s**.
+  - **Errori:** una richiesta fallita è un **rombo rosso** (le riuscite sono cerchi). Soglie come Kiali: nodo/linea **degradato** con errori >0%, **fallito** da 10%; **nessun giudizio sotto 20 richieste** nella finestra (resta neutro).
+  - **Anello segmentato per nodo:** tre archi proporzionali, riusciti, lenti, errori.
+  - **Zoom e dettaglio:** zoom con la rotella e pulsanti **+/−**; **tre livelli di dettaglio** (solo nodi; nodi e cifre; nodi, cifre e particelle ed etichette).
+  - **Comandi e accessibilità:** pulsante **«Pausa dal vivo»** (congela disegno e cifre senza fermare la raccolta), **legenda** sempre raggiungibile, uso completo da **tastiera** (frecce tra i nodi, Invio per fissare il pannello, `+`/`−` per lo zoom, Esc per chiudere), `prefers-reduced-motion` rispettato, e per le CLI esterne la scritta **«non misurabile»** al posto di numeri inventati.
 - **Etichette** sopra ogni linea: «↑ x/s ↓ y/s» in byte, kB o MB al secondo.
 - **Pannello di dettaglio** al passaggio del mouse (e al focus da tastiera, e al tocco): si apre accanto al nodo o alla linea con cosa esce, cosa entra, byte (oggi e mese), valori redatti, ultimo contatto, latenza, errori, spesa, modulo da cui passa; un pulsante per fissare il pannello (il mouse può uscire dal nodo).
 - **Aggiornamento** dal flusso eventi: la pagina aggiorna solo gli archi cambiati; senza connessione al flusso mostra «dati fermi alle HH:MM».
@@ -149,14 +155,15 @@ La mappa non costa denaro. Memoria: al massimo `nodi × 900 secchi × 6 numeri` 
 9. **Il misuratore non apre la rete e non tiene lock durante la chiamata** (test con spie sul lock del `Store` e su `socket`).
 10. **Nodi spenti:** un connettore non avviato, Ollama spento e un canale senza token risultano `acceso=false` senza nessuna chiamata di rete (socket finto e `httpx` finto: zero connessioni; `installed_models` non è chiamata da `node_state()`).
 11. **Privacy:** con un segreto finto nel prompt e nell'URL, nessuna risposta di `/api/connessioni*`, nessuna tabella `connection_totals` e nessun evento `connections.tick` contiene il segreto, il testo, un percorso d'URL o un nome di file; il Telegram con token nel percorso è un nodo «Telegram», senza token.
-12. **Host sconosciuto:** una richiesta a un host non in tabella crea un nodo «sconosciuto» con il solo dominio registrabile (eTLD+1); il parser dà `example.co.uk` per `a.b.example.co.uk`, `example.com` per `x.example.com`, e un nome host intero con identificativo di tunnel non compare; il file `.dat` e il parser portano `# Adattato da tldextract` e `THIRD_PARTY_NOTICES.md` ha la riga; il test di scansione lo segnala.
+12. **Host sconosciuto:** una richiesta a un host non in tabella crea un nodo «sconosciuto» con il solo dominio registrabile (eTLD+1); il parser dà `example.co.uk` per `a.b.example.co.uk`, `example.com` per `x.example.com`, e un nome host intero con identificativo di tunnel non compare; il file `.dat` è in `package-data` di `pyproject.toml`; il file e il parser portano `# Adattato da tldextract`; `THIRD_PARTY_NOTICES.md` ha la riga della Public Suffix List (Mozilla, MPL-2.0, provenienza: publicsuffix.org); il test di scansione lo segnala. La licenza è solo un'annotazione, non una condizione.
 13. **Rotte:** rifiutano chi non è amministratore; sono sottili e chiamano il servizio con `actor`; `GET /api/connessioni/<nodo>` ha tutti i campi richiesti dal capo (cosa esce, cosa entra, byte, valori redatti, ultimo contatto, latenza, errori, spesa, modulo).
 14. **Evento dal vivo:** `connections.tick` esce al massimo ogni 2 s, solo se qualcosa è cambiato, e solo dopo un `GET /api/connessioni` di un admin negli ultimi 30 s; senza un `GET` admin recente non esce nessun tick; il tick, anche se un abbonato non admin lo riceve, ha solo chiavi numeriche e id di nodo (verificato sullo schema, con un segreto finto nel prompt e nell'URL assente); riconnettendosi il client riceve lo stato completo.
-15. **Pagina:** ambra in uscita e azzurro in entrata (classi e attributi verificati nel DOM), spessore monotono rispetto al traffico, nodi spenti grigi con linea tratteggiata, etichette «↑/↓» sopra ogni linea, pannello al passaggio del mouse e al focus; con `prefers-reduced-motion` nessuna animazione; vista elenco con le stesse cifre (suite del browser, `scripts/run_browser_suite.py`).
+15. **Pagina:** viola `#C4B5FD` in uscita e ciano in entrata (classi e attributi verificati nel DOM), spessore monotono rispetto al traffico, nodi spenti grigi con linea tratteggiata, etichette «↑/↓» sopra ogni linea, pannello al passaggio del mouse e al focus; con `prefers-reduced-motion` nessuna animazione; vista elenco con le stesse cifre (suite del browser, `scripts/run_browser_suite.py`).
 16. **Limite dichiarato:** con una CLI esterna finta che esce da sola, il nodo mostra «traffico della CLI non misurabile» e non zero.
 17. **Costo di CPU:** 10.000 chiamate finte con i ganci restano entro una soglia fissata nel test; nessun test apre la rete o `data/`; nessuna nuova dipendenza in `pyproject.toml`.
 18. **Conservazione:** le righe di `connection_totals` più vecchie di 90 giorni (orologio finto) sono tolte all'avvio.
 19. **Catene:** con un hub finto, un connettore finto e un provider finto, una chiamata di strumento dal punto `hub.py:1158` crea l'arco connettore → provider con il suo contatore; senza catena non c'è nessuna linea nodo-nodo.
+20. **Stile hi-tech (suite del browser):** a riposo (nessun traffico negli ultimi 5 s) nessuna animazione attiva (zero particelle e zero animazioni CSS in corso nel DOM); con traffico finto ogni linea ha al massimo 12 particelle e solo se l'ultimo traffico è entro 5 s (orologio finto); un errore finto compare come rombo rosso e una riuscita come cerchio; con 19 richieste il nodo resta neutro, con 20 e errori >0% è «degradato» (`#FFB949`), con errori da 10% è «fallito» (rosso); l'anello del nodo ha tre archi le cui lunghezze sommano al totale (riusciti, lenti, errori); rotella e pulsanti +/− cambiano lo zoom e i tre livelli mostrano elementi diversi; «Pausa dal vivo» congela disegno e cifre e un secondo clic li riprende; ogni effetto presente nel DOM ha la sua voce nella legenda (test che confronta i due elenchi); la tastiera raggiunge ogni nodo e il pannello; con `prefers-reduced-motion` nessuna particella; una CLI esterna finta mostra «non misurabile»; il file porta la riga di provenienza Vizceral (Apache-2.0) e `THIRD_PARTY_NOTICES.md` la ripete.
 
 ## 10. Rapporto con le altre spec
 
@@ -169,13 +176,13 @@ La mappa non costa denaro. Memoria: al massimo `nodi × 900 secchi × 6 numeri` 
 | Tappa | Contenuto | Dipende da | Modello / rischio |
 |---|---|---|---|
 | MC0 | Contratti `connection_map`, schema, registro; `connection_nodes.py` dalla tabella delle uscite con il test che la confronta (criteri 1, 2, 12) | spec approvata | Sonnet / basso |
-| MC1 | `connection_meter.py` (secchi, totali per ora, tabella nello `Store`, pulizia a 90 giorni), contatore dei valori redatti in `egress.py`, e `public_suffix.py` con la Public Suffix List come file di dati nel pacchetto (parser minimo `# Adattato da tldextract`, riga in `THIRD_PARTY_NOTICES.md`) (criteri 7, 8, 9, 12, 18) | MC0 | Sonnet / medio |
-| MC2 | Ganci in **uscita** e **entrata** sui punti di A1 e A4-A9 (modelli e Ollama, ciascuno con il suo file:riga della tabella: `providers.py:1233` per A4, `role_eval.py:349` per A8, `eval_golden.py:55` per A9, più `_open`, `run`, `embeddings`, `completion`); A2 e A3 solo in MC4 (criteri 3, 4, 5) | MC1 | Opus / medio (percorso caldo) |
+| MC1 | `connection_meter.py` (secchi, totali per ora, tabella nello `Store`, pulizia a 90 giorni), contatore dei valori redatti in `egress.py`, e `public_suffix.py` con la Public Suffix List come file di dati nel pacchetto (aggiunto a `package-data` di `pyproject.toml`, riga 43; parser minimo `# Adattato da tldextract`; riga in `THIRD_PARTY_NOTICES.md` con provenienza e licenza) (criteri 7, 8, 9, 12, 18) | MC0 | Sonnet / medio |
+| MC2 | Ganci in **uscita** e **entrata** sui punti di A1 e A4-A9 (modelli e Ollama, ciascuno con il suo file:riga della tabella: `providers.installed_models` (`providers.py:1223`) per A4, `role_eval.py:349` per A8, `eval_golden.py:55` per A9, più `_open`, `run`, `embeddings`, `completion`); A2 e A3 solo in MC4 (criteri 3, 4, 5) | MC1 | Opus / medio (percorso caldo) |
 | MC3a | Ganci su B1-B4: connettori, server MCP, assistente locale, e la catena `chain()` (criteri 3, 4, 5, 19) | MC2 | Sonnet / medio |
 | MC3b | Ganci su B5-B9 e B13: Telegram, avvisi, webhook, telemetria, A2A, SSO (criteri 3, 4, 5, 11) | MC3a | Sonnet / medio |
 | MC4 | Ganci su B10-B12 e agenti CLI/browser con il limite «non misurabile»; spesa per nodo e stato acceso/spento (criteri 6, 10, 16) | MC3b | Sonnet / medio |
 | MC5 | Servizio e rotte `/api/connessioni*`, evento `connections.tick` (criteri 13, 14, 11) | MC4 | Sonnet / medio |
-| MC6 | Pagina SVG a mano, pannello, vista elenco, accessibilità, documenti e `docs/roadmap.md` (criteri 15, 17) | MC5 | Sonnet / medio |
+| MC6 | Pagina SVG a mano, pannello, vista elenco, accessibilità, documenti e `docs/roadmap.md` (criteri 15, 17, 20) | MC5 | Sonnet / medio |
 
 MC2 tocca il percorso di ogni chiamata ai modelli: revisione indipendente del diff e prova di prestazioni (criterio 17). Ogni tappa porta il suo test e aggiorna `docs/roadmap.md`.
 
@@ -188,5 +195,6 @@ MC2 tocca il percorso di ogni chiamata ai modelli: revisione indipendente del di
 3. **Conservazione:** totali orari tenuti 90 giorni.
 4. **Spesa:** nel riquadro di dettaglio, non sull'etichetta della linea.
 5. **Traffico delle CLI esterne:** «non misurabile» fino ad AS3b; il proxy di uscita resta nella sua spec e non si anticipa.
+6. **Stile (domanda 9.1, 10/12/2026 ore 17:55):** stile hi-tech dell'anteprima v3 come requisito (sezione 7, criterio 20).
 
 Nessuna domanda aperta.
