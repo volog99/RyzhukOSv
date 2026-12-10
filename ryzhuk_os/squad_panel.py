@@ -6,7 +6,13 @@ Token del pannello. Il token di `data/token.txt` e' dato anche ai client MCP, qu
 dice se a scrivere e' il capo dalla plancia o un programma. Il pannello ha un segreto
 suo: generato a ogni avvio, solo in memoria (mai su disco, mai nella pagina), mandato al
 browser come cookie HttpOnly quando il browser apre la plancia. Il fetch della pagina lo
-rimanda da solo; i client MCP non lo hanno. Si rinnova a ogni riavvio (`rotate`).
+rimanda da solo; i client MCP, che non imitano un browser, non lo ricevono. Si rinnova a
+ogni riavvio (`rotate`).
+
+Limite noto (revisione 10/12/2026): non e' una barriera contro un processo locale ostile
+con una shell sull'host. Basta `curl -H "Sec-Fetch-Dest: document"` sulla porta per
+ottenere token e cookie. I cookie, inoltre, non distinguono le porte (SameSite non separa
+porte dello stesso host). Protegge da client che non imitano un browser.
 """
 
 from __future__ import annotations
@@ -25,12 +31,17 @@ PANEL_ONLY = "Si fa solo dal pannello della plancia: ricarica la pagina e riprov
 
 
 def cookie_name(port: int) -> str:
-    """Un nome per porta: i cookie non distinguono le porte, due server non si pestano."""
+    """Un nome per porta, cosi' due server non si pestano (non e' una separazione di sicurezza:
+    i cookie dello stesso host valgono su tutte le porte)."""
     return PANEL_COOKIE_PREFIX + str(int(port or 0))
 
 
 def browser_navigation(headers: Any) -> bool:
-    """La richiesta e' il browser che apre la pagina (non un fetch, non un programma)?"""
+    """La richiesta dichiara di essere il browser che apre la pagina?
+
+    L'intestazione e' falsificabile da qualunque programma locale: vale solo contro i client
+    che non imitano un browser (vedi il limite noto in cima al modulo).
+    """
     if not headers:
         return False
     return str(headers.get("Sec-Fetch-Dest") or "").strip().lower() == "document"

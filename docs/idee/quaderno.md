@@ -95,6 +95,7 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   della plancia; tappe dopo S19, con «Progetti».
 
 ## Domande aperte
+- **(10/12/2026, S14b) Token del pannello:** la separazione pannello/agenti non regge contro un processo locale ostile con shell sull'host (Sec-Fetch-Dest falsificabile; cookie non legati alla porta). Correzione proposta: abbinamento una tantum con un codice mostrato in console o nella tray. Cambia la spec: decide il capo.
 - **(09/12/2026, S02) Prezzo vero di FIM ed embedding:** `deepseek-chat` (FIM) e `text-embedding-3-small` (embedding) non hanno un prezzo nel calendario prezzi, quindi contano la stima pessimistica. Serve il prezzo vero da inserire nel calendario.
 - **(09/12/2026, S02) Buchi ancora aperti** in `PENDING` di `tests/test_architecture_costs.py`: `assistant_adapter.py` (`providers.run`) e `cloud_bridge.py` (gateway LiteLLM, chiude S21).
 - **(09/12/2026, S03) Creare squadre:** la tappa che aggiunge la rotta per creare o modificare squadre deve chiamare `squads.check_offered_models`; oggi nessuna rotta lo fa.

@@ -227,6 +227,17 @@ class TestPanelTokenRoutes(SquadServerCase):
         self.assertIn("solo il capo approva", body["error"])
         self.assertIn("ricarica la pagina", body["error"])
 
+    def test_other_chat_errors_do_not_say_to_reload_the_panel(self):
+        server = self.server_module
+        with mock.patch.object(
+            server.ORGANIZATION, "room_chat", return_value={"error": "squadra occupata"}
+        ):
+            status, body, _headers = self.request(
+                "POST", f"/api/rooms/{self.room['id']}/say", {"text": "ciao"}
+            )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["error"], "squadra occupata")
+
     def test_the_mcp_token_is_refused_by_the_approval_route(self):
         status, body, calls = self._approve_calls(
             "POST", f"/api/squads/{self.room['id']}/plan/approve", {"planHash": "abc"}

@@ -1176,8 +1176,12 @@ def _room_say(match, body, _query):
             plan_hash=str(body.get("planHash") or ""),
             actor_name=str(user.get("username") or ""),
         )
-        if result.get("error") and not from_panel():
-            # Pagina aperta prima di un riavvio: il cookie del pannello e' cambiato.
+        if (
+            result.get("error")
+            and not from_panel()
+            and "solo il capo approva" in str(result["error"])
+        ):
+            # «Approva piano» senza cookie del pannello (pagina aperta prima di un riavvio).
             result = {**result, "error": result["error"] + ". " + squad_panel.PANEL_ONLY}
     else:
         result = HUB.room_say(match.group(1), text or "(vedi allegati)", attach)
@@ -6062,7 +6066,8 @@ class Handler(BaseHTTPRequestHandler):
         body = page.replace("__HUB_TOKEN__", TOKEN).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
-        # Il token del pannello (S14b) solo al browser che apre la plancia.
+        # Il token del pannello (S14b) a chi dichiara di aprire la plancia da browser.
+        # Limite noto: Sec-Fetch-Dest e' falsificabile (vedi squad_panel.browser_navigation).
         if squad_panel.browser_navigation(self.headers):
             self.send_header("Set-Cookie", PANEL_TOKEN.cookie(self._port()))
         self.send_header("Content-Length", str(len(body)))
