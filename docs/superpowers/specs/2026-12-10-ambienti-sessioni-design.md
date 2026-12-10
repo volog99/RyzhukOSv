@@ -1,6 +1,6 @@
 # Ambienti di lavoro e sessioni degli agenti — spec di design (10/12/2026)
 
-Stato: **approvata dal capo il 10/12/2026 con le risposte della sezione 12**. Fase 3 del flusso (solo documenti). Fonte del riuso: `docs/riuso/ambienti-sessioni.md`.
+Stato: **approvata dal capo il 10/12/2026 con le risposte della sezione 12** (aggiunta del 10/12/2026: terminali della regia, sezione 6.1, con una domanda aperta, 12.12). Fase 3 del flusso (solo documenti). Fonte del riuso: `docs/riuso/ambienti-sessioni.md`.
 
 ## 1. Scopo e scelte del capo
 
@@ -22,7 +22,7 @@ il capo, quando la chiede il freno generale della plancia e quando la chiede il 
 
 Fuori scopo: uso da telefono, vendita, scrittura di un nuovo agente di codice, Gitea locale.
 Valore (uso personale): vale la pena. Esistono prodotti simili (Superset, Emdash, Vibe Kanban, claude-squad) ma sono app
-TS/Rust senza permessi, vault e registro nostri: si imita il disegno e si riusa `terminal_sessions.py`. Costo: 12 tappe
+TS/Rust senza permessi, vault e registro nostri: si imita il disegno e si riusa `terminal_sessions.py`. Costo: 12 tappe, più 3 dei terminali della regia (AS-T1..AS-T3)
 (sezione 11); le più rischiose sono AS3 (segreti e recinto) e AS3b (uscita di rete delle CLI).
 
 ## 2. Cosa esiste già e cosa manca
@@ -99,7 +99,7 @@ del terminale sono del solo proprietario, `server.py:627-631`, e non passano dal
 | Attore | Come lo si riconosce | Come decide | Limiti |
 |---|---|---|---|
 | Capo | `is_admin()` (`server.py:366`) | nessun `Gate.check` (è lui che approva); ogni azione scrive il ledger con attore `capo` | nessuno, tranne la conferma con elenco per l'eliminazione |
-| Regia AI | `permissions.assistant_agent` (`:761`), livelli da `assistant_levels` (`:787`) | stesse API del capo, ma ogni chiamata passa da `Gate.check`; con «chiedi» attende `Gate.answer` (`Gate.ask`, `gate.py:162`; silenzio entro `attesa_approvazione`, 120 s di base, vale no) | `sessioni_input` e `ambienti_elimina`: **mai oltre «chiedi»** (un tetto fissato in `permissions.py`, non una scelta del capo); mai in batch |
+| Regia AI | `permissions.assistant_agent` (`:761`), livelli da `assistant_levels` (`:787`) | stesse API del capo, ma ogni chiamata passa da `Gate.check`; con «chiedi» attende `Gate.answer` (`Gate.ask`, `gate.py:162`; silenzio entro `attesa_approvazione`, 120 s di base, vale no) | `ambienti_elimina`: **mai oltre «chiedi»** (decisione 3); `sessioni_input` e i terminali della regia (sezione 6.1): **nessun tetto fisso**, il livello lo imposta il capo nel pannello fino a «libero»; mai in batch |
 | Gestore | **nuovo** agente con id proprio (`ryzhuk-session-manager`), dalla nuova `permissions.manager_agent(store)` (AS0): stessa logica di `assistant_agent` (`permissions.py:761`, che ha un id fisso e non è un registro) con setting `agent_permessi.ryzhuk-session-manager`, livello effettivo = min(memorizzato, generale) | **da solo decide R1-R5 e il tetto** (tutte le regole attive subito); fa **proposta** solo per R6 (orfani) e per la ripresa con segreti senza `connettori` a «sì» | nessun `ambienti_elimina`, nessun `sessioni_input`; non cambia le soglie |
 
 Il permesso si controlla **nei servizi**, non solo nelle rotte: ogni funzione pubblica di `environments.py` e
@@ -111,7 +111,7 @@ agente della regia) e chiamano il servizio. Nessun servizio si chiama senza atto
 Prima di ogni azione il gestore verifica anche `Gate.paused()` e `Gate.agent_paused`, perché `allows` non li guarda: con il freno tirato R5 non agisce. Con `ON` il gestore agisce e scrive `store.note_action`; con `ASK` crea `manager_decision state=proposta` nello `Store`
 e va avanti; con `OFF` scrive solo il ledger.
 Le rotte `/terminal` esistenti restano del proprietario; il terminale dal vivo di una sessione per la regia passa da
-`sessioni_input`.
+`sessioni_input`; i terminali propri della regia sono nella sezione 6.1.
 
 **Proposte.** `Gate` non conserva proposte: con «spento» alza `Denied`, con «chiedi» `Gate.ask` blocca il thread fino al
 timeout. Il gestore non usa mai `Gate.check` né `Gate.ask` (solo `Gate.allows`, sopra): una sua decisione non automatica si salva come `manager_decision` con
@@ -147,15 +147,14 @@ AI lo imposta il capo (`assistant_levels`). Stati come le altre: spento / chiedi
 | creare, collegare, modificare ambiente | `ambienti_gestione` | chiedi | sì: chi, cosa, impronta |
 | collegare segreti | `ambienti_segreti` | chiedi, sempre | sì, solo i nomi |
 | avviare una sessione | `sessioni_avvio` | chiedi | sì: ambiente, agente, tetto |
-| input al terminale | `sessioni_input` | chiedi per agenti esterni | sì, input redatto |
+| input al terminale (anche `terminale_scrivi`, `terminale_tasti`, sezione 6.1) | `sessioni_input` | nessun minimo né tetto fissi: il livello lo imposta il capo, fino a «libero»; regole sui comandi facoltative | sì, input redatto |
 | pausa, riprendi, stop | `sessioni_controllo` | libero per il capo, chiedi per la regia | sì |
 | congela | `sessioni_congela` | chiedi | sì |
 | soglie e decisioni del gestore | `gestore_controllo` | solo il capo | sì |
 | eliminare ambiente | `ambienti_elimina` | **ok esplicito del capo**; la regia può eliminare (a «chiedi») solo un ambiente senza modifiche non salvate né commit non pubblicati; il gestore mai | sì, con elenco dei file |
 | avviare senza Docker | `fuori_recinto` (esiste, `permissions.py:210`) | chiedi, sempre, a ogni avvio | sì: comando, cartella, avviso mostrato |
 
-Chi può fare cosa (capo, regia, gestore) è in sezione 4. Livelli della regia: tetto «chiedi» per `sessioni_input` e
-`ambienti_elimina`. Il gestore decide da solo `sessioni_controllo` per R1-R5 (Pausa, coda, ripresa, stop per il tetto) e il tetto; R2 congela solo se `sessioni_congela` è «libero» per il gestore, altrimenti Pausa; R6 è solo proposta.
+Chi può fare cosa (capo, regia, gestore) è in sezione 4. Livelli della regia: tetto «chiedi» solo per `ambienti_elimina` (decisione 3); per `sessioni_input` nessun tetto fisso (sezione 6.1). Il gestore decide da solo `sessioni_controllo` per R1-R5 (Pausa, coda, ripresa, stop per il tetto) e il tetto; R2 congela solo se `sessioni_congela` è «libero» per il gestore, altrimenti Pausa; R6 è solo proposta.
 
 ### 5.1 Dati, percorsi e controlli (privacy)
 
@@ -258,6 +257,36 @@ comando), lettura del costo, ripresa. Un test di contratto per profilo con un ag
 parte): per ogni agente la tabella elenca l'host del provider, gli host di autenticazione, quelli di telemetria e
 aggiornamento (spenti dove possibile). **Registri dei pacchetti (npm, pip) e git remoto: chiusi salvo ok del capo per
 ambiente.** Senza quell'ok gli strumenti della CLI che li usano falliscono: è atteso e la plancia lo dice.
+
+### 6.1 Terminali della regia (richiesta del capo, 10/12/2026)
+
+Richiesta: «l'agente che parla con me e organizza e distribuisce il lavoro e comanda gli altri agenti [la regia] abbia la possibilità di avviare agenti sul terminale da lui scelto, cmd o powershell, e scriverci e leggerlo direttamente per avere il massimo controllo. I suoi limiti li decido io». Il canale strutturato (ACP, decisione 6) resta il preferito per gli agenti di codice; il terminale è per tutto il resto e come riserva.
+
+**a) Scelta della shell.** Nuovo `ryzhuk_os/shells.py`: catalogo delle shell presenti sull'host, rilevate con `shutil.which`. Windows: `cmd` (`COMSPEC`), `powershell` (Windows PowerShell 5.1, `powershell.exe -NoLogo`), `pwsh` (PowerShell 7, `pwsh -NoLogo`), `wsl` (`wsl.exe`), `gitbash`; POSIX: `bash`, `zsh`, `sh`. Ogni voce: `id`, comando, a capo da mandare (ConPTY vuole CR, `terminal.py:92`; il `write` di `_WinPty` già converte `\n` in `\r`), comando di uscita. Oggi `default_shell()` (`terminal.py:38-41`) usa solo `COMSPEC` su Windows e `SHELL` o `/bin/bash` su POSIX: resta il **default** quando `shell` manca. L'avvio accetta `shell=<id>`; id sconosciuto o shell assente sull'host = errore chiaro in italiano con l'elenco di quelle presenti. Rotta `GET /api/shell` per l'elenco (`sessioni_lettura`).
+
+**b) Strumenti della regia.** Interfaccia piccola, in un modulo di servizio (`regia_terminali.py`) sopra `terminal_sessions.py` (`TerminalSessionManager`, `:230`; cursore `reconnect_cursor`, `:170`; trascrizione redatta `redact_transcript`, `:67`). Come i servizi della sezione 4: ogni funzione prende `actor` e chiama `authorize` come prima istruzione (rientra nel test AST, criterio 6).
+
+| Strumento | Fa | Capacità (sez. 5) |
+|---|---|---|
+| `terminale_apri(shell, ambiente o cartella)` | apre un terminale con la shell scelta; cwd = worktree dell'ambiente o cartella confinata (`confined_path`); senza Docker gira sull'host e richiede `fuori_recinto` (decisione 11 e criterio 12, immutata); con ambiente `container` la shell è quella del contenitore | `sessioni_avvio` (+ `fuori_recinto`) |
+| `terminale_scrivi(id, testo, invio=True)` | scrive una riga; l'a capo è quello della shell; prima le regole sui comandi (punto d) e `egress.outbound` | `sessioni_input` |
+| `terminale_tasti(id, ctrl_c, tab, esc, frecce)` | tasti speciali, mai testo libero | `sessioni_input` |
+| `terminale_leggi(id, dal_cursore, max)` | testo pulito (senza sequenze ANSI) e **nuovo cursore** | `sessioni_lettura` |
+| `terminale_schermo(id)` | lo schermo attuale riga per riga (punto c) | `sessioni_lettura` |
+| `terminale_attendi(id, regex o silenzio_ms, timeout)` | ritorna appena l'uscita combacia con la regex o tace per `silenzio_ms`, altrimenti scade (stile expect); mai oltre `timeout` | `sessioni_lettura` |
+| `terminale_chiudi(id)` | chiude il terminale | `sessioni_controllo` |
+
+L'uscita letta passa da `guardrails.redact` come la trascrizione; i segreti non compaiono mai nel testo restituito alla regia.
+
+**c) Lettura delle CLI a schermo intero.** Claude Code, Codex e simili sono TUI: il flusso grezzo di byte non è leggibile. Serve un emulatore VT che tenga lo schermo (griglia di caratteri, cursore, scorrimento). Candidato: `pyte` (Python puro). Scelta consigliata: **copiarlo adattato** in `ryzhuk_os/vt_screen.py` con provenienza e licenza in `THIRD_PARTY_NOTICES.md` (la licenza non è mai un limite, AGENTS.md «Riuso»); alternativa: dipendenza, solo se il capo la approva (domanda aperta 12.12). `terminale_schermo` legge dall'emulatore; `terminale_leggi` dalla trascrizione ripulita.
+
+**d) Limiti, decisi dal capo.** Il tetto fisso «mai oltre chiedi» per `sessioni_input` della regia **è tolto** (sezioni 4 e 5): il livello di ogni capacità della regia, terminali compresi, lo imposta il capo nel pannello, fino a «libero». Restano:
+- ogni scrittura nel registro (input redatto);
+- il freno **Pausa** (`Gate.paused`, `gate.py:79`; e `Gate.agent_paused`): con il freno tirato `terminale_scrivi` e `terminale_tasti` falliscono subito, anche a «libero»; la lettura resta possibile;
+- `fuori_recinto` come deciso in decisione 11 (ok, avviso e ledger a ogni avvio sull'host);
+- l'eliminazione degli ambienti come in decisione 3 (`ambienti_elimina`, tetto «chiedi»).
+
+**Regole facoltative sui comandi scritti** (consenti / chiedi / nega, per schema), nel pannello, sintassi tipo Claude Code: `Bash(git push:*)` (prefisso con `:*`) o schema esatto; il nome dello strumento è `Terminale(...)`. Setting `terminali_regole` (`store.set_setting`), vuote per default. Valutate **prima** di `terminale_scrivi` su ogni comando del testo (righe, e pezzi separati da `&&`, `;`, `|`); precedenza **nega > chiedi > consenti**; nessuna regola che combacia = vale il livello della capacità. Una regola «chiedi» passa da `Gate.ask` anche a «libero»; «nega» alza `Denied` e scrive il rifiuto nel ledger. Le regole non allargano mai un livello: «consenti» non supera quello impostato dal capo.
 
 ## 7. Pausa e ripresa (proposta di Carlo, due livelli)
 
@@ -367,7 +396,7 @@ registro di capo, regia e gestore. Si mostra sempre il comando sottostante. «El
 5. Le transizioni fuori tabella alzano errore; la tabella è testata cella per cella.
 6. Ogni funzione pubblica dei servizi chiama `authorize` per prima; una rotta senza capacità rifiuta e non chiama il servizio (test AST e a runtime).
 7. Per la regia, con «chiedi» l'azione attende `Gate.answer` (il silenzio oltre `attesa_approvazione` vale no); con «spento» non parte.
-8. Capo (`is_admin`, nessun `Gate.check`, solo ledger) e regia (`Gate.check` con `assistant_levels`) ottengono la stessa risposta dalla stessa rotta quando la regia è a «libero»; per `sessioni_input` e `ambienti_elimina` la regia non supera mai «chiedi», anche se il capo la mette a «libero»; il gestore non può chiamare né l'uno né l'altro.
+8. Capo (`is_admin`, nessun `Gate.check`, solo ledger) e regia (`Gate.check` con `assistant_levels`) ottengono la stessa risposta dalla stessa rotta quando la regia è a «libero»; per `ambienti_elimina` la regia non supera mai «chiedi», anche se il capo la mette a «libero»; per `sessioni_input` vale il livello impostato dal capo fino a «libero» (criterio 40); il gestore non può chiamare né l'uno né l'altro.
 9. Ogni azione scrive una riga firmata nel ledger; la catena resta valida.
 10. Nessun valore di segreto (marcatore finto) compare in contratto, registro, log, trascrizione, worktree né negli argomenti di `docker create`, `run` ed `exec` del Docker finto; il file dei segreti è montato `ro`, esiste solo durante la sessione ed è cancellato a fine sessione, a errore e al riavvio; il valore si ottiene solo tramite `StoreSecretBroker.redeem` (`issue` poi `redeem` con `agent_id`, `task_id`=`session_id` e `project_id`; a ogni Riprendi un handle nuovo). Se `Gate.allows` non è «sì», il gestore crea la proposta e `issue` non è mai chiamato.
 11. Il processo finto parte con ambiente minimo e prompt su stdin; vede la variabile esportata dal file dei segreti, un valore `$(touch x)` non crea `x`, un nome fuori da `^[A-Z_][A-Z0-9_]*$` è rifiutato, e una sessione non legge il file di un'altra (un contenitore per sessione).
@@ -395,7 +424,13 @@ registro di capo, regia e gestore. Si mostra sempre il comando sottostante. «El
 33. Il consenso del capo per agente e provider manca: la sessione non parte; con il consenso, solo gli host ammessi di quel provider sono nella lista del proxy (AS3b); il consenso nomina anche i segreti collegati.
 34. Ogni aggiornamento di `cost` di una sessione, anche esterna, scrive `Ledger.write_cost`; la spesa compare in `Store.spent_month`; per una CLI in abbonamento non c'è nessuna voce di costo e la plancia dice «costo non misurabile». Tre aggiornamenti cumulativi di `cost` (con delta, id `session_id:seq`) danno in `spent_month` la somma giusta, una volta sola; `reported` è `dichiarato`, `estimated` è `listino`, il cambio è in `reason`. Caso Riprendi: dopo Pausa e Riprendi il costo riportato riparte da 0 (per esempio 0,40 poi 0,10 e 0,25): la somma in `spent_month` è giusta e non ci sono voci negative.
 35. Il freno generale (`pausa`) mette in Pausa tutte le sessioni e blocca avvii e riprese; la pausa S14b di un agente mette in Pausa le sue sessioni (`Gate.agent_paused` finto); con il freno tirato R5 non riprende nulla.
-36. Il proxy di uscita (AS3b, non verificato con Docker vero) è un contenitore compagno: il Docker finto riceve `docker network create --internal`, il contenitore compagno collegato a rete interna e bridge, e `docker run --network=<interna>` per la CLI (mai bridge, mai `host`); il proxy lascia passare gli host ammessi del provider e rifiuta ogni altro, scrivendo il rifiuto nel ledger; due sessioni hanno due reti interne e due compagni distinti; senza compagno la sessione non ha rete (`none`) o non parte; con l'ok esplicito `fuori_recinto` (avviso e ledger) può avere la rete libera, mai senza.
+36. Il proxy di uscita (AS3b, non verificato con Docker vero) è un contenitore compagno: il Docker finto riceve `docker network create --internal`, il contenitore compagno collegato a rete interna e bridge, e `docker run --network=<interna>` per la CLI (mai bridge, mai `host`); il proxy lascia passare gli host ammessi del provider e rifiuta ogni altro, scrivendo il rifiuto nel ledger; due sessioni hanno due reti interne e due compagni distinti; senza compagno la sessione non ha rete (`none`) o non parte; con l'ok esplicito `fuori_recinto` (avviso e ledger) può avere la rete libera, mai senza. Terminali della regia (sezione 6.1):
+37. Scelta della shell con catalogo finto (`shutil.which` finto): `cmd`, `powershell`, `pwsh`, `wsl` rilevate o assenti; `shell` mancante = default (`COMSPEC`); id sconosciuto o shell assente = errore chiaro in italiano; `GET /api/shell` elenca solo le presenti.
+38. `terminale_attendi` con regex: ritorna alla prima uscita che combacia; con `silenzio_ms`: ritorna quando l'uscita tace (orologio finto); scaduto `timeout` senza match: esito «scaduto», mai blocco.
+39. `terminale_schermo` su una sequenza ANSI di una TUI finta (cancella schermo, posiziona il cursore, scrive in due righe, colori) restituisce le righe attese; `terminale_leggi` restituisce testo pulito e un cursore che, rilanciato, non perde né duplica righe; un segreto finto nell'uscita arriva redatto.
+40. Regola «nega» (`Terminale(git push:*)`): `terminale_scrivi` di `git push origin main` è rifiutata, il PTY finto non riceve nulla e il ledger ha il rifiuto; un comando non coperto passa; con «chiedi» attende `Gate.answer`. Livello «libero» per `sessioni_input`: nessuna domanda (`Gate.ask` finto fallisce se chiamato) e la scrittura arriva al PTY finto.
+41. Pausa: con `Gate.paused` vero (e con `Gate.agent_paused` vero) la scrittura successiva è bloccata anche a «libero», nessun byte al PTY finto; la lettura funziona; a freno rilasciato la scrittura riprende.
+42. Ogni strumento chiama `authorize` per primo (test AST, criterio 6); `terminale_apri` sull'host senza `fuori_recinto` approvato è rifiutato; ogni scrittura va nel ledger redatta.
 
 ## 11. Tappe proposte (una PR ciascuna, in ordine)
 
@@ -412,16 +447,19 @@ registro di capo, regia e gestore. Si mostra sempre il comando sottostante. «El
 | AS6 | `session_freeze.py` (Docker, Job Object, POSIX) | AS4a | Opus / medio (API non documentate) |
 | AS7 | `resources.py`, estrazione di `month_spent_eur` in `cost_governor.py`, `session_manager.py` (R1-R5 azioni, R6 proposta nello `Store`, decisioni nel ledger, soglie); chiama i servizi con l'attore «gestore» e `authorize`, **non** le rotte | AS4a, AS6 | Opus / alto (ferma e cancella) |
 | AS8a | Rotte `/api/ambienti`, `/api/sessioni`, `/api/gestore` (sottili: ricavano l'attore e chiamano i servizi), eventi SSE, test AST | AS1-AS7 | Sonnet / medio |
-| AS8b | Area della plancia, regia AI sulle stesse rotte, documenti | AS8a, S15b | Sonnet / medio |
+| AS8b | Area della plancia, regia AI sulle stesse rotte, documenti; pannello dei livelli e delle regole dei terminali della regia | AS8a, S15b, AS-T3 | Sonnet / medio |
+| AS-T1 | `shells.py`: catalogo delle shell, `shell=<id>` all'avvio, default `COMSPEC`, `GET /api/shell` (criterio 37) | nessuna (`terminal.py` e `terminal_sessions.py` esistono) | Sonnet / basso |
+| AS-T2 | Strumenti `terminale_*` (`regia_terminali.py`) con `authorize`, lettura pulita col cursore, `attendi`, emulatore VT `vt_screen.py` (copia di `pyte` con provenienza, domanda 12.12), blocco con Pausa (criteri 38, 39, 41, 42) | AS-T1, AS0 (capacità e `authorize`), AS1 (per `ambiente`; la variante `cartella` non lo richiede) | Opus / alto (scrive su un terminale reale) |
+| AS-T3 | Regole sui comandi (consenti/chiedi/nega, setting `terminali_regole`), livello «libero» senza tetto fisso (criteri 40, 8) | AS-T2 | Opus / alto (limiti e permessi) |
 
 Il controllo dei permessi sta nei servizi dalla tappa che li crea (AS1 per `environments.py`, AS4a per
 `agent_sessions.py`): da AS1 ad AS7 nessun servizio esiste senza `authorize`, quindi il gestore (AS7) non ha bisogno
-delle rotte di AS8a. Ogni tappa porta il suo test e aggiorna `docs/roadmap.md`. AS2, AS3, AS3b, AS4a, AS4b e AS7 toccano recinto, segreti, rete, driver o
+delle rotte di AS8a. Ogni tappa porta il suo test e aggiorna `docs/roadmap.md`. AS2, AS3, AS3b, AS4a, AS4b, AS7, AS-T2 e AS-T3 toccano recinto, segreti, rete, driver o
 cancellazioni: revisione indipendente del diff.
 
-## 12. Decisioni del capo (10/12/2026, tutte chiuse)
+## 12. Decisioni del capo (10/12/2026)
 
-Nessuna domanda resta aperta. Il corpo della spec è allineato a queste scelte.
+Le decisioni 1-11 sono chiuse; la 12 è aperta. Il corpo della spec è allineato a queste scelte.
 
 1. **Più sessioni sullo stesso ambiente.** Decisa (capo 10/12/2026): libero (c). Carlo ha detto il rischio di sovrascritture; la plancia avvisa (sezione 3).
 2. **Isolamento predefinito per gli agenti esterni.** Decisa (capo 10/12/2026): contenitore Docker con uscita solo verso l'host del provider (AS3b); senza Docker l'agente non parte, salvo l'ok esplicito `fuori_recinto` con avviso e ledger (`enclosure` non è isolamento).
@@ -434,3 +472,4 @@ Nessuna domanda resta aperta. Il corpo della spec è allineato a queste scelte.
 9. **Soglie predefinite.** Decisa (capo 10/12/2026): quelle consigliate della sezione 8 (15 min, RAM libera sotto 15 %, massimo 1-3 sessioni, avviso all'80 %); il tetto di 10 € al mese resta quello dell'08/12.
 10. **Codice e segreti verso il provider.** Decisa (capo 10/12/2026): consenso per ogni coppia agente-provider, che nomina anche i segreti collegati, rivedibile.
 11. **Proxy di uscita (AS3b), CLI che lo ignora.** Decisa (capo 10/12/2026): rete libera con `fuori_recinto` (ok esplicito, avviso e ledger a ogni avvio); mai senza quell'ok.
+12. **Terminali della regia, emulatore VT (APERTA).** Domanda al capo: per leggere le CLI a schermo intero serve un emulatore VT. Opzione consigliata: **copiare** `pyte` adattato in `ryzhuk_os/vt_screen.py`, con provenienza e licenza in `THIRD_PARTY_NOTICES.md` (nessuna dipendenza nuova, regola «Riuso»). Alternativa: aggiungerlo come dipendenza (serve il tuo ok). Fino alla risposta si procede con la copia. Il resto della sezione 6.1 (shell a scelta, strumenti, limiti e regole del capo) è la richiesta del 10/12/2026.
