@@ -69,6 +69,12 @@ def redact_credentials(text: str | None) -> str:
 # Un hash (sha256, SHA di git, id): 32-64 cifre esadecimali tutte minuscole o
 # tutte maiuscole, con almeno una lettera. Le sole cifre restano un numero.
 _HASH = re.compile(r"\b(?=[0-9a-fA-F]*[a-fA-F])(?:[0-9a-f]{32,64}|[0-9A-F]{32,64})\b")
+# Un esadecimale subito dopo un nome di credenziale (`api_key = "..."`,
+# `AUTH_TOKEN:`, `"apiKey": "..."`, `?token=`) e' un token, non un hash.
+_CREDENTIAL_NAME = re.compile(
+    r"(?i)(?:key|token|secret|passw(?:or)?d|pwd|auth)[\w.\-]*[\"']?\s*[:=]\s*[\"']?\Z"
+)
+_LOOKBACK = 80
 _EMAIL = _PERSONAL[1]
 # I dati personali senza la riga degli esadecimali e senza l'email (gia' fatta).
 _PERSONAL_NO_HEX = _PERSONAL[2:]
@@ -81,6 +87,10 @@ def redact_personal(text: str | None) -> str:
     `leggi_file` deve tornare intero a `scrivi_file`. Prima l'email (cosi' un
     hash nell'indirizzo sparisce con lui), poi carte, IBAN e numeri solo fuori
     dagli hash: una fila di cifre dentro uno sha256 non diventa un numero.
+    Un esadecimale dopo un nome di credenziale con `:` o `=` (`api_key=`,
+    `"apiKey": "`, `?token=`) e' un token e diventa `TOKEN-RIMOSSO`.
+    Limite: cifre incollate senza separatore dentro un esadecimale di 32-64
+    caratteri escono, perche' non si distinguono da un hash.
     Le credenziali dalla forma non sono qui: `redact_credentials`.
     """
     out = _EMAIL[0].sub(_EMAIL[1], text or "")
@@ -88,7 +98,11 @@ def redact_personal(text: str | None) -> str:
     start = 0
     for match in _HASH.finditer(out):
         parts.append(_redact_segment(out[start : match.start()]))
-        parts.append(match.group(0))
+        before = out[max(0, match.start() - _LOOKBACK) : match.start()]
+        if _CREDENTIAL_NAME.search(before):
+            parts.append("TOKEN-RIMOSSO")
+        else:
+            parts.append(match.group(0))
         start = match.end()
     parts.append(_redact_segment(out[start:]))
     return "".join(parts)

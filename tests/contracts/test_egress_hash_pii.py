@@ -102,6 +102,60 @@ def test_numero_attaccato_a_un_hash_non_esce(pii):
     assert out.endswith(SHA256)
 
 
+TOKEN_IGNOTO = "7e3f9a1c5b2d8e4f6a0c1b3d5e7f9a2c"
+
+
+@pytest.mark.parametrize(
+    "modello",
+    [
+        'api_key = "{}"',
+        "api_key={}",
+        "AUTH_TOKEN: {}",
+        '{{"apiKey": "{}"}}',
+        "https://example.invalid/x?token={}&a=1",
+        "secret: '{}'",
+        "password={}",
+        "pwd = {}",
+        "auth={}",
+        "client-secret : {}",
+        "API_KEY={}",
+    ],
+)
+def test_esadecimale_dopo_un_nome_di_credenziale_resta_mascherato(pii, modello):
+    testo = modello.format(TOKEN_IGNOTO)
+    out = egress.outbound(testo, "prova")
+    assert TOKEN_IGNOTO not in out, out
+    assert out == modello.format("TOKEN-RIMOSSO")
+    assert TOKEN_IGNOTO not in guardrails.redact_personal(testo.upper())
+
+
+@pytest.mark.parametrize(
+    "modello",
+    [
+        "sha256: {}",
+        '{{"sha256_atteso": "{}"}}',
+        "sha256={}",
+        "commit {}",
+        "ok: contenuto di token.py (sha256: {}):",
+        "ok: contenuto di auth_keys.txt (sha256: {}):",
+        "la chiave di cache e' {}",
+    ],
+)
+def test_hash_con_nomi_innocui_esce_intero(pii, modello):
+    for hash_ in (SHA256, SHA_GIT):
+        testo = modello.format(hash_)
+        assert egress.outbound(testo, "prova") == testo
+
+
+def test_risultato_vero_di_leggi_file_esce_intero(pii, tmp_path):
+    lavoro = tmp_path / "lavoro"
+    lavoro.mkdir()
+    (lavoro / "token.py").write_bytes(CONTENUTO)
+    letto = _missione(lavoro)._read_file({"percorso": "token.py"})
+    assert SHA256 in letto
+    assert SHA256 in egress.outbound(letto, "prova")
+
+
 @pytest.mark.parametrize("vuoto", [None, ""])
 def test_valore_vuoto(vuoto):
     assert guardrails.redact_personal(vuoto) == ""
