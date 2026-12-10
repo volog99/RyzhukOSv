@@ -18,6 +18,7 @@ locali. Dettagli nel quaderno.
    consigliate alle 4 domande). **PG0a «Recinto» unita (PR #31):** agenti `terminal` e terminale degli agenti non leggono più `data/` (Docker o sì del capo, gate `fuori_recinto`); file riservati esclusi dai modelli; limiti nel quaderno. PG0b dopo T7; PG1–PG10 dopo S19 (piano, sez. 2ter). Spec in scrittura: nuova plancia.
    Più squadre in parallelo: spec congelata come bozza di direzione, non approvata (09/12/2026), da riverificare a S19
    (`docs/superpowers/specs/2026-12-09-piu-squadre-bozza.md`).
+6. **Prototipo v7 della plancia approvato dal capo (10/12/2026)** (`docs/plancia/prototipo-v7.html`, requisiti per S14b in `docs/plancia/requisiti-dal-prototipo.md`).
 
 ## Rischi della prima CI
 - Controlli attesi: 8, confermato sulla PR #3 (4 versioni di Python per push e pull_request, un solo workflow

@@ -93,6 +93,7 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   (2) unione continua, pezzo per pezzo, con test di contratto, Weave e CI; (3) il piano mostra 2 o 3 ritmi (1, 2 o 4
   squadre) con tempo e costo, il capo sceglie per progetto; (4) spec in scrittura, allarga la sez. 6bis dello spec
   della plancia; tappe dopo S19, con «Progetti».
+- **10/12/2026: il capo approva il prototipo v7 della plancia**, schede dell'Editor comprese (Lavoro · Modifiche · Piano); 8/10 dal critico; difetti noti in `docs/plancia/requisiti-dal-prototipo.md`.
 
 ## Domande aperte
 - **(09/12/2026, S02) Prezzo vero di FIM ed embedding:** `deepseek-chat` (FIM) e `text-embedding-3-small` (embedding) non hanno un prezzo nel calendario prezzi, quindi contano la stima pessimistica. Serve il prezzo vero da inserire nel calendario.
