@@ -157,6 +157,29 @@ class TestRecompute(unittest.TestCase):
         updated = store.schedule(row["id"])
         self.assertEqual(updated["status"], "ready_to_run")
 
+    def test_reschedule_publishes_scheduled_job_rescheduled_on_internal_bus(self):
+        from ryzhuk_os.contracts import decode_contract
+        from ryzhuk_os.contracts.schedule import ScheduledJobRescheduled
+
+        store = _store()
+        row = self._scheduled_row(store, max_cost=0.0000001)
+        cognitive_service.SERVICE.inbox._items.clear()
+        seen = []
+        # in picco, con la finestra economica piu' avanti della partenza prevista
+        row = store.update_schedule(row["id"], nextRun=WEEKDAY_PEAK.timestamp() + 60)
+        sched = schedules.Scheduler(store, _FakeHub(), seen.append)
+        sched._recompute_one(row, WEEKDAY_PEAK.timestamp())
+        updated = store.schedule(row["id"])
+        self.assertEqual(updated["status"], "rescheduled")
+        events = [m for m in seen if m.get("contractType") == "scheduled-job-rescheduled"]
+        self.assertEqual(len(events), 1)
+        event = decode_contract(events[0])
+        self.assertIsInstance(event, ScheduledJobRescheduled)
+        self.assertEqual(event.id, row["id"])
+        self.assertTrue(event.previous_next_run_utc)
+        self.assertTrue(event.new_next_run_utc)
+        self.assertTrue(event.reason)
+
     def test_price_worse_than_ceiling_never_starts_automatically(self):
         store = _store()
         # qualunque prezzo la supera
