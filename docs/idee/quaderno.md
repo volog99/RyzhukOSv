@@ -4,6 +4,8 @@ Idee, decisioni del capo e domande aperte delle conversazioni di progettazione. 
 voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`.
 
 ## Decisioni
+- **10/12/2026:** PR #59, falla del registro firmato chiusa nella spec con fixer e critica completa (domanda 14.2).
+- **10/12/2026:** perimetro non congelato, le idee nuove entrano subito (domanda 15.2).
 - **10/12/2026 — Ambienti di lavoro e sessioni degli agenti (spec da approvare):** A1 il controllo ce l'hanno il capo
   dalla plancia e una regia AI con le stesse API, sempre da permessi, gate e registro; B1 un ambiente è cartella del
   progetto + `git worktree` vero + contenitore Docker o recinto + strumenti, segreti e permessi; C1 le sessioni sono di
