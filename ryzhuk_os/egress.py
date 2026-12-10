@@ -105,6 +105,9 @@ MIN_SEGMENTO_URL = 16  # un pezzo di percorso cosi' lungo in un URL e' un segret
 
 PLANCIA = Path(__file__).resolve().parents[1]
 _SEPARATORI = re.compile(r"[=:\s]")
+# Base64 (anche URL-safe, come le chiavi Fernet) con `=` o `==` di padding in coda:
+# non e' una riga `chiave=valore`.
+_BASE64_CON_PADDING = re.compile(r"[A-Za-z0-9+/_-]{%d,}={1,2}$" % MIN_VALORE)
 
 
 class EgressError(RuntimeError):
@@ -288,13 +291,20 @@ def _valore_della_riga(line: str) -> str:
     return line[col + 1 :] if col >= 0 else line[eq + 1 :]
 
 
-def values_from_text(text: str) -> set[str]:
+def _file_di_chiave(path: Path) -> bool:
+    """Chiavi e certificati (`*.key`, `*.pem`, `id_rsa`...): file senza struttura `chiave=valore`."""
+    name = path.name.lower().rstrip(". ")
+    return name.startswith(files.SENSIBILI_PREFISSI) or name.endswith(files.SENSIBILI_SUFFISSI)
+
+
+def values_from_text(text: str, intere: bool = False) -> set[str]:
     """I valori da togliere che un file sensibile porta (regole della spec 7.4).
 
     JSON: solo i valori delle chiavi sensibili (`CHIAVI_SENSIBILI`). Righe di testo:
     commenti saltati, il valore dopo `=` o `:`, righe senza separatori intere,
     corpi PEM riga per riga; mai i valori comuni (`VALORI_COMUNI`) ne' gli URL
-    senza credenziali, segmenti lunghi o query.
+    senza credenziali, segmenti lunghi o query. Una riga base64 col padding `=`
+    in coda vale intera; con `intere` (file di chiave) ogni riga non vuota vale intera.
     """
     out: set[str] = set()
     try:
@@ -313,7 +323,7 @@ def values_from_text(text: str) -> set[str]:
         if line.startswith("-----"):
             in_pem = "BEGIN" in line
             continue
-        if in_pem:
+        if in_pem or intere or _BASE64_CON_PADDING.match(line):
             if len(line) >= MIN_VALORE:
                 out.add(line)
             continue
@@ -347,7 +357,7 @@ def _file_values(path: Path) -> frozenset[str]:
         cached = _cache_valori.get(key)
     if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
         return cached[2]
-    values = frozenset(values_from_text(_read(path)))
+    values = frozenset(values_from_text(_read(path), intere=_file_di_chiave(path)))
     with _lock:
         _cache_valori[key] = (st.st_mtime_ns, st.st_size, values)
     return values

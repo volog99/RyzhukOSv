@@ -281,6 +281,23 @@ def test_commenti_e_valori_comuni_restano(tmp_path):
         egress.configure()
 
 
+CHIAVE_UNO = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWY="
+CHIAVE_DUE = "c2VncmV0by1kaS1wcm92YS1maW50by0xMjM0NQ=="
+
+
+def test_chiavi_base64_con_padding_tolte(tmp_path):
+    radice = tmp_path / "progetto"
+    _scrivi(radice / "segreto.key", f"{CHIAVE_UNO}\n{CHIAVE_DUE}\n")
+    _scrivi(radice / ".env", f"# commento\n{CHIAVE_DUE[:-2]}x==\nVUOTA=\n")
+    egress.configure(store=None, roots=lambda: [radice], data_dir=tmp_path / "d")
+    try:
+        for chiave in (CHIAVE_UNO, CHIAVE_DUE, CHIAVE_DUE[:-2] + "x=="):
+            assert egress.outbound(f"a {chiave} b", "p") == f"a {RISERVATO} b", chiave
+        assert egress.outbound("VUOTA= resta", "p") == "VUOTA= resta"
+    finally:
+        egress.configure()
+
+
 def test_registro_rotto_blocca_l_uscita(tmp_path):
     _scrivi(tmp_path / "registro.key", "plain:%%%non-base64")
     egress.configure(store=StoreFinto(), roots=lambda: [], data_dir=tmp_path)
