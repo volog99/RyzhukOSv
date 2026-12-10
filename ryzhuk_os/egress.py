@@ -11,7 +11,11 @@ modello o un servizio. Toglie, mettendo `[riservato]`:
   di `data/token.txt`, `data/assistant_peer_token.txt`, `data/fernet.key`,
   `data/registro.key` (forma protetta e valore dopo `unseal`) e delle
   impostazioni con segreti in chiaro (`IMPOSTAZIONI_SEGRETE`);
-poi applica `guardrails.redact`. Annota destinazione e byte tolti, mai il valore.
+poi toglie le credenziali riconoscibili (`guardrails.redact_credentials`: `Bearer ...`,
+`X-Hub-Token: ...`). Hash, SHA di git, date, numeri ed email restano: la redazione
+dei dati personali e' facoltativa (`redazione_pii`) e non sta qui. Deviazione dalla
+spec 7.4, che chiedeva tutto `redact`: decisa da Carlo il 10/12/2026, da confermare
+dal capo. Annota destinazione e byte tolti, mai il valore.
 
 Limite dichiarato: un segreto trasformato (base64, spezzato su piu' righe,
 dentro un'immagine) esce lo stesso; il filtro non e' una garanzia sul contenuto.
@@ -131,6 +135,9 @@ RADICI_SENSIBILI = (
 # Un nome che finisce in `key` (`encryptionkey`, `sshkey`) e' sensibile, salvo
 # queste parole innocue; `keyword` e `keyboard` restano visibili (prefisso).
 PAROLE_INNOCUE = frozenset({"monkey", "turkey", "donkey", "hockey", "jockey", "whiskey"})
+# Nelle chiavi dei JSON sensibili una radice di almeno tanti caratteri conta anche
+# in mezzo al nome; `pwd` no, e' troppo corta.
+MIN_RADICE_INTERNA = 5
 _PARTI_DEL_NOME = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 MAX_PROFONDITA = 64  # oltre, `map_strings` mette `[riservato]`: niente ricorsione infinita
 # Nelle righe senza `=` o `:` (formato `.netrc`) si prende solo la parola dopo queste.
@@ -302,6 +309,16 @@ def _map(value: Any, fn: Callable[[str], str], skip: frozenset, depth: int) -> A
     return [_map(v, fn, skip, depth + 1) for v in value]
 
 
+def _chiave_json_sensibile(name: str) -> bool:
+    """Per le chiavi dei JSON dei file sensibili si e' piu' larghi di `is_sensitive_name`:
+    una radice lunga anche in mezzo al nome (`mysecretvalue`, `dbpasswordprod`) basta.
+    """
+    low = name.lower()
+    return is_sensitive_name(name) or any(
+        root in low for root in RADICI_SENSIBILI if len(root) >= MIN_RADICE_INTERNA
+    )
+
+
 def _json_values(value: Any, sensibile: bool = False) -> Iterable[str]:
     """Le stringhe che stanno sotto una chiave sensibile, a qualunque profondita'."""
     if isinstance(value, str):
@@ -310,7 +327,7 @@ def _json_values(value: Any, sensibile: bool = False) -> Iterable[str]:
             yield from value.splitlines()
     elif isinstance(value, dict):
         for k, v in value.items():
-            yield from _json_values(v, sensibile or is_sensitive_name(str(k)))
+            yield from _json_values(v, sensibile or _chiave_json_sensibile(str(k)))
     elif isinstance(value, (list, tuple)):
         for v in value:
             yield from _json_values(v, sensibile)
@@ -495,13 +512,21 @@ def secrets() -> set[str]:
     with _lock:
         store, data_dir = _store, _data_dir
     values = set(_literal_values(store, data_dir))
-    for path in _sensitive_paths(_radici(), data_dir):
-        values.update(_file_values(path))
+    try:
+        for path in _sensitive_paths(_radici(), data_dir):
+            values.update(_file_values(path))
+    except Exception as exc:  # noqa: BLE001 - radici o file illeggibili fermano l'invio
+        LOG.error(
+            "filtro d'uscita: lettura dei file riservati non riuscita (%s)", type(exc).__name__
+        )
+        raise EgressError(
+            "il filtro d'uscita non riesce a leggere i file riservati del progetto: invio fermato"
+        ) from exc
     return values
 
 
 def outbound(text: str | None, dest: str | None) -> str:
-    """Il testo pronto per uscire verso `dest`: segreti tolti, poi `redact`."""
+    """Il testo pronto per uscire verso `dest`: segreti tolti, poi le credenziali riconoscibili."""
     if not text:
         return ""
     values = secrets()
@@ -516,7 +541,7 @@ def outbound(text: str | None, dest: str | None) -> str:
             return RISERVATO
 
         out = pattern.sub(_sub, out)
-    out = guardrails.redact(out)
+    out = guardrails.redact_credentials(out)
     if removed:
         LOG.info("uscita verso %s: %d byte riservati tolti", dest or "?", removed)
     return out

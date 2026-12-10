@@ -21,6 +21,7 @@ from . import egress
 
 API = "https://api.telegram.org"
 POLL_SECONDS = 3.0  # pausa fra un giro e l'altro
+MAX_TEXT = 4000  # Telegram accetta messaggi fino a 4096 caratteri
 REPLY_TIMEOUT = 180.0  # quanto si aspetta una risposta prima di arrendersi
 
 
@@ -67,6 +68,9 @@ class Telegram:
             )
         except egress.EgressError:
             return {}  # niente invio senza filtro; il giro successivo riprova
+        if isinstance(params.get("text"), str):
+            # si taglia dopo il filtro: un segreto tagliato a meta' non lo riconoscerebbe
+            params["text"] = params["text"][:MAX_TEXT]
         try:
             response = httpx.post(url, json=params, timeout=25)
             if response.status_code == 200:
@@ -94,7 +98,7 @@ class Telegram:
             return
         answer = self._reply(text)
         if answer:
-            self._call("sendMessage", {"chat_id": chat_id, "text": answer[:4000]})
+            self._call("sendMessage", {"chat_id": chat_id, "text": answer})
 
     def _resolve(self) -> dict | None:
         wanted = self.target_agent()

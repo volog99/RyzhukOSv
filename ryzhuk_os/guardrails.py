@@ -17,11 +17,16 @@ import json
 import re
 from collections.abc import Mapping
 
-# I dati che non devono uscire di casa, con il loro sostituto.
-_REDACTIONS = (
+# Le credenziali riconoscibili dalla forma: un prefisso le annuncia. Valgono
+# sempre, anche nel filtro d'uscita (`egress.outbound`).
+_CREDENTIALS = (
     (re.compile(r"\bBearer\s+[A-Za-z0-9._\-]{12,}\b"), "Bearer RIMOSSO"),
-    (re.compile(r"\b[0-9a-f]{32,64}\b"), "TOKEN-RIMOSSO"),
     (re.compile(r"X-Hub-Token:\s*\S+"), "X-Hub-Token: RIMOSSO"),
+)
+# I dati personali e gli esadecimali lunghi: redazione facoltativa
+# (`redazione_pii`), perche' colpisce anche hash, SHA di git, date e numeri.
+_PERSONAL = (
+    (re.compile(r"\b[0-9a-f]{32,64}\b"), "TOKEN-RIMOSSO"),
     (
         re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"),
         "indirizzo@rimosso",
@@ -30,6 +35,8 @@ _REDACTIONS = (
     (re.compile(r"\b(?:IT|it)\d{2}[A-Za-z]\d{20,30}\b"), "IBAN-RIMOSSO"),
     (re.compile(r"(?<!\d)\+?\d[\d\s\-()]{7,}\d(?!\d)"), "NUMERO-RIMOSSO"),
 )
+# I dati che non devono uscire di casa, con il loro sostituto.
+_REDACTIONS = _CREDENTIALS + _PERSONAL
 
 # I contenuti che si bloccano prima dell'invio, con un motivo leggibile.
 _BLOCKLIST = (
@@ -43,6 +50,18 @@ def redact(text: str) -> str:
     """Maschera i dati personali riconoscibili in un testo."""
     out = text or ""
     for pattern, replacement in _REDACTIONS:
+        out = pattern.sub(replacement, out)
+    return out
+
+
+def redact_credentials(text: str | None) -> str:
+    """Maschera solo le credenziali riconoscibili (`Bearer ...`, `X-Hub-Token: ...`).
+
+    Hash, SHA di git, date, numeri ed email restano: e' la parte di `redact`
+    che vale sempre, anche quando la redazione dei dati personali e' spenta.
+    """
+    out = text or ""
+    for pattern, replacement in _CREDENTIALS:
         out = pattern.sub(replacement, out)
     return out
 
