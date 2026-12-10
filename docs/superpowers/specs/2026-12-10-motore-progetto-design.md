@@ -128,7 +128,7 @@ Python scoperte con `importlib.metadata.entry_points`** (sez. 3.7).
 - Perché non pluggy: sarebbe una dipendenza nuova per ciò che il registro fa in ~80 righe.
 - `entry_points(group="ryzhuk_os.motore")` (con `group=` valido da Python 3.10) è **acceso** (decisione del capo,
   domanda 1): flag `motore_plugin_esterni` acceso di base, e ok del capo per ogni plugin nuovo (`skill_plugin_manager.py:56`
-  ha già gli stati discover, verify, approve, install: si riusa quel percorso). Dettagli e catalogo: sez. 3.7.
+  ha già gli stati discover, verify, approve, install: si riusa quel percorso, adattato: `license_ok` non blocca, vedi 3.7). Dettagli e catalogo: sez. 3.7.
 
 ```
 class MotorePlugin(Protocol):
@@ -160,7 +160,7 @@ Un plugin non può quindi chiamare `set_flag`, scrivere `setting` né leggere cr
 Soglie e regole stanno fuori dal codice: valori predefiniti in `schemas/motore/soglie.default.json`, override del capo con
 `permissions.setting` (`permissions.py:722`), come già fa il Governor (`cost_governor.py:217`, chiave
 `governor.monthly_cap_eur`). Chiavi nuove con prefisso `motore.` (es. `motore.ora_decisione_minuti`,
-`motore.giri_critica_max`, `motore.rossi_uguali_max`). Le soglie sono del capo: nessun plugin le cambia da solo.
+`motore.giri_critica_max`, `motore.rossi_uguali_max`, `motore.tetto_tappa_eur` = 1 per il tetto di 1 € per tappa, domanda 6). Le soglie sono del capo: nessun plugin le cambia da solo.
 
 ### 2.5 Flag, migrazioni, compatibilità
 
@@ -227,7 +227,7 @@ Priorità: **P0** = senza, il flusso non gira; **P1** = serve per «senza interr
 | F24 | Ryzhuk OS sviluppa se stesso | tutto sopra; `Gate`, `permissions.py` | lista dei moduli autorevoli protetti, tappa «su se stesso» con ok del capo (sez. 3.6) | P2 | MZ11 |
 | F25 | Plugin esterni e catalogo consigliato | `skill_plugin_manager.py:56`; `importlib.metadata` | `motore/plugin_esterni.py`, `motore/catalogo.py`, `schemas/motore/catalogo_plugin.json` (sez. 3.7) | P1 | MZ12 |
 | F26 | Interfaccia Forge unica e adattatori per provider | `run_program` `bridge_process.py:163`; `StoreSecretBroker` | `motore/forge.py`, `motore/forge_adattatori/*.py` (sez. 3.8) | P0 (GitHub, locale), P2 (altri) | MZ4a-b, MZ4f-h |
-| F27 | Esempi per DSPy e runner di migrazioni | `guardrails.redact`; `PRAGMA user_version` | `motore/esempi.py`, `schemas/motore/esempio.schema.json` (sez. 3.9) | P1 | MZ1, MZ13 |
+| F27 | Esempi per DSPy e runner di migrazioni | `guardrails.redact`; `PRAGMA user_version` | `motore/esempi.py`, `schemas/motore/esempio.schema.json` (sez. 3.9) | P1 | MZ1, MZ5, MZ13 |
 
 ### 3.1 Triage delle domande (F4)
 
@@ -306,7 +306,7 @@ Soglie: `motore.rossi_uguali_max` = 2, `motore.giri_senza_progresso_max` = 2.
   criterio 31); `.github/workflows/`, `.githooks/`, `.claude/hooks/`, `scripts/controlli_pr.py`,
   `scripts/unisci-tappa.sh`, `pyproject.toml`, `AGENTS.md`, `.clinerules/`; i moduli del controllo di unione e del motore
   `ryzhuk_os/durable.py` (con un arco `release_candidate → released` si salterebbe `human_approval`),
-  `ryzhuk_os/contracts/work_order.py` e `ryzhuk_os/motore/{protetti,unisci,forge}.py`; più i moduli autorevoli di
+  `ryzhuk_os/contracts/work_order.py` e `ryzhuk_os/motore/{protetti,unisci,forge}.py`, `ryzhuk_os/motore/forge_adattatori/`; più i moduli autorevoli di
   `AGENTS.md`, tradotti da classe a file: `Store` e sigillatura → `ryzhuk_os/store.py`; `WorkflowStore` →
   `ryzhuk_os/durable.py`; `ToolCatalog` → `ryzhuk_os/tool_catalog.py`; `Governor` → `ryzhuk_os/governor.py`;
   `permissions.py`, `gate.py`, `ledger.py`, `vault.py` come sono. L'elenco è una costante in un modulo anch'esso protetto
@@ -329,16 +329,17 @@ Soglie: `motore.rossi_uguali_max` = 2, `motore.giri_senza_progresso_max` = 2.
 Decisione del capo (domanda 1): i plugin esterni funzionano subito, come **librerie Python** scoperte con
 `importlib.metadata.entry_points(group="ryzhuk_os.motore")` (sez. 2.2), e c'è un **catalogo di plugin consigliati**.
 - Scoperta: un pacchetto installato con pip che dichiara l'entry point è trovato dal registro; resta «scoperto» finché il
-  capo non lo approva (percorso `skill_plugin_manager.py:56`); poi gira col solo `Contesto` a porte strette e con la
+  capo non lo approva (percorso `skill_plugin_manager.py:56`, adattato come sotto); poi gira col solo `Contesto` a porte strette e con la
   `versione_contratto` controllata (sez. 2.5).
 - Catalogo: `schemas/motore/catalogo_plugin.json` (versionato). Ogni voce: nome del pacchetto, descrizione, **utilità** (a
   cosa serve al capo), `versione_contratto`, fonte, data dell'ultima verifica. Il catalogo **non installa nulla**:
   l'installazione e l'approvazione restano del capo. Per le licenze: solo la provenienza in `THIRD_PARTY_NOTICES.md`;
   se una licenza è restrittiva, il motore dice al capo di contattare l'autore.
+- Adattamento del codice riusato (regola del capo «licenze mai un limite», `AGENTS.md` «Riuso», 10/12/2026): su main `SkillPluginManager.verify` mette REJECTED se `license_ok` è falso (`skill_plugin_manager.py:79-82`) e `approve` lo pretende (`:88-89`). Nella copia del motore `license_ok` non blocca: diventa un'annotazione di provenienza in `THIRD_PARTY_NOTICES.md` e un avviso «contatta l'autore di X», e il plugin si installa comunque (`verify` si chiama con `license_ok=True`). Solo `security_ok` può fermare un plugin. Il manager tiene i pacchetti in memoria (`self._packages`, `:58`): nel motore lo stato discover/approve si salva nello Store (migrazione numerata), così l'approvazione sopravvive al riavvio.
 - Aggiornamento periodico: ogni `motore.catalogo_giorni` (30 di base) il motore crea una tappa di documento «aggiorna il
   catalogo» per il ricercatore (testi di rete via `egress.outbound`), con il diff del catalogo da far approvare.
 - File: `ryzhuk_os/motore/plugin_esterni.py`, `ryzhuk_os/motore/catalogo.py`, `schemas/motore/catalogo_plugin.json`,
-  `tests/test_motore_plugin_esterni.py`, `tests/test_motore_catalogo.py`. Tappa MZ12. Criteri 36 e 37.
+  `tests/motore/test_plugin_esterni.py`, `tests/motore/test_catalogo.py`. Tappa MZ12. Criteri 36 e 37.
 
 ### 3.8 Forge: un'interfaccia, un adattatore per provider (F26)
 
@@ -349,7 +350,7 @@ né CI remota, lo dichiara in `capacita()`), `gitea.py`, `forgejo.py` (Forgejo e
 Senza shell (`run_program`), token solo via `StoreSecretBroker`, ogni testo verso fuori da `egress.outbound`, permessi come
 in sez. 4. Il provider si sceglie per progetto; un'operazione non supportata è dichiarata, mai simulata.
 - Tappe: GitHub e locale in MZ4a-b (MVP); gli altri dopo l'MVP: MZ4f (Gitea, Forgejo), MZ4g (GitLab), MZ4h (Bitbucket).
-- File: `forge.py`, `forge_adattatori/*.py`, `tests/test_forge_contratto.py`, `tests/fakes/fake_forge_transport.py`. Criterio 38.
+- File: `forge.py`, `forge_adattatori/*.py`, `tests/motore/test_forge_contratto.py`, `tests/fakes/fake_forge_transport.py`. Criterio 38.
 
 ### 3.9 Esempi per DSPy e migrazioni senza librerie (F27)
 
@@ -361,7 +362,7 @@ senza correzioni da parte sua; tappa MZ13); nel frattempo il piano **raccoglie g
 - Migrazioni: il runner piccolo di `ryzhuk_os/migrazioni.py` su `PRAGMA user_version` (sez. 2.5); niente Alembic, niente
   SQLAlchemy.
 - File: `ryzhuk_os/motore/esempi.py`, `schemas/motore/esempio.schema.json`, `ryzhuk_os/migrazioni.py`,
-  `tests/test_motore_esempi.py`. Criteri 39 e 40.
+  `tests/motore/test_esempi.py`. Criteri 39 e 40.
 
 ## 4. Attori, permessi e privacy
 
@@ -387,7 +388,6 @@ tetto `max_state=ASK` (`progetti-design.md:347-362`, «5.3 Push e PR: ogni volta
 plancia» (`:359`); «Unire PR» è fuori scopo (`:665`). Il capo ha deciso il 10/12/2026 (domanda 9) un allentamento sui soli
 branch `tappa/*`, con **emendamenti di Progetti 5.3, `:359` e `:665` già scritti in quel file** (stesso commit di questo
 aggiornamento). Su ogni altro branch e su `main` resta tutto ASK/chiedi e mai `push --force`.
-`:665`**, scritti per intero nella domanda 9; il file di Progetti non si tocca finché il capo non sceglie.
 
 **Privacy (come nello spec Progetti, sez. 7.4): dato → percorsi nel codice → controllo.**
 | Dato | Percorsi nel codice | Controllo (e test) |
@@ -395,10 +395,14 @@ aggiornamento). Su ogni altro branch e su `main` resta tutto ASK/chiedi e mai `p
 | Testo verso i modelli (prompt con estratti di codice e preferenze) | **Stato vero su main.** `execution_engine.py` non chiama il modello (usa il `Protocol AgentExecutor`, `:32`). `providers.run` (`providers.py:1183`) filtra con `egress.outbound` (`:1198-1199`, `:1262` per ollama) prima di `_anthropic` (`:1215`) e `_openai_compat` (`:1220`). `ProviderExecutor._post` (`provider_executor.py:203`, urlopen `:212`, raggiunto dalle chiamate a `_post` in `provider_executor.py:245` e `:269`) **non** passa da `egress.outbound`: è esente solo perché senza chiamanti (voce D in `tests/uscite_approvate.json`, come `cloud_bridge.py:183`) | `files.is_sensitive` (`files.py:58`) prima di prendere un estratto; l'`AgentExecutor` del motore (MZ5) manda i prompt **solo** via `providers.run`, mai via `ProviderExecutor`; `guardrails.redact` (`guardrails.py:49`); nei prompt solo il fatto che serve (criteri 17 e 34). Usare `ProviderExecutor` richiede prima una tappa che cucia `_post` su `egress.outbound` e toglie le sue voci D da `uscite_approvate.json` (non è nell'MVP) |
 | Codice del worktree letto dalla CLI → provider (sessioni di MZ5) | la CLI stessa (Claude Code, Codex, ...) legge i file del worktree e li manda al suo provider, fuori da `providers.run`; i prompt del motore passano dallo stdin/ACP di `agent_sessions.py` (AS4a/AS4b). Dettaglio, limite TLS e consenso: `ambienti-sessioni-design.md` sez. 5.1 e domanda 10 (non si ripetono qui; spec su `origin/spec-ambienti-sessioni`) | **limite dichiarato** (nessun filtro sul contenuto che la CLI manda da sola). Controllo del motore: **non avvia una sessione CLI su un progetto senza il consenso del capo per quell'agente e quel provider**; senza consenso la sessione non parte e il motore crea la domanda (informazione mancante, non scade mai: sez. 3.3). Criterio 35 |
 | Codice di progetti altrui | solo lettura nell'ambiente | non fidato, mai eseguito fuori recinto (Progetti 7.1) |
-| `git push`, messaggi di commit, titolo e corpo delle PR | `run_program` (`bridge_process.py:163`) per `git` e `gh`; non passano da `egress.outbound` da soli | `is_sensitive` sui file in stage prima del commit; `egress.outbound` su messaggio, titolo e corpo; permesso `github_scrittura` ASK (criterio 17 e 32) |
+| `git push`, messaggi di commit, titolo e corpo delle PR | `run_program` (`bridge_process.py:163`) per `git` e `gh`; non passano da `egress.outbound` da soli | `is_sensitive` sui file in stage prima del commit; `egress.outbound` su messaggio, titolo e corpo; permesso `github_scrittura`: ASK, `ON` sui soli `tappa/*` (domanda 9) (criterio 17 e 32) |
 | Segreti (token GitHub, chiavi API) | `StoreSecretBroker.issue`/`redeem` (`store_secret_broker.py:46,75`); `vault.py`, `store.add_credential` (`store.py:798`) | mai nei prompt, log, diff; il plugin riceve un riferimento (`chiedi_segreto`), mai il valore; `redact_credentials` (`guardrails.py:57`) (criterio 30) |
 | Profilo delle preferenze e risposte del capo | `Store` locale | **resta locale**: non esce; nei prompt solo il fatto necessario alla domanda (criterio 33) |
 | Log, ledger, tracce e schermate del collaudo | `ledger.py:134`; cartella `data/` (non si committa mai) | `redact` prima di scrivere e prima di salvare le prove; nessun segreto nel ledger (criteri 29, 30) |
+| Tabella `esempi_motore` (input redatto di domande ed esiti, per DSPy dopo l'MVP) | `motore/esempi.py`, porta `registra_esempio` del `Contesto`; `guardrails.redact` (`guardrails.py:49`) | **solo locale, mai in uscita**; redatto prima di scrivere (criterio 39) |
+| `Contesto` dato ai plugin esterni di terzi (librerie Python da `entry_points`) | `motore/plugin_esterni.py`; il plugin vede solo le porte strette del `Contesto` | scoperto e fermo finché il capo non approva; nessun `store`, `set_flag` né credenziali (criteri 3 e 36) |
+| Testi di rete del catalogo plugin (aggiornamento periodico) | `motore/catalogo.py` → `egress.outbound` (`egress.py:559`) | ogni testo verso fuori filtrato; il catalogo non installa nulla (criterio 37) |
+| Token e codice verso Gitea, Forgejo, GitLab, Bitbucket | `motore/forge_adattatori/*.py` → `StoreSecretBroker` (`store_secret_broker.py:36`) → intestazione `Authorization` | intestazione solo verso l'host del provider configurato, nessun redirect verso altri host (come Progetti 7.4:527 per GitHub); mai in URL, log, ledger (criterio 38) |
 
 ## 5. Test e prove senza rete e senza token
 
@@ -420,12 +424,12 @@ Sonnet di base; Opus per sicurezza, segreti e contratti. Dipendenze dagli altri 
 | MZ1 | Domande: `Domanda`, triage, regola dell'ora, accodamento in `OwnerInbox` (reso durevole: oggi è in memoria, verificato, `owner_inbox.py:42`), raccolta degli esempi (sez. 3.9) | F3, F4, F6, F27 | MZ0b | medio | Sonnet |
 | MZ2 | Profilo preferenze: fatti datati, importazione dal quaderno, previsione e misura | F5 | MZ1 | basso | Sonnet |
 | MZ3 | Fasi di documento: riuso, spec con principi fissi, piano a tappe con registro, generatori da `templates.render` | F7, F8, F9 | MZ0a | basso | Sonnet |
-| MZ4a | Forge senza shell, parte git: worktree, branch, commit, push (`Forge` come adattatore proprio; il collegamento a `project_intelligence/github.py` di PG10 è in MZ4b) | F10 | MZ0a, PG0b (fatto: #44-#47), PG4 (`run_text_program`) | alto | Opus |
-| MZ4b | `gh` (PR) e lettura della CI | F10, F13 | MZ4a, PG10 (`gh`, PG5) | alto | Opus |
+| MZ4a | Forge senza shell, parte git: worktree, branch, commit, push (`Protocol Forge` unico, `forge_adattatori/locale.py`, F26; `Forge` come adattatore proprio; il collegamento a `project_intelligence/github.py` di PG10 è in MZ4b) | F10, F26 | MZ0a, PG0b (fatto: #44-#47), PG4 (`run_text_program`) | alto | Opus |
+| MZ4b | `gh` (PR) e lettura della CI, `forge_adattatori/github.py`, F26 | F10, F13, F26 | MZ4a, PG10 (`gh`, PG5) | alto | Opus |
 | MZ4c | `decidi_unione`, strumento `unisci`, elenco protetto e controllo anti «verde ad arte» | F13, F15 | MZ4b | alto | Opus |
 | MZ4e | Guardie dei comandi vietati come regole del catalogo strumenti | F22 | MZ4c | medio | Opus |
 | MZ4d | Ripresa dopo riavvio verde (oggi le prove di ripresa falliscono, STATO-SVILUPPO) | F19 | MZ0b | medio | Opus |
-| MZ5 | Esecuzione di una tappa: porta `AmbienteSessioni`, `AgentExecutor` su `providers.run` (prompt filtrati da `egress.outbound`, criterio 34), consenso del capo per ogni sessione CLI (criterio 35), ciclo di correzione, tetti di spesa | F11, F12, F20 | MZ4c, MZ4d, MZ4e, AS4a, AS4b (AS4a: AS1, AS3, AS3b, S16b) | alto | Opus |
+| MZ5 | Esecuzione di una tappa: porta `AmbienteSessioni`, `AgentExecutor` su `providers.run` (prompt filtrati da `egress.outbound`, criterio 34), consenso del capo per ogni sessione CLI (criterio 35), ciclo di correzione, tetti di spesa, scrittura degli esiti in `esempi_motore` (sez. 3.9), F27 | F11, F12, F20, F27 | MZ4c, MZ4d, MZ4e, AS4a, AS4b (AS4a: AS1, AS3, AS3b, S16b) | alto | Opus |
 | MZ6a | Revisione minima del diff (revisore indipendente, tetto giri 2 della scelta 1) | F14 | MZ5 | medio | Sonnet |
 | MZ6 | Critico fresco delle spec, `Revisione` tipizzata, tetto 3 | F14 | MZ6a | medio | Sonnet |
 | MZ7 | Rilascio e chiusura: «fine pulita», documenti dallo store, registro errori | F16, F18 | MZ5 | medio | Sonnet |
@@ -481,9 +485,9 @@ Ognuno ha il suo test (`tests/motore/` salvo dove indicato). Nessuno usa rete o 
 | 20 | Gli stessi comandi che oggi blocca `bash_guard.py` sono rifiutati dal catalogo strumenti | `test_guardie_comandi_vietati` |
 | 21 | Due rossi con la stessa impronta e correzioni diverse = stop con rapporto; due giri senza progresso = stop | `test_ciclo_correzione_stop` |
 | 22 | Dopo un riavvio simulato, un Progetto-run con una tappa a metà riprende dall'ultimo checkpoint senza rifare la tappa già `closed` | `test_ripresa_dopo_riavvio` |
-| 23 | Superato il tetto di spesa del progetto, nessuna sessione nuova parte e quelle in corso si fermano con la riga nel ledger | `test_tetto_di_spesa` |
+| 23 | Superato il tetto di spesa del progetto, nessuna sessione nuova parte e quelle in corso si fermano con la riga nel ledger; superato 1 € (`motore.tetto_tappa_eur`) su una tappa, quella tappa si ferma con la riga nel ledger | `test_tetto_di_spesa` |
 | 24 | Il revisore è un ruolo diverso dall'autore (`assert_distinct_roles`), non riceve la conversazione dell'autore, e al terzo giro con difetti aperti il motore si ferma | `test_revisore_indipendente_e_tetto_giri` |
-| 25 | Un diff che tocca un modulo autorevole o un percorso protetto (modifica o cancellazione di file esistenti sotto `tests/` e `schemas/`, `.github/`, hook, `AGENTS.md`, `durable.py`, `contracts/work_order.py`, `motore/{protetti,unisci,forge}.py`, ...); i file nuovi sotto `tests/` e `schemas/` non lo fanno scattare produce sempre una domanda al capo, mai un'unione automatica | `test_moduli_autorevoli_chiedono_al_capo` |
+| 25 | Un diff che tocca un modulo autorevole o un percorso protetto (modifica o cancellazione di file esistenti sotto `tests/` e `schemas/`, `.github/`, hook, `AGENTS.md`, `durable.py`, `contracts/work_order.py`, `motore/{protetti,unisci,forge}.py`, `motore/forge_adattatori/`, ...); i file nuovi sotto `tests/` e `schemas/` non lo fanno scattare produce sempre una domanda al capo, mai un'unione automatica | `test_moduli_autorevoli_chiedono_al_capo` |
 | 26 | «Fine pulita»: con branch o worktree residui il progetto non passa a `closed` | `test_fine_pulita` |
 | 27 | Retrospettiva: un errore senza controllo resta «proposta»; con controllo diventa regola | `test_errore_regola_controllo` |
 | 28 | Percorso A-Z con tutti i finti: idea, domande, spec, piano, 2 tappe in parallelo, una con un rosso ripetuto, unione, fino a `human_approval` (nell'MVP; la chiusura è provata con MZ7) | `tests/motore/test_a_z_finto.py` |
@@ -494,9 +498,9 @@ Ognuno ha il suo test (`tests/motore/` salvo dove indicato). Nessuno usa rete o 
 | 33 | Il profilo delle preferenze non compare in nessun testo verso modelli, git o GitHub oltre al fatto necessario | `test_profilo_resta_locale` |
 | 34 | Un prompt del motore con un valore sentinella (segreto finto) esce redatto dal percorso `AgentExecutor` → `providers.run` → `egress.outbound` (trasporto finto); un test AST fallisce se il motore importa `ProviderExecutor` finché `_post` non passa da `egress.outbound` | `test_prompt_motore_esce_redatto`, `test_motore_non_usa_provider_executor` |
 | 35 | Il motore non avvia una sessione CLI su un progetto senza il consenso del capo per quell'agente e quel provider: la sessione non parte e il motore crea la domanda in `OwnerInbox`; con il consenso parte. Il caso con valore sentinella nel prompt di sessione è coperto dal criterio 32 di AS | `test_sessione_cli_senza_consenso` |
-| 36 | Plugin esterni: un plugin finto dichiarato in un `entry_points` finto del gruppo `ryzhuk_os.motore` è scoperto ma non eseguito finché il capo non lo approva; dopo l'ok esegue solo col `Contesto`; con `versione_contratto` maggiore è rifiutato; con il flag `motore_plugin_esterni` spento non è scoperto | `test_plugin_esterno_scoperto_e_approvato` |
+| 36 | Plugin esterni: un plugin finto dichiarato in un `entry_points` finto del gruppo `ryzhuk_os.motore` è scoperto ma non eseguito finché il capo non lo approva; dopo l'ok esegue solo col `Contesto`; con `versione_contratto` maggiore è rifiutato; con il flag `motore_plugin_esterni` spento non è scoperto; un plugin con licenza restrittiva è approvabile e genera l'avviso «contatta l'autore»; dopo un riavvio simulato l'approvazione resta e un plugin non approvato resta fermo | `test_plugin_esterno_scoperto_e_approvato` |
 | 37 | Catalogo: ogni voce ha nome, descrizione e utilità non vuote; con l'orologio finto avanzato di `motore.catalogo_giorni` il motore crea una sola tappa «aggiorna il catalogo»; nessuna installazione automatica | `test_catalogo_voci_e_aggiornamento` |
-| 38 | Un solo test di contratto, parametrizzato su tutti gli adattatori Forge (`github`, `locale`, `gitea`, `forgejo`, `gitlab`, `bitbucket`) con trasporto finto: stesse operazioni e stessa forma d'esito; un'operazione non supportata (PR sul `locale`) è dichiarata da `capacita()`, mai simulata; nessun testo esce senza `egress.outbound`; nessun `shell=True` | `test_forge_contratto_tutti_gli_adattatori` |
+| 38 | Un solo test di contratto, parametrizzato sugli adattatori presenti (ogni tappa MZ4a/b/f/g/h aggiunge il proprio parametro; all'MVP: `github`, `locale`; a regime anche `gitea`, `forgejo`, `gitlab`, `bitbucket`) con trasporto finto: stesse operazioni e stessa forma d'esito; un'operazione non supportata (PR sul `locale`) è dichiarata da `capacita()`, mai simulata; nessun testo esce senza `egress.outbound`; nessun `shell=True` | `test_forge_contratto_tutti_gli_adattatori` |
 | 39 | Ogni domanda del triage e ogni esito di tappa scrive un esempio in `esempi_motore`, redatto (valore sentinella assente) e valido contro lo schema | `test_esempi_raccolti_e_redatti` |
 | 40 | `pyproject.toml` non elenca `alembic`, `sqlalchemy` né `dspy`; il runner porta `user_version` da N a N+1 | `test_nessuna_libreria_migrazioni_e_dspy` |
 
