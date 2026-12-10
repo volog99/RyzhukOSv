@@ -48,6 +48,7 @@ il piano lo approva Carlo, da solo (decisione del capo, 08/12 e 10/12/2026). Dal
    4. la regia aspetta la CI e lancia `revisore-pr` sul diff;
    5. errori nuovi in `docs/ottimizzazione/errori-<tappa>.md` (o nella descrizione della PR), mai in `errori.md`;
    6. unione squash con `scripts/unisci-tappa.sh <n>`, registro aggiornato;
+      (la fa un agente di tipo `unione-pr`)
    7. procedura ripetuta → script o skill, subito.
 6. **Progetto finito**
    - CI verde su `main`; prova reale della plancia sui flussi nuovi;
