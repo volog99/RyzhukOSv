@@ -23,6 +23,8 @@ import time
 
 import httpx
 
+from . import egress
+
 LIVELLI = ("info", "attenzione", "grave")
 STORICO = 50  # quanti avvisi si tengono da rileggere
 
@@ -43,7 +45,8 @@ def clear() -> None:
 def _webhook(url: str, payload: dict) -> None:
     def send() -> None:
         try:
-            httpx.post(url, json=payload, timeout=8)
+            body = egress.map_strings(payload, lambda t: egress.outbound(t, "webhook"))
+            httpx.post(url, json=body, timeout=8)
         except Exception:  # noqa: BLE001
             pass  # un avviso non consegnato non e' un errore del lavoro
 
@@ -53,7 +56,8 @@ def _webhook(url: str, payload: dict) -> None:
 def _ntfy(topic: str, payload: dict) -> None:
     def send() -> None:
         try:
-            httpx.post(f"https://ntfy.sh/{topic}", json=payload, timeout=8)
+            body = egress.map_strings(payload, lambda t: egress.outbound(t, "ntfy"))
+            httpx.post(f"https://ntfy.sh/{topic}", json=body, timeout=8)
         except Exception:  # noqa: BLE001
             pass  # un avviso non consegnato non e' un errore del lavoro
 
@@ -68,13 +72,16 @@ def _pushover(target: str, payload: dict) -> None:
 
     def send() -> None:
         try:
+            # token e utente sono le credenziali di Pushover: escono com'erano
+            title = "Ryzhuk OS: " + str(payload.get("tipo") or "avviso")
+            text = str(payload.get("testo") or "")
             httpx.post(
                 "https://api.pushover.net/1/messages.json",
                 data={
                     "token": token,
                     "user": user,
-                    "title": "Ryzhuk OS: " + str(payload.get("tipo") or "avviso"),
-                    "message": str(payload.get("testo") or ""),
+                    "title": egress.outbound(title, "pushover"),
+                    "message": egress.outbound(text, "pushover"),
                 },
                 timeout=8,
             )
@@ -94,11 +101,13 @@ def _email(cfg: dict, payload: dict) -> None:
             import smtplib
             from email.message import EmailMessage
 
+            # oggetto e testo escono filtrati; la password SMTP e' del server di posta
+            subject = "Ryzhuk OS: " + str(payload.get("tipo") or "avviso")
             msg = EmailMessage()
-            msg["Subject"] = "Ryzhuk OS: " + str(payload.get("tipo") or "avviso")
+            msg["Subject"] = egress.outbound(subject, "email")
             msg["From"] = cfg.get("from") or "ryzhuk_os@localhost"
             msg["To"] = cfg["to"]
-            msg.set_content(str(payload.get("testo") or ""))
+            msg.set_content(egress.outbound(str(payload.get("testo") or ""), "email"))
             with smtplib.SMTP(
                 cfg.get("host") or "", int(cfg.get("port") or 587), timeout=8
             ) as server:

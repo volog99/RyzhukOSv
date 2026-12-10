@@ -20,7 +20,7 @@ from typing import Any
 
 import httpx
 
-from . import cost_governor
+from . import cost_governor, egress
 
 DIM = 256
 
@@ -142,6 +142,7 @@ def openai_embedder(
     def embed(text: str) -> list[float] | None:
         if not (text or "").strip():
             return None
+        text = egress.outbound(text, "embedding")  # criterio 28: il testo esce filtrato
         request = embedding_request(model, base_url, text)
         with cost_governor.Metered(store, request, purpose="embedding") as meter:
             response = httpx.post(
@@ -167,6 +168,7 @@ def ollama_embedder(base_url: str = "http://127.0.0.1:11434", model: str = "nomi
     def embed(text: str) -> list[float] | None:
         if not (text or "").strip():
             return None
+        text = egress.outbound(text, "embedding")  # criterio 28: il testo esce filtrato
         response = httpx.post(url, json={"model": model, "input": text}, timeout=20)
         response.raise_for_status()
         vectors = response.json().get("embeddings") or []

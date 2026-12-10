@@ -17,6 +17,8 @@ import time
 
 import httpx
 
+from . import egress
+
 API = "https://api.telegram.org"
 POLL_SECONDS = 3.0  # pausa fra un giro e l'altro
 REPLY_TIMEOUT = 180.0  # quanto si aspetta una risposta prima di arrendersi
@@ -58,6 +60,13 @@ class Telegram:
 
     def _call(self, method: str, params: dict) -> dict:
         url = f"{API}/bot{self.token()}/{method}"
+        try:
+            # criterio 28: esce il testo filtrato; il token nell'indirizzo e' del bot
+            params = egress.map_strings(
+                params, lambda t: egress.outbound(t, "telegram"), skip=("chat_id",)
+            )
+        except egress.EgressError:
+            return {}  # niente invio senza filtro; il giro successivo riprova
         try:
             response = httpx.post(url, json=params, timeout=25)
             if response.status_code == 200:

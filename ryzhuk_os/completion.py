@@ -13,7 +13,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import cost_governor, providers
+from . import cost_governor, egress, providers
 from . import files as project_files
 
 MAX_SUGGESTIONS = 4
@@ -122,6 +122,9 @@ def fim_suggestions(
     base = (credential.get("baseUrl") or providers.DEFAULT_BASE.get("deepseek", "")).rstrip("/")
     if not base or not secret:
         return None
+    # Criterio 28: prima e dopo il cursore escono filtrati; l'Authorization e' del servizio.
+    prefix = egress.outbound(prefix, "fim")
+    suffix = egress.outbound(suffix, "fim")
     prompt = f"{FIM_BEGIN}{prefix}{FIM_HOLE}{suffix}{FIM_END}"
     request = fim_request(credential, prompt)
     payload = {

@@ -29,6 +29,7 @@ import threading
 
 import httpx
 
+from . import egress
 from .tools import split_command
 
 VERSION = "2026-07-28"  # quella che chiediamo per prima
@@ -54,6 +55,21 @@ def _meta() -> dict:
         "io.modelcontextprotocol/protocolVersion": VERSION,
         "io.modelcontextprotocol/clientInfo": CLIENT,
         "io.modelcontextprotocol/clientCapabilities": CAPABILITIES,
+    }
+
+
+# Chiavi del protocollo MCP in cima a `params`: non sono contenuto e restano com'erano.
+PROTOCOL_KEYS = frozenset({"_meta", "protocolVersion", "capabilities", "clientInfo"})
+
+
+def _clean_params(params, clean):
+    """`params` con le stringhe di contenuto filtrate (criterio 28): argomenti,
+    nomi, indirizzi. Solo le chiavi del protocollo al primo livello restano."""
+    if not isinstance(params, dict):
+        return egress.map_strings(params, clean)
+    return {
+        key: value if key in PROTOCOL_KEYS else egress.map_strings(value, clean)
+        for key, value in params.items()
     }
 
 
@@ -162,6 +178,13 @@ class Connector:
     def _send(self, message: dict) -> None:
         if not self.process or not self.process.stdin:
             raise ConnectorError(f"{self.name} non e' in ascolto")
+        dest = f"connettore {self.name}"
+        try:
+            if "params" in message:
+                clean = _clean_params(message["params"], lambda t: egress.outbound(t, dest))
+                message = {**message, "params": clean}
+        except egress.EgressError as error:
+            raise ConnectorError(f"{self.name}: {error}") from None
         try:
             self.process.stdin.write(json.dumps(message, ensure_ascii=False) + "\n")
             self.process.stdin.flush()
@@ -305,6 +328,11 @@ class HttpConnector:
         payload = dict(params or {})
         if self.modern:
             payload["_meta"] = {**payload.get("_meta", {}), **_meta()}
+        dest = f"connettore {self.name}"
+        try:
+            payload = _clean_params(payload, lambda t: egress.outbound(t, dest))
+        except egress.EgressError as error:
+            raise ConnectorError(f"{self.name}: {error}") from None
         body = json.dumps(
             {"jsonrpc": "2.0", "id": request_id, "method": method, "params": payload},
             ensure_ascii=False,

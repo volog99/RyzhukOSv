@@ -38,7 +38,7 @@ from collections.abc import Callable
 
 import httpx
 
-from . import enclosure, local_model_profile, pricing
+from . import egress, enclosure, local_model_profile, pricing
 from .tools import split_command
 
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
@@ -1153,6 +1153,33 @@ TOOLS_CAPABLE_PROVIDERS = {
 }
 
 
+def _outbound_call(call, clean: Callable[[str], str]):
+    """Una `tool_call` con gli argomenti filtrati: id, tipo e nome restano."""
+    if not isinstance(call, dict) or not isinstance(call.get("function"), dict):
+        return call
+    function = dict(call["function"])
+    if "arguments" in function:
+        function["arguments"] = egress.map_strings(function["arguments"], clean)
+    return {**call, "function": function}
+
+
+def _outbound_messages(messages: list[dict] | None, clean: Callable[[str], str]) -> list[dict]:
+    """Una copia dei messaggi col contenuto filtrato (PG0b-2b): ruoli, id delle
+    chiamate, nomi degli strumenti e immagini restano com'erano."""
+    out = []
+    for message in messages or []:
+        if not isinstance(message, dict):
+            out.append(message)
+            continue
+        row = dict(message)
+        if row.get("content") is not None:
+            row["content"] = egress.map_strings(row["content"], clean, skip=("image",))
+        if row.get("tool_calls"):
+            row["tool_calls"] = [_outbound_call(c, clean) for c in row["tool_calls"]]
+        out.append(row)
+    return out
+
+
 def run(
     agent: dict,
     secret: str,
@@ -1165,6 +1192,13 @@ def run(
 ) -> dict:
     """Sends one exchange to one agent. Raises ProviderError with a readable why."""
     kind = agent.get("kind") or "api"
+    dest = f"provider {agent.get('provider') or kind}"
+    try:
+        # Criterio 28: esce il contenuto filtrato; la chiave del provider no (gli e' dovuta).
+        system = egress.outbound(system, dest)
+        messages = _outbound_messages(messages, lambda text: egress.outbound(text, dest))
+    except egress.EgressError as error:
+        raise ProviderError(str(error)) from None
     if tools and kind != "api":
         raise ProviderError(f"strumenti non supportati: l'agente '{kind}' non e' un provider API")
     if kind == "terminal":
@@ -1224,6 +1258,10 @@ def ollama_quick_test(
     if not model:
         raise ProviderError(f"il profilo '{profile_id}' non ha un ollama_tag")
     prompt_text = prompt.strip() or "Rispondi con una sola breve frase: sei operativo?"
+    try:
+        prompt_text = egress.outbound(prompt_text, "ollama")
+    except egress.EgressError as error:
+        raise ProviderError(str(error)) from None
     fields = local_model_profile.ollama_payload_fields(model, dest_dir=dest_dir)
     payload = {
         "model": model,
