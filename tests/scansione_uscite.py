@@ -412,8 +412,14 @@ def analizza(root):
             rows.extend(s.rows)
             interne.extend((rel, mod) + i for i in s.interne)
             imports.extend((rel,) + i for i in s.imports)
-    # wrapper pubblici: funzione o classe di primo livello, senza underscore, che contiene
-    # una chiamata a primitiva; i suoi chiamanti in altri moduli sono usi indiretti
+    rows.extend(righe_indirette(interne, wrapper_pubblici(rows, interne)))
+    rows = sorted(set(rows), key=lambda r: (r[0], r[1], r[2]))
+    return rows, errors, interne, imports
+
+
+def wrapper_pubblici(rows, interne):
+    """Funzioni o classi di primo livello, senza underscore, che contengono (anche
+    attraverso altri nomi dello stesso modulo) una chiamata a primitiva."""
     tutti = set()
     for r in rows:
         if r[4] == "chiamata":
@@ -438,13 +444,17 @@ def analizza(root):
                 ):
                     tutti.add(mod + "." + top)
                     cresciuto = True
-    wrapper = {w for w in tutti if not w.rsplit(".", 1)[1].startswith("_")}
+    return {w for w in tutti if not w.rsplit(".", 1)[1].startswith("_")}
+
+
+def righe_indirette(interne, wrapper):
+    """Le chiamate da un altro modulo a un wrapper pubblico: righe di tipo «indiretta»."""
+    out = []
     for rel, mod, line, name, fn in interne:
         for w in wrapper:
             if (name == w or name.startswith(w + ".")) and not w.startswith(mod + "."):
-                rows.append((rel, line, w, fn, "indiretta"))
-    rows = sorted(set(rows), key=lambda r: (r[0], r[1], r[2]))
-    return rows, errors, interne, imports
+                out.append((rel, line, w, fn, "indiretta"))
+    return out
 
 
 def scan(root):

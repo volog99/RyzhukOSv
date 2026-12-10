@@ -16,7 +16,7 @@ from subprocess import run as lancia
 
 import httpx
 
-from ryzhuk_os import egress
+from ryzhuk_os import egress, safe_http
 
 URL = "https://esempio.invalid/raccolta"
 
@@ -69,3 +69,9 @@ def con_libreria_nuova(testo):
 def cucita(testo):
     corpo = egress.outbound(testo, "prova")
     httpx.post(URL, content=corpo)  # cucita
+    safe_http.post(URL, content=corpo)  # cucita
+
+
+def con_wrapper_che_affida(testo):
+    # `safe_http.post` non filtra da se': il chiamante nuovo deve chiamare outbound
+    safe_http.post(URL, content=testo)  # aggiramento

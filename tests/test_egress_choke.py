@@ -7,11 +7,19 @@ Usa la stessa scansione dell'inventario (`tests/scansione_uscite.py`, costante
 2. ogni invio «coperto con contenuto» (voci A1-A7, B1, B2, B5-B7) sta in una
    funzione che chiama `egress.outbound`, oppure nella mappa invio -> funzione che
    filtra, oppure fra le funzioni esenti col motivo; `DA_CUCIRE` elenca le funzioni
-   non ancora cucite (le cuce PG0b-2) e puo' solo calare;
+   non ancora cucite (le cuce PG0b-2) e puo' solo calare. Le chiamate da un altro
+   modulo a un wrapper che affida il filtro ai chiamanti (in MAPPA rimanda a un
+   altro file, oggi `safe_http.post`) contano come invii del chiamante;
 3. ogni import, anche dentro una funzione, e' della libreria standard, del progetto
    o di `pyproject.toml` (salvo `FUORI_PYPROJECT`, che puo' solo calare).
 Controllo di se stesso: `tests/fakes/egress_bypass.py` (mai eseguito) ha una riga
 per ogni forma di aggiramento, e il test deve segnalarle tutte.
+
+Limiti dichiarati: `filtra` guarda solo che la funzione (o una annidata o una che
+la contiene) chiami `egress.outbound` da qualche parte, non che il valore filtrato
+sia proprio quello che parte; il test di contratto (`tests/contracts/
+test_egress_contract.py`) usa un trasporto finto e la voce e' solo un'etichetta.
+La prova sulle uscite vere (criterio 28) resta a PG0b-2b.
 """
 
 import json
@@ -150,11 +158,34 @@ def righe_non_approvate(rows, approvate):
     ]
 
 
+def _wrapper_file(w):
+    """`ryzhuk_os.safe_http.post` -> (`safe_http.py`, `post`)."""
+    mod, nome = w.rsplit(".", 1)
+    return _file(mod.replace(".", "/") + ".py"), nome
+
+
+def affida_ai_chiamanti(w):
+    """Il wrapper non filtra da se': in MAPPA il suo invio rimanda a un altro file."""
+    file, nome = _wrapper_file(w)
+    return any(
+        f == file and (k == nome or k.startswith(nome + ".")) and any(":" in b for b in bers)
+        for (f, k), bers in MAPPA.items()
+    )
+
+
 def invii_da_controllare(rows, voce_di):
-    """Righe d'invio di una voce con contenuto: (file, funzione, riga)."""
+    """Righe d'invio di una voce con contenuto: (file, funzione, riga).
+
+    Una riga «indiretta» (chiamata da un altro modulo a un wrapper pubblico) conta
+    come invio del chiamante quando il wrapper affida il filtro ai chiamanti
+    (`affida_ai_chiamanti`): un chiamante nuovo non in MAPPA deve filtrare da se'.
+    """
     out = []
     for r in rows:
-        if r[4] not in TIPI_INVIO:
+        if r[4] == "indiretta":
+            if not affida_ai_chiamanti(r[2]):
+                continue
+        elif r[4] not in TIPI_INVIO:
             continue
         if voce_di(r) in CON_CONTENUTO:
             out.append((_file(r[0]), r[3], r[1]))
@@ -269,7 +300,10 @@ def _bypass():
     pulite = {i for i, t in enumerate(righe, 1) if t.rstrip().endswith("# cucita")}
     interne = [(s.path, s.modname) + i for i in s.interne]
     imports = [(s.path,) + i for i in s.imports]
-    return s.rows, interne, imports, marcate, importi, pulite
+    # le chiamate del file finto ai wrapper veri del pacchetto sono righe «indiretta»
+    vere, interne_vere, _ = _scansione()
+    rows = s.rows + su.righe_indirette(interne, su.wrapper_pubblici(vere, interne_vere))
+    return rows, interne, imports, marcate, importi, pulite
 
 
 def _righe_citate(problemi):
