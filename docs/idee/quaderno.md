@@ -4,6 +4,7 @@ Idee, decisioni del capo e domande aperte delle conversazioni di progettazione. 
 voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`.
 
 ## Decisioni
+- **10/12/2026:** domanda 16.1 assunta da Carlo per silenzio (fixer + critico delta sulla #59).
 - **10/12/2026:** PR #59, falla del registro firmato chiusa nella spec con fixer e critica completa (domanda 14.2).
 - **10/12/2026:** perimetro non congelato, le idee nuove entrano subito (domanda 15.2).
 - **10/12/2026 — Ambienti di lavoro e sessioni degli agenti (spec da approvare):** A1 il controllo ce l'hanno il capo
