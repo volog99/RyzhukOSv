@@ -25,6 +25,7 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
+from . import egress
 from .arena import INITIAL, duel
 from .code_memory import CodeMemory, default_root
 from .contract_store import ContractRepository
@@ -801,6 +802,7 @@ class Store:
             " VALUES (?, ?, ?, ?, ?, ?)",
             (cred_id, provider, label or provider, seal(secret), base_url, _now()),
         )
+        egress.refresh()  # la chiave nuova entra subito nel filtro d'uscita
         return _found(self.credential(cred_id))
 
     def credential(self, cred_id: str) -> dict | None:
@@ -828,6 +830,7 @@ class Store:
 
     def delete_credential(self, cred_id: str) -> None:
         self._write("DELETE FROM credentials WHERE id = ?", (cred_id,))
+        egress.refresh()
 
     @staticmethod
     def _public_credential(row: dict) -> dict:
@@ -867,10 +870,14 @@ class Store:
             " updated_at = excluded.updated_at",
             (key, json.dumps(value, ensure_ascii=False), _now()),
         )
+        if key in egress.IMPOSTAZIONI_SEGRETE:
+            egress.refresh()  # il valore nuovo entra subito nel filtro d'uscita
 
     def delete_setting(self, key: str) -> None:
         """Toglie una manopola: chi la legge torna al default (rollback)."""
         self._write("DELETE FROM settings WHERE key = ?", (key,))
+        if key in egress.IMPOSTAZIONI_SEGRETE:
+            egress.refresh()
 
     def code_memory_root(self) -> Path | None:
         """La cartella `pieces/` da (re)indicizzare, in ordine: l'impostazione

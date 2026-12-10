@@ -50,6 +50,7 @@ from . import (
     design_tokens,
     division_bundle,
     dogfood_store,
+    egress,
     embeddings,
     event_buffer,
     experience,
@@ -158,6 +159,9 @@ def load_token() -> str:
 
 TOKEN = load_token()
 STORE = Store()
+# Filtro d'uscita (spec progetti 7.4): archivio e radici note, la cartella scelta
+# nel pannello e quella della plancia. `project_root` si legge a ogni giro.
+egress.configure(STORE, lambda: [project_root(), ROOT], data_dir=ROOT / "data")
 embeddings.configure(STORE)
 # T-042: la squadra locale (profili iniziali, embedding vero via Ollama, controllo
 # della VRAM) si attiva solo all'avvio vero del server (`_start_local_team` in

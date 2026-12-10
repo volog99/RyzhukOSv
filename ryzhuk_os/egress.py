@@ -82,23 +82,57 @@ VALORI_COMUNI = frozenset(
         "utf-8",
     }
 )
-# Nei JSON si prendono solo i valori delle chiavi con questi pezzi di nome
-# (stessa idea di `contracts.code_memory._GENERIC_SECRET_ASSIGN`, copia piccola).
-CHIAVI_SENSIBILI = (
-    "secret",
+# Nomi sensibili, elenco unico per il filtro d'uscita (chiavi dei JSON nei file
+# sensibili) e per il gate dei connettori (`hub.tool_call_detail`). Un nome lo e'
+# se lo e' una sua parte: vedi `is_sensitive_name`.
+CHIAVI_SENSIBILI = frozenset(
+    {
+        "password",
+        "passwd",
+        "passphrase",
+        "pwd",
+        "pass",
+        "pin",
+        "token",
+        "secret",
+        "segret",
+        "segreto",
+        "key",
+        "apikey",
+        "auth",
+        "authorization",
+        "credential",
+        "cookie",
+        "jwt",
+        "bearer",
+        "session",
+        "private",
+        "signature",
+        "oauth",
+        "authentication",
+    }
+)
+# Radici lunghe cercate come prefisso o suffisso dei nomi composti senza
+# separatori (`accesstoken`, `clientsecret`, `xapikey`, `dbpwd`); quelle corte
+# (`key`, `auth`, `pass`) no, altrimenti `keyword`, `author` e `passaggio` sparirebbero.
+RADICI_SENSIBILI = (
     "token",
+    "secret",
     "password",
     "passwd",
     "pwd",
-    "private",
     "credential",
+    "cookie",
     "apikey",
-    "api_key",
-    "api-key",
-    "bearer",
-    "authorization",
-    "key",
+    "privatekey",
+    "accesskey",
+    "passphrase",
 )
+# Un nome che finisce in `key` (`encryptionkey`, `sshkey`) e' sensibile, salvo
+# queste parole innocue; `keyword` e `keyboard` restano visibili (prefisso).
+PAROLE_INNOCUE = frozenset({"monkey", "turkey", "donkey", "hockey", "jockey", "whiskey"})
+_PARTI_DEL_NOME = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
+MAX_PROFONDITA = 64  # oltre, `map_strings` mette `[riservato]`: niente ricorsione infinita
 # Nelle righe senza `=` o `:` (formato `.netrc`) si prende solo la parola dopo queste.
 PAROLE_SEGRETE = ("password", "passwd", "token", "secret")
 MIN_SEGMENTO_URL = 16  # un pezzo di percorso cosi' lungo in un URL e' un segreto (webhook)
@@ -220,9 +254,52 @@ def _strings(value: Any) -> Iterable[str]:
             yield from _strings(v)
 
 
-def _chiave_sensibile(nome: Any) -> bool:
-    n = str(nome).lower()
-    return any(p in n for p in CHIAVI_SENSIBILI)
+def _parte_sensibile(part: str) -> bool:
+    for word in (part, part.rstrip("s")):
+        if word in CHIAVI_SENSIBILI:
+            return True
+        if any(word.startswith(root) or word.endswith(root) for root in RADICI_SENSIBILI):
+            return True
+        if word.endswith("key") and word not in PAROLE_INNOCUE:
+            return True
+    return False
+
+
+def is_sensitive_name(name: Any) -> bool:
+    """Vero se il nome intero o una sua parte e' sensibile (elenco unico).
+
+    Parti: separate da `_`, `-`, `.`, spazi e camelCase (`apiKey`, `X-Auth-Token`),
+    in minuscolo; un plurale in `s` conta come il singolare. I composti senza
+    separatori si prendono con `RADICI_SENSIBILI`. `author` o `keyword` non lo sono.
+    Un nome vuoto o non testuale non lo e'.
+    """
+    if not isinstance(name, str) or not name:
+        return False
+    parts = [name.lower()] + [p.lower() for p in _PARTI_DEL_NOME.findall(name)]
+    return any(_parte_sensibile(p) for p in parts)
+
+
+def map_strings(value: Any, fn: Callable[[str], str], skip: Iterable[str] = ()) -> Any:
+    """Copia di `value` con `fn` su ogni stringa (dict, liste, tuple diventano liste).
+
+    Le chiavi dei dict restano; i valori sotto le chiavi di `skip` (per esempio
+    `image`, i dati base64 di un allegato) restano come sono. Oltre
+    `MAX_PROFONDITA` livelli il resto diventa `[riservato]`: si toglie, mai si
+    lascia passare senza filtro.
+    """
+    return _map(value, fn, frozenset(skip), 0)
+
+
+def _map(value: Any, fn: Callable[[str], str], skip: frozenset, depth: int) -> Any:
+    if isinstance(value, str):
+        return fn(value)
+    if not isinstance(value, (dict, list, tuple)):
+        return value
+    if depth >= MAX_PROFONDITA:
+        return RISERVATO
+    if isinstance(value, dict):
+        return {k: v if k in skip else _map(v, fn, skip, depth + 1) for k, v in value.items()}
+    return [_map(v, fn, skip, depth + 1) for v in value]
 
 
 def _json_values(value: Any, sensibile: bool = False) -> Iterable[str]:
@@ -233,7 +310,7 @@ def _json_values(value: Any, sensibile: bool = False) -> Iterable[str]:
             yield from value.splitlines()
     elif isinstance(value, dict):
         for k, v in value.items():
-            yield from _json_values(v, sensibile or _chiave_sensibile(k))
+            yield from _json_values(v, sensibile or is_sensitive_name(str(k)))
     elif isinstance(value, (list, tuple)):
         for v in value:
             yield from _json_values(v, sensibile)
@@ -300,7 +377,7 @@ def _file_di_chiave(path: Path) -> bool:
 def values_from_text(text: str, intere: bool = False) -> set[str]:
     """I valori da togliere che un file sensibile porta (regole della spec 7.4).
 
-    JSON: solo i valori delle chiavi sensibili (`CHIAVI_SENSIBILI`). Righe di testo:
+    JSON: solo i valori delle chiavi sensibili (`is_sensitive_name`). Righe di testo:
     commenti saltati, il valore dopo `=` o `:`, righe senza separatori intere,
     corpi PEM riga per riga; mai i valori comuni (`VALORI_COMUNI`) ne' gli URL
     senza credenziali, segmenti lunghi o query. Una riga base64 col padding `=`
