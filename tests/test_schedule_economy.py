@@ -176,9 +176,14 @@ class TestRecompute(unittest.TestCase):
         event = decode_contract(events[0])
         self.assertIsInstance(event, ScheduledJobRescheduled)
         self.assertEqual(event.id, row["id"])
-        self.assertTrue(event.previous_next_run_utc)
-        self.assertTrue(event.new_next_run_utc)
-        self.assertTrue(event.reason)
+        self.assertEqual(
+            event.previous_next_run_utc, schedules._utc_iso(WEEKDAY_PEAK.timestamp() + 60)
+        )
+        self.assertEqual(event.new_next_run_utc, schedules._utc_iso(updated["nextRun"]))
+        self.assertGreater(event.new_next_run_utc, event.previous_next_run_utc)
+        self.assertEqual(
+            event.reason, "prezzo cambiato oltre il tetto: prossima finestra economica"
+        )
 
     def test_price_worse_than_ceiling_never_starts_automatically(self):
         store = _store()
