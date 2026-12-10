@@ -14,7 +14,7 @@ modello o un servizio. Toglie, mettendo `[riservato]`:
 poi toglie le credenziali riconoscibili (`guardrails.redact_credentials`: `Bearer ...`,
 `X-Hub-Token: ...`). Hash, SHA di git, date, numeri ed email restano: la redazione
 dei dati personali e' facoltativa (`redazione_pii`, `guardrails.redact_personal`) e
-anche con lei accesa gli hash escono interi. Deviazione dalla
+anche con lei accesa il digest sha256 etichettato esce intero. Deviazione dalla
 spec 7.4, che chiedeva tutto `redact`: decisa da Carlo il 10/12/2026, da confermare
 dal capo. Annota destinazione e byte tolti, mai il valore.
 
@@ -560,7 +560,8 @@ def outbound(text: str | None, dest: str | None) -> str:
     """Il testo pronto per uscire verso `dest`: segreti tolti, poi le credenziali riconoscibili.
 
     Con `redazione_pii` accesa si mascherano anche i dati personali
-    (`guardrails.redact_personal`): hash, SHA di git e id escono interi.
+    e gli esadecimali (`guardrails.redact_personal`); esce intero solo il digest
+    sha256 etichettato (`sha256: <digest>`), che serve a `scrivi_file`.
     """
     if not text:
         return ""

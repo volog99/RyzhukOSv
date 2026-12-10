@@ -66,50 +66,41 @@ def redact_credentials(text: str | None) -> str:
     return out
 
 
-# Un hash (sha256, SHA di git, id): 32-64 cifre esadecimali tutte minuscole o
-# tutte maiuscole, con almeno una lettera. Le sole cifre restano un numero.
-_HASH = re.compile(r"\b(?=[0-9a-fA-F]*[a-fA-F])(?:[0-9a-f]{32,64}|[0-9A-F]{32,64})\b")
-# Un esadecimale subito dopo un nome di credenziale (`api_key = "..."`,
-# `AUTH_TOKEN:`, `"apiKey": "..."`, `?token=`) e' un token, non un hash.
-_CREDENTIAL_NAME = re.compile(
-    r"(?i)(?:key|token|secret|passw(?:or)?d|pwd|auth)[\w.\-]*[\"']?\s*[:=]\s*[\"']?\Z"
+# Lista permessa: un digest sha256 (esattamente 64 caratteri esadecimali)
+# subito dopo un'etichetta sha256 (`sha256`, `sha256_atteso`, `sha-256`) con
+# `:` o `=`, virgolette facoltative anche con barra, solo spazi o tab in mezzo.
+_SHA256_LABELED = re.compile(
+    r"(?i:\bsha-?256(?:_atteso)?)(?:\\?[\"'])?[ \t]*[:=][ \t]*(?:\\?[\"'])?"
+    r"[0-9a-fA-F]{64}\b"
 )
-_LOOKBACK = 80
 _EMAIL = _PERSONAL[1]
-# I dati personali senza la riga degli esadecimali e senza l'email (gia' fatta).
-_PERSONAL_NO_HEX = _PERSONAL[2:]
 
 
 def redact_personal(text: str | None) -> str:
-    """Maschera i dati personali ma lascia interi gli hash.
+    """Maschera i dati personali come `redact`, tranne il digest sha256 etichettato.
 
     Per il filtro d'uscita (`egress.outbound` con `redazione_pii`): lo sha256 di
-    `leggi_file` deve tornare intero a `scrivi_file`. Prima l'email (cosi' un
-    hash nell'indirizzo sparisce con lui), poi carte, IBAN e numeri solo fuori
-    dagli hash: una fila di cifre dentro uno sha256 non diventa un numero.
-    Un esadecimale dopo un nome di credenziale con `:` o `=` (`api_key=`,
-    `"apiKey": "`, `?token=`) e' un token e diventa `TOKEN-RIMOSSO`.
-    Limite: cifre incollate senza separatore dentro un esadecimale di 32-64
-    caratteri escono, perche' non si distinguono da un hash.
+    `leggi_file` (`sha256: <digest>`) deve tornare intero a `scrivi_file`
+    (`"sha256_atteso": "<digest>"`). Esce intero solo un digest di 64 caratteri
+    subito dopo un'etichetta sha256 con `:` o `=`, anche se contiene lunghe file
+    di cifre. Tutto il resto e' mascherato come da `redact`: SHA di git,
+    esadecimali nudi, valori senza etichetta (anche sotto una chiave di dict).
+    Prima l'email, cosi' un digest dentro un indirizzo sparisce con lui.
     Le credenziali dalla forma non sono qui: `redact_credentials`.
     """
     out = _EMAIL[0].sub(_EMAIL[1], text or "")
     parts = []
     start = 0
-    for match in _HASH.finditer(out):
+    for match in _SHA256_LABELED.finditer(out):
         parts.append(_redact_segment(out[start : match.start()]))
-        before = out[max(0, match.start() - _LOOKBACK) : match.start()]
-        if _CREDENTIAL_NAME.search(before):
-            parts.append("TOKEN-RIMOSSO")
-        else:
-            parts.append(match.group(0))
+        parts.append(match.group(0))
         start = match.end()
     parts.append(_redact_segment(out[start:]))
     return "".join(parts)
 
 
 def _redact_segment(text: str) -> str:
-    for pattern, replacement in _PERSONAL_NO_HEX:
+    for pattern, replacement in _PERSONAL:
         text = pattern.sub(replacement, text)
     return text
 
