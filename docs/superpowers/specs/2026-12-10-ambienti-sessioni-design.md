@@ -72,7 +72,7 @@ nel contratto, nella plancia e nel tetto. Il registro dei costi (`CostLedgerEntr
 dollari e non ha un campo per il cambio: alla scrittura l'importo si converte con `cost_governor.usd_per_eur` (`:229`),
 il cambio usato va nel campo `reason` della voce (nessun cambio di contratto); mai un confronto diretto tra dollari e
 euro. `cost` della sessione è cumulativo: nel registro si scrive solo il **delta** dall'ultima voce, con id
-`session_id:seq`. `source`: `reported` diventa `dichiarato`, `estimated` diventa `listino` (`COST_SOURCES`, `costs.py:28`).
+`session_id:seq`. Il `cost` riportato dalla CLI è cumulativo per processo e riparte da 0 a ogni rilancio: se il valore riportato è minore dell'ultimo visto, è un segmento nuovo e il delta è il valore stesso; mai voci negative. `source`: `reported` diventa `dichiarato`, `estimated` diventa `listino` (`COST_SOURCES`, `costs.py:28`).
 
 Stati e transizioni (tabella nel codice; ogni passaggio fuori tabella alza errore):
 
@@ -83,6 +83,8 @@ Sessione:  queued -> starting -> running <-> paused(turn) ; running <-> frozen ;
            running|paused|frozen -> stopping -> stopped ; running -> failed ;
            stopped|failed -> resumable (nativa se native_session_id, altrimenti di riserva, sezione 7) -> queued ; stopped|failed -> closed
 ```
+
+«Riprendi» rimette in coda la **stessa** sessione Ryzhuk (stesso `session_id`, `resumable -> queued`): tetti, `budget_turns`, `budget_minutes` e `cost` restano quelli della sessione. Cambia solo la sessione nativa della CLI.
 
 Una sessione `running` ha un solo ambiente; più sessioni sullo stesso worktree solo con ok del capo (conflitti di
 scrittura). Ambienti e sessioni stanno nello `Store` (SQLite esistente) e si riprendono al riavvio.
@@ -107,7 +109,7 @@ dalla tappa che crea il servizio (AS1, AS4a). Le rotte in `server.py` sono sotti
 agente della regia) e chiamano il servizio. Nessun servizio si chiama senza attore. Il codice di `authorize` sta in
 `permissions.py` (estensione, non aggiramento): per il capo registra e basta; per la regia chiama `Gate.check`; per il gestore **mai** `Gate.check` né `Gate.ask`: legge solo
 `Gate.allows(agent, key)` (`gate.py:112`, restituisce lo stato senza chiedere nulla; esiste già, nessuna estensione).
-Con `ON` il gestore agisce e scrive `store.note_action`; con `ASK` crea `manager_decision state=proposta` nello `Store`
+Prima di ogni azione il gestore verifica anche `Gate.paused()` e `Gate.agent_paused`, perché `allows` non li guarda: con il freno tirato R5 non agisce. Con `ON` il gestore agisce e scrive `store.note_action`; con `ASK` crea `manager_decision state=proposta` nello `Store`
 e va avanti; con `OFF` scrive solo il ledger.
 Le rotte `/terminal` esistenti restano del proprietario; il terminale dal vivo di una sessione per la regia passa da
 `sessioni_input`.
@@ -164,16 +166,17 @@ Lo spec tocca segreti, codice dei progetti e provider AI esterni. Ogni riga ha u
 | Dato | Percorsi nel codice | Controllo | Criterio |
 |---|---|---|---|
 | Prompt e input verso la CLI (stdin o ACP) | nuovo `agent_sessions.py`, prima di stdin/`acp_client.py`; sul modello di `egress.outbound` (`egress.py:558`) e di `providers.py:1198`/`:1262` | `egress.outbound(testo, destinazione)` con la destinazione = provider della CLI, **prima** di ogni scrittura; vale anche per `sessioni_input` | 32 |
-| Valori dei segreti | `store_secret_broker.StoreSecretBroker.redeem` (`store_secret_broker.py:75`, con il Gate; `issue` `:46`) sopra `local_vault.LocalAccessVault` (`local_vault/__init__.py:20`); `secret_refs` = nomi del broker; riscatto solo al lancio, con `agent_id` e `task_id` della sessione | mai nel contratto, nel registro, nei log, nel worktree, negli argomenti di `docker create/run/exec`, in `devcontainer.json`; il valore si ottiene solo tramite `redeem`; metodo di iniezione al punto 1 sotto | 10, 11 |
+| Valori dei segreti | `store_secret_broker.StoreSecretBroker.redeem` (`store_secret_broker.py:75`, con il Gate; `issue` `:46`) sopra `local_vault.LocalAccessVault` (`local_vault/__init__.py:20`); `secret_refs` = nomi del broker; riscatto solo al lancio e a ogni Riprendi, con `issue` e poi `redeem` (punto 1) | mai nel contratto, nel registro, nei log, nel worktree, negli argomenti di `docker create/run/exec`, in `devcontainer.json`; il valore si ottiene solo tramite `redeem`; metodo di iniezione al punto 1 sotto | 10, 11 |
 | Trascrizione del terminale | `terminal_sessions.py:67` (`redact_transcript` → `guardrails.redact`) | la trascrizione si salva solo redatta; l'input del capo nel ledger è redatto | 10 |
 | Codice del worktree letto dalla CLI e inviato al suo provider | la CLI stessa (Claude Code, Codex, ...) legge i file e li manda al suo provider | **limite dichiarato**, con tutti i casi nel punto 3 sotto («Limite TLS»): nessun filtro sul contenuto che la CLI manda da sola (tunnel TLS: `egress.outbound` non lo vede). Controlli: consenso del capo **per agente e per provider** (copre anche i segreti collegati), rete solo verso gli host ammessi, nessun `.env` né `data/` nel worktree, mount vietati (punto 2) | 33, 12, 36 |
+| Riassunto di consegna (prompt iniziale, ultime righe del trascritto, stato git) | nuovo `agent_sessions.py` → `Store` | prompt e righe passano da `guardrails.redact` **prima** del salvataggio; si salva solo il redatto; stessa conservazione del trascritto, cancellato a `closed`; in uscita `egress.outbound` | 15, 32 |
 | Costi di sessione | `Ledger.write_cost` (`ledger.py:184`) | solo identificativi, numeri e importi (regola del registro costi) | 17, 34 |
 
 1. **Segreti nell'ambiente.** I valori restano nel broker (`StoreSecretBroker`, `redeem` al lancio), mai nel contratto, nel registro, nei log o nel
    worktree. **Mai `-e NOME=valore` su `docker create/run`**: resterebbe nella configurazione del contenitore
    persistente e si leggerebbe con `docker inspect`. Metodo scelto, **a ogni esecuzione e non alla creazione**:
-   - *in Docker*: **un contenitore per sessione di scrittura** (le sessioni di sola lettura non ricevono segreti), così
-     nessuna sessione legge i file di un'altra. Il contenitore nasce con una cartella vuota montata in sola lettura
+   - *in Docker*: **un contenitore per sessione di scrittura**; anche ogni sessione di sola lettura ha il suo contenitore, con il progetto montato `:ro`, nessun segreto e la stessa rete interna. Così
+     nessuna sessione legge i file di un'altra e la Pausa di una non ferma le altre. Il contenitore nasce con una cartella vuota montata in sola lettura
      (`/run/ryzhuk`, che sull'host sta in una cartella temporanea dell'utente, fuori dal worktree, da `data/` e dal
      vault). Al lancio l'host scrive lì un file `<session_id>.env` (permessi 0600 dove esistono) con solo i segreti
      collegati, una riga `export NOME='valore'` per segreto con il valore passato da `shlex.quote`; il nome deve
@@ -185,6 +188,7 @@ Lo spec tocca segreti, codice dei progetti e provider AI esterni. Ogni riga ha u
      non appare né in `docker inspect` né negli argomenti;
    - *in `enclosure`*: i valori vanno solo nell'`env=` del processo figlio dell'host, per nome, ambiente minimo come
      S16a; mai nella riga di comando.
+   **Passo `issue` → `redeem`** (firme in `store_secret_broker.py:46` e `:75`). Al lancio e a ogni Riprendi, per ogni segreto collegato: `lease = issue(agent=<agente della sessione>, credential_id, task_id=session_id, project_id=env.project_id)` e subito `redeem(lease.handle, agent_id=<id dell'agente>, task_id=session_id, project_id=env.project_id)` con gli stessi valori. L'handle è monouso e scade in 300 s: a ogni avvio o ripresa se ne emette uno **nuovo**, mai riusato. Il permesso che conta è `connettori` dell'agente di sessione (`issue` chiama `gate.check(agent, "connettori")`, che con «chiedi» blocca). Il lancio gira nel thread della sessione, mai nel ciclo del gestore. Il gestore (R5) mette solo in `queued`; se è lui a decidere una ripresa con segreti, chiama prima `Gate.allows(agent, "connettori")`: se la risposta non è «sì» crea la proposta nello `Store` e **non chiama mai `issue`**.
    La trascrizione passa da `redact_transcript`. Limite dichiarato: i processi figli dell'agente ereditano l'ambiente.
 2. **Isolamento e comandi fuori recinto.** **`enclosure` non è isolamento** (`enclosure.py:1-17`): l'unica barriera
    vera è Docker; le regole deny di Claude Code «un sottoprocesso le aggira»; per gli altri agenti non c'è nessuna
@@ -200,7 +204,7 @@ Lo spec tocca segreti, codice dei progetti e provider AI esterni. Ogni riga ha u
    capo: la CLI esce **solo verso gli host ammessi del suo provider** (sezione 6). È **lavoro nuovo (AS3b), non
    verificato con Docker vero**: un **proxy di uscita come contenitore compagno** (immagine `sandbox.IMAGE`, proxy
    Python senza dipendenze nuove: tunnel `CONNECT` ai soli host di una lista per agente, tutto il resto rifiutato e
-   scritto nel ledger), collegato sia a una rete Docker **interna dedicata** (`docker network create --internal`) sia al
+   scritto nel ledger), collegato sia a una rete Docker **interna** (`docker network create --internal`), **una rete interna e un compagno per sessione** (le CLI di sessioni diverse non si vedono) sia al
    bridge. Il contenitore della CLI sta **solo** sulla rete interna (`docker run --network=<interna>`, `HTTPS_PROXY`
    verso il compagno), che ha il proxy come unico ponte: anche se la CLI ignora `HTTPS_PROXY`, non ha altra uscita.
    **Nessun proxy sull'host** (una rete `--internal` non ha via verso l'host). Profilo di rete nuovo in `sandbox.py`. Se
@@ -215,7 +219,9 @@ Lo spec tocca segreti, codice dei progetti e provider AI esterni. Ogni riga ha u
    | Codice del worktree letto dalla CLI e mandato al suo provider | consenso per agente e provider; niente `.env` né `data/` nel worktree; mount vietati | il contenuto del codice che la CLI invia da sola |
    | Segreti iniettati nell'ambiente della CLI (punto 1), che la CLI può mandare al provider dentro il tunnel | solo i segreti collegati, solo in sessioni di scrittura, nessun segreto di fornitori diversi da quello consentito, consenso esplicito che li nomina | un segreto in ambiente può uscire verso il provider senza filtro |
    | Stesso host con un'altra chiave o un altro account (la lista per host non distingue) | `egress.outbound` sul testo di Ryzhuk; ledger delle connessioni (host, volume) | l'esfiltrazione verso lo stesso host con credenziali diverse |
-   | Host ausiliari delle CLI (autenticazione, telemetria, aggiornamenti) e strumenti (npm, pip, git remoto) | tabella degli host per agente (sezione 6); registri dei pacchetti e git remoto **chiusi** salvo ok per ambiente; telemetria e aggiornamenti spenti dove la CLI lo consente | una CLI può non funzionare finché la tabella non è verificata; ogni host aperto è canale d'uscita | Fino ad AS3b gli agenti esterni in contenitore non hanno rete e quindi non lavorano
+   | Host ausiliari delle CLI (autenticazione, telemetria, aggiornamenti) e strumenti (npm, pip, git remoto) | tabella degli host per agente (sezione 6); registri dei pacchetti e git remoto **chiusi** salvo ok per ambiente; telemetria e aggiornamenti spenti dove la CLI lo consente | una CLI può non funzionare finché la tabella non è verificata; ogni host aperto è canale d'uscita |
+
+   Fino ad AS3b gli agenti esterni in contenitore non hanno rete e quindi non lavorano
    (tranne con un modello locale): AS4a e successive dipendono da AS3b.
 4. **Cancellazioni.** `git worktree remove` senza `--force`; con modifiche non salvate o commit non pubblicati si
    rifiuta e mostra l'elenco. Branch non uniti mai cancellati senza ok. Prima di eliminare: impronta nel registro.
@@ -223,7 +229,7 @@ Lo spec tocca segreti, codice dei progetti e provider AI esterni. Ogni riga ha u
 5. **Codice non fidato.** Valgono le regole di `progetti-design` §7: le istruzioni nei file del progetto non sono ordini.
 6. **Costi, in euro.** Ogni sessione ha un tetto in euro; al tetto la sessione si ferma (stop), non solo avviso. Ogni
    aggiornamento di `cost` di una sessione, **anche esterna**, scrive con `Ledger.write_cost` (`ledger.py:184`) **solo il
-   delta** dall'ultima voce (id `session_id:seq`; `cost` è cumulativo, scrivere il totale conterebbe due volte): così
+   delta** dall'ultima voce (id `session_id:seq`; `cost` è cumulativo, scrivere il totale conterebbe due volte; se il cumulativo riportato è minore dell'ultimo visto, la CLI è ripartita da 0 dopo Pausa e Riprendi o ripresa di riserva: è un segmento nuovo e il delta è il valore stesso): così
    `Store.spent_month` la vede e R4 ferma anche le sessioni esterne. `reported` (la CLI dà il costo: ACP, `stream-json`)
    diventa `dichiarato`; `estimated` (solo token: prezzo del modello × token) diventa `listino`; il cambio usato va in
    `reason`. Per le CLI in abbonamento, che non riportano nulla, **nessuna voce di costo**: la sessione porta il tetto a
@@ -261,13 +267,13 @@ ambiente.** Senza quell'ok gli strumenti della CLI che li usano falliscono: è a
 continuerebbe a spendere. La Pausa è quindi: (1) non si accettano più input; (2) si lascia finire il turno in corso per
 al massimo N secondi (60 di base, nelle soglie); (3) scaduto N, annulla di ACP o `Ctrl+C` nel PTY; (4) **il processo si
 chiude**, conservando `native_session_id` (se c'è) e la trascrizione redatta. In Docker, chiuso il processo, il
-**contenitore si ferma** (`docker stop`, non `rm`: il contenitore è per sessione, sezione 5.1) e libera la RAM; alla
-ripresa `docker start`. La spesa si ferma. Stato `paused`, `pause_mode=turn`. «Riprendi» rilancia l'agente con la
-ripresa nativa della tabella di sezione 6 (e, in Docker, riscrive il file dei segreti di sezione 5.1). Per questo
+**contenitore si ferma** (`docker stop`, non `rm`: ogni sessione ha il suo contenitore, sezione 5.1) e libera la RAM; alla
+ripresa `docker start`. `docker rm` solo alla chiusura (`closed`) o all'archiviazione della sessione, per tutti i tipi. La spesa si ferma. Stato `paused`, `pause_mode=turn`. «Riprendi» rimette in coda la stessa sessione e rilancia l'agente con la
+ripresa nativa della tabella di sezione 6 (e, in Docker, rifà `issue`/`redeem` con un handle nuovo e riscrive il file dei segreti di sezione 5.1). Per questo
 **sopravvive al riavvio del PC**. **Ripresa di riserva** per le sessioni senza `native_session_id` (agenti `internal`,
 CLI senza ripresa): la Pausa non è mai rifiutata; si salvano il trascritto redatto e un **riassunto di consegna**
-(prompt iniziale, ultime righe del trascritto, stato git del worktree, composto senza chiamare un modello), poi
-«Riprendi» apre una sessione nuova con quel contesto (passato da `egress.outbound`). La plancia mostra «ripresa senza
+(prompt iniziale, ultime righe del trascritto, stato git del worktree, composto senza chiamare un modello; prompt e righe passano da `guardrails.redact` prima del salvataggio), poi
+«Riprendi» rimette in coda la stessa sessione, con una sessione nativa nuova della CLI e quel contesto (passato da `egress.outbound`). La plancia mostra «ripresa senza
 memoria nativa»: lo stato interno della CLI non si recupera, il lavoro sul worktree sì. Vale per capo, regia, freno
 generale, S14b, R1 e R4.
 
@@ -323,7 +329,7 @@ con `permissions.setting` (`permissions.py:722`)):
 | R1 | Sessione ferma da N minuti | 15 min senza eventi | Pausa (livello 1), **da solo** |
 | R2 | Poca RAM | RAM libera sotto 15 % per 2 letture di fila | prima congela, poi pausa o stop, dalla meno prioritaria; mai la sessione `foreground` |
 | R3 | Troppe sessioni insieme | massimo = min(RAM libera / 1,5 GB, core fisici / 2), tra 1 e 3 | la nuova sessione va in `queued` |
-| R4 | Tetto di spesa | 100 % del tetto mensile (10 €); avviso all'80 % | Pausa a tutte le sessioni (con ripresa nativa o di riserva, nessun lavoro perso) e blocca avvii nuovi fino al mese dopo o a un rialzo del capo, **da solo**; la spesa include le sessioni esterne (sezione 5, punto 6) |
+| R4 | Tetto di spesa | 100 % del tetto mensile (10 €); avviso all'80 % | Pausa a tutte le sessioni con N = 0 (annulla subito, ACP cancel o `Ctrl+C`, senza attendere la fine del turno) (con ripresa nativa o di riserva, nessun lavoro perso) e blocca avvii nuovi fino al mese dopo o a un rialzo del capo, **da solo**; la spesa include le sessioni esterne (sezione 5, punto 6) |
 | R5 | Ripresa | quando c'è spazio (R2 e R3 rientrati) | riprende in ordine di priorità, poi di arrivo, mai oltre il massimo |
 | R6 | Orfani | ambiente senza progetto, worktree senza ambiente, contenitore senza sessione | **solo proposta**: elenco al capo; la pulizia è una cancellazione e parte solo con il suo ok |
 
@@ -365,12 +371,12 @@ registro di capo, regia e gestore. Si mostra sempre il comando sottostante. «El
 7. Per la regia, con «chiedi» l'azione attende `Gate.answer` (il silenzio oltre `attesa_approvazione` vale no); con «spento» non parte.
 8. Capo (`is_admin`, nessun `Gate.check`, solo ledger) e regia (`Gate.check` con `assistant_levels`) ottengono la stessa risposta dalla stessa rotta quando la regia è a «libero»; per `sessioni_input` e `ambienti_elimina` la regia non supera mai «chiedi», anche se il capo la mette a «libero»; il gestore non può chiamare né l'uno né l'altro.
 9. Ogni azione scrive una riga firmata nel ledger; la catena resta valida.
-10. Nessun valore di segreto (marcatore finto) compare in contratto, registro, log, trascrizione, worktree né negli argomenti di `docker create`, `run` ed `exec` del Docker finto; il file dei segreti è montato `ro`, esiste solo durante la sessione ed è cancellato a fine sessione, a errore e al riavvio; il valore si ottiene solo tramite `StoreSecretBroker.redeem` (con `agent_id` e `task_id` della sessione).
-11. Il processo finto parte con ambiente minimo e prompt su stdin; vede la variabile esportata dal file dei segreti, un valore `$(touch x)` non crea `x`, un nome fuori da `^[A-Z_][A-Z0-9_]*$` è rifiutato, e una sessione non legge il file di un'altra (un contenitore per sessione di scrittura).
+10. Nessun valore di segreto (marcatore finto) compare in contratto, registro, log, trascrizione, worktree né negli argomenti di `docker create`, `run` ed `exec` del Docker finto; il file dei segreti è montato `ro`, esiste solo durante la sessione ed è cancellato a fine sessione, a errore e al riavvio; il valore si ottiene solo tramite `StoreSecretBroker.redeem` (`issue` poi `redeem` con `agent_id`, `task_id`=`session_id` e `project_id`; a ogni Riprendi un handle nuovo). Se `Gate.allows` non è «sì», il gestore crea la proposta e `issue` non è mai chiamato.
+11. Il processo finto parte con ambiente minimo e prompt su stdin; vede la variabile esportata dal file dei segreti, un valore `$(touch x)` non crea `x`, un nome fuori da `^[A-Z_][A-Z0-9_]*$` è rifiutato, e una sessione non legge il file di un'altra (un contenitore per sessione).
 12. Senza Docker e con isolamento `container` la sessione non parte (`SandboxUnavailable`); con `enclosure` parte **solo dopo l'approvazione di `fuori_recinto`** (senza, rifiutata), con avviso in plancia e riga nel ledger. Con Docker il vettore `docker` prodotto ha la rete del profilo (mai `none` per le CLI con provider, mai `host`), il mount `ro` dei segreti e nessun mount vietato.
 13. Client ACP finto: avvio, prompt, annulla, permesso inoltrato a `Gate.ask`, ripresa con id nativo.
 14. Per ogni profilo il vettore degli argomenti di ripresa è quello della tabella di sezione 6.
-15. «Pausa» chiude il processo entro N s conservando `native_session_id` (turno autonomo compreso: nessuna spesa dopo) e, in Docker, esegue `docker stop` (mai `rm`) sul contenitore, con `docker start` a «Riprendi»; «Riprendi» usa la ripresa nativa; lo stato sopravvive a un riavvio simulato. Senza id nativo la Pausa non è rifiutata: salva trascritto e riassunto di consegna, «Riprendi» apre una sessione nuova con quel contesto e la plancia mostra «ripresa senza memoria nativa»; stesso caso per freno generale, S14b, R1 e R4.
+15. «Pausa» chiude il processo entro N s conservando `native_session_id` (turno autonomo compreso: nessuna spesa dopo) e, in Docker, esegue `docker stop` (mai `rm`) sul contenitore, con `docker start` a «Riprendi»; `docker rm` solo a `closed` o all'archiviazione; con due sessioni nello stesso ambiente la Pausa di una non ferma l'altra; «Riprendi» rimette in coda la stessa sessione (stesso `session_id`, tetti e `cost` invariati) e usa la ripresa nativa; lo stato sopravvive a un riavvio simulato. Senza id nativo la Pausa non è rifiutata: salva trascritto e riassunto di consegna, «Riprendi» rimette in coda la stessa sessione con quel contesto e la plancia mostra «ripresa senza memoria nativa»; stesso caso per freno generale, S14b, R1 e R4. Un segreto finto nel prompt iniziale e nelle righe del trascritto non compare nel riassunto salvato.
 16. «Congela»: Docker finto riceve `pause`/`unpause` con l'id giusto; POSIX invia `SIGSTOP`/`SIGCONT` a un processo finto; Windows chiama `NtSuspendProcess`/`NtResumeProcess` finti; se mancano, «Congela» risulta spento.
 17. Il tetto di costo di sessione, in euro, la ferma (`stopped` con motivo); per una CLI senza costo riportato vale il tetto a tempo e a turni.
 18. Al riavvio le sessioni vive diventano `resumable` o `failed`, mai «running» fantasma.
@@ -379,19 +385,19 @@ registro di capo, regia e gestore. Si mostra sempre il comando sottostante. «El
 21. Gestore R1: con l'orologio finto avanzato di 15 min senza eventi, la sessione va in Pausa e il ledger ha la decisione col motivo; prima dei 15 min no.
 22. Gestore R2: con RAM finta sotto soglia per due letture si congela la sessione meno prioritaria; mai quella `foreground`; con una lettura sola non scatta.
 23. Gestore R3: con RAM e CPU finte il massimo calcolato è quello atteso (tra 1 e 3); la quarta sessione va in `queued`.
-24. Gestore R4: con cambio finto diverso da 1 (per esempio 1,25), `spent_month` finto in dollari e una riserva aperta, il mese in euro è `(spent_month + riserve) / cambio`; al 100 % del tetto in euro tutte le sessioni vanno in Pausa (quelle senza id nativo con la ripresa di riserva) e un nuovo avvio è rifiutato; all'80 % solo l'avviso (`alerts.Budget`).
+24. Gestore R4: con cambio finto diverso da 1 (per esempio 1,25), `spent_month` finto in dollari e una riserva aperta, il mese in euro è `(spent_month + riserve) / cambio`; al 100 % del tetto in euro tutte le sessioni vanno in Pausa con N = 0 (nessuna voce di costo dopo il comando) (quelle senza id nativo con la ripresa di riserva) e un nuovo avvio è rifiutato; all'80 % solo l'avviso (`alerts.Budget`).
 25. Gestore R5: liberato un posto, riprende la sessione a priorità più alta; a pari priorità la più vecchia; mai oltre il massimo.
 26. Gestore R6: gli orfani producono solo una proposta; senza l'ok del capo nessun file viene toccato.
 27. Isteresi: la stessa regola non ricolpisce la stessa sessione entro 5 minuti (orologio finto).
 28. Forzare e annullare una decisione cambiano lo stato e scrivono nel ledger; annullare una pausa riprende la sessione.
 29. Se `snapshot()` non legge la RAM, R2 e R3 non agiscono e il gestore segnala «risorse non leggibili».
-30. Il gestore decide da solo solo R1, R4 e il tetto; ogni altra decisione resta `proposta` nello `Store` senza bloccare il ciclo finché il capo non usa `forza` o `annulla`; il ciclo da 30 s non perde proposte né si blocca. Caso con la capacità a «chiedi»: il Gate finto fallisce se `check` o `ask` sono chiamati, e il gestore crea comunque la proposta (legge solo `allows`); con «spento» solo la riga nel ledger.
+30. Il gestore decide da solo solo R1, R4 e il tetto; ogni altra decisione resta `proposta` nello `Store` senza bloccare il ciclo finché il capo non usa `forza` o `annulla`; il ciclo da 30 s non perde proposte né si blocca. Caso con la capacità a «chiedi»: il Gate finto fallisce se `check` o `ask` sono chiamati, e il gestore crea comunque la proposta (legge solo `allows`); con «spento» solo la riga nel ledger. R5 con `connettori` a «chiedi» non blocca il ciclo.
 31. Plancia: l'area mostra elenco, stato, costi, decisioni; i pulsanti non permessi sono spenti (parità del frontend).
 32. Prompt e `sessioni_input` passano da `egress.outbound` prima di stdin/ACP: un segreto finto nel prompt esce redatto (trasporto finto).
 33. Il consenso del capo per agente e provider manca: la sessione non parte; con il consenso, solo gli host ammessi di quel provider sono nella lista del proxy (AS3b); il consenso nomina anche i segreti collegati.
-34. Ogni aggiornamento di `cost` di una sessione, anche esterna, scrive `Ledger.write_cost`; la spesa compare in `Store.spent_month`; per una CLI in abbonamento non c'è nessuna voce di costo e la plancia dice «costo non misurabile». Tre aggiornamenti cumulativi di `cost` (con delta, id `session_id:seq`) danno in `spent_month` la somma giusta, una volta sola; `reported` è `dichiarato`, `estimated` è `listino`, il cambio è in `reason`.
-35. Il freno generale (`pausa`) mette in Pausa tutte le sessioni e blocca avvii e riprese; la pausa S14b di un agente mette in Pausa le sue sessioni (`Gate.agent_paused` finto).
-36. Il proxy di uscita (AS3b, non verificato con Docker vero) è un contenitore compagno: il Docker finto riceve `docker network create --internal`, il contenitore compagno collegato a rete interna e bridge, e `docker run --network=<interna>` per la CLI (mai bridge, mai `host`); il proxy lascia passare gli host ammessi del provider e rifiuta ogni altro, scrivendo il rifiuto nel ledger; senza compagno la sessione non ha rete (`none`) o non parte.
+34. Ogni aggiornamento di `cost` di una sessione, anche esterna, scrive `Ledger.write_cost`; la spesa compare in `Store.spent_month`; per una CLI in abbonamento non c'è nessuna voce di costo e la plancia dice «costo non misurabile». Tre aggiornamenti cumulativi di `cost` (con delta, id `session_id:seq`) danno in `spent_month` la somma giusta, una volta sola; `reported` è `dichiarato`, `estimated` è `listino`, il cambio è in `reason`. Caso Riprendi: dopo Pausa e Riprendi il costo riportato riparte da 0 (per esempio 0,40 poi 0,10 e 0,25): la somma in `spent_month` è giusta e non ci sono voci negative.
+35. Il freno generale (`pausa`) mette in Pausa tutte le sessioni e blocca avvii e riprese; la pausa S14b di un agente mette in Pausa le sue sessioni (`Gate.agent_paused` finto); con il freno tirato R5 non riprende nulla.
+36. Il proxy di uscita (AS3b, non verificato con Docker vero) è un contenitore compagno: il Docker finto riceve `docker network create --internal`, il contenitore compagno collegato a rete interna e bridge, e `docker run --network=<interna>` per la CLI (mai bridge, mai `host`); il proxy lascia passare gli host ammessi del provider e rifiuta ogni altro, scrivendo il rifiuto nel ledger; due sessioni hanno due reti interne e due compagni distinti; senza compagno la sessione non ha rete (`none`) o non parte.
 
 ## 11. Tappe proposte (una PR ciascuna, in ordine)
 
@@ -399,7 +405,7 @@ registro di capo, regia e gestore. Si mostra sempre il comando sottostante. «El
 |---|---|---|---|
 | AS0 | Contratti `environment`, `agent_session`, `manager_decision`, schemi, registro, tabella degli stati, capacità in `permissions.py`, `permissions.manager_agent(store)` | spec approvato | Sonnet / basso |
 | AS1 | `git_worktrees.py` (crea, collega, elenca, rimuove sicuro; regole di Worktrunk come idea) + `Environment` nello `Store` | AS0, copia locale dei Progetti | Sonnet / medio |
-| AS2 | Isolamento: profili in `sandbox.py`, `container_spec` in formato devcontainer, contenitore persistente | AS1 | Opus / alto (recinto) |
+| AS2 | Isolamento: profili in `sandbox.py`, `container_spec` in formato devcontainer, un contenitore per sessione (stop alla Pausa, rm a `closed`) | AS1 | Opus / alto (recinto) |
 | AS3 | Segreti nell'ambiente: cartella `ro` montata una volta, file temporaneo per sessione, ambiente minimo, mount vietati, trascrizione (sezione 5.1) | AS2, S16a | Opus / alto (segreti) |
 | AS3b | Uscita di rete delle CLI: contenitore compagno proxy su rete Docker interna dedicata, lista di host per agente (lavoro nuovo, non verificato con Docker vero), profilo di rete in `sandbox.py`, consenso per agente e provider | AS2 | Opus / alto (rete) |
 | AS4a | `agent_sessions.py`: sessioni, tabella degli stati, riavvio, `authorize`, costi in euro e `write_cost`, Pausa unica con freno generale e S14b; agente finto, nessun profilo vero | AS1, AS3, AS3b, S16b | Opus / alto |
