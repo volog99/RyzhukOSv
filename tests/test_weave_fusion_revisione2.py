@@ -91,8 +91,12 @@ def test_annidamento_patologico_manda_il_file_in_serie():
     deep = enc("x = " + "-" * 100000 + "1\n")
     base = enc("x = 1\n")
     assert symbols._python_symbols(deep.decode()) is None
-    _r, item = run("src/m.py", base, deep, base)
-    assert item is not None
+    altro = enc("y = 1\nx = 1\n")
+    _r, item = run("src/m.py", base, deep, altro)
+    assert item.candidate is None
+    assert item.outcome is Outcome.SERIAL
+    assert item.conflict_class is ConflictClass.UNKNOWN_PARSER
+    assert "in serie" in item.reason
 
 
 def test_ricorsione_nel_parser_python_restituisce_none(monkeypatch):
