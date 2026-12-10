@@ -111,6 +111,7 @@ def test_issuer_dall_ambiente(http, monkeypatch):
         "https://evil.example.net",
         "https://accounts.google.com.evil.net",
         "https://Accounts.google.com",
+        "https://accounts.google.com/altro",
         "http://accounts.google.com",
         "",
         None,

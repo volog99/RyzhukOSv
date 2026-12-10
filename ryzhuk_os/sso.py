@@ -129,6 +129,11 @@ def token_endpoint_for(config: dict, issuer: str) -> str:
       come `issuer` proprio quello configurato (caso Google);
     - oppure e' in https sull'host della riserva `RYZHUK_OS_OIDC_TOKEN_HOST`.
     Altrimenti si alza ValueError prima di qualunque POST.
+
+    Nel secondo caso la garanzia e' il TLS: `config` deve essere il documento che
+    `discover` ha scaricato in https dall'issuer delle variabili d'ambiente, senza
+    seguire redirect. Il confronto del campo `issuer` e' solo un controllo di
+    coerenza: da solo non prova la provenienza di un `config` costruito altrove.
     """
     config = config or {}
     endpoint = config.get("token_endpoint") or ""
