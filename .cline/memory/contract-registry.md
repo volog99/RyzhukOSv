@@ -58,9 +58,8 @@ Fonti e verifica:
   `event_buffer.SquadEventGate` dentro `publish` (`server.py`): schema, un invio per `event_id`, mai una
   chiave del vault. Test: `tests/contracts/test_squad_events.py`. Tolte 2 delle 4 rotte mai chiamate
   (decisione del capo 09/12, `docs/riuso/potatura-giro-2.md` sez. 3): `POST /api/events/hooks` e
-  `POST /api/events/emit`. Restano, per eccezione motivata, `GET /api/events/hooks` (ora senza il segreto
-  HMAC, solo `hasSecret`) e `DELETE /api/events/hooks/<id>`: i ganci gia' salvati partono ancora con
-  `events.dispatch` e devono restare visibili e rimovibili.
+  `POST /api/events/emit`. Anche `GET`/`DELETE /api/events/hooks` e `events.py` sono stati tolti (G1, 10/12/2026,
+  domanda 12.1): la tabella `event_hooks` resta nei DB vecchi, non letta.
   S14b «Plancia della squadra» (09/12/2026): `+6` rotte `/api/squads/<id>/*` (chat del capo-squadra,
   approvazione del piano, conversazioni tra agenti in sola lettura, bacheche, copie dei passaggi, pausa
   per agente). L'approvazione del piano (e la ripresa di un agente fermato) vuole anche il cookie del
@@ -226,8 +225,6 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.evaluations | GET, POST | /api/evaluations | token/sessione | implemented |
 | rz.api.evaluations_item | GET | /api/evaluations/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.evaluations_annotate_item | POST | /api/evaluations/([a-f0-9]+)/annotate | token/sessione | implemented |
-| rz.api.events_hooks | GET | /api/events/hooks | token/sessione | implemented |
-| rz.api.events_hooks_item_delete | DELETE | /api/events/hooks/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.evaluations_promote | POST | /api/evaluations/promote | token/sessione + solo-admin | implemented |
 | rz.api.export | POST | /api/export | token/sessione | implemented |
 | rz.api.errors | GET | /api/errors | token/sessione | implemented |

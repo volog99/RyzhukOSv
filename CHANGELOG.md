@@ -1,5 +1,9 @@
 # Ryzhuk OS — registro delle modifiche
 
+## 10 dicembre 2026
+
+Tolti i ganci in uscita (G1, decisione del capo, domanda 12.1): modulo `events.py`, le 5 chiamate a `dispatch`, le rotte `GET/DELETE /api/events/hooks` e il codice dello Store. La tabella `event_hooks` non viene più creata; nei database vecchi resta, ma nessuno la legge.
+
 ## 7 dicembre 2026
 
 Recuperati i lavori dei rami del backup in `main`. Pubblicati il [rapporto di integrazione](docs/implementation/BACKUP-BRANCH-INTEGRATION-2026-12-07.md), lo [stato delle funzioni](docs/STATO-SVILUPPO.md) e il [catalogo dei documenti](docs/README.md). Il manuale completo è in `docs/MANUALE.md` e la pagina iniziale contiene il primo avvio.
