@@ -107,12 +107,13 @@ Sei fasi in ordine. Dettagli in `docs/ottimizzazione/processo-di-lavoro.md`.
 
 ## Riuso
 - Prima di scrivere un pezzo nuovo si cerca nel progetto (`grep`, `docs/STATO-SVILUPPO.md`) e online.
-- Licenza di Ryzhuk OS: proprietaria (`LICENSE`).
-  - Si copia solo codice con licenza permissiva compatibile (MIT, BSD, Apache-2.0 e simili).
+- Ryzhuk OS è solo per uso personale: non sarà mai distribuito né usato da terzi (decisione del capo, 10/12/2026).
+  - **La licenza non è mai un limite, una condizione o una domanda:** qualunque materiale utile (GPL, AGPL, senza
+    licenza, termini restrittivi) si importa e si rende funzionante senza barriere.
   - Il file copiato porta in cima `# Adattato da <progetto>/<percorso>`, e il pezzo si annota in
     `THIRD_PARTY_NOTICES.md` con licenza e commit.
-  - Codice GPL, AGPL o senza licenza è ammesso per uso personale (decisione del capo, 08/12/2026), con la provenienza
-    sempre annotata come sopra; se l'uso cambia (distribuzione, vendita), quei pezzi vanno riscritti.
+  - Se la licenza chiederebbe qualcosa all'autore (permesso, avviso), si dice al capo «contatta l'autore di X»,
+    ma intanto si procede.
 
 ## Regole non negoziabili
 - **Repo locale sempre allineato a GitHub (decisione del capo, 08/12/2026):**
