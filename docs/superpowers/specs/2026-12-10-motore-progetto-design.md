@@ -1,6 +1,6 @@
 # Motore del progetto dalla A alla Z — spec madre di design (10/12/2026)
 
-Stato: **da approvare dal capo** (fase 3 del flusso, solo documenti). Spec madre: le funzioni grosse diventano spec
+Stato: **approvata dal capo il 10/12/2026 con le risposte della sezione 8** (fase 3 del flusso, solo documenti). Spec madre: le funzioni grosse diventano spec
 figli (sezione 9), ognuno con le sue domande e il suo ok.
 Costruito sopra due spec, che qui si citano e non si ripetono:
 - Progetti, approvato il 09/12/2026: `docs/superpowers/specs/2026-12-09-progetti-design.md` (PG0…PG10, `gh` in PG10);
@@ -115,20 +115,20 @@ compensazioni (`save_compensation`:664). Il nucleo aggiunge solo due tabelle nel
 
 ### 2.2 Fasi e funzioni come plugin: registro interno
 
-Scelta (motivata): **registro interno esplicito, con `importlib.metadata.entry_points` solo come ingresso facoltativo
-spento**.
+Scelta (decisa dal capo il 10/12/2026, domanda 1): **registro interno esplicito più plugin esterni subito, come librerie
+Python scoperte con `importlib.metadata.entry_points`** (sez. 3.7).
 - Interfaccia: un `typing.Protocol` `MotorePlugin` in `ryzhuk_os/motore/protocollo.py` (come `AgentExecutor` in
   `execution_engine.py:32`, stesso stile del progetto).
 - Registro: `ryzhuk_os/motore/registro.py`, un dizionario `nome -> plugin` con `register()`, ordine e dipendenze dichiarate.
   Segue il modello già usato in `ToolCatalog.register` (`tool_catalog.py:422`) e `ConnectorRuntime.register_adapter`
   (`connector_runtime.py:48`).
-- Perché non solo `entry_points`: scopre pacchetti installati con pip, e ogni pacchetto trovato è codice eseguito; in un
-  prodotto che tratta codice altrui come non fidato (Progetti, sez. 7) la scoperta automatica è un rischio senza ritorno.
-  Non è usato oggi in `ryzhuk_os/` (grep: solo `importlib.metadata` per la versione, `cli.py:183`, `server.py:3019`).
+- Plugin esterni: ogni pacchetto trovato dall'`entry_points` è codice eseguito; in un prodotto che tratta codice altrui
+  come non fidato (Progetti, sez. 7) per questo (sicurezza, non licenza) un plugin nuovo resta «scoperto» finché il capo non
+  lo approva. Non è usato oggi in `ryzhuk_os/` (grep: solo `importlib.metadata` per la versione, `cli.py:183`, `server.py:3019`).
 - Perché non pluggy: sarebbe una dipendenza nuova per ciò che il registro fa in ~80 righe.
-- `entry_points(group="ryzhuk_os.motore")` (con `group=` valido da Python 3.10) c'è come ingresso **spento di default**,
-  acceso solo con il flag `motore_plugin_esterni` e con l'ok del capo per ogni plugin (`skill_plugin_manager.py:56`
-  ha già gli stati discover, verify, approve, install: si riusa quel percorso).
+- `entry_points(group="ryzhuk_os.motore")` (con `group=` valido da Python 3.10) è **acceso** (decisione del capo,
+  domanda 1): flag `motore_plugin_esterni` acceso di base, e ok del capo per ogni plugin nuovo (`skill_plugin_manager.py:56`
+  ha già gli stati discover, verify, approve, install: si riusa quel percorso). Dettagli e catalogo: sez. 3.7.
 
 ```
 class MotorePlugin(Protocol):
@@ -170,7 +170,7 @@ Soglie e regole stanno fuori dal codice: valori predefiniti in `schemas/motore/s
 - **Migrazioni.** `Store._migrate` (`store.py:694`) sa solo aggiungere colonne, senza numero di versione (lo dice il suo
   docstring). Per il nucleo serve di più: nuovo `ryzhuk_os/migrazioni.py` (~100 righe), migrazioni numerate con `su()` e
   `giu()`, versione in `PRAGMA user_version`, ogni migrazione provata in avanti, indietro e di nuovo avanti (criterio 5).
-  Alembic non serve (richiede SQLAlchemy): domanda 4.
+  Nessuna libreria (né Alembic né altra): domanda 4, decisa; vedi 3.9.
 - **Compatibilità tra versioni.** Il registro rifiuta un plugin con `versione_contratto` maggiore di quella del nucleo
   e avvisa per una minore (la legge se può). Un dato con `schema_version` più nuovo del programma si apre in sola
   lettura. Il ritorno indietro di una versione del programma è sicuro se le migrazioni hanno `giu()` e il flag della
@@ -210,7 +210,7 @@ Priorità: **P0** = senza, il flusso non gira; **P1** = serve per «senza interr
 | F7 | Fase riuso | agente `.claude/agents/ricercatore-riuso.md`; `scripts/verifica_riuso.py`; `ProjectIntelligenceService` (spec Progetti) | uscita tipizzata (tabella con licenza), controllo automatico | P1 | MZ3 |
 | F8 | Fase spec con principi fissi | `templates.render` `templates.py:37`; principi in `AGENTS.md` | `schemas/motore/principi.json`, sezioni obbligatorie, coerenza spec-piano, criteri nella forma «quando X, il sistema Y» | P0 | MZ3 |
 | F9 | Piano a tappe con registro | `DependencyScheduler` `scheduler.py:40`; `DynamicWorkflow` `dynamic_workflow.py:48`; piani in `docs/superpowers/plans/` | modello `Piano`/`Tappa` (id, dipendenze, file toccati, stato, PR), registro generato | P0 | MZ3 |
-| F10 | Adattatore git, GitHub, Gitea senza shell, con lettura della CI | `run_program` `bridge_process.py:163`; `Worktree` `worktree.py:38` (solo cartella); `egress.outbound` `egress.py:558`; nessun `git`/`gh` nel codice (grep, spec Progetti PG4/PG10) | `motore/forge.py`: `Protocol Forge` con `GitHubGh` e `Gitea` (dopo l'MVP), `git worktree`, branch, commit, push, PR, lettura dei check | P0 | MZ4a-c |
+| F10 | Forge unica (git, GitHub, locale, Gitea, Forgejo, GitLab, Bitbucket) senza shell, con lettura della CI | `run_program` `bridge_process.py:163`; `Worktree` `worktree.py:38` (solo cartella); `egress.outbound` `egress.py:558`; nessun `git`/`gh` nel codice (grep, spec Progetti PG4/PG10) | `motore/forge.py`: `Protocol Forge` unico e un adattatore per provider (sez. 3.8; GitHub e locale nell'MVP, gli altri dopo), `git worktree`, branch, commit, push, PR, lettura dei check | P0 | MZ4a-c |
 | F11 | Esecuzione della tappa in ambiente e sessione | `ExecutionEngine` `execution_engine.py:61`; `LeadAgent.dispatch` `lead_agent.py:148`; ambienti e sessioni: spec AS | solo il collegamento: una tappa chiede un ambiente e una sessione e li riceve (porta `AmbienteSessioni`) | P0 | MZ5, AS4a-b |
 | F12 | Ciclo di correzione con stop dopo 2 rossi uguali | `StructuredFailure` `contracts/development.py:90` (letto da inventario, non riaperto); regola `AGENTS.md` «Stop e prove» | impronta del rosso, contatore, stop e rapporto (sez. 3.4) | P0 | MZ5 |
 | F13 | Verifica: CI, decisione di unione | `scripts/controlli_pr.py` (`esito`:56, `runs`:80, `expected`:25); `ReleaseGate.evaluate` `release_gate.py:33`; `quality_gate.evaluate` `quality_gate.py:31` | `decidi_unione(checks)` puro nel prodotto, N controlli attesi da configurazione | P0 | MZ4a-c |
@@ -225,6 +225,9 @@ Priorità: **P0** = senza, il flusso non gira; **P1** = serve per «senza interr
 | F22 | Guardie dei comandi vietati nel prodotto | hook `bash_guard.py`, `stop_guard.py` (solo Claude Code); `Gate.check` `gate.py:115` | stesso elenco come regole del catalogo strumenti, non come hook | P0 | MZ4e |
 | F23 | Auto-miglioramento: retrospettive in regole e controlli, ADR | `ImprovementLoop` `improvement_loop.py:36`; `Governor.propose` `governor.py:146`; flag `self_improvement` `feature_flags.py` | retrospettiva a campi, «errore → regola → controllo», ADR (modello MADR riscritto), metriche | P2 | MZ10 |
 | F24 | Ryzhuk OS sviluppa se stesso | tutto sopra; `Gate`, `permissions.py` | lista dei moduli autorevoli protetti, tappa «su se stesso» con ok del capo (sez. 3.6) | P2 | MZ11 |
+| F25 | Plugin esterni e catalogo consigliato | `skill_plugin_manager.py:56`; `importlib.metadata` | `motore/plugin_esterni.py`, `motore/catalogo.py`, `schemas/motore/catalogo_plugin.json` (sez. 3.7) | P1 | MZ12 |
+| F26 | Interfaccia Forge unica e adattatori per provider | `run_program` `bridge_process.py:163`; `StoreSecretBroker` | `motore/forge.py`, `motore/forge_adattatori/*.py` (sez. 3.8) | P0 (GitHub, locale), P2 (altri) | MZ4a-b, MZ4f-h |
+| F27 | Esempi per DSPy e runner di migrazioni | `guardrails.redact`; `PRAGMA user_version` | `motore/esempi.py`, `schemas/motore/esempio.schema.json` (sez. 3.9) | P1 | MZ1, MZ13 |
 
 ### 3.1 Triage delle domande (F4)
 
@@ -319,7 +322,46 @@ Soglie: `motore.rossi_uguali_max` = 2, `motore.giri_senza_progresso_max` = 2.
   `improvement_loop.py:57`). Una regola senza controllo resta «proposta». Misure: domande risparmiate, giri di critica
   medi, rossi ripetuti, costo per tappa.
 - ADR: le decisioni di disegno diventano file `docs/adr/NNNN-titolo.md` col modello MADR riscritto (contesto, opzioni,
-  esito); licenza di MADR non rilevata da GitHub (NOASSERTION): non si copia il testo.
+  esito); la licenza di MADR non è rilevata da GitHub (NOASSERTION): si annota la provenienza in `THIRD_PARTY_NOTICES.md` e si dice al capo di contattare l'autore.
+
+### 3.7 Plugin esterni e catalogo consigliato (F25)
+
+Decisione del capo (domanda 1): i plugin esterni funzionano subito, come **librerie Python** scoperte con
+`importlib.metadata.entry_points(group="ryzhuk_os.motore")` (sez. 2.2), e c'è un **catalogo di plugin consigliati**.
+- Scoperta: un pacchetto installato con pip che dichiara l'entry point è trovato dal registro; resta «scoperto» finché il
+  capo non lo approva (percorso `skill_plugin_manager.py:56`); poi gira col solo `Contesto` a porte strette e con la
+  `versione_contratto` controllata (sez. 2.5).
+- Catalogo: `schemas/motore/catalogo_plugin.json` (versionato). Ogni voce: nome del pacchetto, descrizione, **utilità** (a
+  cosa serve al capo), `versione_contratto`, fonte, data dell'ultima verifica. Il catalogo **non installa nulla**:
+  l'installazione e l'approvazione restano del capo. Per le licenze: solo la provenienza in `THIRD_PARTY_NOTICES.md`;
+  se una licenza è restrittiva, il motore dice al capo di contattare l'autore.
+- Aggiornamento periodico: ogni `motore.catalogo_giorni` (30 di base) il motore crea una tappa di documento «aggiorna il
+  catalogo» per il ricercatore (testi di rete via `egress.outbound`), con il diff del catalogo da far approvare.
+- File: `ryzhuk_os/motore/plugin_esterni.py`, `ryzhuk_os/motore/catalogo.py`, `schemas/motore/catalogo_plugin.json`,
+  `tests/test_motore_plugin_esterni.py`, `tests/test_motore_catalogo.py`. Tappa MZ12. Criteri 36 e 37.
+
+### 3.8 Forge: un'interfaccia, un adattatore per provider (F26)
+
+Decisione del capo (domanda 5): tutte le forge, dietro un unico `Protocol Forge` in `ryzhuk_os/motore/forge.py`
+(operazioni: `capacita`, worktree, branch, commit, push, apri PR, aggiorna PR, leggi check, unisci). Un adattatore per
+provider in `ryzhuk_os/motore/forge_adattatori/`: `github.py` (con `gh`), `locale.py` (repo git senza forge: niente PR
+né CI remota, lo dichiara in `capacita()`), `gitea.py`, `forgejo.py` (Forgejo e Codeberg), `gitlab.py`, `bitbucket.py`.
+Senza shell (`run_program`), token solo via `StoreSecretBroker`, ogni testo verso fuori da `egress.outbound`, permessi come
+in sez. 4. Il provider si sceglie per progetto; un'operazione non supportata è dichiarata, mai simulata.
+- Tappe: GitHub e locale in MZ4a-b (MVP); gli altri dopo l'MVP: MZ4f (Gitea, Forgejo), MZ4g (GitLab), MZ4h (Bitbucket).
+- File: `forge.py`, `forge_adattatori/*.py`, `tests/test_forge_contratto.py`, `tests/fakes/fake_forge_transport.py`. Criterio 38.
+
+### 3.9 Esempi per DSPy e migrazioni senza librerie (F27)
+
+Decisione del capo (domanda 4): **nessuna libreria ora**. DSPy entra dopo l'MVP con una metrica (domande risparmiate al capo
+senza correzioni da parte sua; tappa MZ13); nel frattempo il piano **raccoglie gli esempi da subito**.
+- Raccolta: tabella `esempi_motore` (migrazione numerata) con tipo (`domanda` o `esito`), input redatto
+  (`guardrails.redact`), scelta o uscita, esito (risposta del capo, rossi, giri), fase, data. Locale, mai in uscita.
+  Scritta dal triage (MZ1) e dagli esiti di tappa (MZ5) tramite la porta `registra_esempio` del `Contesto`.
+- Migrazioni: il runner piccolo di `ryzhuk_os/migrazioni.py` su `PRAGMA user_version` (sez. 2.5); niente Alembic, niente
+  SQLAlchemy.
+- File: `ryzhuk_os/motore/esempi.py`, `schemas/motore/esempio.schema.json`, `ryzhuk_os/migrazioni.py`,
+  `tests/test_motore_esempi.py`. Criteri 39 e 40.
 
 ## 4. Attori, permessi e privacy
 
@@ -333,18 +375,18 @@ Nessun plugin ha un canale proprio.
 | Approvare idea, spec, prodotto | sì | no | no | no | solo capo |
 | Approvare il piano | sì | proposta (decide Carlo o capo, quaderno 08/12) | no | no | chiedi |
 | Creare ambiente e sessione | sì | sì | sì (propone) | no | come spec AS |
-| Commit, push su un branch di tappa | sì | sì, solo con il permesso `github_scrittura` | no | solo nel proprio ambiente | **ASK** (Progetti 5.3); domanda 9 opz. 1: `ON` sui soli `tappa/*` |
-| Aprire e aggiornare PR | sì | sì, solo con `github_scrittura` | no | no | **ASK**, testi via `egress.outbound`; domanda 9 opz. 1: `ON` sui soli `tappa/*` |
-| Unire una PR | sì | sì, solo con `decidi_unione` verde, revisione senza difetti ALTA, diff senza file protetti e tetto di spesa rispettato | no | no | chiedi (`unione`, nuovo permesso); domanda 9 opz. 1: automatica sui soli `tappa/*` alle quattro condizioni, altrimenti chiede |
+| Commit, push su un branch di tappa | sì | sì, solo con il permesso `github_scrittura` | no | solo nel proprio ambiente | `ON` sui soli `tappa/*` (domanda 9, decisa; emendamento di Progetti 5.3); ASK sugli altri branch |
+| Aprire e aggiornare PR | sì | sì, solo con `github_scrittura` | no | no | `ON` sui soli `tappa/*`, testi via `egress.outbound` (domanda 9, decisa); ASK altrove |
+| Unire una PR | sì | sì, solo con `decidi_unione` verde, revisione senza difetti ALTA, diff senza file protetti e tetto di spesa rispettato | no | no | `unione` (nuovo permesso) a `ON` sui soli `tappa/*`, alle quattro condizioni, altrimenti chiede (domanda 9, decisa); chiedi altrove |
 | Scrivere fuori dal progetto, toccare moduli autorevoli | sì, con ok per ogni volta | no | no | no | vietato |
 | Spesa oltre il tetto | solo il capo lo alza | no | ferma tutto | no | blocco |
 | Lasciare una decisione «da confermare» | conferma | sì | no | no | consentito, etichettata |
 
-**Push, PR e unione contro Progetti.** Lo spec Progetti approvato dice tre cose: `github_scrittura` ha default `ASK` con
-tetto `max_state=ASK` (`progetti-design.md:346-351`, «5.3 Push e PR: ogni volta con il sì del capo»); «mai unione di PR dalla
-plancia» (`:359`); «Unire PR» è fuori scopo (`:665`). Questo spec **non le contraddice**: di base resta tutto ASK/chiedi
-(opzione 2 della domanda 9). **Onestamente: con ASK il motore si ferma a ogni push, PR e unione, quindi la A-Z senza
-interruzioni dipende dalla scelta del capo.** L'allentamento (opzione 1) richiede **emendamenti di Progetti 5.3, `:359` e
+**Push, PR e unione contro Progetti.** Lo spec Progetti dice tre cose: `github_scrittura` ha default `ASK` con
+tetto `max_state=ASK` (`progetti-design.md:347-362`, «5.3 Push e PR: ogni volta con il sì del capo»); «mai unione di PR dalla
+plancia» (`:359`); «Unire PR» è fuori scopo (`:665`). Il capo ha deciso il 10/12/2026 (domanda 9) un allentamento sui soli
+branch `tappa/*`, con **emendamenti di Progetti 5.3, `:359` e `:665` già scritti in quel file** (stesso commit di questo
+aggiornamento). Su ogni altro branch e su `main` resta tutto ASK/chiedi e mai `push --force`.
 `:665`**, scritti per intero nella domanda 9; il file di Progetti non si tocca finché il capo non sceglie.
 
 **Privacy (come nello spec Progetti, sez. 7.4): dato → percorsi nel codice → controllo.**
@@ -375,7 +417,7 @@ Sonnet di base; Opus per sicurezza, segreti e contratti. Dipendenze dagli altri 
 |---|---|---|---|---|---|
 | MZ0a | Contratti `motore.py`, schemi, `fasi.json` (con i ritorni), registro e protocollo dei plugin, flag, soglie, test di contratto | F1, F2 | spec approvato | medio | Opus |
 | MZ0b | `migrazioni.py`, tabelle `projects_runs` e `stage_runs`, archi nuovi in `TRANSITIONS` (con i ritorni da `waiting_input`), guardia `waiting_input` (`return_to`) in `apply` e `replay`, `update_from_mission_result` fatto passare da `apply`, modifica di `tests/test_durable.py:86`, `RIAVVOLGIMENTI`, evento `rewound` e `WorkflowEngine.riavvolgi` | F1, F2 | MZ0a | medio | Opus |
-| MZ1 | Domande: `Domanda`, triage, regola dell'ora, accodamento in `OwnerInbox` (reso durevole: oggi è in memoria, verificato, `owner_inbox.py:42`) | F3, F4, F6 | MZ0b | medio | Sonnet |
+| MZ1 | Domande: `Domanda`, triage, regola dell'ora, accodamento in `OwnerInbox` (reso durevole: oggi è in memoria, verificato, `owner_inbox.py:42`), raccolta degli esempi (sez. 3.9) | F3, F4, F6, F27 | MZ0b | medio | Sonnet |
 | MZ2 | Profilo preferenze: fatti datati, importazione dal quaderno, previsione e misura | F5 | MZ1 | basso | Sonnet |
 | MZ3 | Fasi di documento: riuso, spec con principi fissi, piano a tappe con registro, generatori da `templates.render` | F7, F8, F9 | MZ0a | basso | Sonnet |
 | MZ4a | Forge senza shell, parte git: worktree, branch, commit, push (`Forge` come adattatore proprio; il collegamento a `project_intelligence/github.py` di PG10 è in MZ4b) | F10 | MZ0a, PG0b (fatto: #44-#47), PG4 (`run_text_program`) | alto | Opus |
@@ -391,19 +433,23 @@ Sonnet di base; Opus per sicurezza, segreti e contratti. Dipendenze dagli altri 
 | MZ9 | Vista del capo e rotte `/api/motore`, eventi, domande in plancia | F21 | MZ1, MZ5, S15b | medio (file caldi `server.py`, `index.html`) | Sonnet |
 | MZ10 | Auto-miglioramento: retrospettiva, regola e controllo, ADR | F23 | MZ7 | basso | Sonnet |
 | MZ11 | Sviluppo di sé: elenco dei moduli protetti, tappa «su se stesso» | F24 | MZ6, MZ10 | alto | Opus |
+| MZ12 | Plugin esterni (`entry_points`) e catalogo consigliato con aggiornamento periodico (sez. 3.7) | F25 | MZ0a, MZ7 | medio | Sonnet |
+| MZ4f | Adattatori Forge Gitea e Forgejo/Codeberg (sez. 3.8), dopo l'MVP | F26 | MZ4b | medio | Sonnet |
+| MZ4g | Adattatore Forge GitLab, dopo l'MVP | F26 | MZ4b | medio | Sonnet |
+| MZ4h | Adattatore Forge Bitbucket, dopo l'MVP | F26 | MZ4b | medio | Sonnet |
+| MZ13 | DSPy dopo l'MVP: esportazione degli esempi, metrica, ottimizzazione dei prompt (sez. 3.9) | F27 | MZ5, MZ9 | medio | Opus |
 
 **MVP:** MZ0a → MZ0b → MZ1 → MZ3 → MZ4a → MZ4b → MZ4c → MZ4e → MZ4d → MZ5 → MZ6a (con AS4a e AS4b dallo spec Ambienti, e PG10).
 La catena è più lunga di quanto sembrava: MZ4 è una famiglia di cinque PR e la revisione minima MZ6a è dentro l'MVP,
 altrimenti ogni tappa su `ryzhuk_os/` aspetterebbe una revisione a mano. Con questo il capo dà un'idea, risponde solo
-alle domande di preferenza o di dato mancante (più un ok per ogni push, PR e unione se vale l'opzione 2 della domanda 9; con
-la 1, solo per le unioni che non soddisfano le quattro condizioni), e il motore produce spec, piano, tappe con PR, CI letta e
+alle domande di preferenza o di dato mancante (più un ok solo per le unioni che non soddisfano le quattro condizioni, domanda 9 decisa), e il motore produce spec, piano, tappe con PR, CI letta e
 unione decisa, riprendendo dopo un riavvio. Mancano ancora (a mano come oggi) chiusura (MZ7) e collaudo (MZ8).
 **L'MVP si chiude con i test e con una prova su un progetto finto in CI** (criterio 28, per l'MVP fino a `human_approval`:
 la prova del collaudo è la CI e l'allegato si fa a mano; chiusura e collaudo reale sono fuori), senza prova reale
 intermedia: il collaudo reale avviene solo a motore finito (decisione del capo 10/12/2026, `quaderno.md:8`, sez. 8
 domanda 8). Le tappe MZ5 e MZ9
 toccano `server.py`/`index.html` o l'esecuzione: in serie con le tappe PG e S che li toccano. MZ4a-c possono partire in
-parallelo a MZ1-MZ3 (file disgiunti); Gitea resta fuori dall'MVP (domanda 5).
+parallelo a MZ1-MZ3 (file disgiunti); gli adattatori Forge oltre GitHub e locale (MZ4f-h) sono dopo l'MVP (domanda 5).
 
 ## 7. Criteri verificabili
 
@@ -431,7 +477,7 @@ Ognuno ha il suo test (`tests/motore/` salvo dove indicato). Nessuno usa rete o 
 | 16 | `Forge` finto: crea worktree, branch, commit, push e PR in cartelle temporanee; nessuna chiamata a `shell=True` né a `subprocess` fuori da `run_program` | `test_forge_senza_shell` (scansione AST) |
 | 17 | Ogni testo verso GitHub passa da `egress.outbound`; il test AST di punto unico resta verde con il nuovo modulo | `tests/test_egress_choke.py` (esteso) |
 | 18 | `decidi_unione`, stessi casi di `controlli_pr.esito` (`scripts/controlli_pr.py:56`): bozza = no; controlli in corso = attendi; N verdi attesi, ciascuna versione con push e pull_request = unisci; un solo rosso con gli altri verdi = rilancia; altri casi = no | `test_decidi_unione` |
-| 19 | Lo strumento `unisci` non accetta `--no-verify` né merge senza `decidi_unione` verde e revisione; l'unione automatica (domanda 9 opz. 1) avviene solo con le quattro condizioni (CI verdi, nessun difetto ALTA, nessun file protetto, tetto di spesa rispettato), altrimenti chiede | `test_unisci_non_aggirabile`, `test_unione_automatica_quattro_condizioni` |
+| 19 | Lo strumento `unisci` non accetta `--no-verify` né merge senza `decidi_unione` verde e revisione; l'unione automatica (domanda 9, decisa) avviene solo con le quattro condizioni (CI verdi, nessun difetto ALTA, nessun file protetto, tetto di spesa rispettato), altrimenti chiede | `test_unisci_non_aggirabile`, `test_unione_automatica_quattro_condizioni` |
 | 20 | Gli stessi comandi che oggi blocca `bash_guard.py` sono rifiutati dal catalogo strumenti | `test_guardie_comandi_vietati` |
 | 21 | Due rossi con la stessa impronta e correzioni diverse = stop con rapporto; due giri senza progresso = stop | `test_ciclo_correzione_stop` |
 | 22 | Dopo un riavvio simulato, un Progetto-run con una tappa a metà riprende dall'ultimo checkpoint senza rifare la tappa già `closed` | `test_ripresa_dopo_riavvio` |
@@ -444,41 +490,30 @@ Ognuno ha il suo test (`tests/motore/` salvo dove indicato). Nessuno usa rete o 
 | 29 | Ogni azione del motore lascia una riga nel ledger e `Ledger.verify` (`ledger.py:294`) resta valido | `test_ledger_verificabile` |
 | 30 | Nessun segreto compare in ledger, log, prompt e diff dei test (vault finto con valore sentinella) | `test_nessun_segreto_in_uscita` |
 | 31 | Il controllo anti «verde ad arte» blocca l'unione automatica se il diff cancella test, fa calare il conteggio dei test, aggiunge `skip`/`xfail` o abbassa una soglia | `test_anti_verde_ad_arte` |
-| 32 | Push e PR senza il permesso `github_scrittura` sono rifiutati; con ASK ogni push chiede; **solo con la domanda 9 opzione 1** (emendamenti di Progetti 5.3, `:359`, `:665`) l'allentamento vale sui branch `tappa/*`, e mai su altri branch né su `main` | `test_push_pr_permesso_ask` |
+| 32 | Push e PR senza il permesso `github_scrittura` sono rifiutati; con ASK ogni push chiede; **per decisione del capo (domanda 9; emendamenti di Progetti 5.3, `:359`, `:665` applicati)** l'allentamento vale sui branch `tappa/*`, e mai su altri branch né su `main` | `test_push_pr_permesso_ask` |
 | 33 | Il profilo delle preferenze non compare in nessun testo verso modelli, git o GitHub oltre al fatto necessario | `test_profilo_resta_locale` |
 | 34 | Un prompt del motore con un valore sentinella (segreto finto) esce redatto dal percorso `AgentExecutor` → `providers.run` → `egress.outbound` (trasporto finto); un test AST fallisce se il motore importa `ProviderExecutor` finché `_post` non passa da `egress.outbound` | `test_prompt_motore_esce_redatto`, `test_motore_non_usa_provider_executor` |
 | 35 | Il motore non avvia una sessione CLI su un progetto senza il consenso del capo per quell'agente e quel provider: la sessione non parte e il motore crea la domanda in `OwnerInbox`; con il consenso parte. Il caso con valore sentinella nel prompt di sessione è coperto dal criterio 32 di AS | `test_sessione_cli_senza_consenso` |
+| 36 | Plugin esterni: un plugin finto dichiarato in un `entry_points` finto del gruppo `ryzhuk_os.motore` è scoperto ma non eseguito finché il capo non lo approva; dopo l'ok esegue solo col `Contesto`; con `versione_contratto` maggiore è rifiutato; con il flag `motore_plugin_esterni` spento non è scoperto | `test_plugin_esterno_scoperto_e_approvato` |
+| 37 | Catalogo: ogni voce ha nome, descrizione e utilità non vuote; con l'orologio finto avanzato di `motore.catalogo_giorni` il motore crea una sola tappa «aggiorna il catalogo»; nessuna installazione automatica | `test_catalogo_voci_e_aggiornamento` |
+| 38 | Un solo test di contratto, parametrizzato su tutti gli adattatori Forge (`github`, `locale`, `gitea`, `forgejo`, `gitlab`, `bitbucket`) con trasporto finto: stesse operazioni e stessa forma d'esito; un'operazione non supportata (PR sul `locale`) è dichiarata da `capacita()`, mai simulata; nessun testo esce senza `egress.outbound`; nessun `shell=True` | `test_forge_contratto_tutti_gli_adattatori` |
+| 39 | Ogni domanda del triage e ogni esito di tappa scrive un esempio in `esempi_motore`, redatto (valore sentinella assente) e valido contro lo schema | `test_esempi_raccolti_e_redatti` |
+| 40 | `pyproject.toml` non elenca `alembic`, `sqlalchemy` né `dspy`; il runner porta `user_version` da N a N+1 | `test_nessuna_libreria_migrazioni_e_dspy` |
 
-## 8. Domande per il capo (solo di preferenza; opzioni numerate, la consigliata in grassetto)
+## 8. Decisioni del capo (10/12/2026, tutte chiuse)
 
-1. **Come si aggiungono i plugin?** (1) **solo registro interno; `entry_points` spento di default** (2) anche pacchetti
-   esterni subito (3) solo `entry_points`. Motivo della 1: sicurezza e semplicità (sez. 2.2).
-2. **Quanta autonomia ha il motore sulle decisioni?** (1) **decide da solo le tecniche e le preferenze con previsione
-   sicura, chiede il resto (approvazioni di idea, spec e prodotto sempre a te)** (2) chiede anche le preferenze, decide
-   solo le tecniche (3) tutto automatico, anche approvazioni (sconsigliata: contro sez. 3.2). Push, PR e unione non sono
-   in questa domanda: li decide la 9.
-3. **Domanda senza risposta oltre la scadenza.** (1) **1 ora, poi la consigliata «da confermare» (come oggi)** (2) 4 ore
-   (3) mai: il ramo resta fermo. Restano sempre escluse le categorie della sez. 3.3.
-4. **Dipendenze facoltative** (nessuna entra senza il tuo ok): Alembic per le migrazioni, DSPy per ottimizzare i
-   prompt. (1) **nessuna: runner piccolo di migrazioni e prompt scritti a mano** (2) Alembic (richiede SQLAlchemy)
-   (3) DSPy dopo l'MVP, con una metrica (meno domande al capo). Playwright è già un extra facoltativo (`browser`).
-5. **Forge predefinita.** (1) **GitHub con `gh` (già approvato in Progetti), Gitea come secondo adattatore dopo l'MVP**
-   (2) Gitea subito (3) solo GitHub.
-6. **Tetto di spesa per progetto.** (1) **quello mensile da 10 € già deciso, più un tetto per tappa (proposta: 1 €)**
-   (2) un tetto per progetto che scegli tu (3) solo il mensile.
-7. **Giri di critica.** (1) **3 (come oggi), poi scrive a te** (2) 2 (3) 5.
-8. **Quando si collauda.** Decisione del capo del 10/12/2026, «collaudo solo a progetto finito»: (1) **l'MVP si chiude con
-   test e una prova su un progetto finto in CI; il collaudo reale solo a motore finito** (2) una prova reale su un
-   progetto piccolo appena l'MVP è unita (richiede una tua nuova decisione). Nessuna riga dello spec chiede una prova reale prima.
-9. **Autonomia di push, PR e unione.** Lo spec Progetti fissa `github_scrittura` a `ASK` con tetto (5.3, `:346-351`), vieta
-   l'unione dalla plancia (`:359`) e mette «Unire PR» fuori scopo (`:665`). (1) **consigliata: allentamento sui soli
-   branch `tappa/*`.** Push e PR sono automatici. L'unione è automatica solo se: i controlli CI sono verdi; la revisione
-   indipendente non ha trovato difetti ALTA; il diff non tocca file protetti; il tetto di spesa è rispettato. Altrimenti
-   l'unione chiede. **Emendamenti a Progetti, da approvare insieme** (questo spec non tocca il suo file): 5.3 (sottochiave
-   `github_scrittura:tappa/*` sotto il tetto, ora `ON` rifiutato), `:359` («mai unione» salvo i branch `tappa/*` del
-   Progetto-run con `decidi_unione` verde e le quattro condizioni), `:665` («Unire PR» esce dai fuori scopo entro quel limite);
-   e r.325 di questo spec si allinea (`unione` passa a `ON` sui soli `tappa/*`). (2) resta `ASK`: **il motore si ferma a
-   ogni push, PR e unione: la A-Z senza interruzioni non è realizzabile.**
+Nessuna domanda resta aperta; il corpo dello spec è allineato a queste scelte.
+
+1. **Come si aggiungono i plugin.** Decisa (capo 10/12/2026): registro interno **e** plugin esterni subito, come librerie Python (`entry_points`), più un catalogo di plugin consigliati aggiornato periodicamente, con descrizione e utilità (sez. 2.2 e 3.7).
+2. **Autonomia sulle decisioni.** Decisa (capo 10/12/2026): il motore decide da solo le tecniche e le preferenze con previsione sicura e chiede il resto; approvazioni di idea, spec e prodotto sempre al capo (sez. 3.2).
+3. **Domanda senza risposta oltre la scadenza.** Decisa (capo 10/12/2026): 1 ora, poi la consigliata «da confermare»; restano escluse le categorie della sez. 3.3.
+4. **Librerie.** Decisa (capo 10/12/2026): nessuna ora (né Alembic né DSPy). DSPy dopo l'MVP, con una metrica; il piano raccoglie gli esempi (domande ed esiti) da subito; migrazioni con un runner piccolo su `PRAGMA user_version` (sez. 2.5 e 3.9). Playwright resta un extra facoltativo (`browser`).
+5. **Forge.** Decisa (capo 10/12/2026): tutte (GitHub, locale, Gitea, Forgejo/Codeberg, GitLab, Bitbucket) dietro un'unica interfaccia `Forge` con un adattatore per provider (sez. 3.8).
+6. **Tetto di spesa.** Decisa (capo 10/12/2026): il mensile da 10 € già deciso più 1 € per tappa.
+7. **Giri di critica.** Decisa (capo 10/12/2026): 3 (come oggi), poi scrive al capo.
+8. **Quando si collauda.** Decisa (capo 10/12/2026): l'MVP si chiude con test e una prova su un progetto finto in CI; il collaudo reale solo a motore finito.
+9. **Autonomia di push, PR e unione.** Decisa (capo 10/12/2026): allentamento sui soli branch `tappa/*`. Push e PR sono automatici; l'unione è automatica solo se i controlli CI sono verdi, la revisione indipendente non ha difetti ALTA, il diff non tocca file protetti e il tetto di spesa è rispettato; altrimenti chiede. Approvati gli emendamenti allo spec Progetti (5.3, `:359`, `:665`, ora applicati nel suo file) e l'allineamento delle righe `github_scrittura` e `unione` della tabella di sez. 4 di questo spec.
+10. **Quarto giro di critica.** Decisa (capo 10/12/2026): un solo giro mirato (correzione delle risposte e critico fresco sul solo delta).
 
 ## 9. Spec figli e fuori scopo
 
@@ -489,6 +524,7 @@ Spec figli, ognuno con domande e ok propri prima della sua tappa:
 | MZ2 | Profilo delle preferenze e previsione | F5 |
 | MZ3 | Fasi di documento: riuso, spec, piano | F7, F8, F9 |
 | MZ4a-c, MZ4e | Forge senza shell (git, `gh`, CI), unione, guardie | F10, F13, F15, F22 |
+| MZ4f-h | Adattatori Forge Gitea, Forgejo, GitLab, Bitbucket (dopo l'MVP) | F26 |
 | MZ4d | Ripresa dopo riavvio | F19 |
 | MZ5 | Esecuzione della tappa: correzione, spesa, prompt filtrati | F11, F12, F20 |
 | MZ6a, MZ6 | Revisore indipendente (minimo) e critico | F14 |
@@ -496,10 +532,12 @@ Spec figli, ognuno con domande e ok propri prima della sua tappa:
 | MZ9 | Vista del capo e rotte | F21 |
 | MZ10 | Auto-miglioramento, retrospettive, ADR | F23 |
 | MZ11 | Sviluppo di sé e moduli protetti | F24 |
+| MZ12 | Plugin esterni e catalogo consigliato | F25 |
+| MZ13 | DSPy dopo l'MVP (esempi, metrica, ottimizzazione) | F27 |
 MZ0a e MZ0b sono in questo spec; MZ7 (rilascio e chiusura) è abbastanza piccola da non avere un figlio: la copre il piano.
 
 Fuori scopo: uso da telefono, vendita, Temporal/DBOS/Hatchet (servizi da far girare; `durable.py` basta per uso
-personale, da rivalutare solo con più macchine), scrittura di un nuovo agente di codice, Gitea locale come progetto a sé.
+personale, da rivalutare solo con più macchine), scrittura di un nuovo agente di codice, un server Gitea installato e gestito da Ryzhuk come progetto a sé (l'adattatore Gitea invece c'è, sez. 3.8).
 Rischi noti: (1) la ripresa dopo riavvio oggi ha prove che falliscono (STATO-SVILUPPO): la sistema la tappa MZ4d, prima di MZ5;
 (2) manca una prova con modello vero fino alla fine di una missione (STATO): arriva solo con il collaudo reale a motore finito; (3) il collaudo con
 Playwright ha costo di manutenzione dei test: gli scenari si salvano e girano senza modello dopo la prima volta;

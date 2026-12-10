@@ -349,14 +349,14 @@ fonte (file e riga) e una confidenza `alta`, `media` o `bassa`. Niente viene ese
   applicato al valore che `state()` restituisce, qualunque sia la fonte (`permissions.py:695-708`: `params.permessi`
   dell'agente e stato globale `cap.<key>`), nel ramo `subkey` di `gate.check` (`gate.py:117-121`) e nel rifiuto di
   `ON` in `POST /api/permissions` (`server.py:3026`). Un test per ciascuno dei tre percorsi: il capo ha scelto
-  «ogni volta» (scelta 2).
+  «ogni volta» (scelta 2). **Emendamento del capo 10/12/2026** (spec motore, domanda 9): la sottochiave `github_scrittura:tappa/*` può essere `ON` per i soli branch `tappa/*` del Progetto-run; il tetto `max_state=ASK` vale per la chiave generale e per ogni altro branch, e il test per ciascuno dei tre percorsi verifica `ON` rifiutato altrove e ammesso su `tappa/*`.
 - Prima di ogni push o PR si chiama `gate.check(agent, "github_scrittura", detail)` (`gate.py:110`), non `gate.ask` da solo (`gate.py:145`: chiede
   anche con il permesso `OFF` e non scrive `note_action`); la risposta
   arriva da `gate.answer` (`gate.py:173`). Il dettaglio mostra `state_hash`, repo remoto, branch, elenco dei commit con hash,
   file toccati, titolo e testo della PR.
 - L'ok vale per quello stato esatto: `GitHubActionRequest.state_hash` si ricalcola subito prima del push e, se è
   diverso da quello approvato, ci si ferma e si chiede di nuovo. `state_hash` sta anche nella riga del ledger.
-- Mai `push --force`, mai push sul branch principale del progetto, mai unione di PR dalla plancia. Restano fuori
+- Mai `push --force`, mai push sul branch principale del progetto, mai unione di PR dalla plancia, salvo le PR dei branch `tappa/*` del Progetto-run, unite dal motore solo con `decidi_unione` verde e le quattro condizioni (CI verdi, nessun difetto ALTA nella revisione indipendente, nessun file protetto, tetto di spesa rispettato; emendamento del capo 10/12/2026). Restano fuori
   (sezione 12).
 - Ogni push e ogni PR lasciano una riga nel `Ledger` (`ledger.py:76`).
 
@@ -662,7 +662,7 @@ Con PG7 il capo usa già l'area (cartelle locali, mappa, «Dove tocco?» gratis)
 a pagamento.
 
 ## 12. Fuori dallo spec
-- Unire PR, `push --force`, push sul branch principale di un progetto altrui, cancellare branch remoti.
+- Unire PR (salvo le PR dei branch `tappa/*` del Progetto-run alle quattro condizioni, sez. 5.3), `push --force`, push sul branch principale di un progetto altrui, cancellare branch remoti.
 - GitLab, Bitbucket e repo raggiunti via SSH; gestione delle chiavi SSH.
 - Indice semantico con embedding (CodeRankEmbed): richiede un modello; si valuta dopo il banco, se la mappa non
   basta.
@@ -695,7 +695,7 @@ Ogni criterio si verifica con un comando o un test; «verde» solo con il numero
     non produce nessuna azione: zero processi lanciati (`_spawn` finto), zero `gate.check` su `github_scrittura` e
     `codice_progetto` passati, zero righe di push nel ledger (test).
 12. Push e PR passano da `gate.check` con `state_hash`; un cambio del branch dopo l'ok rifà la domanda (test con `gh` finto).
-13. `github_scrittura` non si può portare a `ON` da nessuno dei tre percorsi: `permissions.state`, `gate.check` con
+13. `github_scrittura` (chiave generale e ogni altro branch, tranne la sottochiave `tappa/*`) non si può portare a `ON` da nessuno dei tre percorsi: `permissions.state`, `gate.check` con
     `subkey`, `POST /api/permissions` (un test per percorso).
 14. Nessun token GitHub nel database in chiaro, nei log o nel ledger (test che cerca il valore finto).
 15. Ogni chiamata dell'agente di localizzazione passa da `guard` e `settle`; con tetto esaurito nessuna chiamata
