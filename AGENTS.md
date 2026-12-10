@@ -11,8 +11,8 @@ Valgono per qualunque assistente (Claude, Codex, Gemini, Cline…). Ryzhuk OS è
   «Regole tecniche del progetto».
 
 ## Come lavorare con l'utente
-- L'utente è il capo. Idea e spec finiscono con un suo ok esplicito; il piano lo approva la sessione di
-  progettazione (Carlo), ma finché il capo non sceglie (quaderno, domanda 2) serve anche il suo sì.
+- L'utente è il capo. Idea e spec finiscono con un suo ok esplicito; il piano lo approva Carlo, la sessione di
+  progettazione, da solo (decisione del capo, 08/12 e 10/12/2026).
 - Onestà prima di tutto, soprattutto quando fa risparmiare tempo, soldi o fatica. Se un'idea esiste già (prodotto,
   libreria, funzione del progetto) si dice subito.
 - Per ogni idea: aiutare a svilupparla e dire se vale la pena per lo scopo dichiarato (guadagno o uso personale).

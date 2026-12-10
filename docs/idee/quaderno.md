@@ -118,10 +118,15 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
 - **10/12/2026, il capo: chat rapida (Q1-Q4).** (Q1) Pannello flottante nella plancia con scorciatoia da tastiera e zero dipendenze. (Q2) Legge tutto e agisce solo dopo l'ok del capo; legge sessioni e agenti in modo passivo, senza fermarli né farsi notare. (Q3) Le chat si salvano alla chiusura e si consultano per intero, in una lista con data, ora e dati. (Q4) La spesa conta nel tetto API comune di 10 €, con un contatore suo. Spec nella PR #59, non ancora unita.
 - **10/12/2026, il capo: stile grafico della plancia.** Hi-tech professionale, tema scuro con colori chiari a contrasto; effetti visivi solo se legati a un'azione o a un dato, mai luci senza motivo. Anteprima della mappa delle connessioni, v3: spunti da Netflix Vizceral (particelle), Kiali (errore come rombo, soglie) e Grafana (anello segmentato, zoom); uscita viola `#C4B5FD`, entrata ciano, degradato `#FFB949`, errore rosso.
 
+- **10/12/2026 — Anteprima mappa v3 approvata** («molto meglio così»): il suo stile è requisito della spec.
+- **10/12/2026 — Docker, progetto mai montato in scrittura (T6bis):** ogni agente lavora in una copia separata (worktree); **l'unione la fa un altro agente, mai il capo**. Disegno di Carlo: l'agente unificatore unisce solo dopo revisione indipendente e CI verde; se il diff tocca file che l'host esegue (`.bat`/`.cmd`, `conftest.py`, hook e config di git, `.gemini/`, `.claude/`, `node_modules/.bin`, `pyproject.toml`) serve un secondo revisore indipendente. T6bis decisa.
+- **10/12/2026 — Chi approva i piani:** Carlo, da solo (conferma del capo). Al capo restano idea, spec e prodotto.
+- **10/12/2026 — Chat rapida con modello remoto:** legge sempre tutto (opzione B); ciò che legge va al fornitore. Giro mirato sulla PR #59 sì; PR #58 da unire.
+
 ## Domande aperte
-- **(10/12/2026) Ok del capo a unire la PR #58** (spec del cloud: Hetzner, RunPod, Vast).
-- **(10/12/2026) Giro mirato sulla PR #59** (chat rapida): fuga di `Gate.waiting()` verso chi non è admin; file della Public Suffix List.
-- **(10/12/2026) Domanda A/B/C sulle letture della chat rapida con un modello remoto:** da porre al capo con le tre opzioni e una consigliata.
+- ~~**(10/12/2026) Ok del capo a unire la PR #58**~~ **Chiusa (10/12/2026, ore 17:55): sì, da unire.**
+- ~~**(10/12/2026) Giro mirato sulla PR #59**~~ **Chiusa (10/12/2026, ore 17:55): sì, giro mirato (fuga di `Gate.waiting()`, Public Suffix List).**
+- ~~**(10/12/2026) Domanda A/B/C sulle letture della chat rapida con un modello remoto**~~ **Chiusa (10/12/2026, ore 17:55): opzione B, legge sempre tutto.** Costo detto: ciò che legge va al fornitore.
 - **(10/12/2026) Idea del capo: la regia apre terminali e li comanda.** L'agente che parla con il capo e distribuisce il lavoro avvia agenti su un terminale scelto da lui (cmd, PowerShell, pwsh, WSL), ci scrive e lo legge direttamente; i limiti li decide il capo (cade il tetto fisso «chiedi» su `sessioni_input` della spec #50). Esiste già: PTY in `terminal.py` e `terminal_sessions.py`. Mancano la scelta della shell e lo strumento di lettura per la regia. **Deciso dal capo (10/12/2026): dentro la spec #50**, con un giro mirato del fixer.
 - **(10/12/2026, PG0b) Deviazione su `redact`, da confermare:** `outbound` toglie sempre segreti letterali, valori dei file sensibili e credenziali dalla forma (Bearer, X-Hub-Token); PII ed esadecimali solo con `redazione_pii` accesa (spec 7.4). Deciso da Carlo per assenza del capo. Motivo: con `redact` sempre attivo lo sha256 di `leggi_file` diventava `TOKEN-RIMOSSO`, `scrivi_file` falliva, e date, SHA di git ed email negli argomenti MCP venivano rotti.
   **Confermata da Carlo (10/12/2026, regola dell'ora): si tiene così (consigliata).** Deciso da Carlo per assenza del capo. **Confermata dal capo (10/12/2026).**
@@ -155,7 +160,7 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   (`squad.agentStatus`); i vecchi eventi restano da allineare.
 - **(09/12/2026, T5) Debito §12.5:** `IbctBook.verify` non sa chi ha eseguito i test, quindi un agente potrebbe
   attestare i propri. Da cablare in S08/S10b con `record_test_run(executor=...)`.
-- **(09/12/2026, T5) Ganci in uscita (`GET /api/events/hooks`):** ripristinato come eccezione alla potatura: i ganci
+- **(09/12/2026, T5) Ganci in uscita (`GET /api/events/hooks`):** il capo (10/12/2026, ore 17:55) chiede una **valutazione approfondita prima di decidere**; resta aperta. Ripristinato come eccezione alla potatura: i ganci
   già salvati continuano a partire con `events.dispatch`. L'URL è in chiaro e `event_hooks.secret` non è sigillato in
   `store.py`: da sigillare o mascherare. `events.py` e `event_hooks` sono candidati a potatura (decisione del capo).
 - **(09/12/2026, T5) Schema `squad-event` fuori dal pacchetto:** se l'installazione non è editabile lo schema non
@@ -166,11 +171,7 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
   esce in rete (`api.deepseek.com`, `completion.fim_suggestions`) a file intero in locale; errore 48, da assegnare.
 - **(09/12/2026, T5) `weave_ibct.py` diviso:** le regole sono in `weave_rules.py` (762 + 263 righe);
   `docs/architettura.md` aggiornato in questa chiusura.
-- **(09/12/2026, T6bis) Progetto montato in scrittura in Docker (decisione per il capo):** i modelli in Docker hanno la
-  cartella del progetto in scrittura, quindi un modello può lasciarvi file che l'host poi esegue (`.bat`, `conftest.py`,
-  hook di git). Il rimedio vero è la sola lettura o una copia separata da cui il capo riporta le modifiche, ma rompe il
-  caso d'uso «scrivere codice nel progetto». Consigliato: decidere con PG1. Il suggerimento «Usa {prompt} negli argomenti»
-  di `index.html` è stato corretto in S14b (PR #35).
+- ~~**(09/12/2026, T6bis) Progetto montato in scrittura in Docker**~~ **Decisa il 10/12/2026 (vedi «Decisioni»): copia separata per agente, unione fatta da un agente unificatore.**
 - **(09/12/2026, T6; fatto in S14b, resta la domanda del 10/12 qui sopra) Token proprio del pannello:** il token di `data/token.txt` è quello con
   cui lavora la plancia ed è lo stesso che si dà ai client MCP: non si distingue. Per questo «Approva piano» in chat
   vale (`from_owner`) per la sessione e per quel token, non per le chiavi API. Per una distinzione vera il pannello

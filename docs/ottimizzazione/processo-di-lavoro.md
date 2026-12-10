@@ -6,7 +6,7 @@ dove è nato da centinaia di errori registrati. Qui è adattato alla CI di Ryzhu
 
 ## 0. Le sei fasi
 Ogni richiesta nuova passa da queste fasi, in quest'ordine. Idea e spec finiscono con un ok esplicito del capo;
-il piano lo approva Carlo (finché il capo non sceglie, quaderno domanda 2, serve anche il suo sì). Dall'esecuzione si procede da soli fino alla fine, fermandosi solo per un blocco vero.
+il piano lo approva Carlo, da solo (decisione del capo, 08/12 e 10/12/2026). Dall'esecuzione si procede da soli fino alla fine, fermandosi solo per un blocco vero.
 
 1. **Sviluppo dell'idea**
    - skill `superpowers:brainstorming`;
