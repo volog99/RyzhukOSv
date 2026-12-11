@@ -47,6 +47,9 @@ Fonti e verifica:
   `rz.data.bridge_response` (`contracts/bridge.py`, contratto comune dei ponti P verso i
   programmi esterni; schema unico `schemas/contracts/bridge-message.schema.json`;
   `BridgeError` e' annidato, non registrato; non esportato da `contracts/__init__.py`).
+  S10b «Plancia della squadra» (11/12/2026): `+2` `rz.data.weave_error` e
+  `rz.data.weave_response` (`contracts/weave.py`, busta delle API locali di Weave; schema
+  `schemas/contracts/weave-response.schema.json`; non esportato da `contracts/__init__.py`).
   S12 «Plancia della squadra» (09/12/2026): `+1` `rz.data.board_post` (`contracts/channel.py`,
   schema `schemas/contracts/board-post.schema.json`; `Channel`, `PostKind`, `PostState` sono enum
   di supporto, non registrati; `visible_to` e' la regola della tabella privacy, applicata solo da
@@ -482,6 +485,8 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.kill_switch_state | kill-switch-state | KillSwitchState | ryzhuk_os/contracts/security.py | 1.0 | implemented | codec |
 | rz.data.bridge_request | bridge-request | BridgeRequest | ryzhuk_os/contracts/bridge.py | 1.0 | implemented | codec, weave_bridge (ponte P, S05) |
 | rz.data.bridge_response | bridge-response | BridgeResponse | ryzhuk_os/contracts/bridge.py | 1.0 | implemented | codec, bridge_process (ponte P, S05) |
+| rz.data.weave_error | weave-error | WeaveError | ryzhuk_os/contracts/weave.py | 1.0 | implemented | codec, weave_api (errore stabile SPEC 003 §8, S10b) |
+| rz.data.weave_response | weave-response | WeaveResponse | ryzhuk_os/contracts/weave.py | 1.0 | implemented | codec, weave_api (busta di ogni risposta, S10b) |
 | rz.data.board_post | board-post | BoardPost | ryzhuk_os/contracts/channel.py | 1.0 | implemented | codec, context_builder (unico filtro visible_to, S12) |
 | rz.data.squad | squad | Squad | ryzhuk_os/contracts/squad.py | 1.0 | implemented | codec (listino controllato da ryzhuk_os/squads.py) |
 | rz.data.tool_manifest | tool-manifest | ToolManifestRecord | ryzhuk_os/contracts/tools.py | 1.0 | implemented | codec |

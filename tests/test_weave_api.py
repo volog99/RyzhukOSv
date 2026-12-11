@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 
+from ryzhuk_os.contracts.weave import WeaveResponse
 from ryzhuk_os.gate import Gate
 from ryzhuk_os.weave_api import ERROR_CODES, ROUTES, WeaveApi, gate_approval
 from tests.weave_live_support import SRC, LiveCase, agent
@@ -28,7 +29,10 @@ class ApiCase(LiveCase):
         self.head = self.project()
 
     def call(self, method, path, who=None, body=None, query=None):
-        return self.api.handle(method, path, who or self.a, body=body, query=query)
+        out = self.api.handle(method, path, who or self.a, body=body, query=query)
+        # ogni risposta rispetta il contratto registrato della busta (rz.data.weave_response)
+        self.assertEqual(WeaveResponse.from_dict(out).to_dict(), out)
+        return out
 
     def ok(self, *args, **kw):
         out = self.call(*args, **kw)

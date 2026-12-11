@@ -22,18 +22,16 @@ from dataclasses import asdict, fields
 from typing import Any, Callable, Iterable, Mapping
 
 from . import weave_assign
+from .contracts.weave import (  # noqa: F401 - i codici restano importabili da qui
+    ERROR_CODES,
+    SPEC_003_CODES,
+    WeaveError,
+    WeaveResponse,
+)
 from .guardrails import redact, redact_credentials
 from .weave_live import CAPABILITY, CONFLICT, STALE, LiveWorkspace
 from .weave_live_fs import LiveError
 
-SPEC_003_CODES = (
-    "STALE_BASE", "CLAIM_EXPIRED", "FENCING_REJECTED", "POLICY_DENIED", "SPEC_STALE",
-    "DEPENDENCY_CHANGED", "CONFLICT_UNRESOLVED", "GATE_FAILED", "RECEIPT_MISMATCH",
-    "APPROVAL_REQUIRED", "HEAD_MOVED", "BUDGET_EXCEEDED", "INVALID_PATH", "UNSUPPORTED_FILE_TYPE",
-)  # fmt: skip
-ERROR_CODES = frozenset(
-    SPEC_003_CODES + ("INVALID_REQUEST", "NOT_FOUND", "BLOB_MISSING", "INTERNAL")
-)
 MAX_DETAIL = 500
 MAX_DIFF = 20_000
 
@@ -168,14 +166,15 @@ class WeaveApi:
         code: str, message: str, *, retryable: bool = False, details: Mapping | None = None,
         correlation_id: str = "",
     ) -> dict:  # fmt: skip
+        """La busta d'errore passa dal contratto `WeaveError`: forma e codici sono quelli registrati."""
         stable = code if code in ERROR_CODES else "INTERNAL"
-        return {
-            "code": stable,
-            "message": str(_clean(message)),
-            "retryable": bool(retryable),
-            "details": {str(k): _clean(v) for k, v in (details or {}).items()},
-            "correlation_id": correlation_id or uuid.uuid4().hex,
-        }
+        return WeaveError(
+            code=stable,
+            message=str(_clean(message)) or "Errore di Weave senza descrizione",
+            retryable=bool(retryable),
+            details={str(k): _clean(v) for k, v in (details or {}).items()},
+            correlation_id=correlation_id or uuid.uuid4().hex,
+        ).to_dict()
 
     def handle(
         self,
@@ -193,6 +192,8 @@ class WeaveApi:
                 continue
             try:
                 data = getattr(self, "_" + name)(agent or {}, params, body or {}, query or {})
+                # la busta passa dal contratto: dati JSON puri (tuple come liste), forma registrata
+                return WeaveResponse(ok=True, data=data).to_dict()
             except LiveError as e:
                 error = self.error_envelope(
                     e.code, e.message, retryable=e.retryable, details=e.details,
@@ -204,7 +205,6 @@ class WeaveApi:
             except Exception:  # noqa: BLE001 - un guasto interno non esce con i suoi dettagli
                 error = self.error_envelope("INTERNAL", "Errore interno di Weave: riprova o avvisa")
                 return {"ok": False, "error": error}
-            return {"ok": True, "data": data}
         error = self.error_envelope("NOT_FOUND", "Rotta di Weave sconosciuta")
         return {"ok": False, "error": error}
 

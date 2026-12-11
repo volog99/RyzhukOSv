@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.weave_response",
+  "title": "Busta di una risposta delle API locali di Weave (SPEC 003 §8, S10b)",
+  "description": "Forma di `WeaveResponse` (rz.data.weave_response) e `WeaveError` (rz.data.weave_error), da `ryzhuk_os/contracts/weave.py`. Riuscita: `ok` vero e i dati. Non riuscita: `ok` falso e l'errore stabile, senza dati. I dettagli dell'errore hanno solo valori semplici.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "data"],
+      "properties": {"ok": {"const": true}, "data": {"type": "object"}}
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "error"],
+      "properties": {"ok": {"const": false}, "error": {"$ref": "#/$defs/error"}}
+    }
+  ],
+  "$defs": {
+    "text": {"type": "string", "minLength": 1},
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message", "retryable", "details", "correlation_id"],
+      "properties": {
+        "code": {
+          "enum": [
+            "STALE_BASE", "CLAIM_EXPIRED", "FENCING_REJECTED", "POLICY_DENIED", "SPEC_STALE",
+            "DEPENDENCY_CHANGED", "CONFLICT_UNRESOLVED", "GATE_FAILED", "RECEIPT_MISMATCH",
+            "APPROVAL_REQUIRED", "HEAD_MOVED", "BUDGET_EXCEEDED", "INVALID_PATH",
+            "UNSUPPORTED_FILE_TYPE", "INVALID_REQUEST", "NOT_FOUND", "BLOB_MISSING", "INTERNAL"
+          ]
+        },
+        "message": {"$ref": "#/$defs/text"},
+        "retryable": {"type": "boolean"},
+        "details": {
+          "type": "object",
+          "additionalProperties": {"type": ["string", "number", "boolean", "null"]}
+        },
+        "correlation_id": {"$ref": "#/$defs/text"}
+      }
+    }
+  }
+}
