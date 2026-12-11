@@ -144,6 +144,9 @@ rossa · **accettazione** (criteri della spec, sezione 10) · **modello**. Revis
   `ModuleNotFoundError: ryzhuk_os.agent_sessions`.
 - **Vincolo (revisione AS0, #69):** test: col freno tirato o regia in pausa, Riprendi della regia è rifiutato (criterio 35). `authorize` lascia libera
   `sessioni_controllo` col freno (copre pausa e stop): il blocco della ripresa sta in `SessionService.resume`.
+- **Da decidere prima del codice (stato `quota_esaurita`, PR #76):** (1) serve anche `starting→quota_esaurita`, o una CLI che esce subito
+  per la quota resta `starting→failed`? (2) dove si conserva `riprendi_dopo`: in un campo di `AgentSession` (oggi assente) o solo nel
+  cooldown della catena (spec Provider-cloud 3.2)? (3) `pause_mode` ha un valore fisso in `quota_esaurita`?
 - **Accettazione:** criteri 5, 6, 15 (agente finto), 17, 18, 34, 35. **Dipende da:** AS1, AS3, AS3b, S16b. **Modello:** Opus.
 
 ### AS4b — Profili dei cinque agenti, PTY, ripresa nativa, `egress.outbound` (spec §6)
