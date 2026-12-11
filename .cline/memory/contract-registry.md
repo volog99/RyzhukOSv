@@ -501,9 +501,9 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.motore_proposta_miglioramento | motore-proposta-miglioramento | PropostaMiglioramento | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
 | rz.data.motore_dichiarazione | motore-dichiarazione | Dichiarazione | ryzhuk_os/contracts/motore.py | 1 | implemented | codec (plugin del motore, `motore/protocollo.py`) |
 | rz.data.motore_esito | motore-esito | Esito | ryzhuk_os/contracts/motore.py | 1 | implemented | codec (plugin del motore, `motore/protocollo.py`) |
-| rz.data.environment | environment | Environment | ryzhuk_os/contracts/environment.py | 1 | implemented | codec, `_campi` (tabella `ENV_TRANSITIONS`, `check_transition`); fuori da `contracts/__init__.py` (AS0) |
-| rz.data.agent_session | agent-session | AgentSession | ryzhuk_os/contracts/agent_session.py | 1 | implemented | codec, `_campi` (tabella `SESSION_TRANSITIONS`); costo in euro (AS0) |
-| rz.data.manager_decision | manager-decision | ManagerDecision | ryzhuk_os/contracts/manager_decision.py | 1 | implemented | codec, `_campi`; regole R1-R8 del gestore (AS0) |
+| rz.data.environment | environment | Environment | ryzhuk_os/contracts/environment.py | 1 | implemented | codec, `campi` (tabella `ENV_TRANSITIONS`, `check_transition`); fuori da `contracts/__init__.py` (AS0) |
+| rz.data.agent_session | agent-session | AgentSession | ryzhuk_os/contracts/agent_session.py | 1 | implemented | codec, `campi` (tabella `SESSION_TRANSITIONS`); costo in euro (AS0) |
+| rz.data.manager_decision | manager-decision | ManagerDecision | ryzhuk_os/contracts/manager_decision.py | 1 | implemented | codec, `campi`; regole R1-R8 del gestore (AS0) |
 
 Totale: **49 contratti** — 49 entry in `_REGISTRY`, 49 ID distinti (46 chiamate
 `register_contract` esplicite su `ryzhuk_os/contracts/` più i 3 tipi registrati dal

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, ClassVar
 
-from ._campi import Contratto, errore, imposta, opzionale, scelta, testi, testo
+from .campi import Contratto, errore, imposta, opzionale, scelta, testi, testo
 from .codec import register_contract
 
 SCHEMA_VERSION = 1

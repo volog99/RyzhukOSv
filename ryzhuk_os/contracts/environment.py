@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, ClassVar
 
-from ._campi import (
+from .campi import (
     Contratto,
     InvalidTransition,
     check_transition,

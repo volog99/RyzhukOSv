@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import ClassVar
 
-from ._campi import (
+from .campi import (
     Contratto,
     errore,
     imposta,
