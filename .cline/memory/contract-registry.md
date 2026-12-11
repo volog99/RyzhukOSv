@@ -357,9 +357,13 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.pricing_calendar_verify | POST | /api/pricing/calendar/verify | token/sessione | implemented |
 | rz.api.pricing_refresh | POST | /api/pricing/refresh | token/sessione | implemented |
 | rz.api.project_intelligence_connect | POST | /api/project-intelligence/connect | token/sessione + solo-admin | implemented |
-| rz.api.project_intelligence_context | POST | /api/project-intelligence/context | token/sessione | implemented |
-| rz.api.project_intelligence_scan | POST | /api/project-intelligence/scan | token/sessione | implemented |
-| rz.api.project_intelligence_state | GET | /api/project-intelligence/state | token/sessione | implemented |
+| rz.api.project_intelligence_context | POST | /api/project-intelligence/context | token/sessione + solo-admin | implemented |
+| rz.api.project_intelligence_scan | POST | /api/project-intelligence/scan | token/sessione + solo-admin | implemented |
+| rz.api.project_intelligence_state | GET | /api/project-intelligence/state | token/sessione + solo-admin | implemented |
+| rz.api.projects_list | GET | /api/projects | token/sessione + solo-admin | implemented |
+| rz.api.projects_local | POST | /api/projects/local | token/sessione + solo-admin | implemented |
+| rz.api.projects_resume_item | POST | /api/projects/([A-Za-z0-9_-]+)/resume | token/sessione + solo-admin | implemented |
+| rz.api.projects_archive_item | POST | /api/projects/([A-Za-z0-9_-]+)/archive | token/sessione + solo-admin | implemented |
 | rz.api.projects_create | POST | /api/projects | token/sessione + solo-admin | implemented |
 | rz.api.projects_timeline_item | GET | /api/projects/([A-Za-z0-9_-]+)/timeline | token/sessione + solo-admin | implemented |
 | rz.api.projects_documents_item | POST | /api/projects/([A-Za-z0-9_-]+)/documents | token/sessione + solo-admin | implemented |
