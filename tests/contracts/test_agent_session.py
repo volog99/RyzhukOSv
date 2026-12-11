@@ -137,12 +137,37 @@ def test_coerenza_tra_campi():
     assert sessione(state="frozen", pause_mode="freeze").state is SessionState.FROZEN
 
 
+def test_quota_esaurita_passa_classe_e_schema():
+    # R8: lo stato si scrive `quota_esaurita`, come nella spec
+    ses = sessione(state="quota_esaurita", pause_mode="", stop_reason="quota del provider")
+    assert ses.state is SessionState.QUOTA_EXHAUSTED
+    dati = ses.to_dict()
+    assert dati["state"] == "quota_esaurita"
+    jsonschema.validate(dati, SCHEMA)
+    assert AgentSession.from_dict(dati) == ses
+
+
+def test_quota_esaurita_con_e_senza_ripiego():
+    q = SessionState.QUOTA_EXHAUSTED
+    # entra anche da una CLI che esce subito per la quota
+    check_transition(SESSION_TRANSITIONS, SessionState.STARTING, q)
+    # con la coppia di ripiego la vecchia sessione si chiude (direttamente o fermando il processo)
+    check_transition(SESSION_TRANSITIONS, q, SessionState.CLOSED)
+    check_transition(SESSION_TRANSITIONS, q, SessionState.STOPPING)
+    # senza ripiego attende il rinnovo della quota e torna in coda
+    check_transition(SESSION_TRANSITIONS, q, SessionState.QUEUED)
+    # mai di nuovo al lavoro senza passare dalla coda
+    with pytest.raises(InvalidTransition):
+        check_transition(SESSION_TRANSITIONS, q, SessionState.RUNNING)
+
+
 S = SessionState
 ATTESE = {
-    S.QUEUED: {S.STARTING},
-    S.STARTING: {S.RUNNING},
-    S.RUNNING: {S.PAUSED, S.FROZEN, S.STOPPING, S.FAILED},
-    S.PAUSED: {S.RUNNING, S.STOPPING},
+    S.QUEUED: {S.STARTING, S.CLOSED},
+    S.STARTING: {S.RUNNING, S.FAILED, S.QUOTA_EXHAUSTED},
+    S.RUNNING: {S.PAUSED, S.FROZEN, S.STOPPING, S.FAILED, S.QUOTA_EXHAUSTED},
+    S.PAUSED: {S.RUNNING, S.STOPPING, S.QUEUED},
+    S.QUOTA_EXHAUSTED: {S.QUEUED, S.CLOSED, S.STOPPING},
     S.FROZEN: {S.RUNNING, S.STOPPING},
     S.STOPPING: {S.STOPPED},
     S.STOPPED: {S.RESUMABLE, S.CLOSED},

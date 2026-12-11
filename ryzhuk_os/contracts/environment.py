@@ -67,10 +67,10 @@ class EnvState(str, Enum):
 
 
 ENV_TRANSITIONS: dict[EnvState, frozenset[EnvState]] = {
-    EnvState.CREATING: frozenset({EnvState.READY}),
+    EnvState.CREATING: frozenset({EnvState.READY, EnvState.BROKEN}),
     EnvState.READY: frozenset({EnvState.IN_USE, EnvState.BROKEN, EnvState.ARCHIVED}),
     EnvState.IN_USE: frozenset({EnvState.READY, EnvState.BROKEN}),
-    EnvState.BROKEN: frozenset(),
+    EnvState.BROKEN: frozenset({EnvState.ARCHIVED}),
     EnvState.ARCHIVED: frozenset({EnvState.DELETED}),
     EnvState.DELETED: frozenset(),
 }
