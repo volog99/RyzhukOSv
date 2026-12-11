@@ -73,3 +73,33 @@ def test_scanner_stops_at_time_limit(tmp_path: Path, monkeypatch):
     scanner = ProjectScanner(max_seconds=120)
     scanner.scan(tmp_path)
     assert scanner.partial is True
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="senza collegamenti simbolici")
+def test_scanner_does_not_loop_on_junction_like_dirs(tmp_path: Path, monkeypatch):
+    # Una junction su Windows con Python 3.10 non e' un link per os.path.islink: la si
+    # simula con un collegamento simbolico e islink finto che dice sempre «no».
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "x.py").write_text("x = 1")
+    try:
+        (tmp_path / "a" / "giro").symlink_to(tmp_path / "a", target_is_directory=True)
+    except OSError:
+        pytest.skip("collegamenti simbolici non permessi")
+    monkeypatch.setattr(os.path, "islink", lambda _p: False)
+    scanner = ProjectScanner(max_files=50)
+    entries = scanner.scan(tmp_path)
+    assert [e.path for e in entries] == ["a/x.py"]
+    assert scanner.partial is False
+
+
+def test_scanner_time_limit_counts_folders_too(tmp_path: Path, monkeypatch):
+    for i in range(3):
+        (tmp_path / f"d{i}").mkdir()
+    ticks = iter([0.0] + [500.0] * 20)
+    monkeypatch.setattr(
+        "ryzhuk_os.project_intelligence.discovery.time.monotonic", lambda: next(ticks)
+    )
+    scanner = ProjectScanner(max_seconds=120)
+    scanner.scan(tmp_path)
+    assert scanner.partial is True
+    assert len(scanner.visited) == 1

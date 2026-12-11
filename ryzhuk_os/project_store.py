@@ -8,14 +8,18 @@ Archiviare toglie il progetto dall'elenco attivo; nessun file su disco viene toc
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import threading
 import time
 from dataclasses import replace
 
+from .contracts.common import ContractValidationError
 from .contracts.project_card import ProjectCard
 
 __all__ = ["SCHEMA", "ProjectArchive"]
+
+_log = logging.getLogger(__name__)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
@@ -56,15 +60,16 @@ class ProjectArchive:
             row = self._db.execute(
                 "SELECT card FROM projects WHERE project_id = ?", (project_id,)
             ).fetchone()
-        return ProjectCard.from_dict(json.loads(row[0])) if row else None
+        return _read(project_id, row[0]) if row else None
 
     def cards(self, include_archived: bool = False) -> list[ProjectCard]:
-        sql = "SELECT card FROM projects"
+        sql = "SELECT project_id, card FROM projects"
         if not include_archived:
             sql += " WHERE archived = 0"
         with self._lock:
             rows = self._db.execute(sql + " ORDER BY created_at, project_id").fetchall()
-        return [ProjectCard.from_dict(json.loads(row[0])) for row in rows]
+        cards = [_read(row[0], row[1]) for row in rows]
+        return [card for card in cards if card is not None]
 
     def archive(self, project_id: str) -> bool:
         card = self.get(project_id)
@@ -72,3 +77,12 @@ class ProjectArchive:
             return False
         self.save(replace(card, archived=True))
         return True
+
+
+def _read(project_id: str, text: str) -> ProjectCard | None:
+    """Una riga illeggibile si salta e si annota: non deve fermare `snapshot()`."""
+    try:
+        return ProjectCard.from_dict(json.loads(text))
+    except (ValueError, TypeError, ContractValidationError) as error:
+        _log.warning("progetto %r illeggibile nell'archivio, saltato: %s", project_id, error)
+        return None

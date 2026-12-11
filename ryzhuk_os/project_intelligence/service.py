@@ -65,12 +65,7 @@ class ProjectIntelligenceService:
             "branch": branch,
             "inventory": [],
         }
-        if self._archive is not None and self._archive.get(project_id) is None:
-            self._archive.save(
-                ProjectCard(
-                    project_id, resolved.name or str(resolved), ProjectOrigin.LOCAL, str(resolved)
-                )
-            )
+        # L'archivio si scrive solo da add_folder, che applica i divieti (PG2).
         return self._projects[project_id]
 
     # -- archivio dei progetti (PG2) -------------------------------------------

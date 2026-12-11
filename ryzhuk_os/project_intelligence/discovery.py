@@ -75,17 +75,26 @@ class ProjectScanner:
         found: list[InventoryEntry] = []
         self.visited, self.partial = [], False
         started = time.monotonic()
+        seen = {real_root}
         for current, dirs, files in os.walk(root, followlinks=False):
             self.visited.append(current)
+            if time.monotonic() - started > self.max_seconds:
+                self.partial = True
+                return tuple(found)
             base = Path(current).relative_to(root).as_posix()
             prefix = "" if base == "." else base + "/"
-            dirs[:] = [
-                name
-                for name in sorted(dirs)
-                if not self._excluded(prefix + name, patterns)
-                and not os.path.islink(os.path.join(current, name))
-                and _inside(real_root, os.path.realpath(os.path.join(current, name)))
-            ]
+            kept = []
+            for name in sorted(dirs):
+                full = os.path.join(current, name)
+                if self._excluded(prefix + name, patterns) or os.path.islink(full):
+                    continue
+                # Una junction (Windows, 3.10) non e' un link per islink: si controlla il
+                # realpath, che deve stare dentro la radice e non essere gia' visto (giri).
+                real = os.path.realpath(full)
+                if _inside(real_root, real) and real not in seen:
+                    seen.add(real)
+                    kept.append(name)
+            dirs[:] = kept
             for name in sorted(files):
                 if len(found) >= self.max_files or time.monotonic() - started > self.max_seconds:
                     self.partial = True

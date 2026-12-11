@@ -112,3 +112,23 @@ def test_connect_without_store_still_works(tmp_path: Path):
     service = ProjectIntelligenceService()
     assert service.connect("p", str(tmp_path))["id"] == "p"
     assert service.projects() == []
+
+
+def test_connect_does_not_write_the_archive(tmp_path: Path):
+    # Solo add_folder (con i divieti) scrive l'archivio: connect resta in memoria.
+    store = Store(tmp_path / "hub.sqlite3")
+    service = ProjectIntelligenceService(store=store)
+    service.connect("p", str(tmp_path))
+    assert service.projects() == []
+    assert service.scan("p")["project"] == "p"
+    store.close()
+
+
+def test_unreadable_row_is_skipped(tmp_path: Path):
+    store = Store(tmp_path / "hub.sqlite3")
+    store.project_archive.save(_card(tmp_path, "ok-1"))
+    with store._lock, store._db:
+        store._db.execute("INSERT INTO projects VALUES ('rotto', '{\"projectId\": \"\"}', 0, 1, 1)")
+    assert [p["projectId"] for p in store.projects()] == ["ok-1"]
+    assert store.project_archive.get("rotto") is None
+    store.close()
