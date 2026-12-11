@@ -2,7 +2,7 @@
 
 Stato: **approvata dal capo l'11/12/2026**. Nessuna domanda aperta; le decisioni del 10/12/2026 sono nella sezione 12. Fase 3 del flusso (solo documenti, niente codice). Fonte dell'elenco dei nodi: `docs/superpowers/specs/2026-12-09-progetti-uscite.md` (A1-A9, B1-B13; B7 tolta).
 
-Correzioni dell'11/12/2026 (in attesa del sì del capo)
+Correzioni dell'11/12/2026 (approvate dal capo l'11/12/2026)
 - B7 (webhook degli eventi) tolta: `events.py` non esiste, uscita «TOLTA (G1)» nella tabella delle uscite.
 - `mappa_lettura`: capacità nuova (ON, con `is_admin`); «nessun nuovo permesso» diventa «nessun permesso che chieda ok».
 
