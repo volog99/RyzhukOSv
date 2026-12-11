@@ -1,5 +1,9 @@
 # Ryzhuk OS — registro delle modifiche
 
+## 11 dicembre 2026
+
+Segreti dei vecchi ganci svuotati (decisione del capo 18.1): la pulizia `segreti-ganci` (`ryzhuk_os/pulizie.py`, fuori dalla catena delle migrazioni di schema, con un marcatore suo nella tabella `pulizie`) svuota una volta sola la colonna `event_hooks.secret` dei database vecchi, con `secure_delete` e travaso del WAL. Tabella e righe restano; un guasto non blocca l'avvio né le migrazioni e la pulizia si riprova al successivo. Limite dichiarato: i segreti di ganci cancellati prima possono restare nelle pagine libere del database (li toglierebbe un VACUUM, non deciso), e le copie già fatte in `data/salvataggi/` li contengono ancora.
+
 ## 10 dicembre 2026
 
 Tolti i ganci in uscita (G1, decisione del capo, domanda 12.1): modulo `events.py`, le 5 chiamate a `dispatch`, le rotte `GET/DELETE /api/events/hooks` e il codice dello Store. La tabella `event_hooks` non viene più creata; nei database vecchi resta, ma nessuno la legge.

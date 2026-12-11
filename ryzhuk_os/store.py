@@ -25,7 +25,7 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from . import egress, migrazioni
+from . import egress, migrazioni, pulizie
 from .arena import INITIAL, duel
 from .code_memory import CodeMemory, default_root
 from .contract_store import ContractRepository
@@ -688,6 +688,10 @@ class Store:
         # una versione piu' nuova del codice si apre in sola lettura.
         with self._lock:
             self.sola_lettura = migrazioni.allinea(self._db)
+            # Pulizie una tantum (segreti dei vecchi ganci): fuori dalla catena
+            # delle migrazioni, con un marcatore loro; un guasto non ferma l'avvio.
+            if not self.sola_lettura:
+                pulizie.esegui(self._db)
 
     def _migrate(self) -> None:
         """Adds the columns a database from an older version does not have.
