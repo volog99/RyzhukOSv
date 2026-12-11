@@ -33,7 +33,7 @@ class MissionResultApplyTest(unittest.TestCase):
             mission_id, {"id": "capo-finto"}, "Obiettivo finto", Limits()
         )
         self.store.contracts.save(order)
-        return order
+        return self.store.contracts.get("work-order", order.id)
 
     def test_mission_result_passa_da_apply(self):
         order = self.crea("missione-attesa")
