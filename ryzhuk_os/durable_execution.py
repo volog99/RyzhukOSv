@@ -18,6 +18,119 @@ from .durable import (
 from .work_order_execution_bridge import WorkOrderExecutionBridge
 from .work_orders import WorkOrder, WorkOrderClaimError
 
+_RESUME_DECISIONS = {
+    "execution_returned": "finish",
+    "execution_running": "verify",
+    "execution_failed": "verify",
+    "dead_letter": "verify",
+    "execution_succeeded": "done",
+    "execution_finished": "done",
+}
+
+
+def resume_decision(workflow_store: WorkflowStore, work_order_id: str) -> tuple[str, int]:
+    """What a restart may do with an order, from its last execution checkpoint (MZ4d).
+
+    ``fresh``: no attempt in this round, it can be queued; ``finish``: the worker
+    returned, ``execute`` records the saved result without running it again;
+    ``verify``: unconfirmed or failed attempt, never re-run automatically;
+    ``done``: the result is recorded. The int is the last checkpoint position.
+    """
+    if not work_order_id:
+        return "fresh", 0
+    latest = workflow_store.latest_checkpoint(work_order_id)
+    position = latest.position if latest is not None else 0
+    execution = workflow_store.work_execution_status(work_order_id)
+    if execution is None:
+        return "fresh", position
+    return _RESUME_DECISIONS.get(str(execution.get("status") or ""), "verify"), position
+
+
+class GovernedRecovery:
+    """The ports of ``motore.ripresa.recover`` bound to the authoritative modules (MZ4d).
+
+    Brake and pauses come from ``Gate``, the permission (``sessioni_controllo``) and its
+    signed ledger row from ``permissions.authorize``. ``packets`` (``.resume(mission,
+    order)``) and ``requeue_sessions`` (sessions of a stage, AS4a/AS7b) are optional.
+    """
+
+    def __init__(
+        self,
+        store: Any,
+        gate: Any,
+        actor: Any,
+        *,
+        packets: Any = None,
+        requeue_sessions: Callable[[Any], int] | None = None,
+        heartbeat_timeout: float = 120.0,
+        priority: int = 0,
+    ) -> None:
+        self.store = store
+        self.gate = gate
+        self.actor = actor
+        self.packets = packets
+        self.requeue_sessions = requeue_sessions
+        self.scadenza_battito = float(heartbeat_timeout)
+        self.priorita = int(priority)
+
+    def recover(self):
+        from .motore.ripresa import recover
+
+        return recover(self.store, self)
+
+    def _agent_id(self) -> str:
+        from . import permissions
+
+        if getattr(self.actor, "kind", "") == "regia":
+            return permissions.ASSISTANT_AGENT_ID
+        return permissions.MANAGER_AGENT_ID
+
+    def fermo(self) -> str:
+        if self.gate.paused():
+            return "il freno e' tirato dal pannello"
+        if getattr(self.actor, "kind", "") == "capo":
+            return ""
+        if self.in_pausa(self._agent_id()):
+            return "chi riprende i lavori e' in pausa dalla plancia"
+        return ""
+
+    def in_pausa(self, agente: str) -> bool:
+        agent_paused = getattr(self.gate, "agent_paused", None)
+        return bool(agent_paused is not None and agente and agent_paused(agente))
+
+    def decisione(self, work_order_id: str) -> tuple[str, int]:
+        return resume_decision(self.store.workflow_store, work_order_id)
+
+    def autorizza(self, dettaglio: str) -> tuple[str, str]:
+        from . import permissions
+        from .gate import Denied
+
+        try:
+            permissions.authorize(
+                self.store, self.gate, self.actor, "sessioni_controllo", dettaglio
+            )
+        except permissions.ProposalRequired:
+            return "proposta", "decide il capo"
+        except Denied as error:
+            return "negato", str(error)
+        return "ok", ""
+
+    def annota(self, esito: str, dettaglio: str, perche: str = "") -> None:
+        kind = getattr(self.actor, "kind", "") or "sconosciuto"
+        self.store.note_action("ripresa", esito, None, dettaglio, perche, actor=kind)
+
+    def pacchetto(self, tappa: Any) -> dict:
+        if self.packets is None:
+            return {}
+        inputs = tappa.inputs if isinstance(tappa.inputs, dict) else {}
+        packet = self.packets.resume(str(inputs.get("missionId") or ""), tappa.id)
+        return packet.to_dict() if packet is not None else {}
+
+    def riaccoda_sessioni(self, tappa: Any) -> int:
+        if self.requeue_sessions is None:
+            return 0
+        return int(self.requeue_sessions(tappa) or 0)
+
 
 @dataclass(frozen=True)
 class RecoveryCheckpoint:
