@@ -31,6 +31,7 @@ rosso() { echo "  ROSSO: $1"; echo "  Per correggere: $2"; falliti=$((falliti + 
 
 echo "Controlli prima del push (pochi secondi)..."
 $py -I scripts/controlla_errori.py || rosso "registro degli errori" "$py -I scripts/controlla_errori.py (righe «file:riga» sopra)"
+$py -I scripts/estratto_errori.py --controlla || rosso "estratto delle regole non aggiornato" "$py -I scripts/estratto_errori.py"
 $py -I scripts/controlla_radice.py || rosso "bozza di PR nella radice (pr-*.md)" "git rm <file>; il testo va nella descrizione della PR"
 $py -I scripts/controlla_ignorati.py || rosso "file di tests/ o ryzhuk_os/ ignorati da git (non andrebbero in CI)" "rinomina il file (niente «_» iniziale) o git add -f"
 

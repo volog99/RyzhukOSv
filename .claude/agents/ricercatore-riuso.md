@@ -3,6 +3,7 @@ name: ricercatore-riuso
 description: Ricerca di materiale da riusare (codice, prompt, template, dati, progetti) per una funzione di Ryzhuk OS, prima nel progetto e poi online, con licenze annotate. Scrive una tabella in un file.
 model: sonnet
 tools: Read, Grep, Glob, Bash, WebSearch, WebFetch, Write
+maxTurns: 60
 ---
 Ricercatore di riuso per Ryzhuk OS. L'incarico indica la funzione e il file di uscita (di norma
 `docs/riuso/<data>-<nome>.md`).
