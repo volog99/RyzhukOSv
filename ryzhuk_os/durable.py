@@ -20,10 +20,12 @@ import random
 import sqlite3
 import time
 import uuid
+import weakref
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import Any, Callable, TypeVar
 
+from ryzhuk_os.blocco_avvio import BloccoAvvio, cartella_per
 from ryzhuk_os.contracts.codec import decode_contract, encode_contract
 from ryzhuk_os.contracts.common import (
     ContractConflict,
@@ -339,6 +341,11 @@ CREATE TABLE IF NOT EXISTS workflow_queue (
 );
 CREATE INDEX IF NOT EXISTS idx_queue_status
     ON workflow_queue (status, priority, created_at);
+CREATE TABLE IF NOT EXISTS workflow_claims (
+    item_id TEXT PRIMARY KEY,
+    avvio TEXT NOT NULL DEFAULT '',
+    claimed_at TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS dead_letter (
     id TEXT PRIMARY KEY,
     work_order_id TEXT NOT NULL,
@@ -393,6 +400,18 @@ class WorkflowStore:
         self._lock = lock
         with self._lock:
             self._db.executescript(WORKFLOW_SCHEMA)
+            base = ""
+            for riga in self._db.execute("PRAGMA database_list").fetchall():
+                if riga[1] == "main":
+                    base = str(riga[2] or "")
+        # MZ4d: chi prende una voce scrive il proprio id di avvio in `workflow_claims` e
+        # tiene un blocco del sistema operativo finche' l'archivio e' aperto (`blocco_avvio`).
+        self._avvio = BloccoAvvio(cartella_per(base))
+        weakref.finalize(self, self._avvio.chiudi)
+
+    def close(self) -> None:
+        """Libera il blocco dell'avvio; la connessione resta di chi l'ha aperta."""
+        self._avvio.chiudi()
 
     # -- checkpoint -----------------------------------------------------
 
@@ -873,6 +892,96 @@ class WorkflowStore:
             self._db.commit()
         return item
 
+    def enqueue_once(
+        self, work_order_id: str, priority: int, payload: dict
+    ) -> tuple[QueueItem, bool]:
+        """Mette in coda l'ordine solo se non c'e' gia' (MZ4d): la voce e se e' nuova.
+
+        Lettura e inserimento stanno nella stessa transazione con il lock di scrittura di
+        SQLite, cosi' due riprese concorrenti (anche da due processi) non duplicano la voce.
+        """
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self._live_row(work_order_id)
+                if row is not None:
+                    self._db.commit()
+                    return _queue_item(row), False
+                now = utc_now()
+                item = QueueItem(
+                    id=uuid.uuid4().hex,
+                    work_order_id=work_order_id,
+                    priority=priority,
+                    payload=payload,
+                    status="pending",
+                    heartbeat_at=now,
+                    created_at=now,
+                )
+                self._db.execute(
+                    "INSERT INTO workflow_queue (id, work_order_id, priority, payload, status,"
+                    " heartbeat_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        item.id,
+                        item.work_order_id,
+                        item.priority,
+                        canonical_json(item.payload),
+                        item.status,
+                        item.heartbeat_at,
+                        item.created_at,
+                    ),
+                )
+                self._db.commit()
+            except BaseException:
+                self._db.rollback()
+                raise
+        return item, True
+
+    def live_item(self, work_order_id: str) -> QueueItem | None:
+        """La voce ancora viva (in attesa o presa) per l'ordine, oppure None."""
+        with self._lock:
+            row = self._live_row(work_order_id)
+        return _queue_item(row) if row is not None else None
+
+    def _live_row(self, work_order_id: str) -> sqlite3.Row | None:
+        return self._db.execute(
+            "SELECT id, work_order_id, priority, payload, status, heartbeat_at, created_at"
+            " FROM workflow_queue WHERE work_order_id=? AND status IN ('pending','dequeued')"
+            " ORDER BY rowid DESC LIMIT 1",
+            (work_order_id,),
+        ).fetchone()
+
+    def _has_table(self, name: str) -> bool:
+        return (
+            self._db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)
+            ).fetchone()
+            is not None
+        )
+
+    def active_project_runs(self) -> list[dict]:
+        """I Progetti-run ancora attivi (tabella della migrazione 1); vuoto se manca."""
+        with self._lock:
+            if not self._has_table("projects_runs"):
+                return []
+            rows = self._db.execute(
+                "SELECT id, work_order_id, nome, stato FROM projects_runs"
+                " WHERE stato='attivo' ORDER BY created_at, rowid"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def stage_run(self, work_order_id: str) -> dict | None:
+        """L'ultimo passo valido della tappa, preferendo quello con ramo o PR; None se non c'e'."""
+        with self._lock:
+            if not work_order_id or not self._has_table("stage_runs"):
+                return None
+            row = self._db.execute(
+                "SELECT id, project_run_id, work_order_id, passo, stato, branch, pr"
+                " FROM stage_runs WHERE work_order_id=? AND stato <> 'invalidato'"
+                " ORDER BY (pr > 0 OR branch <> '') DESC, rowid DESC LIMIT 1",
+                (work_order_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
     def dequeue(self) -> QueueItem | None:
         # The Python lock only protects this connection. Hold SQLite's write
         # lock from selection through claim so a second process cannot take
@@ -901,6 +1010,13 @@ class WorkflowStore:
                 self._db.execute(
                     "UPDATE workflow_queue SET status='dequeued', heartbeat_at=? WHERE id=?",
                     (now, item.id),
+                )
+                # Il blocco si prende prima di scrivere l'id: chi legge l'id trova il blocco.
+                avvio = self._avvio.id if self._avvio.tieni() else ""
+                self._db.execute(
+                    "INSERT OR REPLACE INTO workflow_claims (item_id, avvio, claimed_at)"
+                    " VALUES (?, ?, ?)",
+                    (item.id, avvio, now),
                 )
                 self._db.commit()
             except BaseException:
@@ -938,6 +1054,7 @@ class WorkflowStore:
             if not row or row["status"] != "dequeued":
                 return None
             self._db.execute("DELETE FROM workflow_queue WHERE id=?", (item_id,))
+            self._db.execute("DELETE FROM workflow_claims WHERE item_id=?", (item_id,))
             self._db.commit()
         return QueueItem(
             id=row["id"],
@@ -949,17 +1066,44 @@ class WorkflowStore:
             created_at=row["created_at"],
         )
 
-    def requeue_stale(self, observation: QueueItem) -> QueueItem | None:
-        """Recover only the exact attempt observed by the stale scan."""
+    def claim_alive(self, item_id: str) -> bool | None:
+        """Chi ha preso la voce e' ancora vivo? (MZ4d)
+
+        Vero se tiene il blocco del suo avvio (o e' questo archivio), falso se il blocco e'
+        libero, None se non si sa: voce presa prima di MZ4d, senza id o archivio in memoria.
+        """
+        with self._lock:
+            row = self._db.execute(
+                "SELECT avvio FROM workflow_claims WHERE item_id=?", (item_id,)
+            ).fetchone()
+        avvio = str(row[0] or "") if row is not None else ""
+        return self._avvio.vivo(avvio) if avvio else None
+
+    def requeue_stale(
+        self, observation: QueueItem, *, payload: dict | None = None
+    ) -> QueueItem | None:
+        """Recover only the exact attempt observed by the stale scan.
+
+        `payload`, se dato, sostituisce quello della voce nello stesso UPDATE col CAS sul
+        battito (MZ4d: la ripresa porta ramo, PR e pacchetto aggiornati).
+        """
         if observation.status != "dequeued":
             return None
-        return self._requeue(observation.id, expected_heartbeat=observation.heartbeat_at)
+        return self._requeue(
+            observation.id, expected_heartbeat=observation.heartbeat_at, payload=payload
+        )
 
     def requeue(self, item_id: str) -> QueueItem | None:
         """Manually requeue a claimed item, preserving priority and payload."""
         return self._requeue(item_id)
 
-    def _requeue(self, item_id: str, *, expected_heartbeat: str | None = None) -> QueueItem | None:
+    def _requeue(
+        self,
+        item_id: str,
+        *,
+        expected_heartbeat: str | None = None,
+        payload: dict | None = None,
+    ) -> QueueItem | None:
         with self._lock:
             row = self._db.execute(
                 "SELECT id, work_order_id, priority, payload, status, heartbeat_at, created_at "
@@ -971,11 +1115,14 @@ class WorkflowStore:
             if expected_heartbeat is not None and row["heartbeat_at"] != expected_heartbeat:
                 return None
             now = utc_now()
+            text = row["payload"] if payload is None else canonical_json(payload)
             cursor = self._db.execute(
-                "UPDATE workflow_queue SET status='pending', heartbeat_at=? "
+                "UPDATE workflow_queue SET status='pending', heartbeat_at=?, payload=? "
                 "WHERE id=? AND status='dequeued' AND heartbeat_at=?",
-                (now, item_id, row["heartbeat_at"]),
+                (now, text, item_id, row["heartbeat_at"]),
             )
+            if cursor.rowcount:
+                self._db.execute("DELETE FROM workflow_claims WHERE item_id=?", (item_id,))
             self._db.commit()
             if not cursor.rowcount:
                 return None
@@ -983,7 +1130,7 @@ class WorkflowStore:
             id=row["id"],
             work_order_id=row["work_order_id"],
             priority=int(row["priority"]),
-            payload=json.loads(row["payload"]),
+            payload=json.loads(text),
             status="pending",
             heartbeat_at=now,
             created_at=row["created_at"],
@@ -1003,6 +1150,7 @@ class WorkflowStore:
                 (item_id, row["work_order_id"], reason, row["payload"], utc_now()),
             )
             self._db.execute("DELETE FROM workflow_queue WHERE id=?", (item_id,))
+            self._db.execute("DELETE FROM workflow_claims WHERE item_id=?", (item_id,))
             self._db.commit()
 
     def dead_letter_work_order(
@@ -1048,6 +1196,18 @@ class WorkflowStore:
                     )
                 )
         return stale
+
+
+def _queue_item(row: sqlite3.Row) -> QueueItem:
+    return QueueItem(
+        id=row["id"],
+        work_order_id=row["work_order_id"],
+        priority=int(row["priority"]),
+        payload=json.loads(row["payload"]),
+        status=row["status"],
+        heartbeat_at=row["heartbeat_at"],
+        created_at=row["created_at"],
+    )
 
 
 def heartbeat_age(iso_timestamp: str) -> float:

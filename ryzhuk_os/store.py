@@ -757,6 +757,7 @@ class Store:
         with self._lock:
             if self._closed:
                 return
+            self.workflow_store.close()  # MZ4d: libera il blocco dell'avvio
             self._db.close()
             self._closed = True
 
