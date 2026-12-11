@@ -1,0 +1,222 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.project_card",
+  "title": "Scheda di un progetto",
+  "description": "Forma su filo di `ProjectCard` (spec Progetti, sezione 9), da `ryzhuk_os/contracts/project_card.py`. `remoteUrl` vuoto o solo `https://github.com/<proprietario>/<nome>`; `workBranch` diverso da `defaultBranch`; `argv` delle ricette e' una lista di stringhe. `$defs.rulesChoice` e' la copia di `project-rules-choice.schema.json` (un test le tiene uguali).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "projectId",
+    "name",
+    "origin",
+    "root",
+    "remoteUrl",
+    "workBranch",
+    "lastUsedAt",
+    "defaultBranch",
+    "deepSummary",
+    "archived",
+    "mapStatus",
+    "recipes",
+    "rulesChoice",
+    "schemaVersion"
+  ],
+  "properties": {
+    "projectId": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "origin": {
+      "enum": [
+        "local",
+        "github"
+      ]
+    },
+    "root": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "remoteUrl": {
+      "type": "string",
+      "pattern": "^(?:https://github\\.com/[A-Za-z0-9-]+/(?!\\.\\.?(?:\\.git)?$)[A-Za-z0-9._-]+)?$"
+    },
+    "workBranch": {
+      "type": "string",
+      "pattern": "^(?:(?!.*\\.\\.)[A-Za-z0-9_][A-Za-z0-9._/-]*)?$"
+    },
+    "lastUsedAt": {
+      "type": "string"
+    },
+    "defaultBranch": {
+      "type": "string",
+      "pattern": "^(?:(?!.*\\.\\.)[A-Za-z0-9_][A-Za-z0-9._/-]*)?$"
+    },
+    "deepSummary": {
+      "type": "string"
+    },
+    "archived": {
+      "type": "boolean"
+    },
+    "mapStatus": {
+      "enum": [
+        "none",
+        "partial",
+        "ready",
+        "stale"
+      ]
+    },
+    "recipes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/recipe"
+      }
+    },
+    "rulesChoice": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/rulesChoice"
+        }
+      ]
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "$defs": {
+    "recipe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "argv",
+        "sourceFile",
+        "sourceLine",
+        "confidence"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "start",
+            "test"
+          ]
+        },
+        "argv": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "sourceFile": {
+          "type": "string",
+          "pattern": "^(?!\\s)(?![\\\\/])(?![A-Za-z]:)(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$))[^\\u0000]*[^\\s\\u0000]$"
+        },
+        "sourceLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "confidence": {
+          "enum": [
+            "alta",
+            "media",
+            "bassa"
+          ]
+        }
+      }
+    },
+    "rulesChoice": {
+      "description": "Forma su filo di `ProjectRulesChoice` (spec Progetti, sezione 9), da `ryzhuk_os/contracts/project_rules.py`. `mode`: seguire, ignorare o tenere in parte le regole d'autore. Percorsi relativi senza `..`; `keptItems` solo con `partial`. Il tetto di 32 KiB vale per la somma dei byte: lo schema controlla ogni fonte, la somma la controlla la classe.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "sources",
+        "keptItems",
+        "decidedAt",
+        "status",
+        "schemaVersion"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "follow",
+            "ignore",
+            "partial"
+          ]
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "sha256",
+              "bytes"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^(?!\\s)(?![\\\\/])(?![A-Za-z]:)(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$))[^\\u0000]*[^\\s\\u0000]$"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32768
+              }
+            }
+          }
+        },
+        "keptItems": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "decidedAt": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "valid",
+            "to_review"
+          ]
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "if": {
+        "properties": {
+          "mode": {
+            "not": {
+              "const": "partial"
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "keptItems": {
+            "maxItems": 0
+          }
+        }
+      }
+    }
+  }
+}
