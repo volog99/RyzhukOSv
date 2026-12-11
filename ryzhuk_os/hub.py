@@ -359,6 +359,7 @@ class Hub:
         enclosure.install(
             guard=self.gate.check,
             project=lambda: permissions.setting(self.store, "cartella_progetto") or "",
+            brake=self.gate.brake,
         )
         # S01: le riserve di spesa aperte dal thread della chiamata in corso.
         self._reservations = threading.local()

@@ -38,7 +38,7 @@ from collections.abc import Callable
 
 import httpx
 
-from . import egress, enclosure, local_model_profile, pricing
+from . import egress, enclosure, external_agent_env, local_model_profile, pricing
 from .tools import split_command
 
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
@@ -939,6 +939,14 @@ def _terminal(
     else:
         parts = list(command)
     prompt_in_args = any("{prompt}" in p for p in parts)
+    # S16a: Claude Code, Codex, Gemini CLI e Copilot CLI ricevono il prompt solo su stdin
+    # e un ambiente minimo, senza chiavi; `{prompt}` resta per gli altri comandi del capo.
+    external = external_agent_env.external_cli(parts)
+    if external is not None and prompt_in_args:
+        raise ProviderError(
+            "le CLI degli agenti esterni ricevono il prompt solo su stdin: "
+            "togli {prompt} dagli argomenti"
+        )
     parts = [p.replace("{prompt}", prompt) for p in parts]
     # PG0a: the enclosure picks the working folder (never inside the plancia),
     # runs model-chosen commands in Docker or through the `fuori_recinto` gate
@@ -949,6 +957,19 @@ def _terminal(
         final, cwd, _confined = enclosure.prepare(agent, parts, prompt_in_args)
     except enclosure.Refused as refused:
         raise ProviderError(str(refused)) from None
+    if external is not None:
+        problem = external_agent_env.argv_problem(
+            [final] if isinstance(final, str) else final, prompt, (secret,)
+        )
+        if problem:
+            raise ProviderError(problem)
+        env = external_agent_env.minimal_environment(cwd)
+    else:
+        env = enclosure.host_env()
+    # S16a: il freno si rilegge subito prima dell'avvio, non solo prima del lavoro.
+    stopped = enclosure.halted(agent)
+    if stopped:
+        raise ProviderError(stopped)
     limit = float(params.get("timeoutSeconds") or TERMINAL_TIMEOUT)
     stream_json = bool(params.get("streamJson"))
     usage = {}
@@ -967,7 +988,7 @@ def _terminal(
         encoding="utf-8",
         errors="replace",
         cwd=cwd,
-        env=enclosure.host_env(),
+        env=env,
     ) as process:
         register(process)
         assert process.stdin is not None

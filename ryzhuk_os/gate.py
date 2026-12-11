@@ -94,12 +94,24 @@ class Gate:
             return False, ""
         return True, (f"tetto di spesa raggiunto: {spent:.2f}$ su {limit:.2f}$ previsti per oggi")
 
+    def brake(self, agent: dict) -> str:
+        """Freno generale o pausa dell'agente: il motivo, o "" se si puo' partire.
+
+        Si legge anche subito prima di avviare un processo (S16a, `enclosure.halted`):
+        tra `may_start` e l'avvio il capo puo' aver tirato il freno.
+        """
+        if self.paused():
+            return "tutto fermo: il freno e' tirato dal pannello"
+        agent_id = str((agent or {}).get("id") or "")
+        if self.agent_paused is not None and self.agent_paused(agent_id):
+            return "questo agente e' in pausa: lo riprendi dal pannello della squadra"
+        return ""
+
     def may_start(self, agent: dict) -> tuple[bool, str]:
         """Le tre domande, nell'ordine in cui vanno fatte."""
-        if self.paused():
-            return False, "tutto fermo: il freno e' tirato dal pannello"
-        if self.agent_paused is not None and self.agent_paused(str(agent.get("id") or "")):
-            return False, "questo agente e' in pausa: lo riprendi dal pannello della squadra"
+        stopped = self.brake(agent)
+        if stopped:
+            return False, stopped
         over, why = self.over_budget()
         if over:
             return False, why

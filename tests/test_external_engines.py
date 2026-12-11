@@ -48,9 +48,20 @@ class EngineContractTests(unittest.TestCase):
         self.store = Store(Path(tempfile.mkdtemp()) / "hub.sqlite3")
         self.addCleanup(cost_governor.forget_reservations, self.store)
 
-    def test_all_five_engines_are_described(self):
-        self.assertEqual(len(ENGINE_CAPABILITIES), 5)
+    def test_all_engines_are_described(self):
+        # cinque motori Python e le quattro CLI esterne del contratto S16a
+        self.assertEqual(len(ENGINE_CAPABILITIES), 9)
         self.assertEqual(set(ENGINE_CAPABILITIES), set(EngineKind))
+
+    def test_external_clis_match_the_contract(self):
+        from ryzhuk_os.contracts.external_agent import ExternalCli
+
+        for cli in ExternalCli:
+            kind = EngineKind(cli.value)
+            self.assertIn("external-cli", ENGINE_CAPABILITIES[kind])
+            self.assertIn("code-edit", ENGINE_CAPABILITIES[kind])
+        python_engines = [k for k in EngineKind if k.value not in {c.value for c in ExternalCli}]
+        self.assertEqual(len(python_engines), 5)
 
     def test_requires_explicit_authorization(self):
         with self.assertRaises(PermissionError):
