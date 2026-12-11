@@ -30,7 +30,7 @@ import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from . import enclosure
+from . import enclosure, guardrails
 from .bridge_process import PASSED_ENVIRONMENT
 from .contracts.external_agent import AccessMode, ExternalAgentRun, ExternalCli
 
@@ -366,6 +366,46 @@ def argv_problem(argv: Sequence[str], prompt: str = "", secrets: Sequence[str] =
         if any(pattern.search(text) for pattern in _KEYS):
             return "una chiave negli argomenti: passa solo dall'ambiente della CLI"
     return ""
+
+
+_REMOVED = "CHIAVE-RIMOSSA"
+# Dopo un prefisso riconosciuto la chiave continua fino alla fine della parola.
+_KEY_TAIL = re.compile(r"[A-Za-z0-9_\-/+=.]*")
+_PRIVATE_KEY_END = re.compile(r"-----END [A-Z ]*PRIVATE KEY-----")
+
+
+def redact(text: str | None, secrets: Sequence[str | None] = ()) -> str:
+    """Il testo per registro, eventi e webhook, senza chiavi ne' segreti (S16b).
+
+    Toglie i valori esatti dei segreti (almeno 8 caratteri), le chiavi riconoscibili dal
+    prefisso fino alla fine della parola, il corpo di una chiave privata e i `Bearer`.
+    Hash, SHA di git, date e percorsi restano come sono.
+    """
+    out = guardrails.redact_credentials(text)
+    values = sorted(
+        {str(s).strip() for s in secrets if len(str(s or "").strip()) >= _MIN_SECRET},
+        key=len,
+        reverse=True,
+    )
+    for value in values:
+        out = out.replace(value, _REMOVED)
+    for pattern in _KEYS:
+        pieces: list[str] = []
+        position = 0
+        for match in pattern.finditer(out):
+            if match.start() < position:
+                continue
+            tail = _KEY_TAIL.match(out, match.end())
+            end = tail.end() if tail else match.end()
+            if "PRIVATE KEY" in match.group(0):
+                closing = _PRIVATE_KEY_END.search(out, match.end())
+                end = closing.end() if closing else len(out)
+            pieces.append(out[position : match.start()])
+            pieces.append(_REMOVED)
+            position = end
+        pieces.append(out[position:])
+        out = "".join(pieces)
+    return out
 
 
 def executable(name: str, worktree: str) -> str:

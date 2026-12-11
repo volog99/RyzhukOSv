@@ -512,3 +512,40 @@ def test_gate_brake_pausa_e_pausa_agente(tmp_path):
     store.set_setting("pausa", True)
     assert "freno" in gate.brake({"id": "a2"})
     assert gate.may_start({"id": "a2"})[0] is False
+
+
+# -- redazione per registro, eventi e webhook (S16b, `approve`) ------------------
+
+
+@pytest.mark.parametrize(
+    "testo",
+    [
+        f"curl -H 'x-api-key: {SEGRETO}' https://api.example",
+        "export OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuvwxyz0123",
+        "token=ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+        "Authorization: Bearer abcdefghijklmnopqrstuvwxyz",
+        "xox" + "b-1234567890-abcdefghijklmnopqrstuvwxyz",
+        "-----BEGIN RSA PRIVATE KEY----- abcdefghijklmnopqrstuvwxyz",
+    ],
+)
+def test_redazione_toglie_le_chiavi(testo):
+    fuori = external_agent_env.redact(testo, (SEGRETO,))
+    for pezzo in (SEGRETO, "sk-proj-abc", "ghp_abc", "abcdefghijklmnopqrstuvwxyz"):
+        assert pezzo not in fuori
+    assert "RIMOSS" in fuori
+
+
+@pytest.mark.parametrize(
+    "testo",
+    [
+        "sha256: " + "a" * 64,
+        "git checkout 3657db4e0c13caf7de680c3d904b121759abe55e",
+        "2026-12-11T10:20:30Z",
+        r"C:\Users\capo\progetto\src\desk-organizer\main.py",
+        "/home/capo/progetto/tokens.txt",
+        "tokensIn: 1234, password_policy.md",
+        "",
+    ],
+)
+def test_redazione_lascia_i_dati_legittimi(testo):
+    assert external_agent_env.redact(testo, (SEGRETO, "", None)) == testo  # type: ignore[arg-type]
