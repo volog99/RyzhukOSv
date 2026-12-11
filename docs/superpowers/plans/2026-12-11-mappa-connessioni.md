@@ -33,12 +33,12 @@
 - Chi aggiunge o sposta primitive di uscita aggiorna `tests/uscite_approvate.json` ed esegue
   `python -m pytest tests/test_egress_choke.py -q`.
 - PR: `esecutore-tappa` apre e si ferma, `revisore-pr`, `unione-pr`. Secondo revisore se il diff tocca `pyproject.toml`
-  (MC1; regola 1.1 del piano ambienti-sessioni). Revisione e prova di prestazioni obbligatorie in MC2 (§11).
+  (MC1a; regola 1.1 del piano ambienti-sessioni). Revisione e prova di prestazioni obbligatorie in MC2 (§11).
 - Ogni tappa aggiorna `docs/roadmap.md` (riga nella descrizione della PR) (§11).
 
 ## 2. Ordine, dipendenze, file caldi
 
-Le tappe sono in fila (§11): MC0 → MC1 → MC2 → MC3a → MC3b → MC4 → MC5 → MC6a → MC6b. In parallelo vanno solo con tappe di
+Le tappe sono in fila (§11): MC0 → MC1a → MC1b → MC2 → MC3a → MC3b → MC4 → MC5 → MC6a → MC6b. In parallelo vanno solo con tappe di
 altri piani su file disgiunti.
 
 PR aperte l'11/12: **#75** (`server.py`, `store.py`, `providers.py`, `hub.py`, `gate.py`, `mcp_server.py`, `permissions.py`,
@@ -48,8 +48,9 @@ registro contratti, `THIRD_PARTY_NOTICES.md`, `tests/uscite_approvate.json`) e *
 | Tappa | File caldi | Attende | Modello | Stima |
 |---|---|---|---|---|
 | MC0 | registro contratti (#75: si fonde, righe in coda) | nessuna | opus | 40 min |
-| MC1 | `store.py` (#75), `THIRD_PARTY_NOTICES.md` (#75, #78), `egress.py`, `migrazioni.py`, `pyproject.toml` | MC0; meglio dopo #75 | opus | 70 min |
-| MC2 | `providers.py` (#75) | MC1, #75 | opus | 60 min |
+| MC1a | `THIRD_PARTY_NOTICES.md` (#75, #78), `pyproject.toml` | MC0 | sonnet | 30 min |
+| MC1b | `store.py` (#75), `egress.py`, `migrazioni.py` | MC1a; meglio dopo #75 | opus | 60 min |
+| MC2 | `providers.py` (#75) | MC1b, #75 | opus | 60 min |
 | MC3a | `hub.py`, `mcp_server.py` (#75) | MC2 | sonnet | 50 min |
 | MC3b | nessuno | MC3a | sonnet | 45 min |
 | MC4 | `hub.py`, `ledger.py` | MC3b | sonnet | 55 min |
@@ -101,10 +102,15 @@ class NodeSpec:
 
 NODES: tuple[NodeSpec, ...]
 REMOVED_EXITS: dict[str, str] = {"B7": "ganci in uscita tolti (G1, #63)"}
-def instance_id(prefix: str, name: str) -> str   # "provider:anthropic", "mcp:<id del server>"
+def instance_id(prefix: str, name: str) -> str   # "provider:anthropic", "mcp:my-server-v2-<hash8>"
 def unknown_id(n: int) -> str                    # "unknown-<n>"
 def node_for(exit_id: str, instance: str = "") -> str
 ```
+
+**Nomi liberi:** `POST /api/servers` (`server.py:1803`) accetta spazi, punti e più di 64 caratteri. `instance_id`
+normalizza sempre: minuscole, ciò che non è ammesso da `NODE_ID` diventa `-`, taglio alla lunghezza ammessa e, se il nome è
+cambiato, suffisso di 8 esadecimali del suo sha256. Prova in MC0: «My Server.v2», un nome di 200 caratteri e due nomi che
+differiscono solo per punteggiatura danno id validi e diversi.
 
 | node_id | Uscite | Gruppo | Note (spec §3) |
 |---|---|---|---|
@@ -140,7 +146,10 @@ B2 → `mcp:<instance>`; le altre l'unico nodo. A1, A5, A6, B1, B2 senza `instan
 toccati, `python -m scripts.mypy_baseline`, `python -m pytest tests/test_egress_choke.py -q`.
 **Fatto quando:** test verdi, registro con sette righe `rz.data.connection_*`, PR con la nota sullo scarto 1.
 
-### MC1 — Misuratore, totali, redazioni, Public Suffix List (spec §4, §5, §8; criteri 7, 8, 9, 12, 18)
+### MC1 — Due PR, un agente ciascuna (spec §4, §5, §8; criteri 7, 8, 9, 12, 18)
+
+**MC1a** (prima): `public_suffix.py`, il file `.dat`, `tests/test_public_suffix.py`, `pyproject.toml`,
+`THIRD_PARTY_NOTICES.md`. **MC1b:** tutto il resto qui sotto (misuratore, `Store`, migrazione, redazioni).
 
 **Da creare:** `ryzhuk_os/connection_meter.py`, `ryzhuk_os/public_suffix.py`, `ryzhuk_os/data_files/public_suffix_list.dat`,
 `tests/test_connection_meter.py`, `tests/test_public_suffix.py`.
@@ -180,17 +189,20 @@ annidabile; conta le sostituzioni dei segreti letterali, di `redact_credentials`
 parametro facoltativo).
 
 **Public Suffix List:** `registrable_domain(url_or_host) -> str` (regole normali, `*.`, `!`; IP e host senza punto → vuoto),
-parser minimo `# Adattato da tldextract`; il file si scarica da publicsuffix.org in una cartella temporanea vuota e si copia
-senza modifiche; riga MPL-2.0 con data in `THIRD_PARTY_NOTICES.md` (non è una dipendenza).
+parser minimo con `# Adattato da tldextract` solo in testa a `public_suffix.py`; il file `.dat` viene da publicsuffix.org
+(non da tldextract), si scarica in una cartella temporanea vuota e si copia senza modifiche; il parser legge **solo la sezione
+ICANN** (si ferma a `===BEGIN PRIVATE DOMAINS===`), altrimenti l'identificativo di un tunnel finirebbe nel dominio (criterio 12); riga MPL-2.0 con data in `THIRD_PARTY_NOTICES.md` (non è una dipendenza).
 
 **Prova rossa:** `tests/test_connection_meter.py` (orologio finto): velocità degli ultimi 5 s e secchi spariti dopo 15 min
 (7); un contatore che alza un'eccezione finta non cambia il ritorno di `wrap_response` e alza `meter_errors` (8); con spie su
 `Store._lock` e `socket.socket`, zero usi in `sent`/`received`/`done` (9); righe di 91 giorni tolte alla riapertura (18);
-`count_redactions` con un segreto in due `outbound` conta 2; valori vuoti e negativi non rompono nulla.
-`tests/test_public_suffix.py`: `a.b.example.co.uk` → `example.co.uk`, `x.example.com` → `example.com`; il file si apre con
+`count_redactions` con un segreto in due `outbound` conta 2; valori vuoti e negativi non rompono nulla;
+due `flush` di fila non raddoppiano i totali e secchi a cavallo dell'ora finiscono ciascuno nella sua ora.
+`tests/test_public_suffix.py`: `a.b.example.co.uk` → `example.co.uk`, `x.example.com` → `example.com`, `abc.ngrok-free.app` → `ngrok-free.app` e `x.y.trycloudflare.com` →
+`trycloudflare.com`; il file si apre con
 `importlib.resources.files("ryzhuk_os") / "data_files/public_suffix_list.dat"` e il glob di `package-data` lo comprende
 (12). Anche `tests/test_migrazioni.py` e `tests/test_egress.py` (toccati i moduli).
-**Dipende:** MC0.
+**Dipende:** MC1a dopo MC0; MC1b dopo MC1a.
 
 ### MC2 — Ganci sui modelli (spec §4; A1, A4-A9; criteri 3, 4, 5, 17 lato Python)
 - **File:** T `providers.py` (`_open` `:298`, `run` `:1241`, `_litellm`, `installed_models_detailed` `:1286`,
@@ -201,9 +213,10 @@ senza modifiche; riga MPL-2.0 con data in `THIRD_PARTY_NOTICES.md` (non è una d
   `redacted` con `count_redactions` attorno ai filtri di `run`; flussi contati a pezzi. A2/A3 restano a MC4.
 - **Rossa:** `providers.run` con trasporto finto: `bytes_out` del nodo resta 0 (atteso `len` del corpo filtrato); con un
   segreto in `system` e uno nei messaggi `redacted == 2` (criterio 3). Test parametrizzato per gancio (4), timeout/500/rifiuto
-  finti con orologio finto (5), 10.000 chiamate finte con rapporto con/senza ganci ≤ 1,2 (17; «senza» = misuratore sostituito
-  da funzioni vuote).
-- **Dipende:** MC1, unione di #75. **Revisione indipendente obbligatoria.**
+  finti con orologio finto (5), 10.000 chiamate finte con rapporto con/senza ganci ≤ 1,2 (criterio 17; «senza» = misuratore
+  sostituito da funzioni vuote; il trasporto finto fa un lavoro di CPU fisso per chiamata, almeno 100 µs, e si tiene il
+  migliore di 5 giri, altrimenti il rapporto è rumore).
+- **Dipende:** MC1b, unione di #75. **Revisione indipendente obbligatoria.**
 
 ### MC3a — Connettori, server MCP, assistente, catena (spec §3, §4; B1-B4; criteri 3, 4, 5, 19)
 - **File:** T `connectors.py` (`Connector._send` `:178`, lettura dello stdout, `HttpConnector._request` `:322`),
@@ -272,7 +285,8 @@ CI verde su `main`; prova reale della plancia solo a progetto finito; retrospett
 | Tappa | PR | Stato | Token | Durata |
 |---|---|---|---|---|
 | MC0 | | da fare | | |
-| MC1 | | da fare | | |
+| MC1a | | da fare | | |
+| MC1b | | da fare | | |
 | MC2 | | da fare (attende #75) | | |
 | MC3a | | da fare | | |
 | MC3b | | da fare | | |
@@ -288,4 +302,4 @@ CI verde su `main`; prova reale della plancia solo a progetto finito; retrospett
 | Ganci sul percorso di ogni chiamata | criterio 17 e revisione in MC2 |
 | CLI esterne, browser e shell non misurabili | scritto in plancia (§6); AS3b li alimenterà |
 | Numero di migrazione conteso con altre tappe | si prende il primo libero alla partenza di MC1 |
-| MC1 è la tappa più piena | a 100k di contesto: commit, nota nella PR, il parser PSL passa a un secondo agente sullo stesso branch |
+| MC1 troppo piena per un agente | divisa in MC1a (Public Suffix List) e MC1b (misuratore), una PR ciascuna |

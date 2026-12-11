@@ -39,7 +39,7 @@
 
 ## 2. Ordine, dipendenze, file caldi
 
-QC0 → QC1a → QC1b → (QC2 ‖ QC3) → QC4a → QC4b → QC5 → QC6. QC4a non dipende dalla chat: si può anticipare appena #75 è
+QC0 → QC1a → QC1b → QC2 → QC3 (in fila: toccano entrambe `quick_chat.py`) → QC4a → QC4b → QC5 → QC6. QC4a non dipende dalla chat: si può anticipare appena #75 è
 unita (chiude una falla che c'è già, criterio 24).
 
 PR aperte l'11/12: **#75** (`server.py`, `gate.py`, `permissions.py`, `providers.py`, `store.py`, `mcp_server.py`, `hub.py`,
@@ -52,7 +52,7 @@ registro contratti); #77 (`store.py`) è unita e #78 non tocca file di questo pi
 | QC1a | `providers.py` (#75) | QC0 | sonnet | 30 min |
 | QC1b | `server.py` (#75), registro contratti | QC1a, #75 | opus | 70 min |
 | QC2 | `ledger.py`, `server.py` | QC1b | sonnet | 35 min |
-| QC3 | nessuno (`terminal_sessions.py`) | QC1b | opus | 75 min |
+| QC3 | nessuno (`terminal_sessions.py`) | QC2 | opus | 75 min |
 | QC4a | `gate.py`, `server.py`, `web/index.html` | #75 | opus | 60 min |
 | QC4b | `permissions.py`, `server.py`, registro contratti | QC3, QC4a | opus | 75 min |
 | QC5 | `web/index.html` | QC2, QC4b | sonnet | 75 min |
@@ -67,8 +67,13 @@ registro contratti); #77 (`store.py`) è unita e #78 non tocca file di questo pi
   `recover_interrupted`, `get(after=seq)`, `list`, `rename`, `delete`), `tests/contracts/test_quick_chat.py`,
   `tests/test_quick_chat_store.py`; T registro contratti, `CONTRACT_MODULES`.
 - **Vincoli:** ogni messaggio scritto appena arriva; `aperta -> chiusa|interrotta`, fuori tabella errore; redazione dentro
-  `append` (non si fida del chiamante).
-- **Rossa:** `ModuleNotFoundError: ryzhuk_os.contracts.quick_chat`; poi: segreto finto assente dopo riapertura (16),
+  `append` (non si fida del chiamante): `guardrails.redact` **e** il passaggio sui valori del vault come in `egress.outbound`
+  (`egress.py:513`, `secrets()`), perché `redact` da solo non li toglie. Lo stesso vale per l'aggiornamento del parziale.
+- **Parziale e `seq`:** `seq` cresce a ogni scrittura nella chat (messaggio nuovo o aggiornamento); la risposta in corso è un
+  solo messaggio, creato con `append(parziale=True)` e riscritto per intero con `update_partial(id, testo)` (nuovo `seq`);
+  `get(after=seq)` lo restituisce intero. Al riavvio resta com'è, segnato interrotto, senza doppioni.
+- **Rossa:** `ModuleNotFoundError: ryzhuk_os.contracts.quick_chat`; poi: segreto finto **registrato nel vault e che non somiglia a nessun pattern** assente dopo riapertura, anche nel parziale (16),
+  due `update_partial` e un riavvio lasciano un solo messaggio,
   `search_messages` e `cerca_conversazioni` non trovano nulla (2), chat `aperta` → `interrotta` al riavvio (6), chat vuota.
 - **Dipende:** nessuna.
 
@@ -88,9 +93,11 @@ registro contratti); #77 (`store.py`) è unita e #78 non tocca file di questo pi
 - **Vincoli:** `providers.run` (`:1241`) con agente sintetico `kind="api"`, mai un agente vero; `egress.outbound` è già
   dentro `run`; `cost_governor.guard` prima e `settle(details={"task_id": "chat-rapida:<id>"})` dopo; `ask` o `deny` →
   `CostDenied`, il modello non parte; eventi `quickchat.chunk`/`quickchat.cost` solo `{chat_id, seq}`; titolo = primi 60
-  caratteri redatti del primo messaggio, senza modello; `chat_id` di 12 esadecimali.
+  caratteri redatti del primo messaggio, senza modello; `chat_id` di 12 esadecimali; invio al modello e strumenti girano su un thread di sfondo,
+  mai nel gestore HTTP (`Gate.ask` blocca fino a 120 s, `gate.py:178`).
 - **Rossa:** 404 su `GET .../modelli`; poi segreto finto che arriva redatto al trasporto finto (4), zero chiamate in più per
-  il titolo (7), non admin rifiutato, evento senza testo.
+  il titolo (7), non admin rifiutato, evento senza testo, `POST .../messaggio` che risponde subito
+  mentre il trasporto finto è ancora fermo.
 - **Dipende:** QC1a, unione di #75.
 
 ### QC2 — Contatore e tetto (spec §7; criteri 17, 18)
