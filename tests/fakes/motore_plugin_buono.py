@@ -36,6 +36,18 @@ class PluginBuono:
         return Esito(stato="fatto", messaggio="controllo finito", uscite={"soglia": soglia})
 
 
+class PluginSpia(PluginBuono):
+    """Si segna ogni contesto ricevuto."""
+
+    def __init__(self):
+        super().__init__()
+        self.contesti = []
+
+    def esegui(self, ctx: Contesto) -> Esito:
+        self.contesti.append(ctx)
+        return super().esegui(ctx)
+
+
 class PluginFuturo(PluginBuono):
     nome = "controllo.futuro"
     versione_contratto = 2

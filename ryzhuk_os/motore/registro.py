@@ -11,13 +11,16 @@ Per aggiungere un plugin (spec 2.6) basta una riga in `PREDEFINITI` e una in `fe
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from pathlib import Path
 
 from ryzhuk_os import feature_flags
-from ryzhuk_os.contracts.motore import Dichiarazione, Esito
-from ryzhuk_os.motore.controllo import problemi_plugin
+from ryzhuk_os.contracts.motore import Dichiarazione, Esito, StatoEsito
+from ryzhuk_os.motore.controllo import problemi_plugin, problemi_sorgente
+from ryzhuk_os.motore.protocollo import Contesto, MotorePlugin
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +40,7 @@ class PluginRifiutato(ValueError):
 
 @dataclass(frozen=True)
 class _Voce:
-    plugin: object
+    plugin: MotorePlugin
     flag: str
     dipende: tuple[str, ...]
 
@@ -59,6 +62,8 @@ class Registro:
         self._controlla_versione(plugin, nome)
         if not isinstance(flag, str) or not flag or not feature_flags.known(flag):
             raise PluginRifiutato(f"{nome}: il flag {flag!r} non e' in feature_flags.DEFAULTS")
+        if not isinstance(plugin, MotorePlugin):
+            raise PluginRifiutato(f"{nome}: mancano i metodi del contratto dei plugin")
         dichiarazione = self._dichiarazione(plugin, nome)
         if dichiarazione.nome != nome or dichiarazione.flag != flag:
             raise PluginRifiutato(f"{nome}: nome o flag diversi da quelli dichiarati")
@@ -90,7 +95,7 @@ class Registro:
             )
 
     @staticmethod
-    def _dichiarazione(plugin: object, nome: str) -> Dichiarazione:
+    def _dichiarazione(plugin: MotorePlugin, nome: str) -> Dichiarazione:
         try:
             dichiarazione = plugin.dichiara()
         except Exception:
@@ -111,31 +116,50 @@ class Registro:
             da_vedere.extend(voce.dipende)
         return flag
 
-    def esegui(self, nome: str, ctx: object) -> Esito:
+    def esegui(self, nome: str, ctx: Contesto) -> Esito:
         if nome not in self._voci:
             raise LookupError(f"plugin non registrato: {nome}")
         spenti = [flag for flag in self._flag_necessari(nome) if not self._flag_attivo(flag)]
         if spenti:
             return Esito(
-                stato="saltato", messaggio=f"{nome}: non eseguito, flag spento ({spenti[0]})"
+                stato=StatoEsito.SALTATO,
+                messaggio=f"{nome}: non eseguito, flag spento ({spenti[0]})",
             )
         try:
-            esito = self._voci[nome].plugin.esegui(ctx)
+            esito = self._voci[nome].plugin.esegui(ctx.per_esecuzione())
         except Exception:
             logger.exception("plugin %s fermato da un errore", nome)
-            return Esito(stato="fallito", messaggio=f"il plugin {nome} si e' fermato con un errore")
+            return Esito(
+                stato=StatoEsito.FALLITO, messaggio=f"il plugin {nome} si e' fermato con un errore"
+            )
         if not isinstance(esito, Esito):
             logger.error("plugin %s: esito di tipo %s", nome, type(esito).__name__)
             return Esito(
-                stato="fallito", messaggio=f"il plugin {nome} non ha restituito un esito valido"
+                stato=StatoEsito.FALLITO,
+                messaggio=f"il plugin {nome} non ha restituito un esito valido",
             )
         return esito
 
 
+def _carica(percorso: str) -> object:
+    """Istanza del plugin di una voce; il sorgente si controlla prima di importarlo."""
+    modulo, _, classe = percorso.partition(":")
+    spec = importlib.util.find_spec(modulo) if modulo else None
+    if spec is None or not spec.origin or not classe:
+        raise PluginRifiutato(f"{percorso}: modulo o classe del plugin non trovati")
+    sorgente = Path(spec.origin).read_text(encoding="utf-8")
+    problemi = problemi_sorgente(sorgente, modulo.rpartition(".")[0])
+    if problemi:
+        raise PluginRifiutato(f"{percorso}: non rispetta il contratto dei plugin ({problemi[0]})")
+    return getattr(importlib.import_module(modulo), classe)()
+
+
 def da_predefiniti(flag_attivo: Callable[[str], bool]) -> Registro:
-    """Registro con i plugin di `PREDEFINITI`, importati solo qui."""
+    """Registro con i plugin di `PREDEFINITI`, importati solo qui. Una voce rotta si salta, con il log."""
     registro = Registro(flag_attivo)
     for percorso, flag, dipende in PREDEFINITI:
-        modulo, classe = percorso.split(":")
-        registro.register(getattr(importlib.import_module(modulo), classe)(), flag, dipende)
+        try:
+            registro.register(_carica(percorso), flag, dipende)
+        except Exception:
+            logger.exception("plugin %s non caricato: si prosegue con gli altri", percorso)
     return registro

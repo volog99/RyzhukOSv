@@ -22,6 +22,7 @@ from tests.fakes.motore_plugin_buono import (
     PluginDipendente,
     PluginFuturo,
     PluginSenzaEsito,
+    PluginSpia,
 )
 
 FLAG_FINTI = {FLAG: False, "motore_controllo_dipendente": False}
@@ -97,6 +98,15 @@ class RegistroTest(unittest.TestCase):
         with self.assertRaises(PluginRifiutato):
             self.registro.register(PluginBuono(), "")
 
+    def test_plugin_senza_metodi_del_contratto_rifiutato(self):
+        class SenzaMetodi:
+            nome = "controllo.senza_metodi"
+            versione_contratto = VERSIONE_CONTRATTO
+            ruolo = "controllo"
+
+        with self.assertRaises(PluginRifiutato):
+            self.registro.register(SenzaMetodi(), FLAG)
+
     def test_nome_vuoto_o_doppio_rifiutato(self):
         self.registro.register(PluginBuono(), FLAG)
         with self.assertRaises(PluginRifiutato):
@@ -140,6 +150,31 @@ class RegistroTest(unittest.TestCase):
     def test_plugin_sconosciuto(self):
         with self.assertRaises(LookupError):
             self.registro.esegui("nessuno", contesto())
+
+    def test_un_contesto_nuovo_per_esecuzione(self):
+        spia = PluginSpia()
+        ricevuti = spia.contesti
+        self.registro.register(spia, FLAG)
+        ctx = contesto()
+        self.registro.esegui("controllo.finto", ctx)
+        self.registro.esegui("controllo.finto", ctx)
+        self.assertEqual(len(ricevuti), 2)
+        self.assertIsNot(ricevuti[0], ctx)
+        self.assertIsNot(ricevuti[0], ricevuti[1])
+
+    def test_predefinito_rotto_non_ferma_gli_altri(self):
+        voci = (
+            ("tests.fakes.modulo_che_non_esiste:Plugin", FLAG, ()),
+            ("tests.fakes.motore_plugin_store:PluginStore", FLAG, ()),
+            ("tests.fakes.motore_plugin_buono:PluginBuono", FLAG, ()),
+        )
+        with (
+            mock.patch.object(registro_mod, "PREDEFINITI", voci),
+            self.assertLogs("ryzhuk_os.motore.registro", level="ERROR") as log,
+        ):
+            registro = da_predefiniti(lambda nome: nome in self.accesi)
+        self.assertEqual(registro.nomi(), ("controllo.finto",))
+        self.assertEqual(len(log.records), 2)
 
     def test_predefiniti(self):
         self.assertEqual(da_predefiniti(lambda nome: True).nomi(), ())

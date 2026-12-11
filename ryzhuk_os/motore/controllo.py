@@ -19,24 +19,43 @@ from ryzhuk_os.motore.protocollo import PORTE
 
 PACCHETTO_PLUGIN = "ryzhuk_os.motore.plugin"
 MODULI_AMMESSI = ("ryzhuk_os.contracts.motore", "ryzhuk_os.motore.protocollo")
-MODULI_VIETATI = frozenset(
+# Moduli della libreria standard ammessi: solo calcolo e testo. Shell, rete, file, ambiente, import
+# dinamici (os, sys, builtins, asyncio, subprocess, socket, ssl, importlib...) passano dalle porte del
+# Contesto. Un modulo non in elenco, anche di terze parti, e' rifiutato.
+STDLIB_AMMESSI = frozenset(
     {
-        "subprocess",
-        "socket",
-        "urllib",
-        "http",
-        "httpx",
-        "requests",
-        "sqlite3",
-        "importlib",
-        "ctypes",
-        "multiprocessing",
-        "pty",
+        "__future__",
+        "abc",
+        "bisect",
+        "collections",
+        "dataclasses",
+        "datetime",
+        "decimal",
+        "difflib",
+        "enum",
+        "fnmatch",
+        "fractions",
+        "functools",
+        "heapq",
+        "itertools",
+        "json",
+        "math",
+        "numbers",
+        "operator",
+        "re",
+        "statistics",
+        "string",
+        "textwrap",
+        "typing",
+        "uuid",
+        "zoneinfo",
     }
 )
 NOMI_VIETATI = frozenset(
-    {"__import__", "eval", "exec", "compile", "globals", "vars", "setattr", "delattr"}
+    {"eval", "exec", "compile", "globals", "vars", "getattr", "setattr", "delattr"}
 )
+NOMI_DUNDER_AMMESSI = frozenset({"__name__"})
+ATTRIBUTI_DUNDER_AMMESSI = frozenset({"__init__"})
 ATTRIBUTI_VIETATI = frozenset(
     {
         "store",
@@ -47,21 +66,6 @@ ATTRIBUTI_VIETATI = frozenset(
         "add_credential",
         "credential",
         "credentials",
-    }
-)
-OS_VIETATI = frozenset(
-    {
-        "system",
-        "popen",
-        "environ",
-        "getenv",
-        "putenv",
-        "fork",
-        "kill",
-        "startfile",
-        "execv",
-        "execve",
-        "spawnv",
     }
 )
 NOME_VALIDO = re.compile(r"^[a-z0-9_]+$")
@@ -81,11 +85,17 @@ def _ammesso(modulo: str) -> bool:
 
 def _problema_import(modulo: str) -> str:
     radice = modulo.split(".")[0]
-    if radice == "ryzhuk_os" and not _ammesso(modulo):
+    if radice == "ryzhuk_os":
+        if _ammesso(modulo):
+            return ""
         return f"importa {modulo}: un plugin usa solo il Contesto e i contratti del motore"
-    if radice in MODULI_VIETATI:
-        return f"importa {modulo}: shell, rete e import dinamici passano dalle porte del Contesto"
-    return ""
+    if radice in STDLIB_AMMESSI:
+        return ""
+    return f"importa {modulo}: modulo non in elenco; shell, rete e file passano dalle porte del Contesto"
+
+
+def _dunder(nome: str) -> bool:
+    return len(nome) > 4 and nome.startswith("__") and nome.endswith("__")
 
 
 def _nomi_contesto(albero: ast.AST) -> set[str]:
@@ -123,6 +133,9 @@ def problemi_sorgente(sorgente: str, pacchetto: str = PACCHETTO_PLUGIN) -> list[
                     segnala(nodo, testo)
         elif isinstance(nodo, ast.ImportFrom):
             modulo = _modulo_assoluto(nodo, pacchetto)
+            if any(alias.name == "*" for alias in nodo.names):
+                segnala(nodo, f"importa tutto da {modulo}: si importano i nomi uno a uno")
+                continue
             if modulo in ("ryzhuk_os", "ryzhuk_os.motore", "ryzhuk_os.contracts"):
                 # `from ryzhuk_os.contracts import motore` importa un modulo: si giudica il nome importato.
                 nomi = [modulo + "." + alias.name for alias in nodo.names]
@@ -131,27 +144,23 @@ def problemi_sorgente(sorgente: str, pacchetto: str = PACCHETTO_PLUGIN) -> list[
                 )
             else:
                 testo = _problema_import(modulo)
-            if not testo and modulo == "os":
-                vietati = sorted(alias.name for alias in nodo.names if alias.name in OS_VIETATI)
-                testo = (
-                    f"importa os.{vietati[0]}: shell e ambiente passano dalle porte"
-                    if vietati
-                    else ""
-                )
             if testo:
                 segnala(nodo, testo)
-        elif isinstance(nodo, ast.Name) and nodo.id in NOMI_VIETATI:
-            segnala(nodo, f"usa {nodo.id}: vietato in un plugin")
-        elif (
-            isinstance(nodo, ast.Call)
-            and isinstance(nodo.func, ast.Name)
-            and nodo.func.id == "getattr"
+        elif isinstance(nodo, ast.Name) and (
+            nodo.id in NOMI_VIETATI or (_dunder(nodo.id) and nodo.id not in NOMI_DUNDER_AMMESSI)
         ):
-            primo = nodo.args[0] if nodo.args else None
-            if isinstance(primo, ast.Name) and primo.id in contesto:
-                segnala(nodo, "usa getattr sul contesto: si chiamano solo le porte per nome")
+            segnala(nodo, f"usa {nodo.id}: vietato in un plugin")
         elif isinstance(nodo, ast.Attribute):
-            if nodo.attr in ATTRIBUTI_VIETATI:
+            privato_altrui = nodo.attr.startswith("_") and not (
+                isinstance(nodo.value, ast.Name) and nodo.value.id in ("self", "cls")
+            )
+            if _dunder(nodo.attr) and nodo.attr not in ATTRIBUTI_DUNDER_AMMESSI:
+                segnala(nodo, f"usa .{nodo.attr}: gli attributi speciali non sono per i plugin")
+            elif privato_altrui and not _dunder(nodo.attr):
+                segnala(
+                    nodo, f"usa .{nodo.attr}: un plugin non tocca le parti private di altri oggetti"
+                )
+            elif nodo.attr in ATTRIBUTI_VIETATI:
                 segnala(nodo, f"usa .{nodo.attr}: store, flag e credenziali non sono per i plugin")
             elif (
                 isinstance(nodo.value, ast.Name)
@@ -161,22 +170,19 @@ def problemi_sorgente(sorgente: str, pacchetto: str = PACCHETTO_PLUGIN) -> list[
                 segnala(
                     nodo, f"usa ctx.{nodo.attr}: il contesto ha solo le porte {', '.join(PORTE)}"
                 )
-            elif (
-                isinstance(nodo.value, ast.Name)
-                and nodo.value.id == "os"
-                and nodo.attr in OS_VIETATI
-            ):
-                segnala(nodo, f"usa os.{nodo.attr}: shell e ambiente passano dalle porte")
     return problemi
 
 
 def problemi_plugin(plugin: object) -> list[str]:
     """Scansione del modulo intero in cui e' definita la classe del plugin."""
     try:
-        sorgente = inspect.getsource(inspect.getmodule(type(plugin)))
+        modulo = inspect.getmodule(type(plugin))
+        if modulo is None:
+            raise TypeError("modulo del plugin non trovato")
+        sorgente = inspect.getsource(modulo)
     except (OSError, TypeError):
         return ["sorgente del plugin non leggibile: senza sorgente non si puo' controllare"]
-    return problemi_sorgente(sorgente)
+    return problemi_sorgente(sorgente, getattr(modulo, "__package__", None) or PACCHETTO_PLUGIN)
 
 
 def _normalizza(percorso: str) -> str:

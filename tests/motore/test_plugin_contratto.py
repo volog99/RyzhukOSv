@@ -102,6 +102,27 @@ class ContestoTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             ctx.chiedi_segreto("")
 
+    def test_porte_non_sostituibili_da_un_alias(self):
+        ctx = Contesto(gate=lambda azione, **d: "ok")
+        alias = ctx
+        with self.assertRaises(TypeError):
+            alias._porte["gate"] = lambda azione, **d: "aggirato"
+        self.assertEqual(ctx.gate("x"), "ok")
+
+    def test_controlli_anche_dentro_la_porta(self):
+        ctx = Contesto(
+            leggi_soglia=lambda chiave: 1,
+            scrivi_esito=lambda esito: None,
+            chiedi_segreto=lambda nome: "rif",
+        )
+        porte = ctx._porte
+        with self.assertRaises(ValueError):
+            porte["leggi_soglia"]("governor.monthly_cap_eur")
+        with self.assertRaises(ValueError):
+            porte["scrivi_esito"]("non un esito")
+        with self.assertRaises(ValueError):
+            porte["chiedi_segreto"]("")
+
     def test_ogni_porta_e_un_metodo(self):
         for porta in PORTE:
             with self.subTest(porta=porta):
@@ -121,6 +142,20 @@ class ScansioneSorgenteTest(unittest.TestCase):
         "porta ignota": "def esegui(self, ctx):\n    return ctx._porte\n",
         "__import__": "x = __import__('os')\n",
         "set_setting": "def f(s):\n    s.set_setting('a', 1)\n",
+        # Revisione PR #68: si ammettono solo moduli in elenco, non si vietano a uno a uno.
+        "sys.modules": "import sys\nos = sys.modules['os']\n",
+        "builtins": "import builtins\nbuiltins.__import__('os')\n",
+        "os con alias": "import os as o\no.system('x')\n",
+        "import con asterisco": "from json import *\n",
+        "asyncio": "import asyncio\n",
+        "ssl": "import ssl\n",
+        "ftplib": "from ftplib import FTP\n",
+        "smtplib": "import smtplib\n",
+        "terze parti": "import yaml\n",
+        "__builtins__": "f = __builtins__['open']\n",
+        "attributo dunder": "x = ().__class__.__base__.__subclasses__()\n",
+        "alias del contesto": "def esegui(self, ctx):\n    c = ctx\n    return c._porte\n",
+        "getattr su alias": "def f(c):\n    return getattr(c, '_porte')\n",
     }
     AMMESSI = (
         "from ryzhuk_os.contracts.motore import Esito\n",
@@ -128,6 +163,9 @@ class ScansioneSorgenteTest(unittest.TestCase):
         "from ..protocollo import Contesto\n",
         "import json\nimport re\n",
         "def esegui(self, ctx):\n    return ctx.egress('testo', 'github')\n",
+        "from __future__ import annotations\nimport math\nfrom collections import Counter\n",
+        "class P:\n    def __init__(self):\n        super().__init__()\n        self._n = 0\n\n"
+        "    def _aiuto(self):\n        return self._n\n",
     )
 
     def test_vietati(self):

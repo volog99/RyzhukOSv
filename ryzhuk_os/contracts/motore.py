@@ -11,7 +11,7 @@ Il modulo non entra in `contracts/__init__.py`: chi lo usa lo importa per nome.
 from __future__ import annotations
 
 import json
-from dataclasses import MISSING, dataclass, field, fields
+from dataclasses import MISSING, Field, dataclass, field, fields
 from enum import Enum
 from typing import Any, ClassVar
 
@@ -165,7 +165,7 @@ def _scelta(enum: type[Enum], nome: str, valore: Any) -> Enum:
         raise _errore(f"{nome}: valore non ammesso {valore!r}") from None
 
 
-def _elenco_di(tipo: type, nome: str, valori: Any) -> tuple:
+def _elenco_di(tipo: type[_Contratto], nome: str, valori: Any) -> tuple:
     if valori is None:
         return ()
     if isinstance(valori, (str, bytes)) or not isinstance(valori, (tuple, list)):
@@ -187,6 +187,10 @@ def _set(oggetto: Any, nome: str, valore: Any) -> None:
 class _Contratto:
     """Lettura e scrittura comuni: chiavi camelCase, campi sconosciuti ignorati."""
 
+    # Solo per il controllo dei tipi: le sottoclassi sono dataclass e i tipi registrati hanno CONTRACT_TYPE.
+    __dataclass_fields__: ClassVar[dict[str, Field[Any]]]
+    CONTRACT_TYPE: ClassVar[str]
+
     def to_dict(self) -> dict:
         return {_camel(campo.name): _json(getattr(self, campo.name)) for campo in fields(self)}
 
@@ -204,7 +208,11 @@ class _Contratto:
         return cls(**argomenti)
 
     def _versione(self) -> None:
-        _set(self, "schema_version", _intero("schemaVersion", self.schema_version, 1))
+        _set(
+            self,
+            "schema_version",
+            _intero("schemaVersion", getattr(self, "schema_version", None), 1),
+        )
 
 
 def sola_lettura(contratto: Any) -> bool:
@@ -592,7 +600,7 @@ class Esito(_Contratto):
         _set(self, "uscite", dict(uscite))
 
 
-REGISTRATI: tuple[type, ...] = (
+REGISTRATI: tuple[type[_Contratto], ...] = (
     Fase,
     Tappa,
     Piano,

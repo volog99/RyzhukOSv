@@ -60,6 +60,7 @@ def esegui_sorgente(nome: str, sorgente: str, percorso: str, pacchetto: str) -> 
 
 class AggiuntaPluginTest(unittest.TestCase):
     def test_aggiunta_plugin_senza_toccare_il_nucleo(self):
+        self.addCleanup(sys.modules.pop, MODULO, None)
         with tempfile.TemporaryDirectory() as cartella:
             Path(cartella, MODULO + ".py").write_text(PLUGIN, encoding="utf-8")
             self.assertEqual(problemi_sorgente(PLUGIN), [])
@@ -89,7 +90,6 @@ class AggiuntaPluginTest(unittest.TestCase):
             ):
                 registro = registro_nuovo.da_predefiniti(lambda nome: True)
                 esito = registro.esegui("controllo.file_grandi", ctx)
-            sys.modules.pop(MODULO, None)
 
         self.assertEqual(esito.stato.value, "fatto")
         self.assertEqual(esito.uscite, {"file_grandi": 0})
