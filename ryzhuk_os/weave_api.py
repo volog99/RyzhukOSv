@@ -19,7 +19,7 @@ import binascii
 import difflib
 import uuid
 from dataclasses import asdict, fields
-from typing import Any, Callable, Iterable, Mapping
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping
 
 from . import weave_assign
 from .contracts.weave import (  # noqa: F401 - i codici restano importabili da qui
@@ -31,6 +31,9 @@ from .contracts.weave import (  # noqa: F401 - i codici restano importabili da q
 from .guardrails import redact, redact_credentials
 from .weave_live import CAPABILITY, CONFLICT, STALE, LiveWorkspace
 from .weave_live_fs import LiveError
+
+if TYPE_CHECKING:
+    from .weave_api_fusion import FusionDesk
 
 MAX_DETAIL = 500
 MAX_DIFF = 20_000
@@ -136,6 +139,8 @@ ROUTES: tuple[Route, ...] = (
     ("GET", "/v1/weave/conflicts", "conflicts"),
     ("POST", "/v1/weave/conflicts/{id}/resolve", "resolve"),
     ("GET", "/v1/weave/audit", "audit"),
+    # SPEC 005 §3: il candidato della fusione verificato entra in coda (S10b)
+    ("POST", "/v1/weave/fusions/{id}/submit", "fusion_submit"),
 )
 
 
@@ -157,8 +162,9 @@ def _match(pattern: str, path: str) -> dict[str, str] | None:
 class WeaveApi:
     """Facciata delle API v1 sopra un `LiveWorkspace`: istradamento, busta, errori stabili."""
 
-    def __init__(self, workspace: LiveWorkspace) -> None:
+    def __init__(self, workspace: LiveWorkspace, fusion: "FusionDesk | None" = None) -> None:
         self.ws = workspace
+        self.fusion = fusion
 
     # ---- busta ----------------------------------------------------------------
     @staticmethod
@@ -355,6 +361,12 @@ class WeaveApi:
         project = _text(query, "project_id")
         self.ws.authorize(agent, f"legge il registro delle promozioni di {project}")
         return {"project_id": project, "promotions": self.ws.history(project)}
+
+    # ---- fusione (SPEC 005 §3) -------------------------------------------------
+    def _fusion_submit(self, agent: dict, p: dict, _b: Mapping, _q: Mapping) -> dict:
+        if self.fusion is None:
+            raise LiveError("NOT_FOUND", "Il gate di fusione non e' configurato")
+        return self.fusion.submit(agent, p["id"])
 
     # ---- pianificazione (SPEC 002 §9) -----------------------------------------
     def _plan(self, agent: dict, _p: dict, body: Mapping, _q: Mapping) -> dict:
