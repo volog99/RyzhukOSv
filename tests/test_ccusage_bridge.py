@@ -104,6 +104,7 @@ class TestCcusageBridge(CcusageCase):
             ("blocks", {}),
             ("daily", {"agent": "--help"}),
             ("daily", {"since": "ieri"}),
+            ("daily", {"since": "20261201\n"}),
             ("daily", {"extra": True}),
             ("daily", ["codex"]),
         ]

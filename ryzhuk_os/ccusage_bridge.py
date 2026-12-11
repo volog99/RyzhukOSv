@@ -48,7 +48,7 @@ CCUSAGE_EXE_SHA256 = "b7e9f8deb48bc5a42b1f50dbec1ae48ca58cba02cde719dd32e6996dbc
 
 REPORTS = ("daily", "monthly", "session")
 AGENTS = ("claude", "codex", "gemini", "copilot")
-_DATE = re.compile(r"^\d{8}$")
+_DATE = re.compile(r"\d{8}")
 
 
 class _BridgeFailure(Exception):
@@ -112,7 +112,7 @@ def _arguments_problem(arguments) -> str:
     if agent is not None and agent not in AGENTS:
         return "ccusage conosce solo le CLI " + ", ".join(AGENTS)
     since = arguments.get("since")
-    if since is not None and not (isinstance(since, str) and _DATE.match(since)):
+    if since is not None and not (isinstance(since, str) and _DATE.fullmatch(since)):
         return "la data di partenza di ccusage si scrive AAAAMMGG"
     return ""
 

@@ -299,6 +299,13 @@ def _cap(run: ExternalAgentRun, rule: str) -> float:
     return cap
 
 
+def _release() -> None:
+    """La CLI non e' partita: la riserva si chiude senza spesa (il saldo dell'hub la salta)."""
+    reservation = getattr(_local, "reservation", None)
+    if reservation is not None and getattr(reservation, "decision", "") == "allow":
+        cost_governor.release(reservation)
+
+
 def _ask_pessimistic(gate, agent: dict, run: ExternalAgentRun, cap: float, shown: str) -> None:
     """Addebito pessimistico: il capo dice si' ogni volta, il silenzio e' un no."""
     detail = (
@@ -307,6 +314,7 @@ def _ask_pessimistic(gate, agent: dict, run: ExternalAgentRun, cap: float, shown
     )[:DETAIL_MAX]
     if not gate.ask(agent, START_KEY, detail, tag=run.run_id):
         gate.store.note_action(START_KEY, "negato", agent, detail, "nessuna approvazione")
+        _release()
         raise DriverError(
             f"addebito pessimistico non approvato dal capo: {run.cli.value} non parte"
         )
@@ -588,7 +596,11 @@ def run_cli(
     run_id = uuid.uuid4().hex[:12]
     source, home, target = _folders(agent, run_id)
     run = contract(agent, cli, run_id, str(target))
-    rule = counter_rule(run, _options(agent))
+    try:
+        rule = counter_rule(run, _options(agent))
+    except DriverError:
+        _release()
+        raise
     cap = _cap(run, rule)
     key = str(secret or "") if run.access_mode is AccessMode.API_KEY else ""
     if not (enclosure.model_chosen(agent) and sandbox.available()):

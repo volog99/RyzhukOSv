@@ -588,6 +588,13 @@ class TestCliCostCounters(unittest.TestCase):
         thread.start()
         return thread
 
+    def assert_released(self, reservation) -> None:
+        """La CLI non e' partita: la riserva e' chiusa senza spesa, il saldo non paga la stima."""
+        from ryzhuk_os import cost_governor
+
+        with self.assertRaises(cost_governor.CostGateError):
+            cost_governor.settle(reservation, {})
+
     def test_no_cli_but_claude_code_has_a_real_time_counter(self):
         from ryzhuk_os.contracts.external_agent import ExternalCli
 
@@ -606,6 +613,7 @@ class TestCliCostCounters(unittest.TestCase):
                 self.run_cli(agent, reservation)
         spawn.assert_not_called()
         self.assertIn("contatore in tempo reale", str(raised.exception))
+        self.assert_released(reservation)
 
     def test_blocked_even_without_a_reservation(self):
         with self.assertRaises(self.driver.DriverError) as raised:
@@ -623,6 +631,7 @@ class TestCliCostCounters(unittest.TestCase):
         rows = [r for r in self.store.ledger.read(limit=50) if r.get("action") == "agenti_esterni"]
         self.assertIn("negato", [r["outcome"] for r in rows])
         self.assertFalse(list(Path(self.tmp.name).glob("recinto/**/leggimi.txt")))
+        self.assert_released(reservation)
 
     def test_pessimistic_charge_approved_pays_the_whole_reservation(self):
         agent = self.agent(pessimisticCharge=True)
