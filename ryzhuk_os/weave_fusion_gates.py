@@ -7,15 +7,28 @@ Regola di §9: nessun VERIFIED senza test. La impone anche `Verdict` stesso, che
 non si costruisce verificato senza le ricevute dei test richiesti. Non esiste
 `PROVEN_CORRECT`: una suite verde non prova l'assenza di errori non coperti.
 
+Il codice di uscita non basta: `os._exit(0)` nel candidato chiude pytest con 0 senza
+aver eseguito i test. Per questo ogni controllo scrive un report junit in un percorso
+nuovo fuori dalla vista (`{junit}` nell'argv, o la variabile `WEAVE_JUNIT_XML`), e il
+gate lo legge: report assente, tagliato o senza il test richiesto passato = HOLD.
+Limite dichiarato: il codice che gira nello stesso processo dei test potrebbe scriversi
+un report finto; per questo ogni file di test toccato o nuovo chiede un revisore.
+
+Il gate non si fida della `Composition`: ricontrolla percorsi protetti, dipendenze e
+intenti sul candidato e ricava i requisiti dagli intenti e dalla SPEC.
+
 Il collegamento al Gate delle approvazioni, ai tipi del registro e al CAS di
 SPEC 003 e' di S10b: qui `owner_approval` e `head` sono funzioni passate da fuori.
 """
 
 from __future__ import annotations
 
+import secrets
 import time
+import xml.etree.ElementTree as ElementTree
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
+from pathlib import Path
 
 from .weave_fusion_deps import analyze
 from .weave_fusion_intent import (
@@ -26,8 +39,10 @@ from .weave_fusion_intent import (
     blob_hash,
     candidate_revision_of,
     digest_of,
+    path_problem,
     revision,
     risk_of,
+    undeclared_change,
 )
 from .weave_fusion_symbols import language_of, parses_cleanly
 from .weave_live_verify import GateCommand, Runner, run_in_view, subprocess_runner
@@ -36,6 +51,12 @@ KINDS = (
     "parse", "static", "behaviour", "regression", "integration", "security", "property",
     "differential",
 )  # fmt: skip
+
+
+REPORT_PLACEHOLDER = "{junit}"
+REPORT_ENV = "WEAVE_JUNIT_XML"
+MAX_REPORT_BYTES = 5_000_000
+_TESTED_KINDS = ("behaviour", "property", "integration")
 
 
 class FusionGateError(ValueError):
@@ -72,6 +93,23 @@ class Receipt:
     logs_ref: str
     valid_for_revision: str = ""
     invalid_for_head: str = ""  # le prove superate non si cancellano (§8)
+    report_digest: str = ""  # impronta del report junit letto dal gate
+    passed_tests: tuple[str, ...] = ()  # i test che il report da' per passati
+    report_problem: str = ""
+
+    @property
+    def proved(self) -> bool:
+        """Uscita 0 e un report junit leggibile con almeno un test passato e nessun fallito."""
+        return (
+            self.complete
+            and self.exit_status == 0
+            and bool(self.report_digest)
+            and bool(self.passed_tests)
+            and not self.report_problem
+        )
+
+    def passed(self, test: str) -> bool:
+        return any(name == test or name.startswith(test + "[") for name in self.passed_tests)
 
     @property
     def complete(self) -> bool:
@@ -118,12 +156,14 @@ class Verdict:
             and not r.invalid_for_head
             for r in self.receipts
         )
+        required = [r for r in self.receipts if r.name in self.required_tests]
         if not (
             good
             and self.candidate_revision
             and self.required_tests
             and set(self.required_tests) <= names
             and {"behaviour", "regression"} <= kinds
+            and all(r.proved for r in required)
         ):
             raise FusionGateError("Nessuna verifica senza le ricevute dei test richiesti.")
 
@@ -161,6 +201,34 @@ def recheck(verdict: Verdict, head: str, spec_hash: str) -> Verdict:
     )
 
 
+def read_report(path: Path) -> tuple[str, tuple[str, ...], str]:
+    """(impronta, test passati, problema) dal report junit; il problema e' in italiano."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return "", (), "report dei test assente: il processo potrebbe essere uscito prima"
+    if not data or len(data) > MAX_REPORT_BYTES:
+        return "", (), "report dei test vuoto o troppo grande"
+    if b"<!doctype" in data.lower() or b"<!entity" in data.lower():
+        return "", (), "report dei test non valido"
+    try:
+        root = ElementTree.fromstring(data)  # noqa: S314  niente DTD ne' entita' (controllo sopra)
+    except (ElementTree.ParseError, ValueError):
+        return "", (), "report dei test illeggibile o tagliato"
+    suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+    cases = list(root.iter("testcase"))
+    try:
+        declared = max(int(suite.get("tests") or 0) for suite in suites) if suites else 0
+    except ValueError:
+        return "", (), "report dei test non valido"
+    if not cases or len(cases) < declared:
+        return "", (), "report dei test incompleto"
+    if any(case.find("failure") is not None or case.find("error") is not None for case in cases):
+        return blob_hash(data), (), "il report dei test contiene test falliti"
+    passed = tuple(case.get("name") or "" for case in cases if case.find("skipped") is None)
+    return blob_hash(data), tuple(name for name in passed if name), ""
+
+
 def _approved(owner_approval: Callable[[str], bool] | None, revision_: str) -> bool:
     if owner_approval is None:
         return False
@@ -189,11 +257,13 @@ class FusionGate:
         self._clock = clock
         self._suite = digest_of([[c.name, c.kind, list(c.command.argv)] for c in checks])
 
-    def _receipt(self, name, kind, tool, revision_, status, log, started) -> Receipt:
+    def _receipt(self, name, kind, tool, revision_, status, log, started, report=None) -> Receipt:
         output = blob_hash(log.encode("utf-8"))
+        digest, passed, problem = report or ("", (), "")
         return Receipt(
             name, kind, revision_, digest_of(tool), self._suite, status, output, self._identity,
             started, self._clock(), self._profile, "log:" + output, valid_for_revision=revision_,
+            report_digest=digest, passed_tests=passed, report_problem=problem,
         )  # fmt: skip
 
     def _parse(self, composition: Composition) -> Receipt:
@@ -213,9 +283,14 @@ class FusionGate:
     def _run(self, check: Check, files, revision_: str) -> Receipt:
         started = self._clock()
         seen: list[tuple[int, str]] = []
+        reports: list[tuple[str, tuple[str, ...], str]] = []
 
         def keep(argv, cwd, env, timeout):
-            seen.append(self._runner(argv, cwd, env, timeout))
+            # fuori dalla vista e con un nome nuovo: il candidato non puo' portarsi il report
+            report = Path(cwd).parent / f"junit-{secrets.token_hex(8)}.xml"
+            argv = [item.replace(REPORT_PLACEHOLDER, str(report)) for item in argv]
+            seen.append(self._runner(argv, cwd, {**env, REPORT_ENV: str(report)}, timeout))
+            reports.append(read_report(report))
             return seen[-1]
 
         try:
@@ -224,27 +299,30 @@ class FusionGate:
         except Exception:  # noqa: BLE001  l'errore resta su questo controllo, gli altri girano
             status, log = 126, "il controllo non si e' potuto eseguire"
         return self._receipt(
-            check.name, check.kind, list(check.command.argv), revision_, status, log, started
-        )
+            check.name, check.kind, list(check.command.argv), revision_, status, log, started,
+            reports[-1] if reports else None,
+        )  # fmt: skip
 
     def _required(
         self, composition, spec, risk: Risk, public_api: bool
-    ) -> tuple[set[str], list[str]]:
-        """(test obbligatori per nome, cio' che manca nell'elenco dei controlli)."""
+    ) -> tuple[set[str], set[str], list[str]]:
+        """(controlli obbligatori, test dei requisiti, cio' che manca nell'elenco)."""
         catalog = {c.name: c for c in self._checks}
         required: set[str] = set()
-        missing: list[str] = [] if composition.requirement_ids else ["nessun requisito dichiarato"]
-        for req_id in sorted({*composition.requirement_ids, *spec.preserved}):
+        cited = {r for claim in composition.intents for r in claim.requirement_ids}
+        missing: list[str] = [] if cited else ["nessun requisito dichiarato"]
+        for req_id in sorted({*cited, *spec.preserved}):
             requirement = spec.get(req_id)
             if requirement is None or not requirement.tests:
                 missing.append(f"nessun test per il requisito {req_id}")
                 continue
             for name in requirement.tests:
                 check = catalog.get(name)
-                if check is None or check.kind not in ("behaviour", "property", "integration"):
+                if check is None or check.kind not in _TESTED_KINDS:
                     missing.append(f"test {name} di {req_id}")
                 else:
                     required.add(name)
+        named = set(required)
         kinds = ["behaviour", "regression"]
         if public_api or composition.invalidation != "targeted":
             kinds.append("integration")
@@ -257,7 +335,27 @@ class FusionGate:
             if not names:
                 missing.append(f"nessun controllo di tipo {kind}")
             required |= names
-        return required, missing
+        return required, named, missing
+
+    def _untrusted(self, composition: Composition, snapshot, spec: FrozenSpec) -> str:
+        """Cio' che la `Composition` dichiara e il candidato smentisce ('' se torna)."""
+        problem = path_problem(snapshot, composition.candidate)
+        if problem:
+            return problem
+        if not composition.intents:
+            return "Mancano gli intenti delle proposte: non si sa quali requisiti provare."
+        for claim in composition.intents:
+            if claim.spec_hash != spec.digest or claim.base_revision != composition.base_revision:
+                return "Un intento e' nato su un'altra base o un'altra SPEC."
+        operations = [op for claim in composition.intents for op in claim.operations]
+        problem = undeclared_change(snapshot, composition.candidate, operations)
+        if problem:
+            return problem
+        cited = {r for claim in composition.intents for r in claim.requirement_ids}
+        if set(composition.requirement_ids) != cited | set(spec.preserved):
+            return "I requisiti della composizione non sono quelli degli intenti e della SPEC."
+        found = analyze(snapshot, (), composition.candidate)
+        return " ".join(found.drifts)
 
     def verify(
         self,
@@ -289,6 +387,9 @@ class FusionGate:
             or revision_ != candidate_revision_of(snapshot, composition.candidate, spec.digest)
         ):
             return end(VerdictState.STALE, "Base, SPEC o candidato sono cambiati: va ricomposto.")
+        problem = self._untrusted(composition, snapshot, spec)
+        if problem:
+            return end(VerdictState.HOLD, problem)
         # il rischio si ricalcola dal candidato: non ci si fida dei campi ricevuti
         found = risk_of(snapshot, composition.candidate)
         risk = Risk(
@@ -298,7 +399,7 @@ class FusionGate:
             composition.public_api_changed
             or analyze(snapshot, (), composition.candidate).public_api_changed
         )
-        required, missing = self._required(composition, spec, risk, public_api)
+        required, named, missing = self._required(composition, spec, risk, public_api)
         files = {
             path: (data, False)
             for path, data in {**snapshot, **composition.candidate}.items()
@@ -323,6 +424,19 @@ class FusionGate:
             return end(VerdictState.HOLD, "Prove insufficienti: " + ", ".join(missing) + ".")
         if not all(r.complete for r in receipts):
             return end(VerdictState.HOLD, "Ricevute incomplete: le prove non autorizzano.")
+        unproved = [
+            f"{r.name} ({r.report_problem or 'nessun test passato nel report'})"
+            for r in receipts
+            if r.name in required and not r.proved
+        ] + [
+            f"{r.name} (il test non risulta passato nel report)"
+            for r in receipts
+            if r.name in named and r.proved and not r.passed(r.name)
+        ]
+        if unproved:
+            return end(
+                VerdictState.HOLD, "Report dei test non valido: " + ", ".join(unproved) + "."
+            )
         outsiders = (*composition.authors, composition.mediator)
         independent = (
             review is not None

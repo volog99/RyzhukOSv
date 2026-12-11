@@ -6,8 +6,10 @@ pubbliche cambiano e quanto vanno rifatte le prove. Il grafo delle chiamate e'
 candidato. Non vede chiamate dinamiche (`getattr`, stringhe, riflessione): quelle
 le coprono solo le prove del livello 5.
 
-Python si legge con `ast`; per JavaScript e TypeScript la «firma» e' la prima riga
-del simbolo e un chiamante e' il testo `nome(`.
+Python si legge con `ast`: un chiamante si segnala solo se i suoi argomenti si
+legavano alla firma vecchia e non si legano alla nuova (un `dict.get` qualsiasi non
+c'entra con `Registry.get`). Per JavaScript e TypeScript la «firma» e' la prima riga
+del simbolo, si confrontano i parametri e un chiamante e' il testo `nome(`.
 """
 
 from __future__ import annotations
@@ -52,7 +54,8 @@ def analyze(
                 continue
             for name, signature in _broken_api(path, snapshot[path], data):
                 api.add(f"{path}::{name}")
-                drifts |= _callers(path, name, signature, merged, snapshot, files, others)
+                change = (_functions(snapshot[path]).get(name), signature)
+                drifts |= _callers(path, name, change, merged, snapshot, files, others)
     for path, data in candidate.items():
         if data is not None and path.endswith(PYTHON_SUFFIXES):
             before = [snapshot.get(path)] + [side.get(path) for side in sides]
@@ -102,6 +105,17 @@ def _shape(node) -> str:
     return type(node).__name__ + ast.dump(node.args) + decorators
 
 
+@dataclass(frozen=True)
+class _JsSignature:
+    same_params: bool  # cambia solo cio' che sta fuori dalle parentesi (tipo di ritorno)
+
+
+def _js_params(line: str) -> str:
+    start = line.find("(")
+    end = line.rfind(")")
+    return "".join(line[start : end + 1].split()) if 0 <= start < end else line.strip()
+
+
 def _broken_api(path: str, before: bytes, after: bytes | None):
     """(nome, firma nuova o None se sparita) per ogni interfaccia pubblica cambiata."""
     if path.endswith(PYTHON_SUFFIXES):
@@ -117,8 +131,14 @@ def _broken_api(path: str, before: bytes, after: bytes | None):
     old_texts, new_texts = symbol_texts(path, before), symbol_texts(path, after)
     for name, text in old_texts.items():
         first = text.splitlines()[:1]
-        if _public(name) and (name not in new_texts or new_texts[name].splitlines()[:1] != first):
+        if not _public(name):
+            continue
+        if name not in new_texts:
             yield name, None
+            continue
+        now = new_texts[name].splitlines()[:1]
+        if now != first:
+            yield name, _JsSignature(_js_params("".join(now)) == _js_params("".join(first)))
 
 
 def _binds(node, call: ast.Call, bound: bool) -> bool:
@@ -188,8 +208,25 @@ def _python_calls(tree: ast.Module, here: bool, module: str, name: str):
                 yield node
 
 
-def _callers(path, name, signature, merged, snapshot, own, others) -> set[str]:
+def _bound(node) -> bool:
+    """Vero se il primo parametro e' `self`/`cls` (metodo non statico)."""
+    return not any(
+        isinstance(item, ast.Name) and item.id == "staticmethod" for item in node.decorator_list
+    )
+
+
+def _breaks(old, new, call: ast.Call, method: bool) -> bool:
+    """La chiamata si legava alla firma vecchia e non si lega piu' alla nuova (o sparita)."""
+    if old is None:  # prima non era una funzione (classe o variabile tolta): nel dubbio si segnala
+        return new is None or not _binds(new, call, method and _bound(new))
+    if not _binds(old, call, method and _bound(old)):
+        return False  # chiamata di un'altra cosa con lo stesso nome (`dict.get`)
+    return new is None or not _binds(new, call, method and _bound(new))
+
+
+def _callers(path, name, change, merged, snapshot, own, others) -> set[str]:
     """I chiamanti che il cambio di interfaccia di `path::name` lascia scoperti."""
+    old, signature = change
     found: set[str] = set()
     short = name.split(".")[-2] if name.endswith(".__init__") else name.split(".")[-1]
     word = re.compile(rf"(?<![\w$]){re.escape(short)}\s*\(")
@@ -199,18 +236,23 @@ def _callers(path, name, signature, merged, snapshot, own, others) -> set[str]:
         if language_of(caller) == "" or (language_of(caller) == "python") != python:
             continue
         tree = _tree(data) if python else None
-        if tree is not None:
-            bound = "." in name and not _static(snapshot[path], name)
+        if python:
+            if tree is None:
+                continue
+            method = "." in name
             if signature is None and caller != path and _imports(tree, _module_name(path), name):
                 found.add(f"`{name}` ({path}) sparisce ma {caller} la importa ancora.")
             for call in _python_calls(tree, caller == path, _module_name(path), name):
-                if signature is None or not _binds(signature, call, bound):
+                if _breaks(old, signature, call, method):
                     found.add(f"{what} e {caller} la chiama ancora alla vecchia maniera.")
-        else:
-            calls = len(word.findall(data.decode("utf-8", "replace")))
-            declared = 1 if caller == path and name in symbol_texts(path, data) else 0
-            if calls > declared and (caller not in own or signature is None):
-                found.add(f"{what} e {caller} la usa senza essere aggiornato.")
+            # i chiamanti scritti dall'altra parte stanno gia' in `merged`: li giudica il legame
+            continue
+        if signature is not None and signature.same_params:
+            continue  # stessi parametri: i chiamanti restano validi
+        calls = len(word.findall(data.decode("utf-8", "replace")))
+        declared = 1 if caller == path and name in symbol_texts(path, data) else 0
+        if calls > declared and (caller not in own or signature is None):
+            found.add(f"{what} e {caller} la usa senza essere aggiornato.")
         # chi sta dall'altra parte ha scritto il chiamante senza conoscere l'interfaccia nuova
         for other in others:
             if caller not in other or other[caller] is None:
@@ -223,13 +265,6 @@ def _callers(path, name, signature, merged, snapshot, own, others) -> set[str]:
                 if word.search(text):
                     found.add(f"{what} mentre l'altra proposta la usa in {caller}.")
     return found
-
-
-def _static(data: bytes, name: str) -> bool:
-    node = _functions(data).get(name)
-    return node is not None and any(
-        isinstance(item, ast.Name) and item.id == "staticmethod" for item in node.decorator_list
-    )
 
 
 def _imports(tree: ast.Module, module: str, name: str) -> bool:

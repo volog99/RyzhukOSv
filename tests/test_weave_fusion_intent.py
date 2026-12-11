@@ -100,9 +100,27 @@ BEHAVIOURS = {
 }
 
 
+def write_report(env, names, failed=()):
+    """Il report junit che scriverebbe pytest, nel percorso dato dal gate."""
+    cases = "".join(
+        f'<testcase classname="t" name="{name}">'
+        + ('<failure message="no"/>' if name in failed else "")
+        + "</testcase>"
+        for name in names
+    )
+    body = f'<testsuites><testsuite name="pytest" tests="{len(names)}">{cases}</testsuite></testsuites>'
+    Path(env["WEAVE_JUNIT_XML"]).write_text(body, "utf-8")
+
+
 def runner(argv, cwd, env, timeout):
     ok = BEHAVIOURS[argv[0]](_load(cwd))
+    write_report(env, [argv[0]], failed=() if ok else (argv[0],))
     return (0 if ok else 1), f"{argv[0]}: {ok}"
+
+
+def passing(argv, cwd, env, timeout):
+    write_report(env, [argv[0]])
+    return 0, "ok"
 
 
 def check(name, kind="behaviour"):
@@ -428,7 +446,7 @@ def test_stessa_funzione_compatibile_ma_sensibile_chiede_un_revisore_indipendent
     )
 
     def ok(argv, cwd, env, timeout):
-        return 0, "ok"
+        return passing(argv, cwd, env, timeout)
 
     def run(review):
         return verify(snapshot, composition, checks=checks, spec=spec, run=ok, review=review)
@@ -623,7 +641,7 @@ def test_controllo_dei_permessi_serve_l_ok_del_proprietario():
             composition,
             checks=checks,
             spec=DUE_SPEC,
-            run=lambda *a: (0, "ok"),
+            run=passing,
             review=review,
             owner_approval=owner,
         )
@@ -702,7 +720,7 @@ def test_firma_compatibile_chiede_i_test_di_integrazione():
             composition,
             checks=checks + extra,
             spec=DUE_SPEC,
-            run=lambda *a: (0, "ok"),
+            run=passing,
         )
 
     assert run(()).state is VerdictState.HOLD
@@ -881,7 +899,7 @@ def test_l_approvazione_che_va_in_errore_non_approva():
         composition,
         checks=checks,
         spec=DUE_SPEC,
-        run=lambda *a: (0, "ok"),
+        run=passing,
         review=Review("revisore", composition.candidate_revision, "APPROVE"),
         owner_approval=broken,
     )

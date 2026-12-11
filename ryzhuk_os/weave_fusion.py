@@ -508,6 +508,19 @@ def symbol_texts(path: str, data: bytes | None) -> dict[str, str]:
     return _texts_by_name(parsed.symbols or (), _lines(text, path))
 
 
+def outside_symbols(path: str, data: bytes | None) -> tuple[str, ...] | None:
+    """Le righe non vuote fuori da ogni simbolo (import, chiamate di modulo); None se non si legge."""
+    text = _text(data)
+    if text is None or not language_of(path):
+        return None
+    symbols = parse_symbols(path, text).symbols
+    if symbols is None:
+        return None
+    inside = {line for sym in symbols for line in range(sym.start, sym.end)}
+    lines = _lines(text, path)
+    return tuple(line.strip() for i, line in enumerate(lines) if i not in inside and line.strip())
+
+
 def _fuse_structure(path, base, a, b, base_text, a_text, b_text, parsed) -> FileFusion:
     base_lines = _lines(base_text, path)
     lines_a, lines_b = _lines(a_text, path), _lines(b_text, path)

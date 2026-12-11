@@ -29,6 +29,7 @@ from .weave_fusion import (
     changed_symbols,
     fuse,
     normalize_path,
+    outside_symbols,
     symbol_texts,
 )
 from .weave_fusion_deps import DependencyFindings, analyze
@@ -43,6 +44,21 @@ _OWNER_WORDS = ("permission", "permess", "authoriz", "autorizz", "policy")
 # cambiano il modo in cui girano i test: anche se nuovi, li guarda un revisore
 _TEST_CONFIG = ("pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml", "package.json")
 _REVIEW_WORDS = (*_OWNER_WORDS, *SENSITIVE_WORDS, "password", "credential", "token")
+_TEST_DIRS = ("tests", "test", "testing", "__tests__", "__mocks__", "spec")
+_JS_TEST_MARKS = (".test.", ".spec.")
+
+
+def is_test_file(path: str) -> bool:
+    """Riconosce i test come pytest (`test_*.py`, `*_test.py`) e come i runner JS."""
+    parts = normalize_path(path).lower().split("/")
+    name = parts[-1]
+    stem = name.rsplit(".", 1)[0]
+    return (
+        any(part in _TEST_DIRS for part in parts[:-1])
+        or name.startswith(("test_", "conftest"))
+        or stem.endswith("_test")
+        or (language_of(name) not in ("", "python") and any(m in name for m in _JS_TEST_MARKS))
+    )
 
 
 class VerdictState(str, Enum):
@@ -157,6 +173,7 @@ class Composition:
     tickets: tuple[ResolutionTicket, ...] = ()
     requirement_ids: tuple[str, ...] = ()
     authors: tuple[str, ...] = ()
+    intents: tuple[Intent, ...] = ()  # il gate ne ricava i requisiti e ricontrolla il diff
     mediator: str = ""
     risk_tags: tuple[str, ...] = ()
     needs_review: bool = False
@@ -173,6 +190,7 @@ class Composition:
             candidate={path: blob_hash(value) for path, value in self.candidate.items()},
             conflicts=[item.value for item in self.conflicts],
             tickets=[item.to_dict() for item in self.tickets],
+            intents=[asdict(item) for item in self.intents],
         )
         return data
 
@@ -201,20 +219,31 @@ def _intent_problem(snapshot, proposal: FusionProposal, claim: Intent, spec: Fro
             continue
         if operation.fingerprint != fingerprint(operation.path, before, operation.symbol):
             return f"L'impronta di partenza di {operation.path} {operation.symbol} non torna."
-    for path, data in proposal.files.items():
-        if data == snapshot.get(path):
+    return undeclared_change(snapshot, proposal.files, claim.operations)
+
+
+def undeclared_change(snapshot, files, operations: Sequence[Operation]) -> str:
+    """La prima parte del diff che nessuna operazione dichiara ('' se e' tutto dichiarato)."""
+    for path, data in files.items():
+        before = snapshot.get(path)
+        if data == before:
             continue
-        declared = [op.symbol for op in claim.operations if op.path == path]
+        declared = [op.symbol for op in operations if op.path == path]
         if not declared:
             return f"La proposta tocca {path} senza dichiararlo."
         if "" in declared:
             continue
-        found = changed_symbols(path, snapshot.get(path) or b"", data or b"")
+        found = changed_symbols(path, before or b"", data or b"")
         if found is None:
             continue
         for name in (*found[0], *found[1]):
             if not any(name == d or name.startswith(d + ".") for d in declared):
                 return f"La proposta tocca anche `{name}` in {path} senza dichiararlo."
+        if outside_symbols(path, before or b"") != outside_symbols(path, data or b""):
+            return (
+                f"La proposta cambia righe fuori dalle funzioni in {path} (import, chiamate di "
+                "modulo): va dichiarato tutto il file."
+            )
     return ""
 
 
@@ -256,10 +285,8 @@ def risk_of(snapshot: Mapping[str, bytes], candidate: Mapping[str, bytes | None]
         words = " ".join((path, *names)).lower()
         owner = owner or any(word in words for word in _OWNER_WORDS)
         review = review or any(word in words for word in _REVIEW_WORDS)
-        parts = path.lower().split("/")
-        is_test = parts[-1].startswith(("test_", "conftest")) or "tests" in parts[:-1]
-        review = review or (is_test and before is not None)
-        review = review or parts[-1] in _TEST_CONFIG or parts[-1].startswith("conftest")
+        # un test nuovo puo' cambiare il comportamento degli altri (monkeypatch globale, uscita)
+        review = review or is_test_file(path) or path.lower().split("/")[-1] in _TEST_CONFIG
         if language_of(path) == "python" and data is not None:
             new_text = data.decode("utf-8", "replace")
             gates = _gates_of(path, new_text) - _gates_of(
@@ -280,9 +307,9 @@ def risk_of(snapshot: Mapping[str, bytes], candidate: Mapping[str, bytes | None]
 # --- Composizione -------------------------------------------------------------------
 
 
-def _path_problem(snapshot, proposal: FusionProposal) -> str:
+def path_problem(snapshot, files: Mapping[str, bytes | None]) -> str:
     existing = {normalize_path(path).casefold(): path for path in snapshot}
-    for path in proposal.files:
+    for path in files:
         if protected_reason(path):
             return f"{path}: file protetto, non si tocca con una fusione."
         known = existing.get(normalize_path(path).casefold())
@@ -311,6 +338,7 @@ def compose(
         spec.digest,
         requirement_ids=ids,
         authors=(claim_a.author, claim_b.author),
+        intents=(claim_a, claim_b),
         risk_tags=tuple(sorted({*claim_a.risk_tags, *claim_b.risk_tags})),
     )
 
@@ -325,7 +353,7 @@ def compose(
                 conflicts=(ConflictClass.STALE_PROOF,),
             )
     for proposal, claim in (side_a, side_b):
-        problem = _path_problem(snapshot, proposal) or _intent_problem(
+        problem = path_problem(snapshot, proposal.files) or _intent_problem(
             snapshot, proposal, claim, spec
         )
         if problem:
