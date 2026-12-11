@@ -40,7 +40,7 @@ ryzhuk-os = "ryzhuk_os.cli:main"
 include = ["ryzhuk_os*"]
 
 [tool.setuptools.package-data]
-ryzhuk_os = ["web/*", "schemas/*.json", "eval_sets/roles/*"]
+ryzhuk_os = ["web/*", "schemas/*.json", "eval_sets/roles/*", "data_files/*.dat"]
 
 [tool.mypy]
 python_version = "3.12"

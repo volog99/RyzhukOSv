@@ -70,6 +70,15 @@ File del progetto che portano in cima `# Adattato da <progetto>/<percorso>`.
 | File di Ryzhuk OS | Origine | Commit | Licenza |
 |---|---|---|---|
 | `ryzhuk_os/approval_digest.py` (S19, impronta degli ok del capo) | microsoft/agent-governance-toolkit, `agent-governance-python/agent-mesh/src/agentmesh/governance/approval_protocol/digest.py` e `binding.py` | `2a3d252` | MIT (Copyright (c) Microsoft Corporation) |
+| `ryzhuk_os/public_suffix.py` (MC1a, dominio registrabile per la mappa delle connessioni; insiemi al posto del trie) | john-kurkowski/tldextract, `tldextract/tldextract.py` (`_PublicSuffixListTLDExtractor`) | `bf7922f0e472e259ecc073e2395a41b26d34dc5d` | BSD-3-Clause (Copyright (c) 2013-2026, John Kurkowski) |
+
+## File di dati / Data files
+
+Copiati senza modifiche nel pacchetto.
+
+| File di Ryzhuk OS | Origine | Versione | Licenza |
+|---|---|---|---|
+| `ryzhuk_os/data_files/public_suffix_list.dat` (MC1a; si legge solo la sezione ICANN) | Public Suffix List (Mozilla), https://publicsuffix.org/list/public_suffix_list.dat, scaricato l'11/12/2026 | `VERSION: 2026-12-08_20-45-04_UTC`, `COMMIT: 46320cb23b6d1c992705ca025e47ff1ec3e2e3a5`, sha256 `722081d75d499e0dda094d86342f7456bef8fac92585ce8c69d34d3ef39ca3fc` | MPL-2.0 |
 
 ## Programmi esterni / External programs
 
