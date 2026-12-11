@@ -54,10 +54,9 @@ Correzioni alla spec madre, scritte qui perché le ha trovate la verifica (il fi
   con una funzione idempotente (`applica_scadenze(ora)`). MZ1 consegna la funzione e la prova nei test; la chiama il
   giro del motore in MZ5. In MZ1 nessuna lettura (GET) la esegue. `contracts/schedule.py` non si tocca.
 - La regola del quaderno è oggi a `docs/idee/quaderno.md:26` (non `:9`).
-- **Deroga che dipende dalla scelta 3:** il criterio 8 della madre («una domanda già risolta nel profilo o nel quaderno
-  non arriva in `OwnerInbox`») e la sua sez. 3.1 punto 1 non ammettono eccezioni. L'opzione 1 della scelta 3 vi deroga
-  per le categorie riservate, l'opzione 3 per tutte. La deroga per le categorie riservate l'ha approvata il capo
-  l'11/12/2026 con la regola dei temi riservati (sez. 3.2): l'opzione 2, che non deroga, è esclusa.
+- **Deroga approvata (scelta 3, opzione 1):** il criterio 8 della madre («una domanda già risolta nel profilo o nel
+  quaderno non arriva in `OwnerInbox`») e la sua sez. 3.1 punto 1 non ammettono eccezioni. Vi si deroga per le sole
+  categorie riservate, con la regola dei temi riservati (sez. 3.2) approvata dal capo l'11/12/2026 (risposta 24.1).
 
 ## 3. Disegno
 
@@ -95,7 +94,8 @@ la regola dell'ora non le si applica. Vale qualunque sia la scelta 3 (sez. 8).
 5. **Già decisa:** cerca nelle decisioni del quaderno (e da MZ2 nel profilo, stessa interfaccia `FonteDecisioni`). Una
    corrispondenza vale solo sopra soglia (`motore.gia_deciso_min_parole`, predefinita 3 parole chiave in comune su
    `keywords`); sotto soglia si chiede. Sopra soglia, per una categoria riservata si chiede sempre, con la decisione
-   passata come consigliata e senza scadenza (regola del capo); per le altre decide la scelta 3.
+   passata come consigliata e senza scadenza (regola del capo); per le altre si applica la decisione passata, con la
+   data, «deciso, da confermare» (scelta 3, opzione 1).
    Quando la decisione passata diventa consigliata o scelta e `Preferenza.scelta` non è in `opzioni`, si aggiunge come
    opzione 1 (il contratto rifiuta una consigliata fuori opzioni, `contracts/motore.py:354-357`).
 6. **Tecnica:** non va al capo; riga nel ledger `motore.domanda.tecnica` con l'agente assegnato e il perché.
@@ -180,7 +180,7 @@ Tutti con `schema_version`, riga in `.cline/memory/contract-registry.md`, schema
 |---|---|---|
 | `Domanda` (`motore-domanda`) | **aggiunta** di campi facoltativi: `progetto_id`, `ramo`, `stato` (`aperta`, `risposta`, `decisa_auto`, `gia_decisa`, `assegnata`) | lettori vecchi ignorano i campi nuovi (`_Contratto.from_dict`, `contracts/motore.py:198`); lo schema JSON va aggiornato (`additionalProperties: false`). Nuova regola: `scade_il` richiede una `consigliata` (l'informazione scade solo con un'opzione sicura, madre 3.3) |
 | `Esempio` (`motore-esempio`, **nuovo**) | `id`, `tipo` (`domanda`, `esito`), `fase`, `ingresso` (redatto), `scelta`, `esito`, `fonte`, `creato_il`, `chiuso_il` | sostituisce lo `schemas/motore/esempio.schema.json` del piano: un tipo nuovo va nel registro (regola del piano, «Contratti nuovi») |
-| `OrigineDecisione` | **aggiunta** `gia_deciso` solo se il capo sceglie l'opzione 1 della scelta 3 | |
+| `OrigineDecisione` | **aggiunta** `gia_deciso` (scelta 3, opzione 1) | |
 | `PORTE` (`protocollo.py:16`) | **aggiunta** `registra_esempio(tipo, ingresso, scelta, fase) -> id` e `ingresso(nome) -> Any` | `ingresso` dà al plugin i dati dichiarati in `Dichiarazione.ingressi`; oggi nessun plugin riceve dati. `protocollo.py` non è nei file «Tocca» del piano: deviazione necessaria, scritta nella PR |
 | Uscita del plugin `triage` | `Esito.uscite = {"tipo", "categoria", "certo", "regola"}` | `regola` è il nome della regola che ha deciso, per il ledger e gli esempi |
 | Uscita del plugin `fase_idea` | `Esito.uscite = {"domande": [Domanda.to_dict(), …]}` | |
@@ -198,7 +198,7 @@ resta valido (criterio 29). Gli override delle soglie si leggono con `permission
 |---|---|---|
 | A1 (madre 7) | 20 domande vere del quaderno (`tests/motore/fixtures/domande_quaderno.json`, dati finti o già pubblici nel repo) hanno il tipo atteso; incerto = `informazione_mancante` | `tests/motore/test_triage.py::test_triage_insieme_fisso` |
 | A2 | Una domanda tecnica con categoria riservata (es. una dipendenza nuova) va al capo | `test_triage.py::test_categoria_riservata_prima_del_tipo` |
-| A3 (madre 8) | Una domanda di categoria `preferenza` già decisa nel quaderno non arriva in `OwnerInbox`; la riga del ledger cita la data (con la scelta 3 opzione 3 si inverte: arriva con la decisione consigliata) | `tests/motore/test_domande.py::test_domanda_gia_decisa` (nome neutro rispetto alla scelta 3; la madre lo chiama `…_non_si_accoda`) |
+| A3 (madre 8) | Una domanda di categoria `preferenza` già decisa nel quaderno non arriva in `OwnerInbox`; la riga del ledger cita la data | `tests/motore/test_domande.py::test_domanda_gia_decisa` (la madre lo chiama `…_non_si_accoda`) |
 | A3b | Regola del capo (11/12/2026), con ogni scelta 3: una domanda già decisa di categoria riservata arriva in `OwnerInbox`, senza scadenza, con la decisione passata come consigliata, e `applica_scadenze` non la decide | `test_domande.py::test_gia_decisa_riservata_si_chiede` |
 | A3c | `Preferenza.scelta` non presente in `opzioni`: la domanda accodata o la decisione l'ha come opzione 1 | `test_domande.py::test_decisione_passata_fra_le_opzioni` |
 | A4 | Somiglianza sotto soglia = si chiede | `test_domande.py::test_somiglianza_debole_si_chiede` |
@@ -273,3 +273,8 @@ Solo scelte di prodotto; i dettagli tecnici sono decisi sopra. Consigliata sempr
    dalla regola del capo dell'11/12/2026 (sui temi riservati si chiede sempre).
 3. Te la chiede sempre, mostrando la decisione passata come consigliata (deroga al criterio 8 anche per le categorie
    non riservate).
+
+**Esiti** (fonte: capo, 11/12/2026, risposta 24.1)
+- Scelta 1: opzione 1, solo regole scritte da noi.
+- Scelta 2: opzione 1, al massimo 5 domande per giro.
+- Scelta 3: opzione 1, con la regola: sui temi riservati si chiede sempre, anche se già deciso.
