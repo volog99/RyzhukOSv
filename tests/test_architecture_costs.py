@@ -177,6 +177,60 @@ def _modules() -> dict[str, ast.AST]:
     }
 
 
+# S16a: le CLI degli agenti esterni (abbonamenti o chiavi di terzi) si avviano
+# solo dal driver S16b, che apre la porta dei costi. Un avvio diretto altrove,
+# con il nome della CLI scritto nel codice, salterebbe contatore, ambiente
+# minimo e freno.
+EXTERNAL_CLIS = {"claude", "codex", "gemini", "copilot"}
+EXTERNAL_CLI_DRIVER = "external_agent_driver.py"
+PROCESS_CALLS = {
+    "subprocess": {"run", "Popen", "call", "check_call", "check_output", "getoutput"},
+    "os": {
+        "system",
+        "popen",
+        "startfile",
+        "spawnl",
+        "spawnlp",
+        "spawnv",
+        "spawnvp",
+        "execv",
+        "execvp",
+        "execl",
+        "execlp",
+    },
+    "asyncio": {"create_subprocess_exec", "create_subprocess_shell"},
+}
+
+
+def _names_a_cli(text: str) -> bool:
+    for token in text.replace('"', " ").replace("'", " ").split():
+        stem = token.replace("\\", "/").rsplit("/", 1)[-1].split(".", 1)[0].casefold()
+        if stem in EXTERNAL_CLIS:
+            return True
+    return False
+
+
+def _cli_launches(tree: ast.AST) -> list[int]:
+    """Righe con un avvio di processo che nomina una CLI esterna in un letterale."""
+    lines = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        owner = node.func.value
+        owner_name = owner.id if isinstance(owner, ast.Name) else ""
+        if node.func.attr not in PROCESS_CALLS.get(owner_name, set()):
+            continue
+        literals = [
+            n.value
+            for arg in [*node.args, *(k.value for k in node.keywords)]
+            for n in ast.walk(arg)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str)
+        ]
+        if any(_names_a_cli(text) for text in literals):
+            lines.append(node.lineno)
+    return lines
+
+
 class CostArchitectureTests(unittest.TestCase):
     def setUp(self):
         self.modules = _modules()
@@ -290,6 +344,37 @@ class CostArchitectureTests(unittest.TestCase):
             _ungoverned_functions(tree),
             {"loose": ["httpx.post"], "C.n": ["providers.run"], "<modulo>": ["httpx.get"]},
         )
+
+    def test_external_clis_start_only_from_the_driver(self):
+        """S16a: `claude`, `codex`, `gemini` o `copilot` in un avvio di processo solo nel driver."""
+        found = {
+            name: lines
+            for name, tree in self.modules.items()
+            if name != EXTERNAL_CLI_DRIVER and (lines := _cli_launches(tree))
+        }
+        self.assertEqual(found, {}, "avvio diretto di una CLI esterna fuori dal driver")
+
+    def test_the_external_cli_driver_uses_the_cost_gate(self):
+        driver = self.modules.get(EXTERNAL_CLI_DRIVER)
+        if driver is None:
+            self.skipTest("il driver arriva con S16b")
+        self.assertTrue(
+            _uses_the_gate(driver), "il driver delle CLI esterne apre la porta dei costi"
+        )
+
+    def test_the_cli_scanner_sees_the_patterns(self):
+        sample = ast.parse(
+            "subprocess.run(['claude', '-p'])\n"
+            "subprocess.Popen('codex exec', shell=True)\n"
+            "os.system('C:/tools/gemini.cmd --x')\n"
+            "asyncio.create_subprocess_exec('npx', '@github/copilot')\n"
+            "subprocess.run(args=['claude'])\n"
+            "subprocess.run(['git', 'status'])\n"
+            "subprocess.run(command)\n"
+            "other.run(['claude'])\n"
+            "subprocess.run(['claudette'])\n"
+        )
+        self.assertEqual(_cli_launches(sample), [1, 2, 3, 4, 5])
 
 
 if __name__ == "__main__":
