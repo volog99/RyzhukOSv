@@ -158,7 +158,7 @@ class ProjectPhaseState(Contratto):
 
     def with_phase(self, phase: ProjectPhase | str) -> "ProjectPhaseState":
         check_phase_step(self.phase, phase)
-        return replace(self, phase=phase)
+        return replace(self, phase=scelta(ProjectPhase, "phase", phase))
 
     def with_document(self, gate: ApprovalGate | str, digest: str) -> "ProjectPhaseState":
         """Un documento nuovo per la porta: si propone solo nella sua fase."""
