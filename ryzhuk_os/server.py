@@ -143,7 +143,6 @@ from .skill_plugin_manager import (
 from .store import Store, secret_protection
 
 ROOT = Path(__file__).resolve().parents[1]
-TOKEN_FILE = ROOT / "data" / "token.txt"
 PAGE_FILE = Path(__file__).resolve().parent / "web" / "index.html"
 PORT = int(os.environ.get("RYZHUK_OS_PORT", "8801"))
 
@@ -159,11 +158,16 @@ def load_token() -> str:
     return token
 
 
-TOKEN = load_token()
 STORE = Store()
+# Cartella dati dell'istanza (S16a): quella dell'archivio. Token e filtro
+# d'uscita la seguono, cosi' un'istanza con un archivio altrove (le prove, una
+# seconda plancia) non legge ne' scrive il token di `data/` del repo.
+DATA_DIR = Path(STORE.path).resolve().parent
+TOKEN_FILE = DATA_DIR / "token.txt"
+TOKEN = load_token()
 # Filtro d'uscita (spec progetti 7.4): archivio e radici note, la cartella scelta
 # nel pannello e quella della plancia. `project_root` si legge a ogni giro.
-egress.configure(STORE, lambda: [project_root(), ROOT], data_dir=ROOT / "data")
+egress.configure(STORE, lambda: [project_root(), ROOT], data_dir=DATA_DIR)
 embeddings.configure(STORE)
 # T-042: la squadra locale (profili iniziali, embedding vero via Ollama, controllo
 # della VRAM) si attiva solo all'avvio vero del server (`_start_local_team` in

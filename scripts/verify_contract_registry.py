@@ -33,6 +33,7 @@ CONTRACT_MODULES = (
     "environment",
     "event_envelope",
     "events",
+    "external_agent",
     "failure_memory",
     "graph",
     "handoff",

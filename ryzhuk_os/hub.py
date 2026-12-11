@@ -359,6 +359,7 @@ class Hub:
         enclosure.install(
             guard=self.gate.check,
             project=lambda: permissions.setting(self.store, "cartella_progetto") or "",
+            brake=self.gate.brake,
         )
         # S01: le riserve di spesa aperte dal thread della chiamata in corso.
         self._reservations = threading.local()
@@ -746,7 +747,9 @@ class Hub:
             raise _CostStop(denial)
         held = self._held()
         entry = held[-1] if len(held) > before else None
-        usage = call()
+        # S16a: il processo dell'agente legge il freno di questa plancia, non dell'ultima registrata
+        with enclosure.braking(self.gate.brake):
+            usage = call()
         if entry is not None:
             entry["usage"] = usage or {}
         return usage
@@ -824,13 +827,16 @@ class Hub:
 
         collected: list[str] = []
         try:
-            usage = providers.run(
-                writer,
-                secret,
-                COMPACT_SYSTEM,
-                [{"role": "user", "content": [{"text": body}]}],
-                lambda text, channel="text": collected.append(text) if channel == "text" else None,
-            )
+            with enclosure.braking(self.gate.brake):
+                usage = providers.run(
+                    writer,
+                    secret,
+                    COMPACT_SYSTEM,
+                    [{"role": "user", "content": [{"text": body}]}],
+                    lambda text, channel="text": (
+                        collected.append(text) if channel == "text" else None
+                    ),
+                )
         except ProviderError as error:
             self._settle_held(mine)  # fallita: paga la stima, mai release
             self.publish({"kind": "compactFailed", "thread": thread, "why": str(error)})

@@ -27,7 +27,9 @@ import re
 import shlex
 import subprocess
 import tempfile
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import sandbox
@@ -43,6 +45,9 @@ CLAUDE_NAMES = {"claude", "claude.exe", "claude.cmd", "claude.bat"}
 # cartella del progetto scelta dal capo. Senza gate il recinto fallisce chiuso.
 _guard: Callable[[dict, str, str], None] | None = None
 _project: Callable[[], str] | None = None
+# S16a: il freno (`Gate.brake`), letto subito prima di avviare un processo.
+_brake: Callable[[dict], str] | None = None
+_local = threading.local()
 
 
 class Refused(RuntimeError):
@@ -52,10 +57,41 @@ class Refused(RuntimeError):
 def install(
     guard: Callable[[dict, str, str], None] | None = None,
     project: Callable[[], str] | None = None,
+    brake: Callable[[dict], str] | None = None,
 ) -> None:
-    global _guard, _project
+    global _guard, _project, _brake
     _guard = guard
     _project = project
+    _brake = brake
+
+
+@contextmanager
+def braking(brake: Callable[[dict], str] | None) -> Iterator[None]:
+    """Il freno di chi sta lavorando in questo thread, prima di quello registrato.
+
+    `install` e' uno solo per processo: con piu' plance (la suite, un'istanza di prova)
+    l'ultima registrata vincerebbe. Il lavoro dell'hub gira dentro `braking(gate.brake)`
+    e legge cosi' il freno della sua plancia. Con `None` resta quello registrato.
+    """
+    previous = getattr(_local, "brake", None)
+    _local.brake = brake if brake is not None else previous
+    try:
+        yield
+    finally:
+        _local.brake = previous
+
+
+def halted(agent: dict) -> str:
+    """Il motivo del fermo (freno generale o pausa dell'agente) o "" se si puo' partire.
+
+    Vale il freno del thread (`braking`), poi quello registrato da `install`.
+    Senza aggancio (test, script) non c'e' freno da leggere: il controllo
+    vero resta `Gate.may_start`, che la plancia chiede prima del lavoro.
+    """
+    brake = getattr(_local, "brake", None) or _brake
+    if brake is None:
+        return ""
+    return str(brake(agent or {}) or "")
 
 
 def _norm(path: str | Path) -> str:
@@ -275,12 +311,24 @@ def host_env() -> dict:
     return {**os.environ, "NoDefaultCurrentDirectoryInExePath": "1"}
 
 
-def resolve_executable(name: str) -> str:
+def _skipped_folders(exclude: tuple[str, ...]) -> tuple[str, list[str]]:
+    """La cartella corrente del processo e le cartelle escluse, normalizzate."""
+    try:
+        here = _norm(os.getcwd())
+    except OSError:  # cartella corrente cancellata
+        here = ""
+    return here, [_norm(e) for e in exclude if str(e or "").strip()]
+
+
+def resolve_executable(name: str, exclude: tuple[str, ...] = ()) -> str:
     """L'eseguibile assoluto, cercato solo nelle cartelle assolute del PATH.
 
     Mai nella cartella di lavoro: li' un modello puo' aver scritto un
     `claude.bat` finto. `shutil.which` su Python 3.10 per Windows mette la
     cartella corrente in testa alla ricerca, quindi qui la ricerca e' a mano.
+    Si saltano anche le voci del PATH uguali alla cartella corrente del
+    processo e quelle dentro le cartelle `exclude` (cartella dell'agente,
+    worktree), anche se scritte in forma assoluta o con maiuscole diverse.
     """
     name = str(name or "").strip()
     if not name:
@@ -297,14 +345,25 @@ def resolve_executable(name: str) -> str:
             e.lower() for e in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";") if e
         ]
         exts = [""] if os.path.splitext(name)[1].lower() in known else known
+    here, skipped = _skipped_folders(exclude)
+    hidden = False
     for folder in os.environ.get("PATH", "").split(os.pathsep):
         folder = folder.strip().strip('"')
         if not folder or not os.path.isabs(folder):
             continue
+        real = _norm(folder)
+        ignored = real == here or any(_within(real, s) for s in skipped)
         for ext in exts:
             candidate = os.path.join(folder, name + ext)
             if os.path.isfile(candidate) and (_windows() or os.access(candidate, os.X_OK)):
-                return candidate
+                if not ignored:
+                    return candidate
+                hidden = True
+    if hidden:
+        raise Refused(
+            f"comando «{name}» non trovato nel PATH: c'e' solo nella cartella di lavoro o in "
+            "quella corrente, dove non si cerca mai (installalo fuori da quelle cartelle)"
+        )
     raise Refused(f"comando «{name}» non trovato nel PATH")
 
 
@@ -312,7 +371,9 @@ def _cmd_exe() -> str:
     return os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "cmd.exe")
 
 
-def host_argv(parts: list[str], prompt_in_args: bool = False) -> list[str] | str:
+def host_argv(
+    parts: list[str], prompt_in_args: bool = False, exclude: tuple[str, ...] = ()
+) -> list[str] | str:
     """Il comando per l'host: eseguibile risolto, argomenti diretti, cmd solo se serve.
 
     Su Windows un `.bat`/`.cmd` (o `cmd` scritto dal capo) passa da cmd, che
@@ -321,7 +382,7 @@ def host_argv(parts: list[str], prompt_in_args: bool = False) -> list[str] | str
     """
     if not parts:
         raise Refused("comando vuoto")
-    exe = resolve_executable(parts[0])
+    exe = resolve_executable(parts[0], exclude)
     args = [str(a) for a in parts[1:]]
     if not _windows():
         return [exe, *args]
@@ -378,7 +439,7 @@ def prepare(
                 "fuori dal recinto: con Docker spento il prompt arriva solo su stdin, "
                 "togli {prompt} dagli argomenti del comando"
             )
-    final = host_argv(with_claude_deny(list(parts), cwd), prompt_in_args)
+    final = host_argv(with_claude_deny(list(parts), cwd), prompt_in_args, exclude=(cwd,))
     if model:
         outside(agent, f"{argv_text(final)} (cartella {cwd})")
     return final, cwd, False

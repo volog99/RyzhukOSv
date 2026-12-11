@@ -8,7 +8,10 @@ sia in `audit` sia nel `ledger` che non si riscrive). `GET` elenco/dettaglio e
 
 from __future__ import annotations
 
+import inspect
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 from unittest import mock
 
@@ -16,6 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_ryzhuk_os import ServerCase  # noqa: E402
+
+from ryzhuk_os import behavior_profiles  # noqa: E402
 
 _TASK_ID = "http_test_task"
 
@@ -43,7 +48,29 @@ _TASK_PROFILE = {
     "stop_when_uncertain": False,
 }
 
-_PROFILE_PATH = Path("data") / "behavior" / "profiles" / f"{_TASK_ID}.json"
+
+def _isolated_profiles(case) -> Path:
+    """Il registro dei profili in una cartella temporanea, mai in `data/` del repo.
+
+    Le funzioni del registro hanno la cartella come argomento di default; qui
+    ricevono quella temporanea quando il chiamante (il server) non la passa.
+    """
+    folder = Path(tempfile.mkdtemp()) / "profiles"
+    case.addCleanup(shutil.rmtree, folder.parent, True)
+    for name in ("list_profiles", "get_profile", "save_profile"):
+        original = getattr(behavior_profiles, name)
+        signature = inspect.signature(original)
+
+        def in_folder(*args, _original=original, _signature=signature, **kwargs):
+            bound = _signature.bind_partial(*args, **kwargs)
+            bound.arguments.setdefault("dest_dir", folder)
+            return _original(*bound.args, **bound.kwargs)
+
+        patcher = mock.patch.object(behavior_profiles, name, in_folder)
+        patcher.start()
+        case.addCleanup(patcher.stop)
+    return folder / f"{_TASK_ID}.json"
+
 
 # Il profilo globale del proprietario (`data/behavior/owner_default.json`) non
 # viene mai seminato con un default: e' un file che il proprietario scrive di
@@ -78,7 +105,7 @@ _GLOBAL_OWNER_PROFILE = {
 
 class TestBehaviorProfilesPutIsOwnerOnly(ServerCase):
     def setUp(self) -> None:
-        self.addCleanup(lambda: _PROFILE_PATH.unlink(missing_ok=True))
+        self.profile_path = _isolated_profiles(self)
 
     def test_put_without_a_token_is_refused(self):
         status, body = self.call(
@@ -105,12 +132,13 @@ class TestBehaviorProfilesPutIsOwnerOnly(ServerCase):
         )
         self.assertEqual(status, 403)
         self.assertIn("proprietario", body["error"])
-        self.assertFalse(_PROFILE_PATH.exists())
+        self.assertFalse(self.profile_path.exists())
 
     def test_put_by_the_owner_is_accepted_and_signed(self):
         status, body = self.call("PUT", f"/api/behavior/profiles/{_TASK_ID}", _TASK_PROFILE)
         self.assertEqual(status, 200)
         self.assertEqual(body["profile"]["profile_id"], _TASK_ID)
+        self.assertTrue(self.profile_path.exists())  # nella cartella temporanea, non in data/
         rows = self.server_module.STORE.audit(kind="behavior_profile")
         self.assertTrue(rows)
         self.assertEqual(rows[0]["outcome"], "salvato")
@@ -119,7 +147,7 @@ class TestBehaviorProfilesPutIsOwnerOnly(ServerCase):
 
 class TestBehaviorProfilesReadRoutes(ServerCase):
     def setUp(self) -> None:
-        self.addCleanup(lambda: _PROFILE_PATH.unlink(missing_ok=True))
+        self.profile_path = _isolated_profiles(self)
         status, _ = self.call("PUT", f"/api/behavior/profiles/{_TASK_ID}", _TASK_PROFILE)
         assert status == 200
 
