@@ -15,7 +15,7 @@ in `docs/STATO-SVILUPPO.md`; i confini di sicurezza in `docs/architecture/`.
 | Permessi e approvazioni | `permissions.py`, `gate.py`, `human_arbiter.py` |
 | Registro delle azioni | `ledger.py`, `provenance.py`, `lineage.py` |
 | Segreti | `vault.py`, `vault_key.py`, `secret_broker.py`, sigillatura in `store.py`, `local_vault/` |
-| Archivio e flussi | `store.py` (`Store`), `workflows.py` (`WorkflowStore`), `tool_catalog.py` (`ToolCatalog`), `governor.py` (`Governor`) |
+| Archivio e flussi | `store.py` (`Store`; progetti noti in `project_store.py`, rotte in `project_archive_api.py`), `workflows.py` (`WorkflowStore`), `tool_catalog.py` (`ToolCatalog`), `governor.py` (`Governor`) |
 | Contratti tra moduli | `contracts/` (anche `bridge.py`, ponti verso programmi esterni), `schemas/`, registro verificato da `scripts/verify_contract_registry.py` |
 | Weave: transazioni e claim | `weave_ibct.py` (transazioni IBCT con approvazione, rebase e recovery), `weave_rules.py` (classificazione e protezioni di §12), `weave_feed.py` (diario append-only e feed causale), `weave_assign.py` (assegnazione manuale, automatica, mista), `weave_claims.py` (claim semantici con scadenza), `weave_live.py` con `weave_live_fs.py`, `weave_live_leases.py`, `weave_live_rules.py` e `weave_live_verify.py` (Live Workspace: testa unica con CAS e outbox, lease con fencing, vista isolata, esecutore dei controlli; permesso `weave_scrittura`; non collegato a rotte, S10b), sopra `weave_gateway.py` (scrittura con `expected_sha256`) |
 | Weave: fusione semantica | `weave_fusion.py` (`fuse`, livelli 1–2: candidato, ticket, serie o rifiuto) con `weave_fusion_symbols.py` (simboli: `ast` per Python, Tree-sitter solo da cache per JS/TS); non collegata a rotte (S10b) |
