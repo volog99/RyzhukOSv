@@ -24,13 +24,15 @@ _spec.loader.exec_module(_controlla)
 UTILI = ("Medio", "Grave", "Critico")
 INTESTAZIONE = (
     "# Regole dagli errori (estratto)\n\n"
-    "Generato da `scripts/estratto_errori.py` da `errori.md` e dagli `errori-<tappa>.md` non ancora riuniti "
-    "(numero `<tappa>-<n>`): non si modifica a mano. Solo le regole di gravità Medio, Grave e Critico, senza "
-    "quelle superate; il racconto di un errore si cerca nel registro con `grep -n '^| <numero> |'`.\n\n"
+    "Generato da `scripts/estratto_errori.py` dal solo `errori.md`: non si modifica a mano. Solo le regole di "
+    "gravità Medio, Grave e Critico, senza quelle superate da una voce («Supera le voci …»); il racconto di un "
+    "errore si cerca nel registro con `grep -n '^| <numero> |'`. Le voci dei blocchi in corso stanno negli "
+    "`errori-<tappa>.md`, finché `riunisci_errori.py` non le porta nel registro.\n\n"
 )
 
 
-_SUPERA = re.compile(r"\b[Ss]upera (?:le voci |la voce )?(\d+(?:(?:,\s*|\s+e\s+)\d+)*)")
+# il prefisso è obbligatorio: «se l'output supera 30 KB» non è una voce superata
+_SUPERA = re.compile(r"\b[Ss]upera (?:le voci|la voce) (\d+(?:(?:,\s*|\s+e\s+)\d+)*)")
 
 
 def _voci(testo: str) -> list[tuple[str, str, str]]:
@@ -42,34 +44,26 @@ def _voci(testo: str) -> list[tuple[str, str, str]]:
         if len(cols) != len(_controlla.COLUMNS) or not cols[0].isdigit():
             continue
         numero, _, gravita, _, regola = cols
-        if gravita in UTILI and regola:
-            voci.append((numero, gravita, regola))
+        voci.append((numero, gravita, regola))
     return voci
 
 
-def estratto(registro: str, tappe: dict[str, str] | None = None) -> str:
-    """Regole utili del registro e dei file `errori-<tappa>.md` non ancora riuniti; una voce di tappa che dice
-    «Supera le voci 24, 70 e 93» toglie quelle regole del registro dall'estratto (il registro non si tocca)."""
-    aggiunte = [
-        (f"{t}-{n}", g, r) for t, testo in sorted((tappe or {}).items()) for n, g, r in _voci(testo)
-    ]
+def estratto(registro: str) -> str:
+    """Regole utili del solo registro; una sua voce che dice «Supera le voci 24, 70 e 93» toglie quelle regole
+    dall'estratto. I file `errori-<tappa>.md` restano fuori (tappe in parallelo non vanno in conflitto qui): le
+    loro voci entrano con `riunisci_errori.py`, e fino ad allora gli esecutori le leggono nel file della tappa."""
+    voci = _voci(registro)
     superate = {
-        n
-        for _, _, r in aggiunte
-        for m in _SUPERA.finditer(r)
-        for n in re.findall(r"\d+", m.group(1))
+        n for _, _, r in voci for m in _SUPERA.finditer(r) for n in re.findall(r"\d+", m.group(1))
     }
-    righe = [f"- {n} [{g}] {r}" for n, g, r in _voci(registro) + aggiunte if n not in superate]
+    righe = [f"- {n} [{g}] {r}" for n, g, r in voci if g in UTILI and r and n not in superate]
     return INTESTAZIONE + "\n".join(righe) + "\n"
 
 
 def main(argv: list[str], folder: Path = FOLDER) -> int:
     registro = folder / "errori.md"
     uscita = folder / "regole-errori.md"
-    tappe = {
-        p.stem[len("errori-") :]: p.read_text(encoding="utf-8") for p in folder.glob("errori-*.md")
-    }
-    atteso = estratto(registro.read_text(encoding="utf-8") if registro.exists() else "", tappe)
+    atteso = estratto(registro.read_text(encoding="utf-8") if registro.exists() else "")
     if "--controlla" in argv:
         attuale = uscita.read_text(encoding="utf-8") if uscita.exists() else ""
         if attuale != atteso:
