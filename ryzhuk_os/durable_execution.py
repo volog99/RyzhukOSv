@@ -73,10 +73,11 @@ class GovernedRecovery:
         self.scadenza_battito = float(heartbeat_timeout)
         self.priorita = int(priority)
 
-    def recover(self):
+    def recover(self, *, all_avvio: bool = False):
+        """Un giro di ripresa; `all_avvio=True` solo da `requeue_on_boot` (AS7b)."""
         from .motore.ripresa import recover
 
-        return recover(self.store, self)
+        return recover(self.store, self, all_avvio=all_avvio)
 
     def _agent_id(self) -> str:
         from . import permissions
