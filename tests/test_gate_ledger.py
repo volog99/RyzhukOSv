@@ -110,3 +110,57 @@ def test_answer_vale_una_volta_sola(gate):
     assert risposte[0] == {"answered": risposte[0]["answered"], "approved": True}
     assert "error" in risposte[1]
     assert [r["outcome"] for r in _righe(gate, "comandi")] == ["approvato", "approvato dal capo"]
+
+
+def test_answer_se_il_registro_non_scrive_e_un_rifiuto(gate, monkeypatch):
+    gate.store.set_setting("cap.comandi", permissions.ASK)
+    vera = gate.store.note_action
+    risposte: list[dict] = []
+
+    def rotta(key, outcome, *args, **kwargs):
+        if outcome.endswith("dal capo"):
+            raise OSError("disco pieno")
+        return vera(key, outcome, *args, **kwargs)
+
+    monkeypatch.setattr(gate.store, "note_action", rotta)
+
+    def corri() -> None:
+        fine = time.monotonic() + 5
+        while time.monotonic() < fine:
+            attesa = gate.waiting()
+            if attesa:
+                risposte.append(gate.answer(attesa[0]["id"], True))
+                return
+            time.sleep(0.01)
+
+    filo = threading.Thread(target=corri, daemon=True)
+    filo.start()
+    with pytest.raises(Denied):
+        gate.check(AGENTE, "comandi", "git push")
+    filo.join(timeout=5)
+    assert "error" in risposte[0] and "OSError" not in risposte[0]["error"]
+    assert [r["outcome"] for r in _righe(gate, "comandi")] == ["negato"]
+    assert gate.waiting() == []
+
+
+def test_ritiro_delle_richieste_di_una_corsa(gate):
+    gate.store.set_setting("cap.comandi", permissions.ASK)
+    esiti: list = []
+
+    def chiedi() -> None:
+        try:
+            gate.check(AGENTE, "comandi", "ls", tag="corsa-1")
+            esiti.append("passato")
+        except Denied:
+            esiti.append("negato")
+
+    filo = threading.Thread(target=chiedi, daemon=True)
+    filo.start()
+    fine = time.monotonic() + 5
+    while not gate.waiting() and time.monotonic() < fine:
+        time.sleep(0.01)
+    assert gate.withdraw("altra-corsa") == 0 and len(gate.waiting()) == 1
+    assert gate.withdraw("corsa-1") == 1
+    filo.join(timeout=5)
+    assert esiti == ["negato"] and gate.waiting() == []
+    assert gate.withdraw("") == 0
