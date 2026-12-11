@@ -137,12 +137,23 @@ def test_coerenza_tra_campi():
     assert sessione(state="frozen", pause_mode="freeze").state is SessionState.FROZEN
 
 
+def test_quota_esaurita_passa_classe_e_schema():
+    # R8: lo stato si scrive `quota_esaurita`, come nella spec
+    ses = sessione(state="quota_esaurita", pause_mode="", stop_reason="quota del provider")
+    assert ses.state is SessionState.QUOTA_EXHAUSTED
+    dati = ses.to_dict()
+    assert dati["state"] == "quota_esaurita"
+    jsonschema.validate(dati, SCHEMA)
+    assert AgentSession.from_dict(dati) == ses
+
+
 S = SessionState
 ATTESE = {
-    S.QUEUED: {S.STARTING},
-    S.STARTING: {S.RUNNING},
-    S.RUNNING: {S.PAUSED, S.FROZEN, S.STOPPING, S.FAILED},
-    S.PAUSED: {S.RUNNING, S.STOPPING},
+    S.QUEUED: {S.STARTING, S.CLOSED},
+    S.STARTING: {S.RUNNING, S.FAILED},
+    S.RUNNING: {S.PAUSED, S.FROZEN, S.STOPPING, S.FAILED, S.QUOTA_EXHAUSTED},
+    S.PAUSED: {S.RUNNING, S.STOPPING, S.QUEUED},
+    S.QUOTA_EXHAUSTED: {S.QUEUED},
     S.FROZEN: {S.RUNNING, S.STOPPING},
     S.STOPPING: {S.STOPPED},
     S.STOPPED: {S.RESUMABLE, S.CLOSED},
