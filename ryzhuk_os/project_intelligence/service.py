@@ -36,13 +36,11 @@ def _resolved(item: Path) -> Path:
     return Path(item).resolve(strict=False)
 
 
-def _holds(folder: Path, blocked: Iterable[Path]) -> bool:
-    """Vero se `folder` e' una cartella vietata, sta dentro una o ne contiene una."""
-    for item in blocked:
-        item = _resolved(item)
-        if folder == item or item in folder.parents or folder in item.parents:
-            return True
-    return False
+def _within(folder: Path, blocked: Iterable[Path]) -> bool:
+    """Vero se `folder` e' una cartella vietata o sta dentro una. Una cartella che ne contiene
+    una (la plancia, il progetto predefinito) e' ammessa: la scansione pota i dati."""
+    folder = _resolved(folder)
+    return any(folder == f or f in folder.parents for f in map(_resolved, blocked))
 
 
 def _view(card: ProjectCard) -> dict:
@@ -127,11 +125,9 @@ class ProjectIntelligenceService:
         card = self._card(project_id)
         if not Path(card.root).is_dir():
             raise ProjectIntelligenceError("PI_CONFLICT", "cartella mancante: usa «Ricollega»")
-        if _holds(Path(card.root), self._forbidden()):
+        if _within(Path(card.root), self._forbidden()):
             raise ProjectIntelligenceError(
-                "PI_FORBIDDEN",
-                "la cartella contiene i dati di Ryzhuk OS (chiavi e token): resta in elenco e "
-                "si scansiona, ma «Riprendi» non la imposta come cartella del progetto",
+                "PI_FORBIDDEN", "la cartella dei dati di Ryzhuk OS non e' un progetto"
             )
         now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
         card = self._require_archive().save(replace(card, last_used_at=now, archived=False))
@@ -170,7 +166,7 @@ class ProjectIntelligenceService:
     def scan(self, project_id: str) -> dict:
         project = self._project(project_id)
         root = Path(project["root"])
-        if any(root == f or f in root.parents for f in map(_resolved, self._forbidden())):
+        if _within(root, self._forbidden()):
             raise ProjectIntelligenceError(
                 "PI_FORBIDDEN", "la cartella dei dati di Ryzhuk OS non si scansiona"
             )

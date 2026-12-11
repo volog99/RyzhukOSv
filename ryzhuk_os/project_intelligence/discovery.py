@@ -87,7 +87,8 @@ class ProjectScanner:
         found: list[InventoryEntry] = []
         visited: list[str] = []
         started = time.monotonic()
-        seen = {real_root} | {os.path.realpath(item) for item in forbidden}
+        blocked = tuple(os.path.realpath(item) for item in forbidden)
+        seen = {real_root, *blocked}
         for current, dirs, files in os.walk(root, followlinks=False):
             visited.append(current)
             if time.monotonic() - started > self.max_seconds:
@@ -109,10 +110,18 @@ class ProjectScanner:
             for name in sorted(files):
                 if len(found) >= self.max_files or time.monotonic() - started > self.max_seconds:
                     return ScanReport(tuple(found), True, tuple(visited))
-                found.append(self._entry(root, Path(current) / name, patterns))
+                found.append(self._entry(root, Path(current) / name, patterns, blocked))
         return ScanReport(tuple(found), False, tuple(visited))
 
-    def _entry(self, root: Path, candidate: Path, patterns: tuple[str, ...]) -> InventoryEntry:
+    def _entry(
+        self, root: Path, candidate: Path, patterns: tuple[str, ...], blocked: tuple[str, ...] = ()
+    ) -> InventoryEntry:
+        # Un collegamento a file verso i dati di Ryzhuk OS resta fuori, anche dentro la radice.
+        real = os.path.realpath(candidate)
+        if any(_inside(item, real) for item in blocked):
+            return InventoryEntry(
+                candidate.relative_to(root).as_posix(), 0, "excluded", "Ryzhuk OS data"
+            )
         try:
             relative = safe_relative_path(root, candidate)
         except ProjectIntelligenceError:
