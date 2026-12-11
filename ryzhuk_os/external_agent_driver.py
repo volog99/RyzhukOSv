@@ -29,6 +29,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import signal
 import subprocess
 import sys
@@ -72,20 +73,24 @@ _PROVIDERS = {
     ExternalCli.COPILOT_CLI: "github",
 }
 _RESUME = re.compile(r"^[A-Za-z0-9-]{1,128}$")
-# Opzioni di Claude Code che il driver decide da solo o che salterebbero `approve`.
-_CLAUDE_FORBIDDEN = (
-    "--dangerously-skip-permissions",
-    "--allow-dangerously-skip-permissions",
-    "--permission-mode",
-    "--permission-prompt-tool",
-    "--mcp-config",
-    "--strict-mcp-config",
-    "--max-budget-usd",
-    "--resume",
-    "--continue",
-    "--output-format",
-    "--input-format",
-)
+# Elenco chiuso delle opzioni di Claude Code che il capo puo' scrivere, con quanti valori
+# prendono (-1: piu' valori, fino alla prossima opzione). Tutto il resto (permessi, MCP,
+# impostazioni, cartelle aggiunte, ripresa, plugin) lo decide la plancia o salterebbe `approve`.
+_CLAUDE_ALLOWED = {
+    "-p": 0,
+    "--print": 0,
+    "--verbose": 0,
+    "--output-format": 1,
+    "--model": 1,
+    "--fallback-model": 1,
+    "--append-system-prompt": 1,
+    "--system-prompt": 1,
+    "--max-turns": 1,
+    "--disallowedTools": -1,
+    "--disallowed-tools": -1,
+}
+# le mette il driver: se il capo le scrive uguali non si ripetono
+_CLAUDE_DRIVER_SET = {"--output-format": "stream-json", "--verbose": ""}
 
 
 class DriverError(RuntimeError):
@@ -273,11 +278,9 @@ def claude_argv(
     resume: str = "",
 ) -> list[str]:
     """`claude -p` in stream-json, con `approve`, il tetto di spesa e la ripresa di sessione."""
-    out = [str(p) for p in parts]
-    for arg in out[1:]:
-        name = arg.split("=", 1)[0]
-        if name in _CLAUDE_FORBIDDEN:
-            raise DriverError(f"l'opzione «{name}» di Claude Code la decide la plancia: toglila")
+    given = [str(p) for p in parts]
+    out = [given[0]] if given else ["claude"]
+    out.extend(_claude_options(given[1:]))
     if not any(arg in ("-p", "--print") for arg in out[1:]):
         out.insert(1, "-p")
     out += ["--output-format", "stream-json", "--verbose"]
@@ -297,6 +300,44 @@ def claude_argv(
             raise DriverError("sessione da riprendere non valida: solo lettere, cifre e trattini")
         out += ["--resume", resume]
     return out
+
+
+def _refuse(name: str) -> DriverError:
+    return DriverError(
+        f"l'opzione «{name[:60]}» di Claude Code non e' fra quelle ammesse: la decide la "
+        "plancia, toglila (il compito va nel prompt, non negli argomenti)"
+    )
+
+
+def _claude_options(args: Sequence[str]) -> list[str]:
+    """Le opzioni scritte dal capo, controllate contro l'elenco chiuso `_CLAUDE_ALLOWED`."""
+    kept: list[str] = []
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        name, has_value, inline = arg.partition("=")
+        arity = _CLAUDE_ALLOWED.get(name)
+        if arity is None or (has_value and arity == 0):
+            raise _refuse(name)
+        values: list[str] = [inline] if has_value else []
+        index += 1
+        if arity == 1 and not has_value:
+            if index >= len(args) or args[index].startswith("-"):
+                raise _refuse(name)
+            values.append(args[index])
+            index += 1
+        elif arity == -1 and not has_value:
+            while index < len(args) and not args[index].startswith("-"):
+                values.append(args[index])
+                index += 1
+            if not values:
+                raise _refuse(name)
+        if name in _CLAUDE_DRIVER_SET:
+            if values and values != [_CLAUDE_DRIVER_SET[name]]:
+                raise _refuse(f"{name} {' '.join(values)}")
+            continue  # la mette il driver
+        kept.extend([arg] if has_value else [arg, *values])
+    return kept
 
 
 def _write_mcp_config(path: Path, url: str, token: str) -> None:
@@ -369,6 +410,74 @@ def _copy(agent: dict, gate, source: Path, home: Path, target: Path, run) -> Non
         raise DriverError(f"copia del progetto non riuscita: {refused}") from None
 
 
+def _fingerprint(folder: Path) -> dict[str, tuple[int, int]] | None:
+    """Percorso -> (dimensione, ora di modifica) di tutto cio' che c'e' nella copia."""
+    if not folder.is_dir():
+        return None
+    seen: dict[str, tuple[int, int]] = {}
+    for root, dirs, files in os.walk(folder):
+        for name in dirs + files:
+            path = os.path.join(root, name)
+            try:
+                info = os.lstat(path)
+            except OSError:
+                continue
+            seen[os.path.relpath(path, folder)] = (info.st_size, info.st_mtime_ns)
+    return seen
+
+
+def _tidy_copy(target: Path, before: dict[str, tuple[int, int]] | None) -> None:
+    """Toglie la copia se la CLI non ha cambiato niente (o non e' partita); se no resta per il capo."""
+    if not target.exists():
+        return
+    if before is not None and _fingerprint(target) != before:
+        return  # modifiche che il capo deve ancora vedere
+    shutil.rmtree(target, ignore_errors=True)
+
+
+class _Masked:
+    """L'uscita verso la chat con i valori dei segreti della corsa coperti (S16b).
+
+    Una chiave puo' arrivare spezzata fra due pezzi: la coda di un pezzo che potrebbe essere
+    l'inizio di un segreto si tiene da parte e si unisce al pezzo dopo, sullo stesso canale.
+    """
+
+    def __init__(self, emit, secrets: Sequence[str]) -> None:
+        self._emit = emit
+        self._secrets = external_agent_env.known_secrets(secrets)
+        self._tails: dict[tuple, str] = {}
+
+    def __call__(self, text, *channel) -> None:
+        if not self._secrets:
+            self._emit(text, *channel)
+            return
+        buffer = external_agent_env.mask_known(
+            self._tails.pop(channel, "") + str(text or ""), self._secrets
+        )
+        hold = self._held(buffer)
+        if hold:
+            self._tails[channel] = buffer[-hold:]
+            buffer = buffer[:-hold]
+        if buffer:
+            self._emit(buffer, *channel)
+
+    def _held(self, buffer: str) -> int:
+        best = 0
+        for secret in self._secrets:
+            for size in range(min(len(secret) - 1, len(buffer)), best, -1):
+                if buffer.endswith(secret[:size]):
+                    best = size
+                    break
+        return best
+
+    def flush(self) -> None:
+        """A fine corsa: una coda lunga che sembra l'inizio di una chiave non esce."""
+        tails, self._tails = self._tails, {}
+        for channel, tail in tails.items():
+            shown = external_agent_env.REMOVED if len(tail) >= 4 else tail
+            self._emit(shown, *channel)
+
+
 @dataclass
 class _Outcome:
     reason: str = ""
@@ -428,9 +537,11 @@ def run_cli(
     except Denied as denied:
         raise DriverError(str(denied)) from None
 
-    _copy(agent, gate, source, home, target, run)
     token, config = "", home / f"esterno-{run_id}.mcp.json"
+    before: dict[str, tuple[int, int]] | None = None
     try:
+        _copy(agent, gate, source, home, target, run)
+        before = _fingerprint(target)
         if cli is ExternalCli.CLAUDE_CODE:
             url = str(_settings["approvals_url"] or "")
             if url:
@@ -453,10 +564,12 @@ def run_cli(
         raise DriverError(str(refused)) from None
     finally:
         unbind(token)
+        gate.withdraw(run_id)  # una richiesta rimasta in attesa vale un no
         try:
             config.unlink()
         except OSError:
             pass
+        _tidy_copy(target, before)
 
 
 def _drive(agent, gate, call, structured, on_chunk, cancelled, register) -> dict:
@@ -467,12 +580,18 @@ def _drive(agent, gate, call, structured, on_chunk, cancelled, register) -> dict
     outcome = _Outcome()
     done = threading.Event()
     errors: list[str] = []
+    # la chiave della corsa non arriva alla chat, neanche spezzata fra due righe
+    masked = _Masked(on_chunk, [v for k, v in env.items() if k.endswith(("_API_KEY", "_TOKEN"))])
 
     def stop(kind: str, reason: str, process) -> None:
         if not outcome.kind:
             outcome.kind, outcome.reason = kind, reason
         kill_tree(process)
 
+    # fra la copia e l'avvio il capo puo' aver tirato il freno
+    braked = halted(gate, agent)
+    if braked:
+        raise DriverError(f"{braked}: la CLI non e' partita")
     with subprocess.Popen(
         final,
         stdin=subprocess.PIPE,
@@ -491,18 +610,21 @@ def _drive(agent, gate, call, structured, on_chunk, cancelled, register) -> dict
         deadline = time.monotonic() + limit
 
         def watch() -> None:
-            while not done.wait(TICK):
-                braked = halted(gate, agent)
-                if braked:
-                    stop("freno", braked, process)
-                elif cancelled():
-                    stop("annullato", "", process)
-                elif cap > 0 and reader.spent_usd() >= cap:
-                    stop("spesa", f"{reader.spent_usd():.4f}$ su {cap:.4f}$", process)
-                elif time.monotonic() > deadline:
-                    stop("tempo", f"non ha finito entro {int(limit)}s", process)
-                if outcome.kind:
-                    return
+            try:
+                while not done.wait(TICK):
+                    braked = halted(gate, agent)
+                    if braked:
+                        stop("freno", braked, process)
+                    elif cancelled():
+                        stop("annullato", "", process)
+                    elif cap > 0 and reader.spent_usd() >= cap:
+                        stop("spesa", f"{reader.spent_usd():.4f}$ su {cap:.4f}$", process)
+                    elif time.monotonic() > deadline:
+                        stop("tempo", f"non ha finito entro {int(limit)}s", process)
+                    if outcome.kind:
+                        return
+            except Exception:  # noqa: BLE001 - senza sorveglianza la corsa non continua
+                stop("guasto", "la sorveglianza della corsa si e' interrotta", process)
 
         def drain() -> None:
             text = process.stderr.read() if process.stderr else ""
@@ -520,18 +642,22 @@ def _drive(agent, gate, call, structured, on_chunk, cancelled, register) -> dict
                 pass  # la CLI puo' non leggere stdin: conta l'uscita
             for line in process.stdout:
                 if structured is None:
-                    on_chunk(line)
+                    masked(line)
                     continue
-                reader.feed_line(line, on_chunk)
+                reader.feed_line(line, masked)
                 if cap > 0 and reader.spent_usd() >= cap:
                     stop("spesa", f"{reader.spent_usd():.4f}$ su {cap:.4f}$", process)
                 if outcome.kind:
                     break
+            masked.flush()
             try:
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 kill_tree(process)
                 process.wait(timeout=5)
+        except BaseException:
+            kill_tree(process)  # un guasto qui non lascia la CLI viva ne' l'uscita appesa
+            raise
         finally:
             done.set()
             sentinel.join(timeout=2)
@@ -548,6 +674,8 @@ def _result(outcome: _Outcome, reader: StreamReader, code, stderr: str, cap: flo
         raise DriverError(f"{outcome.reason}: la CLI e' stata fermata")
     if outcome.kind == "tempo":
         raise DriverError(f"la CLI {outcome.reason}: fermata")
+    if outcome.kind == "guasto":
+        raise DriverError(f"{outcome.reason}: la CLI e' stata fermata")
     usage = reader.usage()
     if cap > 0:
         usage["costUsd"] = round(reader.spent_usd(), 6)

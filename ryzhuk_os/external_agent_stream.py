@@ -15,6 +15,7 @@ Differenze dall'originale:
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Callable
 from typing import Any
 
@@ -43,12 +44,16 @@ class StreamReader:
         self.unknown: list[str] = []
         self._by_message: dict[str, dict] = {}
         self._final_usage: dict | None = None
+        # la sentinella legge la spesa mentre il filo principale aggiunge messaggi
+        self._lock = threading.RLock()
 
     # -- uso e costo -----------------------------------------------------
 
     def usage(self) -> dict:
         """L'uso nella forma di `providers` (tokensIn comprende la cache letta e scritta)."""
-        rows = [self._final_usage] if self._final_usage is not None else self._by_message.values()
+        with self._lock:
+            final = self._final_usage
+            rows = [final] if final is not None else list(self._by_message.values())
         fresh = cache_read = cache_write = out = 0
         for row in rows:
             fresh += _number(row.get("input_tokens"))
@@ -121,8 +126,9 @@ class StreamReader:
             self.model = str(message["model"])
         usage = message.get("usage")
         if isinstance(usage, dict):
-            key = str(message.get("id") or f"senza-id-{len(self._by_message)}")
-            self._by_message[key] = usage
+            with self._lock:
+                key = str(message.get("id") or f"senza-id-{len(self._by_message)}")
+                self._by_message[key] = dict(usage)
         for block in content:
             if not isinstance(block, dict):
                 continue
@@ -141,6 +147,7 @@ class StreamReader:
         if isinstance(cost, (int, float)) and cost > 0:
             self.declared_cost = max(self.declared_cost, float(cost))
         if isinstance(data.get("usage"), dict):
-            self._final_usage = data["usage"]
+            with self._lock:
+                self._final_usage = dict(data["usage"])
         if data.get("is_error"):
             self.result_error = str(data.get("result") or data.get("subtype") or "errore")[:400]

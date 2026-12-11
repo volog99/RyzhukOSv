@@ -369,9 +369,29 @@ def argv_problem(argv: Sequence[str], prompt: str = "", secrets: Sequence[str] =
 
 
 _REMOVED = "CHIAVE-RIMOSSA"
+REMOVED = _REMOVED  # cio' che prende il posto di un segreto, per chi copre altrove
 # Dopo un prefisso riconosciuto la chiave continua fino alla fine della parola.
 _KEY_TAIL = re.compile(r"[A-Za-z0-9_\-/+=.]*")
 _PRIVATE_KEY_END = re.compile(r"-----END [A-Z ]*PRIVATE KEY-----")
+
+
+def known_secrets(secrets: Sequence[str | None]) -> list[str]:
+    """I valori da coprire: almeno 8 caratteri, i piu' lunghi per primi, senza doppioni."""
+    values = {str(s).strip() for s in secrets if len(str(s or "").strip()) >= _MIN_SECRET}
+    return sorted(values, key=len, reverse=True)
+
+
+def mask_known(text: str | None, secrets: Sequence[str | None] = ()) -> str:
+    """Copre solo i valori esatti dei segreti noti: il resto del testo resta intero (S16b).
+
+    E' il testo che il capo vede prima di approvare: deve vedere tutto cio' che approva,
+    quindi niente tagli per forma (`token=`, chiavi private), che toglierebbero anche cio'
+    che segue. Per registro e webhook vale `redact`.
+    """
+    out = str(text or "")
+    for value in known_secrets(secrets):
+        out = out.replace(value, _REMOVED)
+    return out
 
 
 def redact(text: str | None, secrets: Sequence[str | None] = ()) -> str:
@@ -381,14 +401,7 @@ def redact(text: str | None, secrets: Sequence[str | None] = ()) -> str:
     prefisso fino alla fine della parola, il corpo di una chiave privata e i `Bearer`.
     Hash, SHA di git, date e percorsi restano come sono.
     """
-    out = guardrails.redact_credentials(text)
-    values = sorted(
-        {str(s).strip() for s in secrets if len(str(s or "").strip()) >= _MIN_SECRET},
-        key=len,
-        reverse=True,
-    )
-    for value in values:
-        out = out.replace(value, _REMOVED)
+    out = guardrails.redact_credentials(mask_known(text, secrets))
     for pattern in _KEYS:
         pieces: list[str] = []
         position = 0

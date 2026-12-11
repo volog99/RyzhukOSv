@@ -305,14 +305,27 @@ def approve(token: str, arguments: object) -> dict:
         if stopped:
             return _deny(stopped)
         shown = json.dumps(tool_input, ensure_ascii=False, sort_keys=True, default=str)
-        detail = external_agent_env.redact(f"{name} {shown}", found.secrets)
-        if len(detail) > APPROVE_MAX:
+        raw = f"{name} {shown}"
+        # la lunghezza si misura sul testo vero, non su quello coperto
+        if len(raw) > APPROVE_MAX:
             return _deny(
                 f"richiesta troppo lunga per un'approvazione (oltre {APPROVE_MAX} caratteri): "
                 "dividila in passi piu' piccoli"
             )
-        alert = detail if len(detail) <= ALERT_MAX else detail[:ALERT_MAX] + "…"
-        gate.check(agent, external_agent_driver.TOOL_KEY, detail, subkey=name, alert_detail=alert)
+        # il capo vede tutto cio' che approva, con coperti solo i valori dei segreti noti;
+        # la copertura larga (per forma) vale per registro e avvisi fuori dalla macchina
+        panel = external_agent_env.mask_known(raw, found.secrets)
+        record = external_agent_env.redact(raw, found.secrets)
+        alert = record if len(record) <= ALERT_MAX else record[:ALERT_MAX] + "…"
+        gate.check(
+            agent,
+            external_agent_driver.TOOL_KEY,
+            panel,
+            subkey=name,
+            alert_detail=alert,
+            record_detail=record,
+            tag=found.run_id,
+        )
         stopped = external_agent_driver.halted(gate, agent)
         if stopped:
             return _deny(stopped)

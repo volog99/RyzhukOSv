@@ -9,8 +9,10 @@ Parole del prompt:
 - `SPENDI`: manda messaggi con uso crescente finche' non la fermano;
 - `ASPETTA`: lancia un figlio che dorme, ne scrive il pid e aspetta;
 - `NUOVO`: manda una riga di un tipo che il driver non conosce;
-- `FALLISCI`: chiude con un risultato d'errore.
-Sempre: scrive `scritto.txt` e `visto.json` (argomenti, cartella, ambiente, stdin) nella cartella
+- `FALLISCI`: chiude con un risultato d'errore;
+- `ECO`: ripete la chiave dell'ambiente, spezzata fra due messaggi e in una riga di testo semplice;
+- `SOLA LETTURA`: risponde senza scrivere niente nella cartella di lavoro.
+Altrimenti scrive `scritto.txt` e `visto.json` (argomenti, cartella, ambiente, stdin) nella cartella
 di lavoro.
 """
 
@@ -77,6 +79,10 @@ def assistant(ident: str, text: str, tokens_out: int) -> None:
 
 def main() -> int:
     prompt = sys.stdin.read()
+    if "SOLA LETTURA" in prompt:
+        assistant("m-letto", "ho solo letto\n", 5)
+        out({"type": "result", "session_id": "sess-finta-1", "total_cost_usd": 0.001})
+        return 0
     with open("scritto.txt", "w", encoding="utf-8") as handle:
         handle.write("la CLI finta ha scritto qui\n")
     seen = {"argv": sys.argv[1:], "cwd": os.getcwd(), "env": dict(os.environ), "stdin": prompt}
@@ -97,6 +103,13 @@ def main() -> int:
             handle.write(str(child.pid))
         assistant("m-aspetta", "aspetto\n", 1)
         time.sleep(60)
+    if "ECO" in prompt:
+        key = os.environ.get("ANTHROPIC_API_KEY", "")
+        half = len(key) // 2
+        assistant("m-eco-1", "la chiave e' " + key[:half], 1)
+        assistant("m-eco-2", key[half:] + " e basta\n", 1)
+        sys.stdout.write("riga semplice " + key + "\n")
+        sys.stdout.flush()
     if "SPENDI" in prompt:
         for step in range(400):
             assistant(f"m-{step}", ".", 200_000)
