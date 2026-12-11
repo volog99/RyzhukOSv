@@ -133,14 +133,57 @@ def _place(root: Path | None, start: str, folder: Path, name: str) -> tuple[Path
     return copy, str(copy / rel)
 
 
+class _TrackingResult(unittest.TextTestResult):
+    """Come TextTestResult, ma ricorda gli id dei test avviati."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.started: set[str] = set()
+
+    def startTest(self, test: unittest.TestCase) -> None:
+        self.started.add(test.id())
+        super().startTest(test)
+
+
+def _setup_parents(result: unittest.TestResult) -> set[str]:
+    """Classi e moduli la cui preparazione (setUpClass, setUpModule) e' fallita o e' stata saltata."""
+    found: set[str] = set()
+    entries = [*result.errors, *result.failures, *result.skipped]
+    for test, _ in entries:
+        if isinstance(test, unittest.TestCase):
+            continue  # un test vero; le preparazioni sono `_ErrorHolder` con «setUpClass (modulo.Classe)»
+        text = str(test)
+        if text.endswith(")") and " (" in text:
+            found.add(text[text.index(" (") + 2 : -1])
+    return found
+
+
+def accounted(tests: Sequence[unittest.TestCase], result: unittest.TestResult) -> int:
+    """Test gestiti: avviati, o mai avviati perche' la loro classe o il loro modulo non si e' preparato."""
+    started = getattr(result, "started", None)
+    if not isinstance(started, set):
+        return result.testsRun
+    parents = _setup_parents(result)
+    total = 0
+    for test in tests:
+        kind = type(test)
+        if test.id() in started or f"{kind.__module__}.{kind.__qualname__}" in parents:
+            total += 1
+        elif kind.__module__ in parents:
+            total += 1
+    return total
+
+
 def run_worker(start: str, index: int, shards: int, report: Path) -> int:
     suite = unittest.TestLoader().discover(start)
     discovered = suite.countTestCases()
     mine = partition(group_contiguous(iter_tests(suite)), shards)[index]
     print(f"[shard {index + 1}/{shards}] {len(mine)} test su {discovered} scoperti", flush=True)
-    result = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(mine))
+    runner = unittest.TextTestRunner(verbosity=2, resultclass=_TrackingResult)
+    result = runner.run(unittest.TestSuite(mine))
+    ran = accounted(mine, result)
     report.write_text(
-        json.dumps({"discovered": discovered, "assigned": len(mine), "ran": result.testsRun}),
+        json.dumps({"discovered": discovered, "assigned": len(mine), "ran": ran}),
         encoding="utf-8",
     )
     return 0 if result.wasSuccessful() else 1

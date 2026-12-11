@@ -280,6 +280,61 @@ class ShardsEndToEndTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1, done.stdout)
         self.assertEqual(tb.failed_tests("unittest", done.stdout), {"test_red.R.test_no"})
 
+    def test_skip_in_setupclass_or_setupmodule_is_not_a_dead_shard(self):
+        # I test di una classe o di un modulo saltati in setUpClass/setUpModule non passano da startTest (non
+        # contano in testsRun) ma sono stati gestiti: niente uscita 3, come con `unittest discover`.
+        self.write(
+            "test_skip_class.py",
+            """
+            import unittest
+
+            class S(unittest.TestCase):
+                @classmethod
+                def setUpClass(cls):
+                    raise unittest.SkipTest("manca il browser")
+
+                def test_a(self):
+                    pass
+
+                def test_b(self):
+                    pass
+            """,
+        )
+        self.write(
+            "test_skip_module.py",
+            """
+            import unittest
+
+            def setUpModule():
+                raise unittest.SkipTest("manca il servizio")
+
+            class M(unittest.TestCase):
+                def test_c(self):
+                    pass
+            """,
+        )
+        done = self.run_shards(shards=3)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("eseguiti 10 test su 10 scoperti in 3 processi", done.stdout)
+
+    def test_error_in_setupclass_is_red_but_not_irregular(self):
+        self.write(
+            "test_setup_error.py",
+            """
+            import unittest
+
+            class E(unittest.TestCase):
+                @classmethod
+                def setUpClass(cls):
+                    raise RuntimeError("preparazione rotta")
+
+                def test_a(self):
+                    pass
+            """,
+        )
+        done = self.run_shards()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+
     def test_import_error_is_red(self):
         self.write("test_broken.py", "import modulo_che_non_esiste\n")
         done = self.run_shards()

@@ -6,12 +6,14 @@
          oppure «no <motivo>». Si unisce solo se:
          - la PR non è in bozza e nessun controllo è in corso o rosso;
          - ogni versione della matrice (VERSIONI: `quality (3.10)`…`quality (3.13)`) ha un controllo verde di un run
-           `pull_request` (il merge con main): 4 verdi di una sola versione non bastano, e una PR con conflitti, che
-           non ha run `pull_request`, resta chiusa;
+           `pull_request` (il merge con main): 4 verdi di una sola versione non bastano, e una PR che non ha mai avuto
+           un run `pull_request` (in conflitto fin dall'apertura) resta chiusa. Una PR andata in conflitto dopo un
+           giro verde ha ancora quei verdi: qui risulta «unisci», ma il merge lo rifiuta GitHub (non è unibile);
          - i controlli `quality` verdi sono almeno N = CONTROLLI_ATTESI (4 di serie: un controllo per versione).
          Un controllo annullato (CANCELLED o STALE: giro superato, annullato dalla `concurrency` del workflow) non
          conta né come verde né come rosso. I branch col workflow vecchio (push e pull_request, 8 controlli) si
-         uniscono con le stesse regole: anche i controlli push devono essere verdi.
+         uniscono con le stesse regole: i controlli push devono essere verdi, oppure annullati (un push superato
+         da uno nuovo), purché ogni versione abbia il suo verde `pull_request`.
   runs   stampa gli id dei run dei controlli, uno per riga (basta il primo JSON).
 
 Ogni modifica a questo file o a `scripts/unisci-tappa.sh` ha una revisione indipendente prima dell'unione.
