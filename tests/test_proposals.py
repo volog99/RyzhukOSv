@@ -857,14 +857,67 @@ def test_journal_prepared_con_il_file_vecchio_resta_aperta(setup):
     assert (work / "app.py").read_text(encoding="utf-8") == "x = 2\n"
 
 
-def test_ripristino_col_file_gia_tornato_com_era_torna_ripristinata(setup):
+def test_file_riportato_com_era_da_un_altro_non_e_un_ripristino(setup):
     work, store, _gate, desk, _events, _clock = setup
     store.set_setting("cap.codice", permissions.ON)
     proposta = desk.apply(_proponi(desk).id)
-    # crash del ripristino: il file e' gia' quello di prima, il journal dice ancora committed
+    # B riscrive il testo di prima: nessun ripristino e' stato chiesto
     (work / "app.py").write_text("x = 1\n", encoding="utf-8")
-    assert json.loads(_journal(work).read_text(encoding="utf-8"))["status"] == "committed"
+    assert _riavvia(desk).get(proposta.id).state == "applied"
+
+
+def test_file_nuovo_cancellato_da_un_altro_non_e_un_ripristino(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = desk.propose_write(
+        agent=AGENTE, work_order_id="wo-1", path="nuovo.py", text="n\n", expected_sha256=None
+    )
+    desk.apply(proposta.id)
+    (work / "nuovo.py").unlink()  # impronta `before` None, ma nessun ripristino
+    assert _riavvia(desk).get(proposta.id).state == "applied"
+
+
+class _Crash(BaseException):
+    """La plancia muore: non e' un errore che `rollback` intercetta."""
+
+
+def test_crash_vero_durante_il_ripristino_torna_ripristinata(setup, monkeypatch):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = desk.apply(_proponi(desk).id)
+    vero = desk.editor.rollback
+
+    def muore_dopo(receipt, **kwargs):
+        undone = vero(receipt, **kwargs)
+        # il file e' ripristinato; il journal torna «committed» come se fosse morto prima
+        riga = json.loads(_journal(work).read_text(encoding="utf-8"))
+        _journal(work).write_text(json.dumps(dict(riga, status="committed")), encoding="utf-8")
+        raise _Crash(undone)
+
+    monkeypatch.setattr(desk.editor, "rollback", muore_dopo)
+    with pytest.raises(_Crash):
+        desk.rollback(proposta.id, actor="capo")
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 1\n"
     assert _riavvia(desk).get(proposta.id).state == "rolled_back"
+
+
+def test_crash_prima_della_scrittura_del_ripristino_resta_applicata(setup, monkeypatch):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = desk.apply(_proponi(desk).id)
+    vero = desk.editor.rollback
+
+    def muore_prima(_receipt, **_kwargs):
+        raise _Crash()
+
+    monkeypatch.setattr(desk.editor, "rollback", muore_prima)
+    with pytest.raises(_Crash):
+        desk.rollback(proposta.id, actor="capo")
+    monkeypatch.setattr(desk.editor, "rollback", vero)
+    dopo = _riavvia(desk)
+    assert dopo.get(proposta.id).state == "applied"
+    dopo.rollback(proposta.id, actor="capo")
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 1\n"
 
 
 def test_agente_cancellato_rifiutato_anche_senza_riavvio(setup):

@@ -71,6 +71,9 @@ class Proposal:
     state: str = "open"
     why: str = ""
     receipt: EditReceipt | None = None
+    # Intento di ripristino salvato prima di scrivere: solo con questo, al caricamento, un file
+    # tornato a `before` vale come ripristino (altrimenti puo' averlo riscritto un altro).
+    undoing: bool = False
 
     @property
     def path(self) -> str:
@@ -326,6 +329,9 @@ class ProposalDesk:
         why = row.get("why", "")
         if not isinstance(why, str):
             raise ValueError("motivo non valido")
+        undoing = row.get("undoing", False)
+        if not isinstance(undoing, bool) or (undoing and state != "applied"):
+            raise ValueError("intento di ripristino non valido")
         return Proposal(
             pid,
             _agent(agent),
@@ -341,6 +347,7 @@ class ProposalDesk:
             state,
             why[:280],
             receipt,
+            undoing,
         )
 
     # -- le azioni -----------------------------------------------------------
@@ -474,6 +481,9 @@ class ProposalDesk:
         if receipt is None:  # pragma: no cover - «applied» ha sempre la ricevuta
             self._put(item)
             raise ProposalError("ricevuta mancante")
+        with self._lock:  # l'intento va sul disco prima che il file cambi
+            self._stable[item.id] = replace(item, undoing=True)
+            self._save()
         try:
             if boss:
                 self.editor.rollback(receipt, authorize=lambda _r: True)
@@ -526,8 +536,8 @@ def _reconcile(items: dict[str, Proposal], journals: dict[str, dict], current: d
 
     `open` con un journal dello stesso cambio: `committed` -> `applied`, `rolled_back` ->
     `rolled_back`, `prepared` -> `applied` solo se il file ha gia' l'impronta nuova (come
-    `NativeEditor.recover`). `applied`: journal `rolled_back`, o file gia' tornato a `before`,
-    -> `rolled_back`. Niente si riscrive sul checkout. True se qualcosa cambia.
+    `NativeEditor.recover`). `applied`: journal `rolled_back`, o intento di ripristino
+    salvato e file gia' tornato a `before`, -> `rolled_back`. Niente si riscrive sul checkout. True se qualcosa cambia.
     """
     used = {p.receipt.transaction_id for p in items.values() if p.receipt is not None}
     changed = False
@@ -537,10 +547,13 @@ def _reconcile(items: dict[str, Proposal], journals: dict[str, dict], current: d
             receipt = item.receipt
             row = journals.get(receipt.transaction_id) or {}
             undone = row.get("status") == "rolled_back" or (
-                receipt.before_sha256 != receipt.after_sha256 and now == receipt.before_sha256
+                item.undoing and now == receipt.before_sha256
             )
             if undone:
-                items[pid] = replace(item, state="rolled_back")
+                items[pid] = replace(item, state="rolled_back", undoing=False)
+                changed = True
+            elif item.undoing:  # il ripristino non e' arrivato sul file: resta applicata
+                items[pid] = replace(item, undoing=False)
                 changed = True
             continue
         if item.state != "open":
@@ -586,6 +599,7 @@ def _dump(item: Proposal) -> dict:
         "agent": _agent(item.agent),
         "state": item.state,
         "why": item.why,
+        "undoing": item.undoing,
         "edit": {
             "work_order_id": edit.work_order_id,
             "agent_id": edit.agent_id,
