@@ -26,6 +26,10 @@ toccare. Tutte le regole fisse sono qui; non chiedere di ripeterle.
 - Esecutore corto: verso 150k di contesto o circa 150 turni, fai commit e push, scrivi la nota di passaggio (fatto,
   mancante, prossimo passo, file) nella descrizione della PR, riportala nel rapporto e chiuditi.
 - Push solo a fine giro di lavoro (test locale del file toccato verde, lint pulito), mai a ogni commit.
+- Prima del push, se cambiano file Python di `ryzhuk_os/`: `python -m scripts.mypy_baseline` ed egress_choke
+  (`python -m pytest tests/test_egress_choke.py -q`), e se ne legge l'esito prima di spingere. In un worktree nuovo
+  il primo giro di mypy dura circa 4 minuti: va lanciato in background con `timeout`. Serve un Python con mypy
+  (`py -3` può non averlo).
 - Log e artefatti CI: mai Read sopra i 30 KB; `scripts/rossi-ci.sh <pr|run>` stampa solo i rossi (al massimo 40
   righe).
 - In locale solo i file di test toccati (`python -m pytest tests/<file> -q`) e `ruff check` / `ruff format --check`

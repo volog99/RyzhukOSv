@@ -25,7 +25,7 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from . import egress
+from . import egress, migrazioni
 from .arena import INITIAL, duel
 from .code_memory import CodeMemory, default_root
 from .contract_store import ContractRepository
@@ -456,14 +456,6 @@ CREATE TABLE IF NOT EXISTS chunks (
 
 CREATE INDEX IF NOT EXISTS idx_chunks_doc ON chunks (doc_id);
 
-CREATE TABLE IF NOT EXISTS event_hooks (
-    id          TEXT PRIMARY KEY,
-    event       TEXT NOT NULL,
-    url         TEXT NOT NULL,
-    secret      TEXT DEFAULT '',
-    created_at  REAL NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS compute_leases (
     id            TEXT PRIMARY KEY,
     request_id    TEXT NOT NULL DEFAULT '',
@@ -690,6 +682,10 @@ class Store:
         self.tools = ToolCatalog(self.contracts, seeds=(weave_record(),))
         self.security = SecurityState(self.contracts)
         self.dogfood = DogfoodStore(self.contracts)
+        # MZ0b: migrazioni numerate (`PRAGMA user_version`); un database scritto da
+        # una versione piu' nuova del codice si apre in sola lettura.
+        with self._lock:
+            self.sola_lettura = migrazioni.allinea(self._db)
 
     def _migrate(self) -> None:
         """Adds the columns a database from an older version does not have.
@@ -761,6 +757,7 @@ class Store:
         with self._lock:
             if self._closed:
                 return
+            self.workflow_store.close()  # MZ4d: libera il blocco dell'avvio
             self._db.close()
             self._closed = True
 
@@ -1409,47 +1406,6 @@ class Store:
             "envKeys": names,
             "createdAt": row["created_at"],
         }
-
-    # -- webhook in uscita (event bus) ---------------------------------
-
-    def event_hooks(self) -> list[dict]:
-        rows = self._rows("SELECT * FROM event_hooks ORDER BY created_at")
-        return [
-            {
-                "id": r["id"],
-                "event": r["event"],
-                "url": r["url"],
-                "secret": r["secret"],
-                "createdAt": r["created_at"],
-            }
-            for r in rows
-        ]
-
-    def event_hook(self, hook_id: str) -> dict | None:
-        row = self._row("SELECT * FROM event_hooks WHERE id = ?", (hook_id,))
-        if not row:
-            return None
-        return {
-            "id": row["id"],
-            "event": row["event"],
-            "url": row["url"],
-            "secret": row["secret"],
-            "createdAt": row["created_at"],
-        }
-
-    def add_event_hook(self, event: str, url: str, secret: str = "") -> dict:
-        hook_id = _id()
-        self._write(
-            "INSERT INTO event_hooks (id, event, url, secret, created_at) VALUES (?, ?, ?, ?, ?)",
-            (hook_id, event, url, secret, _now()),
-        )
-        return _found(self.event_hook(hook_id))
-
-    def delete_event_hook(self, hook_id: str) -> bool:
-        if not self.event_hook(hook_id):
-            return False
-        self._write("DELETE FROM event_hooks WHERE id = ?", (hook_id,))
-        return True
 
     # -- agents --------------------------------------------------------
 

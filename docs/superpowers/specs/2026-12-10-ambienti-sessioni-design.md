@@ -222,6 +222,9 @@ Lo spec tocca segreti, codice dei progetti e provider AI esterni. Ogni riga ha u
 
    Fino ad AS3b gli agenti esterni in contenitore non hanno rete e quindi non lavorano
    (tranne con un modello locale): AS4a e successive dipendono da AS3b.
+
+**Emendamento (decisione del capo, 10/12/2026, domanda 10).** Il progetto non è mai montato in scrittura per i modelli in Docker: ogni agente scrive solo nella sua copia separata (`git worktree`). L'unione nel progetto la fa un agente unificatore, mai il capo. L'unificatore unisce solo dopo una revisione indipendente e con la CI verde. Se il diff tocca file che l'host esegue (`.bat`/`.cmd`, `conftest.py`, hook e config di git, `.gemini/`, `.claude/`, `node_modules/.bin`, `pyproject.toml`) serve un secondo revisore indipendente.
+
 4. **Cancellazioni.** `git worktree remove` senza `--force`; con modifiche non salvate o commit non pubblicati si
    rifiuta e mostra l'elenco. Branch non uniti mai cancellati senza ok. Prima di eliminare: impronta nel registro.
    Mai in batch dalla regia o dal gestore. La regia può eliminare un ambiente solo se pulito (nessuna modifica non salvata, nessun commit non pubblicato), con livello predefinito «chiedi» (ok del capo); con modifiche non salvate elimina solo il capo con conferma; il gestore mai.
@@ -365,6 +368,8 @@ con `permissions.setting` (`permissions.py:722`)):
 | R4 | Tetto di spesa | 100 % del tetto mensile (10 €); avviso all'80 % | Pausa a tutte le sessioni con N = 0 (annulla subito, ACP cancel o `Ctrl+C`, senza attendere la fine del turno) (con ripresa nativa o di riserva, nessun lavoro perso) e blocca avvii nuovi fino al mese dopo o a un rialzo del capo, **da solo**; la spesa include le sessioni esterne (sezione 5, punto 6) |
 | R5 | Ripresa | quando c'è spazio (R2 e R3 rientrati) | riprende in ordine di priorità, poi di arrivo, mai oltre il massimo |
 | R6 | Orfani | ambiente senza progetto, worktree senza ambiente, contenitore senza sessione | **solo proposta**: elenco al capo; la pulizia è una cancellazione e parte solo con il suo ok |
+| R7 | Senza progresso (lacuna L4, 10/12/2026) | nessun commit, nessun test verde in più e nessun file cambiato per `motore.minuti_senza_progresso` (30 min), oppure più di `motore.turni_max_tappa` turni | Pausa, poi nuova sessione col riassunto di consegna e un cambio di approccio; al secondo blocco agente o modello diverso dalla catena di ripiego; al terzo rapporto al capo; una sessione in pausa R1 è ripresa o sostituita, non resta `paused` per sempre |
+| R8 | Quota del provider esaurita (lacuna L1, 10/12/2026) | stato di sessione `quota_esaurita` con `riprendi_dopo` letto dal segnale `segnale_quota` del profilo (regex dell'uscita, codice d'uscita, errore ACP) o attesa 5, 15, 60 min | la tappa passa alla coppia agente-provider successiva della `catena_ripiego` già approvata al piano (consenso A10 chiesto una volta sola); all'orario la prima coppia torna disponibile; senza catena una sola domanda al capo, nessuna pausa e ripresa a raffica. Moduli: `provider_quota.py`, `provider_fallback.py` (spec Provider-cloud, 3.2) |
 
 Regole generali:
 - **Isteresi:** una regola non scatta di nuovo per 5 minuti sulla stessa sessione (niente pausa e ripresa a raffica).
@@ -375,7 +380,8 @@ Regole generali:
   `applicata`, `forzata`, `annullata`, `rifiutata`).
 - **Forzare o annullare:** dalla plancia il capo può forzare una proposta, annullare una decisione applicata (riprende o
   ripristina lo stato precedente, dove possibile) o spegnere una regola. Le soglie sono sue e non si cambiano dal gestore.
-- Se il gestore stesso si ferma o sbaglia, le sessioni restano nello stato in cui sono: non c'è azione implicita al riavvio.
+- Se il gestore stesso si ferma o sbaglia, le sessioni restano nello stato in cui sono.
+- **Ripresa all'avvio (lacuna L2, 10/12/2026):** al riavvio del PC `motore.recover()` (spec Motore, 3.10) rimette in coda le sessioni `resumable` delle tappe `running`, con R3 come limite e il freno generale rispettato; è l'unica azione all'avvio e non cancella nulla. Una voce nell'Utilità di pianificazione di Windows creata da `Avvia.cmd` (attivazione all'accesso) esiste solo con l'ok del capo, una volta.
 
 ## 9. Interfaccia della plancia
 
@@ -440,6 +446,9 @@ registro di capo, regia e gestore. Si mostra sempre il comando sottostante. «El
 43. Ambiente dei terminali: il Docker finto riceve `--network=<interna>` per un terminale `container` (mai bridge né `host`); l'env del processo non contiene chiavi dei provider; un terminale sull'host mostra l'avviso (CLI senza consenso, proxy né costo); con il freno R4 tirato `terminale_apri` e `terminale_scrivi` sono rifiutati; una riga `claude -p x` (o `codex`, `gemini`, `aider`, `opencode`) senza consenso della decisione 10 è rifiutata, con consenso passa.
 44. `terminale_tasti` manda solo le sequenze ammesse (testo libero rifiutato); `terminale_chiudi` termina il PTY finto e scrive nel ledger.
 45. Privacy: un segreto finto nell'uscita letta arriva redatto al contesto del modello e a `egress.outbound` verso il provider della regia; un testo scritto con un segreto finto, con `terminali_testo_redatto` = `rifiuta`, è rifiutato e il PTY finto non riceve nulla; con `chiedi` (predefinito) parte solo dopo l'ok e con `manda` parte; in tutti e tre i casi il ledger ha solo la forma redatta.
+46. (L1, R8) Un agente finto stampa «usage limit reached, resets 15:00»: la sessione va in `quota_esaurita` con `riprendi_dopo` = 15:00 (orologio finto), la tappa continua sulla coppia successiva della catena entro un ciclo del gestore e alle 15:00 la prima torna disponibile; senza catena una sola domanda al capo, nessuna pausa e ripresa a raffica (isteresi di 5 min).
+47. (L2) Con riavvio simulato (store su disco, processo nuovo) le sessioni `resumable` delle tappe `running` sono rimesse in coda senza clic entro un ciclo del gestore, con R3 e il freno generale rispettati; nessuna sessione `closed` riparte; la voce di Windows non si crea senza l'ok del capo.
+48. (L4, R7) Un agente finto che ripete lo stesso output per 30 minuti (orologio finto) è messo in pausa e sostituito da una nuova sessione col riassunto di consegna; al secondo blocco cambia agente o modello; al terzo c'è il rapporto al capo; una sessione in pausa R1 è ripresa o sostituita, non resta `paused`.
 
 ## 11. Tappe proposte (una PR ciascuna, in ordine)
 
@@ -454,7 +463,7 @@ registro di capo, regia e gestore. Si mostra sempre il comando sottostante. «El
 | AS4b | `agent_profiles/` dei cinque agenti, sessioni PTY, ripresa nativa (vettori della sezione 6), `egress.outbound` su prompt e input | AS4a | Opus / medio |
 | AS5 | `acp_client.py` e profili ACP con agente finto | AS4b | Sonnet / medio |
 | AS6 | `session_freeze.py` (Docker, Job Object, POSIX) | AS4a | Opus / medio (API non documentate) |
-| AS7 | `resources.py`, estrazione di `month_spent_eur` in `cost_governor.py`, `session_manager.py` (R1-R5 azioni, R6 proposta nello `Store`, decisioni nel ledger, soglie); chiama i servizi con l'attore «gestore» e `authorize`, **non** le rotte | AS4a, AS6 | Opus / alto (ferma e cancella) |
+| AS7 | `resources.py`, estrazione di `month_spent_eur` in `cost_governor.py`, `session_manager.py` (R1-R5 azioni, R7 «senza progresso» e R8 «quota esaurita» del 10/12/2026 con ripresa all'avvio (`motore.recover()`), R6 proposta nello `Store`, decisioni nel ledger, soglie); chiama i servizi con l'attore «gestore» e `authorize`, **non** le rotte | AS4a, AS6 | Opus / alto (ferma e cancella) |
 | AS8a | Rotte `/api/ambienti`, `/api/sessioni`, `/api/gestore` (sottili: ricavano l'attore e chiamano i servizi), eventi SSE, test AST | AS1-AS7 | Sonnet / medio |
 | AS8b | Area della plancia, regia AI sulle stesse rotte, documenti; pannello dei livelli e delle regole dei terminali della regia | AS8a, S15b, AS-T3 | Sonnet / medio |
 | AS-T1 | `shells.py`: catalogo delle shell, `shell=<id>` all'avvio, default `COMSPEC`, `GET /api/shell` (criterio 37) | AS0 (`GET /api/shell` usa la capacità `sessioni_lettura`; `terminal.py` e `terminal_sessions.py` esistono già) | Sonnet / basso |

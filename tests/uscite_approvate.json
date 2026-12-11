@@ -640,14 +640,6 @@
   "motivo": "coperta: E (`sandbox.wrap` prepara l'argv Docker senza rete e chiama `sandbox.available`, `sandbox.py:42`; il lancio e' A2). decisa dalla regia PG0b, 10/12/2026"
  },
  {
-  "file": "events.py",
-  "funzione": "_send",
-  "primitiva": "ryzhuk_os.safe_http.post",
-  "colonna": "coperta",
-  "voce": "B7",
-  "motivo": "coperta: B7"
- },
- {
   "file": "gate.py",
   "funzione": "Gate.__init__",
   "primitiva": "ryzhuk_os.alerts.Budget",
@@ -1064,6 +1056,14 @@
   "motivo": "coperta: E (processo locale)"
  },
  {
+  "file": "motore/registro.py",
+  "funzione": "_carica",
+  "primitiva": "importlib.import_module",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: importa solo i plugin elencati in PREDEFINITI, dopo la scansione del sorgente"
+ },
+ {
   "file": "openapi.py",
   "funzione": "fetch",
   "primitiva": "ryzhuk_os.safe_http.get",
@@ -1174,6 +1174,14 @@
   "colonna": "coperta",
   "voce": "A3",
   "motivo": "coperta: A3"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "_external_parts",
+  "primitiva": "ryzhuk_os.sandbox.available",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`sandbox.available` decide solo se la CLI esterna gira nel contenitore di `enclosure.prepare`; nessun lancio qui). S16a, 11/12/2026"
  },
  {
   "file": "providers.py",
@@ -1413,7 +1421,7 @@
   "primitiva": "httpx.Client",
   "colonna": "coperta",
   "voce": "B7",
-  "motivo": "coperta: B7 (mappa del test: `events._send`; `a2a` esente B9)"
+  "motivo": "coperta: B7 (unico chiamante `a2a.send_message`, esente)"
  },
  {
   "file": "safe_http.py",
@@ -1421,7 +1429,7 @@
   "primitiva": "httpx.Client(...).post",
   "colonna": "coperta",
   "voce": "B7",
-  "motivo": "coperta: B7 (mappa del test: `events._send`; `a2a` esente B9)"
+  "motivo": "coperta: B7 (unico chiamante `a2a.send_message`, esente)"
  },
  {
   "file": "sandbox.py",

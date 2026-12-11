@@ -6,7 +6,7 @@ dove è nato da centinaia di errori registrati. Qui è adattato alla CI di Ryzhu
 
 ## 0. Le sei fasi
 Ogni richiesta nuova passa da queste fasi, in quest'ordine. Idea e spec finiscono con un ok esplicito del capo;
-il piano lo approva Carlo (finché il capo non sceglie, quaderno domanda 2, serve anche il suo sì). Dall'esecuzione si procede da soli fino alla fine, fermandosi solo per un blocco vero.
+il piano lo approva Carlo, da solo (decisione del capo, 08/12 e 10/12/2026). Dall'esecuzione si procede da soli fino alla fine, fermandosi solo per un blocco vero.
 
 1. **Sviluppo dell'idea**
    - skill `superpowers:brainstorming`;
@@ -32,6 +32,9 @@ il piano lo approva Carlo (finché il capo non sceglie, quaderno domanda 2, serv
      errore, test e documentazione (`.clinerules/00-ryzhukos-core.md`);
    - se riusa un filtro esistente (es. `redact`), prima elenca i pattern che quel filtro tocca e l'effetto sui dati
      legittimi (lezione PG0b);
+   - controllo con `docs/ottimizzazione/checklist-spec.md`;
+   - massimo 2 giri: il primo critico legge tutta la spec con la checklist, il secondo solo il delta; un terzo giro
+     solo per un HIGH nuovo;
    - uscita: ok del capo.
 4. **Piano di sviluppo** (`docs/superpowers/plans/<data>-<nome>.md` + registro `-avanzamento.md`)
    - skill `superpowers:writing-plans`;
@@ -45,6 +48,7 @@ il piano lo approva Carlo (finché il capo non sceglie, quaderno domanda 2, serv
    4. la regia aspetta la CI e lancia `revisore-pr` sul diff;
    5. errori nuovi in `docs/ottimizzazione/errori-<tappa>.md` (o nella descrizione della PR), mai in `errori.md`;
    6. unione squash con `scripts/unisci-tappa.sh <n>`, registro aggiornato;
+      (la fa un agente di tipo `unione-pr`)
    7. procedura ripetuta → script o skill, subito.
 6. **Progetto finito**
    - CI verde su `main`; prova reale della plancia sui flussi nuovi;
@@ -93,6 +97,12 @@ il piano lo approva Carlo (finché il capo non sceglie, quaderno domanda 2, serv
 - **Test mirati durante il lavoro:** solo il file di test toccato; la suite la esegue la CI.
 - **Niente rielaborazioni:** non si rilegge un file appena scritto; risposta finale di tappa ≤ 5 righe.
 - **Contesto stabile:** stesso modello e stesso livello di ragionamento per tutta la tappa (cache).
+- **Revisioni:** bloccano solo HIGH e MED. I LOW vanno in una lista nella descrizione della PR e si sistemano nella
+  tappa successiva sugli stessi file, senza un giro in più.
+- **Revisore per rischio:** Sonnet per tappe di soli documenti o di sola interfaccia; Opus per sicurezza, segreti,
+  permessi, gate, contratti e controllo delle unioni.
+- **Misura:** la regia annota in `docs/ottimizzazione/<blocco>.md` token e durata di ogni subagent, dalla notifica
+  di fine (`subagent_tokens`, `duration_ms`), così ogni ottimizzazione si misura.
 
 ## 4. Velocità
 - **Chiamate indipendenti insieme** in un solo messaggio.
@@ -101,6 +111,8 @@ il piano lo approva Carlo (finché il capo non sceglie, quaderno domanda 2, serv
   - ogni tappa va a un subagent nuovo in worktree, mai a un agente riusato;
   - l'incarico dice obiettivo, sezioni di spec e piano, file vietati, nome del file `errori-<tappa>.md`;
   - le regole fisse stanno in `.claude/agents/`.
+- **Parallelismo:** le tappe senza file in comune partono insieme, fino a 3 esecutori.
+- **Piano in anticipo:** mentre il capo valuta una spec, si scrive già il piano della spec precedente approvata.
 - **Verifiche in CI, PC libero:** in locale solo il test TDD e il lint.
 - **Revisione in parallelo alla CI:** la revisione indipendente parte appena la PR è aperta.
 - **Unione senza riallineare:** una PR senza conflitti con tutti i controlli verdi si unisce subito, senza

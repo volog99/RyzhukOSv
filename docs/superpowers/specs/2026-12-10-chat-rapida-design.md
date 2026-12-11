@@ -1,6 +1,6 @@
 # Chat rapida — spec di design (10/12/2026)
 
-Stato: **da approvare**. Le quattro scelte del capo (sezione 1) sono prese; le decisioni del 10/12/2026 sono nella sezione 12 e non resta nessuna domanda aperta. Fase 3 del flusso (solo documenti, niente codice).
+Stato: **approvata dal capo l'11/12/2026**. Le quattro scelte del capo (sezione 1) sono prese; le decisioni del 10/12/2026 sono nella sezione 12 e non resta nessuna domanda aperta. Fase 3 del flusso (solo documenti, niente codice).
 
 ## 1. Scopo e scelte del capo
 

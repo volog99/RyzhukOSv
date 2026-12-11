@@ -68,12 +68,17 @@ MAPPA = {
     ("providers.py", "_browser"): ("run",),
     ("providers.py", "_litellm"): ("run",),
     ("connectors.py", "Connector.start"): ("Connector._send",),
-    ("safe_http.py", "post"): ("events.py:_send",),
+    # unico chiamante vero: A2A (B9, esente); i ganci in uscita sono stati tolti (G1)
+    ("safe_http.py", "post"): ("a2a.py:send_message",),
 }
 ESENTI_FUNZIONE = {
     ("desktop.py", "_capture_win"): "legge lo schermo: l'immagine esce da A1, gia' filtrata",
     ("desktop.py", "_capture_powershell"): "legge lo schermo: l'immagine esce da A1",
     ("connectors.py", "Connector.__init__"): "annotazione di tipo `subprocess.Popen`, nessun invio",
+    (
+        "safe_http.py",
+        "post",
+    ): "wrapper: unico chiamante vero `a2a.send_message` (B9, esente); ganci tolti (G1)",
 }
 # Funzioni che mandano contenuto senza ancora `egress.outbound`. Vuoto da PG0b-2b:
 # ogni invio nuovo nasce cucito, e l'elenco puo' solo calare (resta vuoto).

@@ -58,9 +58,8 @@ Fonti e verifica:
   `event_buffer.SquadEventGate` dentro `publish` (`server.py`): schema, un invio per `event_id`, mai una
   chiave del vault. Test: `tests/contracts/test_squad_events.py`. Tolte 2 delle 4 rotte mai chiamate
   (decisione del capo 09/12, `docs/riuso/potatura-giro-2.md` sez. 3): `POST /api/events/hooks` e
-  `POST /api/events/emit`. Restano, per eccezione motivata, `GET /api/events/hooks` (ora senza il segreto
-  HMAC, solo `hasSecret`) e `DELETE /api/events/hooks/<id>`: i ganci gia' salvati partono ancora con
-  `events.dispatch` e devono restare visibili e rimovibili.
+  `POST /api/events/emit`. Anche `GET`/`DELETE /api/events/hooks` e `events.py` sono stati tolti (G1, 10/12/2026,
+  domanda 12.1): la tabella `event_hooks` resta nei DB vecchi, non letta.
   S14b «Plancia della squadra» (09/12/2026): `+6` rotte `/api/squads/<id>/*` (chat del capo-squadra,
   approvazione del piano, conversazioni tra agenti in sola lettura, bacheche, copie dei passaggi, pausa
   per agente). L'approvazione del piano (e la ripresa di un agente fermato) vuole anche il cookie del
@@ -226,8 +225,6 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.evaluations | GET, POST | /api/evaluations | token/sessione | implemented |
 | rz.api.evaluations_item | GET | /api/evaluations/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.evaluations_annotate_item | POST | /api/evaluations/([a-f0-9]+)/annotate | token/sessione | implemented |
-| rz.api.events_hooks | GET | /api/events/hooks | token/sessione | implemented |
-| rz.api.events_hooks_item_delete | DELETE | /api/events/hooks/([a-f0-9]+) | token/sessione | implemented |
 | rz.api.evaluations_promote | POST | /api/evaluations/promote | token/sessione + solo-admin | implemented |
 | rz.api.export | POST | /api/export | token/sessione | implemented |
 | rz.api.errors | GET | /api/errors | token/sessione | implemented |
@@ -388,6 +385,7 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.servers_probe_item | POST | /api/servers/([a-f0-9]+)/probe | token/sessione | implemented |
 | rz.api.session | GET | /api/session | token/sessione | implemented |
 | rz.api.settings | POST | /api/settings | token/sessione | implemented |
+| rz.api.shell | GET | /api/shell | token/sessione + solo-proprietario (sessioni lettura) | implemented |
 | rz.api.skills | GET, POST | /api/skills | token/sessione | implemented |
 | rz.api.skills__item_delete | DELETE | /api/skills/([^/]+) | token/sessione | implemented |
 | rz.api.squads_chat_item | GET | /api/squads/([a-f0-9]+)/chat | token/sessione + solo-proprietario | implemented |
@@ -492,6 +490,22 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.compensation_record | compensation-record | CompensationRecord | ryzhuk_os/contracts/workflow.py | 1.0 | implemented | codec |
 | rz.data.scheduled_job | scheduled-job | ScheduledJob | ryzhuk_os/contracts/schedule.py | 1.0 | implemented | codec |
 | rz.event.scheduled_job_rescheduled | scheduled-job-rescheduled | ScheduledJobRescheduled | ryzhuk_os/contracts/schedule.py | 1.0 | implemented | codec |
+| rz.data.motore_fase | motore-fase | Fase | ryzhuk_os/contracts/motore.py | 1 | implemented | codec, work_order (WorkOrderStatus); fuori da `contracts/__init__.py` (MZ0a) |
+| rz.data.motore_tappa | motore-tappa | Tappa | ryzhuk_os/contracts/motore.py | 1 | implemented | codec, work_order (WorkOrderStatus) |
+| rz.data.motore_piano | motore-piano | Piano | ryzhuk_os/contracts/motore.py | 1 | implemented | codec, motore-tappa |
+| rz.data.motore_domanda | motore-domanda | Domanda | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
+| rz.data.motore_preferenza | motore-preferenza | Preferenza | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
+| rz.data.motore_decisione_automatica | motore-decisione-automatica | DecisioneAutomatica | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
+| rz.data.motore_stato_pr | motore-stato-pr | StatoPR | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
+| rz.data.motore_esito_ci | motore-esito-ci | EsitoCI | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
+| rz.data.motore_revisione | motore-revisione | Revisione | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
+| rz.data.motore_proposta_miglioramento | motore-proposta-miglioramento | PropostaMiglioramento | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
+| rz.data.motore_dichiarazione | motore-dichiarazione | Dichiarazione | ryzhuk_os/contracts/motore.py | 1 | implemented | codec (plugin del motore, `motore/protocollo.py`) |
+| rz.data.motore_esito | motore-esito | Esito | ryzhuk_os/contracts/motore.py | 1 | implemented | codec (plugin del motore, `motore/protocollo.py`) |
+| rz.data.environment | environment | Environment | ryzhuk_os/contracts/environment.py | 1 | implemented | codec, `campi` (tabella `ENV_TRANSITIONS`, `check_transition`); fuori da `contracts/__init__.py` (AS0) |
+| rz.data.agent_session | agent-session | AgentSession | ryzhuk_os/contracts/agent_session.py | 1 | implemented | codec, `campi` (tabella `SESSION_TRANSITIONS`); costo in euro (AS0) |
+| rz.data.manager_decision | manager-decision | ManagerDecision | ryzhuk_os/contracts/manager_decision.py | 1 | implemented | codec, `campi`; regole R1-R8 del gestore (AS0) |
+| rz.data.external_agent_run | external-agent-run | ExternalAgentRun | ryzhuk_os/contracts/external_agent.py | 1 | implemented | codec, `campi`; regole dell'abbonamento, del contatore e della riserva in cloud; `secret_variable`, `is_excluded` per il driver S16b; fuori da `contracts/__init__.py` (S16a) |
 
 Totale: **49 contratti** — 49 entry in `_REGISTRY`, 49 ID distinti (46 chiamate
 `register_contract` esplicite su `ryzhuk_os/contracts/` più i 3 tipi registrati dal
@@ -504,7 +518,10 @@ ciclo `for _cls in (...)` di `model_management.py`: `capability-profile`,
 (T-012, `contracts/routing.py`). Nuovi del 09/12: `cost-reservation`, `cost-settlement`
 (S01 «Plancia della squadra», porta unica dei costi, `contracts/costs.py`); `squad`
 (S03, `contracts/squad.py`); `bridge-request`, `bridge-response` (S05, `contracts/bridge.py`);
-`board-post` (S12, `contracts/channel.py`).
+`board-post` (S12, `contracts/channel.py`). Nuovi dell'11/12: i 12 tipi `motore-*`
+(MZ0a, `contracts/motore.py`, versione intera `1`; il modulo non entra in `contracts/__init__.py`
+e si carica con `scripts/verify_contract_registry.py`); `environment`, `agent-session`,
+`manager-decision` (AS0, ambienti e sessioni, versione intera `1`, anch'essi fuori da `contracts/__init__.py`).
 Il totale sopra e' storico: al 09/12, con S12, `python -m scripts.verify_contract_registry`
 conta 69/69 contratti fra registro e runtime (il numero vero lo da' sempre lo script).
 
@@ -514,6 +531,8 @@ Nota sugli eventi: in questo repository gli envelope evento registrati sono
 envelope generico); il registro dell'ecosistema usa `rz.event.envelope` per lo
 stesso `EventEnvelope`. La riconciliazione dei due nomi è una decisione del
 Director e non viene presa qui.
+Produttore di `rz.event.scheduled_job_rescheduled` (G1b): `schedule.py`, ramo di
+riprogrammazione in `_recompute_one`, sul bus interno della plancia (nessuna uscita di rete).
 
 ## 3. Componenti non registrate come contratto
 

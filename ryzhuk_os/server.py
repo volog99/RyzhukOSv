@@ -82,6 +82,7 @@ from . import (
     router,
     security_state,
     selfedit,
+    shells,
     skills,
     squad_panel,
     sso,
@@ -110,6 +111,7 @@ from .contracts.work_order import DataClassification, Office, RiskLevel
 from .data_center import SERVICE as data_center
 from .execution_plane import ExecutionRequest
 from .failure_memory import lookup_before_fix as _lookup_before_fix
+from .gate import Denied as GateDenied
 from .governed_runtime import GovernedAgentRuntime
 from .hub import Hub
 from .lead_agent import LeadAgent
@@ -141,7 +143,6 @@ from .skill_plugin_manager import (
 from .store import Store, secret_protection
 
 ROOT = Path(__file__).resolve().parents[1]
-TOKEN_FILE = ROOT / "data" / "token.txt"
 PAGE_FILE = Path(__file__).resolve().parent / "web" / "index.html"
 PORT = int(os.environ.get("RYZHUK_OS_PORT", "8801"))
 
@@ -157,11 +158,16 @@ def load_token() -> str:
     return token
 
 
-TOKEN = load_token()
 STORE = Store()
+# Cartella dati dell'istanza (S16a): quella dell'archivio. Token e filtro
+# d'uscita la seguono, cosi' un'istanza con un archivio altrove (le prove, una
+# seconda plancia) non legge ne' scrive il token di `data/` del repo.
+DATA_DIR = Path(STORE.path).resolve().parent
+TOKEN_FILE = DATA_DIR / "token.txt"
+TOKEN = load_token()
 # Filtro d'uscita (spec progetti 7.4): archivio e radici note, la cartella scelta
 # nel pannello e quella della plancia. `project_root` si legge a ogni giro.
-egress.configure(STORE, lambda: [project_root(), ROOT], data_dir=ROOT / "data")
+egress.configure(STORE, lambda: [project_root(), ROOT], data_dir=DATA_DIR)
 embeddings.configure(STORE)
 # T-042: la squadra locale (profili iniziali, embedding vero via Ollama, controllo
 # della VRAM) si attiva solo all'avvio vero del server (`_start_local_team` in
@@ -678,6 +684,24 @@ def _terminal_sessions_reconnect(match, _body, _query):
         "exitCode": session.exit_code,
         "alive": session.alive,
     }
+
+
+@route("GET", "/api/shell")
+def _shell_catalog(_match, _body, _query):
+    """Le shell presenti sull'host (spec ambienti-sessioni 6.1 a), solo per il capo."""
+    if (denied := _terminal_owner_only()) is not None:
+        return denied
+    try:
+        permissions.authorize(
+            STORE, HUB.gate, permissions.Actor("capo"), "sessioni_lettura", "elenco delle shell"
+        )
+    except GateDenied as error:
+        return {"error": str(error)}, 403
+    try:
+        default = shells.resolve(None).id  # solo un id presente nel catalogo
+    except shells.ShellError:
+        default = None
+    return {"shells": [shell.as_dict() for shell in shells.catalog()], "default": default}
 
 
 # ---------------------------------- selettore di percorso e dati grafica (T-102)
@@ -3645,32 +3669,6 @@ def _alerts(_match, _body, _query):
 def _alerts_clear(_match, _body, _query):
     alerts.clear()
     return {"ok": True}
-
-
-# Webhook in uscita gia' salvati: si vedono (senza il segreto HMAC) e si tolgono.
-# Crearli e provarli via API non si puo' piu' (S13, potatura delle rotte mai chiamate).
-
-
-@route("GET", "/api/events/hooks")
-def _event_hooks(_match, _body, _query):
-    hooks = [
-        {
-            "id": h["id"],
-            "event": h["event"],
-            "url": h["url"],
-            "hasSecret": bool(h["secret"]),
-            "createdAt": h["createdAt"],
-        }
-        for h in STORE.event_hooks()
-    ]
-    return {"hooks": hooks}
-
-
-@route("DELETE", "/api/events/hooks/([a-f0-9]+)")
-def _delete_event_hook(match, _body, _query):
-    if not STORE.delete_event_hook(match.group(1)):
-        return {"error": "gancio sconosciuto"}, 404
-    return {"deleted": match.group(1)}
 
 
 # Guardrail: mascherare i dati personali e segnalare i contenuti vietati.

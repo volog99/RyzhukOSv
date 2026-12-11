@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.motore_proposta_miglioramento",
+  "title": "Proposta di miglioramento",
+  "description": "Forma su filo di `PropostaMiglioramento`: errore, regola, controllo. Da `ryzhuk_os/contracts/motore.py`; le regole che legano piu' campi le fa rispettare la classe. `schemaVersion` piu' alto del codice: il dato si apre in sola lettura.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "errore",
+    "regola",
+    "controllo",
+    "origine",
+    "stato",
+    "schemaVersion"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "errore": {
+      "type": "string",
+      "minLength": 1
+    },
+    "regola": {
+      "type": "string",
+      "minLength": 1
+    },
+    "controllo": {
+      "type": "string"
+    },
+    "origine": {
+      "type": "string"
+    },
+    "stato": {
+      "enum": [
+        "proposta",
+        "approvata",
+        "applicata",
+        "scartata"
+      ]
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

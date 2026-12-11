@@ -1,6 +1,6 @@
 """Ryzhuk OS unified external-engine contracts.
 
-The five OSS projects are *optional backends*, never competing mission owners.
+The five OSS projects and the four external CLIs (S16a) are *optional backends*, never competing mission owners.
 No external SDK is imported, launched, installed or granted capabilities here.
 The host must validate permissions and secrets before calling execute; the
 budget is reserved here through the cost gate (S02) before the engine starts.
@@ -21,6 +21,12 @@ class EngineKind(str, Enum):
     CREWAI = "crewai"
     AGENT_ZERO = "agent-zero"
     LANGGRAPH = "langgraph"
+    # agenti esterni a riga di comando (S16a): contratto in `contracts/external_agent.py`,
+    # avvio solo dal driver `external_agent_driver.py` (S16b)
+    CLAUDE_CODE = "claude-code"
+    CODEX = "codex"
+    GEMINI_CLI = "gemini-cli"
+    COPILOT_CLI = "copilot-cli"
 
 
 @dataclass(frozen=True)
@@ -134,10 +140,16 @@ class EngineRegistry:
         return result
 
 
+_CLI_CAPABILITIES = frozenset({"code-edit", "code-test", "workspace", "external-cli"})
+
 ENGINE_CAPABILITIES: Mapping[EngineKind, frozenset[str]] = {
     EngineKind.OPENHANDS: frozenset({"code-edit", "code-test", "workspace"}),
     EngineKind.MICROSOFT_AGENT_FRAMEWORK: frozenset({"agent-handoff", "agent-workflow"}),
     EngineKind.CREWAI: frozenset({"team-delegation", "team-roles"}),
     EngineKind.AGENT_ZERO: frozenset({"interactive-terminal", "interactive-browser"}),
     EngineKind.LANGGRAPH: frozenset({"durable-workflow", "checkpoint"}),
+    EngineKind.CLAUDE_CODE: _CLI_CAPABILITIES,
+    EngineKind.CODEX: _CLI_CAPABILITIES,
+    EngineKind.GEMINI_CLI: _CLI_CAPABILITIES,
+    EngineKind.COPILOT_CLI: _CLI_CAPABILITIES,
 }

@@ -24,7 +24,6 @@ EXEMPT = {
     "channels.py": "API dei bot Telegram, nessun modello",
     "cli.py": "la riga di comando parla con la plancia locale",
     "connectors.py": "server MCP via HTTP, strumenti e non modelli",
-    "events.py": "webhook degli eventi, nessun modello",
     "local_team.py": "Ollama locale, gratuito",
     "marketplace_discovery.py": "catalogo del marketplace, nessun modello",
     "marketplace_installer.py": "scarica pacchetti del marketplace, nessun modello",
@@ -178,6 +177,123 @@ def _modules() -> dict[str, ast.AST]:
     }
 
 
+# S16a: le CLI degli agenti esterni (abbonamenti o chiavi di terzi) si avviano
+# solo dal driver S16b, che apre la porta dei costi. Un avvio diretto altrove,
+# con il nome della CLI scritto nel codice, salterebbe contatore, ambiente
+# minimo e freno.
+EXTERNAL_CLIS = {"claude", "codex", "gemini", "copilot"}
+EXTERNAL_CLI_DRIVER = "external_agent_driver.py"
+PROCESS_CALLS = {
+    "subprocess": {"run", "Popen", "call", "check_call", "check_output", "getoutput"},
+    "os": {
+        "system",
+        "popen",
+        "startfile",
+        "spawnl",
+        "spawnlp",
+        "spawnv",
+        "spawnvp",
+        "execv",
+        "execvp",
+        "execl",
+        "execlp",
+    },
+    "asyncio": {"create_subprocess_exec", "create_subprocess_shell"},
+}
+
+
+def _names_a_cli(text: str) -> bool:
+    for token in text.replace('"', " ").replace("'", " ").split():
+        stem = token.replace("\\", "/").rsplit("/", 1)[-1].split(".", 1)[0].casefold()
+        if stem in EXTERNAL_CLIS:
+            return True
+    return False
+
+
+def _process_aliases(tree: ast.AST) -> tuple[dict[str, str], dict[str, str]]:
+    """Nomi locali dei moduli di processo e delle loro funzioni di avvio.
+
+    `import subprocess as sp` -> {"sp": "subprocess"}; `from subprocess import Popen as P`
+    -> {"P": "subprocess.Popen"}. Stessa idea di `_aliases`, per i moduli di processo.
+    """
+    modules = {name: name for name in PROCESS_CALLS}
+    functions: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name in PROCESS_CALLS:
+                    modules[alias.asname or alias.name] = alias.name
+        elif isinstance(node, ast.ImportFrom) and (node.module or "") in PROCESS_CALLS:
+            for alias in node.names:
+                if alias.name in PROCESS_CALLS[node.module or ""]:
+                    functions[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+    return modules, functions
+
+
+def _starts_a_process(node: ast.Call, modules: dict[str, str], functions: dict[str, str]) -> bool:
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.id in functions
+    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+        module = modules.get(func.value.id, "")
+        return func.attr in PROCESS_CALLS.get(module, set())
+    return False
+
+
+def _scopes(tree: ast.AST):
+    """(nome, nodi propri): il modulo e ogni funzione, senza le funzioni annidate."""
+    functions = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+    def own(body: list, prefix: str):
+        mine: list[ast.AST] = []
+        nested: list = []
+        stack = [(node, prefix) for node in body]
+        while stack:
+            node, where = stack.pop()
+            if isinstance(node, functions):
+                nested.append((where + node.name, node))
+                continue
+            if isinstance(node, ast.ClassDef):
+                stack.extend((child, f"{where}{node.name}.") for child in node.body)
+                continue
+            mine.append(node)
+            stack.extend((child, where) for child in ast.iter_child_nodes(node))
+        return mine, nested
+
+    pending = [("<modulo>", getattr(tree, "body", []))]
+    while pending:
+        name, body = pending.pop()
+        # la docstring non e' codice: «lancia Claude Code» in una spiegazione non conta
+        if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+            body = body[1:]
+        mine, nested = own(body, "" if name == "<modulo>" else name + ".")
+        yield name, mine
+        pending.extend((child, node.body) for child, node in nested)
+
+
+def _cli_launches(tree: ast.AST) -> list[str]:
+    """Funzioni (o il corpo del modulo) con un avvio di processo e un letterale con una CLI.
+
+    Il letterale puo' stare ovunque nella funzione (`argv = ["codex"]` e poi `Popen(argv)`);
+    l'avvio si riconosce anche con alias (`import subprocess as sp`, `from subprocess import
+    Popen`).
+    """
+    modules, functions = _process_aliases(tree)
+    found = []
+    for name, nodes in _scopes(tree):
+        starts = any(
+            isinstance(n, ast.Call) and _starts_a_process(n, modules, functions) for n in nodes
+        )
+        if not starts:
+            continue
+        if any(
+            isinstance(n, ast.Constant) and isinstance(n.value, str) and _names_a_cli(n.value)
+            for n in nodes
+        ):
+            found.append(name)
+    return sorted(found)
+
+
 class CostArchitectureTests(unittest.TestCase):
     def setUp(self):
         self.modules = _modules()
@@ -290,6 +406,74 @@ class CostArchitectureTests(unittest.TestCase):
         self.assertEqual(
             _ungoverned_functions(tree),
             {"loose": ["httpx.post"], "C.n": ["providers.run"], "<modulo>": ["httpx.get"]},
+        )
+
+    def test_external_clis_start_only_from_the_driver(self):
+        """S16a: `claude`, `codex`, `gemini` o `copilot` in un avvio di processo solo nel driver."""
+        found = {
+            name: lines
+            for name, tree in self.modules.items()
+            if name != EXTERNAL_CLI_DRIVER and (lines := _cli_launches(tree))
+        }
+        self.assertEqual(found, {}, "avvio diretto di una CLI esterna fuori dal driver")
+
+    def test_the_external_cli_driver_uses_the_cost_gate(self):
+        driver = self.modules.get(EXTERNAL_CLI_DRIVER)
+        if driver is None:
+            self.skipTest("il driver arriva con S16b")
+        self.assertTrue(
+            _uses_the_gate(driver), "il driver delle CLI esterne apre la porta dei costi"
+        )
+
+    def test_the_cli_scanner_sees_the_patterns(self):
+        sample = ast.parse(
+            "import subprocess as sp\n"
+            "from subprocess import Popen\n"
+            "from os import system as sistema\n"
+            "def a():\n"
+            "    subprocess.run(['claude', '-p'])\n"
+            "def b():\n"
+            "    subprocess.Popen('codex exec', shell=True)\n"
+            "def c():\n"
+            "    os.system('C:/tools/gemini.cmd --x')\n"
+            "def d():\n"
+            "    asyncio.create_subprocess_exec('npx', '@github/copilot')\n"
+            "def e():\n"
+            "    subprocess.run(args=['claude'])\n"
+            "def f():\n"
+            "    argv = ['codex', 'exec']\n"
+            "    return sp.run(argv)\n"
+            "def g():\n"
+            "    return Popen(['gemini'])\n"
+            "def h():\n"
+            "    sistema('copilot -p')\n"
+            "class K:\n"
+            "    def m(self):\n"
+            "        cli = 'claude'\n"
+            "        def inner():\n"
+            "            return 1\n"
+            "        return sp.Popen([cli])\n"
+            "def ok_git():\n"
+            "    '''Lancia Claude Code? No: questa e' solo la docstring.'''\n"
+            "    subprocess.run(['git', 'status'])\n"
+            "def ok_variabile(command):\n"
+            "    subprocess.run(command)\n"
+            "def ok_altro():\n"
+            "    other.run(['claude'])\n"
+            "def ok_nome_simile():\n"
+            "    subprocess.run(['claudette'])\n"
+            "def ok_separati():\n"
+            "    nome = 'codex'\n"
+            "    def lancia():\n"
+            "        subprocess.run(['git'])\n"
+            "    return nome, lancia\n"
+            "def p():\n"
+            "    pass\n"
+            "sp.run(['codex'])\n"
+        )
+        self.assertEqual(
+            _cli_launches(sample),
+            ["<modulo>", "K.m", "a", "b", "c", "d", "e", "f", "g", "h"],
         )
 
 

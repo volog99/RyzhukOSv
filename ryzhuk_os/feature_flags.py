@@ -23,6 +23,8 @@ DEFAULTS: dict[str, bool] = {
     "autonomous_creation": False,
     "creative_studio": False,
     "self_improvement": False,
+    # Motore del progetto (spec 2026-12-10): nucleo; ogni plugin del motore ha il suo flag qui sotto.
+    "motore_progetto": False,
 }
 
 _PREFIX = "flag."

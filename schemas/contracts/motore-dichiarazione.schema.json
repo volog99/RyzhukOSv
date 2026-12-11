@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.motore_dichiarazione",
+  "title": "Dichiarazione di un plugin",
+  "description": "Forma su filo di `Dichiarazione`: cio' che un plugin dichiara di se'. Da `ryzhuk_os/contracts/motore.py`; le regole che legano piu' campi le fa rispettare la classe. `schemaVersion` piu' alto del codice: il dato si apre in sola lettura.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "nome",
+    "ruolo",
+    "flag",
+    "ingressi",
+    "uscite",
+    "permessi",
+    "soglie",
+    "schemaVersion"
+  ],
+  "properties": {
+    "nome": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ruolo": {
+      "enum": [
+        "fase",
+        "controllo",
+        "adattatore",
+        "regola"
+      ]
+    },
+    "flag": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ingressi": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "uscite": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "permessi": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "soglie": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^motore\\..+"
+      }
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

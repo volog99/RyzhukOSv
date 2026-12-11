@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "descrizione": "Soglie predefinite del motore (spec motore, 2.4). Sono del capo: gli override si scrivono con permissions.setting usando la stessa chiave; nessun plugin le cambia da solo.",
+  "soglie": {
+    "motore.ora_decisione_minuti": 60,
+    "motore.giri_critica_max": 3,
+    "motore.giri_revisione_max": 2,
+    "motore.rossi_uguali_max": 2,
+    "motore.giri_senza_progresso_max": 2,
+    "motore.minuti_senza_progresso": 30,
+    "motore.turni_max_tappa": 150,
+    "motore.tetto_tappa_eur": 1,
+    "motore.previsione_alta": 0.8,
+    "motore.previsione_min_n": 10,
+    "motore.previsione_min_basso": 0.7
+  }
+}

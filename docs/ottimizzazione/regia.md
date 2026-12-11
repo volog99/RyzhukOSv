@@ -1,7 +1,7 @@
 # Regole comuni delle sessioni di regia
 
 Valgono per ogni sessione avviata con `scripts/avvia-regia.sh`, che le accoda al brief. Il brief dice cosa fare;
-qui c'è come lavorare. Carlo (la sessione di progettazione) dirige i lavori; i piani li approva con il sì del capo finché vale la domanda 2 del quaderno.
+qui c'è come lavorare. Carlo (la sessione di progettazione) dirige i lavori; i piani li approva da solo (decisione del capo, 08/12 e 10/12/2026).
 
 ## A chi rispondi
 - Rispondi a Carlo (SendMessage verso «Carlo»), non al capo. Le domande di prodotto vanno a Carlo: non decidere tu, salvo la regola dell'ora qui sotto.
@@ -18,6 +18,7 @@ qui c'è come lavorare. Carlo (la sessione di progettazione) dirige i lavori; i 
 ## Regia
 - **Sei la regia, non scrivi codice.**
   - Ogni tappa va a un subagent `esecutore-tappa` nuovo in un worktree: TDD e PR aperta; non unisce.
+  - L'unione di una PR, dopo `revisore-pr` e CI verde, va a un subagent di tipo `unione-pr` (base leggera, haiku), mai a un agente generico.
   - Poi il diff va a `revisore-pr`.
   - Un difetto HIGH blocca.
 - **Modelli:**
@@ -32,6 +33,13 @@ qui c'è come lavorare. Carlo (la sessione di progettazione) dirige i lavori; i 
   - la regia lancia un esecutore nuovo che riparte dalla nota.
 - Tappe in parallelo solo su file disgiunti. Lo sviluppo si anticipa su file disgiunti; le unioni restano
   nell'ordine del piano.
+- **Parallelismo:** tappe senza file in comune insieme, fino a 3 esecutori; il piano della spec approvata si scrive
+  mentre il capo valuta la successiva.
+- **Revisore per rischio:** Sonnet per soli documenti o sola interfaccia; Opus per sicurezza, segreti, permessi, gate,
+  contratti e controllo delle unioni.
+- **LOW in lista:** bloccano solo HIGH e MED; i LOW vanno nella descrizione della PR e si sistemano nella tappa
+  successiva sugli stessi file.
+- **Misura:** token e durata di ogni subagent (`subagent_tokens`, `duration_ms`) in `docs/ottimizzazione/<blocco>.md`.
 - Gli errori nuovi vanno in `docs/ottimizzazione/errori-<tappa>.md`, mai in `errori.md`.
 - **Niente PR di soli documenti a metà blocco:** le righe di roadmap e registro vanno nella descrizione della PR e
   le raccoglie la PR di chiusura.

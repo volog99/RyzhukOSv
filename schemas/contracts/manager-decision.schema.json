@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.manager_decision",
+  "title": "Decisione del gestore delle sessioni",
+  "description": "Forma su filo di `ManagerDecision` (spec ambienti e sessioni, sezioni 3 e 5), da `ryzhuk_os/contracts/manager_decision.py`. `inputs` contiene solo valori semplici (testo, numero, vero o falso).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "decisionId",
+    "rule",
+    "action",
+    "reason",
+    "inputs",
+    "targets",
+    "state",
+    "createdAt",
+    "schemaVersion"
+  ],
+  "properties": {
+    "decisionId": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "rule": {
+      "enum": [
+        "R1",
+        "R2",
+        "R3",
+        "R4",
+        "R5",
+        "R6",
+        "R7",
+        "R8"
+      ]
+    },
+    "action": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "reason": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "inputs": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "\\S"
+      },
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      }
+    },
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "state": {
+      "enum": [
+        "proposta",
+        "applicata",
+        "forzata",
+        "annullata",
+        "rifiutata"
+      ]
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.motore_preferenza",
+  "title": "Preferenza del capo",
+  "description": "Forma su filo di `Preferenza`, con fonte e validita'. Da `ryzhuk_os/contracts/motore.py`; le regole che legano piu' campi le fa rispettare la classe. `schemaVersion` piu' alto del codice: il dato si apre in sola lettura.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "chiave",
+    "scelta",
+    "perche",
+    "fonte",
+    "validoDa",
+    "validoFino",
+    "sostituitaDa",
+    "schemaVersion"
+  ],
+  "properties": {
+    "chiave": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scelta": {
+      "type": "string",
+      "minLength": 1
+    },
+    "perche": {
+      "type": "string",
+      "minLength": 1
+    },
+    "fonte": {
+      "type": "string",
+      "minLength": 1
+    },
+    "validoDa": {
+      "type": "string",
+      "minLength": 1
+    },
+    "validoFino": {
+      "type": "string"
+    },
+    "sostituitaDa": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

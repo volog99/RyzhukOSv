@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.external_agent_run",
+  "title": "Corsa di un agente esterno",
+  "description": "Forma su filo di `ExternalAgentRun` (spec plancia e squadra, sezioni 5 e 9), da `ryzhuk_os/contracts/external_agent.py`. Regole: abbonamento Anthropic solo con Claude Code; chiave API solo con un contatore di costo; `max-budget-usd` solo per Claude Code; Gemini CLI non in abbonamento; `cloud` solo con la riserva della porta dei costi. `exclusions` comprende sempre le esclusioni predefinite (`.env`, `.env.*`, `*.env`, `.envrc`, `/data`, `/vault`, `.git`).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "runId",
+    "cli",
+    "accessMode",
+    "provider",
+    "worktree",
+    "environment",
+    "costCounter",
+    "budgetUsd",
+    "permissionTool",
+    "exclusions",
+    "guardReservationId",
+    "schemaVersion"
+  ],
+  "properties": {
+    "runId": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "cli": {
+      "enum": [
+        "claude-code",
+        "codex",
+        "gemini-cli",
+        "copilot-cli"
+      ]
+    },
+    "accessMode": {
+      "enum": [
+        "subscription",
+        "api_key"
+      ]
+    },
+    "provider": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "worktree": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "environment": {
+      "enum": [
+        "local",
+        "cloud"
+      ]
+    },
+    "costCounter": {
+      "enum": [
+        "max-budget-usd",
+        "ccusage",
+        "none"
+      ]
+    },
+    "budgetUsd": {
+      "type": "number",
+      "minimum": 0
+    },
+    "permissionTool": {
+      "type": "string"
+    },
+    "exclusions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "allOf": [
+        {
+          "contains": {
+            "const": ".env"
+          }
+        },
+        {
+          "contains": {
+            "const": ".env.*"
+          }
+        },
+        {
+          "contains": {
+            "const": "*.env"
+          }
+        },
+        {
+          "contains": {
+            "const": ".envrc"
+          }
+        },
+        {
+          "contains": {
+            "const": "/data"
+          }
+        },
+        {
+          "contains": {
+            "const": "/vault"
+          }
+        },
+        {
+          "contains": {
+            "const": ".git"
+          }
+        }
+      ]
+    },
+    "guardReservationId": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "accessMode": {
+            "const": "subscription"
+          },
+          "provider": {
+            "const": "anthropic"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "cli": {
+            "const": "claude-code"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "accessMode": {
+            "const": "subscription"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "cli": {
+            "not": {
+              "const": "gemini-cli"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "accessMode": {
+            "const": "api_key"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "costCounter": {
+            "not": {
+              "const": "none"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "costCounter": {
+            "const": "max-budget-usd"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "cli": {
+            "const": "claude-code"
+          },
+          "budgetUsd": {
+            "exclusiveMinimum": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "environment": {
+            "const": "cloud"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "guardReservationId": {
+            "pattern": "\\S"
+          }
+        }
+      }
+    }
+  ]
+}

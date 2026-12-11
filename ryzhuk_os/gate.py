@@ -94,12 +94,24 @@ class Gate:
             return False, ""
         return True, (f"tetto di spesa raggiunto: {spent:.2f}$ su {limit:.2f}$ previsti per oggi")
 
+    def brake(self, agent: dict) -> str:
+        """Freno generale o pausa dell'agente: il motivo, o "" se si puo' partire.
+
+        Si legge anche subito prima di avviare un processo (S16a, `enclosure.halted`):
+        tra `may_start` e l'avvio il capo puo' aver tirato il freno.
+        """
+        if self.paused():
+            return "tutto fermo: il freno e' tirato dal pannello"
+        agent_id = str((agent or {}).get("id") or "")
+        if self.agent_paused is not None and self.agent_paused(agent_id):
+            return "questo agente e' in pausa: lo riprendi dal pannello della squadra"
+        return ""
+
     def may_start(self, agent: dict) -> tuple[bool, str]:
         """Le tre domande, nell'ordine in cui vanno fatte."""
-        if self.paused():
-            return False, "tutto fermo: il freno e' tirato dal pannello"
-        if self.agent_paused is not None and self.agent_paused(str(agent.get("id") or "")):
-            return False, "questo agente e' in pausa: lo riprendi dal pannello della squadra"
+        stopped = self.brake(agent)
+        if stopped:
+            return False, stopped
         over, why = self.over_budget()
         if over:
             return False, why
@@ -119,6 +131,7 @@ class Gate:
         detail: str = "",
         subkey: str = "",
         alert_detail: str | None = None,
+        actor: str = "",
     ) -> None:
         """Lascia passare, oppure alza Denied con il motivo. Scrive sempre.
 
@@ -126,7 +139,8 @@ class Gate:
         `permessiDettaglio` con `chiave:sottotasto` (es. `comandi:ls`) che
         vince sullo stato della capacita' intera. `alert_detail`, se dato,
         sostituisce `detail` solo nell'avviso che esce dalla macchina
-        (webhook, ntfy): plancia e registro vedono sempre `detail`.
+        (webhook, ntfy): plancia e registro vedono sempre `detail`. `actor`, se dato,
+        e' l'attore delle righe nel registro firmato (vuoto: «agente», come prima).
         """
         state = self.allows(agent, key)
         if subkey:
@@ -138,7 +152,7 @@ class Gate:
         label = capability.label if capability else key
 
         if state == permissions.ON:
-            self.store.note_action(key, "fatto", agent, detail)
+            self.store.note_action(key, "fatto", agent, detail, actor=actor)
             return
 
         if state == permissions.OFF:
@@ -147,7 +161,7 @@ class Gate:
                 if capability and not capability.ready
                 else "il permesso e' spento nel pannello"
             )
-            self.store.note_action(key, "rifiutato", agent, detail, why)
+            self.store.note_action(key, "rifiutato", agent, detail, why, actor=actor)
             raise Denied(f"«{label}» non e' concesso: {why}")
 
         if alert_detail is None:
@@ -155,9 +169,11 @@ class Gate:
         else:
             approved = self.ask(agent, key, detail, alert_detail=alert_detail)
         if not approved:
-            self.store.note_action(key, "negato", agent, detail, "nessuna approvazione")
+            self.store.note_action(
+                key, "negato", agent, detail, "nessuna approvazione", actor=actor
+            )
             raise Denied(f"«{label}» richiedeva un'approvazione che non e' arrivata")
-        self.store.note_action(key, "approvato", agent, detail)
+        self.store.note_action(key, "approvato", agent, detail, actor=actor)
 
     def ask(self, agent: dict, key: str, detail: str, alert_detail: str | None = None) -> bool:
         """Chiede a una persona e aspetta. Il silenzio e' un no."""

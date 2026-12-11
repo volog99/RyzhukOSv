@@ -24,6 +24,8 @@ il pannello lo mostra spento con il motivo invece di fingere che funzioni.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 __authoritative_service__ = "policy"
 
 OFF, ASK, ON = "off", "ask", "on"
@@ -293,6 +295,103 @@ CAPABILITIES: list[Capability] = [
         danger=2,
         ready=False,
         why="Performance Governor in implementazione (Pacchetto 6)",
+    ),
+    # Ambienti di lavoro e sessioni degli agenti (spec ambienti e sessioni, sezione 5). Tutte
+    # spente di base; chi puo' cosa (capo, regia, gestore) lo decide `authorize`, sotto.
+    Capability(
+        "ambienti_lettura",
+        "Ambienti e sessioni",
+        "Vedere gli ambienti",
+        "Elenco e dettaglio degli ambienti di lavoro: cartella, worktree, stato git, spazio."
+        " Solo lettura.",
+        default=OFF,
+        danger=0,
+    ),
+    Capability(
+        "ambienti_gestione",
+        "Ambienti e sessioni",
+        "Creare e modificare ambienti",
+        "Creare un ambiente da un progetto, collegare un worktree o una cartella, cambiare"
+        " strumenti, rete e mount, archiviare. Ogni modifica resta nel registro con l'impronta.",
+        default=OFF,
+        danger=1,
+    ),
+    Capability(
+        "ambienti_segreti",
+        "Ambienti e sessioni",
+        "Collegare segreti a un ambiente",
+        "Collegare per nome i segreti del broker a un ambiente: i valori non escono mai dal"
+        " broker. Per la regia e il gestore si chiede sempre.",
+        default=OFF,
+        danger=2,
+    ),
+    Capability(
+        "ambienti_elimina",
+        "Ambienti e sessioni",
+        "Eliminare un ambiente",
+        "Rimuovere worktree e contenitore di un ambiente archiviato. La regia solo su ambienti"
+        " puliti; il gestore mai.",
+        default=OFF,
+        danger=2,
+    ),
+    Capability(
+        "sessioni_lettura",
+        "Ambienti e sessioni",
+        "Vedere le sessioni",
+        "Elenco, stato e costi delle sessioni degli agenti; vista del terminale. Solo lettura.",
+        default=OFF,
+        danger=0,
+    ),
+    Capability(
+        "sessioni_avvio",
+        "Ambienti e sessioni",
+        "Avviare una sessione",
+        "Avviare un agente (interno o CLI esterna) dentro un ambiente, con un tetto di spesa"
+        " in euro. Una sessione consuma token.",
+        default=OFF,
+        danger=2,
+    ),
+    Capability(
+        "sessioni_input",
+        "Ambienti e sessioni",
+        "Scrivere in una sessione",
+        "Mandare messaggi o tasti al terminale di una sessione o a un terminale della regia."
+        " L'input resta nel registro, redatto. Il gestore non scrive mai.",
+        default=OFF,
+        danger=2,
+    ),
+    Capability(
+        "sessioni_controllo",
+        "Ambienti e sessioni",
+        "Mettere in pausa, riprendere, fermare",
+        "Pausa, ripresa, stop e chiusura di una sessione. Il gestore la usa per le regole"
+        " automatiche.",
+        default=OFF,
+        danger=1,
+    ),
+    Capability(
+        "sessioni_congela",
+        "Ambienti e sessioni",
+        "Congelare una sessione",
+        "Sospendere i processi di una sessione e scongelarli. Il lavoro non si perde.",
+        default=OFF,
+        danger=1,
+    ),
+    Capability(
+        "gestore_lettura",
+        "Ambienti e sessioni",
+        "Vedere il gestore delle sessioni",
+        "Stato, soglie e decisioni del gestore delle sessioni. Solo lettura.",
+        default=OFF,
+        danger=0,
+    ),
+    Capability(
+        "gestore_controllo",
+        "Ambienti e sessioni",
+        "Comandare il gestore delle sessioni",
+        "Cambiare le soglie del gestore, forzare o annullare una sua decisione. Solo il capo.",
+        default=OFF,
+        danger=2,
     ),
 ]
 
@@ -771,17 +870,28 @@ def assistant_agent(store) -> dict:
     min(memorizzato, generale di oggi) prima di uscire da questa funzione, in
     modo che nessun controllo - qui o altrove - possa mai vedere l'assistente
     piu' permissivo del generale corrente, anche senza una nuova sync."""
-    stored = store.setting(_ASSISTANT_LEVELS_SETTING) or {}
+    return {
+        "id": ASSISTANT_AGENT_ID,
+        "name": ASSISTANT_AGENT_NAME,
+        "params": {"permessi": _effective_levels(store, _ASSISTANT_LEVELS_SETTING)},
+    }
+
+
+def _effective_levels(store, setting_key: str) -> dict[str, str]:
+    """Livelli memorizzati di un agente sintetico, ciascuno abbassato al generale di oggi.
+
+    Chiavi sconosciute e stati non validi si scartano; un valore che non e' un dizionario
+    (manopola rotta o scritta a mano) vale come nessun livello memorizzato.
+    """
+    stored = store.setting(setting_key)
+    if not isinstance(stored, dict):
+        return {}
     effective = {}
     for key, value in stored.items():
         if key not in BY_KEY or value not in STATES:
             continue
         effective[key] = _lower_state(value, state(store, None, key))
-    return {
-        "id": ASSISTANT_AGENT_ID,
-        "name": ASSISTANT_AGENT_NAME,
-        "params": {"permessi": effective},
-    }
+    return effective
 
 
 def assistant_levels(store) -> dict[str, str]:
@@ -801,7 +911,8 @@ def set_assistant_levels(store, levels: dict[str, str]) -> dict[str, str]:
     minima come richiesto). Un valore non in `STATES` toglie l'override
     dell'agente per quella capacita' (torna a seguire il generale). Ritorna i
     livelli effettivi risultanti."""
-    own = dict(store.setting(_ASSISTANT_LEVELS_SETTING) or {})
+    stored = store.setting(_ASSISTANT_LEVELS_SETTING)
+    own = dict(stored) if isinstance(stored, dict) else {}
     for key, value in levels.items():
         if key not in BY_KEY:
             continue
@@ -811,6 +922,182 @@ def set_assistant_levels(store, levels: dict[str, str]) -> dict[str, str]:
             own.pop(key, None)
     store.set_setting(_ASSISTANT_LEVELS_SETTING, own)
     return assistant_levels(store)
+
+
+# --------------------------------------------- gestore `ryzhuk-session-manager`
+#
+# Spec ambienti e sessioni, sezione 4: il gestore delle sessioni e' un agente
+# sintetico come l'assistente (id fisso, niente riga in `agents`), con i suoi
+# livelli nella manopola `agent_permessi.ryzhuk-session-manager` e lo stesso
+# livello effettivo = min(memorizzato, generale). In piu' ha limiti fissi che
+# nessuna manopola alza: niente eliminazioni, niente input ai terminali, niente
+# comandi su se stesso; i segreti al massimo come proposta.
+
+MANAGER_AGENT_ID = "ryzhuk-session-manager"
+MANAGER_AGENT_NAME = "Gestore delle sessioni"
+_MANAGER_LEVELS_SETTING = "agent_permessi." + MANAGER_AGENT_ID
+
+# Tetti fissi per attore: la capacita' non supera mai questo livello, qualunque sia la
+# manopola. Il capo non ha tetti (e' lui che approva).
+_FIXED_LIMITS: dict[str, dict[str, str]] = {
+    "regia": {
+        "gestore_controllo": OFF,  # «solo il capo» (spec 5)
+        "ambienti_segreti": ASK,  # «chiedi, sempre»
+        "fuori_recinto": ASK,  # «chiedi, sempre, a ogni avvio»
+    },
+    "gestore": {
+        "ambienti_elimina": OFF,
+        "sessioni_input": OFF,
+        "gestore_controllo": OFF,
+        "ambienti_segreti": ASK,
+        "fuori_recinto": ASK,
+    },
+}
+
+
+def _apply_limits(store, agent: dict, limits: dict[str, str]) -> dict:
+    """L'agente con i tetti fissi scritti nei suoi livelli, cosi' `state()` li rispetta."""
+    levels = dict((agent.get("params") or {}).get("permessi") or {})
+    for key, ceiling in limits.items():
+        levels[key] = _lower_state(state(store, agent, key), ceiling)
+    return {**agent, "params": {**(agent.get("params") or {}), "permessi": levels}}
+
+
+def manager_agent(store) -> dict:
+    """L'agente sintetico del gestore: livelli effettivi e tetti fissi gia' applicati."""
+    agent = {
+        "id": MANAGER_AGENT_ID,
+        "name": MANAGER_AGENT_NAME,
+        "params": {"permessi": _effective_levels(store, _MANAGER_LEVELS_SETTING)},
+    }
+    return _apply_limits(store, agent, _FIXED_LIMITS["gestore"])
+
+
+# ------------------------------------------------------------------ authorize
+#
+# Spec ambienti e sessioni, sezione 4: tre attori, tre strade. Ogni servizio di
+# ambienti e sessioni chiama `authorize` come prima istruzione.
+#   capo     nessun Gate (e' lui che approva): scrive il registro e basta;
+#   regia    freno e pausa (tranne lettura, stop e congela), poi sempre `Gate.check` con i
+#            livelli di `assistant_agent` e i tetti fissi; ogni riga ha attore «regia»;
+#   gestore  mai `Gate.check` ne' `Gate.ask`: freno e pausa, poi `Gate.allows`;
+#            «chiedi» diventa una proposta (`ProposalRequired`), mai un'attesa.
+# Il dettaglio va redatto da chi chiama, come per `Gate.check`.
+
+ACTOR_KINDS = ("capo", "regia", "gestore")
+
+
+@dataclass(frozen=True)
+class Actor:
+    """Chi chiede l'azione. Un attore sconosciuto non nasce."""
+
+    kind: str
+
+    def __post_init__(self) -> None:
+        if self.kind not in ACTOR_KINDS:
+            raise ValueError("attore sconosciuto: servono capo, regia o gestore")
+
+
+class ProposalRequired(Exception):
+    """Il gestore non decide da solo: l'azione diventa una proposta per il capo."""
+
+    def __init__(self, capability: str, detail: str, agent: dict) -> None:
+        self.capability = capability
+        self.detail = detail
+        self.agent = agent
+        super().__init__(f"«{_label(capability)}»: il gestore propone, decide il capo")
+
+
+# Con il freno generale o la pausa S14b la regia puo' ancora guardare e fermare (spec 6.1, 7
+# e criterio 35); ogni altra azione e' bloccata. `sessioni_congela` resta bloccata perche'
+# comprende scongela, che farebbe ripartire processi (si separano in AS6). La ripresa passa da
+# `sessioni_controllo`: il servizio delle sessioni la blocca con `Gate.may_start` (AS4a).
+_BRAKE_FREE = frozenset(
+    {
+        "ambienti_lettura",
+        "sessioni_lettura",
+        "gestore_lettura",
+        "sessioni_controllo",
+    }
+)
+
+
+def _stopped(gate, agent_id: str) -> str:
+    """Il motivo del fermo (freno generale o pausa dell'agente), oppure vuoto."""
+    if gate.paused():
+        return "il freno e' tirato dal pannello"
+    agent_paused = getattr(gate, "agent_paused", None)
+    if agent_paused is not None and agent_paused(agent_id):
+        if agent_id == MANAGER_AGENT_ID:
+            return "il gestore e' in pausa"
+        return "la regia e' in pausa"
+    return ""
+
+
+def _label(key: str) -> str:
+    capability = BY_KEY.get(key)
+    return capability.label if capability else key
+
+
+def authorize(store, gate, actor: Actor | None, capability: str, detail: str = "") -> None:
+    """Lascia passare l'azione, oppure alza `Denied` (o `ProposalRequired` per il gestore).
+
+    Scrive sempre una riga nel registro firmato, anche per i rifiuti.
+    """
+    from .gate import Denied  # gate importa questo modulo: import tardivo
+
+    detail = "" if detail is None else str(detail)
+    key = capability if isinstance(capability, str) else ""
+    kind = actor.kind if isinstance(actor, Actor) else ""
+    agent: dict | None = None
+    if kind == "regia":
+        agent = _apply_limits(store, assistant_agent(store), _FIXED_LIMITS["regia"])
+    elif kind == "gestore":
+        agent = manager_agent(store)
+    ledger_actor = kind or "sconosciuto"
+
+    def refuse(why: str) -> Denied:
+        store.note_action(key or "(nessuna)", "rifiutato", agent, detail, why, actor=ledger_actor)
+        return Denied(f"«{_label(key)}» non e' concesso: {why}")
+
+    if not kind:
+        raise refuse("attore sconosciuto")
+    known = BY_KEY.get(key)
+    if known is None:
+        raise refuse("capacita' sconosciuta")
+    if not known.ready:
+        raise refuse(known.why or "non ancora disponibile")
+
+    if kind == "capo":
+        store.note_action(key, "fatto", None, detail, actor="capo")
+        return
+
+    ceiling = _FIXED_LIMITS[kind].get(key)
+    if ceiling == OFF:
+        raise refuse("questa azione non e' concessa a " + kind)
+
+    if kind == "regia":
+        if key not in _BRAKE_FREE:
+            stopped = _stopped(gate, ASSISTANT_AGENT_ID)
+            if stopped:
+                raise refuse(stopped)
+        gate.check(agent, key, detail, actor="regia")
+        return
+
+    stopped = _stopped(gate, MANAGER_AGENT_ID)
+    if stopped:
+        raise refuse(stopped)
+    level = gate.allows(agent, key)
+    level = level if level in STATES else OFF
+    if ceiling is not None:
+        level = _lower_state(level, ceiling)
+    if level == ON:
+        store.note_action(key, "fatto", agent, detail, actor="gestore")
+        return
+    if level == ASK:
+        store.note_action(key, "proposta", agent, detail, "decide il capo", actor="gestore")
+        raise ProposalRequired(key, detail, agent or {})
+    raise refuse("il permesso e' spento nel pannello")
 
 
 def panel(store, agents: list[dict]) -> dict:

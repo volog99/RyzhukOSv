@@ -1,6 +1,6 @@
 # Mappa delle connessioni — spec di design (10/12/2026)
 
-Stato: **da approvare**. L'idea e l'anteprima sono approvate dal capo; il disegno qui sotto no, e non ha nessuna domanda aperta; le decisioni del 10/12/2026 sono nella sezione 12. Fase 3 del flusso (solo documenti, niente codice). Fonte dell'elenco dei nodi: `docs/superpowers/specs/2026-12-09-progetti-uscite.md` (A1-A9, B1-B13).
+Stato: **approvata dal capo l'11/12/2026**. L'idea e l'anteprima sono approvate dal capo; il disegno qui sotto no, e non ha nessuna domanda aperta; le decisioni del 10/12/2026 sono nella sezione 12. Fase 3 del flusso (solo documenti, niente codice). Fonte dell'elenco dei nodi: `docs/superpowers/specs/2026-12-09-progetti-uscite.md` (A1-A9, B1-B13).
 
 ## 1. Scopo e scelte del capo
 
