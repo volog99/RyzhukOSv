@@ -26,6 +26,12 @@ from ryzhuk_os.long_running_runtime import (
 from ryzhuk_os.no_progress_guard import NoProgressGuard
 from ryzhuk_os.recovery_controller import RecoveryController
 from ryzhuk_os.store import Store
+from tests.test_external_agent_driver import (  # noqa: F401 - fixture del driver S16b
+    _agente,
+    _corri,
+    _visto,
+    banco,
+)
 
 
 class CountingAdapter:
@@ -353,3 +359,12 @@ def test_id_di_sessione_passato_al_parametro_resume_del_driver():
     assert agent_with_resume(agent, "") == agent
     assert agent_with_resume(agent, "a; rm -rf /") == agent
     assert agent_with_resume({}, "sess-1")["params"]["external"]["resume"] == "sess-1"
+
+
+def test_la_cli_finta_riceve_resume_con_l_id_letto(banco, tmp_path):  # noqa: F811 - fixture
+    """Dal registro di Claude Code al driver S16b (non modificato): la CLI riceve `--resume`."""
+    log = _jsonl(tmp_path / "sessione.jsonl", [{"type": "assistant", "sessionId": "sess-finta-2"}])
+    agent = agent_with_resume(_agente(banco["progetto"]), claude_resume_id(log))
+    _corri(banco, "lavora", agent)
+    argv = _visto(banco)["argv"]
+    assert argv[argv.index("--resume") + 1] == "sess-finta-2"
