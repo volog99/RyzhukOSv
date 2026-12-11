@@ -39,10 +39,10 @@ def _problems(tmp_path, rows, agents=""):
 def test_grave_con_controllo_esistente_passa(tmp_path):
     rows = (
         "| 1 | a | Grave | X | Controllo: `tests/test_vero.py` |\n"
-        "| 2 | b | Critico | X | lo ferma `vero.sh` |\n"
-        "| 3 | c | Grave | X | hook `.githooks/pre-push` |\n"
-        "| 4 | d | Grave | X | test `test_esiste` |\n"
-        "| 5 | e | Grave | X | test `test_vero.py::test_esiste` |\n"
+        "| 2 | b | Critico | X | si ferma in `ryzhuk_os/modulo.py`. Controllo: `vero.sh` |\n"
+        "| 3 | c | Grave | X | Controllo: hook `.githooks/pre-push` |\n"
+        "| 4 | d | Grave | X | Controllo: test `test_esiste` |\n"
+        "| 5 | e | Grave | X | Controllo: `test_vero.py::test_esiste` |\n"
         "| 6 | f | Medio | X | solo regola scritta |\n"
     )
     assert _problems(tmp_path, rows) == []
@@ -54,11 +54,26 @@ def test_grave_senza_controllo_e_rosso(tmp_path):
     assert "errori-x1.md:3" in problem and "senza controllo" in problem
 
 
+def test_file_citato_senza_indicazione_controllo_non_conta(tmp_path):
+    rows = (
+        "| 1 | a | Grave | X | lo provano `tests/test_vero.py` e `vero.sh` |\n"
+        "| 2 | b | Critico | X | `vero.sh` qui. Controllo: `ryzhuk_os/modulo.py` |\n"
+    )
+    problems = _problems(tmp_path, rows)
+    assert len(problems) == 2 and all("senza controllo" in p for p in problems)
+
+
+def test_nessun_controllo_senza_motivo_e_rosso(tmp_path):
+    rows = "| 7 | a | Grave | X | si sta attenti. Nessun controllo |\n"
+    (problem,) = _problems(tmp_path, rows, agents="(errori-x1 7)\n")
+    assert "motivo" in problem
+
+
 def test_nome_citato_inesistente_e_rosso(tmp_path):
     rows = (
-        "| 1 | a | Grave | X | `tests/test_vero.py` e `tests/test_sparito.py` |\n"
-        "| 2 | b | Critico | X | `test_vero.py::test_mai_scritto` |\n"
-        "| 3 | c | Grave | X | `scripts/vero.sh` e `fantasma.py` |\n"
+        "| 1 | a | Grave | X | Controllo: `tests/test_vero.py` e `tests/test_sparito.py` |\n"
+        "| 2 | b | Critico | X | Controllo: `test_vero.py::test_mai_scritto` |\n"
+        "| 3 | c | Grave | X | `fantasma.py`. Controllo: `scripts/vero.sh` |\n"
     )
     problems = [p for p in _problems(tmp_path, rows) if "non esiste" in p]
     assert len(problems) == 3

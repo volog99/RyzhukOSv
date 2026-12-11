@@ -43,8 +43,32 @@ def _body(row: str) -> str:
     return _ROW.sub("", row, count=1).strip()
 
 
+def _number(row: str) -> str:
+    return row.split("|")[1].strip()
+
+
+def _write(path: Path, text: str) -> None:
+    """Sostituzione in un colpo: file temporaneo e `os.replace`."""
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8", newline="\n")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _renumber_refs(text: str, moved: dict[str, str]) -> str:
+    """Riscrive i riferimenti «errori-<tappa> <n>» (come in AGENTS.md) con l'id della voce in `errori.md`."""
+    if not moved:
+        return text
+    alternatives = "|".join(re.escape(k) for k in sorted(moved, key=len, reverse=True))
+    return re.sub(rf"(?<![\w-])({alternatives})(?!\d)", lambda m: moved[m.group(1)], text)
+
+
 def merge(folder: Path = FOLDER) -> int:
     """Accoda le voci dei file per tappa a `errori.md`, li cancella e dice quante voci ha aggiunto.
+
+    I riferimenti «errori-<tappa> <n>» in AGENTS.md diventano «errori <numero nuovo>» prima della cancellazione.
 
     `errori.md` si sostituisce in un colpo (file temporaneo e `os.replace`) e i file per tappa si cancellano solo
     dopo; se una cancellazione fallisce, il giro dopo salta le voci già presenti. Un file senza righe di tabella
@@ -57,8 +81,12 @@ def merge(folder: Path = FOLDER) -> int:
     registry = folder / "errori.md"
     text = registry.read_text(encoding="utf-8")
     top = max((int(n) for n in re.findall(r"^\| (\d+) \|", text, re.M)), default=0)
-    present = {_body(ln) for ln in text.splitlines() if _ROW.match(ln) and not _SKIP.match(ln)}
-    merged, rows = [], []
+    present = {
+        _body(ln): _number(ln) for ln in text.splitlines() if _ROW.match(ln) and not _SKIP.match(ln)
+    }
+    merged: list[Path] = []
+    rows: list[str] = []
+    moved: dict[str, str] = {}
     for p in sorted((f for f in files if f.name != "errori.md"), key=_natural):
         found = _rows(p)
         if not found:
@@ -70,18 +98,19 @@ def merge(folder: Path = FOLDER) -> int:
         merged.append(p)
         for ln in found:
             if _body(ln) not in present:
-                present.add(_body(ln))
+                present[_body(ln)] = str(top + 1 + len(rows))
                 rows.append(ln)
+            old = controlla._entry_id(p, _number(ln))
+            moved[old] = controlla._entry_id(registry, present[_body(ln)])
     if rows:
         new = [_ROW.sub(f"| {top + 1 + i} |", ln, count=1) for i, ln in enumerate(rows)]
-        tmp = registry.with_name(registry.name + ".tmp")
-        try:
-            tmp.write_text(
-                text.rstrip("\n") + "\n" + "\n".join(new) + "\n", encoding="utf-8", newline="\n"
-            )
-            os.replace(tmp, registry)
-        finally:
-            tmp.unlink(missing_ok=True)
+        _write(registry, text.rstrip("\n") + "\n" + "\n".join(new) + "\n")
+    agents = folder.parents[1] / "AGENTS.md"
+    if agents.exists():
+        before = agents.read_text(encoding="utf-8")
+        after = _renumber_refs(before, moved)
+        if after != before:
+            _write(agents, after)
     for p in merged:
         p.unlink()
     return len(rows)

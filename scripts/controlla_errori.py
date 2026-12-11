@@ -85,6 +85,9 @@ def registry_files(folder: Path = FOLDER) -> list[Path]:
 
 SERIOUS = ("Grave", "Critico")
 NO_CHECK = "nessun controllo"
+# solo i nomi dopo «Controllo:» contano come controllo; «Nessun controllo» vuole il motivo dopo
+_MARKER = re.compile(r"(?<!Nessun )\bControllo:")
+_NO_CHECK_REASON = re.compile(r"nessun controllo\W+\w+\W+\w+", re.I)  # almeno due parole di motivo
 CONTROL_DIRS = ("tests", "scripts", ".claude/hooks", ".githooks")
 # un test (`test_x`, `test_x.py`, `x.py::test_y`), un file `.py`/`.sh`/`.ps1`, l'hook `pre-push`, con o senza cartella
 _CITED = re.compile(
@@ -125,8 +128,9 @@ def _entry_id(path: Path, number: str) -> str:
 
 
 def check_controls(paths: list[Path], root: Path = FOLDER.parents[1]) -> list[str]:
-    """Le voci Grave e Critico citano nella Regola un test, uno script o un hook che esiste nel repo, oppure dicono
-    «Nessun controllo» e sono riportate in AGENTS.md (come «errori-s20 6»). Ogni nome citato deve esistere."""
+    """Le voci Grave e Critico citano nella Regola, dopo «Controllo:», un test, uno script o un hook che esiste nel
+    repo, oppure dicono «Nessun controllo» col motivo e sono riportate in AGENTS.md (come «errori-s20 6»). Ogni nome
+    citato, anche prima di «Controllo:», deve esistere."""
     agents_path = root / "AGENTS.md"
     agents = agents_path.read_text(encoding="utf-8") if agents_path.exists() else ""
     problems = []
@@ -138,22 +142,27 @@ def check_controls(paths: list[Path], root: Path = FOLDER.parents[1]) -> list[st
             if len(cols) != len(COLUMNS) or cols[2] not in SERIOUS:
                 continue
             rule, where = cols[4], f"{path}:{n}"
+            marker = _MARKER.search(rule)
+            declared = set(_CITED.findall(rule[marker.end() :])) if marker else set()
             controls = 0
             for token in dict.fromkeys(_CITED.findall(rule)):
                 exists, control = _resolve(token, root)
                 if not exists:
                     problems.append(f"{where}: «{token}» citato nella regola non esiste nel repo")
-                controls += exists and control
+                controls += exists and control and token in declared
             entry = _entry_id(path, cols[0])
             if NO_CHECK in rule.lower():
-                if not re.search(rf"(?<![\w-]){re.escape(entry)}(?!\d)", agents):
+                if not _NO_CHECK_REASON.search(rule):
+                    problems.append(f"{where}: «Nessun controllo» senza motivo (scrivi perché)")
+                elif not re.search(rf"(?<![\w-]){re.escape(entry)}(?!\d)", agents):
                     problems.append(
                         f"{where}: «Nessun controllo» ma la voce non è in AGENTS.md (scrivi «{entry}»)"
                     )
             elif not controls:
                 problems.append(
-                    f"{where}: voce {cols[2]} senza controllo: cita un test, uno script o un hook che esiste "
-                    f"({', '.join(CONTROL_DIRS)}) oppure scrivi «Nessun controllo» e riportala in AGENTS.md"
+                    f"{where}: voce {cols[2]} senza controllo: dopo «Controllo:» cita un test, uno script o un "
+                    f"hook che esiste ({', '.join(CONTROL_DIRS)}) oppure scrivi «Nessun controllo» col motivo e "
+                    "riportala in AGENTS.md"
                 )
     return problems
 

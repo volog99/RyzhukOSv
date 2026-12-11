@@ -51,7 +51,13 @@ fi
 # mypy con baseline solo nei contenitori cloud (CLAUDE_CODE_REMOTE=true) e solo se cambiano file Python: lì i tipi
 # sbagliati tornavano a ogni tappa (voci 34, 70, 77, 93). Sul PC resta in CI (errori-pv3, voce 4).
 if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] && printf '%s\n' "${cambiati[@]}" | grep -q '\.py$'; then
-  $py -m scripts.mypy_baseline || rosso "mypy con baseline (solo cloud)" "$py -m scripts.mypy_baseline, poi correggi i tipi"
+  esito=0
+  $py -m scripts.mypy_baseline || esito=$?
+  if [ "$esito" -eq 2 ]; then
+    rosso "mypy manca o non riesce a girare (codice 2, solo cloud)" "$py -m pip install mypy, poi riprova il push"
+  elif [ "$esito" -ne 0 ]; then
+    rosso "mypy con baseline (solo cloud)" "$py -m scripts.mypy_baseline, poi correggi i tipi"
+  fi
 fi
 
 echo "Controlli prima del push: $(( $(date +%s) - inizio )) s"

@@ -22,13 +22,13 @@ def _git(repo: Path, *args: str) -> None:
     subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
 
 
-def _repo(tmp_path: Path, changed: str) -> Path:
+def _repo(tmp_path: Path, changed: str, fake_mypy: str = _FAKE_MYPY) -> Path:
     repo = tmp_path / "repo"
     (repo / "scripts").mkdir(parents=True)
     (repo / ".githooks").mkdir()
     shutil.copy(HOOK, repo / ".githooks" / "pre-push")
     (repo / "scripts" / "__init__.py").write_text("", encoding="utf-8")
-    (repo / "scripts" / "mypy_baseline.py").write_text(_FAKE_MYPY, encoding="utf-8")
+    (repo / "scripts" / "mypy_baseline.py").write_text(fake_mypy, encoding="utf-8")
     for name in ("controlla_errori", "estratto_errori", "controlla_radice", "controlla_ignorati"):
         (repo / "scripts" / f"{name}.py").write_text(_OK, encoding="utf-8")
     _git(repo, "init", "-q")
@@ -63,6 +63,13 @@ def test_nel_cloud_con_file_python_mypy_gira_e_ferma_il_push(tmp_path):
     r = _push(repo, "true")
     assert (repo / "mypy-lanciato").exists()
     assert r.returncode == 1 and "mypy" in r.stdout
+
+
+def test_nel_cloud_mypy_assente_dice_che_manca_e_non_di_correggere_i_tipi(tmp_path):
+    repo = _repo(tmp_path, "scripts/nuovo.py", _FAKE_MYPY.replace("SystemExit(1)", "SystemExit(2)"))
+    r = _push(repo, "true")
+    assert r.returncode == 1 and "mypy manca" in r.stdout
+    assert "correggi i tipi" not in r.stdout
 
 
 def test_sul_pc_mypy_resta_in_ci(tmp_path):
