@@ -93,7 +93,8 @@ registro contratti); #77 (`store.py`) è unita e #78 non tocca file di questo pi
 - **Vincoli:** `providers.run` (`:1241`) con agente sintetico `kind="api"`, mai un agente vero; `egress.outbound` è già
   dentro `run`; `cost_governor.guard` prima e `settle(details={"task_id": "chat-rapida:<id>"})` dopo; `ask` o `deny` →
   `CostDenied`, il modello non parte; eventi `quickchat.chunk`/`quickchat.cost` solo `{chat_id, seq}`; titolo = primi 60
-  caratteri redatti del primo messaggio, senza modello; `chat_id` di 12 esadecimali; invio al modello e strumenti girano su un thread di sfondo,
+  caratteri redatti del primo messaggio, senza modello; il titolo passa dallo stesso filtro di `append`
+  (`redact` più valori del vault) e la prova del criterio 16 controlla anche il titolo; `chat_id` di 12 esadecimali; invio al modello e strumenti girano su un thread di sfondo,
   mai nel gestore HTTP (`Gate.ask` blocca fino a 120 s, `gate.py:178`).
 - **Rossa:** 404 su `GET .../modelli`; poi segreto finto che arriva redatto al trasporto finto (4), zero chiamate in più per
   il titolo (7), non admin rifiutato, evento senza testo, `POST .../messaggio` che risponde subito
@@ -180,11 +181,11 @@ rimasto.
 | QC1a | | da fare | | |
 | QC1b | | da fare (attende #75) | | |
 | QC2 | | da fare | | |
-| QC3 | | da fare | | |
+| QC3 | | bloccata: ok del capo (punto 3) | | |
 | QC4a | | da fare (attende #75) | | |
-| QC4b | | da fare | | |
-| QC5 | | da fare | | |
-| QC6 | | da fare | | |
+| QC4b | | bloccata: ok del capo (punto 3, 4) | | |
+| QC5 | | bloccata: ok del capo (punto 3, 4) | | |
+| QC6 | | bloccata: ok del capo (punto 3, 4, 5) | | |
 
 ## 6. Rischi aperti
 
@@ -194,3 +195,5 @@ rimasto.
 | Togliere `detail`/`why` ai non admin cambia pagine esistenti | test del browser in QC4a |
 | La chat legge tutto anche con modello remoto | dichiarato (§6.1, §12 punto 4); redazione e filtro d'uscita |
 | `Ctrl+Maiusc+K` presa dal browser | riserva `Ctrl+/` (§9) |
+
+Le decisioni di spec che bloccano le tappe: `2026-12-11-decisioni-spec-chat-mappa.md`.

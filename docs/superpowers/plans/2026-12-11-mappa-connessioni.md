@@ -284,16 +284,16 @@ CI verde su `main`; prova reale della plancia solo a progetto finito; retrospett
 
 | Tappa | PR | Stato | Token | Durata |
 |---|---|---|---|---|
-| MC0 | | da fare | | |
+| MC0 | | bloccata: ok del capo (punto 1) | | |
 | MC1a | | da fare | | |
 | MC1b | | da fare | | |
 | MC2 | | da fare (attende #75) | | |
 | MC3a | | da fare | | |
-| MC3b | | da fare | | |
-| MC4 | | da fare | | |
-| MC5 | | da fare | | |
-| MC6a | | da fare | | |
-| MC6b | | da fare | | |
+| MC3b | | bloccata: ok del capo (punto 1) | | |
+| MC4 | | bloccata: ok del capo (punto 1) | | |
+| MC5 | | bloccata: ok del capo (punto 2) | | |
+| MC6a | | bloccata: ok del capo (punto 2) | | |
+| MC6b | | bloccata: ok del capo (punto 2) | | |
 
 ## 6. Rischi aperti
 
@@ -303,3 +303,5 @@ CI verde su `main`; prova reale della plancia solo a progetto finito; retrospett
 | CLI esterne, browser e shell non misurabili | scritto in plancia (§6); AS3b li alimenterà |
 | Numero di migrazione conteso con altre tappe | si prende il primo libero alla partenza di MC1 |
 | MC1 troppo piena per un agente | divisa in MC1a (Public Suffix List) e MC1b (misuratore), una PR ciascuna |
+
+Le decisioni di spec che bloccano le tappe: `2026-12-11-decisioni-spec-chat-mappa.md`.
