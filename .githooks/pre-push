@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Controlli da secondi prima del push: una parte di quelli della CI (workflow «quality»), così un rosso ovvio non
-# costa un giro di CI. Niente test, mypy o suite del browser: il PC resta libero.
+# costa un giro di CI. Niente test né suite del browser; mypy solo nel cloud (sotto): il PC resta libero.
 # Adattato da SearchJob/.githooks/pre-push (progetto dello stesso autore).
 # Si installa con `scripts/installa-hook.sh`; non si salta con `--no-verify`.
 # RUFF (opzionale) sostituisce il comando di ruff.
@@ -46,6 +46,12 @@ if [ "${#py_files[@]}" -gt 0 ]; then
   # shellcheck disable=SC2086
   $ruff format --check --force-exclude "${py_files[@]}" \
     || rosso "ruff format sui file Python cambiati" "ruff format --check --diff <file>, poi correggi le righe"
+fi
+
+# mypy con baseline solo nei contenitori cloud (CLAUDE_CODE_REMOTE=true) e solo se cambiano file Python: lì i tipi
+# sbagliati tornavano a ogni tappa (voci 34, 70, 77, 93). Sul PC resta in CI (errori-pv3, voce 4).
+if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] && printf '%s\n' "${cambiati[@]}" | grep -q '\.py$'; then
+  $py -m scripts.mypy_baseline || rosso "mypy con baseline (solo cloud)" "$py -m scripts.mypy_baseline, poi correggi i tipi"
 fi
 
 echo "Controlli prima del push: $(( $(date +%s) - inizio )) s"

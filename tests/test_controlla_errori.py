@@ -1,0 +1,79 @@
+"""Controllo del registro degli errori: le voci Grave e Critico citano un controllo che esiste davvero."""
+
+import importlib.util
+from pathlib import Path
+
+_spec = importlib.util.spec_from_file_location(
+    "controlla_errori", Path(__file__).resolve().parents[1] / "scripts" / "controlla_errori.py"
+)
+assert _spec and _spec.loader
+ce = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ce)
+
+HEADER = "| # | Errore | Gravità | Fase/Task | Regola applicata |\n|---|---|---|---|---|\n"
+
+
+def _repo(tmp_path: Path, rows: str, agents: str = "") -> Path:
+    folder = tmp_path / "docs" / "ottimizzazione"
+    folder.mkdir(parents=True)
+    (folder / "errori-x1.md").write_text(HEADER + rows, encoding="utf-8")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_vero.py").write_text(
+        "def test_esiste():\n    pass\n", encoding="utf-8"
+    )
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "vero.sh").write_text("", encoding="utf-8")
+    (tmp_path / ".githooks").mkdir()
+    (tmp_path / ".githooks" / "pre-push").write_text("", encoding="utf-8")
+    (tmp_path / "ryzhuk_os").mkdir()
+    (tmp_path / "ryzhuk_os" / "modulo.py").write_text("", encoding="utf-8")
+    (tmp_path / "AGENTS.md").write_text(agents, encoding="utf-8")
+    return folder
+
+
+def _problems(tmp_path, rows, agents=""):
+    folder = _repo(tmp_path, rows, agents)
+    return ce.check_controls(ce.registry_files(folder), tmp_path)
+
+
+def test_grave_con_controllo_esistente_passa(tmp_path):
+    rows = (
+        "| 1 | a | Grave | X | Controllo: `tests/test_vero.py` |\n"
+        "| 2 | b | Critico | X | lo ferma `vero.sh` |\n"
+        "| 3 | c | Grave | X | hook `.githooks/pre-push` |\n"
+        "| 4 | d | Grave | X | test `test_esiste` |\n"
+        "| 5 | e | Grave | X | test `test_vero.py::test_esiste` |\n"
+        "| 6 | f | Medio | X | solo regola scritta |\n"
+    )
+    assert _problems(tmp_path, rows) == []
+
+
+def test_grave_senza_controllo_e_rosso(tmp_path):
+    rows = "| 1 | a | Grave | X | si sta attenti, vedi `ryzhuk_os/modulo.py` |\n"
+    (problem,) = _problems(tmp_path, rows)
+    assert "errori-x1.md:3" in problem and "senza controllo" in problem
+
+
+def test_nome_citato_inesistente_e_rosso(tmp_path):
+    rows = (
+        "| 1 | a | Grave | X | `tests/test_vero.py` e `tests/test_sparito.py` |\n"
+        "| 2 | b | Critico | X | `test_vero.py::test_mai_scritto` |\n"
+        "| 3 | c | Grave | X | `scripts/vero.sh` e `fantasma.py` |\n"
+    )
+    problems = [p for p in _problems(tmp_path, rows) if "non esiste" in p]
+    assert len(problems) == 3
+    assert "tests/test_sparito.py" in problems[0]
+    assert "test_mai_scritto" in problems[1]
+    assert "fantasma.py" in problems[2]
+
+
+def test_nessun_controllo_solo_se_riportato_in_agents(tmp_path):
+    rows = "| 7 | a | Grave | X | Nessun controllo: revisione a mano |\n"
+    (problem,) = _problems(tmp_path, rows)
+    assert "AGENTS.md" in problem and "errori-x1 7" in problem
+    assert _problems(tmp_path / "b", rows, agents="- regola a mano (errori-x1 7)\n") == []
+
+
+def test_registro_reale_in_ordine():
+    root = Path(__file__).resolve().parents[1]
+    assert ce.check_controls(ce.registry_files(), root) == []
