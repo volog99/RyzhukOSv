@@ -70,10 +70,12 @@ class SessionState(str, Enum):
 S = SessionState
 SESSION_TRANSITIONS: dict[SessionState, frozenset[SessionState]] = {
     S.QUEUED: frozenset({S.STARTING, S.CLOSED}),
-    S.STARTING: frozenset({S.RUNNING, S.FAILED}),
+    S.STARTING: frozenset({S.RUNNING, S.FAILED, S.QUOTA_EXHAUSTED}),
     S.RUNNING: frozenset({S.PAUSED, S.FROZEN, S.STOPPING, S.FAILED, S.QUOTA_EXHAUSTED}),
     S.PAUSED: frozenset({S.RUNNING, S.STOPPING, S.QUEUED}),
-    S.QUOTA_EXHAUSTED: frozenset({S.QUEUED}),
+    # con la coppia di ripiego si chiude (closed, o stopping se il processo e' vivo);
+    # senza ripiego attende il rinnovo della quota e torna in coda (spec sezione 3, R8)
+    S.QUOTA_EXHAUSTED: frozenset({S.QUEUED, S.CLOSED, S.STOPPING}),
     S.FROZEN: frozenset({S.RUNNING, S.STOPPING}),
     S.STOPPING: frozenset({S.STOPPED}),
     S.STOPPED: frozenset({S.RESUMABLE, S.CLOSED}),

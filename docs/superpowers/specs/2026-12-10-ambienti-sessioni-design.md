@@ -81,7 +81,8 @@ Ambiente:  creating -> ready <-> in_use ; creating|ready|in_use -> broken ; read
            (deleted solo da archived, con ok del capo; in_use non si cancella)
 Sessione:  queued -> starting -> running <-> paused(turn) ; running <-> frozen ; paused -> queued ;
            running|paused|frozen -> stopping -> stopped ; starting|running -> failed ; queued -> closed ;
-           running -> quota_esaurita (R8, sezione 8) -> queued all'orario di riprendi_dopo ;
+           starting|running -> quota_esaurita (R8, sezione 8) ; quota_esaurita -> stopping|closed se esiste la coppia di ripiego ;
+           quota_esaurita -> queued all'orario di riprendi_dopo, solo senza ripiego (si attende il rinnovo della quota) ;
            stopped|failed -> resumable (nativa se native_session_id, altrimenti di riserva, sezione 7) -> queued ; stopped|failed -> closed
 ```
 
