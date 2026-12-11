@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ryzhuk_os.contracts.work_order import WorkOrderStatus
 from ryzhuk_os.contracts.workflow import WorkflowTransition
-from ryzhuk_os.durable import PolicyError, WorkflowEngine
+from ryzhuk_os.durable import MARCA_ESITO_MISSIONE, PolicyError, WorkflowEngine, replay
 from ryzhuk_os.mission import Limits
 from ryzhuk_os.mission_contracts import update_from_mission_result, work_order_for_mission
 from ryzhuk_os.store import Store
@@ -67,6 +67,54 @@ class MissionResultApplyTest(unittest.TestCase):
         self.assertEqual(salvato.status, WorkOrderStatus.CLOSED)
         self.assertEqual(salvato.return_to, "")
         self.assertIn("finita", salvato.reviews)
+        # Niente salvataggio diretto: ritorno guardato a draft, poi l'esito marcato.
+        workflow = self.store.contracts.workflow_store()
+        passi = workflow.transitions(order.id)
+        self.assertEqual([p.target_status for p in passi], ["waiting_input", "draft", "closed"])
+        self.assertIn(MARCA_ESITO_MISSIONE, passi[-1].evidence)
+        self.assertEqual(replay(workflow, order.id, "draft"), "closed")
+        self.assertEqual(workflow.latest_checkpoint(order.id).status, "closed")
+
+    def test_errore_da_bozza_scritto_come_esito_marcato(self):
+        order = self.crea("missione-fallita")
+        update_from_mission_result(self.store.contracts, order.id, {}, error="servizio giu'")
+        salvato = self.store.contracts.get("work-order", order.id)
+        self.assertEqual(salvato.status, WorkOrderStatus.FAILED)
+        workflow = self.store.contracts.workflow_store()
+        passi = workflow.transitions(order.id)
+        self.assertEqual([p.target_status for p in passi], ["failed"])
+        self.assertIn(MARCA_ESITO_MISSIONE, passi[0].evidence)
+        self.assertEqual(replay(workflow, order.id, "draft"), "failed")
+        # Il marcatore vale solo da draft: un replay da un altro stato lo rifiuta.
+        with self.assertRaises(PolicyError):
+            replay(workflow, order.id, "clarified")
+
+    def test_marcatore_esito_rifiutato_in_apply(self):
+        order = self.crea("missione-marcata")
+        engine = WorkflowEngine(self.store.contracts.workflow_store(), self.store.contracts)
+        with self.assertRaises(PolicyError):
+            engine.apply(
+                order,
+                passo(order.id, "cancelled", reason="x", evidence=(MARCA_ESITO_MISSIONE,)),
+            )
+        with self.assertRaises(PolicyError):
+            engine.esito_missione(
+                engine.apply(order, passo(order.id, "clarified")), "closed", "fatto"
+            )
+
+    def test_altri_casi_rifiutati_senza_salvataggio(self):
+        order = self.crea("missione-avanti")
+        engine = WorkflowEngine(self.store.contracts.workflow_store(), self.store.contracts)
+        avanti = engine.apply(order, passo(order.id, "clarified"))
+        for risultato, errore in (({"why": "finita"}, ""), ({}, "rotta")):
+            with self.subTest(errore=errore):
+                with self.assertRaises(PolicyError):
+                    update_from_mission_result(
+                        self.store.contracts, order.id, risultato, error=errore
+                    )
+                salvato = self.store.contracts.get("work-order", order.id)
+                self.assertEqual(salvato.status, WorkOrderStatus.CLARIFIED)
+                self.assertEqual(salvato.revision, avanti.revision)
 
     def test_risultato_vuoto_e_ordine_assente(self):
         order = self.crea("missione-vuota")

@@ -7,6 +7,7 @@ import unittest
 import uuid
 from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 from ryzhuk_os.contracts.common import ContractConflict
 from ryzhuk_os.contracts.work_order import (
@@ -283,6 +284,112 @@ class RiavvolgimentoTest(unittest.TestCase):
         order = self.avanza(order, "queued", "running", "self_checked", "independent_review")
         rifatto = self.engine.apply(order, passo(order.id, "running"))
         self.assertEqual(rifatto.status, WorkOrderStatus.RUNNING)
+
+    def lavoro_avviato(self, oid):
+        return self.avanza(
+            self.crea(id=oid),
+            "clarified",
+            "scoped",
+            "risk_assessed",
+            "planned",
+            "approved",
+            "queued",
+            "running",
+        )
+
+    def stato(self, oid):
+        return self.store.contracts.get("work-order", oid).status.value
+
+    def test_secondo_riavvolgimento_non_aggira_l_ok(self):
+        order = self.lavoro_avviato("wo-aggira")
+        tornato = self.engine.riavvolgi(order, "planned", "cambio di decisione", "capo")
+        # Da planned il lavoro non e' avviato: il secondo riavvolgimento non chiede
+        # l'ok, ma la richiesta del primo resta pendente.
+        tornato = self.engine.riavvolgi(tornato, "scoped", "si rifa la spec", "capo")
+        with self.assertRaises(PolicyError):
+            self.engine.apply(tornato, passo(order.id, "risk_assessed"))
+        ok = self.engine.apply(tornato, passo(order.id, "risk_assessed", evidence=("ok-capo",)))
+        self.assertEqual(self.avanza(ok, "planned").status, WorkOrderStatus.PLANNED)
+
+    def test_ferma_figlie_idempotente_e_ritentativi_falliti(self):
+        order = self.lavoro_avviato("wo-padre-2")
+        riprova = self.crea("retry_scheduled", id="wo-figlia-riprova", parent_id=order.id)
+        in_corso = self.crea("running", id="wo-figlia-corso", parent_id=order.id)
+        attesa = self.crea("waiting_dependency", id="wo-figlia-dipende", parent_id=order.id)
+        tornato = self.engine.riavvolgi(order, "planned", "cambio di decisione", "capo")
+        self.assertEqual(self.stato(riprova.id), "failed")
+        self.assertEqual(self.stato(in_corso.id), "compensating")
+        revisioni = {
+            oid: self.store.contracts.get("work-order", oid).revision
+            for oid in (riprova.id, in_corso.id, attesa.id)
+        }
+        # Ripresa dopo un arresto: la stessa chiamata non tocca le figlie gia' ferme
+        # e ferma quelle rimaste indietro.
+        rimasta = self.crea("running", id="wo-figlia-rimasta", parent_id=order.id)
+        self.engine.ferma_figlie(tornato, "capo", "ripresa")
+        self.engine.ferma_figlie(tornato, "capo", "ripresa")
+        for oid, revisione in revisioni.items():
+            self.assertEqual(self.store.contracts.get("work-order", oid).revision, revisione)
+        self.assertEqual(self.stato(rimasta.id), "compensating")
+        # Un padre mai riavvolto con un cambio di decisione non ferma niente.
+        altro = self.lavoro_avviato("wo-padre-3")
+        with self.assertRaises(PolicyError):
+            self.engine.ferma_figlie(altro, "capo", "nessun riavvolgimento")
+        senza_ledger = WorkflowEngine(self.store.workflow_store, self.store.contracts)
+        with self.assertRaises(PolicyError):
+            senza_ledger.ferma_figlie(tornato, "capo", "ripresa")
+
+    def test_figlia_non_fermata_con_ledger_rotto(self):
+        order = self.lavoro_avviato("wo-padre-4")
+        rotta = self.crea("running", id="wo-figlia-a", parent_id=order.id)
+        sana = self.crea("running", id="wo-figlia-b", parent_id=order.id)
+        vero_write = self.store.ledger.write
+        vero_apply = self.engine.apply
+
+        def scrivi(action, *args, **kwargs):
+            if action == "workflow.figlia_non_fermata":
+                raise OSError("disco pieno")
+            return vero_write(action, *args, **kwargs)
+
+        def applica(target, step, **kwargs):
+            if target.id == rotta.id:
+                raise PolicyError("figlia bloccata")
+            return vero_apply(target, step, **kwargs)
+
+        with mock.patch.object(self.store.ledger, "write", side_effect=scrivi):
+            with mock.patch.object(self.engine, "apply", side_effect=applica):
+                tornato = self.engine.riavvolgi(order, "planned", "cambio di decisione", "capo")
+        self.assertEqual(tornato.status, WorkOrderStatus.PLANNED)
+        self.assertEqual(self.stato(rotta.id), "running")
+        self.assertEqual(self.stato(sana.id), "compensating")
+
+    def test_ledger_corto_anche_con_attore_lungo(self):
+        order = self.lavoro_avviato("wo-lungo")
+        self.engine.riavvolgi(order, "scoped", "x" * 5000, "a" * 5000 + SEGRETO)
+        riga = self.righe_ledger()[0]
+        self.assertLess(len(riga["detail"]), 600)
+        self.assertLessEqual(len(riga["why"]), 300)
+        self.assertNotIn(SEGRETO, json.dumps(riga))
+
+    def test_rifacimento_non_riusa_l_esecuzione_vecchia(self):
+        ws = self.store.workflow_store
+        order = self.lavoro_avviato("wo-rifai")
+        primo, nuovo = ws.begin_work_execution(order.id)
+        self.assertTrue(nuovo)
+        self.assertFalse(ws.begin_work_execution(order.id)[1])
+        # Giro di revisione: il rifacimento parte con un'esecuzione nuova.
+        order = self.avanza(order, "self_checked", "independent_review", "running")
+        secondo, nuovo = ws.begin_work_execution(order.id)
+        self.assertTrue(nuovo)
+        self.assertNotEqual(secondo.id, primo.id)
+        # Riavvolgimento: anche le esecuzioni invalidate non si riusano.
+        order = self.engine.riavvolgi(order, "planned", "cambio di decisione", "capo")
+        order = self.avanza(order, "approved", evidence=("ok-capo",))
+        self.assertIsNone(ws.current_work_execution(order.id))
+        order = self.avanza(order, "queued", "running")
+        terzo, nuovo = ws.begin_work_execution(order.id)
+        self.assertTrue(nuovo)
+        self.assertNotIn(terzo.id, {primo.id, secondo.id})
 
 
 if __name__ == "__main__":
