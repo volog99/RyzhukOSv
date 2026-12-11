@@ -27,7 +27,7 @@ locali. Dettagli nel quaderno.
    MZ0b (PR #70); retrospettiva in `docs/ottimizzazione/fondamenta.md`. Prossimi passi:
    - motore: MZ1, MZ2 e MZ3 aspettano lo spec figlio; le tappe seguenti vanno nell'ordine del piano;
    - ambienti: AS1 (aspetta PG2), poi AS2 e seguenti; AS-T2 dopo AS1, AS3b e AS4b;
-   - prima di AS1 e AS4a: la domanda sulle transizioni mancanti (quaderno).
+   - ~~prima di AS1 e AS4a: la domanda sulle transizioni mancanti~~ chiusa con la decisione 19.1 (PR #76).
 
 ## Rischi della prima CI
 - Controlli attesi: 8, confermato sulla PR #3 (4 versioni di Python per push e pull_request, un solo workflow
