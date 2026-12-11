@@ -324,6 +324,21 @@ def test_grafo_accetta_dizionari_annidati():
     )
     assert copia == grafo()
     with pytest.raises(ContractValidationError):
-        ConnectionGraph(generated_at="x", nodes=({"nodeId": 1},))
+        ConnectionGraph(generated_at="2026-12-11T10:00:00Z", nodes=({"nodeId": 1},))
     with pytest.raises(ContractValidationError):
-        ConnectionGraph(generated_at="x", nodes="nodo")
+        ConnectionGraph(generated_at="2026-12-11T10:00:00Z", nodes="nodo")
+
+
+@pytest.mark.parametrize(
+    "istante",
+    [
+        "2026-12-11T10:00:00Z",
+        "2026-12-11T10:00:00.1Z",
+        "2026-12-11T10:00:00.12345+02:00",
+        "2026-12-11T10:00:00.123456-05:30",
+    ],
+)
+def test_date_ammesse_anche_con_frazioni_corte(istante):
+    t = tick(at=istante)
+    valida("connection-tick", t.to_dict())
+    assert t.at == istante

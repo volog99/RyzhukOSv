@@ -63,6 +63,13 @@ def _id(nome: str, valore: Any) -> str:
     return valore
 
 
+_FRAZIONE = re.compile(r"\.(\d{1,6})")
+
+
+def _sei_cifre(trovato: re.Match) -> str:
+    return "." + trovato.group(1).ljust(6, "0")
+
+
 def _istante(nome: str, valore: Any, vuoto: bool = False) -> str:
     """Data e ora ISO 8601 con fuso (`Z` o `+hh:mm`); vuoto solo se ammesso."""
     if vuoto and (valore is None or valore == ""):
@@ -70,7 +77,8 @@ def _istante(nome: str, valore: Any, vuoto: bool = False) -> str:
     if not isinstance(valore, str) or not ISTANTE.fullmatch(valore):
         raise errore(f"{nome}: serve data e ora ISO 8601 con fuso")
     try:
-        datetime.fromisoformat(valore.replace("Z", "+00:00"))
+        # Python 3.10 legge solo frazioni di 3 o 6 cifre: si portano a 6 (zeri a destra)
+        datetime.fromisoformat(_FRAZIONE.sub(_sei_cifre, valore.replace("Z", "+00:00")))
     except ValueError:
         raise errore(f"{nome}: data e ora non valide") from None
     return valore
