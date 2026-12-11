@@ -43,6 +43,17 @@ _LINK_TAGS = frozenset(
 )
 
 
+# File OneDrive (o altro cloud) non scaricato: leggerlo lo scaricherebbe. Si firma, non si legge.
+# Il tag di reparse cloud da solo non basta: un file gia' scaricato lo tiene.
+_OFFLINE_ATTRIBUTES = 0x400000 | 0x40000 | 0x1000  # RECALL_ON_DATA_ACCESS, RECALL_ON_OPEN, OFFLINE
+OFFLINE_DIFF = "(file non scaricato dal cloud: diff omesso)\n"
+
+
+def _offline(info) -> bool:
+    """Il file sta solo online (attributi di Windows; altrove sempre False)."""
+    return bool(getattr(info, "st_file_attributes", 0) & _OFFLINE_ATTRIBUTES)
+
+
 def _entries(folder: Path) -> list:
     return list(os.scandir(folder))
 
@@ -162,9 +173,10 @@ class WorktreeObserver:
     def _skip(self, name: str) -> bool:
         return refused_part(name) or is_sensitive(name)
 
-    def _walk(self) -> tuple[dict[str, Signature], bool]:
-        """I file del worktree e se la scansione e' parziale (fermata a MAX_FILES)."""
+    def _walk(self) -> tuple[dict[str, Signature], bool, set[str]]:
+        """I file del worktree, se la scansione e' parziale (MAX_FILES) e i file solo online."""
         found: dict[str, Signature] = {}
+        offline: set[str] = set()
         stack = [self.root]
         while stack:
             folder = stack.pop()
@@ -174,7 +186,7 @@ class WorktreeObserver:
                 continue
             for entry in entries:
                 if len(found) >= MAX_FILES:
-                    return found, True
+                    return found, True, offline
                 if self._skip(entry.name) or _is_link(entry):
                     continue
                 if entry.is_dir(follow_symlinks=False):
@@ -187,7 +199,9 @@ class WorktreeObserver:
                         continue
                     rel = Path(entry.path).relative_to(self.root).as_posix()
                     found[rel] = (info.st_mtime_ns, info.st_size)
-        return found, False
+                    if _offline(info):
+                        offline.add(rel)
+        return found, False, offline
 
     def _text(self, rel: str) -> str | None:
         """Il testo del file, o None se binario, troppo grande o illeggibile."""
@@ -226,7 +240,7 @@ class WorktreeObserver:
             info = (self.root / rel).stat()
         except OSError:
             info = None
-        text = self._text(rel) if info is not None else None
+        text = self._text(rel) if info is not None and not _offline(info) else None
         with self._lock:
             self._expected.pop(rel, None)
             if info is None:
@@ -238,7 +252,7 @@ class WorktreeObserver:
 
     def poll(self) -> list[str]:
         """Una scansione: pubblica i cambi e ne restituisce i percorsi (la prima e' la base)."""
-        current, partial = self._walk()
+        current, partial, offline = self._walk()
         now = self._clock()
         with self._lock:
             self._expected = {k: v for k, v in self._expected.items() if v > now}
@@ -252,7 +266,10 @@ class WorktreeObserver:
                 if current.get(rel) != self._signatures.get(rel) and (rel in current or not partial)
             }
             olds = {rel: self._texts.get(rel) if sig else "" for rel, sig in seen.items()}
-        news = {rel: self._text(rel) if rel in current else "" for rel in seen}  # fuori dal lock
+        news = {  # fuori dal lock; i file solo online non si leggono
+            rel: (None if rel in offline else self._text(rel)) if rel in current else ""
+            for rel in seen
+        }
         changes: list[tuple[str, str]] = []
         with self._lock:
             for rel, sig in seen.items():
@@ -267,9 +284,11 @@ class WorktreeObserver:
                     self._forget(rel)
                 if first or (partial and sig is None) or rel in self._expected:
                     continue  # parziale: un file mai visto entra nella base senza evento
-                if (old is None and new is None) or old == new:
+                if rel in offline:
+                    diff = f"--- {rel}\n+++ {rel}\n{OFFLINE_DIFF}"
+                elif (old is None and new is None) or old == new:
                     continue
-                if old is None or new is None:
+                elif old is None or new is None:
                     diff = f"--- {rel}\n+++ {rel}\n(file binario o troppo grande: diff omesso)\n"
                 else:
                     diff = _unified(rel, old, new)

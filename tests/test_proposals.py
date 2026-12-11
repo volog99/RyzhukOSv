@@ -7,15 +7,17 @@ Ogni azione lascia una riga nel registro firmato. Niente rete, niente programmi 
 from __future__ import annotations
 
 import hashlib
+import json
 import sys
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from ryzhuk_os import permissions
-from ryzhuk_os.edit_proposals import ProposalDesk, ProposalError
+from ryzhuk_os.edit_proposals import PROPOSALS_FILE, ProposalDesk, ProposalError
 from ryzhuk_os.event_buffer import squad_event_problems
 from ryzhuk_os.gate import Denied, Gate
 from ryzhuk_os.native_edit import (
@@ -121,7 +123,7 @@ def test_ciclo_completo_hash_e_registro(setup):
     assert ("codice", "proposta") in _righe(store)
     assert _righe(store).count(("codice", "approvato")) == 2
     stati = [e["state"] for e in events if e["kind"] == "edit.proposal"]
-    assert stati == ["open", "accepted", "applied"]
+    assert stati == ["open", "accepted", "applied", "rolled_back"]
     assert all(squad_event_problems(e) == [] for e in events)
 
 
@@ -479,3 +481,229 @@ def test_nomi_corti_veri_su_windows(setup):
         desk.propose_write(
             agent=AGENTE, work_order_id="wo-1", path=corto, text="x\n", expected_sha256=None
         )
+
+
+# -- S15b parte B1: alias rifiutati nel registro --------------------------------
+
+
+@pytest.mark.parametrize("alias", ["ENV~1:x", "ENV~1.", ".env:x", "GIT~1/config"])
+def test_alias_rifiutato_lascia_riga_nel_registro(setup, monkeypatch, alias):
+    work, store, _gate, desk, events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    (work / "ENV~1").write_text("TOKEN=segreto\n", encoding="utf-8")
+    (work / "GIT~1").mkdir()
+    (work / "GIT~1" / "config").write_text("[core]\n", encoding="utf-8")
+    _finto_8_3(monkeypatch, {"ENV~1": ".env", "GIT~1": ".git"})
+    with pytest.raises(NativeEditError):
+        desk.propose_write(
+            agent=AGENTE, work_order_id="wo-1", path=alias, text="x\n", expected_sha256=None
+        )
+    assert desk.proposals() == [] and events == []
+    assert _righe(store) == [("codice", "rifiutato")]
+    assert all("segreto" not in str(r) for r in store.ledger.read(limit=50))
+
+
+# -- S15b parte B1: proposte persistenti e stato rolled_back ----------------------
+
+
+def _riavvia(desk: ProposalDesk, events: list | None = None) -> ProposalDesk:
+    """Un desk nuovo sullo stesso editor: come la plancia dopo un riavvio."""
+    return ProposalDesk(
+        desk.editor,
+        gate=desk.gate,
+        squad_id=desk.squad_id,
+        publish=(events.append if events is not None else lambda _e: None),
+    )
+
+
+def _archivio(work: Path) -> Path:
+    return work / STATE_DIR / PROPOSALS_FILE
+
+
+def test_rollback_pubblica_rolled_back_valido(setup):
+    _work, store, _gate, desk, events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = _proponi(desk)
+    desk.apply(proposta.id)
+    desk.rollback(proposta.id, actor="capo")
+    stati = [e["state"] for e in events if e["kind"] == "edit.proposal"]
+    assert stati == ["open", "accepted", "applied", "rolled_back"]
+    assert all(squad_event_problems(e) == [] for e in events)
+
+
+def test_proposte_tornano_dopo_il_riavvio_con_lo_stesso_stato(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    (work / "b.py").write_text("b = 1\n", encoding="utf-8")
+    applicata = _proponi(desk)
+    respinta = desk.propose_replace(
+        agent=ALTRO, work_order_id="wo-2", path="b.py", search="b = 1", replace="b = 2"
+    )
+    aperta = desk.propose_write(
+        agent=AGENTE, work_order_id="wo-3", path="nuovo.py", text="n\n", expected_sha256=None
+    )
+    desk.apply(applicata.id)
+    desk.reject(respinta.id, why="non serve")
+    assert _archivio(work).is_file()
+
+    dopo = _riavvia(desk)
+    stati = {p.id: (p.state, p.why, p.diff, p.path) for p in dopo.proposals()}
+    assert stati == {p.id: (p.state, p.why, p.diff, p.path) for p in desk.proposals()}
+    assert stati[aperta.id][0] == "open" and stati[respinta.id][:2] == ("rejected", "non serve")
+    # la ricevuta sopravvive: il ripristino funziona dopo il riavvio
+    dopo.rollback(applicata.id, actor="capo")
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 1\n"
+    assert _riavvia(dopo).get(applicata.id).state == "rolled_back"
+
+
+def test_archivio_senza_dati_dell_agente_oltre_il_necessario(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    agente = dict(AGENTE, credentialId="cred-1", system_prompt="istruzioni private")
+    desk.propose_write(
+        agent=agente, work_order_id="wo-1", path="nuovo.py", text="n\n", expected_sha256=None
+    )
+    testo = _archivio(work).read_text(encoding="utf-8")
+    assert "cred-1" not in testo and "istruzioni private" not in testo
+    assert _riavvia(desk).proposals()[0].agent["id"] == "agente-1"
+
+
+def test_proposta_su_segreto_mai_su_disco_neanche_se_entra_in_memoria(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = _proponi(desk)
+    segreta = replace(
+        proposta,
+        id="f" * 32,
+        edit=replace(proposta.edit, path=".env", updated_text="TOKEN=segreto-nuovo\n"),
+    )
+    desk._put(segreta)
+    testo = _archivio(work).read_text(encoding="utf-8")
+    assert "segreto-nuovo" not in testo and ".env" not in testo
+    assert [p.id for p in _riavvia(desk).proposals()] == [proposta.id]
+
+
+def test_apply_interrotto_non_si_riapplica_da_solo(setup):
+    work, store, gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ASK)
+    prima = checkout_hash(work)
+    proposta = _proponi(desk)
+    # il capo non ha ancora risposto: la plancia si riavvia mentre apply aspetta
+    filo = threading.Thread(target=lambda: _prova_apply(desk, proposta.id), daemon=True)
+    filo.start()
+    fine = time.monotonic() + 5
+    while not gate.waiting() and time.monotonic() < fine:
+        time.sleep(0.01)
+    assert desk.get(proposta.id).state == "applying"
+    dopo = _riavvia(desk)
+    assert dopo.get(proposta.id).state == "open"
+    assert checkout_hash(work) == prima
+    gate.answer(gate.waiting()[0]["id"], False)
+    filo.join(5)
+
+
+def _prova_apply(desk: ProposalDesk, proposal_id: str) -> None:
+    try:
+        desk.apply(proposal_id)
+    except Exception:  # noqa: BLE001 - il test guarda lo stato, non l'errore
+        pass
+
+
+@pytest.mark.parametrize("stato", ["accepted", "applying"])
+def test_stato_a_meta_sul_disco_torna_aperto_senza_scrivere(setup, stato):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    prima = checkout_hash(work)
+    proposta = _proponi(desk)
+    dati = json.loads(_archivio(work).read_text(encoding="utf-8"))
+    dati["proposals"][0]["state"] = stato
+    _archivio(work).write_text(json.dumps(dati), encoding="utf-8")
+    dopo = _riavvia(desk)
+    assert dopo.get(proposta.id).state == "open"
+    assert checkout_hash(work) == prima
+
+
+def test_file_scritto_prima_del_crash_non_si_scrive_due_volte(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = _proponi(desk)
+    # la plancia muore dopo la scrittura del file e prima di salvare «applied»
+    desk.editor.apply(proposta.edit, authorize=lambda _p: True)
+    (work / "app.py").write_text("x = 3\n", encoding="utf-8")  # poi il capo lo cambia a mano
+    dopo = _riavvia(desk)
+    assert dopo.get(proposta.id).state == "open"
+    with pytest.raises(EditConflict):
+        dopo.apply(proposta.id)
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 3\n"
+
+
+def _manomesso(dati: dict, campo: str, valore) -> dict:
+    voce = dati["proposals"][0]
+    if campo in ("path", "workspace_id", "updated_text"):
+        voce["edit"][campo] = valore
+    else:
+        voce[campo] = valore
+    return dati
+
+
+@pytest.mark.parametrize(
+    "guasto",
+    [
+        lambda d: "{non json",
+        lambda d: json.dumps([]),
+        lambda d: json.dumps({"version": 99, "proposals": []}),
+        lambda d: json.dumps(_manomesso(d, "path", "../fuori.txt")),
+        lambda d: json.dumps(_manomesso(d, "path", "/etc/passwd")),
+        lambda d: json.dumps(_manomesso(d, "path", ".git/config")),
+        lambda d: json.dumps(_manomesso(d, "path", ".env")),
+        lambda d: json.dumps(_manomesso(d, "workspace_id", "altro")),
+        lambda d: json.dumps(_manomesso(d, "updated_text", 5)),
+        lambda d: json.dumps(_manomesso(d, "state", "sconosciuto")),
+        lambda d: json.dumps(_manomesso(d, "state", "applied")),  # senza ricevuta
+        lambda d: json.dumps(_manomesso(d, "id", "")),
+        lambda d: json.dumps(_manomesso(d, "agent", {})),
+    ],
+)
+def test_archivio_malformato_o_manomesso_errore_in_italiano(setup, guasto):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    _proponi(desk)
+    dati = json.loads(_archivio(work).read_text(encoding="utf-8"))
+    _archivio(work).write_text(guasto(dati), encoding="utf-8")
+    fuori = sorted(p for p in work.parent.rglob("*") if work not in p.parents and p != work)
+    prima = checkout_hash(work)
+    with pytest.raises(ProposalError, match="archivio delle proposte"):
+        _riavvia(desk)
+    assert checkout_hash(work) == prima
+    assert sorted(p for p in work.parent.rglob("*") if work not in p.parents and p != work) == fuori
+
+
+def test_ricevuta_manomessa_non_ripristina_un_altro_file(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = _proponi(desk)
+    desk.apply(proposta.id)
+    dati = json.loads(_archivio(work).read_text(encoding="utf-8"))
+    dati["proposals"][0]["receipt"]["path"] = "altro.py"
+    _archivio(work).write_text(json.dumps(dati), encoding="utf-8")
+    with pytest.raises(ProposalError, match="archivio delle proposte"):
+        _riavvia(desk)
+
+
+def test_due_squadre_sullo_stesso_checkout_non_si_cancellano(setup):
+    work, store, gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    altra = ProposalDesk(desk.editor, gate=gate, squad_id="squadra-2")
+    mia = _proponi(desk)
+    sua = altra.propose_write(
+        agent=ALTRO, work_order_id="wo-9", path="z.py", text="z\n", expected_sha256=None
+    )
+    assert [p.id for p in _riavvia(desk).proposals()] == [mia.id]
+    assert [p.id for p in _riavvia(altra).proposals()] == [sua.id]
+
+
+def test_archivio_proposte_non_confuso_con_i_journal(setup):
+    _work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    _proponi(desk)
+    assert desk.editor.recover() == {}

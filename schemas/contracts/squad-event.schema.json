@@ -99,7 +99,7 @@
       "properties": {
         "kind": {"const": "edit.proposal"},
         "proposal_id": {"$ref": "#/$defs/id"},
-        "state": {"enum": ["open", "accepted", "rejected", "applied"]},
+        "state": {"enum": ["open", "accepted", "rejected", "applied", "rolled_back"]},
         "path": {"type": "string"}
       },
       "required": ["proposal_id", "state"]
