@@ -34,3 +34,6 @@ Prima del piano aggiungere a «Tocca» porte, `domande.py`, migrazione e contrat
 
 ## Correzione della spec figlia (11/12/2026)
 Con la lisciatura (k+1)/(n+2) bastano **3** scelte uguali di fila per p = 0,8 (4/5), non 4. La stima per `chiave` da sola si alimenta poco (una chiave decisa diventa un fatto e la domanda non torna): la spec aggiunge un secondo stimatore, «quanto spesso accetti la consigliata» (sez. 3.3 della spec MZ2).
+
+## Seconda correzione (critica indipendente, 11/12/2026)
+La spec tiene `p` ≤ 0,99 senza minimo (la lisciatura dà già 0,5 a storico vuoto) e **nessuna porta nuova**: il nucleo legge e scrive, il plugin riceve tutto con `ingresso` (sez. 3.4 della spec). Lo storico per stimare `p` sono le risolte di ogni `p`, non la finestra della fascia alta (altrimenti stallo all'avvio).
