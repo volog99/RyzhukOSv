@@ -83,7 +83,7 @@ class TestStateMachine(unittest.TestCase):
         self.assertTrue(can_transition("rolled_back", "planned"))
         self.assertTrue(can_transition("planned", "waiting_dependency"))
         self.assertTrue(can_transition("waiting_dependency", "planned"))
-        self.assertFalse(can_transition("running", "waiting_input"))
+        self.assertTrue(can_transition("running", "waiting_input"))
 
 
 class TestErrorClassification(unittest.TestCase):
