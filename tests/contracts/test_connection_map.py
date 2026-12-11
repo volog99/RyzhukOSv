@@ -202,7 +202,15 @@ def test_dominio_solo_per_nodi_sconosciuti():
     assert nodo(node_id="unknown-2", domain="example.com").domain == "example.com"
     with pytest.raises(ContractValidationError):
         nodo(domain="example.com")
-    for cattivo in ("tunnel.example.com/x", "Example.com", "example.com?x=1", "a b.com"):
+    for cattivo in (
+        "tunnel.example.com/x",
+        "Example.com",
+        "example.com?x=1",
+        "a b.com",
+        "10.0.0.5",
+        "localhost",
+        "nas",
+    ):
         with pytest.raises(ContractValidationError):
             nodo(node_id="unknown-2", domain=cattivo)
     dati = nodo().to_dict()
@@ -233,6 +241,11 @@ NON_VALIDI = [
     (serie, "connection-series", "bucket", "bucket", "second"),
     (serie, "connection-series", "node_id", "nodeId", "a?b"),
     (tick, "connection-tick", "at", "at", ""),
+    (tick, "connection-tick", "at", "at", "connessione di prova"),
+    (tick, "connection-tick", "at", "at", "2026-12-11T10:00:00"),
+    (grafo, "connection-graph", "generated_at", "generatedAt", "adesso"),
+    (nodo, "connection-node", "last_contact", "lastContact", "ieri"),
+    (dettaglio, "connection-detail", "last_contact", "lastContact", "token sk-finto"),
 ]
 
 
@@ -249,6 +262,8 @@ def test_non_validi_rifiutati_da_classe_e_schema(fa, tipo, campo, chiave, valore
 def test_punto_della_serie_con_byte_negativi():
     with pytest.raises(ContractValidationError):
         serie(points=({"at": "2026-12-11T10:00:00Z", "bytesOut": -1},))
+    with pytest.raises(ContractValidationError):
+        serie(points=({"at": "un'etichetta"},))
     dati = serie().to_dict()
     dati["points"][0]["bytesOut"] = -1
     with pytest.raises(jsonschema.ValidationError):

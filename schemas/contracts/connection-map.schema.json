@@ -65,7 +65,8 @@
           "type": "boolean"
         },
         "lastContact": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2}))?$"
         },
         "domain": {
           "type": "string"
@@ -88,7 +89,7 @@
       "then": {
         "properties": {
           "domain": {
-            "pattern": "^([a-z0-9-]{1,63}(\\.[a-z0-9-]{1,63})+)?$"
+            "pattern": "^(([a-z0-9-]{1,63}\\.)+[a-z0-9-]*[a-z][a-z0-9-]*)?$"
           }
         }
       },
@@ -198,7 +199,8 @@
       "properties": {
         "generatedAt": {
           "type": "string",
-          "pattern": "\\S"
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
         },
         "nodes": {
           "type": "array",
@@ -284,7 +286,8 @@
           "minimum": 0
         },
         "lastContact": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2}))?$"
         },
         "latencyMedianMs": {
           "type": [
@@ -369,7 +372,8 @@
       "properties": {
         "at": {
           "type": "string",
-          "pattern": "\\S"
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
         },
         "bytesOut": {
           "type": "integer",
@@ -431,7 +435,8 @@
       "properties": {
         "at": {
           "type": "string",
-          "pattern": "\\S"
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
         },
         "edges": {
           "type": "array",

@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field, fields
+from datetime import datetime
 from enum import Enum
 from typing import Any, ClassVar
 
-from .campi import Contratto, camel, errore, imposta, intero, numero, opzionale, scelta, testo
+from .campi import Contratto, camel, errore, imposta, intero, numero, scelta, testo
 from .codec import register_contract
 
 __all__ = [
@@ -43,8 +44,11 @@ SLOW_MS = 2000
 # niente `/`, `.`, `?`: in un id di nodo non ci sta un URL
 NODE_ID = re.compile(r"^[a-z][a-z0-9-]*(:[A-Za-z0-9_-]{1,64})?$")
 UNKNOWN_ID = re.compile(r"^unknown-[0-9]+$")
-# dominio registrabile (eTLD+1), senza percorso, parametri o maiuscole
-DOMAIN = re.compile(r"^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+$")
+# dominio registrabile (eTLD+1), senza percorso, parametri o maiuscole; l'ultima etichetta ha
+# una lettera, quindi niente IP. Per IP e nomi senza suffisso pubblico (`localhost`, `nas`)
+# `domain` resta vuoto: lo decide chi lo calcola (MC1), il contratto rifiuta il resto.
+DOMAIN = re.compile(r"^([a-z0-9-]{1,63}\.)+[a-z0-9-]*[a-z][a-z0-9-]*$")
+ISTANTE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$")
 MODULE = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
@@ -56,6 +60,19 @@ class Bucket(str, Enum):
 def _id(nome: str, valore: Any) -> str:
     if not isinstance(valore, str) or not NODE_ID.fullmatch(valore):
         raise errore(f"{nome}: id di nodo non ammesso {valore!r}")
+    return valore
+
+
+def _istante(nome: str, valore: Any, vuoto: bool = False) -> str:
+    """Data e ora ISO 8601 con fuso (`Z` o `+hh:mm`); vuoto solo se ammesso."""
+    if vuoto and (valore is None or valore == ""):
+        return ""
+    if not isinstance(valore, str) or not ISTANTE.fullmatch(valore):
+        raise errore(f"{nome}: serve data e ora ISO 8601 con fuso")
+    try:
+        datetime.fromisoformat(valore.replace("Z", "+00:00"))
+    except ValueError:
+        raise errore(f"{nome}: data e ora non valide") from None
     return valore
 
 
@@ -119,7 +136,7 @@ class ConnectionNode(Contratto):
             raise errore(f"group: gruppo non ammesso {self.group!r}")
         imposta(self, "on", _vero_falso("on", self.on))
         imposta(self, "measurable", _vero_falso("measurable", self.measurable))
-        imposta(self, "last_contact", opzionale("lastContact", self.last_contact))
+        imposta(self, "last_contact", _istante("lastContact", self.last_contact, vuoto=True))
         dominio = self.domain if self.domain is not None else ""
         if not isinstance(dominio, str):
             raise errore("domain: serve un testo")
@@ -187,7 +204,7 @@ class ConnectionGraph(Contratto):
 
     def __post_init__(self) -> None:
         self._versione()
-        imposta(self, "generated_at", testo("generatedAt", self.generated_at))
+        imposta(self, "generated_at", _istante("generatedAt", self.generated_at))
         imposta(self, "nodes", _elenco(ConnectionNode, "nodes", self.nodes))
         imposta(self, "edges", _elenco(ConnectionEdge, "edges", self.edges))
         imposta(self, "chains", _elenco(ConnectionChain, "chains", self.chains))
@@ -231,7 +248,7 @@ class ConnectionDetail(Contratto):
             "redacted_month",
         ):
             imposta(self, nome, _conteggio(camel(nome), getattr(self, nome)))
-        imposta(self, "last_contact", opzionale("lastContact", self.last_contact))
+        imposta(self, "last_contact", _istante("lastContact", self.last_contact, vuoto=True))
         for nome in ("latency_median_ms", "latency_p95_ms", "spent_month_eur"):
             imposta(self, nome, _forse_numero(camel(nome), getattr(self, nome)))
         imposta(self, "errors", _errori(self.errors))
@@ -271,7 +288,7 @@ class ConnectionPoint(Contratto):
     errors: int = 0
 
     def __post_init__(self) -> None:
-        imposta(self, "at", testo("at", self.at))
+        imposta(self, "at", _istante("at", self.at))
         for nome in ("bytes_out", "bytes_in", "errors"):
             imposta(self, nome, _conteggio(camel(nome), getattr(self, nome)))
 
@@ -307,7 +324,7 @@ class ConnectionTick(Contratto):
 
     def __post_init__(self) -> None:
         self._versione()
-        imposta(self, "at", testo("at", self.at))
+        imposta(self, "at", _istante("at", self.at))
         imposta(self, "edges", _elenco(ConnectionEdge, "edges", self.edges))
         imposta(self, "chains", _elenco(ConnectionChain, "chains", self.chains))
 
