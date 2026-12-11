@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -186,15 +187,53 @@ def test_argomenti_legittimi_passano(argv):
             ["node", r"C:\npm\node_modules\@anthropic-ai\claude-code\cli.js"],
             ExternalCli.CLAUDE_CODE,
         ),
+        # dietro un lanciatore, anche dentro una stringa di shell
+        (["npm", "exec", "@openai/codex"], ExternalCli.CODEX),
+        (["npm", "exec", "--", "codex"], ExternalCli.CODEX),
+        (["cmd", "/c", "claude"], ExternalCli.CLAUDE_CODE),
+        (["wsl", "codex"], ExternalCli.CODEX),
+        (["powershell", "-c", "gemini"], ExternalCli.GEMINI_CLI),
+        (["pwsh.exe", "-NoProfile", "-Command", "& gemini -p"], ExternalCli.GEMINI_CLI),
+        (["bash", "-lc", "claude -p"], ExternalCli.CLAUDE_CODE),
+        (["bash", "-c", "cd /tmp/x && copilot -p"], ExternalCli.COPILOT_CLI),
+        (["env", "FOO=1", "timeout", "10", "codex"], ExternalCli.CODEX),
+        (["node", r"C:\npm\bin\codex.js"], ExternalCli.CODEX),
+        # comandi generici: il nome di una CLI fuori dalla posizione di comando non conta
         (["python", "-c", "print(1)"], None),
         (["git", "status"], None),
         (["claudette"], None),
+        (["ls", "/opt/codex"], None),
+        (["bash", "-c", "cat ~/codex/readme"], None),
+        (["python", "tool.py", "codex-notes.txt"], None),
+        (["aider", "--model", "codex-mini"], None),
+        (["git", "commit", "-m", "aggiorna codex e claude"], None),
+        ([r"C:\Users\finto\codex\tool.exe", "--gemini"], None),
+        (["npx", "prettier", "codex.md"], None),
+        (["sh", "-c", "echo claude"], None),
         ([], None),
         ([""], None),
+        (["   "], None),
     ],
 )
 def test_riconosce_le_cli_esterne(parts, atteso):
     assert external_agent_env.external_cli(parts) is atteso
+
+
+@pytest.mark.parametrize(
+    ("parts", "atteso"),
+    [
+        (["codex", "exec"], ""),
+        ([r"C:\bin\Claude.EXE"], ""),
+        (["npx", "@openai/codex"], "npx"),
+        (["node", r"C:\npm\node_modules\@anthropic-ai\claude-code\cli.js"], "node"),
+        (["cmd", "/c", "claude"], "cmd"),
+        (["bash", "-lc", "claude -p"], "bash"),
+        (["python", "-c", "print(1)"], ""),
+        ([], ""),
+    ],
+)
+def test_lanciatore_davanti_alla_cli(parts, atteso):
+    assert external_agent_env.launcher(parts) == atteso
 
 
 # -- eseguibile: mai dalla cartella corrente o dal worktree --------------------
@@ -259,6 +298,9 @@ def cli_finta(tmp_path, monkeypatch):
     corpo.write_text(
         "import json, os, sys\n"
         "dati = sys.stdin.read()\n"
+        "if 'ESCI' in dati:\n"
+        "    sys.stderr.write('errore finto della cli')\n"
+        "    sys.exit(3)\n"
         "open(os.path.join(os.getcwd(), 'partita.txt'), 'w').close()\n"
         "print(json.dumps({'argv': sys.argv[1:], 'env': dict(os.environ), 'stdin': dati}))\n",
         encoding="utf-8",
@@ -339,6 +381,88 @@ def test_freno_lasciato_il_processo_parte(cli_finta):
     enclosure.install(brake=lambda agent: "")
     _corri("codex exec", cli_finta)
     assert (cli_finta / "partita.txt").exists()
+
+
+def test_chiave_negli_argomenti_rifiutata_prima_del_recinto(cli_finta, monkeypatch):
+    # il recinto chiede l'ok mostrando il comando (registro, evento, webhook): la chiave
+    # non deve arrivarci
+    visti: list = []
+
+    def prepare(*args, **kwargs):
+        visti.append(args)
+        raise AssertionError("prepare non doveva partire")
+
+    monkeypatch.setattr(enclosure, "prepare", prepare)
+    with pytest.raises(providers.ProviderError, match="segreto"):
+        _corri(f"codex exec --key {SEGRETO}", cli_finta)
+    with pytest.raises(providers.ProviderError, match="chiave"):
+        _corri("codex exec --token ghp_ALTRO0000000000000000000000000000000", cli_finta)
+    assert visti == []
+
+
+@pytest.mark.parametrize(
+    "comando",
+    ["npx @openai/codex exec", "npm exec codex", "cmd /c codex", 'bash -lc "codex exec"'],
+)
+def test_cli_dietro_un_lanciatore_rifiutata(cli_finta, comando):
+    with pytest.raises(providers.ProviderError, match="lanciatore"):
+        _corri(comando, cli_finta)
+    assert not (cli_finta / "partita.txt").exists()
+
+
+def test_cli_piantata_nella_cartella_di_lavoro_rifiutata(cli_finta):
+    finta = cli_finta / ("codex.bat" if os.name == "nt" else "codex")
+    finta.write_text("finto", encoding="utf-8")
+    with pytest.raises(providers.ProviderError, match="worktree"):
+        _corri(f'"{finta}" exec', cli_finta)
+    assert not (cli_finta / "partita.txt").exists()
+
+
+def test_cli_che_fallisce_spiega_le_chiavi_mancanti(cli_finta):
+    with pytest.raises(providers.ProviderError) as preso:
+        _corri("codex exec", cli_finta, testo="ESCI subito")
+    testo = str(preso.value)
+    assert "errore finto della cli" in testo and "chiavi" in testo
+    assert "Error" not in testo
+
+
+def test_freno_del_thread_vince_sul_globale():
+    # piu' plance nello stesso processo (la suite): il freno e' quello di chi sta lavorando
+    enclosure.install(brake=lambda agent: "tutto fermo")
+    try:
+        with enclosure.braking(lambda agent: ""):
+            assert enclosure.halted({"id": "x"}) == ""
+            with enclosure.braking(lambda agent: "in pausa"):
+                assert enclosure.halted({}) == "in pausa"
+            assert enclosure.halted({}) == ""
+            altro: list = []
+            filo = threading.Thread(target=lambda: altro.append(enclosure.halted({})))
+            filo.start()
+            filo.join()
+            assert altro == ["tutto fermo"]
+        assert enclosure.halted({}) == "tutto fermo"
+        with enclosure.braking(None):
+            assert enclosure.halted({}) == "tutto fermo"
+    finally:
+        enclosure.install()
+
+
+def test_il_lavoro_dell_hub_legge_il_suo_freno():
+    from types import SimpleNamespace
+
+    from ryzhuk_os.hub import Hub
+
+    enclosure.install(brake=lambda agent: "freno di un'altra plancia")
+    try:
+        finto = SimpleNamespace(
+            _held=lambda: [],
+            _governor_check=lambda who, thread: "",
+            gate=SimpleNamespace(brake=lambda agent: ""),
+        )
+        visto = Hub._metered_run(finto, {"id": "a"}, "t", lambda: enclosure.halted({"id": "a"}))
+        assert visto == ""
+    finally:
+        enclosure.install()
 
 
 # -- il freno del gate ---------------------------------------------------------

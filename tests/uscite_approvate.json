@@ -1177,6 +1177,14 @@
  },
  {
   "file": "providers.py",
+  "funzione": "_external_parts",
+  "primitiva": "ryzhuk_os.sandbox.available",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`sandbox.available` decide solo se la CLI esterna gira nel contenitore di `enclosure.prepare`; nessun lancio qui). S16a, 11/12/2026"
+ },
+ {
+  "file": "providers.py",
   "funzione": "_kill_tree",
   "primitiva": "subprocess.run",
   "colonna": "coperta",

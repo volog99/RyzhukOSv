@@ -27,7 +27,9 @@ import re
 import shlex
 import subprocess
 import tempfile
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import sandbox
@@ -45,6 +47,7 @@ _guard: Callable[[dict, str, str], None] | None = None
 _project: Callable[[], str] | None = None
 # S16a: il freno (`Gate.brake`), letto subito prima di avviare un processo.
 _brake: Callable[[dict], str] | None = None
+_local = threading.local()
 
 
 class Refused(RuntimeError):
@@ -62,15 +65,33 @@ def install(
     _brake = brake
 
 
+@contextmanager
+def braking(brake: Callable[[dict], str] | None) -> Iterator[None]:
+    """Il freno di chi sta lavorando in questo thread, prima di quello registrato.
+
+    `install` e' uno solo per processo: con piu' plance (la suite, un'istanza di prova)
+    l'ultima registrata vincerebbe. Il lavoro dell'hub gira dentro `braking(gate.brake)`
+    e legge cosi' il freno della sua plancia. Con `None` resta quello registrato.
+    """
+    previous = getattr(_local, "brake", None)
+    _local.brake = brake if brake is not None else previous
+    try:
+        yield
+    finally:
+        _local.brake = previous
+
+
 def halted(agent: dict) -> str:
     """Il motivo del fermo (freno generale o pausa dell'agente) o "" se si puo' partire.
 
+    Vale il freno del thread (`braking`), poi quello registrato da `install`.
     Senza aggancio (test, script) non c'e' freno da leggere: il controllo
     vero resta `Gate.may_start`, che la plancia chiede prima del lavoro.
     """
-    if _brake is None:
+    brake = getattr(_local, "brake", None) or _brake
+    if brake is None:
         return ""
-    return str(_brake(agent or {}) or "")
+    return str(brake(agent or {}) or "")
 
 
 def _norm(path: str | Path) -> str:

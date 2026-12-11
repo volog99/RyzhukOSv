@@ -11,7 +11,10 @@ Le difese per Claude Code, Codex, Gemini CLI e Copilot CLI, prima che partano:
 - `argv_problem`: il prompt va su stdin, mai negli argomenti; nessun segreto negli argomenti.
 - `executable`: percorso assoluto dal PATH, mai dalla cartella corrente ne' dal worktree, dove
   un modello puo' aver scritto un `codex.bat` finto.
-- `external_cli`: riconosce una delle quattro CLI in un comando (anche dietro `npx` o `node`).
+- `external_cli`: riconosce una delle quattro CLI in posizione di comando, anche dietro un
+  lanciatore (`npx`, `cmd /c`, `wsl`, `bash -lc`...) o dentro una stringa di shell;
+- `launcher`: il lanciatore davanti alla CLI, che `providers` rifiuta (prende il pacchetto
+  da `node_modules` del progetto o da una shell, non dall'eseguibile installato).
 
 Il driver (S16b, `external_agent_driver.py`) chiama queste funzioni prima di ogni avvio;
 `providers._terminal` le usa per gli agenti `terminal` che lanciano una di queste CLI.
@@ -36,6 +39,7 @@ __all__ = [
     "environment",
     "executable",
     "external_cli",
+    "launcher",
     "minimal_environment",
 ]
 
@@ -89,8 +93,43 @@ _PACKAGES = (
     ("@google/gemini-cli", ExternalCli.GEMINI_CLI),
     ("@github/copilot", ExternalCli.COPILOT_CLI),
 )
-_RUNNERS = {"npx", "node", "bunx", "bun", "pnpm", "pnpx", "yarn", "deno"}
+_RUNNERS = {"npx", "node", "bunx", "bun", "pnpm", "pnpx", "yarn", "deno", "npm"}
+# Dopo questi la parola seguente e' ancora un comando: lanciatori di pacchetti, shell e
+# programmi che ne avviano un altro. Per le quattro CLI sono rifiutati (`launcher`): un
+# lanciatore prende il pacchetto da `node_modules/.bin` del progetto, scrivibile da un modello.
+_LAUNCHERS = _RUNNERS | {
+    "exec",
+    "x",
+    "dlx",
+    "run",
+    "cmd",
+    "wsl",
+    "powershell",
+    "pwsh",
+    "bash",
+    "sh",
+    "zsh",
+    "dash",
+    "fish",
+    "env",
+    "start",
+    "call",
+    "sudo",
+    "nohup",
+    "nice",
+    "time",
+    "timeout",
+    "command",
+    "winpty",
+}
 _EXTENSIONS = (".exe", ".cmd", ".bat", ".com", ".ps1", ".js", ".mjs", ".cjs")
+# Parole di una stringa di shell: i separatori (`&&`, `;`, `|`, parentesi) a parte.
+_WORD = re.compile(r"[;&|()`{}\n]+|[^\s;&|()`{}<>'\"]+")
+_SEPARATOR = re.compile(r"[;&|()`{}\n]+")
+_SHELL_TEXT = re.compile(r"[\s;&|()`{}<>'\"]")
+_CMD_SWITCH = re.compile(r"/[A-Za-z?]{1,2}")
+_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+_NUMBER = re.compile(r"\d+(?:\.\d+)?[smhd]?")
 
 # Forme di chiave riconoscibili dal prefisso (`ryzhuk_os/schemas/secret-patterns.json`), con un
 # confine a sinistra: `desk-organizer` non e' una chiave `sk-...`. Hash, date e percorsi passano.
@@ -119,23 +158,73 @@ def _stem(word: str) -> str:
     return name
 
 
+def _tokens(parts: Sequence[str]) -> list[str]:
+    """Le parole del comando; un elemento con spazi o simboli di shell si apre in parole."""
+    out: list[str] = []
+    for part in parts:
+        text = str(part or "").strip().strip("\"'")
+        if not text:
+            continue
+        stem = _stem(text)
+        if stem in _NAMES or stem in _LAUNCHERS or not _SHELL_TEXT.search(text):
+            out.append(text)
+            continue
+        out.extend(_WORD.findall(text))
+    return out
+
+
+def _cli_of(token: str) -> ExternalCli | None:
+    text = token.replace("\\", "/").casefold()
+    for package, cli in _PACKAGES:
+        if package in text:
+            return cli
+    return _NAMES.get(_stem(text.split("@", 1)[0] if not text.startswith("@") else text))
+
+
+def _skippable(token: str) -> bool:
+    """Opzioni, assegnazioni e numeri: dopo un lanciatore il comando viene ancora."""
+    return bool(
+        token.startswith("-")
+        or _CMD_SWITCH.fullmatch(token)
+        or _ASSIGNMENT.match(token)
+        or _NUMBER.fullmatch(token)
+    )
+
+
+def _find(parts: Sequence[str]) -> tuple[ExternalCli | None, bool]:
+    """La CLI lanciata e se parte da sola (`True`) o dietro un lanciatore o una shell."""
+    command_position, first = True, True
+    for token in _tokens(parts):
+        if _SEPARATOR.fullmatch(token):
+            command_position, first = True, False
+            continue
+        if not command_position or _skippable(token):
+            first = False
+            continue
+        cli = _cli_of(token)
+        if cli is not None:
+            return cli, first
+        first = False
+        command_position = _stem(token) in _LAUNCHERS
+    return None, False
+
+
 def external_cli(parts: Sequence[str]) -> ExternalCli | None:
-    """La CLI esterna lanciata dal comando, o None per un comando generico."""
-    if not parts:
-        return None
-    first = _stem(parts[0])
-    if first in _NAMES:
-        return _NAMES[first]
-    if first not in _RUNNERS:
-        return None
-    for arg in parts[1:]:
-        text = str(arg).replace("\\", "/").casefold()
-        for package, cli in _PACKAGES:
-            if package in text:
-                return cli
-        if not text.startswith("-") and _stem(text.split("@")[0] or text) in _NAMES:
-            return _NAMES[_stem(text.split("@")[0] or text)]
-    return None
+    """La CLI esterna lanciata dal comando, o None per un comando generico.
+
+    Conta solo la posizione di comando: in testa, dopo un lanciatore (`npx`, `cmd /c`,
+    `wsl`, `bash -lc`...) o dopo un separatore di shell (`&&`, `;`, `|`), anche dentro una
+    stringa passata alla shell. Il nome di una CLI in un percorso o in un testo non conta.
+    """
+    return _find(parts or [])[0]
+
+
+def launcher(parts: Sequence[str]) -> str:
+    """Il lanciatore davanti alla CLI esterna (`npx`, `cmd`...), o "" se la CLI parte da sola."""
+    cli, direct = _find(parts or [])
+    if cli is None or direct:
+        return ""
+    return _stem(_tokens(parts)[0])
 
 
 def _norm(path: str) -> str:

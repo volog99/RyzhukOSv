@@ -38,7 +38,7 @@ from collections.abc import Callable
 
 import httpx
 
-from . import egress, enclosure, external_agent_env, local_model_profile, pricing
+from . import egress, enclosure, external_agent_env, local_model_profile, pricing, sandbox
 from .tools import split_command
 
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
@@ -948,6 +948,8 @@ def _terminal(
             "togli {prompt} dagli argomenti"
         )
     parts = [p.replace("{prompt}", prompt) for p in parts]
+    if external is not None:
+        parts = _external_parts(agent, parts, prompt, secret)
     # PG0a: the enclosure picks the working folder (never inside the plancia),
     # runs model-chosen commands in Docker or through the `fuori_recinto` gate
     # (showing the real argv, `cmd /c` included), and adds the Claude Code deny
@@ -958,11 +960,6 @@ def _terminal(
     except enclosure.Refused as refused:
         raise ProviderError(str(refused)) from None
     if external is not None:
-        problem = external_agent_env.argv_problem(
-            [final] if isinstance(final, str) else final, prompt, (secret,)
-        )
-        if problem:
-            raise ProviderError(problem)
         env = external_agent_env.minimal_environment(cwd)
     else:
         env = enclosure.host_env()
@@ -1041,8 +1038,48 @@ def _terminal(
     if expired.is_set():
         raise ProviderError(f"il comando non ha finito entro {int(limit)}s: fermato")
     if code not in (0, None) and not cancelled():
-        raise ProviderError(stderr_text[:400] or f"il comando e' uscito con {code}")
+        reason = stderr_text[:400] or f"il comando e' uscito con {code}"
+        if external is not None:
+            reason += EXTERNAL_KEYS_HINT
+        raise ProviderError(reason)
     return usage
+
+
+# S16a: un agente `terminal` che lancia Claude Code, Codex, Gemini o Copilot parte senza le
+# chiavi dell'ambiente; le passa il driver degli agenti esterni (S16b) in modo chiave API.
+EXTERNAL_KEYS_HINT = (
+    " (la CLI parte senza le chiavi dell'ambiente, come *_API_KEY o ANTHROPIC_BASE_URL: "
+    "accedi con l'abbonamento della CLI oppure usa un agente esterno in modo chiave API)"
+)
+
+
+def _external_parts(agent: dict, parts: list[str], prompt: str, secret: str) -> list[str]:
+    """Argomenti ed eseguibile di una CLI esterna, controllati prima del recinto.
+
+    Il recinto chiede l'ok mostrando il comando (registro, evento, webhook): una chiave
+    negli argomenti si ferma qui, prima. La CLI parte solo dal suo eseguibile nel PATH,
+    mai dietro `npx`, `node`, `cmd` o una shell, che possono prendere il pacchetto da
+    `node_modules/.bin` del progetto, e mai dalla cartella di lavoro.
+    """
+    problem = external_agent_env.argv_problem(parts, prompt, (secret,))
+    if problem:
+        raise ProviderError(problem)
+    runner = external_agent_env.launcher(parts)
+    if runner:
+        raise ProviderError(
+            f"la CLI dell'agente esterno parte dal suo eseguibile installato nel PATH, non "
+            f"dal lanciatore «{runner}»: un lanciatore puo' prendere il pacchetto da "
+            "node_modules del progetto"
+        )
+    params = agent.get("params") or {}
+    model = enclosure.model_chosen(agent)
+    if model and sandbox.available():
+        return parts  # nel contenitore l'eseguibile e' quello dell'immagine
+    try:
+        home = enclosure.choose_cwd(agent, params.get("cwd"), project=not model)
+        return [external_agent_env.executable(parts[0], home), *parts[1:]]
+    except enclosure.Refused as refused:
+        raise ProviderError(str(refused)) from None
 
 
 def _absorb_stream_json(row: dict, on_chunk) -> dict:
