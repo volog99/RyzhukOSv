@@ -149,13 +149,20 @@ class ShardsEndToEndTest(unittest.TestCase):
     def write(self, name: str, body: str) -> None:
         (self.tmp / name).write_text(textwrap.dedent(body), encoding="utf-8")
 
-    def run_shards(self, shards: int = 2, baseline: bool = False) -> subprocess.CompletedProcess:
+    def run_shards(
+        self,
+        shards: int = 2,
+        baseline: bool = False,
+        root: Path | None = None,
+        start: Path | None = None,
+    ) -> subprocess.CompletedProcess:
         command = [
             sys.executable,
             "-m",
             "scripts.unittest_shards",
+            *(["--root", str(root)] if root is not None else []),
             "--start",
-            str(self.tmp),
+            str(start or self.tmp),
             "--shards",
             str(shards),
             "-W",
@@ -208,6 +215,51 @@ class ShardsEndToEndTest(unittest.TestCase):
         done = self.run_shards(shards=4)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("eseguiti 8 test su 8 scoperti in 4 processi", done.stdout)
+
+    def test_each_shard_runs_in_its_own_copy_without_the_data_folder(self):
+        # Come `ryzhuk_os/`: i moduli scrivono in `<radice>/data/` (percorso fisso). Ogni shard ha la sua copia
+        # della radice, senza `data/`, cosi' due processi non scrivono mai nello stesso file.
+        root = self.tmp / "radice"
+        (root / "data").mkdir(parents=True)
+        (root / "data" / "vero.txt").write_text("dati veri", encoding="utf-8")
+        (root / "tests").mkdir()
+        body = f"""
+            import os, unittest
+            from pathlib import Path
+
+            HERE = Path(__file__).resolve().parents[1]
+
+            class {{name}}(unittest.TestCase):
+                def test_own_root(self):
+                    self.assertNotEqual(HERE, Path({root.resolve().as_posix()!r}))
+                    self.assertFalse((HERE / "data").exists())
+                    self.assertTrue((HERE.parent / "vicino").is_dir() or os.name == "nt")
+                    (HERE / "data").mkdir()
+                    (HERE / "data" / "scritto.txt").write_text("{{name}}", encoding="utf-8")
+            """
+        for name in ("A", "B"):
+            text = textwrap.dedent(body).replace("{name}", name)
+            (root / "tests" / f"test_{name.lower()}.py").write_text(text, encoding="utf-8")
+        (self.tmp / "vicino").mkdir()
+        done = self.run_shards(shards=2, root=root, start=root / "tests")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("eseguiti 2 test su 2 scoperti in 2 processi", done.stdout)
+        self.assertEqual(sorted(p.name for p in (root / "data").iterdir()), ["vero.txt"])
+
+    def test_copy_keeps_code_and_git_but_not_data_or_caches(self):
+        root = self.tmp / "radice"
+        for rel in (
+            "pkg/a.py",
+            ".git/HEAD",
+            "data/x.db",
+            "pkg/__pycache__/a.pyc",
+            "tests/data/fixture.json",
+        ):
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text("x", encoding="utf-8")
+        copy = us.copy_root(root, self.tmp / "copia")
+        found = sorted(p.relative_to(copy).as_posix() for p in copy.rglob("*") if p.is_file())
+        self.assertEqual(found, [".git/HEAD", "pkg/a.py", "tests/data/fixture.json"])
 
     def discover_count(self) -> int:
         return unittest.TestLoader().discover(str(self.tmp)).countTestCases()

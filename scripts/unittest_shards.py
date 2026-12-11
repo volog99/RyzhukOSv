@@ -8,6 +8,10 @@ Un errore di import diventa un test `unittest.loader._FailedTest` che fallisce, 
 Prima dei figli, un processo di conteggio fa la scoperta da solo: gli effetti dell'import dei moduli di test
 (database creati o migrati, chiavi scritte, come `Store()` in `ryzhuk_os/server.py`) avvengono una volta, in serie,
 e non in gara fra i figli; il suo totale e' il riferimento.
+Se la cartella dei test sta nella radice del repository (`--root`, di serie quella di questo file), ogni processo
+(conteggio e figli) lavora in una copia propria della radice, con `.git` ma senza `data/` e senza cache: i moduli di
+`ryzhuk_os/` scrivono in `<radice>/data/` su percorsi fissi (database, registro, chiavi), e due processi non devono
+mai scrivere negli stessi file. I vicini della radice (`../ryzhukai.net`) restano raggiungibili con un collegamento.
 Il padre fa rosso (codice EXIT_IRREGULAR) se:
 - un figlio non lascia il suo resoconto o esce con un codice diverso da 0 o 1 (processo morto o ucciso);
 - un figlio supera il tempo massimo;
@@ -25,6 +29,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -38,6 +43,11 @@ T = TypeVar("T")
 EXIT_IRREGULAR = 3
 SHARDS_ENV = "RZ_TEST_SHARDS"
 MAX_DEFAULT_SHARDS = 8
+ROOT = Path(__file__).resolve().parents[1]
+# Cartelle della radice che non si copiano: dati locali (mai nel repository) e pacchetti installati.
+_SKIP_AT_ROOT = frozenset({"data", ".venv", "venv", "node_modules"})
+_SKIP_ANYWHERE = frozenset({"__pycache__", ".mypy_cache", ".ruff_cache", ".pytest_cache"})
+_WORKTREES = Path(".claude") / "worktrees"
 DEFAULT_TIMEOUT = 1800.0
 
 
@@ -82,6 +92,45 @@ def partition(groups: Sequence[Sequence[T]], shards: int) -> list[list[T]]:
     for index, group in enumerate(groups):
         buckets[index % shards].extend(group)
     return buckets
+
+
+def copy_root(root: Path, dest: Path) -> Path:
+    """Copia della radice per un processo: codice, test e `.git`, senza `data/`, cache e worktree."""
+    root = root.resolve()
+
+    def ignore(folder: str, names: list[str]) -> set[str]:
+        here = Path(folder).resolve()
+        skipped = {n for n in names if n in _SKIP_ANYWHERE}
+        if here == root:
+            skipped |= {n for n in names if n in _SKIP_AT_ROOT or n.endswith(".egg-info")}
+        if here == root / _WORKTREES.parent:
+            skipped |= {n for n in names if n == _WORKTREES.name}
+        return skipped
+
+    shutil.copytree(root, dest, symlinks=True, ignore=ignore)
+    for near in root.parent.iterdir():
+        link = dest.parent / near.name
+        if near.name == root.name or link.exists():
+            continue
+        try:
+            link.symlink_to(near, target_is_directory=near.is_dir())
+        except (
+            OSError
+        ):  # Windows senza permesso per i collegamenti: i test sui vicini si saltano da soli
+            pass
+    return dest
+
+
+def _place(root: Path | None, start: str, folder: Path, name: str) -> tuple[Path | None, str]:
+    """Cartella di lavoro e cartella dei test di un processo: una copia della radice, se i test ci stanno dentro."""
+    if root is None:
+        return None, start
+    try:
+        rel = Path(start).resolve().relative_to(root.resolve())
+    except ValueError:
+        return None, start
+    copy = copy_root(root, folder / name / root.resolve().name)
+    return copy, str(copy / rel)
 
 
 def run_worker(start: str, index: int, shards: int, report: Path) -> int:
@@ -169,15 +218,24 @@ def _read_report(path: Path) -> dict | None:
     return data
 
 
-def _count(start: str, flags: Sequence[str], report: Path, timeout: float) -> int | None:
+def _command(flags: Sequence[str]) -> list[str]:
+    # Per percorso e non con `-m`: nella copia della radice il figlio rimette in testa a sys.path la sua cartella di
+    # lavoro, come fa `python -m`, e importa `ryzhuk_os` e i test della copia.
+    return [sys.executable, *flags, str(Path(__file__).resolve())]
+
+
+def _count(
+    start: str, flags: Sequence[str], report: Path, timeout: float, cwd: Path | None
+) -> int | None:
     """Totale della scoperta fatta da un processo solo, prima dei figli (None se non riesce)."""
-    argv = [sys.executable, *flags, "-m", "scripts.unittest_shards", "--count", "--start", start]
+    argv = [*_command(flags), "--count", "--start", start]
     try:
         done = subprocess.run(
             [*argv, "--report", str(report)],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             timeout=timeout,
+            cwd=cwd,
             **_popen_kwargs(),
         )
     except subprocess.TimeoutExpired:
@@ -191,14 +249,17 @@ def _count(start: str, flags: Sequence[str], report: Path, timeout: float) -> in
     return value
 
 
-def run_parent(start: str, shards: int, warnings: Sequence[str], timeout: float) -> int:
+def run_parent(
+    start: str, shards: int, warnings: Sequence[str], timeout: float, root: Path | None = ROOT
+) -> int:
     from scripts.quality_gate import kill_process_tree
 
     flags = [arg for spec in warnings for arg in ("-W", spec)]
     began = time.monotonic()
-    with tempfile.TemporaryDirectory(prefix="rz-shards-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="rz-shards-", ignore_cleanup_errors=True) as tmp:
         folder = Path(tmp)
-        expected = _count(start, flags, folder / "count.json", timeout)
+        cwd, where = _place(root, start, folder, "conteggio")
+        expected = _count(where, flags, folder / "count.json", timeout, cwd)
         if expected is None:
             _say("[shards] conteggio dei test non riuscito: si ferma prima degli shard")
             return EXIT_IRREGULAR
@@ -207,22 +268,22 @@ def run_parent(start: str, shards: int, warnings: Sequence[str], timeout: float)
         for index in range(shards):
             log = (folder / f"shard-{index}.log").open("wb")
             logs.append(log)
+            cwd, where = _place(root, start, folder, f"shard-{index}")
             argv = [
-                sys.executable,
-                *flags,
-                "-m",
-                "scripts.unittest_shards",
+                *_command(flags),
                 "--worker",
                 str(index),
                 "--shards",
                 str(shards),
                 "--start",
-                start,
+                where,
                 "--report",
                 str(folder / f"shard-{index}.json"),
             ]
             processes.append(
-                subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT, **_popen_kwargs())
+                subprocess.Popen(
+                    argv, stdout=log, stderr=subprocess.STDOUT, cwd=cwd, **_popen_kwargs()
+                )
             )
         deadline = began + timeout
         codes: list[int | None] = []
@@ -262,11 +323,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--worker", type=int, default=None)
     parser.add_argument("--report", default=None)
     parser.add_argument("--count", action="store_true")
+    parser.add_argument("--root", default=str(ROOT))
     args = parser.parse_args(argv)
     shards = default_shards() if args.shards is None else args.shards
     if shards < 1:
         _say("[shards] servono almeno 1 shard")
         return 2
+    if args.count or args.worker is not None:
+        # Lanciato per percorso: come `python -m`, in testa a sys.path va la cartella di lavoro (la copia).
+        if sys.path and Path(sys.path[0] or ".").resolve() == Path(__file__).resolve().parent:
+            sys.path[0] = os.getcwd()
     if args.count:
         if args.report is None:
             _say("[shards] conteggio senza --report")
@@ -277,7 +343,7 @@ def main(argv: list[str] | None = None) -> int:
             _say("[shards] worker senza --report o con indice fuori dagli shard")
             return 2
         return run_worker(args.start, args.worker, shards, Path(args.report))
-    return run_parent(args.start, shards, args.warnings, args.timeout)
+    return run_parent(args.start, shards, args.warnings, args.timeout, Path(args.root))
 
 
 if __name__ == "__main__":
