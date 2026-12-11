@@ -263,13 +263,14 @@ AGISCONO = [
     "sessioni_avvio",
     "sessioni_input",
     "fuori_recinto",
+    # comprende anche scongela, che farebbe ripartire processi (spec 6.1)
+    "sessioni_congela",
 ]
 LIBERE_COL_FRENO = [
     "ambienti_lettura",
     "sessioni_lettura",
     "gestore_lettura",
     "sessioni_controllo",
-    "sessioni_congela",
 ]
 
 
