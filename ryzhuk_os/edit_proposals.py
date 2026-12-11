@@ -150,6 +150,7 @@ class ProposalDesk:
         if not isinstance(agent, dict) or not str(agent.get("id") or "").strip():
             raise ValueError("agente richiesto")
         if is_sensitive(path):  # spec progetti 7.4: i segreti non finiscono nel diff
+            self._note(agent, "rifiutato", f"proposta su {path}"[:200], "file riservato")
             raise ProposalError("file riservato: niente proposte su segreti e chiavi")
         edit = make()
         detail = f"proposta su {edit.path}"

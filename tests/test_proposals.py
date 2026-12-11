@@ -339,3 +339,50 @@ def test_lease_senza_maiuscole(setup):
     with pytest.raises(EditConflict):
         editor.lease("App.py", "agente-1", seconds=60)
     assert editor.lease_of("APP.PY") is not None
+
+
+# --- delta-revisione 89af592 -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "percorso",
+    [
+        ".git./hooks/pre-commit",
+        "data /x.txt",
+        "GIT~1/config",
+        "ENV~1",
+        "app.py.",
+        "app.py ",
+        "app.py:flusso",
+    ],
+)
+def test_alias_windows_rifiutati(setup, percorso):
+    _work, _store, _gate, desk, _events, _clock = setup
+    with pytest.raises(NativeEditError):
+        desk.editor.propose_write(
+            work_order_id="wo-1", agent_id="a", path=percorso, text="x\n", expected_sha256=None
+        )
+    with pytest.raises(NativeEditError):
+        desk.editor.lease(percorso, "agente-1", seconds=60)
+
+
+def test_nome_corto_8_3_di_un_segreto_mai_in_proposta(setup):
+    work, store, _gate, desk, events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    (work / "ENV~1").write_text("TOKEN=segreto\n", encoding="utf-8")
+    with pytest.raises(NativeEditError):
+        desk.propose_replace(
+            agent=AGENTE, work_order_id="wo-1", path="ENV~1", search="TOKEN", replace="Y"
+        )
+    assert desk.proposals() == [] and events == []
+
+
+def test_rifiuto_di_un_file_riservato_scritto_nel_registro(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    (work / ".env").write_text("TOKEN=segreto\n", encoding="utf-8")
+    with pytest.raises(ProposalError):
+        desk.propose_write(
+            agent=AGENTE, work_order_id="wo-1", path=".env", text="x\n", expected_sha256=None
+        )
+    assert ("codice", "rifiutato") in _righe(store)

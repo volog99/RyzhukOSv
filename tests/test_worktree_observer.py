@@ -356,3 +356,39 @@ def test_percorsi_con_barra_rovesciata_normalizzati(root):
     feed.native(path="sub\\a.txt", agent_id="agente-1", diff="d")
     assert events[-1]["path"] == "sub/a.txt"
     assert "sub\\a.txt" not in observer._signatures
+
+
+# --- delta-revisione 89af592 -------------------------------------------------
+
+
+def test_nome_corto_8_3_trattato_come_segreto():
+    events: list = []
+    feed = _feed(events)
+    feed.native(path="ENV~1", agent_id="agente-1", diff="+TOKEN=segreto\n")
+    feed.watcher(path="conf/CREDEN~1.JSO", diff="+x\n")
+    assert all("segreto" not in e["diff"] and "omesso" in e["diff"] for e in events)
+
+
+class _Reparse:
+    def __init__(self, tag: int) -> None:
+        self._tag = tag
+        self.name = "f"
+        self.path = "f"
+
+    def is_symlink(self) -> bool:
+        return False
+
+    def stat(self, follow_symlinks: bool = True):
+        class _S:
+            st_file_attributes = 0x400
+            st_reparse_tag = self._tag
+
+        return _S()
+
+
+def test_file_onedrive_non_scartato_ma_giunzioni_si():
+    import ryzhuk_os.worktree_observer as wo
+
+    assert wo._is_link(_Reparse(0x9000101A)) is False  # file OneDrive su richiesta
+    assert wo._is_link(_Reparse(0xA0000003)) is True  # giunzione
+    assert wo._is_link(_Reparse(0xA000000C)) is True  # link simbolico

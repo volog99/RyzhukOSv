@@ -12,6 +12,7 @@ import difflib
 import hashlib
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -29,6 +30,14 @@ LEASE_MAX_SECONDS = 3600.0
 
 # Chiamata dopo ogni scrittura riuscita (apply o rollback): path, agente, diff unificato.
 WriteHook = Callable[..., None]
+
+
+_SHORT_NAME = re.compile(r"~\d")
+
+
+def windows_alias(part: str) -> bool:
+    """Un nome che Windows apre come un altro: punti o spazi finali, `:flusso`, nome corto 8.3."""
+    return part != part.rstrip(". ") or ":" in part or bool(_SHORT_NAME.search(part))
 
 
 class NativeEditError(RuntimeError):
@@ -190,7 +199,10 @@ class NativeEditor:
             raise NativeEditError("percorso assoluto vietato")
         parts = relative.replace("\\", "/").split("/")
         if any(
-            p in ("", ".", "..") or p.lower() in DENIED or p.lower().endswith(".egg-info")
+            p in ("", ".", "..")
+            or windows_alias(p)
+            or p.lower() in DENIED
+            or p.lower().endswith(".egg-info")
             for p in parts
         ):
             raise NativeEditError("percorso riservato o non canonico")

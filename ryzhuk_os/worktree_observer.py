@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Callable
 
 from .files import is_sensitive
-from .native_edit import DENIED
+from .native_edit import DENIED, windows_alias
 
 INTERVAL_SECONDS = 0.3
 MAX_TEXT_BYTES = 200_000  # oltre, il testo non si tiene in memoria: diff solo descrittivo
@@ -34,6 +34,8 @@ SECRET_DIFF = "(file riservato: diff omesso)\n"
 
 Signature = tuple[int, int]
 _REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+# Reparse point che portano altrove; gli altri (es. file OneDrive su richiesta) sono file veri.
+_LINK_TAGS = frozenset({0xA000000C, 0xA0000003})  # IO_REPARSE_TAG_SYMLINK, _MOUNT_POINT
 
 
 def _entries(folder: Path) -> list:
@@ -41,14 +43,16 @@ def _entries(folder: Path) -> list:
 
 
 def _is_link(entry) -> bool:
-    """Link simbolico, giunzione o altro reparse point NTFS (3.10/3.11 non li vedono link)."""
+    """Link simbolico o giunzione NTFS (3.10/3.11 non vedono le giunzioni come link)."""
     if entry.is_symlink() or getattr(entry, "is_junction", lambda: False)():
         return True
     try:
-        attrs = getattr(entry.stat(follow_symlinks=False), "st_file_attributes", 0)
+        info = entry.stat(follow_symlinks=False)
     except OSError:
         return True
-    return bool(attrs & _REPARSE)
+    if not getattr(info, "st_file_attributes", 0) & _REPARSE:
+        return False
+    return getattr(info, "st_reparse_tag", 0) in _LINK_TAGS
 
 
 def _inside(root: Path, path: str) -> bool:
@@ -94,7 +98,7 @@ class LiveEditFeed:
         with self._lock:
             seq = self._seq
             self._seq += 1
-        if is_sensitive(path):
+        if is_sensitive(path) or any(windows_alias(p) for p in path.split("/")):
             diff = SECRET_DIFF  # spec progetti 7.4: i segreti non escono dalla macchina
         if len(diff) > MAX_DIFF_CHARS:
             diff = diff[: MAX_DIFF_CHARS - 40] + "\n... diff tagliato per la plancia ...\n"
