@@ -113,6 +113,8 @@ class Worktree:
 
 DEFAULT_SNAPSHOT_BYTES = 512 * 1024 * 1024
 _REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+# Bit dei tag dei reparse point che puntano a un altro nome (symlink, junction).
+_NAME_SURROGATE = 0x20000000
 
 PathLike = Union[str, "os.PathLike[str]"]
 
@@ -145,14 +147,26 @@ def snapshot_excludes(relative_path: str, exclusions: Iterable[str]) -> bool:
 
 
 def _is_link(entry: os.DirEntry) -> bool:
-    """Symlink o junction (o un altro reparse point): non si seguono mai."""
+    """Symlink, junction o altro reparse point «name surrogate»: non si seguono mai.
+
+    Gli altri reparse point (segnaposto di OneDrive, deduplica) sono file veri e si
+    copiano. Se il tipo non si legge, nel dubbio l'elemento non si segue.
+    """
     if entry.is_symlink():
         return True
     try:
         info = entry.stat(follow_symlinks=False)
     except OSError:
         return True
-    return bool(getattr(info, "st_file_attributes", 0) & _REPARSE_POINT)
+    if not getattr(info, "st_file_attributes", 0) & _REPARSE_POINT:
+        return False
+    tag = getattr(info, "st_reparse_tag", 0)
+    if not tag:
+        try:
+            tag = getattr(os.lstat(entry.path), "st_reparse_tag", 0)
+        except OSError:
+            return True
+    return not tag or bool(tag & _NAME_SURROGATE)
 
 
 def _all_exclusions(exclusions: Iterable[str] | None) -> tuple[str, ...]:
@@ -232,20 +246,39 @@ def _copy(
     rules: tuple[str, ...],
     max_bytes: int,
 ) -> Snapshot:
-    files = 0
     total = 0
     skipped: list[str] = []
+    excluded: list[str] = []
+    copied: dict[str, int] = {}
     pending = [""]
     while pending:
         relative = pending.pop()
         folder = origin / relative if relative else origin
-        for entry in sorted(os.scandir(folder), key=lambda e: e.name):
+        try:
+            with os.scandir(folder) as found:
+                entries = sorted(found, key=lambda e: e.name)
+        except OSError:
+            if not relative:
+                raise SnapshotRefused("la cartella del progetto non si legge: copia annullata")
+            # cartella illeggibile: resta fuori, senza la sua copia vuota
+            _remove_quietly(destination / relative)
+            skipped.append(relative)
+            continue
+        for entry in entries:
             child = f"{relative}/{entry.name}" if relative else entry.name
-            if snapshot_excludes(child, rules) or _is_link(entry):
+            if snapshot_excludes(child, rules):
+                excluded.append(entry.path)
+                skipped.append(child)
+                continue
+            if _is_link(entry):
                 skipped.append(child)
                 continue
             if entry.is_dir(follow_symlinks=False):
-                (destination / child).mkdir()
+                try:
+                    (destination / child).mkdir()
+                except OSError:  # percorso troppo lungo, permessi
+                    skipped.append(child)
+                    continue
                 pending.append(child)
                 continue
             if not entry.is_file(follow_symlinks=False):
@@ -254,16 +287,72 @@ def _copy(
             stopped = halted()
             if stopped:
                 raise SnapshotRefused(stopped)
-            size = entry.stat(follow_symlinks=False).st_size
+            try:
+                size = entry.stat(follow_symlinks=False).st_size
+            except OSError:
+                skipped.append(child)
+                continue
             if total + size > max_bytes:
                 raise SnapshotRefused(
                     f"il progetto supera il limite della copia ({max_bytes} byte): "
                     "escludi le cartelle pesanti"
                 )
-            shutil.copy2(entry.path, destination / child, follow_symlinks=False)
-            files += 1
+            try:
+                shutil.copy2(entry.path, destination / child, follow_symlinks=False)
+            except OSError:  # file bloccato, percorso troppo lungo
+                _remove_quietly(destination / child)
+                skipped.append(child)
+                continue
+            copied[child] = size
             total += size
+    for child in _hard_links_to(excluded, origin, copied):
+        _remove_quietly(destination / child)
+        total -= copied.pop(child)
+        skipped.append(child)
     problem = snapshot_problem(destination, rules)
     if problem:
         raise SnapshotRefused(f"nella copia e' rimasto «{problem}»: copia annullata")
-    return Snapshot(target=destination, files=files, bytes=total, skipped=tuple(skipped))
+    return Snapshot(target=destination, files=len(copied), bytes=total, skipped=tuple(skipped))
+
+
+def _remove_quietly(path: Path) -> None:
+    try:
+        if path.is_dir() and not path.is_symlink():
+            path.rmdir()
+        elif path.exists() or path.is_symlink():
+            path.unlink()
+    except OSError:
+        pass
+
+
+def _identity(path: str) -> tuple[int, int] | None:
+    """(st_dev, st_ino) di un file con piu' nomi (collegamento fisico), o None."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return None
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink < 2:
+        return None
+    return (info.st_dev, info.st_ino)
+
+
+def _hard_links_to(excluded: list[str], origin: Path, copied: dict[str, int]) -> list[str]:
+    """I file copiati che sono un altro nome di un file escluso (stesso st_dev e st_ino)."""
+    identities: set[tuple[int, int]] = set()
+    for path in excluded:
+        names = [path]
+        try:
+            info = os.lstat(path)
+        except OSError:
+            continue
+        reparse = getattr(info, "st_file_attributes", 0) & _REPARSE_POINT
+        if stat.S_ISDIR(info.st_mode) and not reparse:  # mai dentro junction o symlink
+            names = [
+                os.path.join(folder, name)
+                for folder, _, found in os.walk(path, followlinks=False)
+                for name in found
+            ]
+        identities.update(i for i in map(_identity, names) if i is not None)
+    if not identities:
+        return []
+    return [child for child in copied if _identity(str(origin / child)) in identities]

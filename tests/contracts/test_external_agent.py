@@ -197,6 +197,13 @@ def test_esempi_non_validi_rifiutati_da_classe_e_schema(cambi):
         "VAULT/K",
         ".git/config",
         "a\\.env",
+        "vendor/lib/.git/config",
+        "sotto/.GIT",
+        ".envrc",
+        "sotto/.envrc",
+        "prod.env",
+        "config/Local.ENV",
+        ".env.example",
     ],
 )
 def test_percorsi_esclusi_anche_con_maiuscole(percorso):
@@ -212,6 +219,9 @@ def test_percorsi_esclusi_anche_con_maiuscole(percorso):
         "src/vault_view.py",
         "environment.py",
         ".envrc.example.md/x",
+        ".gitignore",
+        ".github/workflows/tests.yml",
+        "docs/environment.md",
         "",
     ],
 )

@@ -204,3 +204,119 @@ def test_controllo_finale_chiude_in_caso_di_dubbio(tmp_path: Path):
     assert worktree.snapshot_problem(copia, DEFAULT_EXCLUSIONS) == ""
     _scrivi(copia / "Data" / "x.db")
     assert "Data" in worktree.snapshot_problem(copia, DEFAULT_EXCLUSIONS)
+
+
+def test_git_envrc_e_file_env_esclusi_a_ogni_profondita(progetto: Path, tmp_path: Path):
+    _scrivi(progetto / "vendor" / "lib" / ".git" / "config", "[core]\n")
+    _scrivi(progetto / ".envrc", "export SEGRETO=finto\n")
+    _scrivi(progetto / "conf" / "prod.env", "SEGRETO=finto\n")
+    _scrivi(progetto / ".gitignore", "data/\n")
+    destinazione = tmp_path / "copia"
+    esito = worktree.snapshot_for_external_agent(progetto, destinazione, _libero)
+    presenti = _tutti(destinazione)
+    assert "vendor/lib/.git" not in presenti
+    assert ".envrc" not in presenti and "conf/prod.env" not in presenti
+    assert ".gitignore" in presenti and "vendor/lib" in presenti
+    assert "vendor/lib/.git" in esito.skipped
+
+
+def test_file_bloccato_finisce_tra_i_saltati(progetto: Path, tmp_path: Path, monkeypatch):
+    vero = worktree.shutil.copy2
+
+    def copia(sorgente, destinazione, **kw):
+        if str(sorgente).endswith("app.py"):
+            Path(destinazione).write_text("parziale", encoding="utf-8")
+            raise PermissionError(13, "file in uso da un altro processo")
+        return vero(sorgente, destinazione, **kw)
+
+    monkeypatch.setattr(worktree.shutil, "copy2", copia)
+    destinazione = tmp_path / "copia"
+    esito = worktree.snapshot_for_external_agent(progetto, destinazione, _libero)
+    assert "src/app.py" in esito.skipped
+    assert not (destinazione / "src" / "app.py").exists()
+    assert (destinazione / "README.md").exists()
+    assert esito.files == 3
+
+
+def test_percorso_troppo_lungo_finisce_tra_i_saltati(progetto: Path, tmp_path: Path, monkeypatch):
+    vero = Path.mkdir
+
+    def crea(self, *a, **kw):
+        if self.name == "docs":
+            raise OSError(206, "nome del file troppo lungo")
+        return vero(self, *a, **kw)
+
+    monkeypatch.setattr(worktree.Path, "mkdir", crea)
+    destinazione = tmp_path / "copia"
+    esito = worktree.snapshot_for_external_agent(progetto, destinazione, _libero)
+    assert "docs" in esito.skipped
+    assert not (destinazione / "docs").exists()
+    assert (destinazione / "src" / "app.py").exists()
+
+
+def test_cartella_illeggibile_saltata_e_radice_illeggibile_rifiutata(
+    progetto: Path, tmp_path: Path, monkeypatch
+):
+    vero = os.scandir
+    negate = {"progetto"}
+
+    def leggi(cartella):
+        if Path(cartella).name in negate:
+            raise PermissionError(13, "accesso negato")
+        return vero(cartella)
+
+    monkeypatch.setattr(worktree.os, "scandir", leggi)
+    destinazione = tmp_path / "copia"
+    with pytest.raises(worktree.SnapshotRefused, match="non si legge"):
+        worktree.snapshot_for_external_agent(progetto, destinazione, _libero)
+    assert not destinazione.exists() or not any(destinazione.iterdir())
+
+    negate.clear()
+    negate.add("src")
+    esito = worktree.snapshot_for_external_agent(progetto, tmp_path / "copia2", _libero)
+    assert "src" in esito.skipped
+    assert (tmp_path / "copia2" / "README.md").exists()
+
+
+def test_collegamento_fisico_a_un_escluso_non_entra(progetto: Path, tmp_path: Path):
+    collegato = progetto / "src" / "copia.db"
+    try:
+        os.link(progetto / "data" / "x.db", collegato)
+    except OSError:
+        pytest.skip("collegamenti fisici non disponibili su questo disco")
+    destinazione = tmp_path / "copia"
+    esito = worktree.snapshot_for_external_agent(progetto, destinazione, _libero)
+    assert not (destinazione / "src" / "copia.db").exists()
+    assert "src/copia.db" in esito.skipped
+    assert (destinazione / "src" / "app.py").exists()
+
+
+class _Info:
+    def __init__(self, attributi: int, tag: int) -> None:
+        self.st_file_attributes = attributi
+        self.st_reparse_tag = tag
+
+
+class _Voce:
+    def __init__(self, info: _Info, path: str = "") -> None:
+        self._info = info
+        self.path = path
+
+    def is_symlink(self) -> bool:
+        return False
+
+    def stat(self, follow_symlinks: bool = True) -> _Info:
+        return self._info
+
+
+def test_solo_i_name_surrogate_sono_collegamenti():
+    reparse = 0x400
+    # junction (IO_REPARSE_TAG_MOUNT_POINT) e symlink: name surrogate, non si seguono
+    assert worktree._is_link(_Voce(_Info(reparse, 0xA0000003)))
+    assert worktree._is_link(_Voce(_Info(reparse, 0xA000000C)))
+    # segnaposto di OneDrive (IO_REPARSE_TAG_CLOUD_6): file vero, si copia
+    assert not worktree._is_link(_Voce(_Info(reparse, 0x9000601A)))
+    # file normale
+    assert not worktree._is_link(_Voce(_Info(0x20, 0)))
+    # reparse point senza tag leggibile: nel dubbio non si segue
+    assert worktree._is_link(_Voce(_Info(reparse, 0), path=""))

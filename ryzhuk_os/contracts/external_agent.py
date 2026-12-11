@@ -78,9 +78,11 @@ SECRET_VARIABLES: dict[ExternalCli, str] = {
 DEFAULT_EXCLUSIONS: tuple[str, ...] = (
     ".env",
     ".env.*",
+    "*.env",
+    ".envrc",
     "/data",
     "/vault",
-    "/.git",
+    ".git",
 )
 
 
