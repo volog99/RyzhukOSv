@@ -442,7 +442,9 @@ def _text(value) -> str:
 
 def _agent(agent: dict) -> dict:
     """Solo cio' che serve a registro e permessi: niente credenziali o istruzioni sul disco."""
-    params = agent.get("params") if isinstance(agent.get("params"), dict) else {}
+    params = agent.get("params")
+    if not isinstance(params, dict):
+        params = {}
     permits = params.get("permessi")
     kept: dict = {"id": _text(agent.get("id")), "name": _text(agent.get("name"))}
     kept["params"] = {"permessi": dict(permits)} if isinstance(permits, dict) else {}
