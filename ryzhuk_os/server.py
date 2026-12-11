@@ -143,7 +143,7 @@ from .skill_plugin_manager import (
     PackageState,
     SkillPluginManager,
 )
-from .store import Store, secret_protection
+from .store import FERNET_KEY_FILE, Store, secret_protection
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE_FILE = Path(__file__).resolve().parent / "web" / "index.html"
@@ -311,7 +311,7 @@ LSP = lsp.LspClient()
 TERMINAL_SESSIONS = terminal_sessions.TerminalSessionManager()
 # PG2: l'elenco dei progetti e' persistente nella tabella `projects` dello Store.
 PROJECT_INTELLIGENCE = ProjectIntelligenceService(
-    store=STORE, forbidden=lambda: (TOKEN_FILE.parent, STORE.path.parent)
+    store=STORE, forbidden=lambda: (TOKEN_FILE.parent, STORE.path.parent, FERNET_KEY_FILE.parent)
 )
 
 # Il servizio di controllo riusa gate (policy/approvazione) e ledger (audit):

@@ -32,6 +32,19 @@ def _new_id(name: str, root: Path) -> str:
     return slug + "-" + hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:8]
 
 
+def _resolved(item: Path) -> Path:
+    return Path(item).resolve(strict=False)
+
+
+def _holds(folder: Path, blocked: Iterable[Path]) -> bool:
+    """Vero se `folder` e' una cartella vietata, sta dentro una o ne contiene una."""
+    for item in blocked:
+        item = _resolved(item)
+        if folder == item or item in folder.parents or folder in item.parents:
+            return True
+    return False
+
+
 def _view(card: ProjectCard) -> dict:
     return {**card.to_dict(), "missing": not Path(card.root).is_dir()}
 
@@ -114,6 +127,12 @@ class ProjectIntelligenceService:
         card = self._card(project_id)
         if not Path(card.root).is_dir():
             raise ProjectIntelligenceError("PI_CONFLICT", "cartella mancante: usa «Ricollega»")
+        if _holds(Path(card.root), self._forbidden()):
+            raise ProjectIntelligenceError(
+                "PI_FORBIDDEN",
+                "la cartella contiene i dati di Ryzhuk OS (chiavi e token): resta in elenco e "
+                "si scansiona, ma «Riprendi» non la imposta come cartella del progetto",
+            )
         now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
         card = self._require_archive().save(replace(card, last_used_at=now, archived=False))
         self._remember(card)
@@ -150,6 +169,11 @@ class ProjectIntelligenceService:
 
     def scan(self, project_id: str) -> dict:
         project = self._project(project_id)
+        root = Path(project["root"])
+        if any(root == f or f in root.parents for f in map(_resolved, self._forbidden())):
+            raise ProjectIntelligenceError(
+                "PI_FORBIDDEN", "la cartella dei dati di Ryzhuk OS non si scansiona"
+            )
         try:
             report = self.scanner.report(Path(project["root"]), self._forbidden())
         except OSError as exc:

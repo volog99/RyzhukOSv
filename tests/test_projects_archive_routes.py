@@ -108,6 +108,27 @@ class TestProjectArchiveRoutes(ServerCase):
         row = [p for p in listed["projects"] if p["projectId"] == card["projectId"]][0]
         self.assertTrue(row["missing"])
 
+    def test_scan_of_missing_folder_is_409_in_italian(self):
+        card = self._add()
+        self.folder.rmdir()
+        status, body = self.call(
+            "POST", "/api/project-intelligence/scan", {"projectId": card["projectId"]}
+        )
+        self.assertEqual(status, 409, body)
+        self.assertIn("cartella mancante", body["error"])
+
+    def test_resume_of_folder_containing_data_keeps_current_folder(self):
+        data_dir = self.server_module.TOKEN_FILE.parent
+        status, body = self.call("POST", "/api/projects/local", {"root": str(data_dir.parent)})
+        self.assertEqual(status, 201, body)
+        pid = body["project"]["projectId"]
+        try:
+            status, body = self.call("POST", f"/api/projects/{pid}/resume", {})
+            self.assertEqual(status, 403, body)
+            self.assertEqual(self.server_module.STORE.setting("cartella_progetto") or "", "")
+        finally:
+            self.call("POST", f"/api/projects/{pid}/archive", {})
+
     def test_state_has_missions_and_projects_only_for_admin(self):
         card = self._add()
         _, state = self.call("GET", "/api/state")
