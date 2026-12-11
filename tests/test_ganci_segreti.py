@@ -1,6 +1,9 @@
 """Segreti dei vecchi ganci (decisione 18.1): la colonna `event_hooks.secret` si svuota
 una volta sola all'avvio, senza lasciare il testo nei file del database.
 
+La pulizia sta fuori dalla catena delle migrazioni di schema (`user_version`), con un
+marcatore suo: un suo guasto non ferma mai le migrazioni.
+
 Solo database finti in una cartella temporanea, con segreti finti.
 """
 
@@ -12,12 +15,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from ryzhuk_os import migrazioni
+from ryzhuk_os import migrazioni, pulizie
 from ryzhuk_os.store import Store
 
 SEGRETO = "zefiro-quokka-mandolino-girasole-tamburo-ventaglio"
 SEGRETO_2 = "pinguino-clessidra-lampone-astrolabio-fagotto"
-VERSIONE_GANCI = 2
+CREDENZIALE = "credenziale-finta-di-prova-mai-vera"
+NOME = "segreti-ganci"
 
 
 def crea_vecchio(percorso: Path, righe=None, versione: int = 1, colonna_segreto=True) -> None:
@@ -57,6 +61,20 @@ def leggi(percorso: Path, sql: str):
         conn.close()
 
 
+def marcatore(percorso: Path):
+    """Lo stato del marcatore della pulizia, o None se manca (anche senza tabella)."""
+    conn = sqlite3.connect(str(percorso))
+    try:
+        if not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pulizie'"
+        ).fetchone():
+            return None
+        riga = conn.execute("SELECT stato FROM pulizie WHERE nome = ?", (NOME,)).fetchone()
+        return riga[0] if riga else None
+    finally:
+        conn.close()
+
+
 def byte_dei_file(percorso: Path) -> bytes:
     """Il database e i suoi file di appoggio (WAL, journal), letti come byte."""
     dati = b""
@@ -72,6 +90,10 @@ def resti(dati: bytes, segreto: str = SEGRETO, finestra: int = 8) -> list:
     testo = segreto.encode()
     pezzi = {testo[i : i + finestra] for i in range(len(testo) - finestra + 1)}
     return sorted(pezzo for pezzo in pezzi if pezzo in dati)
+
+
+def guasto(conn):
+    raise sqlite3.OperationalError("guasto finto con " + SEGRETO)
 
 
 class SegretiGanciTest(unittest.TestCase):
@@ -104,8 +126,27 @@ class SegretiGanciTest(unittest.TestCase):
                 ("g2", "run.failed", "http://esempio.invalid/b", "", 2.0),
             ],
         )
+        self.assertEqual(marcatore(self.percorso), "travasata")
         self.assertEqual(leggi(self.percorso, "PRAGMA user_version")[0][0], migrazioni.ULTIMA)
-        self.assertGreaterEqual(migrazioni.ULTIMA, VERSIONE_GANCI)
+
+    def test_credenziali_intatte(self):
+        store = Store(self.percorso)
+        cred = store.add_credential("custom", "prova", CREDENZIALE)
+        store.close()
+        conn = sqlite3.connect(str(self.percorso))
+        conn.execute(
+            "CREATE TABLE event_hooks (id TEXT PRIMARY KEY, event TEXT NOT NULL,"
+            " url TEXT NOT NULL, secret TEXT DEFAULT '', created_at REAL NOT NULL)"
+        )
+        conn.execute(
+            "INSERT INTO event_hooks VALUES ('g1', 'e', 'http://esempio.invalid', ?, 1.0)",
+            (SEGRETO,),
+        )
+        conn.commit()
+        conn.close()
+        store = self.apri()
+        self.assertEqual(store.credential_secret(cred["id"]), CREDENZIALE)
+        self.assertEqual(leggi(self.percorso, "SELECT secret FROM event_hooks"), [("",)])
 
     def test_il_testo_non_resta_nei_byte_dei_file(self):
         # Piu' righe nella stessa pagina: con una sola riga SQLite riscrive la pagina
@@ -128,14 +169,14 @@ class SegretiGanciTest(unittest.TestCase):
         crea_vecchio(self.percorso)
         self.apri().close()
         # Un gancio scritto dopo (per esempio da una copia vecchia) non si tocca piu':
-        # il marcatore dice che la migrazione e' gia' fatta.
+        # il marcatore dice che la pulizia e' gia' fatta.
         conn = sqlite3.connect(str(self.percorso))
         conn.execute("UPDATE event_hooks SET secret = 'dopo' WHERE id = 'g1'")
         conn.commit()
         conn.close()
         self.apri()
         self.assertEqual(leggi(self.percorso, "SELECT secret FROM event_hooks"), [("dopo",)])
-        self.assertEqual(leggi(self.percorso, "PRAGMA user_version")[0][0], migrazioni.ULTIMA)
+        self.assertEqual(marcatore(self.percorso), "travasata")
 
     def test_valori_null_e_vuoti_non_rompono(self):
         crea_vecchio(
@@ -154,13 +195,13 @@ class SegretiGanciTest(unittest.TestCase):
         crea_vecchio(self.percorso, [])
         self.apri()
         self.assertEqual(leggi(self.percorso, "SELECT COUNT(*) FROM event_hooks")[0][0], 0)
-        self.assertEqual(leggi(self.percorso, "PRAGMA user_version")[0][0], migrazioni.ULTIMA)
+        self.assertEqual(marcatore(self.percorso), "travasata")
 
     def test_base_senza_tabella(self):
         self.apri()
         nomi = {r[0] for r in leggi(self.percorso, "SELECT name FROM sqlite_master")}
         self.assertNotIn("event_hooks", nomi)
-        self.assertEqual(leggi(self.percorso, "PRAGMA user_version")[0][0], migrazioni.ULTIMA)
+        self.assertEqual(marcatore(self.percorso), "travasata")
 
     def test_base_senza_colonna(self):
         crea_vecchio(self.percorso, colonna_segreto=False)
@@ -169,7 +210,7 @@ class SegretiGanciTest(unittest.TestCase):
             leggi(self.percorso, "SELECT id, url FROM event_hooks"),
             [("g1", "http://esempio.invalid")],
         )
-        self.assertEqual(leggi(self.percorso, "PRAGMA user_version")[0][0], migrazioni.ULTIMA)
+        self.assertEqual(marcatore(self.percorso), "travasata")
 
     def test_base_da_versione_zero(self):
         crea_vecchio(self.percorso, versione=0)
@@ -177,42 +218,52 @@ class SegretiGanciTest(unittest.TestCase):
         self.assertEqual(leggi(self.percorso, "SELECT secret FROM event_hooks"), [("",)])
         self.assertEqual(resti(byte_dei_file(self.percorso)), [])
 
-    def test_errore_non_blocca_e_non_segna_il_marcatore(self):
-        crea_vecchio(self.percorso)
-
-        def rotta(conn):
-            raise sqlite3.OperationalError("guasto finto con " + SEGRETO)
-
-        with mock.patch.object(migrazioni, "_svuota_segreti_ganci", rotta):
-            with self.assertLogs("ryzhuk_os.migrazioni", level=logging.WARNING) as log:
+    def test_guasto_non_blocca_ne_ferma_le_migrazioni_e_non_segna(self):
+        crea_vecchio(self.percorso, versione=0)
+        with mock.patch.object(pulizie, "_svuota_segreti_ganci", guasto):
+            with self.assertLogs("ryzhuk_os.pulizie", level=logging.WARNING):
                 store = self.apri()
         self.assertFalse(store.sola_lettura)
-        self.assertEqual(leggi(self.percorso, "PRAGMA user_version")[0][0], VERSIONE_GANCI - 1)
+        # Le migrazioni di schema vanno avanti comunque: la pulizia non e' nella catena.
+        self.assertEqual(leggi(self.percorso, "PRAGMA user_version")[0][0], migrazioni.ULTIMA)
+        self.assertIsNone(marcatore(self.percorso))
         self.assertEqual(leggi(self.percorso, "SELECT secret FROM event_hooks"), [(SEGRETO,)])
-        testo = "\n".join(log.output)
-        self.assertNotIn(SEGRETO, testo)
-        self.assertNotIn("OperationalError", testo)
         store.close()
-        # All'avvio dopo, senza guasto, la migrazione si fa.
+        # All'avvio dopo, senza guasto, la pulizia si fa.
         self.apri()
         self.assertEqual(leggi(self.percorso, "SELECT secret FROM event_hooks"), [("",)])
+        self.assertEqual(marcatore(self.percorso), "travasata")
 
-    def test_nessun_segreto_nei_log_dell_avvio(self):
+    def test_nessun_segreto_nei_log_quando_si_guasta(self):
         crea_vecchio(self.percorso)
-        with self.assertLogs(level=logging.DEBUG) as log:
-            logging.getLogger("prova.segreti").debug("avvio")
-            self.apri()
-        self.assertNotIn(SEGRETO, "\n".join(log.output))
+        with mock.patch.object(pulizie, "_svuota_segreti_ganci", guasto):
+            with self.assertLogs(level=logging.DEBUG) as log:
+                self.apri()
+        testo = "\n".join(log.output)
+        self.assertIn("ryzhuk_os.pulizie", testo)  # il percorso del guasto e' passato davvero
+        self.assertNotIn(SEGRETO, testo)
+        self.assertNotIn("OperationalError", testo)
+
+    def test_travaso_rimandato_si_riprova_all_avvio_dopo(self):
+        crea_vecchio(self.percorso)
+        with mock.patch.object(pulizie, "_travasa_wal", return_value=False):
+            store = self.apri()
+        self.assertEqual(leggi(self.percorso, "SELECT secret FROM event_hooks"), [("",)])
+        self.assertEqual(marcatore(self.percorso), "svuotata")
+        store.close()
+        self.apri()
+        self.assertEqual(marcatore(self.percorso), "travasata")
 
     def test_archivio_scritto_da_versione_nuova_resta_in_sola_lettura(self):
         crea_vecchio(self.percorso, versione=99)
         store = self.apri()
         self.assertTrue(store.sola_lettura)
         self.assertEqual(leggi(self.percorso, "PRAGMA user_version")[0][0], 99)
+        self.assertIsNone(marcatore(self.percorso))
 
 
 class SegretiGanciConnessioneTest(unittest.TestCase):
-    """Il passo da solo, su una connessione: sola lettura e marcatore atomico."""
+    """La pulizia da sola, su una connessione: sola lettura e marcatore atomico."""
 
     def setUp(self):
         self.cartella = Path(tempfile.mkdtemp())
@@ -223,10 +274,10 @@ class SegretiGanciConnessioneTest(unittest.TestCase):
         crea_vecchio(self.percorso)
         conn = sqlite3.connect("file:%s?mode=ro" % self.percorso.as_posix(), uri=True)
         self.addCleanup(conn.close)
-        with self.assertLogs("ryzhuk_os.migrazioni", level=logging.WARNING) as log:
-            self.assertFalse(migrazioni.allinea(conn))
-        self.assertEqual(migrazioni.versione(conn), VERSIONE_GANCI - 1)
+        with self.assertLogs("ryzhuk_os.pulizie", level=logging.WARNING) as log:
+            pulizie.esegui(conn)
         self.assertNotIn(SEGRETO, "\n".join(log.output))
+        self.assertIsNone(marcatore(self.percorso))
         self.assertEqual(leggi(self.percorso, "SELECT secret FROM event_hooks"), [(SEGRETO,)])
 
     def test_marcatore_e_update_nella_stessa_transazione(self):
@@ -238,19 +289,15 @@ class SegretiGanciConnessioneTest(unittest.TestCase):
             conn.execute("UPDATE event_hooks SET secret = ''")
             raise sqlite3.OperationalError("guasto finto")
 
-        with mock.patch.object(migrazioni, "_svuota_segreti_ganci", aggiorna_poi_rompi):
-            with self.assertLogs("ryzhuk_os.migrazioni", level=logging.WARNING):
-                migrazioni.allinea(conn)
-        self.assertEqual(migrazioni.versione(conn), VERSIONE_GANCI - 1)
+        with mock.patch.object(pulizie, "_svuota_segreti_ganci", aggiorna_poi_rompi):
+            with self.assertLogs("ryzhuk_os.pulizie", level=logging.WARNING):
+                pulizie.esegui(conn)
+        self.assertIsNone(marcatore(self.percorso))
         self.assertEqual(conn.execute("SELECT secret FROM event_hooks").fetchall(), [(SEGRETO,)])
 
-    def test_giu_non_rimette_nulla(self):
-        crea_vecchio(self.percorso)
-        conn = sqlite3.connect(str(self.percorso))
-        self.addCleanup(conn.close)
-        migrazioni.migra(conn, VERSIONE_GANCI)
-        migrazioni.migra(conn, VERSIONE_GANCI - 1)
-        self.assertEqual(conn.execute("SELECT secret FROM event_hooks").fetchall(), [("",)])
+    def test_migrazioni_di_schema_senza_pulizie(self):
+        nomi = [m.nome for m in migrazioni.MIGRAZIONI]
+        self.assertFalse(any("ganci" in nome for nome in nomi))
 
 
 if __name__ == "__main__":
