@@ -63,6 +63,14 @@ provenienza e sha256 nel `PROVENANCE.txt` di ciascuna cartella.
 | cytoscape.js | 3.34.3 | MIT | https://github.com/cytoscape/cytoscape.js |
 | CodeMirror 6 con `@codemirror/merge` (elenco dei pacchetti in `codemirror/PROVENANCE.txt`) | 6.13.0 | MIT | https://github.com/codemirror/merge |
 
+## Codice copiato e adattato / Adapted source code
+
+File del progetto che portano in cima `# Adattato da <progetto>/<percorso>`.
+
+| File di Ryzhuk OS | Origine | Commit | Licenza |
+|---|---|---|---|
+| `ryzhuk_os/approval_digest.py` (S19, impronta degli ok del capo) | microsoft/agent-governance-toolkit, `agent-governance-python/agent-mesh/src/agentmesh/governance/approval_protocol/digest.py` e `binding.py` | `2a3d252` | MIT (Copyright (c) Microsoft Corporation) |
+
 ## Programmi esterni / External programs
 
 Programmi che Ryzhuk OS chiama da un ponte P (`ryzhuk_os/bridge_process.py`) se sono
