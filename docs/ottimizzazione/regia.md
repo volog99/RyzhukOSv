@@ -49,6 +49,8 @@ qui c'è come lavorare. Carlo (la sessione di progettazione) dirige i lavori; i 
   le raccoglie la PR di chiusura.
 
 ## PC libero e CI
+- Quando il capo vuole il PC libero, le tappe di codice si lanciano nel cloud con `scripts/lancia-cloud.ps1 <incarico.md>`.
+- La regia segue poi la PR della tappa nel cloud: revisione, CI, unione.
 - Niente suite in locale: `scripts/quality_gate.py` lo esegue la CI (workflow `quality`, Python 3.10–3.13).
 - **La CI la aspetta la regia, non l'esecutore.**
   - L'esecutore finisce con la PR aperta e la prima CI avviata.
