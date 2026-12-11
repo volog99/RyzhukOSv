@@ -9,17 +9,19 @@
 - **Modelli:** «Opus per contratti, sicurezza, store, server»: QC0 e QC1b passano da Sonnet (spec §11) a Opus.
 - **Approvazione:** il piano lo approva Carlo.
 
-## 0. Scarti fra spec e codice (la spec non si cambia: decide Carlo)
+## 0. Scarti fra spec e codice
+
+Gli scarti 1, 5 e 7 sono chiusi: la spec è corretta come proposto nella scheda (punti 3, 4, 5), approvata dal capo l'11/12/2026.
 
 | # | Scarto | Cosa fa il piano |
 |---|---|---|
-| 1 | §2 e §5 punto 2 chiamano «terminali degli agenti» quelli di `TerminalSessionManager`, che in realtà tiene i terminali **del capo** (`server.py:308`, rotta `/api/terminal-sessions`). Quelli degli agenti sono `terminal.Terminal` dentro `Hub.run_terminal` | QC3 fa `peek` come da spec (terminali del capo); degli agenti si legge ciò che è nel database. I terminali vivi degli agenti restano fuori finché Carlo non decide |
+| 1 | §2 e §5 punto 2 chiamano «terminali degli agenti» quelli di `TerminalSessionManager`, che in realtà tiene i terminali **del capo** (`server.py:308`, rotta `/api/terminal-sessions`). Quelli degli agenti sono `terminal.Terminal` dentro `Hub.run_terminal` | **Chiuso (spec §5 punto 2):** QC3 fa `peek` sui terminali del capo e aggiunge `Hub.terminals_snapshot()` per quelli degli agenti (sola lettura, senza consumare l'uscita); l'uscita dei comandi degli agenti si legge dal database |
 | 2 | §11 mette il tetto di spesa in QC2, ma QC1 invia già a modelli a pagamento | `guard`/`settle` da QC1b; QC2 aggiunge contatore e rotta |
 | 3 | `cost_governor.Metered` salda senza `details`: non può scrivere `task_id = chat-rapida:<id>` (§7) | La chat chiama `guard` e `settle(..., details={"task_id": ...})` direttamente |
 | 4 | §11 mette «eventi senza testo» e «solo admin» in QC4, ma la risposta a pezzi nasce in QC1 (§4) | Eventi `{chat_id, seq}` e `is_admin` da QC1b |
-| 5 | `providers.run` accetta strumenti nativi solo per `TOOLS_CAPABLE_PROVIDERS` (non Anthropic); la spec non dice come il modello chiama gli strumenti | QC4b riusa il blocco di testo `strumento` con `tools.parse_calls`, uguale per tutti i modelli |
+| 5 | `providers.run` accetta strumenti nativi solo per `TOOLS_CAPABLE_PROVIDERS` (non Anthropic); la spec non dice come il modello chiama gli strumenti | **Chiuso (spec §6):** QC4b riusa il blocco di testo `strumento` con `tools.parse_calls`, uguale per tutti i modelli |
 | 6 | §6 chiede «la capacità propria dello strumento», ma `invia_a_agente` e `scrivi_in_stanza` non ne hanno (`mcp_server.call_tool`) | Tutti e due usano `stanze`; memoria e quaderno `chat_scrittura` |
-| 7 | §8: «salva nel quaderno» scrive in `docs/idee/quaderno.md`, file tracciato: il checkout principale resta sporco (regola «main allineato») | QC6 lo fa come da spec; Carlo decide se serve un quaderno in `data/` o un commit a mano |
+| 7 | §8: «salva nel quaderno» scrive in `docs/idee/quaderno.md`, file tracciato: il checkout principale resta sporco (regola «main allineato») | **Chiuso (spec §8, criterio 19):** QC6 scrive in `data/quaderno-chat-rapida.md`; le voci vanno nel quaderno con una PR |
 
 ## 1. Vincoli per ogni tappa
 
@@ -113,7 +115,8 @@ registro contratti); #77 (`store.py`) è unita e #78 non tocca file di questo pi
 ### QC3 — Lettura passiva (spec §5; criteri 8-12, 15)
 - **File:** C `ryzhuk_os/quick_chat_readers.py`, `tests/test_quick_chat_passive.py`, `tests/test_architecture_quick_chat.py`;
   T `terminal_sessions.py` (`TerminalSession.peek(cursor)` senza ascoltatore né lock, tupla immutabile
-  `(dropped, transcript)` in un attributo; `TerminalSessionManager.snapshot_unlocked`), `quick_chat.py`.
+  `(dropped, transcript)` in un attributo; `TerminalSessionManager.snapshot_unlocked`), `hub.py` (`Hub.terminals_snapshot()`: copia di `_terminals` senza
+  `read_available`, `write`, `run`), `quick_chat.py`.
 - **Vincoli:** connessione `sqlite3.connect(Path(db).as_uri() + "?mode=ro", uri=True)` con `PRAGMA query_only=ON`,
   transazioni brevi con `LIMIT`, mai ripiego su `Store`; vietati `recall`, `search`, `purge_expired`, `ContextBroker`,
   `attach`; memoria con `SELECT` su `shared_memory`, scadenza e `can_read` (`hierarchical_memory.py:56`); tutto passa da
@@ -164,7 +167,8 @@ registro contratti); #77 (`store.py`) è unita e #78 non tocca file di questo pi
   C `tests/test_quick_chat_save.py`.
 - **Vincoli:** salvare è un'azione (`Gate.ask`, registro); memoria con `HierarchicalMemory.remember` e livello scelto dal
   capo; `saved_to` aggiornato; nessuna cancellazione automatica (§12 punto 2).
-- **Rossa:** quaderno (copia temporanea) invariato senza ok, con una voce datata e redatta dopo l'ok.
+- **Rossa:** `data/quaderno-chat-rapida.md` (cartella dati temporanea) invariato senza ok, con una voce datata e redatta
+  dopo l'ok; `docs/idee/quaderno.md` mai toccato.
 - **Dipende:** QC5.
 
 ## 4. Fine del progetto
@@ -181,11 +185,11 @@ rimasto.
 | QC1a | | da fare | | |
 | QC1b | | da fare (attende #75) | | |
 | QC2 | | da fare | | |
-| QC3 | | bloccata: ok del capo (punto 3) | | |
+| QC3 | | da fare | | |
 | QC4a | | da fare (attende #75) | | |
-| QC4b | | bloccata: ok del capo (punto 3, 4) | | |
-| QC5 | | bloccata: ok del capo (punto 3, 4) | | |
-| QC6 | | bloccata: ok del capo (punto 3, 4, 5) | | |
+| QC4b | | da fare | | |
+| QC5 | | da fare | | |
+| QC6 | | da fare | | |
 
 ## 6. Rischi aperti
 
@@ -196,4 +200,4 @@ rimasto.
 | La chat legge tutto anche con modello remoto | dichiarato (§6.1, §12 punto 4); redazione e filtro d'uscita |
 | `Ctrl+Maiusc+K` presa dal browser | riserva `Ctrl+/` (§9) |
 
-Le decisioni di spec che bloccano le tappe: `2026-12-11-decisioni-spec-chat-mappa.md`.
+Le decisioni di spec (approvate dal capo l'11/12/2026): `2026-12-11-decisioni-spec-chat-mappa.md`.

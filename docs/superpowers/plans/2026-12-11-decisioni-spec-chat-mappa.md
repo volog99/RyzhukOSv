@@ -1,6 +1,7 @@
 # Contraddizioni tra spec e codice: decide il capo (11/12/2026)
 
-Finché non c'è il suo ok, le tappe indicate sono bloccate e le spec non si toccano.
+Tutte e cinque le proposte consigliate sono **approvate dal capo l'11/12/2026**. Punti 1 e 2 (mappa): PR #86.
+Punti 3, 4 e 5 (chat): applicati alla spec della chat e al piano; le tappe che bloccavano sono sbloccate.
 
 1. **Webhook degli eventi (B7).** Spec mappa §3 e §11 (MC3b): B7 è un nodo.
    Codice: `events.py` non esiste; uscita «TOLTA (G1)» (`2026-12-09-progetti-uscite.md:89`).
