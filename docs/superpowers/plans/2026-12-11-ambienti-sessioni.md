@@ -7,7 +7,7 @@
   contenitore + segreti + permessi), sessioni di agenti interni ed esterni con Pausa unica, gestore automatico, terminali della regia, area della plancia.
 - **Approvazione:** il piano lo approva Carlo (decisione del capo, 08/12 e 10/12/2026). Dopo l'ok si esegue una tappa alla volta secondo i turni della sezione 2.
 - **Numerazione:** quella della spec (sezione 11), con una sola divisione decisa qui: AS7 diventa **AS7a** (R1-R6, tetto) e **AS7b** (R7, R8, ripresa all'avvio), perché
-  R7/R8 dipendono dalla spec Motore, che non ha ancora un piano. In tutto **16 tappe**.
+  R7/R8 dipendono da MZ4d (piano motore, #66) e da PC2 (spec Provider-cloud). In tutto **16 tappe**.
 - **Modelli:** come la spec, con una correzione: AS0 passa da Sonnet a **Opus** (contratti e `authorize` in `permissions.py`: regola «Opus per sicurezza, segreti e
   contratti»).
 
@@ -20,7 +20,10 @@
 | AS4a | S16b (`external_agent_driver.py`, `approve` via `Gate`) | da fare | file assente; r.431 |
 | AS8b | S15b (`worktree_observer.py`) | da fare | file assente; r.429 |
 | AS4a | S14b (pausa per agente, `Gate.agent_paused`) | **unita** (#35) | `gate.py:69`, `:101` |
-| AS7b | spec Motore (`motore.recover()`, `provider_quota.py`, `provider_fallback.py`) | spec senza piano | `docs/superpowers/specs/2026-12-10-motore-progetto-design.md`; file assenti |
+| AS7b | MZ4d (#66: crea `motore.recover()` senza gestore) | da fare (piano motore #66) | `motore.recover()` assente |
+| AS7b | PC2 (spec Provider-cloud: `provider_quota.py`, `provider_fallback.py`) | da fare | file assenti; spec Provider-cloud r.261 |
+
+Collegamenti con il piano motore (#66), decisi dal capo: **MZ5** crea la porta `AmbienteSessioni` e dipende da AS4a e AS4b; **MZ7** dipende da AS6, AS7a e AS7b.
 
 ## 1. Vincoli per ogni tappa
 
@@ -89,24 +92,27 @@ rossa · **accettazione** (criteri della spec, sezione 10) · **modello**. Revis
 
 ### AS1 — Worktree git veri e ambienti nello `Store` (spec §3, §5 punto 4)
 - **File:** C `ryzhuk_os/git_worktrees.py` (unico modulo che lancia `git worktree`), C `ryzhuk_os/environments.py`; T `store.py` (tabella `environments`); C
-  `tests/test_git_worktrees.py`, `tests/test_environments.py`.
+  `tests/test_git_worktrees.py`, `tests/test_environments.py`, `tests/test_architecture_sessions.py` (nasce qui: AST, `authorize` prima istruzione dei metodi di
+  `EnvironmentService`).
 - **Firme:** `create(repo, path, branch, base_ref) -> WorktreeInfo`, `attach(path) -> WorktreeInfo`, `list_worktrees(repo) -> list[WorktreeInfo]`, `remove_safe(path) ->
   None` (alza `DirtyWorktree` con elenco); `EnvironmentService.create(actor, project_id, ...)`, `.attach(actor, ...)`, `.archive(actor, env_id)`, `.delete(actor,
   env_id)`, ognuna con `authorize` come prima istruzione.
 - **Test prima:** repo git in `tmp_path`; `git worktree list` contiene il branch; impronta uguale dopo `attach`; `remove_safe` rifiuta con modifiche non salvate o commit
-  non pubblicati; regia rifiutata su ambiente sporco; gestore mai. Rossa: `ModuleNotFoundError`, poi worktree assente da `git worktree list`.
+  non pubblicati; regia rifiutata su ambiente sporco; gestore mai; AST: ogni metodo pubblico di `EnvironmentService` inizia con `authorize`. Rossa: `ModuleNotFoundError`, poi worktree assente da `git worktree list`.
 - **Accettazione:** criteri 2, 3, 4 (senza contenitore), 6 (parte servizi), 9, 18 (ambienti al riavvio). **Dipende da:** AS0, PG2. **Modello:** Sonnet (regole di
   cancellazione già scritte nella spec).
 
 ### AS2 — Profili del recinto e un contenitore per sessione (spec §5 punti 1-2)
 - **File:** T `sandbox.py` (profili: immagine, mount, rete, cartella `ro` `/run/ryzhuk`; `IMAGE` `:17`, `NETWORK` `:18` restano il profilo predefinito); C
   `ryzhuk_os/container_spec.py` (formato devcontainer, solo lettura del formato); C `tests/fakes/fake_docker.py`, `tests/test_sandbox_profiles.py`,
-  `tests/test_container_spec.py`.
+  `tests/test_container_spec.py`; T `tests/test_architecture_sessions.py` (AST: `docker` solo in `sandbox.py`/`container_spec.py`, `git worktree` solo in
+  `git_worktrees.py`).
 - **Firme:** `@dataclass(frozen=True) class Profile`, `def wrap(cmd, cwd, *, profile: Profile | None = None, ...)`, `def create_container(session_id, profile) ->
   list[str]`, `stop_container`, `start_container`, `rm_container`; `def mount_problem(path) -> str | None` (radice, `data/`, `.env`, vault, home come radice).
 - **Test prima:** vettore `docker` del Docker finto per creazione, `stop` alla Pausa, `start` alla ripresa, `rm` solo a `closed`; mount vietati rifiutati; senza Docker e
   `container` → `SandboxUnavailable`. Rossa: `TypeError: wrap() got an unexpected keyword argument 'profile'`.
-- **Accettazione:** criteri 12 (parte senza rete), 15 (parte Docker), 20 (docker solo nei moduli dedicati). **Modello:** Opus.
+- **Accettazione:** criteri 4 (parte contenitore), 12 (parte senza rete), 15 (parte Docker), 20 (docker e `git worktree` solo nei moduli dedicati). **Dipende da:** AS1.
+  **Modello:** Opus.
 
 ### AS3 — Segreti nell'ambiente (spec §5.1, §5 punto 1)
 - **File:** C `ryzhuk_os/env_secrets.py` (file `<session_id>.env` 0600, `shlex.quote`, nome `^[A-Z_][A-Z0-9_]*$`, cancellazione in `finally` e al riavvio); C
@@ -125,11 +131,12 @@ rossa · **accettazione** (criteri della spec, sezione 10) · **modello**. Revis
   list[list[str]]` (vettori docker).
 - **Test prima:** Docker finto riceve `network create --internal`, compagno su interna + bridge, CLI solo `--network=<interna>` (mai bridge/`host`); senza consenso
   agente-provider la sessione non parte; proxy finto in-process rifiuta host fuori lista. Rossa: `ModuleNotFoundError: ryzhuk_os.egress_proxy`.
-- **Accettazione:** criteri 12, 33, 36. Limite dichiarato: **non verificato con Docker vero** fino alla prova finale. **Modello:** Opus.
+- **Accettazione:** criteri 12, 33, 36. Limite dichiarato: **non verificato con Docker vero** fino alla prova finale. **Dipende da:** AS2. **Modello:** Opus.
 
 ### AS4a — Sessioni: stati, costi in euro, Pausa unica (spec §3, §5 punto 6, §7)
 - **File:** C `ryzhuk_os/agent_sessions.py`; T `store.py` (tabella `agent_sessions`); C `tests/fakes/fake_agent_cli.py`, `tests/test_agent_sessions.py`,
-  `tests/test_agent_sessions_costs.py`, `tests/test_architecture_sessions.py` (AST: `authorize` prima istruzione; `subprocess` solo nei moduli dedicati).
+  `tests/test_agent_sessions_costs.py`; T `ledger.py` (costi di sessione con `write_cost`), `tests/test_architecture_sessions.py` (esteso: `authorize` prima istruzione di
+  `SessionService`; `subprocess` solo nei moduli dedicati).
 - **Firme:** `SessionService.start(actor, env_id, agent_kind, prompt, budget_eur, request_id)`, `.pause(actor, id)`, `.resume(actor, id)`, `.stop(actor, id, reason)`,
   `.close(actor, id)`, `.record_cost(id, cumulative)`, `.recover_on_boot() -> list[str]`.
 - **Test prima:** delta dei costi con id `session_id:seq`, cumulativo che riparte da 0 = segmento nuovo, mai voci negative; conversione con `usd_per_eur` e cambio in
@@ -139,12 +146,12 @@ rossa · **accettazione** (criteri della spec, sezione 10) · **modello**. Revis
 
 ### AS4b — Profili dei cinque agenti, PTY, ripresa nativa, `egress.outbound` (spec §6)
 - **File:** C `ryzhuk_os/agent_profiles/__init__.py`, `claude_code.py`, `cline.py`, `goose.py`, `codex.py`, `openhands.py` (ordine della decisione 6); T
-  `agent_sessions.py` (prompt e input via `egress.outbound`, `egress.py:558`); C `tests/test_agent_profiles.py`.
+  `agent_sessions.py` (prompt e input via `egress.outbound`, `egress.py:559`); C `tests/test_agent_profiles.py`, `tests/test_session_reattach.py`.
 - **Firme:** `class AgentProfile(Protocol)`: `launch_argv(env, session) -> list[str]`, `resume_argv(native_id) -> list[str]`, `transport -> str`, `quota_signal ->
   re.Pattern | None`.
-- **Test prima:** per ogni profilo il vettore di ripresa è quello della tabella §6; un segreto finto nel prompt esce redatto verso il trasporto finto. Rossa:
-  `ModuleNotFoundError: ryzhuk_os.agent_profiles`.
-- **Accettazione:** criteri 14, 19, 32. **Modello:** Opus.
+- **Test prima:** per ogni profilo il vettore di ripresa è quello della tabella §6; un segreto finto nel prompt esce redatto verso il trasporto finto; ricollegamento col cursore: dopo un distacco, `terminale_leggi`/lettura con cursore non perde né duplica righe (criterio 19). Rossa:
+  `ModuleNotFoundError: ryzhuk_os.agent_profiles`, poi `AssertionError` su righe duplicate o mancanti nel test del cursore.
+- **Accettazione:** criteri 14, 19, 32. **Dipende da:** AS4a. **Modello:** Opus.
 
 ### AS5 — Client ACP minimo (spec §6, decisione 5)
 - **File:** C `ryzhuk_os/acp_client.py` (copia adattata dallo schema `agentclientprotocol/agent-client-protocol`, Apache-2.0), C `ryzhuk_os/agent_profiles/acp_claude.py`;
@@ -152,7 +159,7 @@ rossa · **accettazione** (criteri della spec, sezione 10) · **modello**. Revis
 - **Firme:** `class AcpClient`: `initialize()`, `new_session(cwd) -> str`, `prompt(session_id, text)`, `cancel(session_id)`, `load_session(native_id)`,
   `on_permission(callback)` (inoltro a `Gate.ask`).
 - **Test prima:** con l'agente ACP finto su stdio: avvio, prompt, annulla, permesso inoltrato, ripresa con id nativo. Rossa: `ModuleNotFoundError: ryzhuk_os.acp_client`.
-- **Accettazione:** criterio 13. **Modello:** Sonnet.
+- **Accettazione:** criterio 13. **Dipende da:** AS4b. **Modello:** Sonnet.
 
 ### AS6 — Congela (spec §7, decisione 4)
 - **File:** C `ryzhuk_os/session_freeze.py` (Docker `pause`/`unpause`, POSIX `SIGSTOP`/`SIGCONT`, Windows `NtSuspendProcess`/`NtResumeProcess` via `ctypes`); T
@@ -160,7 +167,7 @@ rossa · **accettazione** (criteri della spec, sezione 10) · **modello**. Revis
 - **Firme:** `def freeze(target) -> bool`, `def thaw(target) -> bool`, `def supported() -> bool`.
 - **Test prima:** Docker finto riceve `pause` con l'id giusto; processo finto POSIX riceve i segnali; funzioni NT finte chiamate; se mancano, «Congela» risulta spento.
   Rossa: `ModuleNotFoundError`.
-- **Accettazione:** criterio 16. Prova vera su Windows del capo a fine progetto. **Modello:** Opus.
+- **Accettazione:** criterio 16. Prova vera su Windows del capo a fine progetto. **Dipende da:** AS4a. **Modello:** Opus.
 
 ### AS7a — Gestore: risorse, R1-R6, tetto (spec §8)
 - **File:** C `ryzhuk_os/resources.py` (RAM/CPU con stdlib: `ctypes` `GlobalMemoryStatusEx` su Windows, `/proc/meminfo` su Linux; nessun `psutil`); T `cost_governor.py`
@@ -175,7 +182,10 @@ rossa · **accettazione** (criteri della spec, sezione 10) · **modello**. Revis
 ### AS7b — Gestore: R7 senza progresso, R8 quota esaurita, ripresa all'avvio (spec §8, L1, L2, L4)
 - **File:** T `session_manager.py`; C `ryzhuk_os/session_recovery.py`; C `tests/test_session_manager_progress.py`.
 - **Firme:** `def detect_quota(profile, output) -> datetime | None`, `def requeue_on_boot(store, motore) -> int`.
-- **Accettazione:** criteri 46, 47, 48. **Dipende da:** AS7a e dalle tappe della spec Motore che creano `motore.recover()` e la catena dei fornitori. **Modello:** Opus.
+- **Test prima:** `tests/test_session_manager_progress.py` con orologio, uscita dell'agente e `motore` finti: sessione senza progresso oltre la soglia (R7); segnale di quota
+  dal profilo, ripresa all'orario letto, passaggio al fornitore successivo (R8); all'avvio le sessioni da riprendere sono rimesse in coda una sola volta. Rossa:
+  `python -m pytest tests/test_session_manager_progress.py -q`, riga attesa `ModuleNotFoundError: ryzhuk_os.session_recovery`, poi `AssertionError` sulla decisione R7.
+- **Accettazione:** criteri 46, 47, 48. **Dipende da:** AS7a, MZ4d (#66, `motore.recover()` senza gestore), PC2 (spec Provider-cloud, `provider_quota`/`provider_fallback`). **Modello:** Opus.
 
 ### AS-T1 — Catalogo delle shell (spec §6.1)
 - **File:** C `ryzhuk_os/shells.py`; T `server.py` (`GET /api/shell`, capacità `sessioni_lettura`), registro contratti; C `tests/test_shells.py`.
@@ -190,22 +200,28 @@ rossa · **accettazione** (criteri della spec, sezione 10) · **modello**. Revis
 - **Firme:** `terminale_apri(actor, shell, cartella|ambiente)`, `terminale_scrivi(actor, tid, testo)`, `terminale_tasti(actor, tid, tasti)`, `terminale_leggi(actor, tid,
   cursore)`, `terminale_schermo(actor, tid)`, `terminale_attendi(actor, tid, regex|silenzio_ms, timeout)`, `terminale_chiudi(actor, tid)`.
 - **Test prima:** criteri 38, 39, 41-45 con PTY e orologio finti. Rossa: `ModuleNotFoundError`.
-- **Accettazione:** criteri 38, 39, 41, 42, 43, 44, 45. **Dipende da:** AS-T1, AS0, AS1, AS3b, AS4b. **Modello:** Opus.
+- **Accettazione:** criteri 38, 39, 41, 42, 43, 44, 45; le capacità `terminale_*` restano `default=OFF` e non si accendono finché AS-T3 non è unita (niente scrittura sulle
+  shell senza le regole sui comandi). **Dipende da:** AS-T1, AS0, AS1, AS3b, AS4b. **Modello:** Opus.
 
 ### AS-T3 — Regole sui comandi dei terminali (spec §6.1)
 - **File:** C `ryzhuk_os/terminal_rules.py` (consenti/chiedi/nega, setting `terminali_regole`); T `regia_terminali.py`; C `tests/test_terminal_rules.py`.
 - **Firme:** `def decide(rules, command: str) -> Literal["consenti", "chiedi", "nega"]`.
-- **Accettazione:** criteri 40, 8 (livello «libero» senza tetto fisso; `Gate.ask` finto fallisce se chiamato). **Modello:** Opus.
+- **Test prima:** `tests/test_terminal_rules.py`: tabella consenti/chiedi/nega per comando; «nega» non scrive sul terminale finto; livello «libero» senza tetto fisso, con `Gate.ask`
+  finto che fallisce se chiamato. Rossa: `python -m pytest tests/test_terminal_rules.py -q`, riga attesa `ModuleNotFoundError: ryzhuk_os.terminal_rules`.
+- **Accettazione:** criteri 40, 8 (livello «libero» senza tetto fisso; `Gate.ask` finto fallisce se chiamato); a unione avvenuta le capacità `terminale_*` possono essere
+  accese. **Dipende da:** AS-T2. **Modello:** Opus.
 
 ### AS8a — Rotte sottili ed eventi (spec §4)
 - **File:** T `server.py` (`/api/ambienti`, `/api/sessioni`, `/api/gestore`; attore da `is_admin` o regia), registro contratti; C `tests/test_routes_sessions.py`; T
   `tests/test_architecture_sessions.py` (ogni rotta passa un attore).
 - **Test prima:** stessa risposta per capo e regia a «libero»; rotta senza capacità rifiuta senza chiamare il servizio; eventi SSE `session.state`, `session.cost`,
-  `env.state`, `manager.decision`; `request_id` idempotente.
-- **Accettazione:** criteri 6, 8, 28. **Modello:** Sonnet.
+  `env.state`, `manager.decision`; `request_id` idempotente. Rossa: `python -m pytest tests/test_routes_sessions.py -q`, riga attesa `404 != 200` sulle rotte `/api/ambienti` ancora assenti.
+- **Accettazione:** criteri 6, 8, 28. **Dipende da:** AS1-AS7b (AS1, AS2, AS3, AS3b, AS4a, AS4b, AS5, AS6, AS7a, AS7b). **Modello:** Sonnet.
 
 ### AS8b — Area della plancia e documenti (spec §9)
 - **File:** T `ryzhuk_os/web/index.html`; C `tests/test_sessions_ui.py`; T `docs/architettura.md`, `docs/roadmap.md`, `docs/STATO-SVILUPPO.md`.
+- **Test prima:** `tests/test_sessions_ui.py` legge `index.html`: area sessioni presente, pulsanti legati alle capacità, avviso per due sessioni sullo stesso worktree, testo
+  «costo non misurabile». Rossa: `python -m pytest tests/test_sessions_ui.py -q`, riga attesa `AssertionError: area sessioni assente in index.html`.
 - **Accettazione:** criterio 31 (pulsanti non permessi spenti, avviso con due sessioni sullo stesso worktree, «costo non misurabile»); stile scuro con contrasto, effetti
   solo su azione. **Dipende da:** AS8a, S15b, AS-T3. **Modello:** Sonnet.
 
@@ -230,7 +246,7 @@ Windows, una sessione Claude Code e una Cline); retrospettiva in `docs/ottimizza
 | AS5 | | da fare | | |
 | AS6 | | da fare | | |
 | AS7a | | da fare | | |
-| AS7b | | da fare (attende spec Motore) | | |
+| AS7b | | da fare (attende MZ4d #66 e PC2) | | |
 | AS-T2 | | da fare | | |
 | AS-T3 | | da fare | | |
 | AS8a | | da fare | | |
@@ -240,7 +256,7 @@ Windows, una sessione Claude Code e una Cline); retrospettiva in `docs/ottimizza
 
 | Rischio | Effetto | Cosa si fa |
 |---|---|---|
-| Prerequisiti esterni non pronti (PG2, S16a, S16b, S15b, Motore) | metà delle tappe bloccate | partono subito AS0, AS-T1, AS2, AS3b; la regia ordina i turni insieme ai piani Squadra e Progetti |
+| Prerequisiti esterni non pronti (PG2, S16a, S16b, S15b, MZ4d, PC2) | metà delle tappe bloccate | partono subito solo AS0 e AS-T1 (AS2 attende AS1, che attende PG2; AS3b attende AS2); la regia ordina i turni insieme ai piani Squadra e Progetti |
 | AS3b non verificato con Docker vero; una CLI può ignorare `HTTPS_PROXY` | CLI senza rete o, con `fuori_recinto`, con rete libera | rete interna come unica uscita; prova vera a fine progetto; decisione 11 |
 | Limite TLS (spec §5 punto 3) | codice e segreti collegati possono uscire verso il provider ammesso | consenso per agente-provider che nomina i segreti (decisione 10); dichiarato in plancia |
 | `pyte` come copia (LGPL-3.0) e domanda 12.12 aperta | se il capo sceglie la dipendenza, AS-T2 cambia | si procede con la copia; come dipendenza **serve ok del capo** |
