@@ -42,13 +42,13 @@ Le tappe sono in fila (§11): MC0 → MC1 → MC2 → MC3a → MC3b → MC4 → 
 altri piani su file disgiunti.
 
 PR aperte l'11/12: **#75** (`server.py`, `store.py`, `providers.py`, `hub.py`, `gate.py`, `mcp_server.py`, `permissions.py`,
-registro contratti, `THIRD_PARTY_NOTICES.md`, `tests/uscite_approvate.json`) e **#77** (`store.py`, `pulizie.py`, registro
-contratti, `docs/architettura.md`). Si ricontrolla `gh pr list` alla partenza.
+registro contratti, `THIRD_PARTY_NOTICES.md`, `tests/uscite_approvate.json`) e **#78** (`THIRD_PARTY_NOTICES.md`,
+`web/vendor/codemirror/`). #77 (`store.py`, `pulizie.py`) è unita. Si ricontrolla `gh pr list` alla partenza.
 
 | Tappa | File caldi | Attende | Modello | Stima |
 |---|---|---|---|---|
-| MC0 | registro contratti (#75, #77: si fonde, righe in coda) | nessuna | opus | 40 min |
-| MC1 | `store.py` (#75, #77), `THIRD_PARTY_NOTICES.md` (#75), `egress.py`, `migrazioni.py`, `pyproject.toml` | MC0; meglio dopo #75 e #77 | opus | 70 min |
+| MC0 | registro contratti (#75: si fonde, righe in coda) | nessuna | opus | 40 min |
+| MC1 | `store.py` (#75), `THIRD_PARTY_NOTICES.md` (#75, #78), `egress.py`, `migrazioni.py`, `pyproject.toml` | MC0; meglio dopo #75 | opus | 70 min |
 | MC2 | `providers.py` (#75) | MC1, #75 | opus | 60 min |
 | MC3a | `hub.py`, `mcp_server.py` (#75) | MC2 | sonnet | 50 min |
 | MC3b | nessuno | MC3a | sonnet | 45 min |

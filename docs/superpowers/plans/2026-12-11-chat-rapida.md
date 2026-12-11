@@ -43,7 +43,7 @@ QC0 → QC1a → QC1b → (QC2 ‖ QC3) → QC4a → QC4b → QC5 → QC6. QC4a 
 unita (chiude una falla che c'è già, criterio 24).
 
 PR aperte l'11/12: **#75** (`server.py`, `gate.py`, `permissions.py`, `providers.py`, `store.py`, `mcp_server.py`, `hub.py`,
-registro contratti) e **#77** (`store.py`, registro contratti). Con il piano mappa si condividono `server.py`,
+registro contratti); #77 (`store.py`) è unita e #78 non tocca file di questo piano. Con il piano mappa si condividono `server.py`,
 `web/index.html`, `ledger.py`, `permissions.py`: **una sola tappa per volta su un file caldo**.
 
 | Tappa | File caldi | Attende | Modello | Stima |
