@@ -235,7 +235,7 @@ Windows, una sessione Claude Code e una Cline); retrospettiva in `docs/ottimizza
 
 | Tappa | PR | Stato | Token | Durata |
 |---|---|---|---|---|
-| AS0 | | da fare | | |
+| AS0 | #69 | PR aperta | | |
 | AS1 | | da fare (attende PG2) | | |
 | AS-T1 | | da fare | | |
 | AS2 | | da fare | | |
