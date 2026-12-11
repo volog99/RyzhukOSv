@@ -15,8 +15,8 @@ from unittest import mock
 from ryzhuk_os import migrazioni
 from ryzhuk_os.store import Store
 
-SEGRETO = "segreto-finto-del-gancio-numero-uno-per-la-prova"
-SEGRETO_2 = "altro-segreto-finto-del-secondo-gancio-di-prova"
+SEGRETO = "zefiro-quokka-mandolino-girasole-tamburo-ventaglio"
+SEGRETO_2 = "pinguino-clessidra-lampone-astrolabio-fagotto"
 VERSIONE_GANCI = 2
 
 
@@ -67,6 +67,13 @@ def byte_dei_file(percorso: Path) -> bytes:
     return dati
 
 
+def resti(dati: bytes, segreto: str = SEGRETO, finestra: int = 8) -> list:
+    """I pezzi del segreto (8 byte di fila) ancora leggibili: anche un avanzo parziale conta."""
+    testo = segreto.encode()
+    pezzi = {testo[i : i + finestra] for i in range(len(testo) - finestra + 1)}
+    return sorted(pezzo for pezzo in pezzi if pezzo in dati)
+
+
 class SegretiGanciTest(unittest.TestCase):
     def setUp(self):
         self.cartella = Path(tempfile.mkdtemp())
@@ -101,13 +108,21 @@ class SegretiGanciTest(unittest.TestCase):
         self.assertGreaterEqual(migrazioni.ULTIMA, VERSIONE_GANCI)
 
     def test_il_testo_non_resta_nei_byte_dei_file(self):
-        crea_vecchio(self.percorso)
-        self.assertIn(SEGRETO.encode(), byte_dei_file(self.percorso))
+        # Piu' righe nella stessa pagina: con una sola riga SQLite riscrive la pagina
+        # da capo e la prova passerebbe anche senza `secure_delete`.
+        crea_vecchio(
+            self.percorso,
+            [
+                ("g%d" % i, "run.finished", "http://esempio.invalid/%d" % i, SEGRETO + str(i), 1.0)
+                for i in range(5)
+            ],
+        )
+        self.assertTrue(resti(byte_dei_file(self.percorso)))
         store = self.apri()
         # A plancia aperta: database e WAL non hanno piu' il testo.
-        self.assertNotIn(SEGRETO.encode(), byte_dei_file(self.percorso))
+        self.assertEqual(resti(byte_dei_file(self.percorso)), [])
         store.close()
-        self.assertNotIn(SEGRETO.encode(), byte_dei_file(self.percorso))
+        self.assertEqual(resti(byte_dei_file(self.percorso)), [])
 
     def test_idempotente_e_una_volta_sola(self):
         crea_vecchio(self.percorso)
@@ -160,7 +175,7 @@ class SegretiGanciTest(unittest.TestCase):
         crea_vecchio(self.percorso, versione=0)
         self.apri()
         self.assertEqual(leggi(self.percorso, "SELECT secret FROM event_hooks"), [("",)])
-        self.assertNotIn(SEGRETO.encode(), byte_dei_file(self.percorso))
+        self.assertEqual(resti(byte_dei_file(self.percorso)), [])
 
     def test_errore_non_blocca_e_non_segna_il_marcatore(self):
         crea_vecchio(self.percorso)

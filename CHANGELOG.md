@@ -1,5 +1,9 @@
 # Ryzhuk OS — registro delle modifiche
 
+## 11 dicembre 2026
+
+Segreti dei vecchi ganci svuotati (decisione del capo 18.1): la migrazione 2 (`ryzhuk_os/migrazioni.py`) svuota una volta sola la colonna `event_hooks.secret` dei database vecchi, con `secure_delete` e travaso del WAL, così il testo non resta nei file del database. Tabella e righe restano; un guasto non blocca l'avvio e il passo si riprova al successivo.
+
 ## 10 dicembre 2026
 
 Tolti i ganci in uscita (G1, decisione del capo, domanda 12.1): modulo `events.py`, le 5 chiamate a `dispatch`, le rotte `GET/DELETE /api/events/hooks` e il codice dello Store. La tabella `event_hooks` non viene più creata; nei database vecchi resta, ma nessuno la legge.
