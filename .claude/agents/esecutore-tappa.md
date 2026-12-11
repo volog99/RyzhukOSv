@@ -36,9 +36,9 @@ simboli), i file da non toccare. Tutte le regole fisse sono qui; non chiedere di
   l'output ridotto, non intero.
 - Push solo a fine giro di lavoro (test locale del file toccato verde, lint pulito), mai a ogni commit.
 - Prima del push, se cambiano file Python di `ryzhuk_os/`: `python -m pytest tests/test_egress_choke.py -q`. mypy lo
-  esegue solo la CI (l'hook lo ferma in locale): nel codice nuovo tipi espliciti (liste e dizionari vuoti annotati,
-  niente nome riusato con un tipo diverso, tipi di ritorno coerenti), le cause dei rossi mypy passati (errori 34,
-  70, 93).
+  esegue solo la CI (l'hook lo ferma in locale): nel codice nuovo, anche in `scripts/`, tipi espliciti (liste e
+  dizionari vuoti annotati, niente nome riusato con un tipo diverso, tipi di ritorno coerenti, `isinstance` su una
+  variabile e non su un secondo `.get()`), le cause dei rossi mypy passati (errori 34, 70, 93).
 - Log e artefatti CI: mai Read sopra i 30 KB (l'hook lo ferma); `scripts/rossi-ci.sh <pr|run>` stampa solo i rossi
   (al massimo 40 righe).
 - In locale solo i file di test toccati (`python -m pytest tests/<file> -q`, al massimo 3 file) e `ruff check` /

@@ -85,7 +85,8 @@ def misura_agente(transcript: Path) -> Misura | None:
             msg = o.get("message") or {}
             if not m.inizio and o.get("timestamp"):
                 m.inizio = str(o["timestamp"])[:10]
-            blocchi = msg.get("content") if isinstance(msg.get("content"), list) else []
+            contenuto = msg.get("content")
+            blocchi: list = contenuto if isinstance(contenuto, list) else []
             if o.get("type") == "assistant" and msg.get("usage"):
                 mid = str(msg.get("id") or len(uso))
                 uso[mid] = msg["usage"]
