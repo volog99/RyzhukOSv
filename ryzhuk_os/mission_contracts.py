@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import replace
 
 from ryzhuk_os.contracts.work_order import (
     DataClassification,
@@ -12,7 +11,7 @@ from ryzhuk_os.contracts.work_order import (
     uscita_waiting_input_ammessa,
 )
 from ryzhuk_os.contracts.workflow import WorkflowTransition
-from ryzhuk_os.durable import WorkflowEngine, can_transition
+from ryzhuk_os.durable import ESITI_MISSIONE, PolicyError, WorkflowEngine, can_transition
 
 
 def work_order_for_mission(
@@ -42,11 +41,15 @@ def work_order_for_mission(
 def update_from_mission_result(
     repository, work_order_id: str, result: dict, error: str = "", workflow_store=None
 ) -> int:
-    """Porta l'esito della missione sul WorkOrder passando dal motore (`apply`).
+    """Porta l'esito della missione sul WorkOrder passando sempre dal motore.
 
-    Quando la tabella delle transizioni non ha l'arco (una missione nasce in
-    `draft` e da li' non si chiude ne' fallisce), lo stato si salva come prima,
-    senza `return_to` per gli stati diversi da `waiting_input`.
+    - Arco ammesso dalla tabella (e dalla guardia di `waiting_input`): `apply`.
+    - Chiusura o errore da `draft`: `esito_missione`, transizione marcata che
+      `replay` riconosce e `apply` rifiuta (in tabella non c'e' draft->closed).
+    - Chiusura o errore da `waiting_input` che torna a `draft`: prima il ritorno
+      guardato con `apply`, poi l'esito marcato. Se ci si ferma in mezzo l'ordine
+      resta in `draft`, uno stato coerente.
+    - Ogni altro caso: `PolicyError`, mai un salvataggio diretto.
     """
     current = repository.get("work-order", work_order_id)
     if current is None:
@@ -61,27 +64,31 @@ def update_from_mission_result(
     else:
         status = WorkOrderStatus.CLOSED
         note = result.get("why") or "mission finished"
-    previous = current.status.value
-    allowed = can_transition(previous, status.value) and (
-        previous != WorkOrderStatus.WAITING_INPUT.value
-        or uscita_waiting_input_ammessa(current.return_to, status.value)
-    )
-    if allowed:
-        engine = WorkflowEngine(workflow_store or repository.workflow_store(), repository)
-        step = WorkflowTransition(
+    note = str(note)
+    engine = WorkflowEngine(workflow_store or repository.workflow_store(), repository)
+
+    def step(target: str, reason: str) -> WorkflowTransition:
+        return WorkflowTransition(
             id=uuid.uuid4().hex,
             work_order_id=current.id,
             actor="missione",
-            target_status=status.value,
-            reason=str(note),
+            target_status=target,
+            reason=reason,
             correlation_id=current.correlation_id,
         )
-        return engine.apply(current, step, aggiungi_reviews=(note,)).revision
-    if status is WorkOrderStatus.WAITING_INPUT:
-        return_to = current.return_to if previous == status.value else previous
-    else:
-        return_to = ""
-    changed = replace(
-        current, status=status, return_to=return_to, reviews=current.reviews + (note,)
-    )
-    return repository.save(changed, expected_revision=current.revision)
+
+    previous = current.status.value
+    target = status.value
+    waiting = WorkOrderStatus.WAITING_INPUT.value
+    if can_transition(previous, target) and (
+        previous != waiting or uscita_waiting_input_ammessa(current.return_to, target)
+    ):
+        return engine.apply(current, step(target, note), aggiungi_reviews=(note,)).revision
+    if target not in ESITI_MISSIONE:
+        raise PolicyError("la missione non puo' passare da " + previous + " a " + target)
+    if previous == waiting and current.return_to == WorkOrderStatus.DRAFT.value:
+        current = engine.apply(current, step(current.return_to, note))
+        previous = current.status.value
+    if previous != WorkOrderStatus.DRAFT.value:
+        raise PolicyError("l'esito della missione vale solo da draft, non da " + previous)
+    return engine.esito_missione(current, target, note).revision

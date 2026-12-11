@@ -183,6 +183,11 @@ WAITING_INPUT = WorkOrderStatus.WAITING_INPUT.value
 MARCA_RIAVVOLGIMENTO = "rewound"
 OK_CAPO_RICHIESTO = "ok-capo-richiesto"
 OK_CAPO = "ok-capo"
+# Esito di una missione nata in `draft` (chiusa o fallita senza passare dalla
+# catena): passa solo da `WorkflowEngine.esito_missione`, `apply` lo rifiuta e
+# `replay` lo ammette solo da `draft`.
+MARCA_ESITO_MISSIONE = "esito-missione"
+ESITI_MISSIONE: frozenset[str] = frozenset({"closed", "failed"})
 
 
 def normalize_status(status: WorkOrderStatus | str) -> str:
@@ -437,12 +442,22 @@ class WorkflowStore:
         return checkpoint
 
     def _latest_work_execution(self, work_order_id: str) -> sqlite3.Row | None:
+        # Un'esecuzione vale solo per il giro di lavoro in corso: non se un
+        # riavvolgimento l'ha invalidata, non se precede l'ultimo `running`
+        # (giro di revisione o ripartenza dopo un riavvolgimento).
+        valid = (
+            " work_order_id = ? AND id NOT IN"
+            " (SELECT checkpoint_id FROM workflow_invalidations WHERE work_order_id = ?)"
+        )
         return self._db.execute(
             "SELECT id, status, position, created_at, payload FROM workflow_checkpoints"
-            " WHERE work_order_id = ? AND status IN ("
+            " WHERE" + valid + " AND status IN ("
             "'execution_running','execution_succeeded','execution_finished',"
-            "'execution_failed','dead_letter','execution_returned') ORDER BY position DESC LIMIT 1",
-            (work_order_id,),
+            "'execution_failed','dead_letter','execution_returned')"
+            " AND position > COALESCE((SELECT MAX(position) FROM workflow_checkpoints"
+            " WHERE" + valid + " AND status = 'running'), 0)"
+            " ORDER BY position DESC LIMIT 1",
+            (work_order_id, work_order_id, work_order_id, work_order_id),
         ).fetchone()
 
     def work_execution_status(self, work_order_id: str) -> dict[str, Any] | None:
@@ -754,8 +769,7 @@ class WorkflowStore:
 
     def transitions(self, work_order_id: str) -> list[WorkflowTransition]:
         rows = self._db.execute(
-            "SELECT payload FROM workflow_transitions WHERE work_order_id=?"
-            " ORDER BY created_at, rowid",
+            "SELECT payload FROM workflow_transitions WHERE work_order_id=? ORDER BY rowid",
             (work_order_id,),
         ).fetchall()
         return [WorkflowTransition.from_dict(json.loads(r["payload"])) for r in rows]
@@ -1052,6 +1066,8 @@ def replay(store: WorkflowStore, work_order_id: str, initial_status: str) -> str
         target = normalize_status(transition.target_status)
         if MARCA_RIAVVOLGIMENTO in transition.evidence:
             legal = target in RIAVVOLGIMENTI.get(current, frozenset())
+        elif MARCA_ESITO_MISSIONE in transition.evidence:
+            legal = current == "draft" and target in ESITI_MISSIONE
         else:
             legal = can_transition(current, target) and (
                 current != WAITING_INPUT or uscita_waiting_input_ammessa(return_to, target)
@@ -1142,6 +1158,8 @@ class WorkflowEngine:
             raise PolicyError("the transition belongs to a different work order")
         if MARCA_RIAVVOLGIMENTO in transition.evidence:
             raise PolicyError("un riavvolgimento passa solo da riavvolgi, con il registro")
+        if MARCA_ESITO_MISSIONE in transition.evidence:
+            raise PolicyError("l'esito di una missione passa solo da esito_missione")
         target = normalize_status(transition.target_status)
         with self.store.atomic_step(self.repository):
             current_order = self._current(order)
@@ -1235,15 +1253,19 @@ class WorkflowEngine:
         free = {"cancelled", "rejected", "quarantined", WAITING_INPUT}
         if target in free or current == WAITING_INPUT or OK_CAPO in transition.evidence:
             return
-        history = self.store.transitions(order.id)
-        last_rewind = max(
-            (i for i, t in enumerate(history) if MARCA_RIAVVOLGIMENTO in t.evidence), default=-1
+        if self._ok_capo_pendente(order.id):
+            raise PolicyError("dopo un cambio di decisione serve l'ok del capo per ripartire")
+
+    def _ok_capo_pendente(self, work_order_id: str) -> bool:
+        """Vero se dopo l'ultima richiesta di ok (anche seguita da altri
+        riavvolgimenti) non c'e' ancora una transizione con l'ok del capo."""
+        history = self.store.transitions(work_order_id)
+        requested = max(
+            (i for i, t in enumerate(history) if OK_CAPO_RICHIESTO in t.evidence), default=-1
         )
-        if last_rewind < 0 or OK_CAPO_RICHIESTO not in history[last_rewind].evidence:
-            return
-        if any(OK_CAPO in t.evidence for t in history[last_rewind + 1 :]):
-            return
-        raise PolicyError("dopo un cambio di decisione serve l'ok del capo per ripartire")
+        if requested < 0:
+            return False
+        return not any(OK_CAPO in t.evidence for t in history[requested + 1 :])
 
     def riavvolgi(
         self, order: WorkOrder, a_stato: str, motivo: str, attore: str = "capo"
@@ -1263,7 +1285,7 @@ class WorkflowEngine:
         reason = redact(str(motivo or "")).strip()[:300]
         if not reason:
             raise PolicyError("un riavvolgimento ha bisogno di un motivo")
-        actor = str(attore or "").strip() or "capo"
+        actor = redact(str(attore or "")).strip()[:80] or "capo"
         with self.store.atomic_step(self.repository):
             current_order = self._current(order)
             if current_order.revision != order.revision:
@@ -1317,25 +1339,45 @@ class WorkflowEngine:
                 )
             )
             # Ultima cosa del passo: se il ledger non scrive, il riavvolgimento non resta.
-            self.ledger.write(
-                "workflow.riavvolgimento",
-                "riavvolto",
-                detail=json.dumps(
+            # Dettaglio corto (< 600 caratteri): passi invalidati senza ripetizioni,
+            # e se serve l'elenco si accorcia dalla coda.
+            steps = list(dict.fromkeys(later_statuses))
+
+            def _detail(items: list[str]) -> str:
+                return json.dumps(
                     {
-                        "ordine": order.id,
+                        "ordine": order.id[:80],
                         "da": current,
                         "a": destination,
-                        "invalidati": later_statuses,
+                        "invalidati": items,
                         "attore": actor,
                         "okCapoRichiesto": started,
                     },
                     ensure_ascii=False,
-                ),
-                why=reason,
-            )
+                )
+
+            detail = _detail(steps)
+            while len(detail) >= 600 and steps:
+                steps = steps[:-1]
+                detail = _detail(steps + ["..."])
+            self.ledger.write("workflow.riavvolgimento", "riavvolto", detail=detail, why=reason)
         if started:
             self._stop_children(new_order, actor, reason)
         return new_order
+
+    def ferma_figlie(self, parent: WorkOrder, attore: str, motivo: str) -> None:
+        """Ferma le tappe figlie di un padre riavvolto con un cambio di decisione.
+
+        Idempotente: le figlie gia' ferme non si toccano, quindi si richiama alla
+        ripresa dopo un arresto fra il riavvolgimento e l'arresto delle figlie.
+        """
+        if self.ledger is None:
+            raise PolicyError("fermare le tappe figlie richiede il registro delle azioni")
+        history = self.store.transitions(parent.id)
+        if not any(OK_CAPO_RICHIESTO in t.evidence for t in history):
+            raise PolicyError("il progetto non e' stato riavvolto con un cambio di decisione")
+        actor = redact(str(attore or "")).strip()[:80] or "capo"
+        self._stop_children(parent, actor, redact(str(motivo or "")).strip()[:300])
 
     def _stop_children(self, parent: WorkOrder, actor: str, reason: str) -> None:
         """Ferma le tappe figlie in corso; un errore resta sulla singola figlia."""
@@ -1347,9 +1389,12 @@ class WorkflowEngine:
             status = normalize_status(child.status)
             if status == "running":
                 target = "compensating"
+            elif status == "retry_scheduled":
+                target = "failed"
             elif "cancelled" in TRANSITIONS[status]:
                 target = "cancelled"
             else:
+                # Gia' ferma (terminale, in compensazione) o senza uscita di arresto.
                 continue
             step = WorkflowTransition(
                 id=_new_id(),
@@ -1362,12 +1407,76 @@ class WorkflowEngine:
             try:
                 self.apply(child, step)
             except Exception:  # noqa: BLE001 - l'errore resta sulla figlia, le altre proseguono
-                self.ledger.write(
-                    "workflow.figlia_non_fermata",
-                    "non riuscito",
-                    detail=json.dumps({"ordine": child.id, "padre": parent.id, "verso": target}),
-                    why="la tappa figlia non si e' potuta fermare: va controllata a mano",
+                try:
+                    self.ledger.write(
+                        "workflow.figlia_non_fermata",
+                        "non riuscito",
+                        detail=json.dumps(
+                            {"ordine": child.id[:80], "padre": parent.id[:80], "verso": target}
+                        ),
+                        why="la tappa figlia non si e' potuta fermare: va controllata a mano",
+                    )
+                except Exception:  # noqa: BLE001 - un registro rotto non ferma le altre figlie
+                    continue
+
+    def esito_missione(
+        self, order: WorkOrder, target: str, motivo: str, attore: str = "missione"
+    ) -> WorkOrder:
+        """Chiude o fa fallire una missione rimasta in `draft` (non c'e' l'arco generale).
+
+        La transizione porta `MARCA_ESITO_MISSIONE`, che `apply` rifiuta e `replay`
+        ammette solo da `draft` verso closed o failed.
+        """
+        destination = normalize_status(target)
+        if destination not in ESITI_MISSIONE:
+            raise PolicyError("l'esito di una missione e' closed o failed, non " + destination)
+        reason = str(motivo or "").strip()
+        if not reason:
+            raise PolicyError("l'esito di una missione ha bisogno di un motivo")
+        actor = str(attore or "").strip() or "missione"
+        with self.store.atomic_step(self.repository):
+            current_order = self._current(order)
+            if current_order.revision != order.revision:
+                raise ContractConflict("work order changed before mission result")
+            current = normalize_status(current_order.status)
+            if current != "draft":
+                raise PolicyError(
+                    "l'esito marcato vale solo da draft, non da " + current + ": passa da apply"
                 )
+            new_order = replace(
+                current_order,
+                status=WorkOrderStatus(destination),
+                return_to="",
+                reviews=current_order.reviews + (reason,),
+                revision=current_order.revision + 1,
+                updated_at=utc_now(),
+            )
+            if self.repository is not None:
+                self.repository.save(new_order, expected_revision=current_order.revision)
+                new_order = self.repository.get(order.CONTRACT_TYPE, order.id)
+            self.store._insert_transition(
+                WorkflowTransition(
+                    id=_new_id(),
+                    work_order_id=order.id,
+                    actor=actor,
+                    target_status=destination,
+                    evidence=(MARCA_ESITO_MISSIONE,),
+                    reason=reason,
+                    correlation_id=current_order.correlation_id,
+                    revision=new_order.revision,
+                )
+            )
+            self.store._insert_checkpoint(
+                WorkflowCheckpoint(
+                    id=_new_id(),
+                    work_order_id=order.id,
+                    status=destination,
+                    position=self.store.next_position(order.id),
+                    payload=new_order.to_dict(),
+                    revision=new_order.revision,
+                )
+            )
+            return new_order
 
     def compensate(self, order: WorkOrder, actor: str = "workflow-engine") -> WorkOrder:
         """Esegue le compensazioni in sospeso e porta l'ordine in rolled_back."""
