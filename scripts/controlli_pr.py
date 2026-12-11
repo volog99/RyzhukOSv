@@ -124,7 +124,7 @@ def runs(data: dict) -> list[str]:
 def read_documents(text: str) -> list:
     """I JSON concatenati dello stdin, in ordine; si ferma al primo non leggibile."""
     decoder = json.JSONDecoder()
-    found = []
+    found: list[object] = []
     index = 0
     while True:
         while index < len(text) and text[index].isspace():
