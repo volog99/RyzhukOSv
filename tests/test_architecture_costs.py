@@ -271,14 +271,39 @@ def _scopes(tree: ast.AST):
         pending.extend((child, node.body) for child, node in nested)
 
 
+def _cli_constants(tree: ast.AST) -> set[str]:
+    """Costanti del modulo con il nome di una CLI nel valore (`CLI = ["codex"]`, `NOME = "claude"`).
+
+    S16b, LOW di S16a: una funzione che avvia un processo con una costante del modulo
+    sfuggiva al controllo, che guardava solo i letterali dentro la funzione.
+    """
+    names: set[str] = set()
+    for node in getattr(tree, "body", []):
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        else:
+            continue
+        if not any(
+            isinstance(n, ast.Constant) and isinstance(n.value, str) and _names_a_cli(n.value)
+            for n in ast.walk(value)
+        ):
+            continue
+        for target in targets:
+            names.update(n.id for n in ast.walk(target) if isinstance(n, ast.Name))
+    return names
+
+
 def _cli_launches(tree: ast.AST) -> list[str]:
     """Funzioni (o il corpo del modulo) con un avvio di processo e un letterale con una CLI.
 
-    Il letterale puo' stare ovunque nella funzione (`argv = ["codex"]` e poi `Popen(argv)`);
-    l'avvio si riconosce anche con alias (`import subprocess as sp`, `from subprocess import
-    Popen`).
+    Il letterale puo' stare ovunque nella funzione (`argv = ["codex"]` e poi `Popen(argv)`)
+    o in una costante del modulo letta dalla funzione (`CLI = ["codex"]`); l'avvio si
+    riconosce anche con alias (`import subprocess as sp`, `from subprocess import Popen`).
     """
     modules, functions = _process_aliases(tree)
+    constants = _cli_constants(tree)
     found = []
     for name, nodes in _scopes(tree):
         starts = any(
@@ -287,7 +312,8 @@ def _cli_launches(tree: ast.AST) -> list[str]:
         if not starts:
             continue
         if any(
-            isinstance(n, ast.Constant) and isinstance(n.value, str) and _names_a_cli(n.value)
+            (isinstance(n, ast.Constant) and isinstance(n.value, str) and _names_a_cli(n.value))
+            or (isinstance(n, ast.Name) and n.id in constants)
             for n in nodes
         ):
             found.append(name)

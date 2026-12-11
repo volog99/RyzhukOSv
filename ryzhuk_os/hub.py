@@ -35,6 +35,7 @@ from . import (
     desktop,
     egress,
     enclosure,
+    external_agent_driver,
     guardrails,
     mentions,
     permissions,
@@ -361,6 +362,8 @@ class Hub:
             project=lambda: permissions.setting(self.store, "cartella_progetto") or "",
             brake=self.gate.brake,
         )
+        # S16b: le CLI degli agenti esterni chiedono permessi e approvazioni a questo pannello.
+        external_agent_driver.install(gate=self.gate)
         # S01: le riserve di spesa aperte dal thread della chiamata in corso.
         self._reservations = threading.local()
 
@@ -688,22 +691,35 @@ class Hub:
         """
         provider = agent.get("provider") or ""
         model = agent.get("model") or ""
-        if not provider or not model:
+        external = external_agent_driver.is_external(agent)
+        if not external and (not provider or not model):
             return ""  # niente da governare senza sapere chi risponde
         mission_spent = self.store.spent_on(mission_thread) if mission_thread else 0.0
         # S01: prima la porta unica dei costi. Un deny del tetto del mese vince
         # su tutto; il vincolo del profilo puo' solo rendere piu' prudente un
         # allow (mai trasformare un ask in allow).
-        reservation = cost_governor.guard(
-            self.store,
-            cost_governor.GovernorRequest(
-                provider=provider,
-                model=model,
-                mission_spent_usd=mission_spent,
-                base_url=agent.get("baseUrl") or "",
-            ),
-            agent=agent,
-        )
+        if external:
+            # S16b: un agente esterno in abbonamento non spende; in modo chiave API la riserva
+            # e' il budget della corsa, e il driver ne fa il tetto che ferma la CLI.
+            try:
+                found = external_agent_driver.reserve(self.store, agent, mission_spent)
+            except external_agent_driver.DriverError as error:
+                return str(error)
+            if found is None:
+                return ""
+            reservation = found
+            provider, model = reservation.provider, reservation.model
+        else:
+            reservation = cost_governor.guard(
+                self.store,
+                cost_governor.GovernorRequest(
+                    provider=provider,
+                    model=model,
+                    mission_spent_usd=mission_spent,
+                    base_url=agent.get("baseUrl") or "",
+                ),
+                agent=agent,
+            )
         if reservation.decision == "deny":
             return reservation.reason
         decision, reason = reservation.decision, reservation.reason
@@ -748,7 +764,12 @@ class Hub:
         held = self._held()
         entry = held[-1] if len(held) > before else None
         # S16a: il processo dell'agente legge il freno di questa plancia, non dell'ultima registrata
-        with enclosure.braking(self.gate.brake):
+        with (
+            enclosure.braking(self.gate.brake),
+            external_agent_driver.working(
+                self.gate, entry["reservation"] if entry is not None else None
+            ),
+        ):
             usage = call()
         if entry is not None:
             entry["usage"] = usage or {}

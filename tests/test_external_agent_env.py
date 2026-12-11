@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from ryzhuk_os import enclosure, external_agent_env, providers, sandbox
+from ryzhuk_os import enclosure, external_agent_driver, external_agent_env, providers, sandbox
 from ryzhuk_os.contracts.external_agent import ExternalAgentRun, ExternalCli
 from ryzhuk_os.gate import Gate
 from ryzhuk_os.store import Store
@@ -205,6 +205,18 @@ def test_argomenti_legittimi_passano(argv):
         (["sudo", "-u", "u", "claude"], ExternalCli.CLAUDE_CODE),
         (["timeout", "-s", "KILL", "5", "codex"], ExternalCli.CODEX),
         (["cmd", "/s", "/c", "claude -p"], ExternalCli.CLAUDE_CODE),
+        # percorso tra virgolette dentro la stringa della shell (LOW di S16a)
+        (["cmd", "/c", r'"C:\Program Files\nodejs\claude.cmd" -p'], ExternalCli.CLAUDE_CODE),
+        (
+            ["cmd", "/s", "/c", r'""C:\Program Files\nodejs\claude.cmd" -p"'],
+            ExternalCli.CLAUDE_CODE,
+        ),
+        (["bash", "-c", "'/opt/my tools/codex' exec"], ExternalCli.CODEX),
+        ([r'"C:\Program Files\nodejs\gemini.cmd" -p'], ExternalCli.GEMINI_CLI),
+        ([r'"C:\Program Files\nodejs\claude.cmd"', "-p"], ExternalCli.CLAUDE_CODE),
+        (["cmd", "/c", r'cd "C:\x y" && "C:\Program Files\copilot.exe"'], ExternalCli.COPILOT_CLI),
+        (["bash", "-c", "echo 'claude -p'"], None),
+        (["cmd", "/c", r'"C:\Program Files\tool.exe" "codex"'], None),
         # comandi generici: il nome di una CLI fuori dalla posizione di comando non conta
         (["python", "-c", "print(1)"], None),
         (["git", "status"], None),
@@ -331,8 +343,12 @@ def cli_finta(tmp_path, monkeypatch):
     )
     for nome, valore in CHIAVI_ALTRUI.items():
         monkeypatch.setenv(nome, valore)
+    # S16b: la CLI esterna parte dal driver, con il pannello dei permessi e in una copia
+    monkeypatch.setattr(enclosure, "_base", lambda: tmp_path / "recinto")
+    pannello = Gate(Store(tmp_path / "archivio" / "hub.sqlite3"), lambda *_: None)
     enclosure.install()
-    yield progetto
+    with external_agent_driver.working(pannello):
+        yield progetto
     enclosure.install()
 
 
@@ -395,7 +411,9 @@ def test_freno_tirato_nessun_processo_parte(cli_finta):
 def test_freno_lasciato_il_processo_parte(cli_finta):
     enclosure.install(brake=lambda agent: "")
     _corri("codex exec", cli_finta)
-    assert (cli_finta / "partita.txt").exists()
+    # S16b: la CLI lavora nella copia del progetto, il progetto non cambia
+    assert not (cli_finta / "partita.txt").exists()
+    assert list((cli_finta.parent / "recinto").rglob("partita.txt"))
 
 
 def test_chiave_negli_argomenti_rifiutata_prima_del_recinto(cli_finta, monkeypatch):
@@ -417,7 +435,14 @@ def test_chiave_negli_argomenti_rifiutata_prima_del_recinto(cli_finta, monkeypat
 
 @pytest.mark.parametrize(
     "comando",
-    ["npx @openai/codex exec", "npm exec codex", "cmd /c codex", 'bash -lc "codex exec"'],
+    [
+        "npx @openai/codex exec",
+        "npm exec codex",
+        "cmd /c codex",
+        'bash -lc "codex exec"',
+        # LOW di S16a: il percorso tra virgolette dopo `cmd /c` partiva con tutte le chiavi
+        ["cmd", "/c", r'"C:\Program Files\nodejs\codex.cmd" exec'],
+    ],
 )
 def test_cli_dietro_un_lanciatore_rifiutata(cli_finta, comando):
     with pytest.raises(providers.ProviderError, match="lanciatore"):
@@ -493,3 +518,40 @@ def test_gate_brake_pausa_e_pausa_agente(tmp_path):
     store.set_setting("pausa", True)
     assert "freno" in gate.brake({"id": "a2"})
     assert gate.may_start({"id": "a2"})[0] is False
+
+
+# -- redazione per registro, eventi e webhook (S16b, `approve`) ------------------
+
+
+@pytest.mark.parametrize(
+    "testo",
+    [
+        f"curl -H 'x-api-key: {SEGRETO}' https://api.example",
+        "export OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuvwxyz0123",
+        "token=ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+        "Authorization: Bearer abcdefghijklmnopqrstuvwxyz",
+        "xox" + "b-1234567890-abcdefghijklmnopqrstuvwxyz",
+        "-----BEGIN RSA PRIVATE KEY----- abcdefghijklmnopqrstuvwxyz",
+    ],
+)
+def test_redazione_toglie_le_chiavi(testo):
+    fuori = external_agent_env.redact(testo, (SEGRETO,))
+    for pezzo in (SEGRETO, "sk-proj-abc", "ghp_abc", "abcdefghijklmnopqrstuvwxyz"):
+        assert pezzo not in fuori
+    assert "RIMOSS" in fuori
+
+
+@pytest.mark.parametrize(
+    "testo",
+    [
+        "sha256: " + "a" * 64,
+        "git checkout 3657db4e0c13caf7de680c3d904b121759abe55e",
+        "2026-12-11T10:20:30Z",
+        r"C:\Users\capo\progetto\src\desk-organizer\main.py",
+        "/home/capo/progetto/tokens.txt",
+        "tokensIn: 1234, password_policy.md",
+        "",
+    ],
+)
+def test_redazione_lascia_i_dati_legittimi(testo):
+    assert external_agent_env.redact(testo, (SEGRETO, "", None)) == testo  # type: ignore[arg-type]

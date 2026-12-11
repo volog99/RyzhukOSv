@@ -61,6 +61,7 @@ provenienza e sha256 nel `PROVENANCE.txt` di ciascuna cartella.
 | Componente | Versione | Licenza | Sorgente |
 |---|---|---|---|
 | cytoscape.js | 3.34.3 | MIT | https://github.com/cytoscape/cytoscape.js |
+| CodeMirror 6 con `@codemirror/merge` (elenco dei pacchetti in `codemirror/PROVENANCE.txt`) | 6.13.0 | MIT | https://github.com/codemirror/merge |
 
 ## Codice copiato e adattato / Adapted source code
 
@@ -80,6 +81,18 @@ risponde «non installato».
 | Programma | Versione | Licenza | Release letta | SHA256 dello zip Windows |
 |---|---|---|---|---|
 | Weave CLI (Ataraxy-Labs), ponte `ryzhuk_os/weave_bridge.py` (S05) | v0.7.1 (pubblicata il 02/11/2026, commit del tag `527ccb37a951bc114e6988318ad0774771c6d58f`) | Apache-2.0 (licenza del repository; il README dice «MIT OR Apache-2.0») | https://github.com/Ataraxy-Labs/weave/releases/download/v0.7.1/weave-cli-x86_64-pc-windows-msvc.zip | `1a5bfb56b5e819fb249c9f81dba43c0bf99fafa89004d86c51a6fd610b7e4ab7` (verificato il 09/12/2026: coincide con la riga di `checksums.txt` della release e con il digest `sha256:` dell'asset nell'API di GitHub, `gh api repos/Ataraxy-Labs/weave/releases/tags/v0.7.1`; lo zip non è nel repository) |
+
+## Codice copiato e adattato / Adapted source code
+
+File del repository che partono da codice di terzi; in cima portano `# Adattato da <progetto>/<percorso>`.
+
+| File di Ryzhuk OS | Origine | Licenza | Commit |
+|---|---|---|---|
+| `ryzhuk_os/external_agent_stream.py` (S16b, lettura dello stream-json di `claude -p`) | claude-agent-sdk-python, `src/claude_agent_sdk/_internal/message_parser.py` | MIT | `57b4e4bec917aa2f040e0c4d904b121759abe55e` |
+| `ryzhuk_os/external_agent_driver.py` (S16b, avvio e arresto della CLI) | claude-agent-sdk-python, `src/claude_agent_sdk/_internal/transport/subprocess_cli.py` | MIT | `57b4e4bec917aa2f040e0c4d904b121759abe55e` |
+
+Dell'originale non si portano il controllo di versione della CLI e la chiusura con SIGTERM all'uscita; i tipi di
+messaggio sconosciuti vengono segnalati, non saltati in silenzio.
 
 ## Testi integrali / Full license texts
 

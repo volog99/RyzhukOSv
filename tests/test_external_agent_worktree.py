@@ -169,6 +169,25 @@ def test_freno_durante_la_copia_pulisce(progetto: Path, tmp_path: Path):
     assert not destinazione.exists()
 
 
+def test_freno_anche_nelle_cartelle_escluse(tmp_path: Path):
+    # LOW di S16a: la ricerca dei collegamenti fisici scorre le cartelle escluse; il freno vale
+    # anche li' (una `data/` enorme non deve tenere ferma la copia col freno tirato)
+    progetto = tmp_path / "progetto"
+    for cartella in ("data/a", "data/b", ".git/objects"):
+        (progetto / cartella).mkdir(parents=True)
+        (progetto / cartella / "f.txt").write_text("x", encoding="utf-8")
+    chiamate = []
+
+    def freno() -> str:
+        chiamate.append(1)
+        return "" if len(chiamate) == 1 else "tutto fermo: il freno e' tirato dal pannello"
+
+    destinazione = tmp_path / "copia"
+    with pytest.raises(worktree.SnapshotRefused, match="freno"):
+        worktree.snapshot_for_external_agent(progetto, destinazione, freno)
+    assert not destinazione.exists()
+
+
 def test_freno_obbligatorio(progetto: Path, tmp_path: Path):
     with pytest.raises(TypeError):
         worktree.snapshot_for_external_agent(progetto, tmp_path / "copia")  # type: ignore[call-arg]
