@@ -54,11 +54,15 @@ def checkout_hash(root: Path) -> str:
 
 
 @pytest.fixture
-def setup(tmp_path):
+def setup(tmp_path, monkeypatch):
     work = tmp_path / "checkout"
     work.mkdir()
     (work / "app.py").write_text("x = 1\n", encoding="utf-8")
     store = Store(tmp_path / "archivio" / "hub.sqlite3")
+    # AGENTE e ALTRO esistono nello Store (id fissi per i test); gli altri sono quelli veri.
+    veri = store.agent
+    finti = {"agente-1": AGENTE, "agente-2": ALTRO}
+    monkeypatch.setattr(store, "agent", lambda agent_id: finti.get(agent_id) or veri(agent_id))
     gate = Gate(store, lambda _event: None)
     events: list = []
     clock = FakeClock()
@@ -599,7 +603,7 @@ def test_permessi_scritti_nel_file_non_contano(setup):
 def test_agente_sparito_dopo_il_riavvio_non_applica(setup):
     work, store, _gate, desk, _events, _clock = setup
     store.set_setting("cap.codice", permissions.ON)
-    proposta = _proponi(desk)  # AGENTE non e' nello Store
+    proposta = _proponi(desk, agent={"id": "agente-3", "name": "Sparito", "params": {}})
     with pytest.raises(Denied):
         _riavvia(desk).apply(proposta.id)
     assert (work / "app.py").read_text(encoding="utf-8") == "x = 1\n"
@@ -806,3 +810,111 @@ def test_archivio_proposte_non_confuso_con_i_journal(setup):
     store.set_setting("cap.codice", permissions.ON)
     _proponi(desk)
     assert desk.editor.recover() == {}
+
+
+# -- S15b-B1, delta-revisione (0b58c74..ebaa00d) ---------------------------------
+
+
+def _journal(work: Path) -> Path:
+    (manifest,) = list((work / STATE_DIR).glob("*.json"))
+    return manifest
+
+
+def test_agente_della_riga_diverso_da_quello_della_modifica_messo_da_parte(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = _proponi(desk)
+    dati = json.loads(_archivio(work).read_text(encoding="utf-8"))
+    dati["proposals"][0]["agent"]["id"] = ALTRO["id"]  # A firma la modifica, B la applica
+    _archivio(work).write_text(json.dumps(dati), encoding="utf-8")
+    dopo = _riavvia(desk)
+    assert dopo.proposals() == [] and "agente" in dopo.problems[0]
+    with pytest.raises(ProposalError):
+        dopo.apply(proposta.id)
+
+
+def test_journal_prepared_con_il_file_gia_scritto_torna_applicata(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = _proponi(desk)
+    desk.editor.apply(proposta.edit, authorize=lambda _p: True)
+    riga = json.loads(_journal(work).read_text(encoding="utf-8"))
+    _journal(work).write_text(json.dumps(dict(riga, status="prepared")), encoding="utf-8")
+    assert _riavvia(desk).get(proposta.id).state == "applied"
+
+
+def test_journal_prepared_con_il_file_vecchio_resta_aperta(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = _proponi(desk)
+    desk.editor.apply(proposta.edit, authorize=lambda _p: True)
+    (work / "app.py").write_text("x = 1\n", encoding="utf-8")  # la scrittura non e' arrivata
+    riga = json.loads(_journal(work).read_text(encoding="utf-8"))
+    _journal(work).write_text(json.dumps(dict(riga, status="prepared")), encoding="utf-8")
+    dopo = _riavvia(desk)
+    assert dopo.get(proposta.id).state == "open"
+    dopo.apply(proposta.id)
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 2\n"
+
+
+def test_ripristino_col_file_gia_tornato_com_era_torna_ripristinata(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = desk.apply(_proponi(desk).id)
+    # crash del ripristino: il file e' gia' quello di prima, il journal dice ancora committed
+    (work / "app.py").write_text("x = 1\n", encoding="utf-8")
+    assert json.loads(_journal(work).read_text(encoding="utf-8"))["status"] == "committed"
+    assert _riavvia(desk).get(proposta.id).state == "rolled_back"
+
+
+def test_agente_cancellato_rifiutato_anche_senza_riavvio(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    sparito = {"id": "agente-3", "name": "Sparito", "params": {"permessi": {"codice": "on"}}}
+    proposta = _proponi(desk, agent=sparito)
+    with pytest.raises(Denied):
+        desk.apply(proposta.id)
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 1\n"
+    assert desk.get(proposta.id).state == "open"
+
+
+def test_agente_di_sistema_letto_dalla_sua_manopola(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    assistente = permissions.assistant_agent(store)
+    proposta = _proponi(desk, agent=dict(assistente, params={"permessi": {"codice": "on"}}))
+    desk.apply(proposta.id)  # niente riga in `agents`, ma e' un agente di sistema
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 2\n"
+
+
+def test_riga_ripetuta_scartata_e_scritta_dopo_quella_attiva(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = _proponi(desk)
+    dati = json.loads(_archivio(work).read_text(encoding="utf-8"))
+    copia = dict(dati["proposals"][0], state="rejected", why="vecchia")
+    dati["proposals"].append(copia)
+    _archivio(work).write_text(json.dumps(dati), encoding="utf-8")
+    dopo = _riavvia(desk)
+    assert dopo.get(proposta.id).state == "open" and dopo.problems
+    dopo.propose_write(
+        agent=AGENTE, work_order_id="wo-2", path="b.py", text="b\n", expected_sha256=None
+    )
+    righe = json.loads(_archivio(work).read_text(encoding="utf-8"))["proposals"]
+    assert [r["state"] for r in righe if r["id"] == proposta.id] == ["open"]
+    assert _riavvia(dopo).get(proposta.id).state == "open"
+
+
+def test_righe_messe_da_parte_dopo_quelle_attive(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    _proponi(desk)
+    dati = json.loads(_archivio(work).read_text(encoding="utf-8"))
+    dati["proposals"][0]["edit"]["path"] = "../fuori.txt"
+    _archivio(work).write_text(json.dumps(dati), encoding="utf-8")
+    dopo = _riavvia(desk)
+    buona = dopo.propose_write(
+        agent=AGENTE, work_order_id="wo-2", path="b.py", text="b\n", expected_sha256=None
+    )
+    righe = json.loads(_archivio(work).read_text(encoding="utf-8"))["proposals"]
+    assert righe[0]["id"] == buona.id and righe[-1]["edit"]["path"] == "../fuori.txt"

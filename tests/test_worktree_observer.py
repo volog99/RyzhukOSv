@@ -550,3 +550,22 @@ def test_file_scaricato_e_cambiato_insieme_dice_non_scaricato(root, monkeypatch)
     observer.tick()
     assert len(events) == 1 and "file non scaricato" in events[0]["diff"]
     assert "binario" not in events[0]["diff"]
+
+
+def test_scansione_parziale_non_dimentica_i_file_solo_online(root, monkeypatch):
+    observer = WorktreeObserver(root, lambda **_k: None)
+    observer._offline = {"nuvola.txt"}
+    monkeypatch.setattr(observer, "_walk", lambda: ({}, True, set()))
+    observer.poll()
+    assert "nuvola.txt" in observer._offline
+
+
+def test_refresh_di_un_file_solo_online_non_lo_legge(root, monkeypatch):
+    import ryzhuk_os.worktree_observer as wo
+
+    (root / "nuvola.txt").write_text("prima\n", encoding="utf-8")
+    observer = WorktreeObserver(root, lambda **_k: None)
+    monkeypatch.setattr(wo, "_offline", lambda _info: True)
+    monkeypatch.setattr(observer, "_text", lambda _rel: pytest.fail("file solo online letto"))
+    observer.refresh("nuvola.txt")
+    assert "nuvola.txt" in observer._offline and "nuvola.txt" in observer._signatures

@@ -241,9 +241,14 @@ class WorktreeObserver:
             info = (self.root / rel).stat()
         except OSError:
             info = None
-        text = self._text(rel) if info is not None and not _offline(info) else None
+        offline = info is not None and _offline(info)
+        text = self._text(rel) if info is not None and not offline else None
         with self._lock:
             self._expected.pop(rel, None)
+            if offline:
+                self._offline.add(rel)
+            else:
+                self._offline.discard(rel)
             if info is None:
                 self._signatures.pop(rel, None)
                 self._forget(rel)
@@ -274,7 +279,9 @@ class WorktreeObserver:
                 if rel in current and rel not in offline and rel not in seen
             }
             was_offline = self._offline
-            self._offline = set(offline)
+            # parziale: un file non visto resta com'era (anche solo online)
+            kept = {rel for rel in was_offline if rel not in current} if partial else set()
+            self._offline = set(offline) | kept
         bases = {rel: self._text(rel) for rel in hydrated}  # fuori dal lock
         news = {  # fuori dal lock; i file solo online non si leggono
             rel: (None if rel in offline else self._text(rel)) if rel in current else ""

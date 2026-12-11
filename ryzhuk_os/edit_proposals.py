@@ -51,6 +51,12 @@ STORE_VERSION = 1
 _STABLE = ("open", "applied", "rejected", "rolled_back")
 _HALFWAY = ("accepted", "applying")  # a meta': senza ricevuta torna «open», con ricevuta «applied»
 _ID = re.compile(r"^[0-9a-f]{32}$")
+# Agenti di sistema senza riga in `agents`: i loro permessi vengono dalle loro manopole.
+_SYSTEM_AGENTS: dict[str, Callable[..., dict]] = {
+    permissions.ASSISTANT_AGENT_ID: permissions.assistant_agent,
+    permissions.MANAGER_AGENT_ID: permissions.manager_agent,
+}
+_UNKNOWN = object()  # impronta del file non leggibile al caricamento
 
 
 class ProposalError(NativeEditError):
@@ -104,7 +110,6 @@ class ProposalDesk:
         self._items: dict[str, Proposal] = {}
         self._stable: dict[str, Proposal] = {}  # cio' che va sul disco
         self._set_aside: list[dict] = []  # righe guaste di questa squadra: restano sul disco
-        self._restored: set[str] = set()  # proposte rilette dal disco
         self.problems: list[str] = []  # in italiano, per il pannello
         self._lock = threading.Lock()
         self._load()
@@ -155,16 +160,20 @@ class ProposalDesk:
         raise Denied(f"«Modificare Ryzhuk OS» non e' concesso: {why}")
 
     def _current_agent(self, item: Proposal, detail: str, actor: str = "") -> dict:
-        """L'agente con i permessi di adesso, dallo Store; mai quelli salvati col file."""
-        lookup = getattr(self.gate.store, "agent", None)
-        fresh = lookup(str(item.agent.get("id") or "")) if callable(lookup) else None
+        """L'agente con i permessi di adesso (Store o manopola di sistema), mai quelli salvati.
+
+        Un agente che non c'e' piu' e' rifiutato, con o senza riavvio.
+        """
+        agent_id = str(item.agent.get("id") or "")
+        system = _SYSTEM_AGENTS.get(agent_id)
+        if system is not None:
+            return system(self.gate.store)
+        fresh = self.gate.store.agent(agent_id)
         if isinstance(fresh, dict):
             return fresh
-        if item.id in self._restored:
-            why = "l'agente della proposta non c'e' piu'"
-            self._note(item.agent, "rifiutato", detail, why, actor=actor)
-            raise Denied(f"«Modificare Ryzhuk OS» non e' concesso: {why}")
-        return item.agent
+        why = "l'agente della proposta non c'e' piu'"
+        self._note(item.agent, "rifiutato", detail, why, actor=actor)
+        raise Denied(f"«Modificare Ryzhuk OS» non e' concesso: {why}")
 
     def _still_allowed(self, agent: dict) -> bool:
         return not self.gate.paused() and self.gate.allows(agent, CAPABILITY) != permissions.OFF
@@ -204,7 +213,7 @@ class ProposalDesk:
 
     def _save(self) -> None:
         """Riscrive le proposte di questa squadra, tenendo quelle delle altre (sotto self._lock)."""
-        mine = list(self._set_aside)
+        mine: list[dict] = []
         for item in self._stable.values():
             if self._secret(item.path):
                 problem = f"proposta {item.id} su file riservato: non salvata"
@@ -212,6 +221,9 @@ class ProposalDesk:
                     self.problems.append(problem)
                 continue
             mine.append(dict(_dump(item), squad_id=self.squad_id))
+        # le righe messe da parte vanno dopo le attive; quelle con un id attivo si scartano
+        active = {row["id"] for row in mine}
+        mine += [row for row in self._set_aside if row.get("id") not in active]
         # Stesso lock dei journal e dei lease di NativeEditor (interno condiviso di proposito).
         with self.editor._lock() as state:
             others = [
@@ -251,6 +263,8 @@ class ProposalDesk:
         with self.editor._lock() as state:
             rows = self._read_rows(state / PROPOSALS_FILE)
             journals = _journals(state)
+            paths = {row["edit"].get("path") for row in rows if _has_edit(row)}
+            current = {path: self._digest_now(path) for path in paths if isinstance(path, str)}
         items: dict[str, Proposal] = {}
         for row in rows:
             if row.get("squad_id") != self.squad_id:
@@ -264,13 +278,19 @@ class ProposalDesk:
                 self.problems.append(f"archivio delle proposte manomesso: {error}")
                 continue
             items[item.id] = item
-        changed = _reconcile(items, journals)
+        changed = _reconcile(items, journals, current)
         self._items = dict(items)
         self._stable = dict(items)
-        self._restored = set(items)
         if changed:
             with self._lock:
                 self._save()
+
+    def _digest_now(self, path: str):
+        """Impronta del file adesso (sotto il lock dell'editor), o `_UNKNOWN`."""
+        try:
+            return digest(self.editor._read(self.editor._path(path)))
+        except (OSError, NativeEditError):
+            return _UNKNOWN
 
     def _parse(self, row: dict) -> Proposal:
         pid = row["id"]
@@ -286,6 +306,8 @@ class ProposalDesk:
         original = edit.get("original_sha256")
         if original is not None and not isinstance(original, str):
             raise ValueError("impronta non valida")
+        if agent["id"] != edit["agent_id"]:
+            raise ValueError("agente diverso da quello della modifica")
         if edit["workspace_id"] != self.editor.workspace_id:
             raise ValueError("workspace differente")
         if len(edit["updated_text"].encode("utf-8")) > MAX_BYTES:
@@ -495,19 +517,29 @@ def _journals(state) -> dict[str, dict]:
     return found
 
 
-def _reconcile(items: dict[str, Proposal], journals: dict[str, dict]) -> bool:
-    """Riallinea lo stato a cio' che i journal dicono successo davvero; True se cambia.
+def _has_edit(row: dict) -> bool:
+    return isinstance(row.get("edit"), dict)
 
-    `open` con un journal `committed` (o `rolled_back`) dello stesso cambio -> `applied`
-    (o `rolled_back`) con la ricevuta; `applied` col journal `rolled_back` -> `rolled_back`.
-    Niente si riscrive sul checkout.
+
+def _reconcile(items: dict[str, Proposal], journals: dict[str, dict], current: dict) -> bool:
+    """Riallinea lo stato a cio' che i journal e il file dicono successo davvero.
+
+    `open` con un journal dello stesso cambio: `committed` -> `applied`, `rolled_back` ->
+    `rolled_back`, `prepared` -> `applied` solo se il file ha gia' l'impronta nuova (come
+    `NativeEditor.recover`). `applied`: journal `rolled_back`, o file gia' tornato a `before`,
+    -> `rolled_back`. Niente si riscrive sul checkout. True se qualcosa cambia.
     """
     used = {p.receipt.transaction_id for p in items.values() if p.receipt is not None}
     changed = False
     for pid, item in list(items.items()):
+        now = current.get(item.path, _UNKNOWN)
         if item.state == "applied" and item.receipt is not None:
-            row = journals.get(item.receipt.transaction_id) or {}
-            if row.get("status") == "rolled_back":
+            receipt = item.receipt
+            row = journals.get(receipt.transaction_id) or {}
+            undone = row.get("status") == "rolled_back" or (
+                receipt.before_sha256 != receipt.after_sha256 and now == receipt.before_sha256
+            )
+            if undone:
                 items[pid] = replace(item, state="rolled_back")
                 changed = True
             continue
@@ -516,8 +548,11 @@ def _reconcile(items: dict[str, Proposal], journals: dict[str, dict]) -> bool:
         edit = item.edit
         wanted = digest(edit.updated_text.encode("utf-8"))
         for tid, row in sorted(journals.items()):
-            if tid in used or row.get("status") not in ("committed", "rolled_back"):
+            status = row.get("status")
+            if tid in used or status not in ("committed", "rolled_back", "prepared"):
                 continue
+            if status == "prepared" and now != wanted:
+                continue  # la scrittura non e' arrivata: resta aperta
             if (
                 row.get("path"),
                 row.get("agent_id"),
@@ -535,7 +570,7 @@ def _reconcile(items: dict[str, Proposal], journals: dict[str, dict]) -> bool:
                 wanted or "",
                 "committed",
             )
-            state = "applied" if row["status"] == "committed" else "rolled_back"
+            state = "rolled_back" if status == "rolled_back" else "applied"
             items[pid] = replace(item, state=state, receipt=receipt)
             used.add(tid)
             changed = True
