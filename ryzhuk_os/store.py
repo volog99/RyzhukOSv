@@ -679,9 +679,11 @@ class Store:
         # S05: Weave, programma esterno, e' un seme del catalogo: si scrive in
         # quarantena al primo uso (una volta per versione), non all'apertura;
         # senza il permesso `weave` resta comunque negato.
+        # S17: ccusage, stesso trattamento (permesso `ccusage`).
+        from .ccusage_bridge import ccusage_record
         from .weave_bridge import weave_record
 
-        self.tools = ToolCatalog(self.contracts, seeds=(weave_record(),))
+        self.tools = ToolCatalog(self.contracts, seeds=(weave_record(), ccusage_record()))
         self.security = SecurityState(self.contracts)
         self.dogfood = DogfoodStore(self.contracts)
         # MZ0b: migrazioni numerate (`PRAGMA user_version`); un database scritto da

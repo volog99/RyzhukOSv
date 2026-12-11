@@ -2296,6 +2296,22 @@
   "motivo": "coperta: E (`bridge_process.run_program`)"
  },
  {
+  "file": "ccusage_bridge.py",
+  "funzione": "CcusageBridge._version_problem",
+  "primitiva": "ryzhuk_os.bridge_process.program_version",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`bridge_process.run_program`)"
+ },
+ {
+  "file": "ccusage_bridge.py",
+  "funzione": "CcusageBridge.run.call",
+  "primitiva": "ryzhuk_os.bridge_process.run_program",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`bridge_process.run_program`)"
+ },
+ {
   "file": "weave_live_verify.py",
   "funzione": "<modulo>",
   "primitiva": "subprocess",

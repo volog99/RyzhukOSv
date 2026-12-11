@@ -260,6 +260,16 @@ CAPABILITIES: list[Capability] = [
         danger=1,
     ),
     Capability(
+        "ccusage",
+        "Strumenti",
+        "Usare ccusage",
+        "Chiedere a ccusage, il programma esterno installato sul PC, token e costi"
+        " che Claude Code, Codex, Gemini CLI e Copilot CLI hanno scritto nei loro"
+        " registri. Solo lettura, senza rete.",
+        default=OFF,
+        danger=1,
+    ),
+    Capability(
         "weave_scrittura",
         "Strumenti",
         "Lavorare sul progetto condiviso (Weave)",
