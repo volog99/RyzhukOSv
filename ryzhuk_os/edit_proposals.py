@@ -9,9 +9,12 @@ e rispetta i lease. Ogni azione, anche rifiutata, lascia una riga nel registro f
 
 Le proposte sopravvivono al riavvio (S15b parte B1): un file JSON nella cartella di stato di
 `native_edit`, scritto in modo atomico sotto lo stesso lock dell'editor. Sul disco vanno solo
-gli stati stabili: una proposta a meta' di `apply` torna `open` e non si riapplica da sola
-(se il file era gia' stato scritto, il compare-and-swap di `apply` la ferma). Mai proposte su
-file di segreti; il percorso riletto si ricontrolla come uno nuovo.
+gli stati stabili: una proposta a meta' di `apply` torna `open` e non si riapplica da sola.
+Al caricamento i journal di `native_edit` dicono cosa e' successo davvero: un file gia' scritto
+(o gia' ripristinato) prima del crash riporta la proposta ad `applied` (o `rolled_back`).
+Mai proposte su file di segreti; il percorso riletto si ricontrolla come uno nuovo; una riga
+guasta resta sul disco com'e', messa da parte con il motivo in `problems`. Dell'agente si
+salvano solo id e nome: i permessi si rileggono dallo `Store` a ogni `apply` e `rollback`.
 """
 
 # Idea da langchain-ai/agent-inbox/src/components/agent-inbox/components/interrupted-inbox-item.tsx
@@ -36,6 +39,7 @@ from .native_edit import (
     EditReceipt,
     NativeEditError,
     NativeEditor,
+    digest,
     secret,
 )
 
@@ -99,6 +103,9 @@ class ProposalDesk:
         self._publish = publish
         self._items: dict[str, Proposal] = {}
         self._stable: dict[str, Proposal] = {}  # cio' che va sul disco
+        self._set_aside: list[dict] = []  # righe guaste di questa squadra: restano sul disco
+        self._restored: set[str] = set()  # proposte rilette dal disco
+        self.problems: list[str] = []  # in italiano, per il pannello
         self._lock = threading.Lock()
         self._load()
 
@@ -147,6 +154,18 @@ class ProposalDesk:
         self._note(agent, "rifiutato", detail, why)
         raise Denied(f"«Modificare Ryzhuk OS» non e' concesso: {why}")
 
+    def _current_agent(self, item: Proposal, detail: str, actor: str = "") -> dict:
+        """L'agente con i permessi di adesso, dallo Store; mai quelli salvati col file."""
+        lookup = getattr(self.gate.store, "agent", None)
+        fresh = lookup(str(item.agent.get("id") or "")) if callable(lookup) else None
+        if isinstance(fresh, dict):
+            return fresh
+        if item.id in self._restored:
+            why = "l'agente della proposta non c'e' piu'"
+            self._note(item.agent, "rifiutato", detail, why, actor=actor)
+            raise Denied(f"«Modificare Ryzhuk OS» non e' concesso: {why}")
+        return item.agent
+
     def _still_allowed(self, agent: dict) -> bool:
         return not self.gate.paused() and self.gate.allows(agent, CAPABILITY) != permissions.OFF
 
@@ -176,18 +195,23 @@ class ProposalDesk:
     # -- persistenza ---------------------------------------------------------
 
     def _secret(self, path: str) -> bool:
+        if secret(path):
+            return True
         try:
-            return secret(path) or secret(self.editor.resolve(path))
+            return secret(self.editor.resolve(path))
         except NativeEditError:
-            return True  # percorso non piu' valido: non va sul disco
+            return False  # non e' un segreto: alla rilettura la riga sara' messa da parte
 
     def _save(self) -> None:
         """Riscrive le proposte di questa squadra, tenendo quelle delle altre (sotto self._lock)."""
-        mine = [
-            dict(_dump(p), squad_id=self.squad_id)
-            for p in self._stable.values()
-            if not self._secret(p.path)
-        ]
+        mine = list(self._set_aside)
+        for item in self._stable.values():
+            if self._secret(item.path):
+                problem = f"proposta {item.id} su file riservato: non salvata"
+                if problem not in self.problems:
+                    self.problems.append(problem)
+                continue
+            mine.append(dict(_dump(item), squad_id=self.squad_id))
         # Stesso lock dei journal e dei lease di NativeEditor (interno condiviso di proposito).
         with self.editor._lock() as state:
             others = [
@@ -217,23 +241,36 @@ class ProposalDesk:
         return data["proposals"]
 
     def _load(self) -> None:
-        """Rilegge le proposte della squadra; con un archivio guasto non carica nulla."""
-        if (self.editor.root / STATE_DIR / PROPOSALS_FILE).exists():
-            with self.editor._lock() as state:
-                rows = self._read_rows(state / PROPOSALS_FILE)
-        else:
-            rows = []
-        items = {}
+        """Rilegge le proposte della squadra e le riallinea ai journal di `native_edit`.
+
+        Archivio illeggibile: `ProposalError` e nulla caricato. Riga guasta: messa da parte
+        (resta sul disco com'e') con il motivo in `problems`; le altre si caricano.
+        """
+        if not (self.editor.root / STATE_DIR / PROPOSALS_FILE).exists():
+            return
+        with self.editor._lock() as state:
+            rows = self._read_rows(state / PROPOSALS_FILE)
+            journals = _journals(state)
+        items: dict[str, Proposal] = {}
         for row in rows:
             if row.get("squad_id") != self.squad_id:
                 continue
             try:
                 item = self._parse(row)
+                if item.id in items:
+                    raise ValueError("proposta ripetuta")
             except (KeyError, TypeError, ValueError, NativeEditError) as error:
-                raise ProposalError(f"archivio delle proposte manomesso: {error}") from None
+                self._set_aside.append(row)
+                self.problems.append(f"archivio delle proposte manomesso: {error}")
+                continue
             items[item.id] = item
+        changed = _reconcile(items, journals)
         self._items = dict(items)
         self._stable = dict(items)
+        self._restored = set(items)
+        if changed:
+            with self._lock:
+                self._save()
 
     def _parse(self, row: dict) -> Proposal:
         pid = row["id"]
@@ -382,13 +419,12 @@ class ProposalDesk:
         detail = f"applica proposta {item.id} su {item.path}"
         accepted = False
         try:
-            self._stopped(item.agent, detail)
-            self.gate.check(item.agent, CAPABILITY, detail)
+            agent = self._current_agent(item, detail)
+            self._stopped(agent, detail)
+            self.gate.check(agent, CAPABILITY, detail)
             self._event(item, "accepted")
             accepted = True
-            receipt = self.editor.apply(
-                item.edit, authorize=lambda _p: self._still_allowed(item.agent)
-            )
+            receipt = self.editor.apply(item.edit, authorize=lambda _p: self._still_allowed(agent))
         except Denied:
             self._put(item)
             raise
@@ -420,9 +456,10 @@ class ProposalDesk:
             if boss:
                 self.editor.rollback(receipt, authorize=lambda _r: True)
             else:
-                self._stopped(item.agent, detail)
-                self.gate.check(item.agent, CAPABILITY, detail)
-                self.editor.rollback(receipt, authorize=lambda _r: self._still_allowed(item.agent))
+                agent = self._current_agent(item, detail, actor=actor)
+                self._stopped(agent, detail)
+                self.gate.check(agent, CAPABILITY, detail)
+                self.editor.rollback(receipt, authorize=lambda _r: self._still_allowed(agent))
         except Denied:
             self._put(item)
             raise
@@ -441,14 +478,69 @@ def _text(value) -> str:
 
 
 def _agent(agent: dict) -> dict:
-    """Solo cio' che serve a registro e permessi: niente credenziali o istruzioni sul disco."""
-    params = agent.get("params")
-    if not isinstance(params, dict):
-        params = {}
-    permits = params.get("permessi")
-    kept: dict = {"id": _text(agent.get("id")), "name": _text(agent.get("name"))}
-    kept["params"] = {"permessi": dict(permits)} if isinstance(permits, dict) else {}
-    return kept
+    """Solo id e nome: niente credenziali, istruzioni o permessi sul disco (non firmato)."""
+    return {"id": _text(agent.get("id")), "name": _text(agent.get("name"))}
+
+
+def _journals(state) -> dict[str, dict]:
+    """I journal di `NativeEditor` (sola lettura, sotto il suo lock); i guasti si ignorano."""
+    found: dict[str, dict] = {}
+    for manifest in state.glob("*.json"):
+        try:
+            row = json.loads(manifest.read_text("utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+        if isinstance(row, dict) and isinstance(row.get("id"), str):
+            found[row["id"]] = row
+    return found
+
+
+def _reconcile(items: dict[str, Proposal], journals: dict[str, dict]) -> bool:
+    """Riallinea lo stato a cio' che i journal dicono successo davvero; True se cambia.
+
+    `open` con un journal `committed` (o `rolled_back`) dello stesso cambio -> `applied`
+    (o `rolled_back`) con la ricevuta; `applied` col journal `rolled_back` -> `rolled_back`.
+    Niente si riscrive sul checkout.
+    """
+    used = {p.receipt.transaction_id for p in items.values() if p.receipt is not None}
+    changed = False
+    for pid, item in list(items.items()):
+        if item.state == "applied" and item.receipt is not None:
+            row = journals.get(item.receipt.transaction_id) or {}
+            if row.get("status") == "rolled_back":
+                items[pid] = replace(item, state="rolled_back")
+                changed = True
+            continue
+        if item.state != "open":
+            continue
+        edit = item.edit
+        wanted = digest(edit.updated_text.encode("utf-8"))
+        for tid, row in sorted(journals.items()):
+            if tid in used or row.get("status") not in ("committed", "rolled_back"):
+                continue
+            if (
+                row.get("path"),
+                row.get("agent_id"),
+                row.get("work_order_id"),
+                row.get("before"),
+                row.get("after"),
+            ) != (edit.path, edit.agent_id, edit.work_order_id, edit.original_sha256, wanted):
+                continue
+            receipt = EditReceipt(
+                tid,
+                edit.work_order_id,
+                edit.agent_id,
+                edit.path,
+                edit.original_sha256,
+                wanted or "",
+                "committed",
+            )
+            state = "applied" if row["status"] == "committed" else "rolled_back"
+            items[pid] = replace(item, state=state, receipt=receipt)
+            used.add(tid)
+            changed = True
+            break
+    return changed
 
 
 def _dump(item: Proposal) -> dict:

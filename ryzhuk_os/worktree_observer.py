@@ -164,6 +164,7 @@ class WorktreeObserver:
         self._last: float | None = None
         self._signatures: dict[str, Signature] = {}
         self._texts: dict[str, str | None] = {}
+        self._offline: set[str] = set()  # solo online all'ultima scansione: testo mai letto
         self._lock = threading.Lock()
         self._expected: dict[str, float] = {}
         self._kept = 0  # byte dei testi tenuti in memoria
@@ -266,12 +267,24 @@ class WorktreeObserver:
                 if current.get(rel) != self._signatures.get(rel) and (rel in current or not partial)
             }
             olds = {rel: self._texts.get(rel) if sig else "" for rel, sig in seen.items()}
+            # scaricati senza cambiare firma: la base si legge ora, senza evento
+            hydrated = {
+                rel: current[rel]
+                for rel in self._offline
+                if rel in current and rel not in offline and rel not in seen
+            }
+            was_offline = self._offline
+            self._offline = set(offline)
+        bases = {rel: self._text(rel) for rel in hydrated}  # fuori dal lock
         news = {  # fuori dal lock; i file solo online non si leggono
             rel: (None if rel in offline else self._text(rel)) if rel in current else ""
             for rel in seen
         }
         changes: list[tuple[str, str]] = []
         with self._lock:
+            for rel, sig in hydrated.items():
+                if self._signatures.get(rel) == sig:
+                    self._keep(rel, bases[rel])
             for rel, sig in seen.items():
                 if self._signatures.get(rel) != sig:
                     continue  # nel frattempo l'ha riallineato `refresh`
@@ -284,7 +297,7 @@ class WorktreeObserver:
                     self._forget(rel)
                 if first or (partial and sig is None) or rel in self._expected:
                     continue  # parziale: un file mai visto entra nella base senza evento
-                if rel in offline:
+                if rel in offline or (old is None and rel in was_offline):
                     diff = f"--- {rel}\n+++ {rel}\n{OFFLINE_DIFF}"
                 elif (old is None and new is None) or old == new:
                     continue

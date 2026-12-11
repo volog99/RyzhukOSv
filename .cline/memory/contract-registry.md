@@ -76,7 +76,9 @@ Fonti e verifica:
   registro, anche il rifiuto di un alias come `ENV~1:x`) e `worktree_observer` (`WorktreeObserver.poll/tick/run`,
   `LiveEditFeed.native/watcher/intent/attach`; i file cloud solo online si firmano ma non si leggono). Le proposte
   persistono in `.ryzhuk-native-edits/proposals.store` (JSON `version` 1, sotto il lock di `NativeEditor`, mai
-  proposte su file di segreti; un archivio guasto da `ProposalError` e non carica nulla). Evento
+  proposte su file di segreti; dell'agente solo id e nome, i permessi si rileggono dallo `Store`; archivio
+  illeggibile: `ProposalError`; riga guasta: messa da parte sul disco e motivo in `ProposalDesk.problems`; al
+  caricamento lo stato si riallinea ai journal di `native_edit`). Evento
   `rz.event.squad_event` 1.0: `edit.proposal.state` aggiunge `rolled_back` (pubblicato dal ripristino); gli stati
   vecchi restano validi. Test: `tests/test_proposals.py`, `tests/test_worktree_observer.py`,
   `tests/contracts/test_squad_events.py`.

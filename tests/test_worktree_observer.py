@@ -494,3 +494,59 @@ def test_file_scaricato_con_tag_cloud_resta_leggibile():
     assert not wo._offline(info(0x400, 0x9000F01A))  # scaricato: tag cloud, niente richiamo
     assert wo._offline(info(0x400400, 0x9000F01A))
     assert not wo._offline(types.SimpleNamespace())  # Linux e macOS: niente attributi
+
+
+def test_file_scaricato_dopo_essere_solo_online_ha_il_diff_vero(root, monkeypatch):
+    import os
+
+    import ryzhuk_os.worktree_observer as wo
+
+    (root / "nuvola.txt").write_text("prima\n", encoding="utf-8")
+    online = {"solo": True}
+
+    def entries(folder):
+        return [
+            _SoloOnline(e, 0x400400, 0x9000101A) if e.name == "nuvola.txt" and online["solo"] else e
+            for e in os.scandir(folder)
+        ]
+
+    monkeypatch.setattr(wo, "_entries", entries)
+    events: list = []
+    clock = FakeClock()
+    observer = WorktreeObserver(root, _feed(events).watcher, clock=clock)
+    observer.tick()
+    online["solo"] = False  # OneDrive lo scarica: stessa data e dimensione
+    clock.now += 0.3
+    assert observer.tick() == []
+    (root / "nuvola.txt").write_text("dopo\n", encoding="utf-8")
+    clock.now += 0.3
+    observer.tick()
+    assert len(events) == 1
+    assert "-prima" in events[0]["diff"] and "+dopo" in events[0]["diff"]
+
+
+def test_file_scaricato_e_cambiato_insieme_dice_non_scaricato(root, monkeypatch):
+    import os
+
+    import ryzhuk_os.worktree_observer as wo
+
+    (root / "nuvola.txt").write_text("prima\n", encoding="utf-8")
+    online = {"solo": True}
+
+    def entries(folder):
+        return [
+            _SoloOnline(e, 0x400000) if e.name == "nuvola.txt" and online["solo"] else e
+            for e in os.scandir(folder)
+        ]
+
+    monkeypatch.setattr(wo, "_entries", entries)
+    events: list = []
+    clock = FakeClock()
+    observer = WorktreeObserver(root, _feed(events).watcher, clock=clock)
+    observer.tick()
+    online["solo"] = False
+    (root / "nuvola.txt").write_text("dopo, scaricato\n", encoding="utf-8")
+    clock.now += 0.3
+    observer.tick()
+    assert len(events) == 1 and "file non scaricato" in events[0]["diff"]
+    assert "binario" not in events[0]["diff"]

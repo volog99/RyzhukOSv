@@ -565,7 +565,45 @@ def test_archivio_senza_dati_dell_agente_oltre_il_necessario(setup):
     )
     testo = _archivio(work).read_text(encoding="utf-8")
     assert "cred-1" not in testo and "istruzioni private" not in testo
+    assert "permessi" not in testo  # i permessi si rileggono dallo Store, mai dal file
     assert _riavvia(desk).proposals()[0].agent["id"] == "agente-1"
+
+
+def _agente_vero(store: Store, livello: str) -> dict:
+    return store.add_agent(name="Scrittore", params={"permessi": {"codice": livello}})
+
+
+def test_permesso_abbassato_dal_capo_vale_dopo_il_riavvio(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    agente = _agente_vero(store, permissions.ON)
+    proposta = _proponi(desk, agent=agente)
+    store.update_agent(agente["id"], params={"permessi": {"codice": permissions.OFF}})
+    with pytest.raises(Denied):
+        _riavvia(desk).apply(proposta.id)
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 1\n"
+
+
+def test_permessi_scritti_nel_file_non_contano(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    agente = _agente_vero(store, permissions.ON)
+    proposta = _proponi(desk, agent=agente)
+    store.update_agent(agente["id"], params={})  # ora vale il globale: spento
+    dati = json.loads(_archivio(work).read_text(encoding="utf-8"))
+    dati["proposals"][0]["agent"]["params"] = {"permessi": {"codice": permissions.ON}}
+    _archivio(work).write_text(json.dumps(dati), encoding="utf-8")
+    with pytest.raises(Denied):
+        _riavvia(desk).apply(proposta.id)
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 1\n"
+
+
+def test_agente_sparito_dopo_il_riavvio_non_applica(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = _proponi(desk)  # AGENTE non e' nello Store
+    with pytest.raises(Denied):
+        _riavvia(desk).apply(proposta.id)
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 1\n"
+    assert ("codice", "rifiutato") in _righe(store)
 
 
 def test_proposta_su_segreto_mai_su_disco_neanche_se_entra_in_memoria(setup):
@@ -580,6 +618,7 @@ def test_proposta_su_segreto_mai_su_disco_neanche_se_entra_in_memoria(setup):
     desk._put(segreta)
     testo = _archivio(work).read_text(encoding="utf-8")
     assert "segreto-nuovo" not in testo and ".env" not in testo
+    assert any("non salvata" in problema for problema in desk.problems)
     assert [p.id for p in _riavvia(desk).proposals()] == [proposta.id]
 
 
@@ -623,18 +662,49 @@ def test_stato_a_meta_sul_disco_torna_aperto_senza_scrivere(setup, stato):
     assert checkout_hash(work) == prima
 
 
-def test_file_scritto_prima_del_crash_non_si_scrive_due_volte(setup):
+def test_file_scritto_prima_del_crash_torna_applicata_e_si_ripristina(setup):
     work, store, _gate, desk, _events, _clock = setup
     store.set_setting("cap.codice", permissions.ON)
+    prima = checkout_hash(work)
     proposta = _proponi(desk)
     # la plancia muore dopo la scrittura del file e prima di salvare «applied»
     desk.editor.apply(proposta.edit, authorize=lambda _p: True)
-    (work / "app.py").write_text("x = 3\n", encoding="utf-8")  # poi il capo lo cambia a mano
+    dopo = _riavvia(desk)
+    assert dopo.get(proposta.id).state == "applied"
+    with pytest.raises(ProposalError):
+        dopo.apply(proposta.id)  # non si riapplica
+    dopo.rollback(proposta.id, actor="capo")
+    assert checkout_hash(work) == prima
+
+
+def test_ripristino_prima_del_crash_torna_ripristinata(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = desk.apply(_proponi(desk).id)
+    # la plancia muore dopo il ripristino del file e prima di salvare «rolled_back»
+    desk.editor.rollback(proposta.receipt, authorize=lambda _r: True)
+    assert _riavvia(desk).get(proposta.id).state == "rolled_back"
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 1\n"
+
+
+def test_journal_di_un_altro_testo_non_conta(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    agente = _agente_vero(store, permissions.ON)
+    proposta = _proponi(desk, agent=agente)
+    altra = desk.editor.propose_write(
+        work_order_id="wo-1",
+        agent_id=agente["id"],
+        path="app.py",
+        text="x = 9\n",
+        expected_sha256=digest(b"x = 1\n"),
+    )
+    desk.editor.apply(altra, authorize=lambda _p: True)
     dopo = _riavvia(desk)
     assert dopo.get(proposta.id).state == "open"
     with pytest.raises(EditConflict):
         dopo.apply(proposta.id)
-    assert (work / "app.py").read_text(encoding="utf-8") == "x = 3\n"
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 9\n"
 
 
 def _manomesso(dati: dict, campo: str, valore) -> dict:
@@ -646,36 +716,65 @@ def _manomesso(dati: dict, campo: str, valore) -> dict:
     return dati
 
 
+def _fuori(work: Path) -> list:
+    return sorted(p for p in work.parent.rglob("*") if work not in p.parents and p != work)
+
+
 @pytest.mark.parametrize(
     "guasto",
     [
         lambda d: "{non json",
         lambda d: json.dumps([]),
         lambda d: json.dumps({"version": 99, "proposals": []}),
-        lambda d: json.dumps(_manomesso(d, "path", "../fuori.txt")),
-        lambda d: json.dumps(_manomesso(d, "path", "/etc/passwd")),
-        lambda d: json.dumps(_manomesso(d, "path", ".git/config")),
-        lambda d: json.dumps(_manomesso(d, "path", ".env")),
-        lambda d: json.dumps(_manomesso(d, "workspace_id", "altro")),
-        lambda d: json.dumps(_manomesso(d, "updated_text", 5)),
-        lambda d: json.dumps(_manomesso(d, "state", "sconosciuto")),
-        lambda d: json.dumps(_manomesso(d, "state", "applied")),  # senza ricevuta
-        lambda d: json.dumps(_manomesso(d, "id", "")),
-        lambda d: json.dumps(_manomesso(d, "agent", {})),
+        lambda d: json.dumps({"version": 1, "proposals": [3]}),
     ],
 )
-def test_archivio_malformato_o_manomesso_errore_in_italiano(setup, guasto):
+def test_archivio_illeggibile_errore_in_italiano(setup, guasto):
     work, store, _gate, desk, _events, _clock = setup
     store.set_setting("cap.codice", permissions.ON)
     _proponi(desk)
     dati = json.loads(_archivio(work).read_text(encoding="utf-8"))
     _archivio(work).write_text(guasto(dati), encoding="utf-8")
-    fuori = sorted(p for p in work.parent.rglob("*") if work not in p.parents and p != work)
-    prima = checkout_hash(work)
-    with pytest.raises(ProposalError, match="archivio delle proposte"):
+    fuori, prima = _fuori(work), checkout_hash(work)
+    with pytest.raises(ProposalError, match="archivio delle proposte illeggibile"):
         _riavvia(desk)
-    assert checkout_hash(work) == prima
-    assert sorted(p for p in work.parent.rglob("*") if work not in p.parents and p != work) == fuori
+    assert checkout_hash(work) == prima and _fuori(work) == fuori
+
+
+@pytest.mark.parametrize(
+    "guasto",
+    [
+        lambda d: _manomesso(d, "path", "../fuori.txt"),
+        lambda d: _manomesso(d, "path", "/etc/passwd"),
+        lambda d: _manomesso(d, "path", ".git/config"),
+        lambda d: _manomesso(d, "path", ".env"),
+        lambda d: _manomesso(d, "workspace_id", "altro"),
+        lambda d: _manomesso(d, "updated_text", 5),
+        lambda d: _manomesso(d, "state", "sconosciuto"),
+        lambda d: _manomesso(d, "state", "applied"),  # senza ricevuta
+        lambda d: _manomesso(d, "id", ""),
+        lambda d: _manomesso(d, "agent", {}),
+    ],
+)
+def test_riga_manomessa_messa_da_parte_le_altre_restano(setup, guasto):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    _proponi(desk)
+    buona = desk.propose_write(
+        agent=AGENTE, work_order_id="wo-2", path="b.py", text="b\n", expected_sha256=None
+    )
+    dati = guasto(json.loads(_archivio(work).read_text(encoding="utf-8")))
+    cattiva = dati["proposals"][0]
+    _archivio(work).write_text(json.dumps(dati), encoding="utf-8")
+    fuori, prima = _fuori(work), checkout_hash(work)
+    dopo = _riavvia(desk)
+    assert [p.id for p in dopo.proposals()] == [buona.id]
+    assert len(dopo.problems) == 1 and "archivio delle proposte manomesso" in dopo.problems[0]
+    assert checkout_hash(work) == prima and _fuori(work) == fuori
+    # la riga messa da parte resta com'era sul disco, anche dopo un salvataggio
+    dopo.reject(buona.id)
+    righe = json.loads(_archivio(work).read_text(encoding="utf-8"))["proposals"]
+    assert cattiva in righe
 
 
 def test_ricevuta_manomessa_non_ripristina_un_altro_file(setup):
@@ -686,8 +785,8 @@ def test_ricevuta_manomessa_non_ripristina_un_altro_file(setup):
     dati = json.loads(_archivio(work).read_text(encoding="utf-8"))
     dati["proposals"][0]["receipt"]["path"] = "altro.py"
     _archivio(work).write_text(json.dumps(dati), encoding="utf-8")
-    with pytest.raises(ProposalError, match="archivio delle proposte"):
-        _riavvia(desk)
+    dopo = _riavvia(desk)
+    assert dopo.proposals() == [] and dopo.problems
 
 
 def test_due_squadre_sullo_stesso_checkout_non_si_cancellano(setup):
