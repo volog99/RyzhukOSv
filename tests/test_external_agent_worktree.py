@@ -1,0 +1,206 @@
+"""S16a: la copia del progetto che va a una CLI di terzi non porta segreti ne' dati.
+
+Solo file finti in cartelle temporanee: mai il `data/`, il `.env` o il vault veri.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from ryzhuk_os import worktree
+from ryzhuk_os.contracts.external_agent import DEFAULT_EXCLUSIONS
+
+
+def _libero() -> str:
+    return ""
+
+
+def _scrivi(path: Path, testo: str = "x") -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(testo, encoding="utf-8")
+
+
+@pytest.fixture
+def progetto(tmp_path: Path) -> Path:
+    sorgente = tmp_path / "progetto"
+    _scrivi(sorgente / "README.md", "ciao")
+    _scrivi(sorgente / "src" / "app.py", "print('ok')\n")
+    _scrivi(sorgente / "src" / "data_utils.py", "# nome simile, ma legittimo\n")
+    _scrivi(sorgente / "docs" / "data" / "schema.md", "dati annidati: non e' la radice\n")
+    _scrivi(sorgente / ".env", "OPENAI_API_KEY=sk-finta\n")
+    _scrivi(sorgente / ".env.local", "SEGRETO=finto\n")
+    _scrivi(sorgente / "data" / "x.db", "db finto")
+    _scrivi(sorgente / "vault" / "k", "chiave finta")
+    _scrivi(sorgente / ".git" / "config", "[core]\n")
+    _scrivi(sorgente / "sub" / ".env", "ANNIDATO=finto\n")
+    return sorgente
+
+
+def _tutti(radice: Path) -> set[str]:
+    return {p.relative_to(radice).as_posix() for p in radice.rglob("*")}
+
+
+def test_la_copia_non_contiene_env_data_e_vault(progetto: Path, tmp_path: Path):
+    destinazione = tmp_path / "copia"
+    esito = worktree.snapshot_for_external_agent(progetto, destinazione, _libero)
+    presenti = _tutti(destinazione)
+    assert "README.md" in presenti
+    assert "src/app.py" in presenti
+    assert "src/data_utils.py" in presenti
+    assert "docs/data/schema.md" in presenti
+    for vietato in (".env", ".env.local", "data", "data/x.db", "vault", "vault/k", ".git"):
+        assert vietato not in presenti
+    assert "sub/.env" not in presenti
+    assert esito.files == 4
+    assert esito.bytes > 0
+    assert ".env" in esito.skipped
+    assert "data" in esito.skipped
+
+
+def test_maiuscole_di_windows_considerate(tmp_path: Path):
+    sorgente = tmp_path / "progetto"
+    _scrivi(sorgente / "ok.txt")
+    _scrivi(sorgente / ".ENV", "SEGRETO=finto\n")
+    _scrivi(sorgente / "Data" / "x.db", "db finto")
+    _scrivi(sorgente / "VAULT" / "k", "chiave finta")
+    destinazione = tmp_path / "copia"
+    worktree.snapshot_for_external_agent(sorgente, destinazione, _libero)
+    assert _tutti(destinazione) == {"ok.txt"}
+
+
+def test_punti_e_spazi_finali_non_aggirano_le_esclusioni():
+    # Su Windows «data.» e «.env » aprono gli stessi file di «data» e «.env».
+    assert worktree.snapshot_excludes("data.", DEFAULT_EXCLUSIONS)
+    assert worktree.snapshot_excludes(".env ", DEFAULT_EXCLUSIONS)
+    assert worktree.snapshot_excludes("vault. ./k", DEFAULT_EXCLUSIONS)
+    assert not worktree.snapshot_excludes("docs/data/x", DEFAULT_EXCLUSIONS)
+    assert not worktree.snapshot_excludes("", DEFAULT_EXCLUSIONS)
+
+
+def _collega_cartella(link: Path, bersaglio: Path) -> None:
+    """Symlink, o junction su Windows quando i symlink non sono concessi."""
+    try:
+        os.symlink(bersaglio, link, target_is_directory=True)
+        return
+    except OSError:
+        if sys.platform != "win32":
+            raise
+    subprocess.run(
+        ["cmd", "/c", "mklink", "/J", str(link), str(bersaglio)],
+        check=True,
+        capture_output=True,
+    )
+
+
+def test_symlink_e_junction_non_si_seguono(progetto: Path, tmp_path: Path):
+    fuori = tmp_path / "fuori"
+    _scrivi(fuori / "segreto.txt", "non deve uscire")
+    _collega_cartella(progetto / "scorciatoia", fuori)
+    _collega_cartella(progetto / "dati_veri", progetto / "data")
+    destinazione = tmp_path / "copia"
+    esito = worktree.snapshot_for_external_agent(progetto, destinazione, _libero)
+    presenti = _tutti(destinazione)
+    assert not any(p.startswith("scorciatoia") for p in presenti)
+    assert not any(p.startswith("dati_veri") for p in presenti)
+    assert "scorciatoia" in esito.skipped
+    assert "dati_veri" in esito.skipped
+
+
+def test_symlink_a_un_file_non_si_segue(progetto: Path, tmp_path: Path):
+    try:
+        os.symlink(progetto / ".env", progetto / "innocuo.txt")
+    except OSError:
+        pytest.skip("symlink a file non concessi su questa macchina")
+    destinazione = tmp_path / "copia"
+    worktree.snapshot_for_external_agent(progetto, destinazione, _libero)
+    assert "innocuo.txt" not in _tutti(destinazione)
+
+
+def test_destinazione_non_vuota_rifiutata_e_lasciata_intatta(progetto: Path, tmp_path: Path):
+    destinazione = tmp_path / "copia"
+    _scrivi(destinazione / "lavoro.txt", "non toccare")
+    with pytest.raises(worktree.SnapshotRefused, match="vuota"):
+        worktree.snapshot_for_external_agent(progetto, destinazione, _libero)
+    assert (destinazione / "lavoro.txt").read_text(encoding="utf-8") == "non toccare"
+    assert _tutti(destinazione) == {"lavoro.txt"}
+
+
+def test_destinazione_dentro_la_sorgente_rifiutata(progetto: Path):
+    with pytest.raises(worktree.SnapshotRefused):
+        worktree.snapshot_for_external_agent(progetto, progetto / "copia", _libero)
+
+
+def test_sorgente_mancante_o_vuota(tmp_path: Path):
+    with pytest.raises(worktree.SnapshotRefused):
+        worktree.snapshot_for_external_agent(tmp_path / "manca", tmp_path / "copia", _libero)
+    with pytest.raises(worktree.SnapshotRefused):
+        worktree.snapshot_for_external_agent("", tmp_path / "copia", _libero)
+    vuota = tmp_path / "vuota"
+    vuota.mkdir()
+    esito = worktree.snapshot_for_external_agent(vuota, tmp_path / "copia2", _libero)
+    assert esito.files == 0
+    assert _tutti(tmp_path / "copia2") == set()
+
+
+def test_freno_prima_della_copia(progetto: Path, tmp_path: Path):
+    destinazione = tmp_path / "copia"
+    with pytest.raises(worktree.SnapshotRefused, match="freno"):
+        worktree.snapshot_for_external_agent(
+            progetto, destinazione, lambda: "tutto fermo: il freno e' tirato dal pannello"
+        )
+    assert not destinazione.exists()
+
+
+def test_freno_durante_la_copia_pulisce(progetto: Path, tmp_path: Path):
+    chiamate = []
+
+    def freno() -> str:
+        chiamate.append(1)
+        return "questo agente e' in pausa" if len(chiamate) > 2 else ""
+
+    destinazione = tmp_path / "copia"
+    with pytest.raises(worktree.SnapshotRefused, match="pausa"):
+        worktree.snapshot_for_external_agent(progetto, destinazione, freno)
+    assert not destinazione.exists()
+
+
+def test_freno_obbligatorio(progetto: Path, tmp_path: Path):
+    with pytest.raises(TypeError):
+        worktree.snapshot_for_external_agent(progetto, tmp_path / "copia")  # type: ignore[call-arg]
+    with pytest.raises(worktree.SnapshotRefused):
+        worktree.snapshot_for_external_agent(progetto, tmp_path / "copia", None)  # type: ignore[arg-type]
+
+
+def test_limite_di_byte(progetto: Path, tmp_path: Path):
+    destinazione = tmp_path / "copia"
+    with pytest.raises(worktree.SnapshotRefused, match="limite"):
+        worktree.snapshot_for_external_agent(progetto, destinazione, _libero, max_bytes=5)
+    assert not destinazione.exists()
+
+
+def test_esclusioni_in_piu(progetto: Path, tmp_path: Path):
+    destinazione = tmp_path / "copia"
+    worktree.snapshot_for_external_agent(
+        progetto, destinazione, _libero, exclusions=DEFAULT_EXCLUSIONS + ("docs",)
+    )
+    assert not any(p.startswith("docs") for p in _tutti(destinazione))
+
+
+def test_esclusioni_vuote_tengono_le_predefinite(progetto: Path, tmp_path: Path):
+    destinazione = tmp_path / "copia"
+    worktree.snapshot_for_external_agent(progetto, destinazione, _libero, exclusions=())
+    assert ".env" not in _tutti(destinazione)
+    assert "data" not in _tutti(destinazione)
+
+
+def test_controllo_finale_chiude_in_caso_di_dubbio(tmp_path: Path):
+    copia = tmp_path / "copia"
+    _scrivi(copia / "ok.txt")
+    assert worktree.snapshot_problem(copia, DEFAULT_EXCLUSIONS) == ""
+    _scrivi(copia / "Data" / "x.db")
+    assert "Data" in worktree.snapshot_problem(copia, DEFAULT_EXCLUSIONS)
