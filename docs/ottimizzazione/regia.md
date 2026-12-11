@@ -27,7 +27,11 @@ qui c'è come lavorare. Carlo (la sessione di progettazione) dirige i lavori; i 
     incarico rifatto con `model: "opus"`);
   - il revisore gira con opus.
 - **Esecutori corti:**
-  - verso 150k di contesto, o circa 150 turni, l'esecutore fa commit e push e si chiude;
+  - a 120 turni o 100k di contesto l'esecutore fa commit e push e si chiude (l'hook `limiti_agente.py` avvisa da
+    100 turni o 85k e poi lascia solo git, gh, tail, head e `scripts/commit.sh`; `maxTurns` nel frontmatter è il tetto rigido);
+  - l'incarico porta file:riga e simboli da toccare (spec, piano, codice), così l'esecutore non li cerca: ogni
+    turno rilegge tutto il contesto, e le letture iniziali pesano su tutti i turni dopo;
+  - mypy e suite completa solo in CI (l'hook li ferma in locale); i rossi mypy si leggono con `scripts/rossi-ci.sh`;
   - prima scrive la nota di passaggio (fatto, mancante, prossimo passo, file) nella descrizione della
     PR (mai in un file `pr-*.md`: il pre-push lo blocca);
   - la regia lancia un esecutore nuovo che riparte dalla nota.

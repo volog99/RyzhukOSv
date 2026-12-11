@@ -7,6 +7,7 @@ second policy engine or a second source of truth.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 from typing import Any
@@ -18,19 +19,29 @@ from .context_broker import ContextBroker, ContextRequest
 from .contracts.common import ContractValidationError
 from .contracts.work_order import DataClassification
 from .cost_model_router import CostModelRouter, ModelRouteDecision, ModelRouteRequest
-from .durable_execution import DurableExecutionCoordinator
+from .durable_execution import DurableExecutionCoordinator, resume_decision
 from .evaluation_score import EvaluationScore, calculate
 from .execution_plane import ExecutionPlane
 from .memory_fabric import MemoryFabric, MemoryRecord
 from .model_escalation import ModelEscalationController, RecoveryPlan
 from .model_gateway import CatalogEntry
+from .no_progress_guard import NoProgressGuard
 from .observability_fabric import ObservabilityFabric, TraceEvent
 from .output_budget_guard import OutputBudgetGuard
 from .recovery_controller import RecoveryController
 from .recovery_metrics import RecoveryMetrics
 from .token_budget import TokenBudgeter
 from .work_order_execution_bridge import WorkOrderExecutionBridge
-from .work_orders import WorkOrder, WorkOrderClaimError, WorkOrderEngine, WorkOrderError
+from .work_orders import (
+    WorkOrder,
+    WorkOrderClaimError,
+    WorkOrderEngine,
+    WorkOrderError,
+    WorkOrderSubmission,
+)
+
+# Who creates a continuation: the recovery loop, never a person (creation receipt).
+_RECOVERY_OPERATOR = "ryzhukos-recovery"
 
 
 @dataclass(frozen=True)
@@ -303,7 +314,17 @@ class GovernedAgentRuntime:
             residual,
             float(budget_remaining_usd) if budget_remaining_usd is not None else residual,
         )
+        # One continuation per parent attempt, with an id derived from both: two resumes
+        # racing on the same attempt (threads or processes) get the same order, created
+        # once in one transaction; another attempt of the parent gets its own child.
+        attempt = str(getattr(cycle, "cycle_id", "") or "")
+        key = hashlib.sha256(f"continuation:{order.id}:{attempt}".encode()).hexdigest()
         child = self.work_orders.create(
+            submission=WorkOrderSubmission(
+                order_id="wo_" + key[:32],
+                operator_id=_RECOVERY_OPERATOR,
+                fingerprint=key,
+            ),
             project_id=order.project_id,
             title=f"Continuation: {order.title}",
             objective=plan.objective,
@@ -408,6 +429,7 @@ class GovernedAgentRuntime:
         governor_decision: str = "deny",
         failure_class: str = "quality",
         escalation_count: int = 0,
+        progress_guard: NoProgressGuard | None = None,
     ):
         """Execute once, then enter the durable reuse/escalation loop if quality is insufficient."""
         cycle = self.execute(work_order_id, adapter_factory(work_order_id, None))
@@ -421,6 +443,7 @@ class GovernedAgentRuntime:
             governor_decision=governor_decision,
             failure_class=failure_class,
             escalation_count=escalation_count,
+            progress_guard=progress_guard,
         )
 
     def recover(
@@ -433,8 +456,13 @@ class GovernedAgentRuntime:
         governor_decision: str = "deny",
         failure_class: str = "quality",
         escalation_count: int = 0,
+        progress_guard: NoProgressGuard | None = None,
     ):
-        """Run the complete reuse/continuation/escalation recovery loop."""
+        """Run the complete reuse/continuation/escalation recovery loop.
+
+        ``progress_guard``: the guard restored from the last checkpoint (S20); the
+        outcome carries its new snapshot in ``progress``.
+        """
         return self.recovery_loop.recover(
             work_order_id,
             cycle,
@@ -443,7 +471,57 @@ class GovernedAgentRuntime:
             governor_decision=governor_decision,
             failure_class=failure_class,
             escalation_count=escalation_count,
+            progress_guard=progress_guard,
         )
+
+    def paid_continuation(self, work_order_id: str) -> tuple[WorkOrder | None, str]:
+        """The continuation already created for an order, and what a resume may do with it (S20).
+
+        ``fresh``: never started, it can run; ``finish``/``done``: ``execute`` returns the
+        saved result without calling the provider again; ``verify``: the attempt was paid
+        or its outcome is unknown, so it is never re-run automatically.
+        """
+        if not work_order_id:
+            return None, "fresh"
+        order = self.work_orders.get(work_order_id)
+        title = f"Continuation: {order.title}"
+        children = [
+            item
+            for item in self.work_orders.list(project_id=order.project_id)
+            if item.parent_id == order.id and item.title == title
+        ]
+        if not children:
+            return None, "fresh"
+        # With several continuations a recorded result wins (no new call), then one
+        # to verify stops the resume, and only then an untouched one may run.
+        rank = {"done": 0, "finish": 0, "verify": 1, "fresh": 2}
+        found = [(self._continuation_decision(item), item) for item in children]
+        decision, child = min(found, key=lambda pair: rank.get(pair[0], 0))
+        return child, decision
+
+    def _continuation_decision(self, child: WorkOrder) -> str:
+        if self.durable is not None:
+            workflow_store = self.durable.workflow_store
+            decision, _position = resume_decision(workflow_store, child.id)
+            execution = workflow_store.work_execution_status(child.id) or {}
+            if (
+                decision == "verify"
+                and execution.get("status") == "execution_failed"
+                and child.state in {"ready", "assigned"}
+            ):
+                # Reopened by an explicit act (``retry_unconfirmed``): it may run again;
+                # its ledger spend is already counted in the chain budget.
+                return "fresh"
+        else:
+            started = child.state not in {"draft", "ready", "assigned"}
+            decision = "verify" if started else "fresh"
+        if decision == "fresh" and self._ledger_spend(child.id) > 0:
+            decision = "verify"
+        return decision
+
+    def _ledger_spend(self, work_order_id: str) -> float:
+        read = getattr(self.ledger, "spent_on_task", None)
+        return float(read(work_order_id) or 0.0) if callable(read) else 0.0
 
     def recovery_metric(self, work_order_id: str) -> RecoveryMetrics:
         return self.recovery_metrics.get(work_order_id, RecoveryMetrics())
@@ -569,9 +647,16 @@ class GovernedAgentRuntime:
         result is the smallest headroom over the order and its ancestors,
         expressed as spend on this order's budget for the Governor.
         """
-        read_spend = getattr(self.cost_store, "mission_spent", None)
-        if not callable(read_spend):
+        table_spend = getattr(self.cost_store, "mission_spent", None)
+        if not callable(table_spend) and not callable(getattr(self.ledger, "spent_on_task", None)):
             return 0.0
+
+        def read_spend(work_order_id: str) -> float:
+            # The signed ledger is the cost register (S20): it also holds unconfirmed
+            # outcomes the cost table never sees. The larger figure never double-counts.
+            table = float(table_spend(work_order_id)) if callable(table_spend) else 0.0
+            return max(table, self._ledger_spend(work_order_id))
+
         chain = [order]
         while chain[-1].parent_id and len(chain) <= 64:
             try:
