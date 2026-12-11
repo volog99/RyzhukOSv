@@ -354,6 +354,12 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.project_intelligence_context | POST | /api/project-intelligence/context | token/sessione | implemented |
 | rz.api.project_intelligence_scan | POST | /api/project-intelligence/scan | token/sessione | implemented |
 | rz.api.project_intelligence_state | GET | /api/project-intelligence/state | token/sessione | implemented |
+| rz.api.projects_create | POST | /api/projects | token/sessione + solo-admin | implemented |
+| rz.api.projects_timeline_item | GET | /api/projects/([A-Za-z0-9_-]+)/timeline | token/sessione + solo-admin | implemented |
+| rz.api.projects_documents_item | POST | /api/projects/([A-Za-z0-9_-]+)/documents | token/sessione + solo-admin | implemented |
+| rz.api.projects_advance_item | POST | /api/projects/([A-Za-z0-9_-]+)/advance | token/sessione + solo-admin | implemented |
+| rz.api.projects_fail_item | POST | /api/projects/([A-Za-z0-9_-]+)/fail | token/sessione + solo-admin | implemented |
+| rz.api.projects_approve_item | POST | /api/projects/([A-Za-z0-9_-]+)/approve | token/sessione + solo-admin + cookie del pannello | implemented |
 | rz.api.prompt_templates | GET | /api/prompt-templates | token/sessione | implemented |
 | rz.api.prompt_templates_render_item | POST | /api/prompt-templates/([a-z]+)/render | token/sessione | implemented |
 | rz.api.prompts | GET, POST | /api/prompts | token/sessione | implemented |
@@ -502,6 +508,7 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.motore_proposta_miglioramento | motore-proposta-miglioramento | PropostaMiglioramento | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
 | rz.data.motore_dichiarazione | motore-dichiarazione | Dichiarazione | ryzhuk_os/contracts/motore.py | 1 | implemented | codec (plugin del motore, `motore/protocollo.py`) |
 | rz.data.motore_esito | motore-esito | Esito | ryzhuk_os/contracts/motore.py | 1 | implemented | codec (plugin del motore, `motore/protocollo.py`) |
+| rz.data.project_phase | project-phase | ProjectPhaseState | ryzhuk_os/contracts/project.py | 1 | implemented | codec, `campi`; fasi in ordine (`check_phase_step`), tre ok del capo legati all'impronta (`approval_digest`); nel payload dei checkpoint della radice; fuori da `contracts/__init__.py` (S19) |
 | rz.data.environment | environment | Environment | ryzhuk_os/contracts/environment.py | 1 | implemented | codec, `campi` (tabella `ENV_TRANSITIONS`, `check_transition`); fuori da `contracts/__init__.py` (AS0) |
 | rz.data.agent_session | agent-session | AgentSession | ryzhuk_os/contracts/agent_session.py | 1 | implemented | codec, `campi` (tabella `SESSION_TRANSITIONS`); costo in euro (AS0) |
 | rz.data.manager_decision | manager-decision | ManagerDecision | ryzhuk_os/contracts/manager_decision.py | 1 | implemented | codec, `campi`; regole R1-R8 del gestore (AS0) |

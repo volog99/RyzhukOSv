@@ -1442,24 +1442,21 @@ class WorkflowEngine:
                 return ProjectPhaseState.from_dict(data)
         return None
 
-    def project_of(self, work_order_id: str) -> str:
-        """Il progetto a cui appartiene un ordine (radice o incarico figlio), o vuoto."""
-        for checkpoint in reversed(self.store.checkpoints(work_order_id)):
-            project_id = checkpoint.payload.get("project_id")
-            if project_id:
-                return str(project_id)
-        return ""
-
     def _project_keys(self, work_order_id: str, target: str, *, gates: bool) -> dict[str, Any]:
         """Chiavi di progetto del prossimo checkpoint; per la radice controlla porte e fasi."""
-        state = self.project_state(work_order_id)
+        state = None
+        for checkpoint in reversed(self.store.checkpoints(work_order_id)):
+            if checkpoint.payload.get("project_phase") is not None:
+                state = ProjectPhaseState.from_dict(checkpoint.payload["project_phase"])
+                break
+            if checkpoint.payload.get("project_id"):
+                # Incarico figlio: porta il progetto e la sua fase, senza porte.
+                return {
+                    "project_id": str(checkpoint.payload["project_id"]),
+                    "phase": str(checkpoint.payload.get("phase", "")),
+                }
         if state is None:
-            project_id = self.project_of(work_order_id)
-            if not project_id:
-                return {}
-            latest = self.store.latest_checkpoint(work_order_id)
-            phase = latest.payload.get("phase", "") if latest is not None else ""
-            return {"project_id": project_id, "phase": phase}
+            return {}
         gate = GATE_FOR_TARGET.get(target)
         if gates and gate is not None and not state.approved(gate):
             raise PolicyError(_MANCA_OK[gate])

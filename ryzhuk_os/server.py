@@ -74,6 +74,7 @@ from . import (
     parsers,
     permissions,
     pricing,
+    project_api,
     prompt_studio,
     providers,
     quality,
@@ -551,6 +552,8 @@ LEAD_AGENT = LeadAgent()
 AGENT_PAUSES = squad_panel.AgentPauses(STORE, LEAD_AGENT)
 HUB.gate.agent_paused = AGENT_PAUSES.is_paused
 PANEL_TOKEN = squad_panel.PanelToken()
+# Progetti dall'inizio alla fine (S19): radice nel WorkflowStore, ok del capo nella sua Inbox.
+PROJECTS = project_api.build(STORE, cognitive_service.inbox)
 
 ROUTES: list[tuple[str, re.Pattern, Callable[..., Any]]] = []
 
@@ -1344,6 +1347,56 @@ def _squad_agent_pause(match, body, _query):
             }
         )
     return {"agentId": agent_id, "paused": AGENT_PAUSES.is_paused(agent_id)}
+
+
+# -- progetti (S19): logica in project_api, qui solo i collegamenti ----------
+
+
+def _project_note(outcome: str, detail: str, why: str) -> None:
+    actor = str((current_user() or {}).get("username") or "")
+    STORE.note_action("progetto", outcome, None, detail, why=why, actor=actor)
+
+
+def _project_act(match, body, action: str):
+    return project_api.act(
+        PROJECTS,
+        match.group(1),
+        action,
+        body,
+        admin=is_admin(),
+        panel=_owner_writes(current_user() or {}),
+        note=_project_note,
+    )
+
+
+@route("GET", "/api/projects/([A-Za-z0-9_-]+)/timeline")
+def _project_timeline(match, _body, _query):
+    return project_api.timeline(PROJECTS, match.group(1), admin=is_admin())
+
+
+@route("POST", "/api/projects")
+def _project_create(_match, body, _query):
+    return project_api.create(PROJECTS, body, admin=is_admin(), note=_project_note)
+
+
+@route("POST", "/api/projects/([A-Za-z0-9_-]+)/documents")
+def _project_documents(match, body, _query):
+    return _project_act(match, body, "documents")
+
+
+@route("POST", "/api/projects/([A-Za-z0-9_-]+)/advance")
+def _project_advance(match, body, _query):
+    return _project_act(match, body, "advance")
+
+
+@route("POST", "/api/projects/([A-Za-z0-9_-]+)/fail")
+def _project_fail(match, body, _query):
+    return _project_act(match, body, "fail")
+
+
+@route("POST", "/api/projects/([A-Za-z0-9_-]+)/approve")
+def _project_approve(match, body, _query):
+    return _project_act(match, body, "approve")
 
 
 @route("POST", "/api/rooms/([a-f0-9]+)/turn")

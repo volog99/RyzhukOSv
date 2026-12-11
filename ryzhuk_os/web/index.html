@@ -3259,7 +3259,48 @@ async function workflowDurevolePanel() {
     </div>
     ${orders.map(o => `<div class="mRow"><span class="mName">${esc(o.id)}</span><span style="color:var(--muted);font-size:10px">${esc(o.owningOffice || '')}</span><span class="chip" style="font-size:10px">${esc(o.status || '')}</span><span style="color:var(--muted);font-size:10px">rev ${esc(String(o.revision ?? 0))}</span></div>`).join('') || '<div class="void">Nessun ordine di lavoro.</div>'}
     <div id="woDettaglio" style="margin-top:12px"></div>
+    <div style="margin:14px 0 6px"><b>Progetti</b> <span style="font-size:11px;color:var(--muted)">fasi, ok del capo (idea, spec, prodotto) e storia</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <input id="prjId" placeholder="id progetto (es. prj-1)" style="flex:1;min-width:140px">
+      <button class="ghost" onclick="progettoMostra()">mostra</button>
+      <input id="prjObj" placeholder="obiettivo del nuovo progetto" style="flex:2;min-width:180px">
+      <button class="ghost" onclick="progettoCrea()">crea</button>
+    </div>
+    <div id="prjBox" style="margin-top:10px"><div style="font-size:11px;color:var(--muted)">Scrivi l'id di un progetto e premi «mostra».</div></div>
     <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="ghost" onclick="closeModal()">chiudi</button></div>`);
+}
+
+const PRJ_GATE = {idea: 'idea', spec: 'spec', product: 'prodotto'};
+const PRJ_GATE_STATE = {missing: 'manca il documento', pending: 'in attesa del tuo ok', approved: 'approvato'};
+
+function progettoRender(view) {
+  const box = $('prjBox');
+  if (!box) return;
+  if (!view || view.error) { box.innerHTML = `<div class="void">${esc((view && view.error) || 'Progetto non disponibile.')}</div>`; return; }
+  const fasi = (view.phases || []).map(f => `<span class="chip" style="font-size:10px;${f.state === 'current' ? 'border-color:var(--cyan);color:var(--cyan)' : f.state === 'done' ? '' : 'opacity:.5'}">${esc(f.phase)}</span>`).join(' ');
+  const gates = (view.gates || []).map(g => `<div class="mRow"><span class="mName">ok ${esc(PRJ_GATE[g.gate] || g.gate)}</span><span class="chip" style="font-size:10px">${esc(PRJ_GATE_STATE[g.state] || g.state)}</span>${g.state === 'pending' && g.itemId ? `<button class="ghost" onclick="progettoApprova('${esc(view.projectId)}','${esc(g.itemId)}')">approva</button>` : ''}</div>`).join('');
+  const storia = (view.history || []).map(h => `<div style="font-size:11px;color:var(--muted)">${esc(h.at || '')} — ${esc(h.status || '')} (${esc(h.phase || '')})</div>`).join('') || '<div style="font-size:11px;color:var(--muted)">nessun passaggio</div>';
+  box.innerHTML = `<div style="font-size:11px;color:var(--ink-2);margin-bottom:6px">${esc(view.projectId)} — ${esc(view.objective || '')} · stato <b>${esc(view.status || '')}</b></div>
+    <div style="margin-bottom:8px">${fasi}</div>${gates}
+    <div style="font-size:11px;color:var(--ink-2);margin-top:8px"><b>storia</b></div>${storia}`;
+}
+
+async function progettoMostra() {
+  const id = ($('prjId') ? $('prjId').value.trim() : '');
+  if (!id) { progettoRender({error: "Scrivi l'id del progetto."}); return; }
+  $('prjBox').innerHTML = '<div class="void">caricamento…</div>';
+  progettoRender(await api('GET', '/api/projects/' + encodeURIComponent(id) + '/timeline'));
+}
+
+async function progettoCrea() {
+  const id = ($('prjId') ? $('prjId').value.trim() : '');
+  const obj = ($('prjObj') ? $('prjObj').value.trim() : '');
+  if (!id || !obj) { progettoRender({error: "Servono l'id e l'obiettivo del progetto."}); return; }
+  progettoRender(await api('POST', '/api/projects', {projectId: id, objective: obj}));
+}
+
+async function progettoApprova(id, itemId) {
+  progettoRender(await api('POST', '/api/projects/' + encodeURIComponent(id) + '/approve', {itemId}));
 }
 
 async function workflowDurevoleDettaglio() {

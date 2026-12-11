@@ -43,6 +43,7 @@ CONTRACT_MODULES = (
     "models",
     "motore",
     "observation",
+    "project",
     "research",
     "routing",
     "schedule",

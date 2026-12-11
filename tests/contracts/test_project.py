@@ -15,6 +15,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+from ryzhuk_os import project_api
 from ryzhuk_os.approval_digest import ApprovalBinding, canonicalize, sha256_jcs
 from ryzhuk_os.contracts.codec import decode_contract, encode_contract
 from ryzhuk_os.contracts.common import ContractValidationError
@@ -354,3 +355,47 @@ def test_linea_del_tempo(flow):
     assert porte["spec"]["state"] == "missing"
     assert vista["history"][0]["status"] == "draft"
     assert flow.timeline("sconosciuto") is None
+
+
+# ------------------------------------------------------------ rotte (project_api)
+
+
+def test_rotte_permessi_e_registro(flow):
+    righe = []
+
+    def note(outcome, detail, why):
+        righe.append((outcome, detail, why))
+
+    corpo = {"projectId": "prj-20", "objective": "Obiettivo"}
+    assert project_api.create(flow, corpo, admin=False, note=note)[1] == 403
+    assert righe[-1][0] == "negato" and flow.state("prj-20") is None
+    vista, stato = project_api.create(flow, corpo, admin=True, note=note)
+    assert stato == 201 and vista["projectId"] == "prj-20" and righe[-1][0] == "creato"
+    assert project_api.create(flow, {}, admin=True, note=note)[1] == 400
+    assert project_api.create(flow, None, admin=True, note=note)[1] == 400
+
+    def agisci(azione, corpo, admin=True, panel=False):
+        return project_api.act(flow, "prj-20", azione, corpo, admin=admin, panel=panel, note=note)
+
+    for stato_dopo in ("clarified", "scoped", "risk_assessed"):
+        agisci("advance", {"target": stato_dopo})
+    assert agisci("advance", {"target": "planned"})[1] == 400
+    assert righe[-1][0] == "rifiutato"
+    proposta = agisci("documents", {"gate": "idea", "text": modello_finto("idea")})
+    assert proposta["itemId"] and proposta["hash"].startswith("sha256:")
+    # l'ok solo dalla plancia, anche per l'amministratore
+    assert agisci("approve", {"itemId": proposta["itemId"]}, panel=False)[1] == 403
+    assert righe[-1] == ("negato", "approve prj-20", "fuori dal pannello")
+    assert agisci("approve", {"itemId": proposta["itemId"]}, admin=False, panel=True)[1] == 403
+    vista = agisci("approve", {"itemId": proposta["itemId"]}, panel=True)
+    assert {g["gate"]: g["state"] for g in vista["gates"]}["idea"] == "approved"
+    assert agisci("advance", {"target": "planned"})["phase"] == "spec"
+    assert agisci("advance", None)[1] == 400
+    assert agisci("fail", {"reason": ""})[1] == 400
+    assert agisci("boh", {})[1] == 404
+    assert project_api.timeline(flow, "prj-20", admin=False)[1] == 403
+    assert project_api.timeline(flow, "nessuno", admin=True)[1] == 404
+    sconosciuto = project_api.act(
+        flow, "nessuno", "advance", {}, admin=True, panel=False, note=note
+    )
+    assert sconosciuto[1] == 404
