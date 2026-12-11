@@ -139,6 +139,31 @@ def _tree_sitter_symbols(grammar: str, text: str) -> tuple[Symbol, ...] | None:
     return tuple(found)
 
 
+def blank_comments(path: str, text: str) -> str | None:
+    """Il testo JS/TS con i soli commenti (nodi del parser) fatti spazi, a capo tenuti; None se non si legge.
+
+    Tiene il codice dopo `*/` e i `//` o `/*` dentro stringhe e template: li vede il parser, non un prefisso.
+    """
+    language = language_of(path)
+    parser = _cached_parser(language) if language and language != "python" else None
+    if parser is None:
+        return None
+    data = bytearray(text.encode("utf-8"))
+    root = parser.parse(bytes(data)).root_node
+    if root.has_error:
+        return None
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if node.type in ("comment", "html_comment"):
+            for index in range(node.start_byte, node.end_byte):
+                if data[index] not in (10, 13):
+                    data[index] = 32
+        else:
+            stack.extend(node.children)
+    return data.decode("utf-8")
+
+
 _PARSERS: dict = {}
 
 
