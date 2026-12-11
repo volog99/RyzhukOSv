@@ -21,7 +21,6 @@ lease resta solo l'idea del TTL). Nessuna voce in THIRD_PARTY_NOTICES.md.
 
 from __future__ import annotations
 
-import ast
 import json
 import sqlite3
 import threading
@@ -29,12 +28,12 @@ import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Callable, Iterable, Mapping
+from typing import Callable, Mapping
 
 from . import weave_live_leases as leases
+from . import weave_live_promote as _promote
+from . import weave_live_propose as _propose
 from .gate import Denied
-from .weave_gateway import WeaveConflict, merge_disjoint
 from .weave_live_fs import (
     MAX_FILE_BYTES,
     BlobStore,
@@ -48,31 +47,29 @@ from .weave_live_fs import (
     scan_directory,
     sha256_hex,
 )
-from .weave_live_rules import (
-    _apply,
-    _changed_functions,
+from .weave_live_rules import (  # noqa: F401 - stati riesportati per chi importa da qui
+    APPROVED,
+    CANCELLED,
+    CONFLICT,
+    DROPPED,
+    PROMOTED,
+    PROPOSED,
+    RECONCILED,
+    REJECTED,
+    STALE,
+    VERIFIED,
     _entry,
     _hidden,
     _manifest_from,
-    _serial,
-    _write_problem,
     manifest_json,
     revision_id,
-    touched_symbols,
 )
-from .weave_live_verify import GateCommand, Runner, run_in_view, subprocess_runner
-from .weave_rules import REGIME_DOCUMENT, REGIME_SYMBOLS, file_regime, policy_gates
+from .weave_live_verify import GateCommand, Runner, subprocess_runner
 
 CAPABILITY = "weave_scrittura"
 MAX_TTL = 3600.0
 MAX_SPEC_BYTES = 500_000
 
-# Stati di una proposta: accettata (APPROVED) non e' promossa (PROMOTED), §3.
-PROPOSED, RECONCILED, VERIFIED, APPROVED, PROMOTED = (
-    "PROPOSED", "RECONCILED", "VERIFIED", "APPROVED", "PROMOTED",
-)  # fmt: skip
-CONFLICT, STALE, REJECTED, CANCELLED = "CONFLICT", "STALE", "REJECTED", "CANCELLED"
-DROPPED = (REJECTED, CANCELLED)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (project_id TEXT PRIMARY KEY, head TEXT NOT NULL, created_at REAL NOT NULL);
@@ -496,117 +493,8 @@ class LiveWorkspace:
         with self._tx() as conn:
             return leases.listing(conn, project_id, self._clock())
 
-    # ---- proposta e preflight (§4.4, §4.5) ------------------------------------
-    def propose(
-        self,
-        agent: dict,
-        project_id: str,
-        *,
-        task_id: str,
-        base_revision: str,
-        intent: str,
-        writes: Mapping[str, bytes | None],
-        idempotency_key: str,
-        reads: Iterable[str] = (),
-        tests: Iterable[str] = (),
-        spec_id: str = "",
-        claims: Iterable[Mapping] = (),
-        executable: Iterable[str] = (),
-    ) -> dict:
-        self._allow(agent, f"propone modifiche su {project_id}")
-        owner = agent.get("id", "")
-        for label, value in (
-            ("compito", task_id),
-            ("intento", intent),
-            ("chiave di idempotenza", idempotency_key),
-        ):
-            if not isinstance(value, str) or not value.strip():
-                raise LiveError("POLICY_DENIED", f"Manca il campo obbligatorio: {label}")
-        if not writes:
-            raise LiveError("POLICY_DENIED", "La proposta non cambia nessun file")
-        base = self.manifest(project_id, base_revision)  # STALE_BASE se la base non esiste
-        tests = list(tests)
-        unknown = [name for name in tests if name not in self._gates]
-        if unknown:
-            raise LiveError(
-                "POLICY_DENIED",
-                "Controlli non ammessi: " + ", ".join(unknown),
-                details={"unknown": unknown},
-            )
-        exec_set = {normalize_path(p) for p in executable}
-        clean: dict[str, bytes | None] = {}
-        for raw, data in writes.items():
-            path = normalize_path(raw)
-            reason = _write_problem(path, data)
-            if reason:
-                raise LiveError("POLICY_DENIED", f"{path}: {reason}", details={"path": path})
-            clean[path] = None if data is None else bytes(data)
-        check_collisions(list(clean), base)
-        entries: dict[str, dict | None] = {}
-        gates: set[str] = set()
-        for path, data in clean.items():
-            if data is None:
-                entries[path] = None
-            else:
-                entries[path] = _entry(
-                    data, path in exec_set or bool(base.get(path, {}).get("exec"))
-                )
-            gates.update(
-                policy_gates(
-                    SimpleNamespace(
-                        file=path,
-                        payload=(data or b"").decode("utf-8", "replace")
-                        if path.endswith(".py")
-                        else "",
-                    ),
-                    "",
-                )
-            )
-            if _serial(path):
-                gates.add("serial:strong-gates")
-        fingerprint = sha256_hex(
-            json.dumps([base_revision, entries, tests, spec_id], sort_keys=True).encode("utf-8")
-        )
-        tid = "tx-" + sha256_hex(f"{project_id}\0{owner}\0{idempotency_key}".encode("utf-8"))[:16]
-        for data in clean.values():
-            if data is not None:
-                self.blobs.put(data)  # blob immutabili prima della proposta (§6.1)
-        self._fault("after_blobs")
-        with self._tx() as conn:
-            existing = conn.execute(
-                "SELECT fingerprint FROM proposals WHERE transaction_id=?", (tid,)
-            ).fetchone()
-            if existing is not None:
-                if existing["fingerprint"] != fingerprint:
-                    raise LiveError(
-                        "POLICY_DENIED",
-                        "La chiave di idempotenza e' gia' usata per un'altra proposta",
-                    )
-                return self._summary(tid)
-            spec_hash = self._spec_hash(conn, project_id, spec_id)
-            claim_list = [
-                {"claim_id": c["claim_id"], "fencing_token": int(c["fencing_token"])}
-                for c in claims
-            ]
-            for item in claim_list:
-                leases.check(conn, item["claim_id"], owner, item["fencing_token"], self._clock())
-            conn.execute(
-                "INSERT INTO proposals(transaction_id, project_id, agent_id, task_id, base_revision, spec_id, spec_hash,"
-                " intent, idem_key, fingerprint, writes, reads, tests, claims, required_gates, state, created_at)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (tid, project_id, owner, task_id, base_revision, spec_id, spec_hash, intent, idempotency_key, fingerprint,
-                 json.dumps(entries, sort_keys=True), json.dumps(sorted(str(r) for r in reads)), json.dumps(tests),
-                 json.dumps(claim_list), json.dumps(sorted(gates)), PROPOSED, self._clock()),
-            )  # fmt: skip
-            self._emit(
-                conn,
-                project_id,
-                "proposal.created",
-                f"{tid}:created",
-                {"transaction_id": tid, "agent": owner, "paths": sorted(clean)},
-            )
-        self._notify("proposal.created", transaction_id=tid)
-        return self._summary(tid)
+    # ---- proposta, riconciliazione e ritiro: weave_live_propose.py ----
+    propose = _propose.propose
 
     def _summary(self, tid: str) -> dict:
         p = self.proposal(tid)
@@ -646,448 +534,17 @@ class LiveWorkspace:
         self._notify("proposal.superseded", transaction_id=transaction_id)
         return {**self._summary(transaction_id), "status": "SUPERSEDED", **extra}
 
-    def cancel(self, agent: dict, transaction_id: str) -> dict:
-        """Solo chi ha proposto ritira la propria proposta."""
-        self._allow(agent, f"annulla {transaction_id}")
-        with self._tx() as conn:
-            p = self.proposal(transaction_id)
-            if p["agent_id"] != agent.get("id", ""):
-                raise LiveError("POLICY_DENIED", "Annulla una proposta solo chi l'ha fatta")
-            if p["state"] == PROMOTED:
-                raise LiveError(
-                    "POLICY_DENIED", "La modifica e' gia' promossa: si annulla con un rollback"
-                )
-            self._set(conn, transaction_id, CANCELLED, "CANCELLED", "annullata")
-        return self._summary(transaction_id)
+    cancel = _propose.cancel
+    reconcile = _propose.reconcile
+    _compose = _propose._compose
 
-    # ---- riconciliazione (§4.6, §5) ----------------------------------------------
-    def reconcile(self, agent: dict, transaction_id: str) -> dict:
-        """Ricostruisce il candidato sulla testa piu' recente. Mai una sovrascrittura silenziosa (WS-02)."""
-        self._allow(agent, f"riconcilia {transaction_id}")
-        p = self.proposal(transaction_id)
-        if p["state"] in (PROMOTED, CANCELLED, REJECTED):
-            raise LiveError("POLICY_DENIED", f"Proposta in stato {p['state']}: non si riconcilia")
-        project = p["project_id"]
-        head = self.head(project)
-        base, current = self.manifest(project, p["base_revision"]), self.manifest(project, head)
-        candidate = dict(current)
-        merged: list[str] = []
-        conflict: tuple[str, LiveError] | None = None
-        for path, entry in p["writes"].items():
-            b, h = base.get(path), current.get(path)
-            wanted = None if entry is None else entry["sha256"]
-            if (h or {}).get("sha256") == wanted:
-                continue  # gia' cosi' in testa
-            if (h or {}).get("sha256") == (b or {}).get("sha256"):
-                _apply(candidate, path, entry)
-                continue
-            try:
-                result = self._compose(path, b, h, entry)
-            except LiveError as error:
-                conflict = (path, error)
-                break
-            _apply(candidate, path, result)
-            merged.append(path)
-        if conflict is None:
-            check_collisions(list(candidate))
-        chash = revision_id(candidate)
-        self._fault("reconcile_ready")
-        # Le scritture valgono solo se nessuno ha cambiato la proposta nel frattempo.
-        with self._tx() as conn:
-            if conflict is not None:
-                done = self._move(
-                    conn, p, state=CONFLICT, code=conflict[1].code, detail=conflict[1].message
-                )
-            elif candidate == current:
-                done = self._move(
-                    conn,
-                    p,
-                    state=REJECTED,
-                    code="NO_CHANGE",
-                    detail="la modifica non cambia nulla rispetto alla testa",
-                )
-            else:
-                spec_hash = self._spec_hash(conn, project, p["spec_id"])  # lo SPEC di adesso
-                done = self._move(conn, p, state=RECONCILED, code="", detail="",
-                                  candidate=manifest_json(candidate), candidate_hash=chash,
-                                  candidate_head=head, approved_by=None, spec_hash=spec_hash)  # fmt: skip
-                if done:
-                    conn.execute(
-                        "INSERT OR IGNORE INTO revisions VALUES (?,?)",
-                        (chash, manifest_json(candidate)),
-                    )
-        if not done:
-            return self._superseded(transaction_id)
-        if conflict is not None:
-            self._notify("proposal.conflict", transaction_id=transaction_id, path=conflict[0])
-            return {
-                **self._summary(transaction_id),
-                "status": "CONFLICT",
-                "path": conflict[0],
-                "human_decision_required": True,
-            }
-        if candidate == current:
-            return {**self._summary(transaction_id), "status": "NO_CHANGE"}
-        self._notify("proposal.reconciled", transaction_id=transaction_id, candidate_hash=chash)
-        return {
-            **self._summary(transaction_id),
-            "status": "CANDIDATE",
-            "merged": merged,
-            "head": head,
-        }
-
-    def _compose(
-        self, path: str, base: dict | None, head: dict | None, wanted: dict | None
-    ) -> dict:
-        """Stesso file cambiato in testa: fonde solo cio' che e' provabilmente separato, altrimenti conflitto."""
-
-        def conflict(why: str) -> LiveError:
-            return LiveError("CONFLICT_UNRESOLVED", f"{path}: {why}", details={"path": path})
-
-        if base is None or head is None or wanted is None:
-            raise conflict("creato o cancellato da una delle due parti: serve una decisione")
-        if _serial(path):
-            raise conflict(
-                "file seriale (migrazioni, lockfile, infrastruttura): niente fusione automatica"
-            )
-        regime = file_regime(path)
-        if regime not in (REGIME_SYMBOLS, REGIME_DOCUMENT):
-            raise conflict(
-                "file binario o senza analizzatore: niente fusione, serve rigenerare o un lock"
-            )
-        try:
-            texts = [self.blobs.get(e["sha256"]).decode("utf-8") for e in (base, head, wanted)]
-        except UnicodeDecodeError:
-            raise conflict("il file non e' testo") from None
-        if regime == REGIME_SYMBOLS:
-            theirs, mine = (
-                _changed_functions(texts[0], texts[1]),
-                _changed_functions(texts[0], texts[2]),
-            )
-            if theirs is None or mine is None:
-                raise conflict("il file non si legge come codice: serve una decisione")
-            if theirs & mine:
-                raise conflict("la stessa funzione e' cambiata da entrambi: serve mediazione")
-        try:
-            text = merge_disjoint(*texts)
-        except WeaveConflict:
-            raise conflict("le due modifiche si toccano: serve mediazione") from None
-        if regime == REGIME_SYMBOLS:
-            try:
-                ast.parse(text)
-            except (SyntaxError, ValueError):
-                raise conflict("la fusione non e' codice valido") from None
-        data = text.encode("utf-8")
-        self.blobs.put(data)
-        return _entry(data, bool(head["exec"]))
-
-    # ---- verifica (§4.7; SPEC 002 §12.5 e §12.6) -----------------------------------
-    def verify(self, agent: dict, transaction_id: str) -> dict:
-        """Esegue i controlli sul candidato esatto e firma le prove: chi propone non attesta nulla.
-
-        I controlli sono comandi: serve anche il permesso `comandi`, e chi ha proposto non li
-        avvia (il suo codice girerebbe con i suoi stessi permessi). Limiti dichiarati fino
-        all'isolamento di S16a: i comandi girano come l'utente del PC, in una cartella temporanea
-        ma senza recinto sul resto del disco, senza quota di spazio e senza rete bloccata; contano
-        il tempo massimo del controllo e il log tagliato a 20 KB.
-        """
-        self._allow(agent, f"verifica {transaction_id}")
-        p = self.proposal(transaction_id)
-        if p["agent_id"] == agent.get("id", ""):
-            raise LiveError("POLICY_DENIED", "Chi propone non avvia i controlli della sua modifica")
-        self._allow(agent, f"controlli di {transaction_id}", "comandi")
-        if p["state"] not in (RECONCILED, VERIFIED):
-            code = "CONFLICT_UNRESOLVED" if p["state"] == CONFLICT else "HEAD_MOVED"
-            raise LiveError(
-                code,
-                f"Proposta in stato {p['state']}: serve una riconciliazione",
-                retryable=p["state"] == STALE,
-            )
-        if self.head(p["project_id"]) != p["candidate_head"]:
-            raise LiveError(
-                "HEAD_MOVED", "La testa si e' mossa: serve ricostruire il candidato", retryable=True
-            )
-        candidate = p["candidate"] or {}
-        with self._tx() as conn:
-            spec_hash = self._spec_hash(conn, p["project_id"], p["spec_id"])
-        files = self._files(candidate)  # rilegge ogni blob e ne controlla l'impronta
-        outcomes = [("integrity", True, "tutti i contenuti presenti e con l'impronta giusta")]
-        for name in p["tests"]:
-            visible = {
-                p: v for p, v in files.items() if not _hidden(p)
-            }  # i controlli non vedono segreti
-            ok, log = run_in_view(self._gates[name], visible, self._runner)
-            outcomes.append((name, ok, log))
-        logs = [self.blobs.put(log.encode("utf-8")[:20_000]) for _, _, log in outcomes]
-        failed = [name for name, ok, _ in outcomes if not ok]
-        if failed:
-            moved = {"state": REJECTED, "code": "GATE_FAILED",
-                     "detail": "controlli non superati: " + ", ".join(failed)}  # fmt: skip
-        else:
-            moved = {"state": VERIFIED, "code": "", "detail": ""}
-        # Prove e stato si scrivono solo se la proposta e' ancora quella controllata.
-        with self._tx() as conn:
-            if not self._move(conn, p, spec_hash=spec_hash, **moved):
-                done = False
-            else:
-                done = True
-                conn.execute("DELETE FROM receipts WHERE transaction_id=?", (transaction_id,))
-                for (name, ok, _), log_sha in zip(outcomes, logs):
-                    conn.execute(
-                        "INSERT INTO receipts VALUES (?,?,?,?,?,?,?,?,?)",
-                        ("rc-" + uuid.uuid4().hex[:12], transaction_id, p["candidate_hash"],
-                         spec_hash, name, int(ok), "gateway", log_sha, self._clock()),
-                    )  # fmt: skip
-        if not done:
-            return self._superseded(transaction_id, receipts=self.receipts(transaction_id))
-        self._notify("proposal.verified", transaction_id=transaction_id, failed=failed)
-        return {
-            **self._summary(transaction_id),
-            "status": "REJECTED" if failed else "VERIFIED",
-            "receipts": self.receipts(transaction_id),
-        }
-
-    # ---- approvazione e promozione (§4.8, §4.9, §6) -----------------------------------
-    def approve(self, agent: dict, transaction_id: str, approved_by: str) -> dict:
-        self._allow(agent, f"approva {transaction_id}")
-        by = str(approved_by or "").strip()
-        p = self.proposal(transaction_id)
-        if p["state"] != VERIFIED:
-            raise LiveError(
-                "APPROVAL_REQUIRED", f"Si approva solo dopo la verifica (ora: {p['state']})"
-            )
-        if not by or by == p["agent_id"]:
-            raise LiveError(
-                "APPROVAL_REQUIRED", "Chi propone non puo' approvare la propria modifica"
-            )
-        # cio' che si approva e' letto prima del sì
-        seen = {k: p[k] for k in ("transaction_id", "state", "candidate_hash")}
-        if self._approval_check is None or self._approval_check(p, by) is not True:
-            raise LiveError("APPROVAL_REQUIRED", "L'approvazione non e' stata concessa")
-        with self._tx() as conn:  # il sì vale solo per il candidato che e' stato mostrato
-            if not self._move(conn, seen, state=APPROVED, approved_by=by):
-                raise LiveError(
-                    "APPROVAL_REQUIRED",
-                    "La proposta e' cambiata durante l'approvazione: va riapprovata",
-                    retryable=True,
-                )
-        self._notify("proposal.approved", transaction_id=transaction_id, by=by)
-        return self._summary(transaction_id)
-
-    def promote(self, agent: dict, transaction_id: str, expected_head: str | None = None) -> dict:
-        """Cambia la testa con un CAS: una sola decisione per testa attesa; chi perde ricostruisce (WS-03)."""
-        self._allow(agent, f"promuove {transaction_id}")
-        p = self.proposal(transaction_id)
-        candidate = p["candidate"] or {}
-        for entry in candidate.values():
-            if not self.blobs.has(entry["sha256"]):
-                raise LiveError(
-                    "BLOB_MISSING", "Un contenuto del candidato manca dal disco: nessuna promozione"
-                )
-        # Le funzioni toccate si leggono qui, fuori dalla transazione di scrittura (ast e' lento).
-        touched = self._touched(p)
-        seen_hash = p["candidate_hash"]
-        self._fault("before_commit")
-        failure: LiveError | None = None
-        result: dict | None = None
-        with self._tx() as conn:
-            p = self.proposal(transaction_id)
-            done = conn.execute(
-                "SELECT * FROM promotions WHERE transaction_id=?", (transaction_id,)
-            ).fetchone()
-            if done is not None:  # stessa richiesta due volte: nessun secondo commit
-                return {
-                    "promotion_id": done["promotion_id"],
-                    "head": done["to_revision"],
-                    "replayed": True,
-                }
-            failure = self._promotion_problem(conn, p, expected_head, seen_hash, touched)
-            if failure is None:
-                promotion_id = "pr-" + uuid.uuid4().hex[:12]
-                old = conn.execute(
-                    "SELECT head FROM projects WHERE project_id=?", (p["project_id"],)
-                ).fetchone()["head"]
-                receipts = [
-                    r["receipt_id"]
-                    for r in conn.execute(
-                        "SELECT receipt_id FROM receipts WHERE transaction_id=?", (transaction_id,)
-                    )
-                ]
-                conn.execute(
-                    "INSERT INTO promotions(promotion_id, project_id, kind, from_revision, to_revision, transaction_id,"
-                    " decided_by, receipts, reason, at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                    (promotion_id, p["project_id"], "promote", old, p["candidate_hash"], transaction_id,
-                     p["approved_by"] or "", json.dumps(receipts), p["intent"], self._clock()),
-                )  # fmt: skip
-                conn.execute(
-                    "UPDATE projects SET head=? WHERE project_id=?",
-                    (p["candidate_hash"], p["project_id"]),
-                )
-                self._set(conn, transaction_id, PROMOTED)
-                paths = sorted(p["writes"])
-                self._emit(conn, p["project_id"], "head.promoted", f"{transaction_id}:head.promoted",
-                           {"promotion_id": promotion_id, "transaction_id": transaction_id, "from": old, "to": p["candidate_hash"], "paths": paths, "agent": p["agent_id"]})  # fmt: skip
-                result = {
-                    "promotion_id": promotion_id,
-                    "head": p["candidate_hash"],
-                    "replayed": False,
-                }
-                self._fault("in_transaction")  # un arresto qui annulla tutto: nessuna testa a meta'
-            else:  # solo un'approvata diventa vecchia: annullate e respinte restano come sono
-                conn.execute(
-                    "UPDATE proposals SET state=?, code=?, detail=? WHERE transaction_id=? AND state=?",
-                    (STALE, failure.code, failure.message, transaction_id, APPROVED),
-                )
-        if failure is not None:
-            raise failure
-        self._fault("after_commit")
-        self._notify("head.promoted", **(result or {}))
-        return result or {}
-
-    def _promotion_problem(
-        self,
-        conn,
-        p: dict,
-        expected_head: str | None,
-        seen_hash: str | None,
-        touched: Mapping[str, set[str] | None],
-    ) -> LiveError | None:
-        if p["state"] != APPROVED:
-            return LiveError("APPROVAL_REQUIRED", f"Serve l'approvazione (stato: {p['state']})")
-        if p["candidate_hash"] != seen_hash:  # le funzioni toccate sono di quel candidato
-            return LiveError(
-                "APPROVAL_REQUIRED",
-                "Il candidato e' cambiato durante la promozione: va riverificato e riapprovato",
-                retryable=True,
-            )
-        head = conn.execute(
-            "SELECT head FROM projects WHERE project_id=?", (p["project_id"],)
-        ).fetchone()["head"]
-        if head != (expected_head or p["candidate_head"]) or head != p["candidate_head"]:
-            return LiveError(
-                "HEAD_MOVED",
-                "La testa e' cambiata: si ricostruisce e si riverifica",
-                retryable=True,
-                details={"head": head},
-            )
-        if p["spec_id"] and self._spec_hash(conn, p["project_id"], p["spec_id"]) != p["spec_hash"]:
-            return LiveError(
-                "SPEC_STALE",
-                "Lo SPEC e' cambiato dopo i test: le prove non valgono piu'",
-                retryable=True,
-            )
-        rows = conn.execute(
-            "SELECT * FROM receipts WHERE transaction_id=?", (p["transaction_id"],)
-        ).fetchall()
-        wanted = {"integrity", *p["tests"]}
-        good = {r["gate"] for r in rows if r["passed"] and r["candidate_hash"] == p["candidate_hash"] and r["spec_hash"] == p["spec_hash"] and r["executor"] == "gateway"}  # fmt: skip
-        if not wanted <= good:
-            return LiveError(
-                "RECEIPT_MISMATCH",
-                "Le prove non sono del candidato esatto: da rifare",
-                retryable=True,
-            )
-        try:
-            for item in p["claims"]:
-                leases.check(
-                    conn, item["claim_id"], p["agent_id"], item["fencing_token"], self._clock()
-                )
-            for path in p["writes"]:
-                symbols = touched.get(path)
-                holder = leases.foreign_exclusive(
-                    conn, p["project_id"], path, p["agent_id"], self._clock(), symbols
-                )
-                if holder:
-                    return LiveError(
-                        "FENCING_REJECTED",
-                        f"«{path}» e' in modifica esclusiva di {holder}",
-                        retryable=True,
-                    )
-        except LiveError as error:
-            return error
-        return None
-
-    def _touched(self, p: dict) -> dict[str, set[str] | None]:
-        """Per ogni file scritto, le funzioni che il candidato cambia rispetto alla sua testa."""
-        before = self.manifest(p["project_id"], p["candidate_head"])
-        after = p["candidate"] or {}
-
-        def data(manifest: Mapping[str, Mapping], path: str) -> bytes | None:
-            entry = manifest.get(path)
-            if entry is None or not self.blobs.has(entry["sha256"]):
-                return None  # senza contenuto si considera toccato tutto il file
-            return self.blobs.get(entry["sha256"])
-
-        return {
-            path: touched_symbols(path, data(before, path), data(after, path))
-            for path in p["writes"]
-        }
-
-    def rollback(
-        self,
-        agent: dict,
-        project_id: str,
-        to_revision: str,
-        approved_by: str,
-        expected_head: str | None = None,
-        reason: str = "",
-    ) -> dict:
-        """Nuova promozione verso uno snapshot passato (WS-10): lo storico e il registro restano."""
-        self._allow(agent, f"rollback di {project_id} a {to_revision}")
-        by = str(approved_by or "").strip()
-        if not by or by == agent.get("id", ""):
-            raise LiveError(
-                "APPROVAL_REQUIRED", "Il rollback richiede un'approvazione di un'altra persona"
-            )
-        subject = {"kind": "rollback", "project_id": project_id, "to_revision": to_revision}
-        if self._approval_check is None or self._approval_check(subject, by) is not True:
-            raise LiveError("APPROVAL_REQUIRED", "L'approvazione non e' stata concessa")
-        target = self.manifest(project_id, to_revision)
-        if to_revision not in self._past_heads(project_id):
-            raise LiveError(
-                "POLICY_DENIED", "Si torna solo a una revisione che e' stata la testa del progetto"
-            )
-        for entry in target.values():
-            if not self.blobs.has(entry["sha256"]):
-                raise LiveError(
-                    "BLOB_MISSING", "Lo snapshot richiesto non e' piu' completo sul disco"
-                )
-        with self._tx() as conn:
-            old = conn.execute(
-                "SELECT head FROM projects WHERE project_id=?", (project_id,)
-            ).fetchone()["head"]
-            if expected_head is not None and expected_head != old:
-                raise LiveError(
-                    "HEAD_MOVED", "La testa e' cambiata", retryable=True, details={"head": old}
-                )
-            if old == to_revision:
-                raise LiveError("POLICY_DENIED", "Il progetto e' gia' a questa revisione")
-            promotion_id = "pr-" + uuid.uuid4().hex[:12]
-            conn.execute(
-                "INSERT INTO promotions(promotion_id, project_id, kind, from_revision, to_revision, transaction_id,"
-                " decided_by, receipts, reason, at) VALUES (?,?,?,?,?,NULL,?,?,?,?)",
-                (
-                    promotion_id,
-                    project_id,
-                    "rollback",
-                    old,
-                    to_revision,
-                    by,
-                    "[]",
-                    reason or "rollback",
-                    self._clock(),
-                ),
-            )
-            conn.execute("UPDATE projects SET head=? WHERE project_id=?", (to_revision, project_id))
-            self._emit(
-                conn,
-                project_id,
-                "head.rolled_back",
-                f"{promotion_id}:head.rolled_back",
-                {"promotion_id": promotion_id, "from": old, "to": to_revision},
-            )
-        self._notify("head.rolled_back", promotion_id=promotion_id)
-        return {"promotion_id": promotion_id, "head": to_revision}
+    # ---- verifica, approvazione, promozione, rollback: weave_live_promote.py ----
+    verify = _promote.verify
+    approve = _promote.approve
+    promote = _promote.promote
+    _promotion_problem = _promote._promotion_problem
+    _touched = _promote._touched
+    rollback = _promote.rollback
 
     # ---- eventi (§2 feed, §6.4 outbox) ---------------------------------------------------
     def events(self, project_id: str, after: int = 0, limit: int = 500) -> dict:

@@ -290,7 +290,7 @@ class TestSecondReview(LiveCase):
     def test_touched_symbols_are_read_outside_the_write_transaction(self):
         from unittest import mock
 
-        from ryzhuk_os import weave_live
+        from ryzhuk_os import weave_live_promote as weave_live  # S10b: la promozione sta qui
 
         head = self.project()
         seen = []
