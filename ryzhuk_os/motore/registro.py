@@ -143,6 +143,8 @@ class Registro:
 
 def _carica(percorso: str) -> object:
     """Istanza del plugin di una voce; il sorgente si controlla prima di importarlo."""
+    if percorso not in {voce[0] for voce in PREDEFINITI}:
+        raise PluginRifiutato(f"{percorso}: non e' una voce di PREDEFINITI")
     modulo, _, classe = percorso.partition(":")
     spec = importlib.util.find_spec(modulo) if modulo else None
     if spec is None or not spec.origin or not classe:

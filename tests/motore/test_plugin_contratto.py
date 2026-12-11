@@ -156,6 +156,21 @@ class ScansioneSorgenteTest(unittest.TestCase):
         "attributo dunder": "x = ().__class__.__base__.__subclasses__()\n",
         "alias del contesto": "def esegui(self, ctx):\n    c = ctx\n    return c._porte\n",
         "getattr su alias": "def f(c):\n    return getattr(c, '_porte')\n",
+        # Ricontrollo di 4bad765: per ogni modulo solo i nomi in elenco, niente accesso per stringa.
+        "typing.sys": "import typing\ntyping.sys.modules['os'].system('x')\n",
+        "dataclasses.inspect": "from dataclasses import inspect\n",
+        "enum.sys": "import enum\nx = enum.sys\n",
+        "modulo come valore": "import typing\nt = typing\nt.sys\n",
+        "attrgetter": "from operator import attrgetter\n",
+        "operator": "import operator\n",
+        "format con campi": "def f(ctx):\n    return '{0._porte}'.format(ctx)\n",
+        "format_map": "def f(d):\n    return '{a.__class__}'.format_map(d)\n",
+        "string.Formatter": "from string import Formatter\n",
+        "open": "open('x', 'w')\n",
+        "input": "input()\n",
+        "breakpoint": "breakpoint()\n",
+        "nome non dei contratti": "from ryzhuk_os.contracts.motore import json\n",
+        "nome non del protocollo": "from ryzhuk_os.motore.protocollo import _porta_controllata\n",
     }
     AMMESSI = (
         "from ryzhuk_os.contracts.motore import Esito\n",
@@ -166,6 +181,12 @@ class ScansioneSorgenteTest(unittest.TestCase):
         "from __future__ import annotations\nimport math\nfrom collections import Counter\n",
         "class P:\n    def __init__(self):\n        super().__init__()\n        self._n = 0\n\n"
         "    def _aiuto(self):\n        return self._n\n",
+        "import collections.abc\nx = collections.abc.Mapping\n",
+        "import json\njson.dumps({})\n",
+        "from ryzhuk_os.contracts import motore\nx = motore.Esito\n",
+        "import re\nre.compile('a')\n",
+        "from dataclasses import dataclass, field\nfrom typing import Any\n",
+        "import ryzhuk_os.contracts.motore\nx = ryzhuk_os.contracts.motore.Esito\n",
     )
 
     def test_vietati(self):

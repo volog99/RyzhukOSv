@@ -176,6 +176,10 @@ class RegistroTest(unittest.TestCase):
         self.assertEqual(registro.nomi(), ("controllo.finto",))
         self.assertEqual(len(log.records), 2)
 
+    def test_si_importa_solo_cio_che_sta_in_predefiniti(self):
+        with self.assertRaises(registro_mod.PluginRifiutato):
+            registro_mod._carica("tests.fakes.motore_plugin_buono:PluginBuono")
+
     def test_predefiniti(self):
         self.assertEqual(da_predefiniti(lambda nome: True).nomi(), ())
         voce = ("tests.fakes.motore_plugin_buono:PluginBuono", FLAG, ())
