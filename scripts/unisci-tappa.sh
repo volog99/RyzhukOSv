@@ -2,9 +2,10 @@
 # Unisce una PR solo con i controlli verdi, poi riallinea main e pulisce branch e worktree uniti.
 # Adattato da SearchJob/scripts/unisci-tappa.sh (progetto dello stesso autore), ridotto alla CI «quality».
 # Non tocca mai worktree con modifiche non committate. Cancella solo il branch della PR (mai gli altri già uniti) e non
-# fa fetch, merge o branch nel checkout principale se questo non è su main: in quel caso avvisa e salta. Verde = CONTROLLI_ATTESI
-# controlli `quality (...)` finiti e verdi (8 di serie, vedi scripts/controlli_pr.py); con un solo rosso il job si
-# rilancia una volta e si aspetta l'esito. Ogni modifica a questo file ha una revisione indipendente prima dell'unione.
+# fa fetch, merge o branch nel checkout principale se questo non è su main: in quel caso avvisa e salta. Verde = nessun
+# controllo rosso o in corso e ogni versione di `quality (...)` verde in un run pull_request (4 controlli di serie, vedi
+# scripts/controlli_pr.py, che legge anche gli eventi da `gh pr checks`); con un solo rosso il job si rilancia una
+# volta e si aspetta l'esito. Ogni modifica a questo file ha una revisione indipendente prima dell'unione.
 set -uo pipefail
 uso="Uso: scripts/unisci-tappa.sh <n>  (merge squash se i controlli sono verdi, un rilancio se uno solo è rosso, ff-only di main se il checkout principale è su main, pulizia del solo branch e worktree della PR)"
 case "${1:-}" in
@@ -85,7 +86,11 @@ pulizia() {
   echo "unisci: PR #$n pulita ($1), main $(git -C "$main_dir" rev-parse --short main 2>/dev/null), worktree rimossi $wtr, branch locale della PR cancellato $brr"
 }
 [ "$st" = "MERGED" ] && { pulizia "già unita"; exit 0; }
-esito() { gh pr view "$n" --json statusCheckRollup,isDraft 2>/dev/null | "${py[@]}" -I "$cpr" esito; }
+# Due JSON di fila: i controlli (con lo stato di bozza) e l'evento di ogni run (push o pull_request).
+esito() {
+  { gh pr view "$n" --json statusCheckRollup,isDraft; gh pr checks "$n" --json name,event,link; } 2>/dev/null |
+    "${py[@]}" -I "$cpr" esito
+}
 v=$(esito)
 if [ "${v%% *}" = rilancia ]; then
   rest=${v#rilancia }; run=${rest%% *}; rosso=${rest#* }

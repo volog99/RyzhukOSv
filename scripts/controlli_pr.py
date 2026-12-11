@@ -1,13 +1,22 @@
 #!/usr/bin/env python3
-"""Decide se una PR si può unire leggendo `gh pr view <n> --json statusCheckRollup,isDraft` dallo stdin.
+"""Decide se una PR si può unire leggendo dallo stdin due JSON, uno dopo l'altro:
+`gh pr view <n> --json statusCheckRollup,isDraft` e `gh pr checks <n> --json name,event,link` (l'evento del run).
 
-  esito  stampa «unisci N/N verdi», «rilancia <run> <nome>» (un solo controllo rosso, tutti gli altri verdi)
-         oppure «no <motivo>». Servono N controlli `quality (...)` finiti e verdi, N = CONTROLLI_ATTESI (8: matrice
-         di 4 versioni di Python per gli eventi push e pull_request), con almeno EVENTI_PER_CONTROLLO (2) verdi per ogni nome distinto; una PR in bozza non si unisce.
-  runs   stampa gli id dei run dei controlli, uno per riga.
+  esito  stampa «unisci K/N verdi», «rilancia <run> <nome>» (un solo controllo rosso, e con quello verde si unirebbe)
+         oppure «no <motivo>». Si unisce solo se:
+         - la PR non è in bozza e nessun controllo è in corso o rosso;
+         - ogni versione della matrice (VERSIONI: `quality (3.10)`…`quality (3.13)`) ha un controllo verde di un run
+           `pull_request` (il merge con main): 4 verdi di una sola versione non bastano, e una PR con conflitti, che
+           non ha run `pull_request`, resta chiusa;
+         - i controlli `quality` verdi sono almeno N = CONTROLLI_ATTESI (4 di serie: un controllo per versione).
+         Un controllo annullato (CANCELLED o STALE: giro superato, annullato dalla `concurrency` del workflow) non
+         conta né come verde né come rosso. I branch col workflow vecchio (push e pull_request, 8 controlli) si
+         uniscono con le stesse regole: anche i controlli push devono essere verdi.
+  runs   stampa gli id dei run dei controlli, uno per riga (basta il primo JSON).
 
 Ogni modifica a questo file o a `scripts/unisci-tappa.sh` ha una revisione indipendente prima dell'unione.
-Uso: gh pr view <n> --json statusCheckRollup,isDraft | python -I scripts/controlli_pr.py esito
+Uso: { gh pr view <n> --json statusCheckRollup,isDraft; gh pr checks <n> --json name,event,link; } |
+     python -I scripts/controlli_pr.py esito
 """
 
 # Adattato da SearchJob/scripts/controlli_pr.py (progetto dello stesso autore), ridotto alla CI di Ryzhuk OS.
@@ -17,20 +26,22 @@ import re
 import sys
 
 PREFIX = "quality"
-# Eventi che producono un controllo per ogni versione (push e pull_request): servono tanti verdi con lo stesso nome.
-EVENTI_PER_CONTROLLO = 2
+# Matrice di .github/workflows/tests.yml (un test controlla che coincidano).
+VERSIONI = ("3.10", "3.11", "3.12", "3.13")
+EVENTO_PR = "pull_request"
+ATTESI_DI_SERIE = len(VERSIONI)
 _RUN = re.compile(r"/actions/runs/(\d+)/")
 
 
 def expected() -> int:
     try:
-        return int(os.environ.get("CONTROLLI_ATTESI", "8"))
+        return int(os.environ.get("CONTROLLI_ATTESI", "") or ATTESI_DI_SERIE)
     except ValueError:
-        return 8
+        return ATTESI_DI_SERIE
 
 
 def norm(check: dict) -> str:
-    """«ok», «skip», «ko» o «att» (in corso) per un CheckRun o uno StatusContext."""
+    """«ok», «skip», «ko», «att» (in corso) o «annullato» per un CheckRun o uno StatusContext."""
     if "status" not in check or check.get("status") is None:  # StatusContext
         state = check.get("state")
         if state == "SUCCESS":
@@ -41,6 +52,8 @@ def norm(check: dict) -> str:
     conclusion = check.get("conclusion")
     if conclusion == "SUCCESS":
         return "ok"
+    if conclusion in ("CANCELLED", "STALE"):
+        return "annullato"
     return "skip" if conclusion in ("SKIPPED", "NEUTRAL") else "ko"
 
 
@@ -48,12 +61,38 @@ def name(check: dict) -> str:
     return str(check.get("name") or check.get("context") or "")
 
 
-def run_id(check: dict) -> str | None:
-    match = _RUN.search(str(check.get("detailsUrl") or check.get("targetUrl") or ""))
+def _run_of(url: object) -> str | None:
+    match = _RUN.search(str(url or ""))
     return match.group(1) if match else None
 
 
-def esito(data: dict) -> str:
+def run_id(check: dict) -> str | None:
+    return _run_of(check.get("detailsUrl") or check.get("targetUrl"))
+
+
+def events_by_run(checks: list) -> dict[str, str]:
+    """Run → evento, dalle voci di `gh pr checks --json name,event,link`."""
+    found: dict[str, str] = {}
+    for item in checks:
+        run = _run_of(item.get("link")) if isinstance(item, dict) else None
+        if run and item.get("event"):
+            found[run] = str(item["event"])
+    return found
+
+
+def _verdetto(states: list, eventi: dict[str, str]) -> str:
+    green = [c for c, s in states if s == "ok" and name(c).startswith(PREFIX)]
+    want = expected()
+    pr_green = {name(c) for c in green if eventi.get(run_id(c) or "") == EVENTO_PR}
+    missing = [f"{PREFIX} ({v})" for v in VERSIONI if f"{PREFIX} ({v})" not in pr_green]
+    if missing:
+        return f"no {len(green)}/{want} verdi, senza verde {EVENTO_PR}: {', '.join(missing)}"
+    if len(green) < want:
+        return f"no {len(green)}/{want} verdi"
+    return f"unisci {len(green)}/{want} verdi"
+
+
+def esito(data: dict, eventi: dict[str, str] | None) -> str:
     if data.get("isDraft"):
         return "no PR in bozza"
     checks = data.get("statusCheckRollup") or []
@@ -61,20 +100,20 @@ def esito(data: dict) -> str:
     waiting = [name(c) for c, s in states if s == "att"]
     if waiting:
         return f"no {len(waiting)} controlli in corso"
+    if eventi is None:
+        if checks:
+            return "no eventi dei controlli non letti (gh pr checks)"
+        eventi = {}
     red = [c for c, s in states if s == "ko"]
-    green = [c for c, s in states if s == "ok" and name(c).startswith(PREFIX)]
-    want = expected()
-    # Ogni `quality (3.x)` deve avere almeno 2 controlli verdi (push e pull_request), per nome distinto: otto verdi
-    # tutti della stessa versione non bastano.
-    per_nome: dict[str, int] = {}
-    for c in green:
-        per_nome[name(c)] = per_nome.get(name(c), 0) + 1
-    complete = [n for n, k in per_nome.items() if k >= EVENTI_PER_CONTROLLO]
-    if not red and len(green) >= want and len(complete) >= -(-want // EVENTI_PER_CONTROLLO):
-        return f"unisci {len(green)}/{want} verdi"
-    if len(red) == 1 and len(green) >= want - 1 and run_id(red[0]):
-        return f"rilancia {run_id(red[0])} {name(red[0])}"
-    return f"no {len(green)}/{want} verdi, {len(red)} rossi"
+    if not red:
+        return _verdetto(states, eventi)
+    # Un solo rosso si rilancia solo se, diventato verde, la PR si unirebbe: mai con una versione mancante.
+    if len(red) == 1 and run_id(red[0]):
+        ipotesi = [(c, "ok" if c is red[0] else s) for c, s in states]
+        if _verdetto(ipotesi, eventi).startswith("unisci"):
+            return f"rilancia {run_id(red[0])} {name(red[0])}"
+    green = sum(1 for c, s in states if s == "ok" and name(c).startswith(PREFIX))
+    return f"no {green}/{expected()} verdi, {len(red)} rossi"
 
 
 def runs(data: dict) -> list[str]:
@@ -82,16 +121,39 @@ def runs(data: dict) -> list[str]:
     return sorted(r for r in found if r)
 
 
+def read_documents(text: str) -> list:
+    """I JSON concatenati dello stdin, in ordine; si ferma al primo non leggibile."""
+    decoder = json.JSONDecoder()
+    found = []
+    index = 0
+    while True:
+        while index < len(text) and text[index].isspace():
+            index += 1
+        if index >= len(text):
+            return found
+        try:
+            value, index = decoder.raw_decode(text, index)
+        except ValueError:
+            return found
+        found.append(value)
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2 or argv[1] not in ("esito", "runs"):
-        print("Uso: controlli_pr.py esito|runs  (JSON di gh pr view dallo stdin)", file=sys.stderr)
+        print(
+            "Uso: controlli_pr.py esito|runs  (JSON di gh pr view e gh pr checks dallo stdin)",
+            file=sys.stderr,
+        )
         return 2
-    try:
-        data = json.load(sys.stdin)
-    except ValueError:
-        data = {}
+    documents = read_documents(sys.stdin.read())
+    data = documents[0] if documents and isinstance(documents[0], dict) else {}
+    eventi = (
+        events_by_run(documents[1])
+        if len(documents) > 1 and isinstance(documents[1], list)
+        else None
+    )
     if argv[1] == "esito":
-        print(esito(data) if data else "no controlli non letti")
+        print(esito(data, eventi) if data else "no controlli non letti")
     else:
         print("\n".join(runs(data)))
     return 0

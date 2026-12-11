@@ -1,8 +1,16 @@
 name: quality
 
+# Un giro per PR (evento pull_request, sul merge con main) e uno per ogni push su main: 4 controlli per PR, uno per
+# versione di Python. Un push nuovo sulla stessa PR annulla il giro superato; i giri di main non si annullano mai
+# (gruppo unico per run). Le regole di unione sono in scripts/controlli_pr.py.
 on:
   push:
+    branches: [main]
   pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
