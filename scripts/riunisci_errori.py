@@ -93,3 +93,12 @@ if __name__ == "__main__":
     except ValueError as exc:
         sys.exit(str(exc))
     print(f"errori.md: {n} voci aggiunte, file per tappa cancellati", file=sys.stderr)
+    # l'estratto per gli agenti segue il registro (scripts/estratto_errori.py)
+    _est = importlib.util.spec_from_file_location(
+        "estratto_errori", Path(__file__).with_name("estratto_errori.py")
+    )
+    if _est and _est.loader and n:
+        estratto = importlib.util.module_from_spec(_est)
+        _est.loader.exec_module(estratto)
+        estratto.main([], FOLDER)
+        print("regole-errori.md rigenerato", file=sys.stderr)

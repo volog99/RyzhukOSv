@@ -157,8 +157,9 @@ class GovernedModelLimitsTests(unittest.TestCase):
         runtime = GovernedAgentRuntime(store.contracts, gateway=gateway, cost_store=cost)
         return runtime, cost
 
-    def continuation(self, runtime, parent):
-        cycle = AgentCycle("c-" + parent.id, AgentProposal("a", parent.id, "o", "o"))
+    def continuation(self, runtime, parent, attempt="1"):
+        # One continuation per parent attempt (S20): siblings come from distinct attempts.
+        cycle = AgentCycle(f"c-{parent.id}-{attempt}", AgentProposal("a", parent.id, "o", "o"))
         plan = RecoveryPlan("reuse", "continua", "bozza", 8, "quality")
         return runtime.create_continuation_work_order(parent.id, cycle, plan)
 
@@ -184,7 +185,7 @@ class GovernedModelLimitsTests(unittest.TestCase):
                 project_id="p", title="t", objective="o", assigned_agent="a", budget_usd=0.05
             )
             first = self.continuation(runtime, parent)
-            second = self.continuation(runtime, parent)
+            second = self.continuation(runtime, parent, attempt="2")
             grandchild = self.continuation(runtime, first)
             self.assertTrue(runtime.route_model(grandchild, alias="economy-fast").allowed)
             # Each order alone is under budget; together they leave only $0.010.

@@ -640,6 +640,62 @@
   "motivo": "coperta: E (`sandbox.wrap` prepara l'argv Docker senza rete e chiama `sandbox.available`, `sandbox.py:42`; il lancio e' A2). decisa dalla regia PG0b, 10/12/2026"
  },
  {
+  "file": "external_agent_driver.py",
+  "funzione": "<modulo>",
+  "primitiva": "subprocess",
+  "colonna": "coperta",
+  "voce": "A2",
+  "motivo": "coperta: A2 (lancio della CLI esterna da `providers._terminal`). S16b, 11/12/2026"
+ },
+ {
+  "file": "external_agent_driver.py",
+  "funzione": "_drive",
+  "primitiva": "subprocess.Popen",
+  "colonna": "coperta",
+  "voce": "A2",
+  "motivo": "coperta: A2 (il prompt arriva da `providers.run`, che lo passa da `egress.outbound`; la CLI gira su una copia del progetto). S16b, 11/12/2026"
+ },
+ {
+  "file": "external_agent_driver.py",
+  "funzione": "_drive",
+  "primitiva": "subprocess.Popen(...).stdin.write",
+  "colonna": "coperta",
+  "voce": "A2",
+  "motivo": "coperta: A2 (stdin = prompt gia' filtrato da `providers.run`). S16b, 11/12/2026"
+ },
+ {
+  "file": "external_agent_driver.py",
+  "funzione": "kill_tree",
+  "primitiva": "subprocess.run",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (taskkill dell'albero della CLI fermata). S16b, 11/12/2026"
+ },
+ {
+  "file": "external_agent_driver.py",
+  "funzione": "run_cli",
+  "primitiva": "ryzhuk_os.enclosure.argv_text",
+  "colonna": "solo locale",
+  "voce": "",
+  "motivo": "solo locale: testo del comando per il registro, nessun lancio. S16b, 11/12/2026"
+ },
+ {
+  "file": "external_agent_driver.py",
+  "funzione": "run_cli",
+  "primitiva": "ryzhuk_os.enclosure.prepare",
+  "colonna": "coperta",
+  "voce": "A2",
+  "motivo": "coperta: A2 (argv nel recinto; il lancio e' in `_drive`). S16b, 11/12/2026"
+ },
+ {
+  "file": "external_agent_driver.py",
+  "funzione": "run_cli",
+  "primitiva": "ryzhuk_os.sandbox.available",
+  "colonna": "coperta",
+  "voce": "E",
+  "motivo": "coperta: E (`sandbox.available` decide solo se la CLI gira nel contenitore di `enclosure.prepare`; nessun lancio qui). S16b, 11/12/2026"
+ },
+ {
   "file": "gate.py",
   "funzione": "Gate.__init__",
   "primitiva": "ryzhuk_os.alerts.Budget",
@@ -1177,14 +1233,6 @@
  },
  {
   "file": "providers.py",
-  "funzione": "_external_parts",
-  "primitiva": "ryzhuk_os.sandbox.available",
-  "colonna": "coperta",
-  "voce": "E",
-  "motivo": "coperta: E (`sandbox.available` decide solo se la CLI esterna gira nel contenitore di `enclosure.prepare`; nessun lancio qui). S16a, 11/12/2026"
- },
- {
-  "file": "providers.py",
   "funzione": "_kill_tree",
   "primitiva": "subprocess.run",
   "colonna": "coperta",
@@ -1238,6 +1286,14 @@
   "colonna": "coperta",
   "voce": "A2",
   "motivo": "coperta: A2"
+ },
+ {
+  "file": "providers.py",
+  "funzione": "_terminal",
+  "primitiva": "ryzhuk_os.external_agent_driver.run_cli",
+  "colonna": "coperta",
+  "voce": "A2",
+  "motivo": "coperta: A2 (CLI esterne: il driver lancia, il prompt e' gia' filtrato da `run`). S16b, 11/12/2026"
  },
  {
   "file": "providers.py",

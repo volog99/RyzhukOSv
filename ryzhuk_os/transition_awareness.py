@@ -59,6 +59,20 @@ def summarize(brief: ContinuityBrief) -> str:
     return "; ".join(parts)
 
 
+def resume_brief(from_model: str, to_model: str) -> str:
+    """Il brief di continuita' quando la ripresa avviene con un altro modello (S20, spec §8).
+
+    Vuoto se uno dei due manca o se il modello e' lo stesso. Alla ripresa non ci sono
+    misure nuove: strumenti e memoria restano da verificare, e il brief lo dice.
+    """
+    before = str(from_model or "").strip()
+    after = str(to_model or "").strip()
+    if not before or not after or before == after:
+        return ""
+    brief = build_brief(before, after, {}, {}, tools_verified=False, memory_verified=False)
+    return summarize(brief) + "; verifica strumenti e memoria prima di continuare"
+
+
 def create_transition_event(brief: ContinuityBrief) -> ModelTransitionEvent:
     return ModelTransitionEvent(
         id=f"transition-{brief.from_artifact_id}-{brief.to_artifact_id}",

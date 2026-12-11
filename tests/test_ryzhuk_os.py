@@ -6443,6 +6443,56 @@ class TestMcp(unittest.TestCase):
         self.assertIn("errore chiave qui", result["content"][0]["text"])
 
 
+class TestExternalAgentApproveHttp(ServerCase):
+    """S16b: la rotta dove la CLI di un agente esterno chiede `approve`."""
+
+    PATH = "/api/agenti-esterni/rpc"
+
+    def _rpc(self, method="POST", run_token="", hub_token=False):
+        from ryzhuk_os import external_agent_driver
+
+        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}{self.PATH}",
+            data=json.dumps(body).encode("utf-8") if method == "POST" else None,
+            method=method,
+        )
+        request.add_header("Content-Type", "application/json")
+        if run_token:
+            request.add_header(external_agent_driver.RUN_HEADER, run_token)
+        if hub_token:
+            request.add_header("X-Hub-Token", self.server_module.TOKEN)
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return response.status, json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            try:
+                return error.code, json.loads(error.read().decode("utf-8"))
+            finally:
+                error.close()
+
+    def test_route_matches_the_driver_path(self):
+        from ryzhuk_os import mcp_server
+
+        self.assertEqual(self.PATH, mcp_server.AGENT_RPC_PATH)
+
+    def test_only_the_run_token_opens_it(self):
+        from ryzhuk_os import external_agent_driver
+
+        self.assertEqual(self._rpc()[0], 401)
+        self.assertEqual(self._rpc(hub_token=True)[0], 401)
+        self.assertEqual(self._rpc(run_token="inventato")[0], 401)
+        self.assertEqual(self._rpc(method="GET")[0], 405)
+        token = external_agent_driver.bind({"id": "e1"}, self.server_module.HUB.gate, "r-http")
+        try:
+            status, body = self._rpc(run_token=token)
+        finally:
+            external_agent_driver.unbind(token)
+        self.assertEqual(status, 200)
+        self.assertEqual([t["name"] for t in body["result"]["tools"]], ["approve"])
+        self.assertEqual(self._rpc(run_token=token)[0], 401)
+
+
 class TestMcpHttp(ServerCase):
     """Le rotte MCP viste da un browser vero."""
 
