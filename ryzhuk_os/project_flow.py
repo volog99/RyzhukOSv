@@ -31,7 +31,13 @@ from ryzhuk_os.contracts.work_order import (
     WorkOrder,
 )
 from ryzhuk_os.contracts.workflow import WorkflowTransition
-from ryzhuk_os.durable import PolicyError, WorkflowEngine, can_transition, normalize_status
+from ryzhuk_os.durable import (
+    PolicyError,
+    ValidationError,
+    WorkflowEngine,
+    can_transition,
+    normalize_status,
+)
 from ryzhuk_os.owner_inbox import InboxItem, OwnerInbox
 
 __all__ = ["ProjectFlow"]
@@ -41,23 +47,38 @@ DEFAULT_EVIDENCE = ("test@1",)
 # Uscite di un fallimento, in ordine di preferenza (spec 6bis: `failed` o `rolled_back`).
 FAILURE_EXITS = ("failed", "rolled_back")
 _MAX_ID = 80
-_MAX_TEXT = 2000
+# Una spec vera sta ben sotto; oltre si rifiuta, mai tagliata: l'impronta copre tutto il testo.
+MAX_TEXT = 200_000
+# Obiettivi e ruoli stanno nel work order: testi corti.
+_MAX_SHORT = 2000
+# Chiave del checkpoint che porta il documento proposto (testo, porta, impronta).
+DOCUMENT_KEY = "project_document"
+# Come la rotta di `server.py`: `[A-Za-z0-9_-]+`, solo ASCII.
+_ID_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
 
 
 def _id(nome: str, valore: Any) -> str:
     testo = str(valore or "").strip()
     if not testo:
         raise PolicyError(f"{nome}: serve un identificativo non vuoto")
-    if len(testo) > _MAX_ID or not all(c.isalnum() or c in "-_" for c in testo):
-        raise PolicyError(f"{nome}: solo lettere, cifre, '-' e '_' (al massimo {_MAX_ID})")
+    if len(testo) > _MAX_ID or not set(testo) <= _ID_CHARS:
+        raise PolicyError(
+            f"{nome}: solo lettere senza accenti, cifre, '-' e '_' (al massimo {_MAX_ID})"
+        )
     return testo
 
 
-def _text(nome: str, valore: Any) -> str:
+def _text(nome: str, valore: Any, limit: int = _MAX_SHORT) -> str:
     testo = str(valore or "").strip()
     if not testo:
         raise PolicyError(f"{nome}: serve un testo non vuoto")
-    return testo[:_MAX_TEXT]
+    if len(testo) > limit:
+        raise PolicyError(f"{nome}: testo troppo lungo (al massimo {limit} caratteri)")
+    try:
+        testo.encode("utf-8")
+    except UnicodeEncodeError:
+        raise PolicyError(f"{nome}: il testo contiene caratteri non validi") from None
+    return testo
 
 
 class ProjectFlow:
@@ -123,13 +144,20 @@ class ProjectFlow:
     ) -> WorkOrder:
         """Un passo della radice; il motore controlla porte, fasi e policy."""
         order, _state = self._root(project_id)
+        try:
+            status = normalize_status(str(target or "").strip())
+        except ValidationError:
+            raise PolicyError("stato di arrivo sconosciuto: " + str(target or "")[:40]) from None
+        motivo = str(reason or "").strip()
+        if motivo:
+            motivo = _text("motivo", motivo)
         transition = WorkflowTransition(
             id=uuid.uuid4().hex,
             work_order_id=order.id,
             actor=self.actor,
-            target_status=str(target or "").strip(),
-            evidence=tuple(evidence),
-            reason=str(reason or "").strip(),
+            target_status=status,
+            evidence=tuple(_text("prova", item) for item in evidence),
+            reason=motivo,
         )
         return self.engine.apply(order, transition, aggiungi_reviews=tuple(reviews))
 
@@ -137,18 +165,23 @@ class ProjectFlow:
         """Il documento di una porta: impronta nel checkpoint e voce nella coda del capo."""
         order, state = self._root(project_id)
         porta = self._gate(gate)
-        text = _text("documento", document)
+        text = _text("documento", document, MAX_TEXT)
         digest = ApprovalBinding(order.id, porta.value, text).digest()
         try:
             new_state = state.with_document(porta, digest)
         except ContractValidationError as error:
             raise PolicyError(str(error)) from None
         superseded = state.documents.get(porta.value, "")
+        self.engine.save_project_checkpoint(
+            order,
+            project_id=order.id,
+            state=new_state,
+            extra={DOCUMENT_KEY: {"gate": porta.value, "hash": digest, "text": text}},
+        )
         if superseded and superseded != digest:
             old = self.inbox.get(self._item_id(order.id, porta, superseded))
             if old is not None and old.state == "pending":
-                self.inbox.act(old.id, "deny")
-        self.engine.save_project_checkpoint(order, project_id=order.id, state=new_state)
+                self._inbox_act(old.id, "deny")
         return self.inbox.enqueue(
             InboxItem(
                 id=self._item_id(order.id, porta, digest),
@@ -169,9 +202,10 @@ class ProjectFlow:
         current = state.documents.get(porta.value, "")
         if item.resource_hash != current:
             raise PolicyError("ok su una versione vecchia del documento: rifiutato")
+        if item.state != "pending":
+            raise PolicyError("questa voce e' gia' stata decisa")
         try:
             new_state = state.with_approval(porta, current)
-            self.inbox.act(item.id, "approve", current)
         except ContractValidationError as error:
             raise PolicyError(str(error)) from None
         detail = json.dumps(
@@ -186,6 +220,7 @@ class ProjectFlow:
             detail=detail,
             why="ok del capo legato all'impronta del documento",
         )
+        self._inbox_act(item.id, "approve", current)
         return new_state
 
     def fail(self, project_id: str, reason: str) -> WorkOrder:
@@ -246,6 +281,7 @@ class ProjectFlow:
             }
             for i, phase in enumerate(PHASE_ORDER)
         ]
+        documents = self._documents(order.id)
         gates = []
         for porta in ApprovalGate:
             digest = state.documents.get(porta.value, "")
@@ -256,7 +292,14 @@ class ProjectFlow:
                 gate_state = "approved"
             else:
                 gate_state = "pending"
-            gates.append({"gate": porta.value, "state": gate_state, "itemId": item_id})
+            gates.append(
+                {
+                    "gate": porta.value,
+                    "state": gate_state,
+                    "itemId": item_id,
+                    "document": documents.get((porta.value, digest), "") if digest else "",
+                }
+            )
         history: list[dict[str, Any]] = []
         for checkpoint in self.engine.store.checkpoints(order.id):
             if history and history[-1]["status"] == checkpoint.status:
@@ -279,6 +322,23 @@ class ProjectFlow:
         }
 
     # ------------------------------------------------------------- interni
+
+    def _documents(self, project_id: str) -> dict[tuple[str, str], str]:
+        """I testi proposti, per (porta, impronta): l'ultimo vince."""
+        found: dict[tuple[str, str], str] = {}
+        for checkpoint in self.engine.store.checkpoints(project_id):
+            data = checkpoint.payload.get(DOCUMENT_KEY)
+            if isinstance(data, dict):
+                key = (str(data.get("gate") or ""), str(data.get("hash") or ""))
+                found[key] = str(data.get("text") or "")
+        return found
+
+    def _inbox_act(self, item_id: str, action: str, current_hash: str = "") -> None:
+        """La coda del capo, con gli errori tradotti in italiano."""
+        try:
+            self.inbox.act(item_id, action, current_hash)
+        except (KeyError, ContractValidationError):
+            raise PolicyError("la voce della coda non si puo' piu' decidere") from None
 
     @staticmethod
     def _gate(gate: Any) -> ApprovalGate:

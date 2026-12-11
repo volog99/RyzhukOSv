@@ -1466,6 +1466,14 @@ class WorkflowEngine:
         except ContractValidationError as error:
             raise PolicyError(str(error)) from None
         new_state = replace(state, phase=phase)
+        if target == "rolled_back":
+            # La consegna torna indietro: per rilasciare di nuovo serve un ok nuovo del capo.
+            porta = ApprovalGate.PRODUCT.value
+            new_state = replace(
+                new_state,
+                documents={k: v for k, v in new_state.documents.items() if k != porta},
+                approvals={k: v for k, v in new_state.approvals.items() if k != porta},
+            )
         return _project_payload(new_state)
 
     def save_project_checkpoint(
@@ -1478,12 +1486,14 @@ class WorkflowEngine:
         ledger_action: str = "",
         detail: str = "",
         why: str = "",
+        extra: dict[str, Any] | None = None,
     ) -> WorkOrder:
         """Checkpoint di progetto allo stato attuale (nascita, documento, ok del capo).
 
         Con `state` l'ordine e' la radice; senza, e' un incarico figlio del progetto. Con
         `ledger_action` la riga nel registro va insieme al checkpoint: senza registro e'
-        rifiutato, come il riavvolgimento.
+        rifiutato, come il riavvolgimento. `extra` aggiunge chiavi al payload (per esempio
+        il testo del documento proposto), senza toccare quelle del work order o del progetto.
         """
         if ledger_action and self.ledger is None:
             raise PolicyError("l'ok del capo richiede il registro delle azioni")
@@ -1495,6 +1505,7 @@ class WorkflowEngine:
                 keys = _project_payload(state)
             else:
                 keys = {"project_id": project_id, "phase": phase}
+            keys = {**(extra or {}), **keys}
             self.store._insert_checkpoint(
                 WorkflowCheckpoint(
                     id=_new_id(),

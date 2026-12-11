@@ -10,6 +10,7 @@ Ogni scrittura, riuscita o negata, finisce nel registro delle azioni (`note`).
 
 from __future__ import annotations
 
+import json
 from typing import Any, Callable
 
 from ryzhuk_os.contracts.common import ContractConflict, ContractValidationError
@@ -21,6 +22,7 @@ __all__ = ["ONLY_ADMIN", "ONLY_PANEL", "act", "build", "create", "timeline"]
 
 ONLY_ADMIN = "Solo l'amministratore gestisce i progetti."
 ONLY_PANEL = "L'ok del capo su un progetto si da' solo dalla plancia."
+BAD_BODY = "Richiesta non valida: serve un oggetto JSON con testi validi."
 
 # note(outcome, detail, why): scrive nel registro delle azioni (Store.note_action).
 Note = Callable[[str, str, str], Any]
@@ -37,6 +39,19 @@ def _texts(value: Any) -> tuple[str, ...]:
     return tuple(str(item).strip() for item in value if str(item or "").strip())
 
 
+def _body(body: Any) -> dict[str, Any] | None:
+    """Il corpo come oggetto; `None` se non e' un oggetto o ha testi non codificabili."""
+    if body is None:
+        return {}
+    if not isinstance(body, dict):
+        return None
+    try:
+        json.dumps(body, ensure_ascii=False).encode("utf-8")
+    except (TypeError, ValueError):
+        return None
+    return body
+
+
 def _refused(error: Exception) -> tuple[dict[str, Any], int]:
     status = 409 if isinstance(error, ContractConflict) else 400
     return {"error": str(error) or "richiesta rifiutata"}, status
@@ -51,14 +66,20 @@ def timeline(flow: ProjectFlow, project_id: str, *, admin: bool):
     return view
 
 
-def create(flow: ProjectFlow, body: dict, *, admin: bool, note: Note):
-    project_id = str((body or {}).get("projectId") or "").strip()
+def create(flow: ProjectFlow, body: Any, *, admin: bool, note: Note):
+    data = _body(body)
+    project_id = str((data or {}).get("projectId") or "").strip()
+    detail = "crea " + project_id[:80]
     if not admin:
-        note("negato", "crea " + project_id[:80], "solo l'amministratore")
+        note("negato", detail, "solo l'amministratore")
         return {"error": ONLY_ADMIN}, 403
+    if data is None:
+        note("rifiutato", detail, BAD_BODY)
+        return {"error": BAD_BODY}, 400
     try:
-        order = flow.create(project_id, (body or {}).get("objective") or "")
+        order = flow.create(project_id, data.get("objective") or "")
     except (PolicyError, ContractValidationError) as error:
+        note("rifiutato", detail, str(error)[:300])
         return _refused(error)
     note("creato", "progetto " + order.id, "")
     return flow.timeline(order.id), 201
@@ -68,14 +89,13 @@ def act(
     flow: ProjectFlow,
     project_id: str,
     action: str,
-    body: dict,
+    body: Any,
     *,
     admin: bool,
     panel: bool,
     note: Note,
 ):
     """`documents`, `advance`, `fail` (amministratore) e `approve` (solo dalla plancia)."""
-    body = body or {}
     detail = action + " " + project_id[:80]
     if action == "approve" and not panel:
         note("negato", detail, "fuori dal pannello")
@@ -85,6 +105,11 @@ def act(
         return {"error": ONLY_ADMIN}, 403
     if flow.timeline(project_id) is None:
         return {"error": "progetto sconosciuto"}, 404
+    data = _body(body)
+    if data is None:
+        note("rifiutato", detail, BAD_BODY)
+        return {"error": BAD_BODY}, 400
+    body = data
     try:
         if action == "documents":
             item = flow.propose(project_id, body.get("gate") or "", body.get("text") or "")

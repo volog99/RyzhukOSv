@@ -399,3 +399,112 @@ def test_rotte_permessi_e_registro(flow):
         flow, "nessuno", "advance", {}, admin=True, panel=False, note=note
     )
     assert sconosciuto[1] == 404
+
+
+# ------------------------------------------------------- correzioni di revisione
+
+
+def test_impronta_su_tutto_il_testo(flow):
+    flow.create("prj-30", "Obiettivo")
+    fino_a_risk_assessed(flow, "prj-30")
+    comune = "x" * 2000
+    primo = flow.propose("prj-30", "idea", comune + " versione A")
+    flow.approve("prj-30", primo.id)
+    secondo = flow.propose("prj-30", "idea", comune + " versione B")
+    assert secondo.resource_hash != primo.resource_hash
+    assert not flow.state("prj-30").approved(ApprovalGate.IDEA)
+    with pytest.raises(PolicyError):
+        flow.advance("prj-30", "planned")
+    # un testo troppo lungo si rifiuta, mai tagliato in silenzio
+    with pytest.raises(PolicyError, match="lungo"):
+        flow.propose("prj-30", "idea", "y" * 200_001)
+    assert flow.state("prj-30").documents["idea"] == secondo.resource_hash
+
+
+def test_rolled_back_toglie_l_ok_del_prodotto(flow):
+    flow.create("prj-31", "Obiettivo")
+    fino_a_human_approval(flow, "prj-31")
+    ok(flow, "prj-31", "product", modello_finto("product"))
+    flow.advance("prj-31", "released", evidence=("test@1",))
+    assert flow.fail("prj-31", "la consegna rompe il sito").status.value == "rolled_back"
+    stato = flow.state("prj-31")
+    assert "product" not in stato.documents and "product" not in stato.approvals
+    assert stato.approved(ApprovalGate.SPEC)
+    for passo in (
+        "planned",
+        "approved",
+        "queued",
+        "running",
+        "self_checked",
+        "independent_review",
+    ):
+        flow.advance("prj-31", passo)
+    flow.advance("prj-31", "integration_review", reviews=("revisione@2",))
+    flow.advance("prj-31", "release_candidate")
+    flow.advance("prj-31", "human_approval")
+    with pytest.raises(PolicyError):
+        flow.advance("prj-31", "released", evidence=("test@1",))
+
+
+def test_documento_salvato_e_visibile_nella_linea_del_tempo(flow):
+    flow.create("prj-32", "Obiettivo")
+    fino_a_risk_assessed(flow, "prj-32")
+    flow.propose("prj-32", "idea", modello_finto("idea", 1))
+    flow.propose("prj-32", "idea", modello_finto("idea", 2))
+    porte = {g["gate"]: g for g in flow.timeline("prj-32")["gates"]}
+    assert porte["idea"]["document"] == modello_finto("idea", 2)
+    assert porte["spec"]["document"] == ""
+
+
+def test_id_solo_ascii_come_la_rotta(flow):
+    for cattivo in ("prjè", "prj-ü1", "progetto١"):
+        with pytest.raises(PolicyError):
+            flow.create(cattivo, "Obiettivo")
+    assert flow.create("Prj_ok-1", "Obiettivo").id == "Prj_ok-1"
+
+
+def test_approva_due_volte_in_italiano(flow):
+    flow.create("prj-33", "Obiettivo")
+    fino_a_risk_assessed(flow, "prj-33")
+    voce = flow.propose("prj-33", "idea", modello_finto("idea"))
+    flow.approve("prj-33", voce.id)
+    with pytest.raises(PolicyError, match="gia'"):
+        flow.approve("prj-33", voce.id)
+
+
+def test_rotte_corpi_cattivi_400_in_italiano(flow):
+    righe = []
+
+    def note(outcome, detail, why):
+        righe.append((outcome, detail, why))
+
+    def controlla(risposta):
+        corpo, stato = risposta
+        assert stato == 400
+        assert "Error" not in corpo["error"] and "codec" not in corpo["error"]
+        assert righe[-1][0] in ("rifiutato", "negato")
+
+    controlla(project_api.create(flow, [1], admin=True, note=note))
+    controlla(
+        project_api.create(
+            flow, {"projectId": "prj-40", "objective": "a\ud800"}, admin=True, note=note
+        )
+    )
+    controlla(project_api.create(flow, {"projectId": "prjè"}, admin=True, note=note))
+    project_api.create(
+        flow, {"projectId": "prj-40", "objective": "Obiettivo"}, admin=True, note=note
+    )
+
+    def agisci(azione, corpo):
+        return project_api.act(flow, "prj-40", azione, corpo, admin=True, panel=True, note=note)
+
+    controlla(agisci("advance", {"target": "boh"}))
+    controlla(agisci("advance", [1]))
+    controlla(agisci("advance", {"target": "clarified", "reason": "x\ud800"}))
+    for stato_dopo in ("clarified", "scoped", "risk_assessed"):
+        agisci("advance", {"target": stato_dopo})
+    controlla(agisci("documents", {"gate": "idea", "text": "doc \ud800"}))
+    controlla(agisci("approve", "niente"))
+    proposta = agisci("documents", {"gate": "idea", "text": modello_finto("idea")})
+    agisci("approve", {"itemId": proposta["itemId"]})
+    controlla(agisci("approve", {"itemId": proposta["itemId"]}))
