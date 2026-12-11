@@ -313,7 +313,9 @@ def test_avvio_negato_dal_permesso_niente_copia_ne_processo(banco):
 
 def test_senza_pannello_non_parte(banco):
     with pytest.raises(DriverError, match="plancia"):
-        external_agent_driver.run_cli(_agente(banco["progetto"]), "", "x", ["claude"], print)
+        external_agent_driver.run_cli(
+            _agente(banco["progetto"]), "", "x", ["claude"], lambda *_: None
+        )
 
 
 def test_freno_tirato_prima_dell_avvio(banco):
