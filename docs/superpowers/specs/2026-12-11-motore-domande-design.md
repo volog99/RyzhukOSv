@@ -115,7 +115,7 @@ Ogni ramo chiude con un esempio (sez. 3.5).
   fa nulla (comportamento di shep #924).
 - Le categorie riservate non hanno `scade_il` (il contratto lo vieta già): restano `aperte`, il loro `ramo` è
   `fermo`, gli altri rami proseguono. `domande.rami_fermi()` dà l'elenco al motore (MZ5).
-- `conferma(decisione_id)` e `cambia(decisione_id, scelta)`: la seconda scrive `nuova_scelta`, riga nel ledger, e
+- `conferma(decisione_id)` e `cambia(decisione_id, scelta)`: la seconda scrive `nuova_scelta` (prima passata da `redact` e poi `scrub`), riga nel ledger, e
   restituisce le tappe toccate perché il motore torni alla fase spec (ritorno 3 della madre; l'esecuzione è di MZ5,
   i pulsanti di MZ9). Una decisione mai confermata resta visibile, non si cancella.
 
@@ -131,7 +131,7 @@ Ogni ramo chiude con un esempio (sez. 3.5).
   `resource_ref` l'id della domanda: testo, opzioni e consigliata stanno nella domanda, non nella voce.
   `InboxItem.detail` resta vuoto e `expires_at` resta vuoto (la scadenza è `Domanda.scade_il`; con `expires_at`
   `act` rifiuterebbe come «stale», `owner_inbox.py:56`).
-- **`domande.rispondi(domanda_id, scelta)` è l'unica via di risposta** (la scelta è una delle opzioni; senza opzioni,
+- **`domande.rispondi(domanda_id, scelta)` è l'unica via di risposta**; la risposta libera passa da `redact` e poi `scrub` prima di essere salvata (la scelta è una delle opzioni; senza opzioni,
   un testo non vuoto). La domanda è la fonte di verità: `rispondi` e `applica_scadenze` aggiornano la domanda e
   chiudono la voce nella stessa transazione. Domanda già chiusa = rifiuto, nulla cambia. `answer` lo usa solo
   `rispondi`; su una voce `question` `approve`, `deny` e `postpone` sono rifiutati (la rotta `server.py:5391` accetta
@@ -153,8 +153,8 @@ Testo delle domande, opzioni, risposte del capo, decisioni ed esempi sono dati p
 
 | Dato (dove si scrive) | Rotte che lo rendono leggibile in MZ1 | Chi legge, admin e non admin | Controllo |
 |---|---|---|---|
-| tabella domande (SQLite di `Store`, via `domande.py`) | nessuna (le rotte sono di MZ9) | nessuno dei due via HTTP | redatta prima di scrivere (3.2); la risposta del capo si salva come scritta |
-| tabella decisioni (idem) | nessuna | nessuno dei due via HTTP | la scelta viene dalle opzioni già redatte; `nuova_scelta` come scritta |
+| tabella domande (SQLite di `Store`, via `domande.py`) | nessuna (le rotte sono di MZ9) | nessuno dei due via HTTP | domanda e risposta del capo redatte prima di scrivere (3.2, 3.4) |
+| tabella decisioni (idem) | nessuna | nessuno dei due via HTTP | la scelta viene dalle opzioni già redatte; `nuova_scelta` redatta prima di scrivere (3.3) |
 | `owner_inbox` (idem) | `GET /api/cognitive/state` (`server.py:5373-5376` → `cognitive_service.py:40-45`, `pending()`) | **admin e non admin**: la rotta non controlla `is_admin` | la voce porta solo id, `kind`, stato e date; `detail` vuoto |
 | `esempi_motore` (idem, via `esempi.py`) | nessuna; l'esportazione dataset (`server.py:1931`) non la legge | nessuno dei due via HTTP | `redact` + `scrub` nella porta (3.5) |
 | righe del ledger (`ledger.py:134`, che non redige) | `GET /api/ledger` (`server.py:2002`) | **admin e non admin**: la rotta non controlla `is_admin` | `detail` e `why` con id, categoria, data e al più il perché già redatto; mai il testo di una risposta o di un cambio |
@@ -190,7 +190,7 @@ resta valido (criterio 29). Gli override delle soglie si leggono con `permission
 |---|---|---|
 | A1 (madre 7) | 20 domande vere del quaderno (`tests/motore/fixtures/domande_quaderno.json`, dati finti o già pubblici nel repo) hanno il tipo atteso; incerto = `informazione_mancante` | `tests/motore/test_triage.py::test_triage_insieme_fisso` |
 | A2 | Una domanda tecnica con categoria riservata (es. una dipendenza nuova) va al capo | `test_triage.py::test_categoria_riservata_prima_del_tipo` |
-| A3 (madre 8) | Una domanda di categoria `preferenza` già decisa nel quaderno non arriva in `OwnerInbox`; la riga del ledger cita la data (con la scelta 3 opzione 3 si inverte: arriva con la decisione consigliata) | `tests/motore/test_domande.py::test_domanda_gia_decisa_non_si_accoda` |
+| A3 (madre 8) | Una domanda di categoria `preferenza` già decisa nel quaderno non arriva in `OwnerInbox`; la riga del ledger cita la data (con la scelta 3 opzione 3 si inverte: arriva con la decisione consigliata) | `tests/motore/test_domande.py::test_domanda_gia_decisa` (nome neutro rispetto alla scelta 3; la madre lo chiama `…_non_si_accoda`) |
 | A3b | Solo con la scelta 3 opzione 1 o 3: una domanda già decisa di categoria riservata arriva in `OwnerInbox`, senza scadenza, con la decisione passata come consigliata (con l'opzione 2 non arriva) | `test_domande.py::test_gia_decisa_riservata_si_chiede` |
 | A3c | `Preferenza.scelta` non presente in `opzioni`: la domanda accodata o la decisione l'ha come opzione 1 | `test_domande.py::test_decisione_passata_fra_le_opzioni` |
 | A4 | Somiglianza sotto soglia = si chiede | `test_domande.py::test_somiglianza_debole_si_chiede` |
@@ -205,7 +205,7 @@ resta valido (criterio 29). Gli override delle soglie si leggono con `permission
 | A12 (madre 40) | `pyproject.toml` senza `alembic`, `sqlalchemy`, `dspy`; le migrazioni nuove vanno avanti, indietro e avanti | `test_esempi.py::test_nessuna_libreria_migrazioni_e_dspy`, `tests/test_migrazioni.py` |
 | A13 | Valori vuoti: testo vuoto rifiutato con messaggio italiano; opzioni vuote → `informazioni_senza_opzione`; quaderno vuoto o assente → si chiede | `test_domande.py::test_valori_vuoti` |
 | A14 | I due plugin passano il controllo statico (`problemi_plugin` vuoto) e, a flag spento, il registro non li esegue | `tests/motore/test_plugin_domande.py` |
-| A15 (madre 29, 30) | Ogni azione nuova lascia una riga e `Ledger.verify` è valido; il valore sentinella (di forma riconosciuta da `redact`, es. `Bearer …`), messo in testo, opzioni e perché, non compare nelle tabelle domande e `owner_inbox`, nel ledger, negli esempi e nei log | `test_domande.py::test_ledger_verificabile`, `::test_nessun_segreto_in_uscita` |
+| A15 (madre 29, 30) | Ogni azione nuova lascia una riga e `Ledger.verify` è valido; il valore sentinella (di forma riconosciuta da `redact`, es. `Bearer …`), messo in testo, opzioni, perché, risposta libera (`rispondi`) e `nuova_scelta` (`cambia`), non compare nelle tabelle domande, decisioni e `owner_inbox`, nel ledger, negli esempi e nei log | `test_domande.py::test_ledger_verificabile`, `::test_nessun_segreto_in_uscita` |
 | A16 | `fase_idea`: un brief con K marcatori dà min(K, N) domande chiuse, nell'ordine del brief; nessun marcatore = nessuna domanda | `tests/motore/test_fase_idea.py` |
 
 Tutti senza rete e senza token; Python 3.10. Ogni test «Test prima» in un commit separato, con il rosso riportato
