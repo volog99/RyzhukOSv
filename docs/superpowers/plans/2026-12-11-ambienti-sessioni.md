@@ -42,7 +42,7 @@ Collegamenti con il piano motore (#66), decisi dal capo: **MZ5** crea la porta `
 - **Contratti nuovi:** dataclass in `ryzhuk_os/contracts/<nome>.py`, schema in `schemas/contracts/<nome-col-trattino>.schema.json`, test in `tests/contracts/`; non si
   aggiungono a `contracts/__init__.py`. Ogni contratto o rotta `/api/` tocca `.cline/memory/contract-registry.md` e `CONTRACT_MODULES` di
   `scripts/verify_contract_registry.py`.
-- **File caldi** (una sola tappa per turno, anche rispetto ai piani Squadra e Progetti): `server.py`, `web/index.html`, `permissions.py`, `store.py`, `sandbox.py`,
+- **File caldi** (una sola tappa per turno, anche rispetto ai piani Squadra e Progetti): `server.py`, `web/index.html`, `permissions.py`, `gate.py`, `cost_governor.py`, `store.py`, `sandbox.py`,
   `THIRD_PARTY_NOTICES.md`, registro contratti.
 
 ### 1.1 Regola T6bis (quaderno r.124, spec sezione 5 «Emendamento»)
@@ -149,7 +149,7 @@ rossa · **accettazione** (criteri della spec, sezione 10) · **modello**. Revis
   `agent_sessions.py` (prompt e input via `egress.outbound`, `egress.py:559`); C `tests/test_agent_profiles.py`, `tests/test_session_reattach.py`.
 - **Firme:** `class AgentProfile(Protocol)`: `launch_argv(env, session) -> list[str]`, `resume_argv(native_id) -> list[str]`, `transport -> str`, `quota_signal ->
   re.Pattern | None`.
-- **Test prima:** per ogni profilo il vettore di ripresa è quello della tabella §6; un segreto finto nel prompt esce redatto verso il trasporto finto; ricollegamento col cursore: dopo un distacco, `terminale_leggi`/lettura con cursore non perde né duplica righe (criterio 19). Rossa:
+- **Test prima:** per ogni profilo il vettore di ripresa è quello della tabella §6; un segreto finto nel prompt esce redatto verso il trasporto finto; ricollegamento col cursore: dopo un distacco, la lettura col cursore della sessione non perde né duplica righe (criterio 19). Rossa:
   `ModuleNotFoundError: ryzhuk_os.agent_profiles`, poi `AssertionError` su righe duplicate o mancanti nel test del cursore.
 - **Accettazione:** criteri 14, 19, 32. **Dipende da:** AS4a. **Modello:** Opus.
 
@@ -220,8 +220,8 @@ rossa · **accettazione** (criteri della spec, sezione 10) · **modello**. Revis
 
 ### AS8b — Area della plancia e documenti (spec §9)
 - **File:** T `ryzhuk_os/web/index.html`; C `tests/test_sessions_ui.py`; T `docs/architettura.md`, `docs/roadmap.md`, `docs/STATO-SVILUPPO.md`.
-- **Test prima:** `tests/test_sessions_ui.py` legge `index.html`: area sessioni presente, pulsanti legati alle capacità, avviso per due sessioni sullo stesso worktree, testo
-  «costo non misurabile». Rossa: `python -m pytest tests/test_sessions_ui.py -q`, riga attesa `AssertionError: area sessioni assente in index.html`.
+- **Test prima:** `tests/test_sessions_ui.py` legge `index.html`: presenza dell'id nuovo `id="areaSessioni"` (la parola «sessioni» c'è già in `index.html`), pulsanti legati alle capacità, avviso per due sessioni sullo stesso worktree, testo
+  «costo non misurabile». Rossa: `python -m pytest tests/test_sessions_ui.py -q`, riga attesa `AssertionError: id="areaSessioni" assente in index.html`.
 - **Accettazione:** criterio 31 (pulsanti non permessi spenti, avviso con due sessioni sullo stesso worktree, «costo non misurabile»); stile scuro con contrasto, effetti
   solo su azione. **Dipende da:** AS8a, S15b, AS-T3. **Modello:** Sonnet.
 
@@ -256,7 +256,7 @@ Windows, una sessione Claude Code e una Cline); retrospettiva in `docs/ottimizza
 
 | Rischio | Effetto | Cosa si fa |
 |---|---|---|
-| Prerequisiti esterni non pronti (PG2, S16a, S16b, S15b, MZ4d, PC2) | metà delle tappe bloccate | partono subito solo AS0 e AS-T1 (AS2 attende AS1, che attende PG2; AS3b attende AS2); la regia ordina i turni insieme ai piani Squadra e Progetti |
+| Prerequisiti esterni non pronti (PG2, S16a, S16b, S15b, MZ4d, PC2) | metà delle tappe bloccate | parte subito AS0, poi AS-T1 (dipende da AS0) (AS2 attende AS1, che attende PG2; AS3b attende AS2); la regia ordina i turni insieme ai piani Squadra e Progetti |
 | AS3b non verificato con Docker vero; una CLI può ignorare `HTTPS_PROXY` | CLI senza rete o, con `fuori_recinto`, con rete libera | rete interna come unica uscita; prova vera a fine progetto; decisione 11 |
 | Limite TLS (spec §5 punto 3) | codice e segreti collegati possono uscire verso il provider ammesso | consenso per agente-provider che nomina i segreti (decisione 10); dichiarato in plancia |
 | `pyte` come copia (LGPL-3.0) e domanda 12.12 aperta | se il capo sceglie la dipendenza, AS-T2 cambia | si procede con la copia; come dipendenza **serve ok del capo** |
