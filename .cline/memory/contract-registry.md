@@ -142,6 +142,7 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 |---|---|---|---|---|
 | rz.api.a2a_cards | GET | /api/a2a/cards | token/sessione | implemented |
 | rz.api.a2a_rpc | POST | /api/a2a/rpc | token/sessione | implemented |
+| rz.api.external_agent_rpc | POST | /api/agenti-esterni/rpc | gettone della corsa X-Ryzhuk-Run (solo loopback) | implemented |
 | rz.api.agents | GET, POST | /api/agents | token/sessione | implemented |
 | rz.api.agents_item | PATCH, DELETE | /api/agents/([a-f0-9]+) | token/sessione + solo-proprietario | implemented |
 | rz.api.agents_say_item | POST | /api/agents/([a-f0-9]+)/say | token/sessione + solo-proprietario | implemented |

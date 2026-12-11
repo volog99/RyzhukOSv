@@ -19,7 +19,10 @@ registro esattamente come dalla pagina o dalla chat.
 
 from __future__ import annotations
 
-from . import __version__
+import json
+
+from . import __version__, external_agent_driver, external_agent_env
+from .gate import Denied
 
 VERSION = "2026-07-28"
 SERVER_INFO = {"name": "Ryzhuk OS", "version": __version__}
@@ -243,3 +246,120 @@ def dispatch(store, hub, method: str, params: dict | None = None) -> dict:
             raise McpError(-32602, f"strumento sconosciuto: {name}")
         return call_tool(store, hub, name, params.get("arguments") or {})
     raise McpError(-32601, f"metodo sconosciuto: {method}")
+
+
+# -- `approve`: le richieste di permesso di una CLI esterna (S16b) ----------------
+#
+# Claude Code, lanciato dal driver con `--permission-prompt-tool mcp__ryzhuk__approve`, chiede
+# qui il permesso per ogni strumento che non ha gia' consentito. La rotta e' separata da
+# `/api/mcp/rpc`: la apre solo il gettone della corsa (intestazione `X-Ryzhuk-Run`), che il
+# driver scrive nella configurazione MCP della CLI e cancella a fine corsa. L'unico strumento
+# e' `approve`, ed e' un confine di sicurezza: nega per difetto.
+
+AGENT_RPC_PATH = "/api/agenti-esterni/rpc"
+APPROVE_MAX = 8000  # oltre, la richiesta non si mostra intera: si nega, mai a meta'
+ALERT_MAX = 200
+
+APPROVE: dict = {
+    "name": "approve",
+    "description": (
+        "Chiede al capo di Ryzhuk OS il permesso di usare uno strumento. Risponde "
+        "con behavior allow o deny."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "tool_name": {"type": "string"},
+            "input": {"type": "object"},
+            "tool_use_id": {"type": "string"},
+        },
+        "required": ["tool_name", "input"],
+    },
+}
+
+
+def _decision(payload: dict) -> dict:
+    return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]}
+
+
+def _deny(message: str) -> dict:
+    return _decision({"behavior": "deny", "message": message})
+
+
+def approve(token: str, arguments: object) -> dict:
+    """Allow solo con l'ok del pannello per questa corsa; ogni altro caso e' deny."""
+    found = external_agent_driver.binding(token)
+    if found is None:
+        return _deny("corsa sconosciuta o finita: nessuna approvazione")
+    gate, agent = found.gate, found.agent
+    try:
+        if not isinstance(arguments, dict):
+            return _deny("richiesta non valida: nessuna approvazione")
+        name, tool_input = arguments.get("tool_name"), arguments.get("input")
+        if not isinstance(name, str) or not 0 < len(name.strip()) <= 200:
+            return _deny("richiesta senza nome dello strumento: nessuna approvazione")
+        if not isinstance(tool_input, dict):
+            return _deny("richiesta senza argomenti leggibili: nessuna approvazione")
+        name = name.strip()
+        stopped = external_agent_driver.halted(gate, agent)
+        if stopped:
+            return _deny(stopped)
+        shown = json.dumps(tool_input, ensure_ascii=False, sort_keys=True, default=str)
+        detail = external_agent_env.redact(f"{name} {shown}", found.secrets)
+        if len(detail) > APPROVE_MAX:
+            return _deny(
+                f"richiesta troppo lunga per un'approvazione (oltre {APPROVE_MAX} caratteri): "
+                "dividila in passi piu' piccoli"
+            )
+        alert = detail if len(detail) <= ALERT_MAX else detail[:ALERT_MAX] + "…"
+        gate.check(agent, external_agent_driver.TOOL_KEY, detail, subkey=name, alert_detail=alert)
+        stopped = external_agent_driver.halted(gate, agent)
+        if stopped:
+            return _deny(stopped)
+    except Denied as denied:
+        return _deny(str(denied))
+    except Exception:  # noqa: BLE001 - confine di sicurezza: un guasto e' un no
+        return _deny("errore durante l'approvazione: nessuna approvazione")
+    return _decision({"behavior": "allow", "updatedInput": tool_input})
+
+
+def agent_rpc(token: str, body: object) -> tuple[dict, int]:
+    """Una richiesta JSON-RPC della CLI esterna: (risposta, stato HTTP)."""
+    if not isinstance(body, dict):
+        return {
+            "jsonrpc": "2.0",
+            "id": None,
+            "error": {"code": -32600, "message": "non valida"},
+        }, 400
+    call_id = body.get("id")
+    method = str(body.get("method") or "")
+    params = body.get("params") if isinstance(body.get("params"), dict) else {}
+
+    def _answer(result: dict) -> tuple[dict, int]:
+        return {"jsonrpc": "2.0", "id": call_id, "result": result}, 200
+
+    def _error(code: int, message: str) -> tuple[dict, int]:
+        return {"jsonrpc": "2.0", "id": call_id, "error": {"code": code, "message": message}}, 200
+
+    if external_agent_driver.binding(token) is None:
+        return _error(-32001, "corsa sconosciuta o finita")
+    if method.startswith("notifications/"):
+        return {}, 202
+    if method == "ping":
+        return _answer({})
+    if method == "initialize":
+        wanted = params.get("protocolVersion")
+        return _answer(
+            {
+                "protocolVersion": wanted if isinstance(wanted, str) and wanted else VERSION,
+                "serverInfo": SERVER_INFO,
+                "capabilities": {"tools": {}},
+            }
+        )
+    if method == "tools/list":
+        return _answer({"tools": [APPROVE]})
+    if method == "tools/call":
+        if params.get("name") != "approve":
+            return _error(-32602, "strumento sconosciuto: qui c'e' solo approve")
+        return _answer(approve(token, params.get("arguments")))
+    return _error(-32601, f"metodo sconosciuto: {method[:60]}")

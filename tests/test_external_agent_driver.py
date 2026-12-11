@@ -1,0 +1,441 @@
+"""S16b: il driver degli agenti esterni (piano plancia e squadra, sez. 2bis, criteri 4, 6 e 15).
+
+Una `claude` finta (`tests/fakes/fake_claude.py`) nel PATH di prova: chiede `approve` sulla rotta
+locale, scrive nella sua copia del progetto, spende finche' la riserva non finisce. Nessuna CLI
+vera, nessuna rete fuori da 127.0.0.1, nessun dato reale.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from ryzhuk_os import (
+    cost_governor,
+    enclosure,
+    external_agent_driver,
+    mcp_server,
+    permissions,
+    sandbox,
+)
+from ryzhuk_os.external_agent_driver import DriverError
+from ryzhuk_os.external_agent_stream import StreamReader
+from ryzhuk_os.gate import Gate
+from ryzhuk_os.store import Store
+
+FINTA = Path(__file__).parent / "fakes" / "fake_claude.py"
+SEGRETO = "sk-ant-finta-dal-vault-22222222222222222222"
+API = {"accessMode": "api_key", "costCounter": "max-budget-usd", "budgetUsd": 0.5}
+
+
+class _Approvazioni(BaseHTTPRequestHandler):
+    def do_POST(self) -> None:  # noqa: N802 - nome di http.server
+        length = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(length) or b"{}")
+        token = self.headers.get(external_agent_driver.RUN_HEADER) or ""
+        payload, status = mcp_server.agent_rpc(token, body)
+        data = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *_args) -> None:
+        return
+
+
+@pytest.fixture
+def banco(tmp_path, monkeypatch):
+    """Progetto, `claude` finta nel PATH, pannello con archivio e rotta di `approve`."""
+    monkeypatch.setattr(enclosure, "ROOT", tmp_path / "plancia")
+    monkeypatch.setattr(enclosure, "_base", lambda: tmp_path / "recinto")
+    monkeypatch.setattr(sandbox, "available", lambda: False)
+    bin_dir, progetto = tmp_path / "bin", tmp_path / "progetto"
+    bin_dir.mkdir()
+    progetto.mkdir()
+    (progetto / "leggimi.txt").write_text("progetto del capo\n", encoding="utf-8")
+    if os.name == "nt":
+        (bin_dir / "claude.bat").write_text(f'@"{sys.executable}" "{FINTA}" %*\r\n')
+    else:
+        lanciatore = bin_dir / "claude"
+        lanciatore.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FINTA}" "$@"\n')
+        lanciatore.chmod(0o755)
+    keep = os.path.join(os.environ.get("SystemRoot", ""), "System32") if os.name == "nt" else ""
+    monkeypatch.setenv(
+        "PATH", os.pathsep.join(p for p in [str(bin_dir), keep, "/usr/bin", "/bin"] if p)
+    )
+    store = Store(tmp_path / "archivio" / "hub.sqlite3")
+    gate = Gate(store, lambda _event: None)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Approvazioni)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}{mcp_server.AGENT_RPC_PATH}"
+    external_agent_driver.install(approvals_url=url)
+    enclosure.install()
+    yield {"progetto": progetto, "gate": gate, "store": store, "recinto": tmp_path / "recinto"}
+    external_agent_driver.install(approvals_url="")
+    enclosure.install()
+    server.shutdown()
+    server.server_close()
+
+
+def _agente(progetto: Path, **external) -> dict:
+    params = {"command": "claude", "cwd": str(progetto), "timeoutSeconds": 60}
+    if external:
+        params["external"] = external
+    return {"id": "e1", "name": "Esterno", "kind": "terminal", "params": params}
+
+
+def _corri(banco, prompt: str, agent: dict | None = None, reservation=None, secret: str = ""):
+    agent = agent or _agente(banco["progetto"])
+    chunks: list = []
+
+    def emit(text, kind="text"):
+        chunks.append((kind, text))
+
+    with external_agent_driver.working(banco["gate"], reservation):
+        usage = external_agent_driver.run_cli(agent, secret, prompt, ["claude"], emit)
+    return usage, chunks
+
+
+def _impronta(cartella: Path) -> str:
+    h = hashlib.sha256()
+    for path in sorted(cartella.rglob("*")):
+        if path.is_file():
+            h.update(str(path.relative_to(cartella)).encode())
+            h.update(path.read_bytes())
+    return h.hexdigest()
+
+
+def _visto(banco) -> dict:
+    found = list(banco["recinto"].rglob("visto.json"))
+    assert len(found) == 1, found
+    return json.loads(found[0].read_text(encoding="utf-8"))
+
+
+def _righe(store: Store, azione: str) -> list[dict]:
+    return [r for r in store.ledger.read(limit=100) if r.get("action") == azione]
+
+
+def _rispondi(gate: Gate, approvato: bool, controlla=lambda: None) -> threading.Thread:
+    def corri() -> None:
+        fine = time.monotonic() + 20
+        while time.monotonic() < fine:
+            attesa = gate.waiting()
+            if attesa:
+                controlla()
+                gate.answer(attesa[0]["id"], approvato)
+                return
+            time.sleep(0.02)
+
+    filo = threading.Thread(target=corri, daemon=True)
+    filo.start()
+    return filo
+
+
+# -- approve -------------------------------------------------------------------
+
+
+def test_approve_chiede_al_capo_e_la_decisione_e_nel_registro(banco):
+    store, gate, progetto = banco["store"], banco["gate"], banco["progetto"]
+    store.set_setting(f"cap.{external_agent_driver.TOOL_KEY}", permissions.ASK)
+    prima = _impronta(progetto)
+    viste: list = []
+    filo = _rispondi(gate, True, lambda: viste.append(_impronta(progetto)))
+    usage, chunks = _corri(banco, "APPROVA la scrittura")
+    filo.join(timeout=5)
+    testo = "".join(t for k, t in chunks if k == "text")
+    assert "decisione: allow" in testo
+    # il checkout non cambia prima dell'ok, ne' dopo: la CLI scrive nella sua copia
+    assert viste == [prima] and _impronta(progetto) == prima
+    assert list(banco["recinto"].rglob("approvato.txt"))
+    assert not (progetto / "approvato.txt").exists()
+    strumenti = _righe(store, external_agent_driver.TOOL_KEY)
+    # la risposta del capo e l'esito del controllo: entrambi nel registro firmato
+    assert sorted(r["outcome"] for r in strumenti) == ["approvato", "approvato dal capo"]
+    assert all("Write" in r["detail"] for r in strumenti)
+    avvio = _righe(store, external_agent_driver.START_KEY)
+    assert [r["outcome"] for r in avvio] == ["fatto"]
+    assert usage["sessionId"] == "sess-finta-1" and usage["tokensOut"] == 50
+
+
+def test_approve_negato_dal_capo_la_cli_non_scrive(banco):
+    store, gate = banco["store"], banco["gate"]
+    store.set_setting(f"cap.{external_agent_driver.TOOL_KEY}", permissions.ASK)
+    filo = _rispondi(gate, False)
+    _usage, chunks = _corri(banco, "APPROVA la scrittura")
+    filo.join(timeout=5)
+    assert "decisione: deny" in "".join(t for _k, t in chunks)
+    assert not list(banco["recinto"].rglob("approvato.txt"))
+    esiti = sorted(r["outcome"] for r in _righe(store, external_agent_driver.TOOL_KEY))
+    assert esiti == ["negato", "negato dal capo"]
+
+
+def _decisione(risposta: dict) -> dict:
+    return json.loads(risposta["content"][0]["text"])
+
+
+@pytest.mark.parametrize(
+    "argomenti",
+    [
+        None,
+        [],
+        "x",
+        {},
+        {"tool_name": "", "input": {}},
+        {"tool_name": "Write"},
+        {"tool_name": "Write", "input": "testo"},
+        {"tool_name": "W" * 300, "input": {}},
+    ],
+)
+def test_approve_nega_per_difetto_input_malformato(banco, argomenti):
+    store = banco["store"]
+    store.set_setting(f"cap.{external_agent_driver.TOOL_KEY}", permissions.ON)
+    token = external_agent_driver.bind({"id": "e1"}, banco["gate"], "r1")
+    try:
+        assert _decisione(mcp_server.approve(token, argomenti))["behavior"] == "deny"
+    finally:
+        external_agent_driver.unbind(token)
+    assert _righe(store, external_agent_driver.TOOL_KEY) == []
+
+
+def test_approve_gettone_sconosciuto_o_scaduto(banco):
+    banco["store"].set_setting(f"cap.{external_agent_driver.TOOL_KEY}", permissions.ON)
+    richiesta = {"tool_name": "Bash", "input": {"command": "ls"}}
+    for token in ("", "inventato", None):
+        assert _decisione(mcp_server.approve(token, richiesta))["behavior"] == "deny"
+    token = external_agent_driver.bind({"id": "e1"}, banco["gate"], "r1")
+    assert _decisione(mcp_server.approve(token, richiesta))["behavior"] == "allow"
+    external_agent_driver.unbind(token)
+    assert _decisione(mcp_server.approve(token, richiesta))["behavior"] == "deny"
+    payload, _status = mcp_server.agent_rpc(token, {"id": 1, "method": "tools/list"})
+    assert "error" in payload
+
+
+def test_approve_agente_in_pausa_o_freno_nega_senza_chiedere(banco):
+    gate, store = banco["gate"], banco["store"]
+    store.set_setting(f"cap.{external_agent_driver.TOOL_KEY}", permissions.ON)
+    token = external_agent_driver.bind({"id": "e1"}, gate, "r1")
+    richiesta = {"tool_name": "Bash", "input": {"command": "ls"}}
+    try:
+        gate.agent_paused = lambda agent_id: agent_id == "e1"
+        assert _decisione(mcp_server.approve(token, richiesta))["behavior"] == "deny"
+        gate.agent_paused = lambda agent_id: False
+        store.set_setting("pausa", True)
+        assert _decisione(mcp_server.approve(token, richiesta))["behavior"] == "deny"
+    finally:
+        external_agent_driver.unbind(token)
+    assert _righe(store, external_agent_driver.TOOL_KEY) == []
+
+
+def test_approve_un_guasto_e_un_no(banco, monkeypatch):
+    token = external_agent_driver.bind({"id": "e1"}, banco["gate"], "r1")
+
+    def rotto(*_a, **_k):
+        raise OSError("disco pieno")
+
+    monkeypatch.setattr(banco["gate"], "check", rotto)
+    try:
+        risposta = _decisione(mcp_server.approve(token, {"tool_name": "Bash", "input": {}}))
+    finally:
+        external_agent_driver.unbind(token)
+    assert risposta["behavior"] == "deny" and "OSError" not in risposta["message"]
+
+
+def test_approve_non_scrive_segreti_nel_registro(banco):
+    store = banco["store"]
+    store.set_setting(f"cap.{external_agent_driver.TOOL_KEY}", permissions.ON)
+    token = external_agent_driver.bind({"id": "e1"}, banco["gate"], "r1", (SEGRETO,))
+    comando = f"curl -H 'x-api-key: {SEGRETO}' https://api.example && echo ghp_{'a' * 36}"
+    sha = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    try:
+        mcp_server.approve(token, {"tool_name": "Bash", "input": {"command": comando, "h": sha}})
+    finally:
+        external_agent_driver.unbind(token)
+    dettaglio = _righe(store, external_agent_driver.TOOL_KEY)[0]["detail"]
+    assert SEGRETO not in dettaglio and "ghp_" not in dettaglio
+    assert sha in dettaglio
+
+
+def test_rotta_rpc_solo_approve(banco):
+    token = external_agent_driver.bind({"id": "e1"}, banco["gate"], "r1")
+    try:
+        lista, _ = mcp_server.agent_rpc(token, {"id": 1, "method": "tools/list"})
+        assert [t["name"] for t in lista["result"]["tools"]] == ["approve"]
+        altro, _ = mcp_server.agent_rpc(
+            token, {"id": 2, "method": "tools/call", "params": {"name": "invia_a_agente"}}
+        )
+        assert "error" in altro
+        _vuoto, stato = mcp_server.agent_rpc(token, {"method": "notifications/initialized"})
+        assert stato == 202
+        _x, stato = mcp_server.agent_rpc(token, "non json")
+        assert stato == 400
+    finally:
+        external_agent_driver.unbind(token)
+
+
+# -- avvio ---------------------------------------------------------------------
+
+
+def test_avvio_argomenti_di_claude_e_ambiente_in_abbonamento(banco):
+    _corri(banco, "lavora")
+    visto = _visto(banco)
+    argv = visto["argv"]
+    assert "-p" in argv
+    assert argv[argv.index("--output-format") + 1] == "stream-json"
+    assert argv[argv.index("--permission-prompt-tool") + 1] == "mcp__ryzhuk__approve"
+    assert "--strict-mcp-config" in argv and "--max-budget-usd" not in argv
+    assert visto["stdin"] == "lavora" and "lavora" not in argv
+    assert not any(k.endswith("_API_KEY") for k in visto["env"])
+    # la configurazione MCP con il gettone non resta dopo la corsa
+    assert not list(banco["recinto"].rglob("*.mcp.json"))
+    assert Path(visto["cwd"]).resolve() != banco["progetto"].resolve()
+
+
+def test_avvio_negato_dal_permesso_niente_copia_ne_processo(banco):
+    store = banco["store"]
+    store.set_setting(f"cap.{external_agent_driver.START_KEY}", permissions.OFF)
+    with pytest.raises(DriverError, match="concesso"):
+        _corri(banco, "lavora")
+    assert not list(banco["recinto"].rglob("visto.json"))
+    assert [r["outcome"] for r in _righe(store, external_agent_driver.START_KEY)] == ["rifiutato"]
+
+
+def test_senza_pannello_non_parte(banco):
+    with pytest.raises(DriverError, match="plancia"):
+        external_agent_driver.run_cli(_agente(banco["progetto"]), "", "x", ["claude"], print)
+
+
+def test_freno_tirato_prima_dell_avvio(banco):
+    banco["store"].set_setting("pausa", True)
+    with pytest.raises(DriverError, match="freno"):
+        _corri(banco, "lavora")
+    assert _righe(banco["store"], external_agent_driver.START_KEY) == []
+
+
+def test_chiave_api_solo_nell_ambiente_e_tetto_negli_argomenti(banco):
+    agent = _agente(banco["progetto"], **API)
+    riserva = _riserva(banco, agent)
+    _corri(banco, "lavora", agent=agent, reservation=riserva, secret=SEGRETO)
+    visto = _visto(banco)
+    assert visto["env"].get("ANTHROPIC_API_KEY") == SEGRETO
+    assert not any(SEGRETO in a for a in visto["argv"])
+    assert visto["argv"][visto["argv"].index("--max-budget-usd") + 1] == "0.5000"
+    cost_governor.release(riserva)
+
+
+def test_chiave_api_senza_riserva_non_parte(banco):
+    agent = _agente(banco["progetto"], **API)
+    with pytest.raises(DriverError, match="riserva"):
+        _corri(banco, "lavora", agent=agent, secret=SEGRETO)
+    assert not list(banco["recinto"].rglob("visto.json"))
+
+
+@pytest.mark.parametrize(
+    "opzione", ["--dangerously-skip-permissions", "--permission-mode", "--mcp-config=x.json"]
+)
+def test_opzioni_che_saltano_approve_rifiutate(opzione):
+    with pytest.raises(DriverError, match="plancia"):
+        external_agent_driver.claude_argv(["claude", opzione])
+
+
+def test_ripresa_di_sessione_controllata():
+    argv = external_agent_driver.claude_argv(["claude"], resume="sess-finta-1")
+    assert argv[-2:] == ["--resume", "sess-finta-1"]
+    with pytest.raises(DriverError, match="sessione"):
+        external_agent_driver.claude_argv(["claude"], resume="a; rm -rf /")
+
+
+# -- tetto, freno, albero dei processi ------------------------------------------
+
+
+def _riserva(banco, agent: dict):
+    riserva = external_agent_driver.reserve(banco["store"], agent)
+    assert riserva is not None and riserva.decision == "allow", riserva
+    return riserva
+
+
+def test_ucciso_al_tetto_e_spesa_registrata_una_volta(banco):
+    agent = _agente(banco["progetto"], **API)
+    riserva = _riserva(banco, agent)
+    inizio = time.monotonic()
+    with pytest.raises(DriverError, match="riserva esaurita"):
+        _corri(banco, "SPENDI tutto", agent=agent, reservation=riserva, secret=SEGRETO)
+    assert time.monotonic() - inizio < 15  # la finta spenderebbe per 20 secondi
+    # l'hub chiude la riserva una volta sola, con la stima (la chiamata e' fallita)
+    cost_governor.settle(riserva, None, entry_id="m-tetto")
+    with pytest.raises(cost_governor.CostGateError):
+        cost_governor.settle(riserva, None, entry_id="m-tetto-2")
+
+
+def _vivo(pid: int) -> bool:
+    if os.name == "nt":
+        uscita = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True
+        ).stdout
+        return str(pid) in uscita
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def test_freno_durante_la_corsa_uccide_tutto_l_albero(banco):
+    store = banco["store"]
+
+    def tira_il_freno() -> None:
+        fine = time.monotonic() + 20
+        while time.monotonic() < fine:
+            if list(banco["recinto"].rglob("figlio.pid")):
+                store.set_setting("pausa", True)
+                return
+            time.sleep(0.05)
+
+    filo = threading.Thread(target=tira_il_freno, daemon=True)
+    filo.start()
+    inizio = time.monotonic()
+    with pytest.raises(DriverError, match="freno"):
+        _corri(banco, "ASPETTA il freno")
+    filo.join(timeout=5)
+    assert time.monotonic() - inizio < 20
+    pid = int(next(banco["recinto"].rglob("figlio.pid")).read_text())
+    fine = time.monotonic() + 5
+    while _vivo(pid) and time.monotonic() < fine:
+        time.sleep(0.1)
+    assert not _vivo(pid)
+
+
+# -- lettura dello stream ----------------------------------------------------------
+
+
+def test_tipo_sconosciuto_segnalato_non_saltato_in_silenzio(banco):
+    _usage, chunks = _corri(banco, "NUOVO tipo")
+    tracce = [t for k, t in chunks if k == "trace"]
+    assert any("tipo_del_futuro" in t for t in tracce)
+
+
+def test_errore_del_risultato_diventa_errore_della_corsa(banco):
+    with pytest.raises(DriverError, match="errore finto del modello"):
+        _corri(banco, "FALLISCI")
+
+
+def test_lettore_valori_vuoti_e_righe_strane():
+    letto: list = []
+    lettore = StreamReader()
+    for riga in ("", "   ", "testo semplice", "[1, 2]", '{"type": "assistant"}', "{}"):
+        lettore.feed_line(riga, lambda *a: letto.append(a))
+    assert lettore.usage()["tokensIn"] == 0 and lettore.spent_usd() == 0
+    assert ("testo semplice\n",) in letto
