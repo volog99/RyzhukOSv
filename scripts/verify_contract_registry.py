@@ -18,6 +18,7 @@ import sys
 REGISTRY_DOC = pathlib.Path(".cline/memory/contract-registry.md")
 SERVER = pathlib.Path("ryzhuk_os/server.py")
 CONTRACT_MODULES = (
+    "agent_session",
     "artifacts",
     "behavior",
     "bridge",
@@ -29,12 +30,14 @@ CONTRACT_MODULES = (
     "desktop_actions",
     "division_bundle",
     "dogfood",
+    "environment",
     "event_envelope",
     "events",
     "failure_memory",
     "graph",
     "handoff",
     "improvement",
+    "manager_decision",
     "model_management",
     "models",
     "motore",

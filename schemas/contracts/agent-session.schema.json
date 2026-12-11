@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.agent_session",
+  "title": "Sessione di un agente",
+  "description": "Forma su filo di `AgentSession` (spec ambienti e sessioni, sezione 3), da `ryzhuk_os/contracts/agent_session.py`. Costo cumulativo, sempre in euro. Le regole che legano piu' campi (agente interno solo col trasporto interno; paused con pauseMode turn, frozen con freeze) le fa rispettare la classe; i passaggi di stato la tabella `SESSION_TRANSITIONS`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "sessionId",
+    "envId",
+    "agentKind",
+    "agentId",
+    "transport",
+    "nativeSessionId",
+    "terminalId",
+    "state",
+    "pauseMode",
+    "priority",
+    "foreground",
+    "startedAt",
+    "lastEventAt",
+    "cost",
+    "budgetEur",
+    "budgetTurns",
+    "budgetMinutes",
+    "stopReason",
+    "schemaVersion"
+  ],
+  "properties": {
+    "sessionId": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "envId": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "agentKind": {
+      "enum": [
+        "internal",
+        "claude-code",
+        "codex",
+        "cline",
+        "goose",
+        "openhands"
+      ]
+    },
+    "agentId": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "transport": {
+      "enum": [
+        "internal",
+        "acp",
+        "pty"
+      ]
+    },
+    "nativeSessionId": {
+      "type": "string"
+    },
+    "terminalId": {
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "queued",
+        "starting",
+        "running",
+        "paused",
+        "frozen",
+        "stopping",
+        "stopped",
+        "failed",
+        "resumable",
+        "closed"
+      ]
+    },
+    "pauseMode": {
+      "enum": [
+        "",
+        "turn",
+        "freeze"
+      ]
+    },
+    "priority": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "foreground": {
+      "type": "boolean"
+    },
+    "startedAt": {
+      "type": "string"
+    },
+    "lastEventAt": {
+      "type": "string"
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tokensIn",
+        "tokensOut",
+        "eur",
+        "source"
+      ],
+      "properties": {
+        "tokensIn": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokensOut": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "eur": {
+          "type": "number",
+          "minimum": 0
+        },
+        "source": {
+          "enum": [
+            "reported",
+            "estimated"
+          ]
+        }
+      }
+    },
+    "budgetEur": {
+      "type": "number",
+      "minimum": 0
+    },
+    "budgetTurns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "budgetMinutes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "stopReason": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

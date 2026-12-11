@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.environment",
+  "title": "Ambiente di lavoro",
+  "description": "Forma su filo di `Environment` (spec ambienti e sessioni, sezione 3), da `ryzhuk_os/contracts/environment.py`. `secretRefs` contiene solo nomi del broker, mai valori; `containerSpec` segue il formato devcontainer.json. I passaggi di stato li controlla la tabella `ENV_TRANSITIONS`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "envId",
+    "name",
+    "root",
+    "projectId",
+    "worktreePath",
+    "branch",
+    "baseRef",
+    "isolation",
+    "containerSpec",
+    "tools",
+    "secretRefs",
+    "capabilities",
+    "network",
+    "state",
+    "createdAt",
+    "updatedAt",
+    "fingerprint",
+    "schemaVersion"
+  ],
+  "properties": {
+    "envId": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "root": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "projectId": {
+      "type": "string"
+    },
+    "worktreePath": {
+      "type": "string"
+    },
+    "branch": {
+      "type": "string"
+    },
+    "baseRef": {
+      "type": "string"
+    },
+    "isolation": {
+      "enum": [
+        "enclosure",
+        "container"
+      ]
+    },
+    "containerSpec": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "image"
+          ],
+          "properties": {
+            "image": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "mounts": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            },
+            "containerEnv": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Z_][A-Z0-9_]*$"
+              }
+            },
+            "forwardPorts": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              }
+            },
+            "postCreateCommand": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "secretRefs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$",
+        "not": {
+          "pattern": "^(sk-|ghp_|gho_|ghs_|ghu_|github_pat_|xox|AKIA|AIza|glpat-)"
+        }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "network": {
+      "enum": [
+        "none",
+        "allowlist"
+      ]
+    },
+    "state": {
+      "enum": [
+        "creating",
+        "ready",
+        "in_use",
+        "broken",
+        "archived",
+        "deleted"
+      ]
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "updatedAt": {
+      "type": "string"
+    },
+    "fingerprint": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

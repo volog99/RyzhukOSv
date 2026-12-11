@@ -501,6 +501,9 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.motore_proposta_miglioramento | motore-proposta-miglioramento | PropostaMiglioramento | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
 | rz.data.motore_dichiarazione | motore-dichiarazione | Dichiarazione | ryzhuk_os/contracts/motore.py | 1 | implemented | codec (plugin del motore, `motore/protocollo.py`) |
 | rz.data.motore_esito | motore-esito | Esito | ryzhuk_os/contracts/motore.py | 1 | implemented | codec (plugin del motore, `motore/protocollo.py`) |
+| rz.data.environment | environment | Environment | ryzhuk_os/contracts/environment.py | 1 | implemented | codec, `_campi` (tabella `ENV_TRANSITIONS`, `check_transition`); fuori da `contracts/__init__.py` (AS0) |
+| rz.data.agent_session | agent-session | AgentSession | ryzhuk_os/contracts/agent_session.py | 1 | implemented | codec, `_campi` (tabella `SESSION_TRANSITIONS`); costo in euro (AS0) |
+| rz.data.manager_decision | manager-decision | ManagerDecision | ryzhuk_os/contracts/manager_decision.py | 1 | implemented | codec, `_campi`; regole R1-R8 del gestore (AS0) |
 
 Totale: **49 contratti** — 49 entry in `_REGISTRY`, 49 ID distinti (46 chiamate
 `register_contract` esplicite su `ryzhuk_os/contracts/` più i 3 tipi registrati dal
@@ -515,7 +518,8 @@ ciclo `for _cls in (...)` di `model_management.py`: `capability-profile`,
 (S03, `contracts/squad.py`); `bridge-request`, `bridge-response` (S05, `contracts/bridge.py`);
 `board-post` (S12, `contracts/channel.py`). Nuovi dell'11/12: i 12 tipi `motore-*`
 (MZ0a, `contracts/motore.py`, versione intera `1`; il modulo non entra in `contracts/__init__.py`
-e si carica con `scripts/verify_contract_registry.py`).
+e si carica con `scripts/verify_contract_registry.py`); `environment`, `agent-session`,
+`manager-decision` (AS0, ambienti e sessioni, versione intera `1`, anch'essi fuori da `contracts/__init__.py`).
 Il totale sopra e' storico: al 09/12, con S12, `python -m scripts.verify_contract_registry`
 conta 69/69 contratti fra registro e runtime (il numero vero lo da' sempre lo script).
 
