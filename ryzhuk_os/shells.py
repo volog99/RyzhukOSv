@@ -146,9 +146,9 @@ def _git_bash(which: Which, environ: Mapping[str, str]) -> str | None:
     if local:
         candidates.append(ntpath.join(local, "Programs", "Git", "bin", "bash.exe"))
     git = _search(which, "git.exe", environ, True)
-    root = _git_root(git) if git else None
-    if root:
-        candidates.append(ntpath.join(root, "bin", "bash.exe"))
+    git_root = _git_root(git) if git else None
+    if git_root:
+        candidates.append(ntpath.join(git_root, "bin", "bash.exe"))
     for candidate in candidates:
         found = _checked(which, candidate, True)
         if found and not _in_windows_system_dir(found):
