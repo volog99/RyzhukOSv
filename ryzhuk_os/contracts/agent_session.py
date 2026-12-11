@@ -63,14 +63,17 @@ class SessionState(str, Enum):
     FAILED = "failed"
     RESUMABLE = "resumable"
     CLOSED = "closed"
+    # R8: quota del provider esaurita; il valore resta in italiano come nella spec
+    QUOTA_EXHAUSTED = "quota_esaurita"
 
 
 S = SessionState
 SESSION_TRANSITIONS: dict[SessionState, frozenset[SessionState]] = {
-    S.QUEUED: frozenset({S.STARTING}),
-    S.STARTING: frozenset({S.RUNNING}),
-    S.RUNNING: frozenset({S.PAUSED, S.FROZEN, S.STOPPING, S.FAILED}),
-    S.PAUSED: frozenset({S.RUNNING, S.STOPPING}),
+    S.QUEUED: frozenset({S.STARTING, S.CLOSED}),
+    S.STARTING: frozenset({S.RUNNING, S.FAILED}),
+    S.RUNNING: frozenset({S.PAUSED, S.FROZEN, S.STOPPING, S.FAILED, S.QUOTA_EXHAUSTED}),
+    S.PAUSED: frozenset({S.RUNNING, S.STOPPING, S.QUEUED}),
+    S.QUOTA_EXHAUSTED: frozenset({S.QUEUED}),
     S.FROZEN: frozenset({S.RUNNING, S.STOPPING}),
     S.STOPPING: frozenset({S.STOPPED}),
     S.STOPPED: frozenset({S.RESUMABLE, S.CLOSED}),
