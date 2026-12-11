@@ -148,5 +148,11 @@ Regole Grave o Critico del registro (`docs/ottimizzazione/errori.md`) che nessun
 rispettare; le altre citano nel registro il test, il lint o lo script che le controlla.
 - Ogni modifica a `scripts/controlli_pr.py` o a `scripts/unisci-tappa.sh` (il controllo delle unioni) ha una
   revisione indipendente prima dell'unione.
+- Un brief che fa cancellare o svuotare dati nomina tabella e colonna, non una riga di file; l'esecutore verifica con
+  grep e `git log -S` prima di scrivere (errori-segreti-ganci 1).
+- Una correzione va a una sola sessione alla volta: `scripts/commit.sh` unisce con `-s ours` anche un commit
+  remoto che non è in `origin/main` e lo scarta in silenzio (errori-s15b 6; correzione da approvare dal capo).
+- Nel registro una voce Grave o Critico cita il suo test, script o hook dopo «Controllo:», oppure scrive «Nessun
+  controllo» col motivo e si cita qui come «errori-<tappa> <n>»: lo verifica `scripts/controlla_errori.py`.
 - Gli hook di `.claude/hooks/` valgono solo in Claude Code. Con un altro assistente le stesse regole si seguono a
   mano; l'elenco è in cima a `bash_guard.py` e `stop_guard.py`.

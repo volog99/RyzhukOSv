@@ -36,7 +36,7 @@ simboli), i file da non toccare. Tutte le regole fisse sono qui; non chiedere di
   l'output ridotto, non intero.
 - Push solo a fine giro di lavoro (test locale del file toccato verde, lint pulito), mai a ogni commit.
 - Prima del push, se cambiano file Python di `ryzhuk_os/`: `python -m pytest tests/test_egress_choke.py -q`. mypy lo
-  esegue solo la CI (l'hook lo ferma in locale): nel codice nuovo, anche in `scripts/`, tipi espliciti (liste e
+  esegue la CI (l'hook lo ferma in locale; nel cloud lo lancia anche `.githooks/pre-push`): nel codice nuovo, anche in `scripts/`, tipi espliciti (liste e
   dizionari vuoti annotati, niente nome riusato con un tipo diverso, tipi di ritorno coerenti, `isinstance` su una
   variabile e non su un secondo `.get()`), le cause dei rossi mypy passati (errori 34, 70, 93).
 - Log e artefatti CI: mai Read sopra i 30 KB (l'hook lo ferma); `scripts/rossi-ci.sh <pr|run>` stampa solo i rossi
@@ -48,6 +48,8 @@ simboli), i file da non toccare. Tutte le regole fisse sono qui; non chiedere di
   senza nomi di eccezioni. Solo dati finti; test senza rete e senza token (modelli finti).
 - Commit piccoli con `scripts/commit.sh`, titolo in italiano, con il trailer del modello che stai usando davvero:
   `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` oppure `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+- Testo con barre rovesciate o più righe di codice (script, test, sostituzioni): Write o Edit su un file, mai
+  heredoc o `python - <<EOF` (il testo si rompe o il comando viene rifiutato: errori 5, 21, 32, 42, 67).
 - Stesso rosso 2 volte con correzioni equivalenti: stop e debug sistematico. Due giri senza un test verde in più o
   un commit: scrivi cosa blocca e cambia approccio.
 - Errori nuovi, con regola e gravità: `docs/ottimizzazione/errori-<tappa>.md` (colonne di `errori.md`, numero
