@@ -13,7 +13,6 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
-from ryzhuk_os.motore.ripresa import EsitoRipresa, recover
 
 from ryzhuk_os import mission as mission_module
 from ryzhuk_os import permissions
@@ -28,6 +27,7 @@ from ryzhuk_os.contracts.workflow import WorkflowCheckpoint
 from ryzhuk_os.durable_execution import GovernedRecovery, resume_decision
 from ryzhuk_os.gate import Gate
 from ryzhuk_os.long_running_runtime import DurableFact, ResumePacket
+from ryzhuk_os.motore.ripresa import EsitoRipresa, recover
 from ryzhuk_os.permissions import ASK, ON, Actor
 from ryzhuk_os.store import Store
 
