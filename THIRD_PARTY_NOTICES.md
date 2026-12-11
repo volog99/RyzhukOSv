@@ -61,6 +61,7 @@ provenienza e sha256 nel `PROVENANCE.txt` di ciascuna cartella.
 | Componente | Versione | Licenza | Sorgente |
 |---|---|---|---|
 | cytoscape.js | 3.34.3 | MIT | https://github.com/cytoscape/cytoscape.js |
+| CodeMirror 6 con `@codemirror/merge` (elenco dei pacchetti in `codemirror/PROVENANCE.txt`) | 6.13.0 | MIT | https://github.com/codemirror/merge |
 
 ## Programmi esterni / External programs
 
