@@ -281,6 +281,15 @@ def test_tick_rifiuta_domain_e_nomi(chiave):
         ConnectionTick.from_dict(catene)
 
 
+@pytest.mark.parametrize("valore", [5, True, "x", {"a": 1}])
+def test_tick_elenchi_non_validi(valore):
+    for chiave in ("edges", "chains"):
+        dati = tick().to_dict()
+        dati[chiave] = valore
+        with pytest.raises(ContractValidationError):
+            ConnectionTick.from_dict(dati)
+
+
 def test_tick_porta_solo_numeri_e_id():
     dati = tick().to_dict()
     for arco_ in dati["edges"]:

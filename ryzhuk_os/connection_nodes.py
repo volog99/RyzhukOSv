@@ -202,7 +202,7 @@ def node_for(exit_id: str, instance: str = "") -> str:
     if prefisso is not None:
         if not instance:
             raise ValueError(f"l'uscita {exit_id} vuole l'istanza (provider o connettore)")
-        if exit_id == "A1" and instance == "ollama":
+        if exit_id == "A1" and instance.strip().lower() == "ollama":
             return "ollama"
         return instance_id(prefisso, instance)
     try:

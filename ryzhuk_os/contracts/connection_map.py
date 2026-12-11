@@ -317,7 +317,10 @@ class ConnectionTick(Contratto):
         # va a tutti gli abbonati, anche non amministratori (spec §5)
         _solo_chiavi_note(cls, data)
         for chiave, interno in (("edges", ConnectionEdge), ("chains", ConnectionChain)):
-            for elemento in data.get(chiave) or ():
+            elementi = data.get(chiave) or ()
+            if isinstance(elementi, (str, bytes)) or not isinstance(elementi, (list, tuple)):
+                raise errore(f"{chiave}: serve un elenco")
+            for elemento in elementi:
                 _solo_chiavi_note(interno, elemento)
         return super().from_dict(data)
 

@@ -89,6 +89,7 @@ def test_gruppi_id_e_descrizioni():
     ("uscita", "istanza", "atteso"),
     [
         ("A1", "ollama", "ollama"),
+        ("A1", " Ollama ", "ollama"),
         ("A1", "anthropic", "provider:anthropic"),
         ("A5", "deepseek", "provider:deepseek"),
         ("A6", "openai", "provider:openai"),
