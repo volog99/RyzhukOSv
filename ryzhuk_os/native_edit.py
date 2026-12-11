@@ -12,6 +12,7 @@ import difflib
 import hashlib
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -379,10 +380,18 @@ class NativeEditor:
         )
 
     def apply(
-        self, proposal: EditProposal, *, authorize: Callable[[EditProposal], bool]
+        self,
+        proposal: EditProposal,
+        *,
+        authorize: Callable[[EditProposal], bool],
+        transaction_id: str | None = None,
     ) -> EditReceipt:
+        """Scrive la proposta; `transaction_id` scelto prima permette a chi chiama di
+        salvarlo prima della scrittura e di riconciliarlo con il journal dopo un crash."""
         if not callable(authorize):
             raise PermissionError("autorizzazione esplicita obbligatoria")
+        if transaction_id is not None and not re.fullmatch(r"[0-9a-f]{32}", transaction_id):
+            raise NativeEditError("transazione non valida")
         if proposal.workspace_id != self.workspace_id:
             raise PermissionError("workspace differente")
         new = proposal.updated_text.encode("utf-8")
@@ -396,7 +405,9 @@ class NativeEditor:
             self._check_lease(state, proposal.path, proposal.agent_id)
             if not authorize(proposal):
                 raise PermissionError("modifica non autorizzata")
-            transaction_id = uuid.uuid4().hex
+            transaction_id = transaction_id or uuid.uuid4().hex
+            if (state / (transaction_id + ".json")).exists():
+                raise NativeEditError("transazione gia' usata")
             row = dict(
                 id=transaction_id,
                 path=proposal.path,

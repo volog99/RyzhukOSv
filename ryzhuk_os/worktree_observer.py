@@ -164,6 +164,7 @@ class WorktreeObserver:
         self._last: float | None = None
         self._signatures: dict[str, Signature] = {}
         self._texts: dict[str, str | None] = {}
+        self._online: set[str] = set()  # solo online all'ultima occhiata: testo non letto
         self._lock = threading.Lock()
         self._expected: dict[str, float] = {}
         self._kept = 0  # byte dei testi tenuti in memoria
@@ -243,6 +244,10 @@ class WorktreeObserver:
         text = self._text(rel) if info is not None and not _offline(info) else None
         with self._lock:
             self._expected.pop(rel, None)
+            if info is not None and _offline(info):
+                self._online.add(rel)
+            else:
+                self._online.discard(rel)
             if info is None:
                 self._signatures.pop(rel, None)
                 self._forget(rel)
@@ -265,13 +270,24 @@ class WorktreeObserver:
                 for rel in sorted(set(current) | set(self._signatures))
                 if current.get(rel) != self._signatures.get(rel) and (rel in current or not partial)
             }
+            # scaricato (attributo sparito) con firma uguale: il testo si rilegge, senza evento
+            fetched = {
+                rel
+                for rel in self._online
+                if rel in current and rel not in offline and rel not in seen
+            }
+            self._online = {rel for rel in self._online if rel in current or partial} | offline
             olds = {rel: self._texts.get(rel) if sig else "" for rel, sig in seen.items()}
         news = {  # fuori dal lock; i file solo online non si leggono
             rel: (None if rel in offline else self._text(rel)) if rel in current else ""
             for rel in seen
         }
+        fetched_texts = {rel: self._text(rel) for rel in fetched}
         changes: list[tuple[str, str]] = []
         with self._lock:
+            for rel, text in fetched_texts.items():
+                if self._signatures.get(rel) == current[rel]:
+                    self._keep(rel, text)
             for rel, sig in seen.items():
                 if self._signatures.get(rel) != sig:
                     continue  # nel frattempo l'ha riallineato `refresh`

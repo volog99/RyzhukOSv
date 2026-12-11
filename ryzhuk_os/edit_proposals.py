@@ -8,9 +8,12 @@ e rispetta i lease. Ogni azione, anche rifiutata, lascia una riga nel registro f
 (`open`, `accepted`, `rejected`, `applied`, `rolled_back`).
 
 Le proposte sopravvivono al riavvio (S15b parte B1): un file JSON nella cartella di stato di
-`native_edit`, scritto in modo atomico sotto lo stesso lock dell'editor. Sul disco vanno solo
-gli stati stabili: una proposta a meta' di `apply` torna `open` e non si riapplica da sola
-(se il file era gia' stato scritto, il compare-and-swap di `apply` la ferma). Mai proposte su
+`native_edit`, scritto in modo atomico sotto lo stesso lock dell'editor. Dell'agente sul disco
+va solo l'id: `apply` e `rollback` lo rileggono ogni volta dallo Store, cosi' contano i permessi
+di adesso e non quelli scritti in un file che chiunque nel checkout puo' cambiare.
+`applying` e `rolling_back` si salvano con l'id della transazione prima di toccare i file; al
+riavvio si riconciliano con il journal di `native_edit` (mai riapplicando nulla). Una riga
+illeggibile si salta con una riga nel registro e si conserva al salvataggio. Mai proposte su
 file di segreti; il percorso riletto si ricontrolla come uno nuovo.
 """
 
@@ -36,16 +39,18 @@ from .native_edit import (
     EditReceipt,
     NativeEditError,
     NativeEditor,
+    digest,
     secret,
 )
 
 CAPABILITY = "codice"
-STATES = ("open", "applying", "applied", "rejected", "rolled_back")
+STATES = ("open", "revising", "applying", "applied", "rejected", "rolling_back", "rolled_back")
 # Non `*.json`: `NativeEditor.recover` legge come journal ogni `*.json` della cartella di stato.
 PROPOSALS_FILE = "proposals.store"
 STORE_VERSION = 1
 _STABLE = ("open", "applied", "rejected", "rolled_back")
-_HALFWAY = ("accepted", "applying")  # a meta': senza ricevuta torna «open», con ricevuta «applied»
+_HALFWAY = ("accepted", "applying")  # formato vecchio, senza transazione: decide la ricevuta
+_IN_FLIGHT = ("applying", "rolling_back")  # sul disco solo con l'id di transazione
 _ID = re.compile(r"^[0-9a-f]{32}$")
 
 
@@ -61,6 +66,7 @@ class Proposal:
     state: str = "open"
     why: str = ""
     receipt: EditReceipt | None = None
+    transaction_id: str = ""  # solo in `applying` e `rolling_back`
 
     @property
     def path(self) -> str:
@@ -99,6 +105,7 @@ class ProposalDesk:
         self._publish = publish
         self._items: dict[str, Proposal] = {}
         self._stable: dict[str, Proposal] = {}  # cio' che va sul disco
+        self._unread: list[dict] = []  # righe illeggibili: si conservano al salvataggio
         self._lock = threading.Lock()
         self._load()
 
@@ -147,6 +154,16 @@ class ProposalDesk:
         self._note(agent, "rifiutato", detail, why)
         raise Denied(f"«Modificare Ryzhuk OS» non e' concesso: {why}")
 
+    def _agent_now(self, item: Proposal, detail: str, actor: str = "") -> dict:
+        """L'agente com'e' adesso nello Store; se non c'e' piu', rifiuto nel registro."""
+        agent_id = str(item.agent.get("id") or "")
+        agent = _lookup(self.gate.store, agent_id)
+        if agent is None:
+            why = "l'agente non esiste piu'"
+            self._note({"id": agent_id, "name": ""}, "rifiutato", detail, why, actor=actor)
+            raise Denied(f"«Modificare Ryzhuk OS» non e' concesso: {why}")
+        return agent
+
     def _still_allowed(self, agent: dict) -> bool:
         return not self.gate.paused() and self.gate.allows(agent, CAPABILITY) != permissions.OFF
 
@@ -166,9 +183,10 @@ class ProposalDesk:
             return item
 
     def _put(self, item: Proposal) -> Proposal:
+        durable = item.state in _STABLE or (item.state in _IN_FLIGHT and item.transaction_id)
         with self._lock:
             self._items[item.id] = item
-            if item.state in _STABLE and self._stable.get(item.id) != item:
+            if durable and self._stable.get(item.id) != item:
                 self._stable[item.id] = item
                 self._save()
         return item
@@ -179,15 +197,20 @@ class ProposalDesk:
         try:
             return secret(path) or secret(self.editor.resolve(path))
         except NativeEditError:
-            return True  # percorso non piu' valido: non va sul disco
+            return secret(path)  # percorso non risolvibile adesso: si conserva
 
     def _save(self) -> None:
-        """Riscrive le proposte di questa squadra, tenendo quelle delle altre (sotto self._lock)."""
-        mine = [
-            dict(_dump(p), squad_id=self.squad_id)
-            for p in self._stable.values()
-            if not self._secret(p.path)
-        ]
+        """Riscrive le proposte di questa squadra, tenendo quelle delle altre (sotto self._lock).
+
+        Non scarta nulla in silenzio: le righe illeggibili restano com'erano; una proposta finita
+        su un file riservato non va sul disco e lascia una riga nel registro.
+        """
+        for item in [p for p in self._stable.values() if self._secret(p.path)]:
+            del self._stable[item.id]
+            why = "file riservato: la proposta resta solo in memoria"
+            self._note(item.agent, "scartata", f"proposta {item.id}", why)
+        mine = [dict(_dump(p), squad_id=self.squad_id) for p in self._stable.values()]
+        mine += [row for row in self._unread if row.get("id") not in self._stable]
         # Stesso lock dei journal e dei lease di NativeEditor (interno condiviso di proposito).
         with self.editor._lock() as state:
             others = [
@@ -230,7 +253,11 @@ class ProposalDesk:
             try:
                 item = self._parse(row)
             except (KeyError, TypeError, ValueError, NativeEditError) as error:
-                raise ProposalError(f"archivio delle proposte manomesso: {error}") from None
+                self._unread.append(row)
+                who = {"id": _text(row.get("agent_id"))[:100], "name": ""}
+                detail = f"proposta {_text(row.get('id'))[:40]} illeggibile nell'archivio"
+                self._note(who, "scartata", detail, str(error)[:300])
+                continue
             items[item.id] = item
         self._items = dict(items)
         self._stable = dict(items)
@@ -239,8 +266,11 @@ class ProposalDesk:
         pid = row["id"]
         if not isinstance(pid, str) or not _ID.match(pid):
             raise ValueError("identificativo non valido")
-        agent = row["agent"]
-        if not isinstance(agent, dict) or not _text(agent.get("id")).strip():
+        # solo l'id: permessi e parametri scritti nel file non contano mai
+        agent_id = row.get("agent_id")
+        if agent_id is None and isinstance(row.get("agent"), dict):
+            agent_id = row["agent"].get("id")  # formato B1
+        if not _text(agent_id).strip():
             raise ValueError("agente mancante")
         edit = row["edit"]
         fields = ("work_order_id", "agent_id", "path", "updated_text", "diff", "workspace_id")
@@ -258,7 +288,12 @@ class ProposalDesk:
             raise ValueError("file riservato")
         receipt = _receipt(row.get("receipt"), edit)
         state = row["state"]
-        if state in _HALFWAY:
+        transaction = row.get("transaction_id") or ""
+        if state in _IN_FLIGHT and transaction:
+            if not isinstance(transaction, str) or not _ID.match(transaction):
+                raise ValueError("transazione non valida")
+            state, receipt = self._reconcile(state, transaction, edit, receipt)
+        elif state in _HALFWAY:
             state = "applied" if receipt is not None else "open"
         if state not in _STABLE:
             raise ValueError(f"stato sconosciuto «{_text(state)[:40]}»")
@@ -269,7 +304,7 @@ class ProposalDesk:
             raise ValueError("motivo non valido")
         return Proposal(
             pid,
-            _agent(agent),
+            {"id": agent_id},
             EditProposal(
                 edit["work_order_id"],
                 edit["agent_id"],
@@ -283,6 +318,45 @@ class ProposalDesk:
             why[:280],
             receipt,
         )
+
+    def _reconcile(
+        self, state: str, transaction: str, edit: dict, receipt: EditReceipt | None
+    ) -> tuple[str, EditReceipt | None]:
+        """Stato vero di una proposta interrotta, dal journal di `native_edit` e dal file."""
+        journal = self.editor.root / STATE_DIR / (transaction + ".json")
+        try:
+            row = json.loads(journal.read_text("utf-8"))
+        except FileNotFoundError:
+            row = None
+        except (OSError, UnicodeDecodeError, ValueError):
+            raise ValueError("journal illeggibile") from None
+        if row is not None and (
+            not isinstance(row, dict)
+            or (row.get("path"), row.get("agent_id"), row.get("work_order_id"))
+            != (edit["path"], edit["agent_id"], edit["work_order_id"])
+        ):
+            raise ValueError("journal di un'altra proposta")
+        status = row.get("status") if row else None
+        current = digest(self.editor._read(self.editor._path(edit["path"]))) if row else None
+        if state == "applying":
+            done = status == "committed" or (status == "prepared" and current == row["after"])
+            if not done or row is None:
+                return "open", None  # niente riapplicazione: il capo decide di nuovo
+            return "applied", EditReceipt(
+                transaction,
+                edit["work_order_id"],
+                edit["agent_id"],
+                edit["path"],
+                row["before"],
+                row["after"],
+                "committed",
+            )
+        if receipt is None or receipt.transaction_id != transaction:
+            raise ValueError("ricevuta mancante")
+        undone = status == "rolled_back" or (
+            row is not None and row["before"] != row["after"] and current == row["before"]
+        )
+        return ("rolled_back" if undone else "applied"), receipt
 
     # -- le azioni -----------------------------------------------------------
 
@@ -304,7 +378,8 @@ class ProposalDesk:
         edit = make()
         detail = f"proposta su {edit.path}"
         self._stopped(agent, detail)
-        item = self._put(Proposal(uuid.uuid4().hex, agent, edit))
+        who = {"id": str(agent["id"]), "name": _text(agent.get("name"))}  # niente permessi
+        item = self._put(Proposal(uuid.uuid4().hex, who, edit))
         self._note(agent, "proposta", f"{detail} ({item.id})")
         self._event(item, "open")
         return item
@@ -349,7 +424,7 @@ class ProposalDesk:
 
     def revise(self, proposal_id: str, *, text: str) -> Proposal:
         """«Modifica prima di approvare»: il capo cambia il testo, la proposta resta aperta."""
-        item = self._take(proposal_id, "open", busy="applying")
+        item = self._take(proposal_id, "open", busy="revising")
         try:
             edit = self.editor.propose_write(
                 work_order_id=item.edit.work_order_id,
@@ -382,12 +457,18 @@ class ProposalDesk:
         detail = f"applica proposta {item.id} su {item.path}"
         accepted = False
         try:
-            self._stopped(item.agent, detail)
-            self.gate.check(item.agent, CAPABILITY, detail)
+            agent = self._agent_now(item, detail)
+            self._stopped(agent, detail)
+            self.gate.check(agent, CAPABILITY, detail)
             self._event(item, "accepted")
             accepted = True
+            transaction = uuid.uuid4().hex
+            # sul disco prima di toccare i file: al riavvio si riconcilia con il journal
+            self._put(replace(item, state="applying", transaction_id=transaction))
             receipt = self.editor.apply(
-                item.edit, authorize=lambda _p: self._still_allowed(item.agent)
+                item.edit,
+                authorize=lambda _p: self._still_allowed(agent),
+                transaction_id=transaction,
             )
         except Denied:
             self._put(item)
@@ -410,19 +491,23 @@ class ProposalDesk:
         resta nel registro. Chiesto dall'agente vale lo stesso permesso di `apply`.
         """
         boss = actor == "capo"
-        item = self._take(proposal_id, "applied", busy="applying")
+        item = self._take(proposal_id, "applied", busy="rolling_back")
         detail = f"ripristina proposta {item.id} su {item.path}"
         receipt = item.receipt
         if receipt is None:  # pragma: no cover - «applied» ha sempre la ricevuta
             self._put(item)
             raise ProposalError("ricevuta mancante")
         try:
+            agent = self._agent_now(item, detail, actor)
+            if not boss:
+                self._stopped(agent, detail)
+                self.gate.check(agent, CAPABILITY, detail)
+            busy = replace(item, state="rolling_back", transaction_id=receipt.transaction_id)
+            self._put(busy)  # sul disco prima di toccare i file
             if boss:
                 self.editor.rollback(receipt, authorize=lambda _r: True)
             else:
-                self._stopped(item.agent, detail)
-                self.gate.check(item.agent, CAPABILITY, detail)
-                self.editor.rollback(receipt, authorize=lambda _r: self._still_allowed(item.agent))
+                self.editor.rollback(receipt, authorize=lambda _r: self._still_allowed(agent))
         except Denied:
             self._put(item)
             raise
@@ -440,15 +525,13 @@ def _text(value) -> str:
     return value if isinstance(value, str) else ""
 
 
-def _agent(agent: dict) -> dict:
-    """Solo cio' che serve a registro e permessi: niente credenziali o istruzioni sul disco."""
-    params = agent.get("params")
-    if not isinstance(params, dict):
-        params = {}
-    permits = params.get("permessi")
-    kept: dict = {"id": _text(agent.get("id")), "name": _text(agent.get("name"))}
-    kept["params"] = {"permessi": dict(permits)} if isinstance(permits, dict) else {}
-    return kept
+def _lookup(store, agent_id: str) -> dict | None:
+    """L'agente com'e' adesso: i due agenti di sistema non stanno nella tabella degli agenti."""
+    if agent_id == permissions.ASSISTANT_AGENT_ID:
+        return permissions.assistant_agent(store)
+    if agent_id == permissions.MANAGER_AGENT_ID:
+        return permissions.manager_agent(store)
+    return store.agent(agent_id) if agent_id else None
 
 
 def _dump(item: Proposal) -> dict:
@@ -456,8 +539,9 @@ def _dump(item: Proposal) -> dict:
     receipt = item.receipt
     return {
         "id": item.id,
-        "agent": _agent(item.agent),
+        "agent_id": str(item.agent.get("id") or ""),
         "state": item.state,
+        "transaction_id": item.transaction_id,
         "why": item.why,
         "edit": {
             "work_order_id": edit.work_order_id,

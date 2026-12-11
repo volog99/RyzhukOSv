@@ -172,3 +172,32 @@ class NativeEditTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_transazione_scelta_prima_valida_e_mai_riusata(tmp_path):
+    """Revisione PR 98: l'id deciso da chi chiama si salva prima della scrittura."""
+    (tmp_path / "a.py").write_text("a = 1\n", encoding="utf-8")
+    editor = NativeEditor(tmp_path)
+    proposta = editor.propose_replace(
+        work_order_id="wo", agent_id="ag", path="a.py", search="a = 1", replace="a = 2"
+    )
+    try:
+        editor.apply(proposta, authorize=lambda _p: True, transaction_id="../x")
+    except NativeEditError:
+        pass
+    else:
+        raise AssertionError("id di transazione non valido accettato")
+    assert (tmp_path / "a.py").read_text(encoding="utf-8") == "a = 1\n"
+    ricevuta = editor.apply(proposta, authorize=lambda _p: True, transaction_id="a" * 32)
+    assert ricevuta.transaction_id == "a" * 32
+    assert (tmp_path / STATE_DIR / ("a" * 32 + ".json")).is_file()
+    nuova = editor.propose_replace(
+        work_order_id="wo", agent_id="ag", path="a.py", search="a = 2", replace="a = 3"
+    )
+    try:
+        editor.apply(nuova, authorize=lambda _p: True, transaction_id="a" * 32)
+    except NativeEditError:
+        pass
+    else:
+        raise AssertionError("id di transazione riusato")
+    assert (tmp_path / "a.py").read_text(encoding="utf-8") == "a = 2\n"

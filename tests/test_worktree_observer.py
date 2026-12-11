@@ -494,3 +494,35 @@ def test_file_scaricato_con_tag_cloud_resta_leggibile():
     assert not wo._offline(info(0x400, 0x9000F01A))  # scaricato: tag cloud, niente richiamo
     assert wo._offline(info(0x400400, 0x9000F01A))
     assert not wo._offline(types.SimpleNamespace())  # Linux e macOS: niente attributi
+
+
+def test_file_scaricato_si_rilegge_anche_con_firma_uguale(root, monkeypatch):
+    """Revisione PR 98 (LOW): sparito l'attributo «solo online» il testo si rilegge."""
+    import os
+
+    import ryzhuk_os.worktree_observer as wo
+
+    (root / "nuvola.txt").write_text("riga uno\n", encoding="utf-8")
+    online = {"si": True}
+
+    def entries(folder):
+        return [
+            _SoloOnline(e, 0x400000) if e.name == "nuvola.txt" and online["si"] else e
+            for e in os.scandir(folder)
+        ]
+
+    monkeypatch.setattr(wo, "_entries", entries)
+    events: list = []
+    clock = FakeClock()
+    observer = WorktreeObserver(root, _feed(events).watcher, clock=clock)
+    observer.tick()
+    assert observer._texts.get("nuvola.txt") is None
+    online["si"] = False  # OneDrive l'ha scaricato: stessi mtime e dimensione
+    clock.now += 0.3
+    assert observer.tick() == []
+    assert observer._texts.get("nuvola.txt") == "riga uno\n"
+    (root / "nuvola.txt").write_text("riga due, piu' lunga\n", encoding="utf-8")
+    clock.now += 0.3
+    observer.tick()
+    assert [e["path"] for e in events] == ["nuvola.txt"]
+    assert "-riga uno" in events[0]["diff"] and "+riga due" in events[0]["diff"]
