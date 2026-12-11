@@ -15,7 +15,11 @@ from ryzhuk_os.store import Store
 
 def passo(order_id: str, target: str, **campi) -> WorkflowTransition:
     return WorkflowTransition(
-        id="t-" + uuid.uuid4().hex, work_order_id=order_id, actor="Engineer", target_status=target, **campi
+        id="t-" + uuid.uuid4().hex,
+        work_order_id=order_id,
+        actor="Engineer",
+        target_status=target,
+        **campi,
     )
 
 
@@ -25,7 +29,9 @@ class MissionResultApplyTest(unittest.TestCase):
         self.addCleanup(self.store.close)
 
     def crea(self, mission_id):
-        order = work_order_for_mission(mission_id, {"id": "capo-finto"}, "Obiettivo finto", Limits())
+        order = work_order_for_mission(
+            mission_id, {"id": "capo-finto"}, "Obiettivo finto", Limits()
+        )
         self.store.contracts.save(order)
         return order
 

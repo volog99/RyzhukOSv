@@ -35,11 +35,21 @@ class VersioneNuovaTest(unittest.TestCase):
         for tipo in REGISTRATI:
             with self.subTest(tipo=tipo.CONTRACT_TYPE):
                 with self.assertRaises(UnsupportedSchemaVersion):
-                    decode_contract({"contractType": tipo.CONTRACT_TYPE, "schemaVersion": "0", "data": {}})
-                # Con la versione piu' nuova si arriva alla classe: i dati vuoti danno un errore di contratto.
-                with self.assertRaises(Exception) as errore:
-                    decode_contract({"contractType": tipo.CONTRACT_TYPE, "schemaVersion": "9", "data": {}})
-                self.assertNotIsInstance(errore.exception, UnsupportedSchemaVersion)
+                    decode_contract(
+                        {"contractType": tipo.CONTRACT_TYPE, "schemaVersion": "0", "data": {}}
+                    )
+                # Con la versione piu' nuova si arriva alla classe: i dati vuoti danno un
+                # errore di contratto, oppure (tipi con tutti i campi facoltativi) un
+                # oggetto con la versione della busta.
+                try:
+                    letto = decode_contract(
+                        {"contractType": tipo.CONTRACT_TYPE, "schemaVersion": "9", "data": {}}
+                    )
+                except UnsupportedSchemaVersion:
+                    self.fail("versione piu' nuova rifiutata")
+                except Exception:  # noqa: BLE001 - qualunque errore di contratto va bene
+                    continue
+                self.assertEqual(letto.schema_version, 9)
 
     def test_versioni_non_valide_restano_rifiutate(self):
         for versione in ("0", "uno", "", "1.5", "-2"):

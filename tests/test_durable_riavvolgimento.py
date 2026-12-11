@@ -42,7 +42,11 @@ def ordine(stato="draft", **campi) -> WorkOrder:
 
 def passo(order_id: str, target: str, **campi) -> WorkflowTransition:
     return WorkflowTransition(
-        id="t-" + uuid.uuid4().hex, work_order_id=order_id, actor="Engineer", target_status=target, **campi
+        id="t-" + uuid.uuid4().hex,
+        work_order_id=order_id,
+        actor="Engineer",
+        target_status=target,
+        **campi,
     )
 
 
@@ -75,15 +79,31 @@ class RiavvolgimentoTest(unittest.TestCase):
             conn.close()
 
     def righe_ledger(self):
-        return [r for r in self.store.ledger.read(limit=500) if r.get("action") == "workflow.riavvolgimento"]
+        return [
+            r
+            for r in self.store.ledger.read(limit=500)
+            if r.get("action") == "workflow.riavvolgimento"
+        ]
 
     def test_replay_dopo_riavvolgimento(self):
         casi = (
             ("spec-rifiutata", ("clarified", "scoped", "risk_assessed"), "scoped"),
-            ("piano-rifiutato", ("clarified", "scoped", "risk_assessed", "planned"), "risk_assessed"),
+            (
+                "piano-rifiutato",
+                ("clarified", "scoped", "risk_assessed", "planned"),
+                "risk_assessed",
+            ),
             (
                 "cambio-decisione",
-                ("clarified", "scoped", "risk_assessed", "planned", "approved", "queued", "running"),
+                (
+                    "clarified",
+                    "scoped",
+                    "risk_assessed",
+                    "planned",
+                    "approved",
+                    "queued",
+                    "running",
+                ),
                 "planned",
             ),
         )
@@ -97,11 +117,17 @@ class RiavvolgimentoTest(unittest.TestCase):
                 ultima = self.store.workflow_store.transitions(order.id)[-1]
                 self.assertIn("rewound", ultima.evidence)
                 self.assertIn("da:" + cammino[-1], ultima.evidence)
-                self.assertEqual(self.store.workflow_store.latest_checkpoint(order.id).status, verso)
+                self.assertEqual(
+                    self.store.workflow_store.latest_checkpoint(order.id).status, verso
+                )
                 tipi = [e.event_type for e in self.store.workflow_store.events(order.id)]
                 self.assertIn("ryzhukos.workflow.rewound.v1", tipi)
                 # Dopo il riavvolgimento si riparte normalmente.
-                avanti = {"scoped": "risk_assessed", "risk_assessed": "planned", "planned": "approved"}[verso]
+                avanti = {
+                    "scoped": "risk_assessed",
+                    "risk_assessed": "planned",
+                    "planned": "approved",
+                }[verso]
                 campi = {"evidence": ("ok-capo",)} if nome == "cambio-decisione" else {}
                 ripreso = self.avanza(tornato, avanti, **campi)
                 self.assertEqual(replay(self.store.workflow_store, order.id, "draft"), avanti)
@@ -133,7 +159,9 @@ class RiavvolgimentoTest(unittest.TestCase):
         mai = self.crea("risk_assessed", id="wo-mai-visto")
         with self.assertRaises(PolicyError):
             self.engine.riavvolgi(mai, "scoped", "passo mai eseguito", "capo")
-        self.assertEqual(self.store.contracts.get("work-order", order.id).status.value, "risk_assessed")
+        self.assertEqual(
+            self.store.contracts.get("work-order", order.id).status.value, "risk_assessed"
+        )
         self.assertEqual(self.righe_ledger(), [])
 
     def test_riavvolgimento_senza_ledger_rifiutato(self):
@@ -145,7 +173,9 @@ class RiavvolgimentoTest(unittest.TestCase):
     def test_riavvolgimento_con_revisione_vecchia(self):
         order = self.avanza(self.crea(id="wo-vecchio"), "clarified", "scoped", "risk_assessed")
         with self.assertRaises(ContractConflict):
-            self.engine.riavvolgi(replace(order, revision=order.revision - 1), "scoped", "motivo", "capo")
+            self.engine.riavvolgi(
+                replace(order, revision=order.revision - 1), "scoped", "motivo", "capo"
+            )
 
     def test_marcatore_rewound_rifiutato_in_apply(self):
         order = self.avanza(self.crea(id="wo-marcatore"), "clarified", "scoped")
@@ -193,7 +223,13 @@ class RiavvolgimentoTest(unittest.TestCase):
     def test_cambio_decisione_compensa_le_figlie_e_chiede_ok(self):
         order = self.avanza(
             self.crea(id="wo-padre"),
-            "clarified", "scoped", "risk_assessed", "planned", "approved", "queued", "running",
+            "clarified",
+            "scoped",
+            "risk_assessed",
+            "planned",
+            "approved",
+            "queued",
+            "running",
         )
         in_corso = self.crea("running", id="wo-figlia-1", parent_id=order.id)
         in_coda = self.crea("queued", id="wo-figlia-2", parent_id=order.id)
@@ -205,7 +241,9 @@ class RiavvolgimentoTest(unittest.TestCase):
         self.assertEqual(stato(in_coda.id), "cancelled")
         self.assertEqual(stato(chiusa.id), "closed")
         self.assertEqual(stato(estranea.id), "running")
-        self.assertIn("ok-capo-richiesto", self.store.workflow_store.transitions(order.id)[-1].evidence)
+        self.assertIn(
+            "ok-capo-richiesto", self.store.workflow_store.transitions(order.id)[-1].evidence
+        )
         with self.assertRaises(PolicyError):
             self.engine.apply(tornato, passo(order.id, "approved"))
         approvato = self.engine.apply(tornato, passo(order.id, "approved", evidence=("ok-capo",)))
@@ -216,7 +254,11 @@ class RiavvolgimentoTest(unittest.TestCase):
     def test_cambio_decisione_si_puo_annullare_senza_ok(self):
         order = self.avanza(
             self.crea(id="wo-annulla"),
-            "clarified", "scoped", "risk_assessed", "planned", "approved",
+            "clarified",
+            "scoped",
+            "risk_assessed",
+            "planned",
+            "approved",
         )
         tornato = self.engine.riavvolgi(order, "planned", "cambio di decisione", "capo")
         annullato = self.engine.apply(tornato, passo(order.id, "cancelled", reason="basta"))
@@ -225,7 +267,14 @@ class RiavvolgimentoTest(unittest.TestCase):
     def test_giri_di_revisione_invalidati_non_contano(self):
         order = self.crea("draft", id="wo-giri")
         order = self.avanza(
-            order, "clarified", "scoped", "risk_assessed", "planned", "approved", "queued", "running"
+            order,
+            "clarified",
+            "scoped",
+            "risk_assessed",
+            "planned",
+            "approved",
+            "queued",
+            "running",
         )
         for _ in range(2):
             order = self.avanza(order, "self_checked", "independent_review", "running")

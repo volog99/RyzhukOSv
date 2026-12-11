@@ -17,8 +17,8 @@ from ryzhuk_os.contracts.work_order import (
 from ryzhuk_os.contracts.workflow import WorkflowTransition
 from ryzhuk_os.durable import (
     GIRI_REVISIONE_MAX,
-    PolicyError,
     TRANSITIONS,
+    PolicyError,
     WorkflowEngine,
     can_transition,
     replay,
@@ -48,7 +48,11 @@ def ordine(stato="draft", **campi) -> WorkOrder:
 
 def passo(order_id: str, target: str, **campi) -> WorkflowTransition:
     return WorkflowTransition(
-        id="t-" + uuid.uuid4().hex, work_order_id=order_id, actor="Engineer", target_status=target, **campi
+        id="t-" + uuid.uuid4().hex,
+        work_order_id=order_id,
+        actor="Engineer",
+        target_status=target,
+        **campi,
     )
 
 
@@ -82,7 +86,9 @@ class RitorniTest(unittest.TestCase):
                 ripreso = self.engine.apply(fermo, passo(order.id, ritorno["ripresa"]))
                 self.assertEqual(ripreso.status.value, ritorno["ripresa"])
                 self.assertEqual(ripreso.return_to, "")
-                self.assertEqual(replay(self.store.workflow_store, order.id, ritorno["da"]), ritorno["ripresa"])
+                self.assertEqual(
+                    replay(self.store.workflow_store, order.id, ritorno["da"]), ritorno["ripresa"]
+                )
 
     def test_pausa_da_risk_assessed_non_va_a_running(self):
         order = ordine("risk_assessed")
