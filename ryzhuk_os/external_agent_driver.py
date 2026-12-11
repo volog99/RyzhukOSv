@@ -375,6 +375,23 @@ def kill_tree(process) -> None:
         pass
 
 
+def _kill(process) -> None:
+    """`kill_tree` che non si rompe: se fallisce resta almeno l'uccisione del processo."""
+    try:
+        kill_tree(process)
+    except Exception:  # noqa: BLE001 - fermare la CLI conta piu' del motivo del guasto
+        try:
+            process.kill()
+        except Exception:  # noqa: BLE001, S110 - processo gia' finito
+            pass
+
+
+def _run_secrets(env, *extra: str) -> list[str]:
+    """I segreti della corsa: le chiavi nell'ambiente della CLI e quelle date a parte."""
+    found = [str(v) for k, v in (env or {}).items() if k.endswith(("_API_KEY", "_TOKEN"))]
+    return found + [str(e) for e in extra if e]
+
+
 def _group_options() -> dict:
     if sys.platform.startswith("win"):
         return {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
@@ -435,6 +452,11 @@ def _tidy_copy(target: Path, before: dict[str, tuple[int, int]] | None) -> None:
     shutil.rmtree(target, ignore_errors=True)
 
 
+# una coda di fine corsa da almeno tanti caratteri, che puo' essere l'inizio di un segreto,
+# esce coperta; piu' corta esce com'e' (come il minimo di `external_agent_env`)
+_TAIL_COVERED = 8
+
+
 class _Masked:
     """L'uscita verso la chat con i valori dei segreti della corsa coperti (S16b).
 
@@ -474,7 +496,7 @@ class _Masked:
         """A fine corsa: una coda lunga che sembra l'inizio di una chiave non esce."""
         tails, self._tails = self._tails, {}
         for channel, tail in tails.items():
-            shown = external_agent_env.REMOVED if len(tail) >= 4 else tail
+            shown = external_agent_env.REMOVED if len(tail) >= _TAIL_COVERED else tail
             self._emit(shown, *channel)
 
 
@@ -557,7 +579,11 @@ def run_cli(
         final, cwd, _confined = enclosure.prepare(inside, parts, False)
         env = external_agent_env.environment(run, key)
         # solo Claude Code parla stream-json; le altre CLI passano riga per riga come testo
-        reader = StreamReader(run.provider) if cli is ExternalCli.CLAUDE_CODE else None
+        reader = (
+            StreamReader(run.provider, _run_secrets(env, key))
+            if cli is ExternalCli.CLAUDE_CODE
+            else None
+        )
         call = (final, cwd, env, prompt, cap)
         return _drive(agent, gate, call, reader, on_chunk, cancelled, register)
     except enclosure.Refused as refused:
@@ -581,12 +607,12 @@ def _drive(agent, gate, call, structured, on_chunk, cancelled, register) -> dict
     done = threading.Event()
     errors: list[str] = []
     # la chiave della corsa non arriva alla chat, neanche spezzata fra due righe
-    masked = _Masked(on_chunk, [v for k, v in env.items() if k.endswith(("_API_KEY", "_TOKEN"))])
+    masked = _Masked(on_chunk, _run_secrets(env))
 
     def stop(kind: str, reason: str, process) -> None:
         if not outcome.kind:
             outcome.kind, outcome.reason = kind, reason
-        kill_tree(process)
+        _kill(process)
 
     # fra la copia e l'avvio il capo puo' aver tirato il freno
     braked = halted(gate, agent)
@@ -653,10 +679,10 @@ def _drive(agent, gate, call, structured, on_chunk, cancelled, register) -> dict
             try:
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:
-                kill_tree(process)
+                _kill(process)
                 process.wait(timeout=5)
         except BaseException:
-            kill_tree(process)  # un guasto qui non lascia la CLI viva ne' l'uscita appesa
+            _kill(process)  # un guasto qui non lascia la CLI viva ne' l'uscita appesa
             raise
         finally:
             done.set()
@@ -667,7 +693,7 @@ def _drive(agent, gate, call, structured, on_chunk, cancelled, register) -> dict
 
 
 def _result(outcome: _Outcome, reader: StreamReader, code, stderr: str, cap: float, env) -> dict:
-    secret_values = [v for k, v in env.items() if k.endswith(("_API_KEY", "_TOKEN"))]
+    secret_values = _run_secrets(env)
     if outcome.kind == "spesa":
         raise DriverError(f"riserva esaurita ({outcome.reason}): la CLI e' stata fermata")
     if outcome.kind == "freno":
@@ -684,6 +710,7 @@ def _result(outcome: _Outcome, reader: StreamReader, code, stderr: str, cap: flo
     if reader.result_error:
         raise DriverError(external_agent_env.redact(reader.result_error, secret_values))
     if code not in (0, None):
-        reason = external_agent_env.redact(stderr.strip()[:400], secret_values)
+        # prima si copre, poi si taglia: una chiave tagliata non la riconosce piu' nessuno
+        reason = external_agent_env.redact(stderr.strip(), secret_values)[:400]
         raise DriverError((reason or f"la CLI e' uscita con {code}") + KEYS_HINT)
     return usage

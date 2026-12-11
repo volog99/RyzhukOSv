@@ -16,10 +16,10 @@ from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
-from . import cost_governor, pricing
+from . import cost_governor, external_agent_env, pricing
 
 Emit = Callable[..., None]
 
@@ -34,8 +34,11 @@ def _number(value: object) -> int:
 class StreamReader:
     """Lo stato di una corsa: testo per la chat, uso, costo, sessione, tipi sconosciuti."""
 
-    def __init__(self, provider: str = "anthropic") -> None:
+    def __init__(self, provider: str = "anthropic", secrets: Sequence[str] = ()) -> None:
         self.provider = provider
+        # i valori da coprire prima di ogni taglio (traccia, errore): un segreto tagliato a
+        # meta' non lo riconosce piu' nessuno dopo
+        self._secrets = external_agent_env.known_secrets(secrets)
         self.model = ""
         self.session_id = ""
         self.declared_cost = 0.0
@@ -109,12 +112,18 @@ class StreamReader:
         except (KeyError, TypeError, AttributeError, ValueError):
             emit(f"[riga {kind or 'senza tipo'} non leggibile: saltata]\n", "trace")
 
+    def _cut(self, text: str, size: int) -> str:
+        """Prima si coprono i segreti noti, poi si taglia."""
+        return external_agent_env.mask_known(text, self._secrets)[:size]
+
     def _unknown(self, kind: str, emit: Emit) -> None:
         if kind in self.unknown:
             return
         self.unknown.append(kind)
         emit(
-            f"[riga di tipo sconosciuto «{kind[:40]}»: la CLI e' piu' nuova del driver]\n", "trace"
+            f"[riga di tipo sconosciuto «{self._cut(kind, 40)}»: la CLI e' piu' nuova del "
+            "driver]\n",
+            "trace",
         )
 
     def _assistant(self, data: dict, emit: Emit) -> None:
@@ -139,7 +148,8 @@ class StreamReader:
                 raw = block.get("input")
                 args: dict = raw if isinstance(raw, dict) else {}
                 hint = next((args[k] for k in _HINT_KEYS if args.get(k)), "")
-                emit(f"[{block.get('name')}] {str(hint)[:120]}\n", "trace")
+                name = self._cut(str(block.get("name")), 80)
+                emit(f"[{name}] {self._cut(str(hint), 120)}\n", "trace")
 
     def _result(self, data: dict) -> None:
         self.finished = True
@@ -150,4 +160,6 @@ class StreamReader:
             with self._lock:
                 self._final_usage = dict(data["usage"])
         if data.get("is_error"):
-            self.result_error = str(data.get("result") or data.get("subtype") or "errore")[:400]
+            self.result_error = self._cut(
+                str(data.get("result") or data.get("subtype") or "errore"), 400
+            )

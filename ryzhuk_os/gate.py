@@ -47,6 +47,7 @@ class Request:
         self.asked_at = time.time()
         self.answered: bool | None = None
         self.claimed = False  # una risposta (o il ritiro) l'ha gia' presa
+        self.closed = False  # `ask` ha letto la decisione: non cambia piu'
         self.event = threading.Event()
 
     def as_dict(self) -> dict:
@@ -64,6 +65,9 @@ class Request:
 
 class Gate:
     """I permessi applicati, non solo dichiarati."""
+
+    # quanto `ask`, scaduto il tempo, aspetta una risposta gia' in scrittura nel registro
+    ANSWER_GRACE = 30.0
 
     def __init__(self, store, publish) -> None:
         self.store = store
@@ -223,15 +227,13 @@ class Gate:
             answering = request.claimed and not request.event.is_set()
             request.claimed = True
         if answering:
-            request.event.wait(timeout=30)
-        self.publish(
-            {
-                "kind": "approvalDone",
-                "requestId": request.id,
-                "approved": bool(request.answered),
-            }
-        )
-        return bool(request.answered)
+            request.event.wait(timeout=self.ANSWER_GRACE)
+        with self._lock:
+            # da qui la decisione e' presa: una risposta che arriva dopo non la cambia
+            request.closed = True
+            approved = bool(request.answered)
+        self.publish({"kind": "approvalDone", "requestId": request.id, "approved": approved})
+        return approved
 
     def answer(self, request_id: str, approved: bool) -> dict:
         """La risposta del capo: vale una volta sola e resta nel registro firmato (S16b).
@@ -256,11 +258,18 @@ class Gate:
                 actor="operatore",
             )
         except Exception:  # noqa: BLE001 - senza la riga nel registro l'azione non parte
-            request.answered = False
+            with self._lock:
+                request.answered = False
             request.event.set()
             return {"error": "la risposta non si e' potuta scrivere nel registro: azione negata"}
-        request.answered = bool(approved)
+        with self._lock:
+            # `ask` puo' aver gia' chiuso con un no mentre si scriveva: vale quello
+            late = request.closed
+            if not late:
+                request.answered = bool(approved)
         request.event.set()
+        if late:
+            return {"error": "la richiesta era gia' scaduta mentre si scriveva: azione negata"}
         return {"answered": request.id, "approved": bool(approved)}
 
     def withdraw(self, tag: str) -> int:

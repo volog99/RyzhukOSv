@@ -143,6 +143,39 @@ def test_answer_se_il_registro_non_scrive_e_un_rifiuto(gate, monkeypatch):
     assert gate.waiting() == []
 
 
+def test_answer_lenta_dopo_il_no_di_ask_non_dice_approvato(gate, monkeypatch):
+    gate.store.set_setting("cap.comandi", permissions.ASK)
+    gate.store.set_setting("attesa_approvazione", 1)
+    gate.ANSWER_GRACE = 0.1
+    vera = gate.store.note_action
+    sblocca = threading.Event()
+    risposte: list[dict] = []
+
+    def lenta(key, outcome, *args, **kwargs):
+        if outcome.endswith("dal capo"):
+            sblocca.wait(timeout=20)
+        return vera(key, outcome, *args, **kwargs)
+
+    monkeypatch.setattr(gate.store, "note_action", lenta)
+
+    def corri() -> None:
+        fine = time.monotonic() + 5
+        while time.monotonic() < fine:
+            attesa = gate.waiting()
+            if attesa:
+                risposte.append(gate.answer(attesa[0]["id"], True))
+                return
+            time.sleep(0.01)
+
+    filo = threading.Thread(target=corri, daemon=True)
+    filo.start()
+    with pytest.raises(Denied):
+        gate.check(AGENTE, "comandi", "git push")
+    sblocca.set()
+    filo.join(timeout=5)
+    assert "error" in risposte[0] and risposte[0].get("approved") is not True
+
+
 def test_ritiro_delle_richieste_di_una_corsa(gate):
     gate.store.set_setting("cap.comandi", permissions.ASK)
     esiti: list = []

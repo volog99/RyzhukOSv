@@ -537,7 +537,8 @@ def test_sentinella_guasta_ferma_la_corsa(banco, monkeypatch):
     vero = StreamReader.spent_usd
 
     def guasto(self):
-        if threading.current_thread().name == "esterno-sentinella":
+        # solo dopo «aspetto»: il figlio esiste gia' e `taskkill /T` lo trova nell'albero
+        if threading.current_thread().name == "esterno-sentinella" and self.usage()["tokensOut"]:
             raise RuntimeError("guasto finto")
         return vero(self)
 
@@ -646,3 +647,65 @@ def test_lettore_valori_vuoti_e_righe_strane():
         lettore.feed_line(riga, lambda *a: letto.append(a))
     assert lettore.usage()["tokensIn"] == 0 and lettore.spent_usd() == 0
     assert ("testo semplice\n",) in letto
+
+
+# -- tagli dopo la copertura ------------------------------------------------------
+
+
+def test_traccia_e_errore_coperti_prima_del_taglio():
+    letto: list = []
+    lettore = StreamReader(secrets=[SEGRETO])
+    comando = "a" * 100 + SEGRETO
+    lettore.feed(
+        {
+            "type": "assistant",
+            "message": {
+                "id": "m-1",
+                "content": [{"type": "tool_use", "name": "Bash", "input": {"command": comando}}],
+            },
+        },
+        lambda *a: letto.append(a),
+    )
+    lettore.feed(
+        {"type": "result", "is_error": True, "result": "x" * 390 + SEGRETO}, lambda *a: None
+    )
+    traccia = "".join(str(a[0]) for a in letto)
+    assert SEGRETO[:8] not in traccia and "CHIAVE-RIMOSSA" in traccia
+    assert SEGRETO[:8] not in lettore.result_error
+
+
+def test_stderr_coperto_prima_del_taglio():
+    with pytest.raises(DriverError) as errore:
+        external_agent_driver._result(
+            external_agent_driver._Outcome(),
+            StreamReader(),
+            1,
+            "x" * 390 + SEGRETO,
+            0,
+            {"ANTHROPIC_API_KEY": SEGRETO},
+        )
+    assert SEGRETO[:8] not in str(errore.value)
+
+
+@pytest.mark.parametrize(("coda", "coperta"), [(4, False), (7, False), (8, True), (20, True)])
+def test_coda_a_fine_corsa_coperta_solo_se_lunga(coda, coperta):
+    usciti: list = []
+    masked = external_agent_driver._Masked(lambda t, *c: usciti.append(t), [SEGRETO])
+    masked("ciao " + SEGRETO[:coda])
+    masked.flush()
+    testo = "".join(usciti)
+    assert ("CHIAVE-RIMOSSA" in testo) is coperta
+    assert (SEGRETO[:coda] in testo) is not coperta
+
+
+def test_uccisione_che_fallisce_non_rompe_lo_stop(banco, monkeypatch):
+    agent = _agente(banco["progetto"], **API)
+    riserva = _riserva(banco, agent)
+
+    def rotta(process):
+        raise RuntimeError("taskkill finto rotto")
+
+    monkeypatch.setattr(external_agent_driver, "kill_tree", rotta)
+    with pytest.raises(DriverError, match="riserva esaurita"):
+        _corri(banco, "SPENDI tutto", agent=agent, reservation=riserva, secret=SEGRETO)
+    cost_governor.release(riserva)
