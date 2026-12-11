@@ -43,6 +43,25 @@ def _body(row: str) -> str:
     return _ROW.sub("", row, count=1).strip()
 
 
+def _number(row: str) -> str:
+    return row.split("|")[1].strip()
+
+
+def _renumber_agents(agents: Path, moves: dict[str, str]) -> None:
+    """I riferimenti «errori-<tappa> <n>» di AGENTS.md (voci con «Nessun controllo») seguono la voce riunita."""
+    if not moves or not agents.exists():
+        return
+    text = agents.read_text(encoding="utf-8")
+    pattern = re.compile(
+        r"(?<![\w-])("
+        + "|".join(re.escape(k) for k in sorted(moves, key=len, reverse=True))
+        + r")(?!\d)"
+    )
+    new = pattern.sub(lambda m: moves[m.group(1)], text)
+    if new != text:
+        agents.write_text(new, encoding="utf-8", newline="\n")
+
+
 def merge(folder: Path = FOLDER) -> int:
     """Accoda le voci dei file per tappa a `errori.md`, li cancella e dice quante voci ha aggiunto.
 
@@ -57,8 +76,12 @@ def merge(folder: Path = FOLDER) -> int:
     registry = folder / "errori.md"
     text = registry.read_text(encoding="utf-8")
     top = max((int(n) for n in re.findall(r"^\| (\d+) \|", text, re.M)), default=0)
-    present = {_body(ln) for ln in text.splitlines() if _ROW.match(ln) and not _SKIP.match(ln)}
+    numbers = {
+        _body(ln): _number(ln) for ln in text.splitlines() if _ROW.match(ln) and not _SKIP.match(ln)
+    }
+    present = set(numbers)
     merged, rows = [], []
+    moves: dict[str, str] = {}  # «errori-<tappa> <n>» -> «errori <nuovo n>»
     for p in sorted((f for f in files if f.name != "errori.md"), key=_natural):
         found = _rows(p)
         if not found:
@@ -72,6 +95,8 @@ def merge(folder: Path = FOLDER) -> int:
             if _body(ln) not in present:
                 present.add(_body(ln))
                 rows.append(ln)
+                numbers[_body(ln)] = str(top + len(rows))
+            moves[f"{p.stem} {_number(ln)}"] = f"errori {numbers[_body(ln)]}"
     if rows:
         new = [_ROW.sub(f"| {top + 1 + i} |", ln, count=1) for i, ln in enumerate(rows)]
         tmp = registry.with_name(registry.name + ".tmp")
@@ -82,6 +107,7 @@ def merge(folder: Path = FOLDER) -> int:
             os.replace(tmp, registry)
         finally:
             tmp.unlink(missing_ok=True)
+    _renumber_agents(folder.parents[1] / "AGENTS.md", moves)
     for p in merged:
         p.unlink()
     return len(rows)

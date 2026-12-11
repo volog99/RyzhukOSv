@@ -23,8 +23,11 @@ def _repo(tmp_path: Path, rows: str, agents: str = "") -> Path:
     )
     (tmp_path / "scripts").mkdir()
     (tmp_path / "scripts" / "vero.sh").write_text("", encoding="utf-8")
+    (tmp_path / "scripts" / "controllo.py").write_text("", encoding="utf-8")
     (tmp_path / ".githooks").mkdir()
-    (tmp_path / ".githooks" / "pre-push").write_text("", encoding="utf-8")
+    (tmp_path / ".githooks" / "pre-push").write_text(
+        "python -I scripts/controllo.py\n", encoding="utf-8"
+    )
     (tmp_path / "ryzhuk_os").mkdir()
     (tmp_path / "ryzhuk_os" / "modulo.py").write_text("", encoding="utf-8")
     (tmp_path / "AGENTS.md").write_text(agents, encoding="utf-8")
@@ -39,7 +42,7 @@ def _problems(tmp_path, rows, agents=""):
 def test_grave_con_controllo_esistente_passa(tmp_path):
     rows = (
         "| 1 | a | Grave | X | Controllo: `tests/test_vero.py` |\n"
-        "| 2 | b | Critico | X | lo ferma `vero.sh` |\n"
+        "| 2 | b | Critico | X | lo ferma `controllo.py` |\n"
         "| 3 | c | Grave | X | hook `.githooks/pre-push` |\n"
         "| 4 | d | Grave | X | test `test_esiste` |\n"
         "| 5 | e | Grave | X | test `test_vero.py::test_esiste` |\n"
@@ -52,6 +55,12 @@ def test_grave_senza_controllo_e_rosso(tmp_path):
     rows = "| 1 | a | Grave | X | si sta attenti, vedi `ryzhuk_os/modulo.py` |\n"
     (problem,) = _problems(tmp_path, rows)
     assert "errori-x1.md:3" in problem and "senza controllo" in problem
+
+
+def test_script_che_non_gira_da_solo_non_conta(tmp_path):
+    rows = "| 1 | a | Grave | X | lo dice `scripts/vero.sh`, che si lancia a mano |\n"
+    (problem,) = _problems(tmp_path, rows)
+    assert "senza controllo" in problem
 
 
 def test_nome_citato_inesistente_e_rosso(tmp_path):

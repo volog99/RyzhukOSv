@@ -150,6 +150,8 @@ rispettare; le altre citano nel registro il test, il lint o lo script che le con
   revisione indipendente prima dell'unione.
 - Un brief che fa cancellare o svuotare dati nomina tabella e colonna, non una riga di file; l'esecutore verifica con
   grep e `git log -S` prima di scrivere (errori-segreti-ganci 1).
+- Una correzione va a una sola sessione alla volta: `scripts/commit.sh` unisce con `-s ours` anche un commit
+  remoto che non è in `origin/main` e lo scarta in silenzio (errori-s15b 6; correzione da approvare dal capo).
 - Le voci con «Nessun controllo» si citano qui come «errori-<tappa> <n>»: lo verifica `scripts/controlla_errori.py`.
 - Gli hook di `.claude/hooks/` valgono solo in Claude Code. Con un altro assistente le stesse regole si seguono a
   mano; l'elenco è in cima a `bash_guard.py` e `stop_guard.py`.

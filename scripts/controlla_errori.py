@@ -98,6 +98,34 @@ def _test_defined(name: str, root: Path, files: list[Path] | None = None) -> boo
     return any(p.is_file() and pattern.search(p.read_text(encoding="utf-8")) for p in paths)
 
 
+# chi lancia gli script da solo: uno script di scripts/ conta come controllo solo se uno di questi lo nomina
+RUNNERS = (
+    ".githooks/pre-push",
+    "scripts/quality_gate.py",
+    ".claude/settings.json",
+    ".github/workflows",
+)
+
+
+def _runners_text(root: Path) -> str:
+    parts = []
+    for name in RUNNERS:
+        path = root / name
+        files = sorted(path.rglob("*.y*ml")) if path.is_dir() else [path]
+        parts += [f.read_text(encoding="utf-8") for f in files if f.is_file()]
+    return "\n".join(parts)
+
+
+def _is_control(path: Path, root: Path) -> bool:
+    """Un test, un hook, o uno script che gira da solo (pre-push, quality_gate, hook di Claude Code, CI)."""
+    rel = path.relative_to(root).as_posix()
+    if rel.startswith(("tests/", ".githooks/", ".claude/hooks/")):
+        return True
+    if rel.startswith("scripts/"):
+        return re.search(rf"(?<![\w-]){re.escape(path.name)}\b", _runners_text(root)) is not None
+    return False
+
+
 def _resolve(token: str, root: Path) -> tuple[bool, bool]:
     """(esiste, è un controllo) per un nome citato nella regola."""
     name, _, func = token.partition("::")
@@ -112,10 +140,7 @@ def _resolve(token: str, root: Path) -> tuple[bool, bool]:
                 return any((root / "ryzhuk_os").rglob(name)), False
         if not found:
             return False, False
-        control = any(
-            p.relative_to(root).as_posix().startswith(tuple(d + "/" for d in CONTROL_DIRS))
-            for p in found
-        )
+        control = any(_is_control(p, root) for p in found)
         return (not func or _test_defined(func, root, found)), control
     return _test_defined(name, root), True  # funzione di test: `test_x`
 
@@ -152,7 +177,7 @@ def check_controls(paths: list[Path], root: Path = FOLDER.parents[1]) -> list[st
                     )
             elif not controls:
                 problems.append(
-                    f"{where}: voce {cols[2]} senza controllo: cita un test, uno script o un hook che esiste "
+                    f"{where}: voce {cols[2]} senza controllo: cita un test, un hook o uno script che gira da solo "
                     f"({', '.join(CONTROL_DIRS)}) oppure scrivi «Nessun controllo» e riportala in AGENTS.md"
                 )
     return problems
