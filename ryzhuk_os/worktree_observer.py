@@ -282,8 +282,8 @@ class WorktreeObserver:
         }
         changes: list[tuple[str, str]] = []
         with self._lock:
-            for rel, sig in hydrated.items():
-                if self._signatures.get(rel) == sig:
+            for rel, signed in hydrated.items():
+                if self._signatures.get(rel) == signed:
                     self._keep(rel, bases[rel])
             for rel, sig in seen.items():
                 if self._signatures.get(rel) != sig:
