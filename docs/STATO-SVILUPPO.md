@@ -24,6 +24,14 @@ Analisi del codice di `volog99/RyzhukOSv` su `main` alla revisione `049d599`, do
 | Tenere i modelli lontani dai segreti | Dal 09/12/2026 (PG0a) i comandi dei modelli (agenti `terminal` di missione, terminale degli agenti) girano in Docker con montata solo la cartella di lavoro, mai la plancia né `data/`. Con Docker spento ogni comando chiede il permesso «fuori dal recinto». I file riservati (`.env`, chiavi, `data/`) non arrivano ai modelli né all'indice. Limiti: senza Docker la barriera dipende dal sì del capo; il progetto è montato in scrittura; una CLI del capo diversa da Claude Code può ancora leggere con percorso assoluto. | [Recinto](../ryzhuk_os/enclosure.py), [prove](../tests/test_recinto.py) |
 | Filtro su tutto ciò che esce | Dal 10/12/2026 (PG0b) ogni testo che lascia la plancia (provider, FIM, embedding, connettori MCP, Telegram, avvisi, eventi) passa da `egress.outbound`: toglie segreti letterali, valori dei file riservati e credenziali dalla forma (Bearer, X-Hub-Token); PII ed esadecimali solo con l'impostazione `redazione_pii`. Il gate dei connettori controlla gli argomenti (anche mascherati) e `sso.exchange` manda il segreto solo all'host dell'emittente, all'endpoint pubblicato in https dalla sua discovery (caso Google) o all'host di `RYZHUK_OS_OIDC_TOKEN_HOST`. Un test AST fallisce se una nuova uscita non passa dal filtro. Limiti: segreti trasformati (base64, spezzati) escono lo stesso; con `redazione_pii` accesa esce intero solo il digest sha256 etichettato (`sha256: …`, PG0c); il login Google vero non è ancora provato; altri limiti nel quaderno. | [Filtro](../ryzhuk_os/egress.py), [prove](../tests/test_egress_choke.py) |
 
+Aggiunte dell'11/12/2026: fondamenta, ancora senza un percorso d'uso nella plancia.
+
+| Parte | Cosa c'è e cosa no | Dove controllare |
+|---|---|---|
+| Motore del progetto (MZ0a, MZ0b) | Contratti, dati delle fasi e registro dei plugin, dietro il flag `motore_progetto` spento; nessun plugin predefinito. Migrazioni numerate del database; ritorni e riavvolgimento nel motore dei flussi. Nessuna rotta nuova. | [Motore](../ryzhuk_os/motore/), [migrazioni](../ryzhuk_os/migrazioni.py), [flussi](../ryzhuk_os/durable.py) |
+| Ambienti e sessioni degli agenti (AS0) | Contratti, tabelle degli stati, 11 capacità spente di base e `permissions.authorize`. Mancano i servizi: nessun ambiente o sessione si crea. | [Permessi](../ryzhuk_os/permissions.py), [prove](../tests/test_permissions_sessions.py) |
+| Catalogo delle shell (AS-T1) | `GET /api/shell` elenca le shell presenti sul PC, solo per il proprietario. Non ne avvia; nella plancia non c'è un controllo. | [Catalogo](../ryzhuk_os/shells.py), [prove](../tests/test_shells.py) |
+
 ## Dove esiste il codice e cosa manca per usarlo con fiducia
 
 | Area | Parte presente | Verifica o parte mancante |

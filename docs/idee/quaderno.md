@@ -126,6 +126,10 @@ voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`
 - **10/12/2026 — Chat rapida con modello remoto:** legge sempre tutto (opzione B); ciò che legge va al fornitore. Giro mirato sulla PR #59 sì; PR #58 da unire.
 
 ## Domande aperte
+- **(11/12/2026, AS0) Per Carlo, da decidere prima di AS1 e AS4a:** nella spec ambienti mancano le transizioni
+  `creating→broken`, `broken→archived`, `starting→failed`, `queued→closed`, `paused→queued` e lo stato «quota
+  esaurita» della regola R8. Le tabelle del codice seguono la spec alla lettera, quindi oggi quei passaggi danno
+  errore. La spec non è stata modificata.
 - ~~**(10/12/2026) Ok del capo a unire la PR #58**~~ **Chiusa (10/12/2026, ore 17:55): sì, da unire.**
 - ~~**(10/12/2026) Giro mirato sulla PR #59**~~ **Chiusa (10/12/2026, ore 17:55): sì, giro mirato (fuga di `Gate.waiting()`, Public Suffix List).**
 - ~~**(10/12/2026) Domanda A/B/C sulle letture della chat rapida con un modello remoto**~~ **Chiusa (10/12/2026, ore 17:55): opzione B, legge sempre tutto.** Costo detto: ciò che legge va al fornitore.

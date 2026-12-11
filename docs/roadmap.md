@@ -23,6 +23,11 @@ locali. Dettagli nel quaderno.
    registro nel piano): MZ0a fa contratti, registro dei plugin e dati del motore, dietro il flag `motore_progetto` spento.
 8. **Piano «Ambienti di lavoro e sessioni degli agenti» (11/12/2026)**
    (`docs/superpowers/plans/2026-12-11-ambienti-sessioni.md`, tappe AS, registro nel piano).
+9. **Blocco «Fondamenta motore e ambienti» chiuso (11/12/2026):** MZ0a (PR #68), AS0 (PR #69), AS-T1 (PR #71) e
+   MZ0b (PR #70); retrospettiva in `docs/ottimizzazione/fondamenta.md`. Prossimi passi:
+   - motore: MZ1, MZ2 e MZ3 aspettano lo spec figlio; le tappe seguenti vanno nell'ordine del piano;
+   - ambienti: AS1 (aspetta PG2), poi AS2 e seguenti; AS-T2 dopo AS1, AS3b e AS4b;
+   - prima di AS1 e AS4a: la domanda sulle transizioni mancanti (quaderno).
 
 ## Rischi della prima CI
 - Controlli attesi: 8, confermato sulla PR #3 (4 versioni di Python per push e pull_request, un solo workflow
@@ -46,3 +51,19 @@ Ogni punto passa dalle sei fasi del flusso (idea, riuso, spec, piano, esecuzione
 
 ## Debiti noti
 - Weave §12.5 (S07): `IbctBook.verify` non sa chi ha eseguito i test, quindi un agente potrebbe attestare i propri. Da chiudere in S10b (S08 ha l'esecutore dei controlli): `verify` accetta solo prove di `CausalFeed.record_test_run(executor=...)` con esecutore diverso dall'autore. §12.6: in S08 i controlli girano in cartella temporanea e ambiente ripulito, ma la rete non è isolata dal sistema operativo (S16a).
+- Motore, scansione dei plugin (#68): `from re import compile` è rifiutato (falso positivo di `NOMI_VIETATI`);
+  `datetime.datetime.now()` passa (va usata la porta `clock`); la scansione non è una sandbox (isolamento in MZ12).
+- Motore, contratti e test (#68): `Esito` non è hashable e ha `uscite` modificabili; il test del criterio 6 usa un
+  elenco di file scritto a mano.
+- Ambienti e sessioni (#69): `authorize` non redige il dettaglio (tocca a chi chiama, AS4a); la ripresa col freno
+  tirato va bloccata dal servizio delle sessioni con `Gate.may_start` (AS4a); il «chiedi sempre» di `fuori_recinto`
+  vale solo per chi passa da `authorize` (`enclosure.prepare` è invariato).
+- Test instabile (visto in #69): `TestCodeHttp::test_completion_is_available_over_http` può dare errore al teardown
+  per una connessione bloccata; da solo passa.
+- Motore, flussi (#70): `ok-capo` è una stringa nelle evidenze, non legata a un'approvazione di `gate.py`
+  (MZ1/MZ5); `query_only` sul database più nuovo si mette dopo la creazione di schema e semi (`store.py`);
+  `waiting_dependency` non ha l'uscita `cancelled`, quindi il riavvolgimento non ferma una figlia in quello stato;
+  l'esito da `waiting_input` è in due passi non atomici; un secondo `waiting` dà `PolicyError` e la seconda domanda
+  non finisce nelle reviews.
+- Shell (#71): con git installato da scoop (`apps\git\current\cmd`) Git Bash non viene trovata (AS-T2);
+  `terminal_sessions._PROFILES` non è allineato a `shells.catalog`.

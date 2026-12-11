@@ -199,8 +199,8 @@ Rischio alto di conflitto: MZ0b e MZ4d toccano entrambe `durable.py` (O2/O3: MZ4
 ## Registro di avanzamento
 | Tappa | PR | Stato | Token | Durata |
 |---|---|---|---|---|
-| MZ0a | #68 | PR aperta | | |
-| MZ0b | #70 | PR aperta | | |
+| MZ0a | #68 | unita (d50223f) | 595k | 51 min |
+| MZ0b | #70 | unita (6385a59) | 490k | 69 min |
 | MZ1 | | da fare (serve spec figlio) | | |
 | MZ2 | | da fare (serve spec figlio) | | |
 | MZ3 | | da fare (serve spec figlio) | | |
