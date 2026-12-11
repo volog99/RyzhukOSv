@@ -28,7 +28,7 @@ import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Callable, Mapping
+from typing import Callable, Iterable, Mapping
 
 from . import weave_live_leases as leases
 from . import weave_live_promote as _promote
@@ -495,6 +495,21 @@ class LiveWorkspace:
 
     # ---- proposta, riconciliazione e ritiro: weave_live_propose.py ----
     propose = _propose.propose
+
+    def authorize(self, agent: dict, detail: str, capability: str = CAPABILITY) -> None:
+        """Permesso e riga di audit per una lettura dalle API (S10b); `POLICY_DENIED` se manca."""
+        self._allow(agent, detail, capability)
+
+    def proposals(self, project_id: str, states: Iterable[str] = ()) -> list[dict]:
+        """Riassunti delle proposte del progetto, solo negli stati chiesti (vuoto: tutte)."""
+        wanted = set(states)
+        rows = self._ro(
+            "SELECT transaction_id, state FROM proposals WHERE project_id=? ORDER BY created_at",
+            (project_id,),
+        )
+        return [
+            self._summary(r["transaction_id"]) for r in rows if not wanted or r["state"] in wanted
+        ]
 
     def _summary(self, tid: str) -> dict:
         p = self.proposal(tid)
