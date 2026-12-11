@@ -65,7 +65,17 @@
           "type": "boolean"
         },
         "lastContact": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string",
+              "const": ""
+            },
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d{1,6})?(Z|[+-]([01]\\d|2[0-3]):[0-5]\\d)$"
+            }
+          ]
         },
         "domain": {
           "type": "string"
@@ -88,7 +98,7 @@
       "then": {
         "properties": {
           "domain": {
-            "pattern": "^([a-z0-9-]{1,63}(\\.[a-z0-9-]{1,63})+)?$"
+            "pattern": "^(([a-z0-9-]{1,63}\\.)+[a-z0-9-]*[a-z][a-z0-9-]*)?$"
           }
         }
       },
@@ -198,7 +208,8 @@
       "properties": {
         "generatedAt": {
           "type": "string",
-          "pattern": "\\S"
+          "format": "date-time",
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d{1,6})?(Z|[+-]([01]\\d|2[0-3]):[0-5]\\d)$"
         },
         "nodes": {
           "type": "array",
@@ -284,7 +295,17 @@
           "minimum": 0
         },
         "lastContact": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string",
+              "const": ""
+            },
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d{1,6})?(Z|[+-]([01]\\d|2[0-3]):[0-5]\\d)$"
+            }
+          ]
         },
         "latencyMedianMs": {
           "type": [
@@ -369,7 +390,8 @@
       "properties": {
         "at": {
           "type": "string",
-          "pattern": "\\S"
+          "format": "date-time",
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d{1,6})?(Z|[+-]([01]\\d|2[0-3]):[0-5]\\d)$"
         },
         "bytesOut": {
           "type": "integer",
@@ -431,7 +453,8 @@
       "properties": {
         "at": {
           "type": "string",
-          "pattern": "\\S"
+          "format": "date-time",
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d{1,6})?(Z|[+-]([01]\\d|2[0-3]):[0-5]\\d)$"
         },
         "edges": {
           "type": "array",

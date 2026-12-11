@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field, fields
+from datetime import datetime
 from enum import Enum
 from typing import Any, ClassVar
 
@@ -43,8 +44,14 @@ SLOW_MS = 2000
 # niente `/`, `.`, `?`: in un id di nodo non ci sta un URL
 NODE_ID = re.compile(r"^[a-z][a-z0-9-]*(:[A-Za-z0-9_-]{1,64})?$")
 UNKNOWN_ID = re.compile(r"^unknown-[0-9]+$")
-# dominio registrabile (eTLD+1), senza percorso, parametri o maiuscole
-DOMAIN = re.compile(r"^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+$")
+# dominio registrabile (eTLD+1), senza percorso, parametri o maiuscole. Per indirizzi IP e
+# nomi senza suffisso pubblico (`localhost`, `router`) non c'e' dominio: `domain` resta vuoto.
+# L'ultima parte ha almeno una lettera, quindi un IPv4 non passa; un IPv6 ha `:` e non passa.
+DOMAIN = re.compile(r"^([a-z0-9-]{1,63}\.)+[a-z0-9-]*[a-z][a-z0-9-]*$")
+# data e ora ISO 8601 con fuso (`Z` o `+hh:mm`), come `format: date-time` dello schema
+ISO = re.compile(
+    r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,6})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$"
+)
 MODULE = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
@@ -57,6 +64,20 @@ def _id(nome: str, valore: Any) -> str:
     if not isinstance(valore, str) or not NODE_ID.fullmatch(valore):
         raise errore(f"{nome}: id di nodo non ammesso {valore!r}")
     return valore
+
+
+def _data(nome: str, valore: Any, *, vuoto: bool = False) -> str:
+    """Data ISO con fuso; vuota solo dove il contratto lo ammette."""
+    testo_ = opzionale(nome, valore) if vuoto else testo(nome, valore)
+    if not testo_:
+        return testo_
+    try:
+        ok = ISO.fullmatch(testo_) and datetime.fromisoformat(testo_.replace("Z", "+00:00"))
+    except ValueError:
+        ok = None
+    if not ok:
+        raise errore(f"{nome}: serve una data ISO con fuso orario {valore!r}")
+    return testo_
 
 
 def _vero_falso(nome: str, valore: Any) -> bool:
@@ -119,7 +140,7 @@ class ConnectionNode(Contratto):
             raise errore(f"group: gruppo non ammesso {self.group!r}")
         imposta(self, "on", _vero_falso("on", self.on))
         imposta(self, "measurable", _vero_falso("measurable", self.measurable))
-        imposta(self, "last_contact", opzionale("lastContact", self.last_contact))
+        imposta(self, "last_contact", _data("lastContact", self.last_contact, vuoto=True))
         dominio = self.domain if self.domain is not None else ""
         if not isinstance(dominio, str):
             raise errore("domain: serve un testo")
@@ -187,7 +208,7 @@ class ConnectionGraph(Contratto):
 
     def __post_init__(self) -> None:
         self._versione()
-        imposta(self, "generated_at", testo("generatedAt", self.generated_at))
+        imposta(self, "generated_at", _data("generatedAt", self.generated_at))
         imposta(self, "nodes", _elenco(ConnectionNode, "nodes", self.nodes))
         imposta(self, "edges", _elenco(ConnectionEdge, "edges", self.edges))
         imposta(self, "chains", _elenco(ConnectionChain, "chains", self.chains))
@@ -231,7 +252,7 @@ class ConnectionDetail(Contratto):
             "redacted_month",
         ):
             imposta(self, nome, _conteggio(camel(nome), getattr(self, nome)))
-        imposta(self, "last_contact", opzionale("lastContact", self.last_contact))
+        imposta(self, "last_contact", _data("lastContact", self.last_contact, vuoto=True))
         for nome in ("latency_median_ms", "latency_p95_ms", "spent_month_eur"):
             imposta(self, nome, _forse_numero(camel(nome), getattr(self, nome)))
         imposta(self, "errors", _errori(self.errors))
@@ -271,7 +292,7 @@ class ConnectionPoint(Contratto):
     errors: int = 0
 
     def __post_init__(self) -> None:
-        imposta(self, "at", testo("at", self.at))
+        imposta(self, "at", _data("at", self.at))
         for nome in ("bytes_out", "bytes_in", "errors"):
             imposta(self, nome, _conteggio(camel(nome), getattr(self, nome)))
 
@@ -307,7 +328,7 @@ class ConnectionTick(Contratto):
 
     def __post_init__(self) -> None:
         self._versione()
-        imposta(self, "at", testo("at", self.at))
+        imposta(self, "at", _data("at", self.at))
         imposta(self, "edges", _elenco(ConnectionEdge, "edges", self.edges))
         imposta(self, "chains", _elenco(ConnectionChain, "chains", self.chains))
 
