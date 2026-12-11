@@ -78,9 +78,9 @@ class GateRegistrato(Gate):
         self.controlli: list[tuple[str, str]] = []
         self.domande = 0
 
-    def check(self, agent, key, detail="", subkey="", alert_detail=None):
+    def check(self, agent, key, detail="", subkey="", alert_detail=None, actor=""):
         self.controlli.append((agent["id"], key))
-        return super().check(agent, key, detail, subkey, alert_detail)
+        return super().check(agent, key, detail, subkey, alert_detail, actor=actor)
 
     def ask(self, agent, key, detail, alert_detail=None):
         self.domande += 1
@@ -254,6 +254,84 @@ def test_fuori_recinto_chiede_sempre(store):
     assert gate.domande == 1
     with pytest.raises(ProposalRequired):
         authorize(store, GateDelGestore(ON), Actor("gestore"), "fuori_recinto", "ripresa")
+
+
+AGISCONO = [
+    "ambienti_gestione",
+    "ambienti_segreti",
+    "ambienti_elimina",
+    "sessioni_avvio",
+    "sessioni_input",
+    "fuori_recinto",
+]
+LIBERE_COL_FRENO = [
+    "ambienti_lettura",
+    "sessioni_lettura",
+    "gestore_lettura",
+    "sessioni_controllo",
+    "sessioni_congela",
+]
+
+
+def _gate_fermo(store, come):
+    gate = GateRegistrato(store)
+    if come == "freno":
+        store.set_setting("pausa", True)
+    else:
+        gate.agent_paused = lambda agent_id: agent_id == permissions.ASSISTANT_AGENT_ID
+    return gate
+
+
+@pytest.mark.parametrize("come", ["freno", "pausa_agente"])
+@pytest.mark.parametrize("chiave", AGISCONO)
+def test_regia_col_freno_non_agisce(store, chiave, come):
+    # spec 6.1, 7 e criterio 35: freno generale e pausa S14b bloccano chi agisce
+    _regia(store, chiave, ON)
+    gate = _gate_fermo(store, come)
+    with pytest.raises(Denied):
+        authorize(store, gate, Actor("regia"), chiave, "env-1")
+    assert gate.controlli == [] and gate.domande == 0
+    riga = righe(store)[-1]
+    assert (riga["action"], riga["outcome"], riga["actor"]) == (chiave, "rifiutato", "regia")
+
+
+@pytest.mark.parametrize("come", ["freno", "pausa_agente"])
+@pytest.mark.parametrize("chiave", LIBERE_COL_FRENO)
+def test_regia_col_freno_legge_ferma_e_congela(store, chiave, come):
+    _regia(store, chiave, ON)
+    gate = _gate_fermo(store, come)
+    authorize(store, gate, Actor("regia"), chiave, "ses-1")
+    assert gate.controlli == [(permissions.ASSISTANT_AGENT_ID, chiave)]
+    assert righe(store)[-1]["outcome"] == "fatto"
+
+
+def test_regia_pausa_di_un_altro_agente_non_conta(store):
+    _regia(store, "sessioni_avvio", ON)
+    gate = GateRegistrato(store)
+    gate.agent_paused = lambda agent_id: agent_id == "altro"
+    authorize(store, gate, Actor("regia"), "sessioni_avvio", "env-1")
+    assert righe(store)[-1]["outcome"] == "fatto"
+
+
+@pytest.mark.parametrize("chiave", ["sessioni_avvio", "sessioni_lettura"])
+def test_regia_un_solo_attore_nel_registro(store, chiave):
+    # ogni riga della regia, che passi o no da Gate.check, ha attore «regia»
+    _regia(store, chiave, ON)
+    authorize(store, GateRegistrato(store), Actor("regia"), chiave, "x")
+    store.set_setting("cap." + chiave, OFF)
+    with pytest.raises(Denied):
+        authorize(store, GateRegistrato(store), Actor("regia"), chiave, "x")
+    _regia(store, "gestore_controllo", ON)
+    with pytest.raises(Denied):
+        authorize(store, GateRegistrato(store), Actor("regia"), "gestore_controllo", "x")
+    assert [r["actor"] for r in righe(store)[-3:]] == ["regia"] * 3
+
+
+def test_gate_check_senza_attore_resta_agente(store):
+    _regia(store, "sessioni_lettura", ON)
+    agente = permissions.assistant_agent(store)
+    Gate(store, lambda _e: None).check(agente, "sessioni_lettura", "x")
+    assert righe(store)[-1]["actor"] == "agente"
 
 
 def test_regia_puo_eliminare_col_livello_del_capo(store):

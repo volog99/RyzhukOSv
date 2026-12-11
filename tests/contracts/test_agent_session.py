@@ -108,11 +108,19 @@ def test_esempi_non_validi_rifiutati_da_classe_e_schema(cambi):
         {"eur": -1.0},
         {"source": "indovinato"},
         {"tokens_out": 1.5},
+        {"eur": float("inf")},
+        {"eur": float("nan")},
     ],
 )
 def test_costo_non_valido(cambi):
     with pytest.raises(ContractValidationError):
         SessionCost(**cambi)
+
+
+@pytest.mark.parametrize("valore", [float("inf"), float("-inf"), float("nan")])
+def test_tetto_in_euro_finito(valore):
+    with pytest.raises(ContractValidationError):
+        sessione(budget_eur=valore)
 
 
 def test_coerenza_tra_campi():

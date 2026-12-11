@@ -108,12 +108,30 @@ def test_esempi_non_validi_rifiutati_da_classe_e_schema(cambi):
         jsonschema.validate(dati, SCHEMA)
 
 
-def test_secret_refs_solo_nomi_del_broker():
-    assert ambiente(secret_refs=("a1b2c3d4e5f6", "chiave.github")).secret_refs == (
+def test_secret_refs_solo_id_del_broker():
+    # il broker indirizza le credenziali per id: 12 esadecimali minuscoli (`store._id`)
+    assert ambiente(secret_refs=("a1b2c3d4e5f6", "000000000000")).secret_refs == (
         "a1b2c3d4e5f6",
-        "chiave.github",
+        "000000000000",
     )
-    for valore in ("ghp_" + "A" * 36, "github_pat_finto", "AKIAFINTO1234567", "xoxb-finto"):
+    assert ambiente(secret_refs=()).secret_refs == ()
+    rifiutati = (
+        "ghp_" + "A" * 36,
+        "github_pat_finto",
+        "AKIAFINTO1234567",
+        "xoxb-finto",
+        "hf_" + "a" * 34,
+        "npm_" + "b" * 36,
+        "c" * 40,
+        "sk_test_abc",
+        "chiave.github",
+        "A1B2C3D4E5F6",
+        "a1b2c3d4e5f",
+        "a1b2c3d4e5f6a",
+        "a1b2c3d4e5fg",
+        "a1b2c3d4e5f6\n",
+    )
+    for valore in rifiutati:
         with pytest.raises(ContractValidationError):
             ambiente(secret_refs=(valore,))
         dati = ambiente().to_dict()
