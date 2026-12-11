@@ -128,7 +128,6 @@ class TestSchema(unittest.TestCase):
             with self.subTest(event=event):
                 self.assertFalse(validator.is_valid(event))
 
-
     def test_edit_proposal_accepts_rolled_back_and_keeps_the_old_states(self):
         # S15b parte B1: il ripristino di una proposta arriva alla plancia come stato.
         validator = jsonschema.Draft202012Validator(_schema())
