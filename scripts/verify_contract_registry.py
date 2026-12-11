@@ -26,6 +26,7 @@ CONTRACT_MODULES = (
     "cognitive",
     "code_memory",
     "compute",
+    "connection_map",
     "costs",
     "desktop_actions",
     "division_bundle",
