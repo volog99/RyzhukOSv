@@ -1008,8 +1008,9 @@ class ProposalRequired(Exception):
         super().__init__(f"«{_label(capability)}»: il gestore propone, decide il capo")
 
 
-# Con il freno generale o la pausa S14b la regia puo' ancora guardare, fermare e congelare
-# (spec 6.1, 7 e criterio 35); ogni altra azione e' bloccata. La ripresa passa da
+# Con il freno generale o la pausa S14b la regia puo' ancora guardare e fermare (spec 6.1, 7
+# e criterio 35); ogni altra azione e' bloccata. `sessioni_congela` resta bloccata perche'
+# comprende scongela, che farebbe ripartire processi (si separano in AS6). La ripresa passa da
 # `sessioni_controllo`: il servizio delle sessioni la blocca con `Gate.may_start` (AS4a).
 _BRAKE_FREE = frozenset(
     {
@@ -1017,7 +1018,6 @@ _BRAKE_FREE = frozenset(
         "sessioni_lettura",
         "gestore_lettura",
         "sessioni_controllo",
-        "sessioni_congela",
     }
 )
 

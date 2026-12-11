@@ -142,6 +142,8 @@ rossa · **accettazione** (criteri della spec, sezione 10) · **modello**. Revis
 - **Test prima:** delta dei costi con id `session_id:seq`, cumulativo che riparte da 0 = segmento nuovo, mai voci negative; conversione con `usd_per_eur` e cambio in
   `reason`; tetto in euro → `stopped`; senza costo → tetto a tempo e turni; freno generale e `agent_paused` mettono in Pausa; riavvio → `resumable` o `failed`. Rossa:
   `ModuleNotFoundError: ryzhuk_os.agent_sessions`.
+- **Vincolo (revisione AS0, #69):** test: col freno tirato o regia in pausa, Riprendi della regia è rifiutato (criterio 35). `authorize` lascia libera
+  `sessioni_controllo` col freno (copre pausa e stop): il blocco della ripresa sta in `SessionService.resume`.
 - **Accettazione:** criteri 5, 6, 15 (agente finto), 17, 18, 34, 35. **Dipende da:** AS1, AS3, AS3b, S16b. **Modello:** Opus.
 
 ### AS4b — Profili dei cinque agenti, PTY, ripresa nativa, `egress.outbound` (spec §6)
@@ -167,6 +169,8 @@ rossa · **accettazione** (criteri della spec, sezione 10) · **modello**. Revis
 - **Firme:** `def freeze(target) -> bool`, `def thaw(target) -> bool`, `def supported() -> bool`.
 - **Test prima:** Docker finto riceve `pause` con l'id giusto; processo finto POSIX riceve i segnali; funzioni NT finte chiamate; se mancano, «Congela» risulta spento.
   Rossa: `ModuleNotFoundError`.
+- **Vincolo (revisione AS0, #69):** congela e scongela separati: congela può tornare libero col freno, scongela mai. Oggi `sessioni_congela` è fuori da
+  `_BRAKE_FREE` (`permissions.py`) perché le comprende entrambe.
 - **Accettazione:** criterio 16. Prova vera su Windows del capo a fine progetto. **Dipende da:** AS4a. **Modello:** Opus.
 
 ### AS7a — Gestore: risorse, R1-R6, tetto (spec §8)
