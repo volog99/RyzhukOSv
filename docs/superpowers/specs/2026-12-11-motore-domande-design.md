@@ -1,8 +1,7 @@
-# BOZZA — da approvare
-
 # MZ1 — Domande, triage, regola dell'ora ed esempi: spec figlia di design (11/12/2026)
 
-Stato: **bozza, da approvare dal capo** (fase 3 del flusso, solo documenti). Spec madre:
+Stato: **approvata dal capo l'11/12/2026**, con la regola dei temi riservati (sez. 3.2) (fase 3 del flusso, solo
+documenti). Spec madre:
 `docs/superpowers/specs/2026-12-10-motore-progetto-design.md` (sez. 3.1, 3.3, 3.9; righe F3, F4, F6, F27; criteri 7,
 8, 9, 10, 39, 40, 29, 30). Piano: `docs/superpowers/plans/2026-12-11-motore-progetto.md`, sezione «MZ1». Riuso:
 `docs/riuso/motore-domande-mz1.md`. Codice letto a `main` = `a1f3a25`; ogni `file:riga` qui sotto è stato cercato con
@@ -13,8 +12,8 @@ grep su quel commit.
 Oggi una domanda dell'agente arriva al capo in chat, si perde al riavvio, e la regola dell'ora (quaderno, 10/12:
 «Domanda senza risposta per 1 ora») la applica a mano la regia. MZ1 la rende parte del prodotto:
 - ogni domanda nasce come `Domanda` tipizzata (`contracts/motore.py:316`) e passa da un **triage**: le tecniche non
-  arrivano mai al capo, quelle già decise nemmeno, le altre arrivano con opzioni numerate, la consigliata, il perché e
-  la scadenza;
+  arrivano mai al capo, quelle già decise nemmeno (salvo i temi riservati, che si chiedono sempre: sez. 3.2), le
+  altre arrivano con opzioni numerate, la consigliata, il perché e la scadenza;
 - alla scadenza il motore sceglie la consigliata, scrive «deciso, da confermare» nel ledger e prosegue sul resto; le
   categorie riservate non scadono mai e fermano solo il loro ramo;
 - la cassetta del capo (`OwnerInbox`) sopravvive al riavvio (oggi è un dizionario in memoria, `owner_inbox.py:42`);
@@ -57,7 +56,8 @@ Correzioni alla spec madre, scritte qui perché le ha trovate la verifica (il fi
 - La regola del quaderno è oggi a `docs/idee/quaderno.md:26` (non `:9`).
 - **Deroga che dipende dalla scelta 3:** il criterio 8 della madre («una domanda già risolta nel profilo o nel quaderno
   non arriva in `OwnerInbox`») e la sua sez. 3.1 punto 1 non ammettono eccezioni. L'opzione 1 della scelta 3 vi deroga
-  per le categorie riservate, l'opzione 3 per tutte; l'opzione 2 li rispetta. La deroga vale solo se il capo la sceglie.
+  per le categorie riservate, l'opzione 3 per tutte. La deroga per le categorie riservate l'ha approvata il capo
+  l'11/12/2026 con la regola dei temi riservati (sez. 3.2): l'opzione 2, che non deroga, è esclusa.
 
 ## 3. Disegno
 
@@ -79,17 +79,25 @@ si cambiano o si sostituiscono (MZ13, un modello) senza toccare l'ordine di deci
 
 ### 3.2 Ordine di decisione (`domande.smista`)
 
+**Regola del capo (11/12/2026): sui temi riservati al capo Carlo chiede sempre, anche se la cosa è già stata decisa in
+passato.** I temi riservati sono le 11 categorie che non scadono (`idee`, `spec`, `dipendenze`, `regole`, `segreti`,
+`storia`, `cancellazioni`, `spesa`, `irreversibili`, `approvazioni_riservate`, `informazioni_senza_opzione`,
+`contracts/motore.py:34`). Vale per Carlo (la sessione di progettazione) e per il motore di questa spec: una decisione
+passata su un tema riservato si mostra come consigliata, con la data, ma non si applica da sola; la domanda non scade e
+la regola dell'ora non le si applica. Vale qualunque sia la scelta 3 (sez. 8).
+
 1. **Validazione:** testo vuoto o fatto di spazi = rifiutata con messaggio italiano; nessuna riga in coda.
 2. **Triage:** il registro esegue `triage` con l'ingresso `domanda`. Flag spento o plugin rotto = tipo incerto.
 3. **Categoria riservata prima del tipo:** se la categoria proposta è riservata (tutte tranne `preferenza` e
-   `informazione`), la domanda va al capo anche se il tipo era `tecnica`.
+   `informazione`), la domanda va al capo anche se il tipo era `tecnica` o se è già decisa (regola del capo, sopra).
 4. **Tipo incerto = informazione mancante** (il caso prudente della madre); senza opzioni la categoria diventa
    `informazioni_senza_opzione` (non scade).
 5. **Già decisa:** cerca nelle decisioni del quaderno (e da MZ2 nel profilo, stessa interfaccia `FonteDecisioni`). Una
    corrispondenza vale solo sopra soglia (`motore.gia_deciso_min_parole`, predefinita 3 parole chiave in comune su
-   `keywords`); sotto soglia si chiede. Cosa succede sopra soglia lo decide la scelta 3. Quando la decisione passata
-   diventa consigliata o scelta e `Preferenza.scelta` non è in `opzioni`, si aggiunge come opzione 1 (il contratto
-   rifiuta una consigliata fuori opzioni, `contracts/motore.py:354-357`).
+   `keywords`); sotto soglia si chiede. Sopra soglia, per una categoria riservata si chiede sempre, con la decisione
+   passata come consigliata e senza scadenza (regola del capo); per le altre decide la scelta 3.
+   Quando la decisione passata diventa consigliata o scelta e `Preferenza.scelta` non è in `opzioni`, si aggiunge come
+   opzione 1 (il contratto rifiuta una consigliata fuori opzioni, `contracts/motore.py:354-357`).
 6. **Tecnica:** non va al capo; riga nel ledger `motore.domanda.tecnica` con l'agente assegnato e il perché.
 7. **Preferenza con previsione sicura:** punto d'aggancio vuoto in MZ1 (la previsione è di MZ2); si passa al punto 8.
 8. **Al capo:** `Domanda` salvata con `creata_il`, `scade_il` (solo se scade e ha una consigliata), voce `question`
@@ -191,7 +199,7 @@ resta valido (criterio 29). Gli override delle soglie si leggono con `permission
 | A1 (madre 7) | 20 domande vere del quaderno (`tests/motore/fixtures/domande_quaderno.json`, dati finti o già pubblici nel repo) hanno il tipo atteso; incerto = `informazione_mancante` | `tests/motore/test_triage.py::test_triage_insieme_fisso` |
 | A2 | Una domanda tecnica con categoria riservata (es. una dipendenza nuova) va al capo | `test_triage.py::test_categoria_riservata_prima_del_tipo` |
 | A3 (madre 8) | Una domanda di categoria `preferenza` già decisa nel quaderno non arriva in `OwnerInbox`; la riga del ledger cita la data (con la scelta 3 opzione 3 si inverte: arriva con la decisione consigliata) | `tests/motore/test_domande.py::test_domanda_gia_decisa` (nome neutro rispetto alla scelta 3; la madre lo chiama `…_non_si_accoda`) |
-| A3b | Solo con la scelta 3 opzione 1 o 3: una domanda già decisa di categoria riservata arriva in `OwnerInbox`, senza scadenza, con la decisione passata come consigliata (con l'opzione 2 non arriva) | `test_domande.py::test_gia_decisa_riservata_si_chiede` |
+| A3b | Regola del capo (11/12/2026), con ogni scelta 3: una domanda già decisa di categoria riservata arriva in `OwnerInbox`, senza scadenza, con la decisione passata come consigliata, e `applica_scadenze` non la decide | `test_domande.py::test_gia_decisa_riservata_si_chiede` |
 | A3c | `Preferenza.scelta` non presente in `opzioni`: la domanda accodata o la decisione l'ha come opzione 1 | `test_domande.py::test_decisione_passata_fra_le_opzioni` |
 | A4 | Somiglianza sotto soglia = si chiede | `test_domande.py::test_somiglianza_debole_si_chiede` |
 | A5 (madre 9) | Orologio finto: a scadenza la consigliata è scelta, ledger con «deciso, da confermare», le domande di altri rami restano lavorabili | `tests/motore/test_regola_ora.py::test_regola_dell_ora` |
@@ -259,8 +267,9 @@ Solo scelte di prodotto; i dettagli tecnici sono decisi sopra. Consigliata sempr
 1. **Applica la tua decisione passata, cita la data e la segna «deciso, da confermare»:** la vedi e la puoi cambiare,
    ma il lavoro non si ferma; per le categorie riservate (dipendenze, segreti, spesa…) ti chiede comunque, con la
    decisione passata come consigliata. **Scegliendola approvi una deroga alla spec madre** (criterio 8: una domanda già
-   decisa non ti arriva) per le sole categorie riservate. (consigliata: protegge dai falsi «già deciso» senza
-   interromperti sul resto)
-2. Applica la decisione in silenzio, solo una riga nel registro, anche per le categorie riservate (lettera della spec
-   madre, nessuna deroga: meno rumore, ma un errore di somiglianza resta invisibile).
-3. Te la chiede sempre, mostrando la decisione passata come consigliata (deroga al criterio 8 per tutte le categorie).
+   decisa non ti arriva) per le sole categorie riservate, già approvata con la tua regola dell'11/12/2026.
+   (consigliata: protegge dai falsi «già deciso» senza interromperti sul resto)
+2. ~~Applica la decisione in silenzio, solo una riga nel registro, anche per le categorie riservate~~ — **esclusa**
+   dalla regola del capo dell'11/12/2026 (sui temi riservati si chiede sempre).
+3. Te la chiede sempre, mostrando la decisione passata come consigliata (deroga al criterio 8 anche per le categorie
+   non riservate).
