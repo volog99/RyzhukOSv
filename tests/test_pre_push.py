@@ -41,12 +41,13 @@ def _repo(tmp_path: Path, changed: str, fake_mypy: str = _FAKE_MYPY) -> Path:
     return repo
 
 
-def _push(repo: Path, remote: str | None) -> subprocess.CompletedProcess:
+def _push(repo: Path, remote: str | None, extra: dict | None = None) -> subprocess.CompletedProcess:
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_REMOTE"}
     env["RUFF"] = "true"  # ruff non è sotto prova qui
     env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
     if remote is not None:
         env["CLAUDE_CODE_REMOTE"] = remote
+    env.update(extra or {})
     return subprocess.run(
         ["bash", ".githooks/pre-push"],
         cwd=repo,
@@ -84,3 +85,13 @@ def test_nel_cloud_senza_file_python_mypy_non_gira(tmp_path):
     r = _push(repo, "true")
     assert not (repo / "mypy-lanciato").exists()
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_nel_cloud_senza_mypy_il_messaggio_lo_dice(tmp_path):
+    repo = _repo(tmp_path, "scripts/nuovo.py")
+    finto = tmp_path / "senza_mypy"
+    finto.mkdir()
+    (finto / "mypy.py").write_text("raise ImportError('assente')\n", encoding="utf-8")
+    r = _push(repo, "true", {"PYTHONPATH": str(finto)})
+    assert not (repo / "mypy-lanciato").exists()
+    assert r.returncode == 1 and "mypy non installato" in r.stdout

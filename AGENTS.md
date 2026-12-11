@@ -150,8 +150,8 @@ rispettare; le altre citano nel registro il test, il lint o lo script che le con
   revisione indipendente prima dell'unione.
 - Un brief che fa cancellare o svuotare dati nomina tabella e colonna, non una riga di file; l'esecutore verifica con
   grep e `git log -S` prima di scrivere (errori-segreti-ganci 1).
-- `scripts/commit.sh` usa `-s ours` solo se il commit remoto è già in `origin/main`, altrimenti si ferma; una
-  correzione va a una sola sessione alla volta (errori-s15b 6).
+- Una correzione va a una sola sessione alla volta: `scripts/commit.sh` unisce con `-s ours` anche un commit
+  remoto che non è in `origin/main` e lo scarta in silenzio (errori-s15b 6; correzione da approvare dal capo).
 - Nel registro una voce Grave o Critico cita il suo test, script o hook dopo «Controllo:», oppure scrive «Nessun
   controllo» col motivo e si cita qui come «errori-<tappa> <n>»: lo verifica `scripts/controlla_errori.py`.
 - Gli hook di `.claude/hooks/` valgono solo in Claude Code. Con un altro assistente le stesse regole si seguono a
