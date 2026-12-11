@@ -585,6 +585,56 @@ def test_un_jsdoc_sopra_la_funzione_non_e_una_riga_di_modulo():
     assert outside_symbols("src/a.js", plain) == outside_symbols("src/a.js", noted)
 
 
+# --- Correzione: codice sulla stessa riga di un commento JS/TS -------------------------
+
+_JS_F = "function f(a) {\n  return a;\n}\n"
+
+
+@needs_js
+@pytest.mark.parametrize(
+    ("line", "kept"),
+    [
+        ('/**/ fetch("http://x");', 'fetch("http://x");'),
+        ('/* nota */ import "evil";', 'import "evil";'),
+        ("/* a\n b */ register();", "register();"),
+        ('fetch("http://x/*"); // fine', 'fetch("http://x/*");'),
+        ("log(`// non e' un commento /*`);", "log(`// non e' un commento /*`);"),
+    ],
+)
+def test_il_codice_accanto_a_un_commento_resta_una_riga_di_modulo(line, kept):
+    lines = outside_symbols("src/a.js", (line + "\n" + _JS_F).encode())
+    assert lines is not None and kept in lines, lines
+    assert not any("nota" in item or item == "b */" for item in lines), lines
+
+
+@needs_js
+def test_la_continuazione_che_inizia_con_asterisco_non_e_un_commento():
+    base = outside_symbols("src/a.js", ("x = a\n" + _JS_F).encode())
+    attack = outside_symbols("src/a.js", ("x = a\n* evil()\n" + _JS_F).encode())
+    assert base != attack and attack is not None and "* evil()" in attack
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        '<testsuite tests="0" errors="1"/>',
+        '<testsuites><testsuite tests="0" failures="2"/></testsuites>',
+        '<testsuites errors="1"><testsuite tests="0"/></testsuites>',
+    ],
+)
+def test_suite_senza_testcase_con_errori_conta_come_test_falliti(report, tmp_path):
+    path = tmp_path / "junit.xml"
+    path.write_text(report, encoding="utf-8")
+    _digest, passed, reason = gates.read_report(path)
+    assert passed == () and "falliti" in reason, reason
+
+
+def test_suite_senza_testcase_e_senza_errori_resta_pulita(tmp_path):
+    path = tmp_path / "junit.xml"
+    path.write_text('<testsuite tests="0" errors="0" failures="0"/>', encoding="utf-8")
+    assert gates.read_report(path)[2] == ""
+
+
 # --- Delta-revisione C e decisione di Carlo: il revisore non si salta ------------------
 
 

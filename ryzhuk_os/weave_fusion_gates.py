@@ -227,10 +227,16 @@ def read_report(path: Path) -> tuple[str, tuple[str, ...], str]:
     cases = list(root.iter("testcase"))
     try:
         declared = max(int(suite.get("tests") or 0) for suite in suites) if suites else 0
+        # anche senza testcase: errori o fallimenti contati sulla suite sono test falliti
+        broken = sum(
+            int(node.get(key) or 0) for node in (root, *suites) for key in ("errors", "failures")
+        )
     except ValueError:
         return "", (), "report dei test non valido"
     if len(cases) < declared:
         return "", (), "report dei test incompleto"
+    if broken > 0:
+        return blob_hash(data), (), "il report dei test contiene test falliti"
     if not cases:  # scanner pulito; ai tipi di test non basta (`Receipt.proved`)
         return blob_hash(data), (), ""
     if any(case.find("failure") is not None or case.find("error") is not None for case in cases):

@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import PurePosixPath
 
-from .weave_fusion_symbols import Symbol, language_of, parse_symbols
+from .weave_fusion_symbols import Symbol, blank_comments, language_of, parse_symbols
 
 
 class ConflictClass(str, Enum):
@@ -517,9 +517,12 @@ def outside_symbols(path: str, data: bytes | None) -> tuple[str, ...] | None:
     if symbols is None:
         return None
     inside = {line for sym in symbols for line in range(sym.start, sym.end)}
-    lines = _lines(text, path)
-    marks = ("#",) if language_of(path) == "python" else ("//", "/*", "*")  # solo commento
-    kept = (line.strip() for i, line in enumerate(lines) if i not in inside)
+    python = language_of(path) == "python"
+    clean = text if python else blank_comments(path, text)  # JS/TS: via solo il testo di commento
+    if clean is None:
+        return None
+    marks = ("#",) if python else ()  # Python: la riga che inizia con # e' tutta commento
+    kept = (line.strip() for i, line in enumerate(_lines(clean, path)) if i not in inside)
     return tuple(line for line in kept if line and not line.startswith(marks))
 
 
