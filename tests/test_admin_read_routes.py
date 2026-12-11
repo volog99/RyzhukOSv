@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -39,6 +40,31 @@ class TestOwnerOnlyReadRoutes(ServerCase):
         self.assertEqual(status, 403)
         self.assertNotIn("inbox", body)
 
+    def test_audit_is_refused_to_an_operator(self):
+        status, body = self.call("GET", "/api/audit", token=self._operator_session())
+        self.assertEqual(status, 403)
+        self.assertNotIn("audit", body)
+
+    def test_traces_are_refused_to_an_operator(self):
+        status, body = self.call("GET", "/api/traces", token=self._operator_session())
+        self.assertEqual(status, 403)
+        self.assertNotIn("traces", body)
+
+    def test_one_trace_is_refused_to_an_operator(self):
+        status, body = self.call("GET", "/api/traces/abc123", token=self._operator_session())
+        self.assertEqual(status, 403)
+        self.assertNotIn("spans", body)
+
+    def test_otel_traces_are_refused_to_an_operator(self):
+        status, body = self.call("GET", "/api/otel/traces", token=self._operator_session())
+        self.assertEqual(status, 403)
+        self.assertNotIn("otel", body)
+
+    def test_the_owner_still_reads_audit_and_traces(self):
+        for path in ("/api/audit", "/api/traces", "/api/otel/traces"):
+            status, _ = self.call("GET", path)
+            self.assertEqual(status, 200, path)
+
     def test_the_owner_still_reads_the_ledger(self):
         status, body = self.call("GET", "/api/ledger")
         self.assertEqual(status, 200)
@@ -48,3 +74,67 @@ class TestOwnerOnlyReadRoutes(ServerCase):
         status, body = self.call("GET", "/api/cognitive/state")
         self.assertEqual(status, 200)
         self.assertIn("inbox", body)
+
+
+class TestPanelIsFilteredForAnOperator(ServerCase):
+    """`/api/panel` serve anche all'operatore: audit, attese e proposte solo dei suoi agenti."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        server = self.server_module
+        server._ensure_admin()
+        self.call(
+            "POST",
+            "/api/users",
+            {"username": "staff_pannello", "password": "pw", "role": "operator"},
+        )
+        _, login = self.call(
+            "POST", "/api/login", {"username": "staff_pannello", "password": "pw"}, token=False
+        )
+        self.session = login["token"]
+        operator = next(u for u in server.STORE.users() if u["username"] == "staff_pannello")
+        store = server.STORE
+        self.mine = store.add_agent(name="Mio", owner=operator["id"])
+        self.other = store.add_agent(name="Altrui", owner="qualcun-altro")
+        for agent in (self.mine, self.other):
+            store.note_action("prova_pannello", "ok", agent=agent, detail=agent["name"])
+            store.add_proposal(agent["id"], agent["name"], "a.py", "x", "y", "perche'", "diff")
+        self.waiting = [
+            {"id": "w1", "agentId": self.mine["id"], "agentName": "Mio"},
+            {"id": "w2", "agentId": self.other["id"], "agentName": "Altrui"},
+        ]
+
+    def _panel(self, token=None):
+        with mock.patch.object(self.server_module.HUB.gate, "waiting", return_value=self.waiting):
+            if token is None:
+                return self.call("GET", "/api/panel")
+            return self.call("GET", "/api/panel", token=token)
+
+    def test_the_operator_sees_only_rows_of_their_agents(self):
+        status, body = self._panel(self.session)
+        self.assertEqual(status, 200)
+        for key in ("audit", "waiting", "proposals"):
+            ids = {row["agentId"] for row in body[key]}
+            self.assertNotIn(self.other["id"], ids, key)
+            self.assertIn(self.mine["id"], ids, key)
+
+    def test_the_owner_still_sees_everything(self):
+        status, body = self._panel()
+        self.assertEqual(status, 200)
+        for key in ("audit", "waiting", "proposals"):
+            ids = {row["agentId"] for row in body[key]}
+            self.assertIn(self.other["id"], ids, key)
+
+
+class TestOperatorInterfaceHidesOwnerPages(ServerCase):
+    """Le pagine che leggono rotte riservate non si mostrano all'operatore (niente 403 a vuoto)."""
+
+    def test_owner_only_pages_are_listed_in_the_interface(self):
+        html = (Path(__file__).parent.parent / "ryzhuk_os" / "web" / "index.html").read_text(
+            encoding="utf-8"
+        )
+        line = next(row for row in html.splitlines() if "const SOLO_AMMINISTRATORE" in row)
+        for page in ("utenti", "firmato", "tracce", "cognitive"):
+            self.assertIn(f"'{page}'", line)
+        self.assertNotIn("p[0] !== 'utenti'", html)
+        self.assertNotIn("pag === 'utenti'", html)

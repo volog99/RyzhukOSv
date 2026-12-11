@@ -4992,8 +4992,8 @@ async function controlPanel(keepScroll) {
       <button class="primary" data-yes="${w.id}">permetti</button>
       <button class="ghost" data-no="${w.id}">nega</button></div>`).join('')}` : '';
 
-  const tabs = ['generale', 'agenti', 'limiti', 'comportamento', 'registro', 'firmato', 'codice', 'materiale', 'valutazione', 'tracce', 'metrica'];
-  if (data.me && data.me.role === 'admin') tabs.push('utenti');
+  const tabs = ['generale', 'agenti', 'limiti', 'comportamento', 'registro', 'firmato', 'codice', 'materiale', 'valutazione', 'tracce', 'metrica', 'utenti']
+    .filter(t => !SOLO_AMMINISTRATORE.has(t) || (data.me && data.me.role === 'admin'));
   const tabBar = `<div class="row pannelloSchede" style="margin:12px 0 4px">${tabs.map(t =>
     `<button class="${panelTab === t ? 'primary' : 'ghost'}" data-tab="${t}">${t}</button>`).join('')}</div>`;
 
@@ -7887,7 +7887,7 @@ function renderMenu() {
     html = SEZIONI.map(s => {
       const att = corr.startsWith(s.id + '/');
       const aperta = sezioniAperte[s.id] !== undefined ? sezioniAperte[s.id] : att;
-      const pagine = s.pagine.filter(p => p[0] !== 'utenti' || eAmministratore());
+      const pagine = s.pagine.filter(p => paginaVisibile(p[0]));
       let cnt = `<span class="cnt">${pagine.length}</span>`;
       if (s.id === 'plancia' && attese) cnt = `<span class="cnt ambra">${attese}</span>`;
       else if (s.id === 'conv' && vivi) cnt = '<span class="cnt vivo" style="width:8px;height:8px;border-radius:50%;background:var(--cyan-soft)"></span>';
@@ -7934,7 +7934,7 @@ function renderTestata(sez, pagina) {
   if ($('crumbPag')) $('crumbPag').textContent = pag[1];
   const t = $('testata');
   if (!t) return;
-  const pagine = (sez.pagine || []).filter(p => p[0] !== 'utenti' || eAmministratore());
+  const pagine = (sez.pagine || []).filter(p => paginaVisibile(p[0]));
   const schede = pagine.length > 1
     ? `<div class="schede seg" role="tablist" aria-label="Pagine di ${esc(sez.nome || sez.id)}">${pagine.map(p => `<button role="tab" type="button" aria-selected="${p[0] === pagina}" class="${p[0] === pagina ? 'on' : ''}" data-pag="${p[0]}">${p[1]}</button>`).join('')}</div>` : '';
   t.innerHTML = `<h1 class="ttl">${esc(pag[1])}</h1>
@@ -8077,6 +8077,13 @@ function aggiornaGuscio() {
 function eAmministratore() {
   const me = state.me;
   return !me || me.role === 'admin';
+}
+
+// Pagine che leggono rotte riservate all'amministratore (403 per l'operatore):
+// registro firmato, tracce, Owner Inbox e utenti.
+const SOLO_AMMINISTRATORE = new Set(['utenti', 'firmato', 'tracce', 'cognitive']);
+function paginaVisibile(pag) {
+  return !SOLO_AMMINISTRATORE.has(pag) || eAmministratore();
 }
 
 async function caricaPannello() {
@@ -11849,7 +11856,7 @@ function costruisciComandi() {
   const voci = [];
   for (const [chiave] of Object.entries(PAGINE)) {
     const [sez, pag] = chiave.split('/');
-    if (pag === 'utenti' && !eAmministratore()) continue;
+    if (!paginaVisibile(pag)) continue;
     const s = sezioneDi(sez);
     // T-018a3 (causa reale di test_Z, diagnosi con evidenza): /events puo'
     // consegnare il primo snapshot (che chiama caricaPannello -> qui) prima
@@ -11867,7 +11874,7 @@ function costruisciComandi() {
   voci.push({ etichetta: 'Modalità esperto', descrizione: 'mostra i campi avanzati', dove: 'Barra di stato', azione: () => { const t = $('expertToggle'); if (t) { t.checked = !t.checked; t.onchange(); } } });
   voci.push({ etichetta: 'Esporta conversazioni', descrizione: 'scarica JSON o CSV', dove: 'Impostazioni', azione: () => vai('impost', 'esporta') });
   for (const [nome, sez, pag] of NOMI_VECCHI) {
-    if (pag === 'utenti' && !eAmministratore()) continue;
+    if (!paginaVisibile(pag)) continue;
     const s = sezioneDi(sez);
     if (!s) continue; // stessa race di sopra sulla lista NOMI_VECCHI
     const p = (s.pagine || []).find(x => x[0] === pag);
