@@ -24,7 +24,7 @@ from typing import Any
 from .no_progress_guard import NoProgressGuard, ProgressDecision
 
 # Stessa forma accettata dal driver degli agenti esterni (S16b) per `--resume`.
-_SESSION_ID = re.compile(r"^[A-Za-z0-9-]{1,128}$")
+_SESSION_ID = re.compile(r"[A-Za-z0-9-]{1,128}")
 
 
 class CheckpointKind(str, Enum):
@@ -70,6 +70,9 @@ class Checkpoint:
     spent_usd: float = 0.0
     model_id: str = ""
     external_session_id: str = ""
+    # S20: the no-progress guard snapshot after this checkpoint (``NoProgressGuard``).
+    progress_digest: str = ""
+    progress_streak: int = 0
 
     def __post_init__(self) -> None:
         if self.sequence < 0:
@@ -327,23 +330,55 @@ class LongRunningRuntime:
             spent_usd=self.spent_on(work_order_id),
             model_id=model_id,
             external_session_id=external_session_id
-            if _SESSION_ID.match(external_session_id or "")
+            if _SESSION_ID.fullmatch(external_session_id or "")
             else "",
         )
+        guard = self._guard(self.store.latest(mission_id, work_order_id))
+        guard.observe(checkpoint.progress_state())
+        snapshot = guard.snapshot()
+        checkpoint = replace(
+            checkpoint,
+            progress_digest=str(snapshot["digest"]),
+            progress_streak=int(snapshot["streak"]),
+        )
         return self.store.append(checkpoint)
+
+    def _guard(self, checkpoint: Checkpoint | None) -> NoProgressGuard:
+        """The guard as saved with a checkpoint; none saved starts from zero."""
+        if checkpoint is None or not checkpoint.progress_digest:
+            return NoProgressGuard(max_unchanged=self.max_unchanged)
+        return NoProgressGuard.restore(
+            {"digest": checkpoint.progress_digest, "streak": checkpoint.progress_streak},
+            max_unchanged=self.max_unchanged,
+        )
 
     def spent_on(self, work_order_id: str) -> float:
         """La spesa dell'incarico letta dal registro costi; senza registro, zero."""
         read = getattr(self.ledger, "spent_on_task", None)
         if not work_order_id or not callable(read):
             return 0.0
-        return max(0.0, float(read(work_order_id) or 0.0))
+        try:
+            return max(0.0, float(read(work_order_id) or 0.0))
+        except (OSError, ValueError, TypeError):
+            # An unreadable ledger never blocks the checkpoint; the spend shows as zero.
+            return 0.0
 
     def progress(self, mission_id: str, work_order_id: str) -> ProgressDecision:
         """Lucidita' (spec §8): stop dopo `max_unchanged` passi senza lavoro nuovo.
 
-        Si rilegge la storia dei checkpoint, quindi il conto vale anche dopo un riavvio.
+        Vale l'istantanea della guardia salvata con l'ultimo checkpoint; i checkpoint di
+        prima di S20, senza istantanea, si rileggono dalla storia.
         """
+        latest = self.store.latest(mission_id, work_order_id)
+        if latest is not None and latest.progress_digest:
+            streak = latest.progress_streak
+            stop = streak >= self.max_unchanged
+            reason = (
+                "no measurable state progress; stop to prevent wasteful looping"
+                if stop
+                else "progress budget remains"
+            )
+            return ProgressDecision(stop, streak, latest.progress_digest, reason)
         guard = NoProgressGuard(max_unchanged=self.max_unchanged)
         decision = ProgressDecision(False, 0, "", "progress budget remains")
         for checkpoint in self.store.history(mission_id, work_order_id):
@@ -399,6 +434,16 @@ class LongRunningRuntime:
             + "Use referenced artifacts/context only when needed."
         )
 
+    def resume_agent(
+        self, mission_id: str, work_order_id: str, agent: dict, *, log_path: str | Path = ""
+    ) -> dict:
+        """The agent ready for the S16b driver, resuming this order's own session.
+
+        The id comes from the order's checkpoint; the Claude Code log only confirms it.
+        """
+        packet = self.resume(mission_id, work_order_id)
+        return agent_with_resume(agent, claude_resume_id(packet, log_path))
+
     @staticmethod
     def dedupe_facts(facts: tuple[DurableFact, ...]) -> tuple[DurableFact, ...]:
         latest: dict[str, DurableFact] = {}
@@ -408,28 +453,34 @@ class LongRunningRuntime:
         return tuple(latest.values())
 
 
-def claude_resume_id(log_path: str | Path) -> str:
-    """L'id dell'ultima sessione di Claude Code nel suo registro JSONL, per `--resume`.
+def claude_resume_id(packet: ResumePacket | None, log_path: str | Path = "") -> str:
+    """L'id di sessione di Claude Code da passare a `--resume` per quell'incarico.
 
-    Legge solo i metadati (`session_log_reader`); un id fuori forma, un file assente
-    o illeggibile danno una stringa vuota: la ripresa allora riparte da un pacchetto.
+    L'id viene dal pacchetto di ripresa (`external_session_id` del checkpoint), mai
+    dall'ultima sessione del registro, che puo' essere di un altro compito. Se c'e' il
+    registro JSONL (`session_log_reader`, solo metadati) l'id deve comparirvi: un id
+    assente, fuori forma o un registro illeggibile danno una stringa vuota, e la
+    ripresa riparte dal pacchetto.
     """
-    if not str(log_path or "").strip():
+    session_id = str(getattr(packet, "external_session_id", "") or "")
+    if not _SESSION_ID.fullmatch(session_id):
         return ""
+    if not str(log_path or "").strip():
+        return session_id
     from .session_log_reader import read_session_metadata
 
-    last, offset = "", 0
+    offset = 0
     try:
         for _ in range(100_000):
             events, after = read_session_metadata(log_path, offset=offset, max_events=200)
-            for event in events:
-                last = str(event.get("session_id") or last)
+            if any(str(event.get("session_id") or "") == session_id for event in events):
+                return session_id
             if after == offset:
                 break
             offset = after
     except (OSError, ValueError):
         return ""
-    return last if _SESSION_ID.match(last) else ""
+    return ""
 
 
 def agent_with_resume(agent: dict, session_id: str) -> dict:
@@ -439,7 +490,7 @@ def agent_with_resume(agent: dict, session_id: str) -> dict:
     """
     result = copy.deepcopy(agent) if isinstance(agent, dict) else {}
     value = str(session_id or "").strip()
-    if not _SESSION_ID.match(value):
+    if not _SESSION_ID.fullmatch(value):
         return result
     found = result.get("params")
     params: dict[str, Any] = found if isinstance(found, dict) else {}

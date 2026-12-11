@@ -5,7 +5,7 @@ Policy only: execution remains in GovernedAgentRuntime and explicit adapters.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any, Callable
 
@@ -16,6 +16,7 @@ from .no_progress_guard import NoProgressGuard
 from .quality_gate import GateDecision, QualityEvidence, evaluate
 from .recovery_metrics import RecoveryMetrics
 from .structured_output import validate
+from .work_orders import WorkOrderClaimError
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,27 @@ class RecoveryOutcome:
     attempts: int
     metrics: RecoveryMetrics
     reason: str = ""
+    # S20: the no-progress guard state, saved by the caller with its checkpoint and
+    # passed back through ``NoProgressGuard.restore`` on the next resume.
+    progress: dict[str, Any] = field(default_factory=dict)
+
+
+def cycle_progress_state(cycle: Any) -> dict[str, Any]:
+    """What the no-progress guard measures in a cycle: never cost or timing."""
+    return {
+        "status": str(getattr(cycle, "status", "") or ""),
+        "score": getattr(cycle, "score", 0),
+        "result": getattr(cycle, "result", None) or {},
+        "stages": getattr(cycle, "stages", None) or [],
+    }
+
+
+def _blocked_continuation_reason(child: Any) -> str:
+    child_id = str(getattr(child, "id", "") or "")
+    return (
+        f"la continuazione {child_id} era gia' partita o pagata: da verificare prima di "
+        "ripeterla; se non ha agito, sbloccala con «riprova dopo esito non confermato»"
+    )
 
 
 class RecoveryController:
@@ -51,6 +73,32 @@ class RecoveryController:
         escalation_count: int = 0,
         progress_guard: NoProgressGuard | None = None,
     ) -> RecoveryOutcome:
+        # S20: a guard restored from a checkpoint keeps counting across a restart.
+        guard = progress_guard if progress_guard is not None else NoProgressGuard(max_unchanged=2)
+        outcome = self._recover(
+            work_order_id,
+            cycle,
+            adapter_factory,
+            budget_remaining_usd=budget_remaining_usd,
+            governor_decision=governor_decision,
+            failure_class=failure_class,
+            escalation_count=escalation_count,
+            progress_guard=guard,
+        )
+        return replace(outcome, progress=guard.snapshot())
+
+    def _recover(
+        self,
+        work_order_id: str,
+        cycle: AgentCycle,
+        adapter_factory: Callable[[str, AgentCycle], Any],
+        *,
+        budget_remaining_usd: Decimal | None,
+        governor_decision: str,
+        failure_class: str,
+        escalation_count: int,
+        progress_guard: NoProgressGuard,
+    ) -> RecoveryOutcome:
         current = cycle
         metrics = self.runtime.recovery_metric(work_order_id)
         if failure_class != "quality":
@@ -58,9 +106,6 @@ class RecoveryController:
                 "stop", current, 0, metrics, "only quality failures permit recovery"
             )
         reuse_attempted = False
-        # S20: a guard restored from a checkpoint keeps counting across a restart.
-        if progress_guard is None:
-            progress_guard = NoProgressGuard(max_unchanged=2)
 
         for attempt in range(self.max_attempts):
             status = str(getattr(current, "status", "") or "")
@@ -75,14 +120,7 @@ class RecoveryController:
                     metrics,
                     "a rejected or failed execution is not a quality retry",
                 )
-            progress = progress_guard.observe(
-                {
-                    "status": status,
-                    "score": getattr(current, "score", 0),
-                    "result": result,
-                    "stages": getattr(current, "stages", None) or [],
-                }
-            )
+            progress = progress_guard.observe(cycle_progress_state(current))
             if progress.should_stop:
                 return RecoveryOutcome(
                     "no_progress", current, attempt + 1, metrics, progress.reason
@@ -115,8 +153,7 @@ class RecoveryController:
                             current,
                             attempt + 1,
                             metrics,
-                            "la continuazione era gia' partita o pagata: da verificare "
-                            "prima di ripeterla",
+                            _blocked_continuation_reason(child),
                         )
                     metrics = self.runtime.record_reuse_attempt(
                         work_order_id, plan, base_metrics=metrics
@@ -128,7 +165,17 @@ class RecoveryController:
                             plan,
                             budget_remaining_usd=budget_remaining_usd,
                         )
-                    current = self.runtime.execute(child.id, adapter_factory(child.id, current))
+                    try:
+                        current = self.runtime.execute(child.id, adapter_factory(child.id, current))
+                    except WorkOrderClaimError:
+                        # Another resume holds the same continuation: never a second call.
+                        return RecoveryOutcome(
+                            "verify",
+                            current,
+                            attempt + 1,
+                            metrics,
+                            _blocked_continuation_reason(child),
+                        )
                     work_order_id = child.id
                     reuse_attempted = True
                     continue

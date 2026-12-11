@@ -8,6 +8,7 @@ sessione arriva al parametro ``resume`` del driver. Solo dati finti, niente rete
 from __future__ import annotations
 
 import json
+import threading
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -15,6 +16,7 @@ import pytest
 
 from ryzhuk_os.contracts.costs import CostLedgerEntry
 from ryzhuk_os.cost_governor import record_unconfirmed
+from ryzhuk_os.durable_execution import resume_decision
 from ryzhuk_os.governed_runtime import GovernedAgentRuntime
 from ryzhuk_os.long_running_runtime import (
     CheckpointKind,
@@ -24,7 +26,7 @@ from ryzhuk_os.long_running_runtime import (
     claude_resume_id,
 )
 from ryzhuk_os.no_progress_guard import NoProgressGuard
-from ryzhuk_os.recovery_controller import RecoveryController
+from ryzhuk_os.recovery_controller import RecoveryController, cycle_progress_state
 from ryzhuk_os.store import Store
 from tests.test_external_agent_driver import (  # noqa: F401 - fixture del driver S16b
     _agente,
@@ -336,19 +338,49 @@ def _jsonl(path, records):
     return path
 
 
-def test_id_di_sessione_letto_dal_registro_di_claude(tmp_path):
+def _packet(session_id):
+    return ResumePacket.from_dict(
+        {"mission_id": "m", "work_order_id": "wo", "external_session_id": session_id}
+    )
+
+
+def test_id_di_sessione_dal_pacchetto_confermato_dal_registro(tmp_path):
+    """L'id viene dal checkpoint dell'incarico; il registro di Claude Code lo conferma soltanto."""
     log = _jsonl(
         tmp_path / "sessione.jsonl",
         [
-            {"type": "user", "sessionId": "sess-vecchia-1", "message": {"content": "segreto"}},
-            {"type": "assistant", "sessionId": "sess-finta-2"},
+            {"type": "user", "sessionId": "sess-mia-1", "message": {"content": "segreto"}},
+            {"type": "assistant", "sessionId": "sess-altro-compito"},
         ],
     )
-    assert claude_resume_id(log) == "sess-finta-2"
-    assert claude_resume_id(tmp_path / "manca.jsonl") == ""
-    assert claude_resume_id("") == ""
-    rotto = _jsonl(tmp_path / "rotto.jsonl", [{"sessionId": "a; rm -rf /"}])
-    assert claude_resume_id(rotto) == ""
+    # L'ultima sessione del registro e' di un altro compito: non si riprende quella.
+    assert claude_resume_id(_packet("sess-mia-1"), log) == "sess-mia-1"
+    assert claude_resume_id(_packet("sess-mai-vista"), log) == ""
+    assert claude_resume_id(_packet("sess-mia-1")) == "sess-mia-1"
+    assert claude_resume_id(_packet("sess-mia-1"), tmp_path / "manca.jsonl") == ""
+    assert claude_resume_id(None, log) == ""
+    assert claude_resume_id(_packet(""), log) == ""
+    assert claude_resume_id(_packet("id\n")) == ""
+
+
+def test_id_di_sessione_salvato_col_checkpoint_solo_se_in_forma():
+    runtime = LongRunningRuntime()
+    common = dict(mission_id="m", objective="o", state="in_progress", kind=CheckpointKind.HANDOFF)
+    runtime.save(work_order_id="wo", sequence=1, external_session_id="id\n", **common)
+    assert runtime.store.resume("m", "wo").external_session_id == ""
+    runtime.save(work_order_id="wo", sequence=2, external_session_id="sess-1", **common)
+    assert runtime.store.resume("m", "wo").external_session_id == "sess-1"
+
+
+def test_agente_ripreso_dal_checkpoint_dell_incarico(tmp_path):
+    runtime = LongRunningRuntime()
+    common = dict(mission_id="m", objective="o", state="in_progress", kind=CheckpointKind.HANDOFF)
+    runtime.save(work_order_id="wo", sequence=1, external_session_id="sess-mia-1", **common)
+    log = _jsonl(tmp_path / "s.jsonl", [{"type": "assistant", "sessionId": "sess-mia-1"}])
+    agent = {"id": "claude", "params": {"external": {}}}
+    resumed = runtime.resume_agent("m", "wo", agent, log_path=log)
+    assert resumed["params"]["external"]["resume"] == "sess-mia-1"
+    assert runtime.resume_agent("m", "mai-visto", agent, log_path=log) == agent
 
 
 def test_id_di_sessione_passato_al_parametro_resume_del_driver():
@@ -364,7 +396,187 @@ def test_id_di_sessione_passato_al_parametro_resume_del_driver():
 def test_la_cli_finta_riceve_resume_con_l_id_letto(banco, tmp_path):  # noqa: F811 - fixture
     """Dal registro di Claude Code al driver S16b (non modificato): la CLI riceve `--resume`."""
     log = _jsonl(tmp_path / "sessione.jsonl", [{"type": "assistant", "sessionId": "sess-finta-2"}])
-    agent = agent_with_resume(_agente(banco["progetto"]), claude_resume_id(log))
+    agent = agent_with_resume(
+        _agente(banco["progetto"]), claude_resume_id(_packet("sess-finta-2"), log)
+    )
     _corri(banco, "lavora", agent)
     argv = _visto(banco)["argv"]
     assert argv[argv.index("--resume") + 1] == "sess-finta-2"
+
+
+# -- correzioni della revisione (#81) -----------------------------------------
+
+
+def _parent_and_plan(runtime, adapter, parent_ref):
+    parent = _order(runtime)
+    parent_ref["id"] = parent.id
+    cycle = runtime.execute(parent.id, adapter)
+    return parent, cycle, runtime.plan_recovery(parent.id, cycle)
+
+
+def test_due_thread_creano_un_solo_figlio(base):
+    calls: list = []
+    parent_ref: dict = {}
+    adapter = CountingAdapter(calls, parent_ref)
+    store = Store(base)
+    try:
+        runtime = _runtime(store)
+        parent, cycle, plan = _parent_and_plan(runtime, adapter, parent_ref)
+        barrier = threading.Barrier(2)
+        made: list = []
+
+        def crea():
+            barrier.wait()
+            made.append(runtime.create_continuation_work_order(parent.id, cycle, plan).id)
+
+        threads = [threading.Thread(target=crea) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=30)
+        assert len(made) == 2 and len(set(made)) == 1
+        children = [o for o in runtime.work_orders.list(project_id="p") if o.parent_id]
+        assert [o.id for o in children] == made[:1]
+    finally:
+        store.close()
+
+
+def test_due_riprese_in_parallelo_pagano_una_volta(base):
+    calls: list = []
+    parent_ref: dict = {}
+    adapter = CountingAdapter(calls, parent_ref)
+    store = Store(base)
+    try:
+        runtime = _runtime(store)
+        parent, cycle, _plan = _parent_and_plan(runtime, adapter, parent_ref)
+        barrier = threading.Barrier(2)
+        outcomes: list = []
+
+        def riprendi():
+            barrier.wait()
+            outcomes.append(runtime.recover(parent.id, cycle, lambda *_: adapter).status)
+
+        threads = [threading.Thread(target=riprendi) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=30)
+        children = [o for o in runtime.work_orders.list(project_id="p") if o.parent_id]
+        assert len(children) == 1
+        assert calls.count(children[0].id) == 1, calls
+        assert len(outcomes) == 2 and set(outcomes) <= {"completed", "verify"}
+    finally:
+        store.close()
+
+
+def test_figlio_riaperto_dopo_esito_non_confermato_si_riesegue(base):
+    calls: list = []
+    parent_ref: dict = {}
+    adapter = CountingAdapter(calls, parent_ref)
+    store = Store(base)
+    try:
+        runtime = _runtime(store)
+        parent, cycle, plan = _parent_and_plan(runtime, adapter, parent_ref)
+        child = runtime.create_continuation_work_order(parent.id, cycle, plan)
+        runtime.work_orders.start(child.id)
+        runtime.durable.checkpoint(child.id, "execution_running", {})
+        blocked = runtime.recover(parent.id, cycle, lambda *_: adapter)
+        assert blocked.status == "verify"
+        assert child.id in blocked.reason
+        assert "riprova dopo esito non confermato" in blocked.reason
+        _decision, position = resume_decision(store.workflow_store, child.id)
+        runtime.retry_unconfirmed(
+            child.id, expected_position=position, operator_id="capo", reason="controllato"
+        )
+        assert runtime.paid_continuation(parent.id) == (runtime.work_orders.get(child.id), "fresh")
+        again = runtime.recover(parent.id, cycle, lambda *_: adapter)
+        assert again.status == "completed"
+        assert calls.count(child.id) == 1
+    finally:
+        store.close()
+
+
+def test_figlio_concluso_prevale_su_uno_da_verificare(base):
+    calls: list = []
+    parent_ref: dict = {}
+    adapter = CountingAdapter(calls, parent_ref)
+    store = Store(base)
+    try:
+        runtime = _runtime(store)
+        parent, cycle, plan = _parent_and_plan(runtime, adapter, parent_ref)
+        done = runtime.create_continuation_work_order(parent.id, cycle, plan)
+        runtime.execute(done.id, adapter)
+        stale = runtime.work_orders.create(
+            project_id="p",
+            title="Continuation: Guida",
+            objective="vecchio tentativo",
+            parent_id=parent.id,
+            assigned_agent="review",
+        )
+        runtime.work_orders.start(stale.id)
+        runtime.durable.checkpoint(stale.id, "execution_running", {})
+        child, decision = runtime.paid_continuation(parent.id)
+        assert (child.id, decision) == (done.id, "done")
+    finally:
+        store.close()
+
+
+def test_snapshot_della_guardia_salvato_col_checkpoint():
+    first = LongRunningRuntime()
+    common = dict(mission_id="m", work_order_id="wo", objective="o", state="in_progress")
+    for sequence in (1, 2, 3):
+        first.save(sequence=sequence, kind=CheckpointKind.HANDOFF, completed=("a",), **common)
+    last = first.store.latest("m", "wo")
+    assert last.progress_streak == 2 and last.progress_digest
+    # Riavvio con la sola ultima istantanea: il conto non riparte da zero.
+    after = LongRunningRuntime()
+    after.store.append(last)
+    assert after.progress("m", "wo").should_stop
+
+
+def test_guardia_inoltrata_dal_runtime_e_snapshot_nell_esito(base):
+    calls: list = []
+    parent_ref: dict = {}
+    adapter = CountingAdapter(calls, parent_ref)
+    store = Store(base)
+    try:
+        runtime = _runtime(store)
+        parent, cycle, _plan = _parent_and_plan(runtime, adapter, parent_ref)
+        guard = NoProgressGuard(max_unchanged=1)
+        guard.observe(cycle_progress_state(cycle))
+        saved = guard.snapshot()
+        out = runtime.recover(
+            parent.id,
+            cycle,
+            lambda *_: adapter,
+            progress_guard=NoProgressGuard.restore(saved, max_unchanged=1),
+        )
+        assert out.status == "no_progress"
+        assert out.progress["streak"] == 1
+        assert calls == [parent.id]
+        fresh = runtime.execute_with_recovery(
+            parent.id,
+            lambda *_: adapter,
+            progress_guard=NoProgressGuard.restore(saved, max_unchanged=1),
+        )
+        assert fresh.status == "no_progress"
+    finally:
+        store.close()
+
+
+def test_registro_illeggibile_non_ferma_il_checkpoint():
+    class Rotto:
+        def spent_on_task(self, _task):
+            raise OSError("disco")
+
+    runtime = LongRunningRuntime(ledger=Rotto())
+    saved = runtime.save(
+        mission_id="m",
+        work_order_id="wo",
+        sequence=1,
+        kind=CheckpointKind.HANDOFF,
+        objective="o",
+        state="s",
+    )
+    assert saved.spent_usd == 0.0
+    assert runtime.spent_on("wo") == 0.0
