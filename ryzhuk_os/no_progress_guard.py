@@ -61,6 +61,23 @@ class NoProgressGuard:
         )
         return ProgressDecision(stop, self._unchanged_streak, digest, reason)
 
+    def snapshot(self) -> dict[str, Any]:
+        """Stato in forma JSON, da salvare col checkpoint: il conto sopravvive al riavvio (S20)."""
+        return {"digest": self._last_digest or "", "streak": self._unchanged_streak}
+
+    @classmethod
+    def restore(cls, data: Any, *, max_unchanged: int = 2) -> "NoProgressGuard":
+        """Riprende il conto salvato; dati vuoti o rotti ripartono da zero."""
+        guard = cls(max_unchanged=max_unchanged)
+        raw = data if isinstance(data, dict) else {}
+        digest = raw.get("digest")
+        streak = raw.get("streak")
+        if isinstance(digest, str) and digest:
+            guard._last_digest = digest
+            if isinstance(streak, int) and not isinstance(streak, bool) and streak > 0:
+                guard._unchanged_streak = streak
+        return guard
+
     def reset(self) -> None:
         self._last_digest = None
         self._unchanged_streak = 0
