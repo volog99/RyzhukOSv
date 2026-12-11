@@ -239,9 +239,9 @@ Windows, una sessione Claude Code e una Cline); retrospettiva in `docs/ottimizza
 
 | Tappa | PR | Stato | Token | Durata |
 |---|---|---|---|---|
-| AS0 | #69 | PR aperta | | |
+| AS0 | #69 | unita (46331c8) | 392k | 43 min |
 | AS1 | | da fare (attende PG2) | | |
-| AS-T1 | #71 | PR aperta | | |
+| AS-T1 | #71 | unita (7d9a7ce) | 293k | 21 min |
 | AS2 | | da fare | | |
 | AS3 | | da fare (attende S16a) | | |
 | AS3b | | da fare | | |
