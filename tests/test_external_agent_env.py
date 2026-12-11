@@ -205,6 +205,18 @@ def test_argomenti_legittimi_passano(argv):
         (["sudo", "-u", "u", "claude"], ExternalCli.CLAUDE_CODE),
         (["timeout", "-s", "KILL", "5", "codex"], ExternalCli.CODEX),
         (["cmd", "/s", "/c", "claude -p"], ExternalCli.CLAUDE_CODE),
+        # percorso tra virgolette dentro la stringa della shell (LOW di S16a)
+        (["cmd", "/c", r'"C:\Program Files\nodejs\claude.cmd" -p'], ExternalCli.CLAUDE_CODE),
+        (
+            ["cmd", "/s", "/c", r'""C:\Program Files\nodejs\claude.cmd" -p"'],
+            ExternalCli.CLAUDE_CODE,
+        ),
+        (["bash", "-c", "'/opt/my tools/codex' exec"], ExternalCli.CODEX),
+        ([r'"C:\Program Files\nodejs\gemini.cmd" -p'], ExternalCli.GEMINI_CLI),
+        ([r'"C:\Program Files\nodejs\claude.cmd"', "-p"], ExternalCli.CLAUDE_CODE),
+        (["cmd", "/c", r'cd "C:\x y" && "C:\Program Files\copilot.exe"'], ExternalCli.COPILOT_CLI),
+        (["bash", "-c", "echo 'claude -p'"], None),
+        (["cmd", "/c", r'"C:\Program Files\tool.exe" "codex"'], None),
         # comandi generici: il nome di una CLI fuori dalla posizione di comando non conta
         (["python", "-c", "print(1)"], None),
         (["git", "status"], None),
@@ -417,7 +429,14 @@ def test_chiave_negli_argomenti_rifiutata_prima_del_recinto(cli_finta, monkeypat
 
 @pytest.mark.parametrize(
     "comando",
-    ["npx @openai/codex exec", "npm exec codex", "cmd /c codex", 'bash -lc "codex exec"'],
+    [
+        "npx @openai/codex exec",
+        "npm exec codex",
+        "cmd /c codex",
+        'bash -lc "codex exec"',
+        # LOW di S16a: il percorso tra virgolette dopo `cmd /c` partiva con tutte le chiavi
+        ["cmd", "/c", r'"C:\Program Files\nodejs\codex.cmd" exec'],
+    ],
 )
 def test_cli_dietro_un_lanciatore_rifiutata(cli_finta, comando):
     with pytest.raises(providers.ProviderError, match="lanciatore"):
