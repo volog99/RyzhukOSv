@@ -52,7 +52,9 @@ def propose(
     spec_id: str = "",
     claims: Iterable[Mapping] = (),
     executable: Iterable[str] = (),
+    expected_spec_hash: str = "",
 ) -> dict:
+    """`expected_spec_hash`: la SPEC registrata deve essere ancora questa (stessa transazione)."""
     ws._allow(agent, f"propone modifiche su {project_id}")
     owner = agent.get("id", "")
     for label, value in (
@@ -122,6 +124,10 @@ def propose(
                 )
             return ws._summary(tid)
         spec_hash = ws._spec_hash(conn, project_id, spec_id)
+        if expected_spec_hash and spec_hash != expected_spec_hash:
+            raise LiveError(
+                "SPEC_STALE", "Lo SPEC e' cambiato: la proposta va rifatta", retryable=True
+            )
         claim_list = [
             {"claim_id": c["claim_id"], "fencing_token": int(c["fencing_token"])} for c in claims
         ]

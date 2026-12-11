@@ -146,7 +146,10 @@ class TestFusionDesk(FusionCase):
         masked = dataclasses.replace(
             self.composition, intents=(fake, claims[1]), authors=("revisore-2", "gpt")
         )
-        verdict = self.held(agent("claude", extra=("comandi",)), masked)
+        with self.assertRaises(LiveError) as caught:  # ha una proposta aperta sul file
+            self.desk.verify(agent("claude", extra=("comandi",)), "f", masked, SPEC)
+        self.assertEqual(caught.exception.code, "POLICY_DENIED")
+        verdict = self.held(self.reviewer, masked)  # l'intento finto non e' registrato
         self.assertIn("registrat", verdict.reason)
         # SPEC con meno requisiti di quella registrata
         reduced = FrozenSpec(SPEC.spec_id, SPEC.requirements[:1])
@@ -156,6 +159,28 @@ class TestFusionDesk(FusionCase):
         # proposta registrata con un contenuto diverso da quello dichiarato
         _, other = booking(a=B + b"\n# altro\n")
         self.held(self.reviewer, other)
+
+    def test_an_owner_of_a_touched_proposal_cannot_verify_by_omitting_its_intent(self):
+        claude, gpt = self.composition.intents
+        self.assertEqual((claude.author, gpt.author), ("claude", "gpt"))
+        # claude omette il proprio intento e mette un mediatore finto: resta parte in causa
+        only_gpt = dataclasses.replace(
+            self.composition, intents=(gpt,), authors=("gpt",), mediator="mediatore-finto"
+        )
+        with self.assertRaises(LiveError) as caught:
+            self.desk.verify(
+                agent("claude", extra=("comandi",)), "f", only_gpt, SPEC, review="APPROVE"
+            )
+        self.assertEqual(caught.exception.code, "POLICY_DENIED")
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.desk.verdicts(), {})
+        # una proposta ritirata non rende parte in causa: il revisore terzo resta ammesso
+        withdrawn = self.ws.propose(
+            self.reviewer, "f", task_id="T-rev", base_revision=self.fhead, intent="bozza",
+            writes={PATH: A + b"\n# bozza\n"}, idempotency_key="src-rev", spec_id=SPEC.spec_id,
+        )  # fmt: skip
+        self.ws.cancel(self.reviewer, withdrawn["transaction_id"])
+        self.verified()
 
     def test_nothing_registered_holds(self):
         g = self.project({PATH: BASE}, name="g")
@@ -179,6 +204,23 @@ class TestFusionDesk(FusionCase):
         with self.assertRaises(LiveError):
             self.ws.promote(self.reviewer, tid)
         self.assertEqual(self.ws.head("f"), self.fhead)
+
+    def test_propose_rechecks_the_expected_spec_in_its_transaction(self):
+        for expected in (SPEC.digest + "x", "sha256:altra"):
+            with self.assertRaises(LiveError) as caught:
+                self.ws.propose(
+                    self.reviewer, "f", task_id="T-x", base_revision=self.fhead, intent="x",
+                    writes={PATH: A}, idempotency_key="k-" + expected, spec_id=SPEC.spec_id,
+                    expected_spec_hash=expected,
+                )  # fmt: skip
+            self.assertEqual(caught.exception.code, "SPEC_STALE")
+        self.assertEqual(len(self.ws.proposals("f")), 2)  # nessuna proposta in piu'
+        landed = self.ws.propose(
+            self.reviewer, "f", task_id="T-x", base_revision=self.fhead, intent="x",
+            writes={PATH: A}, idempotency_key="k-ok", spec_id=SPEC.spec_id,
+            expected_spec_hash=SPEC.digest,
+        )  # fmt: skip
+        self.assertEqual(landed["state"], "PROPOSED")
 
     def test_a_check_without_junit_report_holds_without_running(self):
         calls = []

@@ -14,6 +14,8 @@ Regole del collegamento:
 - permessi `weave_scrittura` e `comandi`, con la riga di audit, per ogni azione.
 
 - chi ha scritto o mediato la fusione non la verifica (`POLICY_DENIED` prima di ogni controllo);
+  e' parte in causa anche chi ha una proposta aperta sulla stessa SPEC che tocca un file del
+  candidato, anche se la richiesta omette il suo intento;
 - autori, intenti e SPEC si ricavano dal Workspace, non dalla richiesta: ogni intento deve
   corrispondere a una proposta registrata dal suo autore (stessi file, stesso contenuto) e la
   SPEC deve essere quella registrata con `set_spec` (testo da `spec_text`); altrimenti HOLD;
@@ -41,14 +43,24 @@ from .weave_fusion_gates import (
 )
 from .weave_fusion_intent import Composition, FrozenSpec, Intent, VerdictState, revision
 from .weave_live import LiveWorkspace
-from .weave_live_fs import LiveError
-from .weave_live_rules import _hidden
+from .weave_live_fs import LiveError, normalize_path
+from .weave_live_rules import (
+    APPROVED,
+    CONFLICT,
+    PROPOSED,
+    RECONCILED,
+    STALE,
+    VERIFIED,
+    _hidden,
+)
 from .weave_live_verify import Runner, subprocess_runner
 
 # Solo una shell espande `$WEAVE_JUNIT_XML` scritto nell'argv; senza shell resta letterale.
 SHELLS = frozenset(
     {"sh", "bash", "zsh", "cmd", "cmd.exe", "powershell", "powershell.exe", "pwsh", "pwsh.exe"}
 )
+# Proposte non chiuse (ne' promosse, ne' respinte, ne' ritirate): i loro autori sono parti in causa.
+OPEN_STATES = (PROPOSED, RECONCILED, VERIFIED, APPROVED, CONFLICT, STALE)
 
 
 def writes_report(check: Check) -> bool:
@@ -124,6 +136,7 @@ class FusionDesk:
             *composition.authors,
             composition.mediator,
             *(claim.author for claim in composition.intents),
+            *self._owners(project_id, composition, spec),
         }
         if not reviewer or reviewer in insiders:
             raise LiveError(
@@ -154,6 +167,19 @@ class FusionDesk:
             )
         self._verdicts[rev] = (project_id, head, composition, spec, verdict)
         return verdict
+
+    def _owners(self, project_id: str, composition: Composition, spec: FrozenSpec) -> set[str]:
+        """Chi ha proposte aperte sulla stessa SPEC che toccano un file del candidato.
+
+        Sono parti in causa anche se la richiesta omette il loro intento.
+        """
+        touched = {normalize_path(path) for path in composition.candidate}
+        owners: set[str] = set()
+        for summary in self.ws.proposals(project_id, OPEN_STATES):
+            data = self.ws.proposal(summary["transaction_id"])
+            if data["spec_id"] == spec.spec_id and touched & set(data["writes"]):
+                owners.add(str(data["agent_id"]))
+        return owners
 
     def _unregistered(self, project_id: str, composition: Composition, spec: FrozenSpec) -> str:
         """Cio' che la richiesta dichiara e il Workspace non ha registrato ('' se torna)."""
@@ -206,6 +232,7 @@ class FusionDesk:
             writes=dict(composition.candidate),
             idempotency_key="fusione-" + candidate_revision,
             spec_id=spec.spec_id,  # SPEC cambiata prima della promozione: SPEC_STALE
+            expected_spec_hash=spec.digest,  # ricontrollata nella transazione della proposta
         )
 
     def verdicts(self) -> Mapping[str, Verdict]:
