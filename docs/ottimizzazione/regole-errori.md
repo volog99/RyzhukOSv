@@ -1,0 +1,77 @@
+# Regole dagli errori (estratto)
+
+Generato da `scripts/estratto_errori.py` da `errori.md`: non si modifica a mano. Solo le regole di gravità Medio, Grave e Critico; il racconto di un errore si cerca nel registro con `grep -n '^| <numero> |'`.
+
+- 1 [Grave] Pulizia solo con worktree pulito, branch locale antenato del commit unito e `--force-with-lease` sullo SHA unito; lo provano gli 11 test di `tests/test_unisci_tappa.py`
+- 2 [Medio] `scripts/controlli_pr.py` calcola i nomi distinti da `EVENTI_PER_CONTROLLO`; il valore atteso resta 8 (4 versioni × 2 eventi)
+- 3 [Medio] Ogni brief di agente nomina una cartella temporanea sua (`tmp/<agente>`) e vieta le altre
+- 4 [Medio] Un test sulla privacy controlla anche che il segreto sia arrivato davvero al modello finto (`assertEqual(fake.secrets, [SENTINEL])`), non solo che manchi dai log
+- 6 [Grave] Ogni stima che scade va provata fino in fondo: test «nessun settle → il tetto la conta comunque» (`TestUnknownPriceCountsWithoutSettle`); la voce di costo scritta è sempre ≥ della stima pessimistica su un servizio a pagamento
+- 7 [Medio] Lettura, controllo e scrittura di un tetto stanno sotto un lucchetto, con un test a due thread; due durate che descrivono la stessa cosa sono una costante sola
+- 9 [Medio] La stima pessimistica si prova anche dal lato opposto (servizio locale, catalogo di nicchia: niente falsi esauriti); una stessa spesa si scrive con la stessa cifra in ogni tabella che un tetto somma (`TestLocalCustomIsFree`, `TestUnknownMessageCarriesItsFigure`)
+- 10 [Medio] In S02 un fallimento chiude la riserva con `settle` sull'uso parziale noto, o con la stima se l'uso manca
+- 11 [Medio] Un conteggio che separa due fonti decide per identità (id del messaggio nel registro), mai per confronto di istanti; il test prova istanti prima, uguali e dopo (`test_the_count_does_not_depend_on_the_clock`)
+- 12 [Medio] L'impronta si calcola sempre sui byte come stanno su disco: `selfedit` legge con `_text` (normalizza) e riscrive con `_disk` (rimette i CRLF se il file li usa); i test che creano file con `write_text` su Windows scrivono CRLF, quelli sensibili ai byte usano `write_bytes`
+- 14 [Grave] Quando una scrittura cambia posto, il test confronta ogni colonna della riga di prima con quella di dopo: `TestSettleKeepsTheRowMetadata` e `test_the_hub_row_keeps_the_fields_add_message_wrote` in `tests/test_cost_governor.py`
+- 15 [Medio] Un prezzo sconosciuto passa sempre dal percorso di S01 (stima pessimistica contata), mai un blocco: `test_fim_with_an_unknown_price_starts_and_counts_the_estimate` e `test_an_embedding_with_an_unknown_price_starts_and_counts_the_estimate`
+- 17 [Medio] Quando una regola di validazione diventa più stretta, si prova che ogni riga valida con la regola vecchia resta leggibile (`test_an_old_row_with_the_same_role_across_offices_is_still_readable`); la regola nuova vale dentro lo stesso ufficio
+- 19 [Medio] Un contratto valida la forma, non dati esterni che cambiano: i controlli su listini e cataloghi stanno nel servizio che crea o modifica (`ryzhuk_os/squads.py`), e un test prova che la riga salvata con un valore uscito dal listino resta leggibile
+- 20 [Medio] Ogni campo nuovo che restringe chi agisce (qui `toAgent`) si controlla anche nel passo che lo usa, con un test per l'agente sbagliato e uno per l'auto-accettazione
+- 22 [Medio] Un controllo «tutto il file è così» conta tutti i casi (`count("\r") == count("\n") == count("\r\n")`) e ha un test col caso misto
+- 24 [Grave] Aprire `Store` non scrive niente: i semi vanno nel catalogo e si scrivono al primo uso (`ToolCatalog(seeds=...)`, test `test_opening_the_store_writes_nothing`); chi tocca `Store.__init__` esegue tutta `tests/contracts/`
+- 25 [Medio] Un limite si fa rispettare durante la lettura (a blocchi, con arresto del programma) e ha il suo test
+- 26 [Medio] Una verifica in cache porta con sé l'identità di ciò che ha verificato (riga di comando, dimensione e data dei file)
+- 27 [Medio] Uno stato «una volta per processo» si segna solo a lavoro riuscito, sotto lock, con un test a due thread e un test di errore e nuovo tentativo; i limiti hanno un test esattamente sul confine
+- 30 [Grave] Un test di guardia deve riprodurre la CI: dopo il commit si controlla che i file nuovi siano tracciati (`git ls-files`) e si prova la guardia con un tentativo vero di connessione; i file di supporto dei test non iniziano con underscore
+- 31 [Medio] Il segnale per riconoscere il lanciatore lo imposta chi lo controlla (`sys._ryzhuk_pytest` nel `conftest.py`), non un effetto collaterale degli import
+- 35 [Grave] I lettori dell'uscita sono tutti quelli che leggono la destinazione finale (qui tutti i membri della stanza), non chi la riceve per primo; il test di privacy cerca ogni sentinella nei fili pubblici e nei prompt degli altri agenti, con un modello finto che ripete il prompt
+- 36 [Medio] Il contesto filtrato va solo al modello: nel filo salvato resta l'incarico, il blocco di bacheca si passa a parte
+- 37 [Medio] Se l'uscita finisce in un filo persistente, i lettori sono anche quelli futuri: nel prompt entra solo ciò che vede chiunque appartenga alla squadra (bacheca comune, `BoardView.shared_output`); il test fa entrare un membro dopo l'incarico
+- 38 [Medio] I percorsi che devono restare nel progetto si controllano anche per `/`, `\` iniziali e lettera di unità (`_relative_ok`), non solo con `is_absolute()`; il test copre `/x` e `../x`
+- 40 [Medio] Nessun controllo automatico; regola: nelle domande al capo solo misure verificate, con il metodo e il «non verificato» scritti accanto al numero
+- 43 [Grave] Ogni scrittura su un file di righe controlla che il file finisca con `\n`; test «frammento + riga successiva + riavvio»
+- 44 [Medio] Si normalizza il nome e si controlla anche il percorso risolto, nel livello ibct e nel gateway
+- 45 [Medio] La policy aggiunge i controlli da percorso e contenuto; ogni stato che serve alla ripartenza ha un record nel diario
+- 46 [Medio] Ogni controllo su «cosa dipende da cosa» considera testo attuale e proposta; CONFLICT solo con prova che l'altra transazione ha pubblicato quel testo o è stata unita dopo la proposta
+- 48 [Medio] Nessun controllo ancora: va cercato quale test prima lascia un fornitore `deepseek` configurato nello `STORE` condiviso (dipendenza dall'ordine). Da assegnare dalla regia
+- 49 [Medio] Le letture passano da una connessione a parte (`_ro`), che vede solo il già scritto; test dei 4 thread sulla stessa testa (`test_ws03_threads_on_one_head_promote_only_once`)
+- 52 [Grave] Ogni azione che scrive su disco o esegue comandi passa dal confine della sua cartella e dal permesso `comandi`; test in `tests/test_weave_live_guards.py` (`TestViewIsConfined`, `TestVerifyNeedsCommands`, `TestImportIsConfined`)
+- 53 [Medio] Aggiornamento condizionato su stato e candidato (`_move`), risultato «SUPERSEDED» se nel frattempo è cambiato qualcosa; test `TestStateTransitions` in `tests/test_weave_live_guards.py`
+- 54 [Medio] Le risorse si confrontano per sovrapposizione (`overlaps`) e la promozione guarda le funzioni toccate (`touched_symbols`); test `TestSymbolClaims` in `tests/test_weave_live_guards.py`
+- 56 [Medio] Vista solo con un nome nuovo subito sotto `views_dir`, creato con `mkdir` atomico; analisi prima della transazione e dentro solo il controllo del candidato; nomi ripetuti = tutto il file. Test `TestSecondReview` in `tests/test_weave_live_guards.py`
+- 57 [Grave] Un'approvazione si accetta solo con un flag esplicito della rotta HTTP del capo (`from_owner`, `True` solo in `_room_say`); i testi dei modelli non approvano mai. Test `test_only_the_owner_route_approves_a_plan` e `test_a_director_brief_equal_to_approva_piano_never_approves` in `tests/test_room_chat.py`, più `TestRoomSayRoute`
+- 58 [Medio] Proposta, non applicata (lo script non si tocca in questa chiusura): opzione `--no-push` o push solo con `--push`, e `commit.sh` che per un esecutore non spinge. Intanto `git commit` e un solo push a fine giro; nessun controllo automatico finché lo script non cambia
+- 59 [Medio] A sinistra si tolgono solo le parentesi e le virgolette di apertura. Test `test_mention_di_un_file_riservato` in `tests/test_recinto.py`
+- 61 [Grave] Si rifiuta tutto ciò che sta dentro la radice e ogni percorso `\\`; un modello lavora solo nel progetto o nella sua cartella vuota. Test `test_missione_cartella_dentro_la_plancia_e_rifiutata`, `test_cwd_problem_percorsi_di_rete_rifiutati`
+- 62 [Grave] Una sola lettura per i modelli (`files.read_for_model`) che guarda il nome normalizzato e quello risolto sul disco. Test `test_lettura_per_i_modelli_rifiuta_*`
+- 63 [Grave] Il gate riceve l'argv finale (`enclosure.argv_text`); oltre il limite si rifiuta, mai si taglia; `{prompt}` negli argomenti vietato fuori dal contenitore. Test `test_missione_comando_troppo_lungo_non_si_approva_a_meta`, `test_missione_senza_docker_vieta_il_prompt_negli_argomenti`
+- 64 [Grave] Eseguibile cercato solo nelle cartelle assolute del PATH (`enclosure.resolve_executable`), `NoDefaultCurrentDirectoryInExePath=1`, Claude Code con `--setting-sources user`. Test `test_eseguibile_che_esiste_solo_nella_cartella_non_si_lancia`, `test_bat_dal_path_e_non_dalla_cartella`, `test_claude_del_capo_dal_path_con_le_sole_impostazioni_utente`
+- 65 [Grave] Argv diretto all'eseguibile risolto; cmd solo per `.bat`/`.cmd`, e allora `{prompt}` negli argomenti si rifiuta. Test `test_il_prompt_negli_argomenti_non_diventa_shell`, `test_bat_con_prompt_negli_argomenti_rifiutato`
+- 66 [Medio] `cmd /d /s /c` e rifiuto degli argomenti con `& | < > ^ % "` o a capo quando si passa da cmd. Test `test_bat_con_caratteri_di_cmd_rifiutato`, `test_cmd_esplicito_con_caratteri_speciali_rifiutato` (provati davvero su Windows)
+- 68 [Grave] Ogni shell di `terminal.py` riceve `enclosure.host_env()`. Test `test_ogni_shell_del_terminale_riceve_l_ambiente_dell_host`, `test_terminale_vero_ha_la_variabile_nella_shell`
+- 69 [Medio] `--strict-mcp-config` (da `claude --help`). Test `test_claude_code_riceve_i_deny_su_data_e_sulla_plancia`
+- 70 [Medio] Cambiando il tipo di ritorno di una funzione: `python -m scripts.mypy_baseline` in locale prima del push
+- 71 [Medio] Le regole di Windows dietro `enclosure._windows()`, provate ovunque con PATHEXT simulato (`test_simulato_*`); i test veri su Windows restano in più
+- 72 [Medio] Ogni limite dichiarato elenca cosa resta scoperto, non solo cosa copre
+- 73 [Medio] Un argomento con `\` che passa da `split_command` è un caso di Windows: `pytest.param(..., marks=WINDOWS)` o test puro della funzione. Rossi noti di `main` (simulazioni, `recovery_controller`, `provider_executor`) stanno in `scripts/tests_baseline.txt`: si legge la riga `test_baseline[pytest]: test rosso nuovo` prima di cercare la causa
+- 74 [Medio] I simboli toccati si ricavano confrontando il testo proprio di ogni simbolo (decoratori inclusi, figli esclusi) tra base e proposta, mai dalla posizione. Test `test_classe_intera_contro_suo_metodo_e_overlap`
+- 75 [Medio] Una libreria con fetch implicito si usa solo con la variante «cache only» (`get_language_cache_only`); grammatica assente = file senza parser = seriale. Test `test_javascript_senza_grammatica_in_cache_va_in_serie`
+- 76 [Medio] Percorsi normalizzati prima di raggruppare e duplicati rifiutati; righe divise come il parser del file (`_lines`: `ast` anche su CR, Tree-sitter e testo solo su LF); simboli anche in if/try/with e assegnazioni di modulo; chiavi `_schema_key` per migrazioni e lockfile. Test in `tests/test_weave_fusion_revisione.py`
+- 77 [Medio] Una correzione sul modo di contare le righe si prova per ogni parser con un caso limite; percorsi confrontati con `casefold()`; il lato che non tocca un file porta l'impronta della base; una voce per nome con le occorrenze unite; funzioni opzionali di una libreria con `getattr` e ripiego seriale. Test in `tests/test_weave_fusion_revisione2.py`; `python -m mypy` sui due moduli
+- 78 [Medio] Un finto si mette solo nel modulo sotto prova (`SimpleNamespace` al posto di `ast` in `weave_fusion_symbols`), mai su una funzione globale. Test corretto in PR #40
+- 79 [Medio] Il rapporto della tappa riporta il numero dei rossi visti prima del codice; senza numero la regia lo verifica prima di unire. Nessun controllo automatico
+- 80 [Medio] `scripts/regie_ferme.py`, richiamato da `scripts/stato-lavori.sh`, segnala le regie ferme da oltre un'ora (PR #39)
+- 81 [Medio] Prima di scrivere «fatto in PR n» si controlla che il commit sia in `main` (`git diff origin/<branch> origin/main -- <file>`); un branch remoto rimasto si confronta con la testa della PR prima di cancellarlo. Nessun controllo automatico
+- 82 [Medio] Riusare un elenco di esclusioni di un altro modulo solo dopo aver verificato che lo scopo coincida; test `test_cartella_data_del_progetto_filtrata`
+- 83 [Medio] Ogni regola che ricava segreti da un testo ha un test con i falsi positivi tipici accanto a quelli veri; test `test_commenti_e_valori_comuni_restano`
+- 84 [Medio] Ogni categoria di righe che un controllo salta ha una riga nel file finto degli aggiramenti; prova di mutazione nel rapporto
+- 86 [Grave] Un filtro che riscrive il testo ha un test che il lavoro utile (hash, date, percorsi) passa intatto. In uscita si tolgono solo segreti e credenziali riconoscibili (`guardrails.redact_credentials`); i dati personali restano a `redazione_pii`. Test: `tests/contracts/test_egress_forma.py`
+- 87 [Medio] Si filtra prima e si taglia dopo. Test: `test_telegram_taglia_dopo_il_filtro`
+- 88 [Medio] Una frase del tipo «resta a X» nella PR ha un test che accende X e ne vede l'effetto. Test: `test_redazione_pii_accesa_maschera_email_e_iban`, `test_bearer_minuscolo_tolto`, `test_bearer_base64_tolto_per_intero`
+- 89 [Medio] Dopo ogni unione Carlo verifica il commit atteso con `git merge-base --is-ancestor <commit> origin/main` prima di dirlo al capo
+- 90 [Medio] Le eccezioni a un filtro d'uscita si scrivono a lista permessa e il brief lo dice. Controllo: `tests/contracts/test_egress_hash_pii.py`
+- 93 [Medio] Prima del push si legge l'esito di `python -m scripts.mypy_baseline` e di `tests/test_egress_choke.py`: riga in `.claude/agents/esecutore-tappa.md`; il controllo automatico resta la CI
+- 95 [Medio] Chi aggiunge import dinamici, rete, processi o file nel backend esegue in locale anche `tests/test_egress_choke.py`; il test stesso resta il controllo automatico
+- 96 [Medio] Elenco di nomi per modulo in `motore/controllo.py` (`NOMI_PER_MODULO`), provato in `tests/motore/test_plugin_contratto.py`; una scansione si scrive a elenco ammesso fin dall'inizio, mai a divieti
+- 98 [Medio] Mai `repository.save` di uno stato fuori dal motore: un arco speciale e' una transizione marcata che `replay` riconosce e `apply` rifiuta (`MARCA_ESITO_MISSIONE`, `rewound`); provato in `tests/contracts/test_mission_result_apply.py` e `tests/test_durable_riavvolgimento.py`
+- 100 [Medio] L'agente `unione-pr` si ferma senza revisione dichiarata e non sposta il checkout principale
