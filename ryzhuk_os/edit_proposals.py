@@ -20,9 +20,8 @@ from datetime import datetime, timezone
 from typing import Callable
 
 from . import permissions
-from .files import is_sensitive
 from .gate import Denied
-from .native_edit import EditProposal, EditReceipt, NativeEditError, NativeEditor
+from .native_edit import EditProposal, EditReceipt, NativeEditError, NativeEditor, secret
 
 CAPABILITY = "codice"
 STATES = ("open", "applying", "applied", "rejected", "rolled_back")
@@ -149,8 +148,11 @@ class ProposalDesk:
     def _open(self, agent: dict, path: str, make: Callable[[], EditProposal]) -> Proposal:
         if not isinstance(agent, dict) or not str(agent.get("id") or "").strip():
             raise ValueError("agente richiesto")
-        if is_sensitive(path):  # spec progetti 7.4: i segreti non finiscono nel diff
-            raise ProposalError("file riservato: niente proposte su segreti e chiavi")
+        # spec progetti 7.4: i segreti non finiscono nel diff; il rifiuto resta nel registro.
+        if secret(path) or secret(self.editor.resolve(path)):
+            why = "file riservato: niente proposte su segreti e chiavi"
+            self._note(agent, "rifiutato", f"proposta su {str(path)[:200]}", why)
+            raise ProposalError(why)
         edit = make()
         detail = f"proposta su {edit.path}"
         self._stopped(agent, detail)

@@ -7,6 +7,7 @@ Ogni azione lascia una riga nel registro firmato. Niente rete, niente programmi 
 from __future__ import annotations
 
 import hashlib
+import sys
 import threading
 import time
 from pathlib import Path
@@ -20,6 +21,7 @@ from ryzhuk_os.gate import Denied, Gate
 from ryzhuk_os.native_edit import (
     STATE_DIR,
     EditConflict,
+    EditProposal,
     NativeEditError,
     NativeEditor,
     digest,
@@ -339,3 +341,141 @@ def test_lease_senza_maiuscole(setup):
     with pytest.raises(EditConflict):
         editor.lease("App.py", "agente-1", seconds=60)
     assert editor.lease_of("APP.PY") is not None
+
+
+# -- delta-revisione #93: controllo unico del percorso ------------------------
+
+
+def _finto_8_3(monkeypatch, mappa: dict[str, str]) -> None:
+    """Simula su Linux la risoluzione dei nomi corti 8.3 di Windows."""
+    import os
+
+    import ryzhuk_os.native_edit as ne
+
+    def risolvi(percorso: str) -> str:
+        reale = os.path.realpath(percorso)
+        for corto, lungo in mappa.items():
+            reale = reale.replace(os.sep + corto, os.sep + lungo)
+        return reale
+
+    monkeypatch.setattr(ne, "_realpath", risolvi)
+
+
+@pytest.mark.parametrize(
+    "percorso",
+    [".git./hooks/pre-commit", "data /x", ".env::$DATA", "app.py.", "app.py ", "a:b.txt"],
+)
+def test_parti_non_canoniche_rifiutate(setup, percorso):
+    _work, _store, _gate, desk, _events, _clock = setup
+    editor = desk.editor
+    with pytest.raises(NativeEditError):
+        editor.propose_write(
+            work_order_id="wo-1", agent_id="a", path=percorso, text="x\n", expected_sha256=None
+        )
+    with pytest.raises(NativeEditError):
+        editor.lease(percorso, "a", seconds=60)
+
+
+def test_nome_corto_git_rifiutato(setup, monkeypatch):
+    work, _store, _gate, desk, _events, _clock = setup
+    (work / ".git").mkdir()
+    _finto_8_3(monkeypatch, {"GIT~1": ".git"})
+    with pytest.raises(NativeEditError):
+        desk.editor.propose_write(
+            work_order_id="wo-1",
+            agent_id="a",
+            path="GIT~1/config",
+            text="x\n",
+            expected_sha256=None,
+        )
+
+
+def test_nome_corto_env_rifiutato_in_proposta_e_registrato(setup, monkeypatch):
+    work, store, _gate, desk, events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    (work / "ENV~1").write_text("TOKEN=segreto\n", encoding="utf-8")
+    _finto_8_3(monkeypatch, {"ENV~1": ".env"})
+    with pytest.raises(ProposalError):
+        desk.propose_write(
+            agent=AGENTE, work_order_id="wo-1", path="ENV~1", text="x\n", expected_sha256=None
+        )
+    assert desk.proposals() == [] and events == []
+    assert _righe(store) == [("codice", "rifiutato")]
+    assert all("segreto" not in str(r) for r in store.ledger.read(limit=50))
+
+
+def test_rifiuto_file_riservato_lascia_riga_nel_registro(setup):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    (work / ".env").write_text("TOKEN=segreto\n", encoding="utf-8")
+    with pytest.raises(ProposalError):
+        desk.propose_replace(
+            agent=AGENTE, work_order_id="wo-1", path=".env", search="TOKEN", replace="Y"
+        )
+    assert _righe(store) == [("codice", "rifiutato")]
+    righe = store.ledger.read(limit=50)
+    assert ".env" in str(righe) and "segreto" not in str(righe)
+
+
+def test_lease_dal_percorso_risolto(setup, monkeypatch):
+    work, _store, _gate, desk, _events, _clock = setup
+    editor = desk.editor
+    editor.lease("app.py", "agente-2", seconds=60)
+    _finto_8_3(monkeypatch, {"APP~1.PY": "app.py"})
+    (work / "APP~1.PY").write_text("x = 1\n", encoding="utf-8")
+    with pytest.raises(EditConflict):
+        editor.lease("APP~1.PY", "agente-1", seconds=60)
+    proposta = editor.propose_write(
+        work_order_id="wo-1",
+        agent_id="agente-1",
+        path="APP~1.PY",
+        text="y\n",
+        expected_sha256=digest(b"x = 1\n"),
+    )
+    with pytest.raises(EditConflict):
+        editor.apply(proposta, authorize=lambda _p: True)
+
+
+def test_punto_finale_non_aggira_il_lease(setup):
+    work, _store, _gate, desk, _events, _clock = setup
+    editor = desk.editor
+    editor.lease("app.py", "agente-2", seconds=60)
+    proposta = EditProposal(
+        "wo-1", "agente-1", "app.py.", digest(b"x = 1\n"), "y\n", "", editor.workspace_id
+    )
+    with pytest.raises(NativeEditError):
+        editor.apply(proposta, authorize=lambda _p: True)
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 1\n"
+
+
+@pytest.mark.parametrize(
+    "percorso",
+    ["file~", "~$bozza.txt", ".gitignore", ".github/workflows/x.yml", "nome con spazi.txt"],
+)
+def test_nomi_legittimi_restano_accettati(setup, percorso):
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = desk.propose_write(
+        agent=AGENTE, work_order_id="wo-1", path=percorso, text="x\n", expected_sha256=None
+    )
+    assert proposta.state == "open"
+    assert desk.editor.resolve(percorso) == percorso
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="nomi corti 8.3 solo su Windows")
+def test_nomi_corti_veri_su_windows(setup):
+    import ctypes
+
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    (work / ".env").write_text("TOKEN=segreto\n", encoding="utf-8")
+    buf = ctypes.create_unicode_buffer(512)
+    ctypes.windll.kernel32.GetShortPathNameW(str(work / ".env"), buf, 512)
+    corto = Path(buf.value).name
+    if not corto or corto == ".env":
+        pytest.skip("nomi corti 8.3 spenti su questo disco")
+    assert desk.editor.resolve(corto) == ".env"
+    with pytest.raises(ProposalError):
+        desk.propose_write(
+            agent=AGENTE, work_order_id="wo-1", path=corto, text="x\n", expected_sha256=None
+        )

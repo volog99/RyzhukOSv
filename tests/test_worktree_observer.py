@@ -356,3 +356,52 @@ def test_percorsi_con_barra_rovesciata_normalizzati(root):
     feed.native(path="sub\\a.txt", agent_id="agente-1", diff="d")
     assert events[-1]["path"] == "sub/a.txt"
     assert "sub\\a.txt" not in observer._signatures
+
+
+# -- delta-revisione #93 -------------------------------------------------------
+
+
+class _Reparse:
+    def __init__(self, tag: int) -> None:
+        self.tag = tag
+
+    def is_symlink(self) -> bool:
+        return False
+
+    def is_junction(self) -> bool:
+        return False
+
+    def stat(self, follow_symlinks: bool = True):
+        import types
+
+        return types.SimpleNamespace(st_file_attributes=0x400, st_reparse_tag=self.tag)
+
+
+def test_file_onedrive_su_richiesta_resta_visibile():
+    import ryzhuk_os.worktree_observer as wo
+
+    assert not wo._is_link(_Reparse(0x9000101A))  # IO_REPARSE_TAG_CLOUD_1
+    assert wo._is_link(_Reparse(0xA000000C))  # collegamento simbolico
+    assert wo._is_link(_Reparse(0xA0000003))  # giunzione
+
+
+def test_hook_nativo_con_nome_corto_non_espone_il_segreto(root, monkeypatch):
+    import os
+
+    import ryzhuk_os.native_edit as ne
+
+    monkeypatch.setattr(
+        ne, "_realpath", lambda p: os.path.realpath(p).replace(os.sep + "ENV~1", os.sep + ".env")
+    )
+    (root / "ENV~1").write_text("TOKEN=segreto-1\n", encoding="utf-8")
+    events: list = []
+    editor = NativeEditor(root, on_write=_feed(events).native)
+    _apply(editor, "ENV~1", "TOKEN=segreto-2\n")
+    assert [e["path"] for e in events] == [".env"]
+    assert all("segreto" not in e["diff"] for e in events)
+
+
+def test_osservatore_scarta_nomi_non_canonici(root):
+    observer = WorktreeObserver(root, lambda **_k: None)
+    assert observer._skip("data ") and observer._skip(".git.") and observer._skip("a:b")
+    assert not observer._skip("file~") and not observer._skip(".gitignore")

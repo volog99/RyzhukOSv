@@ -21,11 +21,32 @@ from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from typing import Callable, Iterator
 
+from .files import is_sensitive
+
 MAX_BYTES = 2_000_000
 STATE_DIR = ".ryzhuk-native-edits"
 DENIED = frozenset({".git", "data", ".venv", "venv", "__pycache__", "node_modules", STATE_DIR})
 LEASE_FILE = "leases.json"
 LEASE_MAX_SECONDS = 3600.0
+
+# Risolve link e nomi corti 8.3 di Windows (`GIT~1` -> `.git`); i test la sostituiscono.
+_realpath = os.path.realpath
+
+
+def refused_part(part: str) -> bool:
+    """Parte di percorso vietata o non canonica: controllo unico per editor, proposte e osservatore.
+
+    Vuota, `.`/`..`, con punto o spazio finale (Windows li toglie: `.git.` apre `.git`), con
+    `:` (flussi NTFS come `.env::$DATA`), cartelle riservate e `*.egg-info`.
+    """
+    low = part.lower()
+    return not part or part[-1] in ". " or ":" in part or low in DENIED or low.endswith(".egg-info")
+
+
+def secret(*paths: str) -> bool:
+    """Uno dei percorsi (richiesto o risolto) e' un file di segreti."""
+    return any(is_sensitive(p) for p in paths)
+
 
 # Chiamata dopo ogni scrittura riuscita (apply o rollback): path, agente, diff unificato.
 WriteHook = Callable[..., None]
@@ -119,8 +140,8 @@ class NativeEditor:
     # -- lease sui file (S15b): un solo agente alla volta, sopra _lock ---------
 
     def _lease_key(self, path: str) -> str:
-        # Windows non distingue le maiuscole: `App.py` e `app.py` sono lo stesso file.
-        return self._path(path).relative_to(self.root).as_posix().lower()
+        # Dal percorso risolto e senza maiuscole: `App.py`, `APP~1.PY` e `app.py` sono un file.
+        return self.resolve(path).lower()
 
     def _leases(self, state: Path) -> dict[str, dict]:
         file = state / LEASE_FILE
@@ -179,7 +200,14 @@ class NativeEditor:
             row = self._leases(state).get(key)
         return FileLease(key, row["agent_id"], row["expires_at"]) if row else None
 
+    def resolve(self, relative: str) -> str:
+        """Il percorso controllato e risolto sotto la radice (posix), come lo apre il disco."""
+        return self._vet(relative)[1]
+
     def _path(self, relative: str) -> Path:
+        return self._vet(relative)[0]
+
+    def _vet(self, relative: str) -> tuple[Path, str]:
         if not isinstance(relative, str) or not relative or "\x00" in relative:
             raise NativeEditError("percorso non valido")
         if (
@@ -189,10 +217,7 @@ class NativeEditor:
         ):
             raise NativeEditError("percorso assoluto vietato")
         parts = relative.replace("\\", "/").split("/")
-        if any(
-            p in ("", ".", "..") or p.lower() in DENIED or p.lower().endswith(".egg-info")
-            for p in parts
-        ):
+        if any(refused_part(p) for p in parts):
             raise NativeEditError("percorso riservato o non canonico")
         current = self.root
         for part in parts:
@@ -200,14 +225,16 @@ class NativeEditor:
             if current.is_symlink():
                 raise NativeEditError("link simbolici vietati")
         try:
-            current.resolve(strict=False).relative_to(self.root)
+            real = Path(_realpath(str(current))).relative_to(self.root)
         except ValueError:
             raise NativeEditError("fuori dal workspace") from None
+        if any(refused_part(p) for p in real.parts):
+            raise NativeEditError("percorso riservato o non canonico")
         if (current.parent.exists() and not current.parent.is_dir()) or (
             current.exists() and not current.is_file()
         ):
             raise NativeEditError("file o cartella padre non valido")
-        return current
+        return current, real.as_posix()
 
     def _read(self, path: Path) -> bytes | None:
         if not path.exists():
@@ -362,7 +389,7 @@ class NativeEditor:
         if len(new) > MAX_BYTES or b"\x00" in new:
             raise NativeEditError("contenuto non valido")
         with self._lock() as state:
-            target = self._path(proposal.path)
+            target, real = self._vet(proposal.path)
             old = self._read(target)
             if digest(old) != proposal.original_sha256:
                 raise EditConflict("file modificato da un altro agente")
@@ -404,7 +431,7 @@ class NativeEditor:
                 hashlib.sha256(new).hexdigest(),
                 "committed",
             )
-        self._notify(proposal.path, proposal.agent_id, old, new)
+        self._notify(real, proposal.agent_id, old, new)
         return receipt
 
     def rollback(
@@ -424,7 +451,7 @@ class NativeEditor:
                 receipt.agent_id,
             ):
                 raise NativeEditError("ricevuta non corrispondente")
-            target = self._path(row["path"])
+            target, real = self._vet(row["path"])
             current = self._read(target)
             if digest(current) != row["after"]:
                 raise EditConflict("impossibile ripristinare: il file e' cambiato")
@@ -454,7 +481,7 @@ class NativeEditor:
                 receipt.after_sha256,
                 "rolled_back",
             )
-        self._notify(receipt.path, receipt.agent_id, current, original)
+        self._notify(real, receipt.agent_id, current, original)
         return undone
 
     def recover(self) -> dict[str, str]:

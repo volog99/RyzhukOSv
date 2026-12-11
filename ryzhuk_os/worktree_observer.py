@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Callable
 
 from .files import is_sensitive
-from .native_edit import DENIED
+from .native_edit import refused_part
 
 INTERVAL_SECONDS = 0.3
 MAX_TEXT_BYTES = 200_000  # oltre, il testo non si tiene in memoria: diff solo descrittivo
@@ -33,7 +33,14 @@ INTENT_SECONDS = 2.0  # quanto vale l'avviso «sto per scrivere» di NativeEdito
 SECRET_DIFF = "(file riservato: diff omesso)\n"
 
 Signature = tuple[int, int]
-_REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+# Solo collegamenti simbolici e giunzioni: gli altri reparse point (file OneDrive su
+# richiesta, deduplica) sono file veri e restano visibili.
+_LINK_TAGS = frozenset(
+    {
+        getattr(stat, "IO_REPARSE_TAG_SYMLINK", 0xA000000C),
+        getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003),
+    }
+)
 
 
 def _entries(folder: Path) -> list:
@@ -41,14 +48,14 @@ def _entries(folder: Path) -> list:
 
 
 def _is_link(entry) -> bool:
-    """Link simbolico, giunzione o altro reparse point NTFS (3.10/3.11 non li vedono link)."""
+    """Link simbolico o giunzione NTFS, anche dove 3.10/3.11 non li vedono link."""
     if entry.is_symlink() or getattr(entry, "is_junction", lambda: False)():
         return True
     try:
-        attrs = getattr(entry.stat(follow_symlinks=False), "st_file_attributes", 0)
+        tag = getattr(entry.stat(follow_symlinks=False), "st_reparse_tag", 0)
     except OSError:
         return True
-    return bool(attrs & _REPARSE)
+    return tag in _LINK_TAGS
 
 
 def _inside(root: Path, path: str) -> bool:
@@ -153,8 +160,7 @@ class WorktreeObserver:
         self.partial = False  # l'ultima scansione si e' fermata a MAX_FILES
 
     def _skip(self, name: str) -> bool:
-        low = name.lower()
-        return low in DENIED or low.endswith(".egg-info") or is_sensitive(name)
+        return refused_part(name) or is_sensitive(name)
 
     def _walk(self) -> tuple[dict[str, Signature], bool]:
         """I file del worktree e se la scansione e' parziale (fermata a MAX_FILES)."""
