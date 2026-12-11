@@ -971,3 +971,24 @@ def test_righe_messe_da_parte_dopo_quelle_attive(setup):
     )
     righe = json.loads(_archivio(work).read_text(encoding="utf-8"))["proposals"]
     assert righe[0]["id"] == buona.id and righe[-1]["edit"]["path"] == "../fuori.txt"
+
+
+def test_salvataggio_dell_intento_fallito_lascia_la_proposta_applicata(setup, monkeypatch):
+    """LOW dalla revisione della PR 98: se l'intento non va sul disco, nulla resta «applying»."""
+    work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = desk.apply(_proponi(desk).id)
+    vero = desk._save
+
+    def disco_pieno() -> None:
+        raise OSError("disco pieno")
+
+    monkeypatch.setattr(desk, "_save", disco_pieno)
+    with pytest.raises(OSError):
+        desk.rollback(proposta.id, actor="capo")
+    monkeypatch.setattr(desk, "_save", vero)
+    assert desk.get(proposta.id).state == "applied"
+    assert desk._stable[proposta.id].undoing is False
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 2\n"
+    desk.rollback(proposta.id, actor="capo")
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 1\n"

@@ -483,7 +483,13 @@ class ProposalDesk:
             raise ProposalError("ricevuta mancante")
         with self._lock:  # l'intento va sul disco prima che il file cambi
             self._stable[item.id] = replace(item, undoing=True)
-            self._save()
+            try:
+                self._save()
+            except Exception:
+                # niente intento sul disco: la proposta resta «applied», com'era
+                self._stable[item.id] = item
+                self._items[item.id] = item
+                raise
         try:
             if boss:
                 self.editor.rollback(receipt, authorize=lambda _r: True)
