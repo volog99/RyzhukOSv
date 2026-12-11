@@ -246,25 +246,71 @@ def reserve(store, agent: dict, mission_spent_usd: float = 0.0):
     )
 
 
-def _cap(run: ExternalAgentRun) -> float:
-    """Il tetto della corsa in dollari; 0 = nessun tetto (abbonamento)."""
+# S17: contatori di spesa in tempo reale, verificati per ciascuna CLI. Claude Code conta dal suo
+# stream-json e ha `--max-budget-usd`. Per Codex, Gemini CLI e Copilot CLI nessuno: ccusage
+# (`ccusage_bridge.py`) legge i loro registri a posteriori e non ferma una corsa a meta'.
+REALTIME_COUNTERS: dict[ExternalCli, frozenset[CostCounter]] = {
+    ExternalCli.CLAUDE_CODE: frozenset(CostCounter),
+    ExternalCli.CODEX: frozenset(),
+    ExternalCli.GEMINI_CLI: frozenset(),
+    ExternalCli.COPILOT_CLI: frozenset(),
+}
+# Scelta del capo sull'agente: senza contatore, chiedere ogni volta e pagare tutta la riserva.
+PESSIMISTIC_OPTION = "pessimisticCharge"
+REALTIME = "tempo-reale"
+PESSIMISTIC = "pessimistico"
+
+
+def counter_rule(run: ExternalAgentRun, options: dict) -> str:
+    """Come si conta la spesa della corsa: "" in abbonamento, `REALTIME` o `PESSIMISTIC`.
+
+    In modo chiave API una CLI senza contatore in tempo reale e' bloccata (`DriverError`),
+    a meno che il capo abbia scelto l'addebito pessimistico per quell'agente. Nel dubbio: bloccata.
+    """
     if run.access_mode is AccessMode.SUBSCRIPTION:
+        return ""
+    if run.cost_counter in REALTIME_COUNTERS.get(run.cli, frozenset()):
+        return REALTIME
+    if options.get(PESSIMISTIC_OPTION) is True:
+        return PESSIMISTIC
+    raise DriverError(
+        f"in modo chiave API {run.cli.value} parte solo con un contatore in tempo reale, e "
+        "non ne ha uno (ccusage legge i registri a corsa finita): usa l'abbonamento della CLI "
+        "oppure scegli l'addebito pessimistico, che chiede ogni volta e paga tutta la riserva"
+    )
+
+
+def _cap(run: ExternalAgentRun, rule: str) -> float:
+    """Il tetto della corsa in dollari; 0 = nessun tetto (abbonamento)."""
+    if not rule:
         return 0.0
     reservation = getattr(_local, "reservation", None)
     if reservation is None or getattr(reservation, "decision", "") != "allow":
         raise DriverError(
             "in modo chiave API l'agente esterno parte solo con una riserva della porta dei costi"
         )
-    if run.cli is not ExternalCli.CLAUDE_CODE:
-        raise DriverError(
-            f"in modo chiave API il driver sa contare la spesa solo di Claude Code, non di "
-            f"{run.cli.value}: usa l'abbonamento della CLI"
-        )
     estimate = float(getattr(reservation, "estimated_cost_usd", 0) or 0)
-    cap = min(run.budget_usd, estimate) if run.budget_usd > 0 and estimate > 0 else estimate
+    if rule == PESSIMISTIC:
+        cap = estimate  # tutta la riserva: nessuno conta la spesa durante la corsa
+    else:
+        cap = min(run.budget_usd, estimate) if run.budget_usd > 0 and estimate > 0 else estimate
     if cap <= 0:
         raise DriverError("la riserva della porta dei costi non ha un tetto: la CLI non parte")
     return cap
+
+
+def _ask_pessimistic(gate, agent: dict, run: ExternalAgentRun, cap: float, shown: str) -> None:
+    """Addebito pessimistico: il capo dice si' ogni volta, il silenzio e' un no."""
+    detail = (
+        f"{run.cli.value} in modo chiave API senza contatore in tempo reale: addebito "
+        f"pessimistico di tutta la riserva ({cap:.4f}$). {shown}"
+    )[:DETAIL_MAX]
+    if not gate.ask(agent, START_KEY, detail, tag=run.run_id):
+        gate.store.note_action(START_KEY, "negato", agent, detail, "nessuna approvazione")
+        raise DriverError(
+            f"addebito pessimistico non approvato dal capo: {run.cli.value} non parte"
+        )
+    gate.store.note_action(START_KEY, "approvato", agent, detail)
 
 
 # -- argomenti di Claude Code ----------------------------------------------
@@ -542,7 +588,8 @@ def run_cli(
     run_id = uuid.uuid4().hex[:12]
     source, home, target = _folders(agent, run_id)
     run = contract(agent, cli, run_id, str(target))
-    cap = _cap(run)
+    rule = counter_rule(run, _options(agent))
+    cap = _cap(run, rule)
     key = str(secret or "") if run.access_mode is AccessMode.API_KEY else ""
     if not (enclosure.model_chosen(agent) and sandbox.available()):
         # dal PATH, mai dal progetto ne' dalla cartella dell'agente (dove finisce la copia)
@@ -558,6 +605,8 @@ def run_cli(
         gate.check(agent, START_KEY, shown[:DETAIL_MAX])
     except Denied as denied:
         raise DriverError(str(denied)) from None
+    if rule == PESSIMISTIC:
+        _ask_pessimistic(gate, agent, run, cap, shown)
 
     token, config = "", home / f"esterno-{run_id}.mcp.json"
     before: dict[str, tuple[int, int]] | None = None
@@ -585,7 +634,12 @@ def run_cli(
             else None
         )
         call = (final, cwd, env, prompt, cap)
-        return _drive(agent, gate, call, reader, on_chunk, cancelled, register)
+        usage = _drive(agent, gate, call, reader, on_chunk, cancelled, register)
+        if rule == PESSIMISTIC:
+            # nessun contatore: si paga tutta la riserva, anche se la CLI ha speso meno
+            usage["costUsd"] = round(cap, 6)
+            usage["costDeclared"] = True
+        return usage
     except enclosure.Refused as refused:
         raise DriverError(str(refused)) from None
     finally:

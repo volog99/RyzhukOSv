@@ -503,5 +503,147 @@ class CostArchitectureTests(unittest.TestCase):
         )
 
 
+class TestCliCostCounters(unittest.TestCase):
+    """S17 (criteri 3 e 4): Codex, Gemini CLI e Copilot CLI in modo chiave API.
+
+    Solo con un contatore in tempo reale; senza, la CLI e' bloccata, oppure parte dopo un
+    `ask` del capo e paga tutta la riserva. Una `codex` finta (`tests/fakes/fake_codex.py`).
+    """
+
+    SECRET = "sk-finta-openai-333333333333333333333333"
+
+    def setUp(self):
+        import os
+        import sys
+        import tempfile
+        from unittest import mock
+
+        from ryzhuk_os import enclosure, external_agent_driver, sandbox
+        from ryzhuk_os.gate import Gate
+        from ryzhuk_os.store import Store
+
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.project = base / "progetto"
+        self.project.mkdir()
+        (self.project / "leggimi.txt").write_text("progetto finto\n", encoding="utf-8")
+        bin_dir = base / "bin"
+        bin_dir.mkdir()
+        fake = Path(__file__).parent / "fakes" / "fake_codex.py"
+        if os.name == "nt":
+            (bin_dir / "codex.bat").write_text(f'@"{sys.executable}" "{fake}" %*\r\n')
+        else:
+            launcher = bin_dir / "codex"
+            launcher.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{fake}" "$@"\n')
+            launcher.chmod(0o755)
+        keep = os.path.join(os.environ.get("SystemRoot", ""), "System32") if os.name == "nt" else ""
+        path = os.pathsep.join(p for p in [str(bin_dir), keep, "/usr/bin", "/bin"] if p)
+        patches = [
+            mock.patch.object(enclosure, "ROOT", base / "plancia"),
+            mock.patch.object(enclosure, "_base", lambda: base / "recinto"),
+            mock.patch.object(sandbox, "available", lambda: False),
+            mock.patch.dict(os.environ, {"PATH": path}),
+        ]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.store = Store(base / "archivio" / "hub.sqlite3")
+        self.gate = Gate(self.store, lambda _event: None)
+        self.driver = external_agent_driver
+        self.driver.install(approvals_url="")
+        enclosure.install()
+        self.addCleanup(enclosure.install)
+        self.addCleanup(self.store.close)
+        self.addCleanup(self.tmp.cleanup)
+
+    def agent(self, **external) -> dict:
+        options = {"accessMode": "api_key", "costCounter": "ccusage", "budgetUsd": 0.5}
+        options.update(external)
+        params = {"command": "codex", "cwd": str(self.project), "timeoutSeconds": 30}
+        params["external"] = options
+        return {"id": "c1", "name": "Codex", "kind": "terminal", "params": params}
+
+    def run_cli(self, agent: dict, reservation=None):
+        chunks: list = []
+        with self.driver.working(self.gate, reservation):
+            usage = self.driver.run_cli(
+                agent, self.SECRET, "fai una prova", ["codex"], lambda t, *_: chunks.append(t)
+            )
+        return usage, "".join(chunks)
+
+    def answer(self, approved: bool):
+        import threading
+        import time
+
+        def respond() -> None:
+            end = time.monotonic() + 20
+            while time.monotonic() < end:
+                waiting = self.gate.waiting()
+                if waiting:
+                    self.gate.answer(waiting[0]["id"], approved)
+                    return
+                time.sleep(0.02)
+
+        thread = threading.Thread(target=respond, daemon=True)
+        thread.start()
+        return thread
+
+    def test_no_cli_but_claude_code_has_a_real_time_counter(self):
+        from ryzhuk_os.contracts.external_agent import ExternalCli
+
+        for cli in (ExternalCli.CODEX, ExternalCli.GEMINI_CLI, ExternalCli.COPILOT_CLI):
+            with self.subTest(cli=cli):
+                self.assertEqual(self.driver.REALTIME_COUNTERS[cli], frozenset())
+
+    def test_a_cli_without_real_time_counter_in_api_key_is_blocked(self):
+        from unittest import mock
+
+        agent = self.agent()
+        reservation = self.driver.reserve(self.store, agent)
+        self.assertEqual(reservation.decision, "allow")
+        with mock.patch("subprocess.Popen") as spawn:
+            with self.assertRaises(self.driver.DriverError) as raised:
+                self.run_cli(agent, reservation)
+        spawn.assert_not_called()
+        self.assertIn("contatore in tempo reale", str(raised.exception))
+
+    def test_blocked_even_without_a_reservation(self):
+        with self.assertRaises(self.driver.DriverError) as raised:
+            self.run_cli(self.agent())
+        self.assertIn("contatore in tempo reale", str(raised.exception))
+
+    def test_pessimistic_charge_needs_the_owner_and_a_no_stops_it(self):
+        agent = self.agent(pessimisticCharge=True)
+        reservation = self.driver.reserve(self.store, agent)
+        thread = self.answer(False)
+        with self.assertRaises(self.driver.DriverError) as raised:
+            self.run_cli(agent, reservation)
+        thread.join(timeout=5)
+        self.assertIn("addebito pessimistico", str(raised.exception))
+        rows = [r for r in self.store.ledger.read(limit=50) if r.get("action") == "agenti_esterni"]
+        self.assertIn("negato", [r["outcome"] for r in rows])
+        self.assertFalse(list(Path(self.tmp.name).glob("recinto/**/leggimi.txt")))
+
+    def test_pessimistic_charge_approved_pays_the_whole_reservation(self):
+        agent = self.agent(pessimisticCharge=True)
+        reservation = self.driver.reserve(self.store, agent)
+        thread = self.answer(True)
+        usage, text = self.run_cli(agent, reservation)
+        thread.join(timeout=5)
+        self.assertIn("codex finta", text)
+        self.assertNotIn(self.SECRET, text)
+        self.assertGreater(usage["costUsd"], 0)
+        self.assertEqual(usage["costUsd"], round(float(reservation.estimated_cost_usd), 6))
+        self.assertTrue(usage["costDeclared"])
+        rows = [r for r in self.store.ledger.read(limit=50) if r.get("action") == "agenti_esterni"]
+        self.assertIn("approvato", [r["outcome"] for r in rows])
+
+    def test_the_subscription_is_unchanged(self):
+        agent = self.agent(accessMode="subscription", costCounter="none", budgetUsd=0)
+        usage, text = self.run_cli(agent)
+        self.assertIn("chiave ricevuta: no", text)
+        self.assertNotIn("costUsd", usage)
+
+
 if __name__ == "__main__":
     unittest.main()
