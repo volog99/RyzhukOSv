@@ -117,15 +117,19 @@ class TestProjectArchiveRoutes(ServerCase):
         self.assertEqual(status, 409, body)
         self.assertIn("cartella mancante", body["error"])
 
-    def test_resume_of_folder_containing_data_keeps_current_folder(self):
+    def test_resume_of_folder_containing_data_is_allowed(self):
+        # Revisione di PR #99: e' gia' la cartella predefinita (project_root); la scansione
+        # non entra comunque in data/.
         data_dir = self.server_module.TOKEN_FILE.parent
         status, body = self.call("POST", "/api/projects/local", {"root": str(data_dir.parent)})
         self.assertEqual(status, 201, body)
         pid = body["project"]["projectId"]
         try:
             status, body = self.call("POST", f"/api/projects/{pid}/resume", {})
-            self.assertEqual(status, 403, body)
-            self.assertEqual(self.server_module.STORE.setting("cartella_progetto") or "", "")
+            self.assertEqual(status, 200, body)
+            self.assertEqual(
+                self.server_module.STORE.setting("cartella_progetto"), str(data_dir.parent)
+            )
         finally:
             self.call("POST", f"/api/projects/{pid}/archive", {})
 
