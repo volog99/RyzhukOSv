@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from ryzhuk_os import enclosure, external_agent_env, providers, sandbox
+from ryzhuk_os import enclosure, external_agent_driver, external_agent_env, providers, sandbox
 from ryzhuk_os.contracts.external_agent import ExternalAgentRun, ExternalCli
 from ryzhuk_os.gate import Gate
 from ryzhuk_os.store import Store
@@ -343,8 +343,12 @@ def cli_finta(tmp_path, monkeypatch):
     )
     for nome, valore in CHIAVI_ALTRUI.items():
         monkeypatch.setenv(nome, valore)
+    # S16b: la CLI esterna parte dal driver, con il pannello dei permessi e in una copia
+    monkeypatch.setattr(enclosure, "_base", lambda: tmp_path / "recinto")
+    pannello = Gate(Store(tmp_path / "archivio" / "hub.sqlite3"), lambda *_: None)
     enclosure.install()
-    yield progetto
+    with external_agent_driver.working(pannello):
+        yield progetto
     enclosure.install()
 
 
@@ -407,7 +411,9 @@ def test_freno_tirato_nessun_processo_parte(cli_finta):
 def test_freno_lasciato_il_processo_parte(cli_finta):
     enclosure.install(brake=lambda agent: "")
     _corri("codex exec", cli_finta)
-    assert (cli_finta / "partita.txt").exists()
+    # S16b: la CLI lavora nella copia del progetto, il progetto non cambia
+    assert not (cli_finta / "partita.txt").exists()
+    assert list((cli_finta.parent / "recinto").rglob("partita.txt"))
 
 
 def test_chiave_negli_argomenti_rifiutata_prima_del_recinto(cli_finta, monkeypatch):
