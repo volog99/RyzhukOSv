@@ -188,6 +188,17 @@ OK_CAPO = "ok-capo"
 # `replay` lo ammette solo da `draft`.
 MARCA_ESITO_MISSIONE = "esito-missione"
 ESITI_MISSIONE: frozenset[str] = frozenset({"closed", "failed"})
+# Missione messa in attesa prima di MZ0b: `waiting_input` senza `return_to`. Il
+# ritorno a `draft` porta questo marcatore; `apply` lo ammette solo per un ordine
+# di missione (`inputs.missionId`) senza provenienza, `replay` solo da
+# `waiting_input` senza provenienza verso `draft`.
+MARCA_PROVENIENZA_MISSIONE = "provenienza-missione"
+
+
+def ordine_di_missione(order: WorkOrder) -> bool:
+    """Vero per i WorkOrder nati da una missione (`inputs.missionId`)."""
+    inputs = order.inputs if isinstance(order.inputs, dict) else {}
+    return bool(str(inputs.get("missionId") or "").strip())
 
 
 def normalize_status(status: WorkOrderStatus | str) -> str:
@@ -1068,6 +1079,8 @@ def replay(store: WorkflowStore, work_order_id: str, initial_status: str) -> str
             legal = target in RIAVVOLGIMENTI.get(current, frozenset())
         elif MARCA_ESITO_MISSIONE in transition.evidence:
             legal = current == "draft" and target in ESITI_MISSIONE
+        elif MARCA_PROVENIENZA_MISSIONE in transition.evidence:
+            legal = current == WAITING_INPUT and not return_to and target == "draft"
         else:
             legal = can_transition(current, target) and (
                 current != WAITING_INPUT or uscita_waiting_input_ammessa(return_to, target)
@@ -1180,9 +1193,20 @@ class WorkflowEngine:
             if current_order.revision != order.revision:
                 raise ContractConflict("work order changed before workflow transition")
             current = normalize_status(current_order.status)
-            if current == WAITING_INPUT and not uscita_waiting_input_ammessa(
-                current_order.return_to, target
-            ):
+            return_to = current_order.return_to
+            if MARCA_PROVENIENZA_MISSIONE in transition.evidence:
+                if (
+                    current != WAITING_INPUT
+                    or return_to
+                    or target != "draft"
+                    or not ordine_di_missione(current_order)
+                ):
+                    raise PolicyError(
+                        "la provenienza di missione vale solo per una missione in attesa "
+                        "senza provenienza, verso draft"
+                    )
+                return_to = "draft"
+            if current == WAITING_INPUT and not uscita_waiting_input_ammessa(return_to, target):
                 raise PolicyError(
                     "da waiting_input si torna solo a "
                     + (current_order.return_to or "clarified o scoped")
@@ -1430,14 +1454,16 @@ class WorkflowEngine:
         destination = normalize_status(target)
         if destination not in ESITI_MISSIONE:
             raise PolicyError("l'esito di una missione e' closed o failed, non " + destination)
-        reason = str(motivo or "").strip()
+        reason = redact(str(motivo or "")).strip()
         if not reason:
             raise PolicyError("l'esito di una missione ha bisogno di un motivo")
-        actor = str(attore or "").strip() or "missione"
+        actor = redact(str(attore or "")).strip()[:80] or "missione"
         with self.store.atomic_step(self.repository):
             current_order = self._current(order)
             if current_order.revision != order.revision:
                 raise ContractConflict("work order changed before mission result")
+            if not ordine_di_missione(current_order):
+                raise PolicyError("l'esito marcato vale solo per un ordine di missione")
             current = normalize_status(current_order.status)
             if current != "draft":
                 raise PolicyError(
