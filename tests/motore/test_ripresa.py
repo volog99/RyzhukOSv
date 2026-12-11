@@ -198,6 +198,106 @@ def test_battito_ancora_vivo_non_si_riaccoda(riaperto):
     assert [v["status"] for v in in_coda(riaperto)] == ["dequeued"]
 
 
+def test_voce_ferma_riaccodata_prende_ramo_e_pr(percorso):
+    """La voce del processo morto aveva un payload vecchio: si aggiorna col CAS sul battito."""
+    primo = Store(percorso)
+    try:
+        primo.workflow_store.enqueue_once(A_META, 0, {"pr": 0, "branch": "", "altro": 1})
+        assert primo.workflow_store.dequeue() is not None
+    finally:
+        primo.close()
+    riga(percorso, "UPDATE workflow_queue SET heartbeat_at=?", (VECCHIO,))
+    secondo = Store(percorso)
+    try:
+        pacchetti = SimpleNamespace(resume=lambda _missione, _ordine: pacchetto_finto())
+        esito = motore(secondo, packets=pacchetti).recover()
+        assert esito.riprese == (A_META,)
+        voce = secondo.workflow_store.live_item(A_META)
+        assert voce is not None and voce.status == "pending"
+        assert voce.payload["pr"] == 7 and voce.payload["branch"] == "tappa-a-meta"
+        assert voce.payload["pacchetto"]["work_order_id"] == A_META
+        assert voce.payload["altro"] == 1 and voce.payload["motivo"] == "ripresa"
+    finally:
+        secondo.close()
+
+
+def test_requeue_stale_col_payload_rispetta_il_cas(riaperto):
+    flusso = riaperto.workflow_store
+    flusso.enqueue_once(A_META, 0, {"pr": 0})
+    vista = flusso.dequeue()
+    riga_cambiata = "UPDATE workflow_queue SET heartbeat_at=? WHERE id=?"
+    riaperto.workflow_store._db.execute(riga_cambiata, ("2001-01-01T00:00:00+00:00", vista.id))
+    assert flusso.requeue_stale(vista, payload={"pr": 7}) is None
+    assert flusso.live_item(A_META).payload == {"pr": 0}
+
+
+def _morto_entro_la_scadenza(percorso):
+    primo = Store(percorso)
+    try:
+        assert motore(primo).recover().riprese == (A_META,)
+        assert primo.workflow_store.dequeue() is not None
+    finally:
+        primo.close()  # muore subito: il battito resta recente
+
+
+def test_riavvio_entro_la_scadenza_riprende_la_voce_morta(percorso):
+    _morto_entro_la_scadenza(percorso)
+    secondo = Store(percorso)
+    try:
+        esito = motore(secondo).recover(all_avvio=True)
+        assert esito.riprese == (A_META,)
+        assert [v["status"] for v in in_coda(secondo)] == ["pending"]
+    finally:
+        secondo.close()
+
+
+def test_fuori_dall_avvio_il_battito_recente_si_rispetta(percorso):
+    _morto_entro_la_scadenza(percorso)
+    secondo = Store(percorso)
+    try:
+        esito = motore(secondo).recover()
+        assert esito.gia_in_coda == (A_META,)
+        assert [v["status"] for v in in_coda(secondo)] == ["dequeued"]
+    finally:
+        secondo.close()
+
+
+def test_all_avvio_non_ruba_il_lavoro_di_questo_processo(riaperto):
+    motore(riaperto).recover()
+    riaperto.workflow_store.dequeue()
+    esito = motore(riaperto).recover(all_avvio=True)
+    assert esito.gia_in_coda == (A_META,) and esito.riprese == ()
+    assert [v["status"] for v in in_coda(riaperto)] == ["dequeued"]
+
+
+def test_tappa_in_coda_mai_partita_non_parte(riaperto):
+    riaperto.contracts.save(ordine("wo-mai-partita", "queued", parent_id=PROGETTO))
+    esito = motore(riaperto).recover()
+    assert esito.riprese == (A_META,)
+    assert [v["work_order_id"] for v in in_coda(riaperto)] == [A_META]
+
+
+def test_tappa_in_coda_con_un_passo_riparte(percorso):
+    tappa_run(percorso, "pr-1", "wo-partita", 0, "tappa-partita")
+    store = Store(percorso)
+    try:
+        store.contracts.save(ordine("wo-partita", "queued", parent_id=PROGETTO))
+        esito = motore(store).recover()
+        assert set(esito.riprese) == {A_META, "wo-partita"}
+    finally:
+        store.close()
+
+
+def test_passo_senza_pr_non_copre_quello_con_la_pr(percorso):
+    tappa_run(percorso, "pr-1", A_META, 0, "")
+    store = Store(percorso)
+    try:
+        passo = store.workflow_store.stage_run(A_META)
+        assert passo["pr"] == 7 and passo["branch"] == "tappa-a-meta"
+    finally:
+        store.close()
+
+
 def test_enqueue_once_e_atomico(riaperto):
     flusso = riaperto.workflow_store
     primo, nuovo = flusso.enqueue_once(A_META, 1, {"a": 1})
@@ -228,6 +328,16 @@ def test_gestore_in_pausa_nulla_riparte(riaperto):
 def test_agente_della_tappa_in_pausa_resta_ferma(riaperto):
     gate = Gate(riaperto, lambda _evento: None)
     gate.agent_paused = lambda agente: agente == "agente-finto"
+    esito = motore(riaperto, gate=gate).recover()
+    assert esito.in_pausa == (A_META,) and in_coda(riaperto) == []
+
+
+def test_capo_della_tappa_in_pausa_resta_ferma(riaperto):
+    riaperto.contracts.save(
+        ordine(A_META, "running", parent_id=PROGETTO, inputs={"bossId": "capo-finto"})
+    )
+    gate = Gate(riaperto, lambda _evento: None)
+    gate.agent_paused = lambda agente: agente == "capo-finto"
     esito = motore(riaperto, gate=gate).recover()
     assert esito.in_pausa == (A_META,) and in_coda(riaperto) == []
 
@@ -303,7 +413,7 @@ def test_errore_su_un_run_non_ferma_gli_altri(percorso):
 
 def test_errore_su_una_tappa_non_ferma_le_altre(riaperto):
     altra = "wo-altra-tappa"
-    riaperto.contracts.save(ordine(altra, "queued", parent_id=PROGETTO))
+    riaperto.contracts.save(ordine(altra, "running", parent_id=PROGETTO))
     originale = riaperto.workflow_store.enqueue_once
 
     def guasto(work_order_id, priority, payload):
