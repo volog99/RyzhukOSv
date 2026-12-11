@@ -40,21 +40,10 @@ __all__ = [
 
 SCHEMA_VERSION = 1
 
-# Nome di un segreto nel broker: corto, senza spazi ne' "=", mai un valore.
-SECRET_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
-# Prefissi dei valori di segreto noti: un nome cosi' e' quasi certamente un valore incollato.
-SECRET_VALUE_PREFIXES = (
-    "sk-",
-    "ghp_",
-    "gho_",
-    "ghs_",
-    "ghu_",
-    "github_pat_",
-    "xox",
-    "AKIA",
-    "AIza",
-    "glpat-",
-)
+# Riferimento a un segreto: l'id della credenziale nel broker (`Store.add_credential`, `_id`:
+# 12 esadecimali minuscoli). Formato ammesso, non lista nera: nessun valore di segreto noto
+# ha questa forma, e i valori non passano mai di qui.
+SECRET_REF = re.compile(r"[0-9a-f]{12}")
 ENV_NAME = re.compile(r"^[A-Z_][A-Z0-9_]*$")
 
 
@@ -89,9 +78,13 @@ ENV_TRANSITIONS: dict[EnvState, frozenset[EnvState]] = {
 
 def _secret_refs(valori: Any) -> tuple[str, ...]:
     nomi = testi("secretRefs", valori)
-    for nome in nomi:
-        if not SECRET_REF.match(nome) or nome.startswith(SECRET_VALUE_PREFIXES):
-            raise errore("secretRefs: servono solo nomi di segreti del broker, mai valori")
+    # il controllo guarda il valore grezzo: `testi` toglie gli spazi, lo schema no
+    for grezzo in valori or ():
+        if not isinstance(grezzo, str) or not SECRET_REF.fullmatch(grezzo):
+            raise errore(
+                "secretRefs: servono solo id di segreti del broker (12 caratteri"
+                " esadecimali), mai valori"
+            )
     return nomi
 
 

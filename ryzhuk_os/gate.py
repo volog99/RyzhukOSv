@@ -119,6 +119,7 @@ class Gate:
         detail: str = "",
         subkey: str = "",
         alert_detail: str | None = None,
+        actor: str = "",
     ) -> None:
         """Lascia passare, oppure alza Denied con il motivo. Scrive sempre.
 
@@ -126,7 +127,8 @@ class Gate:
         `permessiDettaglio` con `chiave:sottotasto` (es. `comandi:ls`) che
         vince sullo stato della capacita' intera. `alert_detail`, se dato,
         sostituisce `detail` solo nell'avviso che esce dalla macchina
-        (webhook, ntfy): plancia e registro vedono sempre `detail`.
+        (webhook, ntfy): plancia e registro vedono sempre `detail`. `actor`, se dato,
+        e' l'attore delle righe nel registro firmato (vuoto: «agente», come prima).
         """
         state = self.allows(agent, key)
         if subkey:
@@ -138,7 +140,7 @@ class Gate:
         label = capability.label if capability else key
 
         if state == permissions.ON:
-            self.store.note_action(key, "fatto", agent, detail)
+            self.store.note_action(key, "fatto", agent, detail, actor=actor)
             return
 
         if state == permissions.OFF:
@@ -147,7 +149,7 @@ class Gate:
                 if capability and not capability.ready
                 else "il permesso e' spento nel pannello"
             )
-            self.store.note_action(key, "rifiutato", agent, detail, why)
+            self.store.note_action(key, "rifiutato", agent, detail, why, actor=actor)
             raise Denied(f"«{label}» non e' concesso: {why}")
 
         if alert_detail is None:
@@ -155,9 +157,11 @@ class Gate:
         else:
             approved = self.ask(agent, key, detail, alert_detail=alert_detail)
         if not approved:
-            self.store.note_action(key, "negato", agent, detail, "nessuna approvazione")
+            self.store.note_action(
+                key, "negato", agent, detail, "nessuna approvazione", actor=actor
+            )
             raise Denied(f"«{label}» richiedeva un'approvazione che non e' arrivata")
-        self.store.note_action(key, "approvato", agent, detail)
+        self.store.note_action(key, "approvato", agent, detail, actor=actor)
 
     def ask(self, agent: dict, key: str, detail: str, alert_detail: str | None = None) -> bool:
         """Chiede a una persona e aspetta. Il silenzio e' un no."""

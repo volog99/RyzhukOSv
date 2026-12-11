@@ -7,6 +7,7 @@ Le tabelle degli stati vivono nei moduli dei contratti; qui c'e' solo il control
 
 from __future__ import annotations
 
+import math
 from dataclasses import MISSING, Field, fields
 from enum import Enum
 from typing import Any, ClassVar, Mapping
@@ -84,7 +85,9 @@ def intero(nome: str, valore: Any, minimo: int, massimo: int | None = None) -> i
 def numero(nome: str, valore: Any) -> float:
     if isinstance(valore, bool) or not isinstance(valore, (int, float)):
         raise errore(f"{nome}: serve un numero")
-    if valore < 0 or valore != valore:
+    if not math.isfinite(valore):
+        raise errore(f"{nome}: serve un numero finito")
+    if valore < 0:
         raise errore(f"{nome}: non puo' essere negativo")
     return valore
 

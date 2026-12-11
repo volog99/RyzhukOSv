@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "rz.data.environment",
   "title": "Ambiente di lavoro",
-  "description": "Forma su filo di `Environment` (spec ambienti e sessioni, sezione 3), da `ryzhuk_os/contracts/environment.py`. `secretRefs` contiene solo nomi del broker, mai valori; `containerSpec` segue il formato devcontainer.json. I passaggi di stato li controlla la tabella `ENV_TRANSITIONS`.",
+  "description": "Forma su filo di `Environment` (spec ambienti e sessioni, sezione 3), da `ryzhuk_os/contracts/environment.py`. `secretRefs` contiene solo id delle credenziali del broker (12 esadecimali minuscoli), mai valori; `containerSpec` segue il formato devcontainer.json. I passaggi di stato li controlla la tabella `ENV_TRANSITIONS`.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -112,10 +112,9 @@
       "type": "array",
       "items": {
         "type": "string",
-        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$",
-        "not": {
-          "pattern": "^(sk-|ghp_|gho_|ghs_|ghu_|github_pat_|xox|AKIA|AIza|glpat-)"
-        }
+        "minLength": 12,
+        "maxLength": 12,
+        "pattern": "^[0-9a-f]{12}$"
       }
     },
     "capabilities": {

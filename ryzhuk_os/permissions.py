@@ -978,7 +978,8 @@ def manager_agent(store) -> dict:
 # Spec ambienti e sessioni, sezione 4: tre attori, tre strade. Ogni servizio di
 # ambienti e sessioni chiama `authorize` come prima istruzione.
 #   capo     nessun Gate (e' lui che approva): scrive il registro e basta;
-#   regia    sempre `Gate.check` con i livelli di `assistant_agent` e i tetti fissi;
+#   regia    freno e pausa (tranne lettura, stop e congela), poi sempre `Gate.check` con i
+#            livelli di `assistant_agent` e i tetti fissi; ogni riga ha attore «regia»;
 #   gestore  mai `Gate.check` ne' `Gate.ask`: freno e pausa, poi `Gate.allows`;
 #            «chiedi» diventa una proposta (`ProposalRequired`), mai un'attesa.
 # Il dettaglio va redatto da chi chiama, come per `Gate.check`.
@@ -1005,6 +1006,32 @@ class ProposalRequired(Exception):
         self.detail = detail
         self.agent = agent
         super().__init__(f"«{_label(capability)}»: il gestore propone, decide il capo")
+
+
+# Con il freno generale o la pausa S14b la regia puo' ancora guardare, fermare e congelare
+# (spec 6.1, 7 e criterio 35); ogni altra azione e' bloccata. La ripresa passa da
+# `sessioni_controllo`: il servizio delle sessioni la blocca con `Gate.may_start` (AS4a).
+_BRAKE_FREE = frozenset(
+    {
+        "ambienti_lettura",
+        "sessioni_lettura",
+        "gestore_lettura",
+        "sessioni_controllo",
+        "sessioni_congela",
+    }
+)
+
+
+def _stopped(gate, agent_id: str) -> str:
+    """Il motivo del fermo (freno generale o pausa dell'agente), oppure vuoto."""
+    if gate.paused():
+        return "il freno e' tirato dal pannello"
+    agent_paused = getattr(gate, "agent_paused", None)
+    if agent_paused is not None and agent_paused(agent_id):
+        if agent_id == MANAGER_AGENT_ID:
+            return "il gestore e' in pausa"
+        return "la regia e' in pausa"
+    return ""
 
 
 def _label(key: str) -> str:
@@ -1050,14 +1077,16 @@ def authorize(store, gate, actor: Actor | None, capability: str, detail: str = "
         raise refuse("questa azione non e' concessa a " + kind)
 
     if kind == "regia":
-        gate.check(agent, key, detail)
+        if key not in _BRAKE_FREE:
+            stopped = _stopped(gate, ASSISTANT_AGENT_ID)
+            if stopped:
+                raise refuse(stopped)
+        gate.check(agent, key, detail, actor="regia")
         return
 
-    if gate.paused():
-        raise refuse("il freno e' tirato dal pannello")
-    agent_paused = getattr(gate, "agent_paused", None)
-    if agent_paused is not None and agent_paused(MANAGER_AGENT_ID):
-        raise refuse("il gestore e' in pausa")
+    stopped = _stopped(gate, MANAGER_AGENT_ID)
+    if stopped:
+        raise refuse(stopped)
     level = gate.allows(agent, key)
     level = level if level in STATES else OFF
     if ceiling is not None:
