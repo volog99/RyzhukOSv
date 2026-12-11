@@ -65,7 +65,9 @@ class CostCounter(str, Enum):
 
 
 # L'unica variabile con un segreto che la CLI riceve in modo `api_key` (nessun'altra chiave passa).
-# Copilot CLI: nome da riverificare nella tappa del driver (S16b) sulla documentazione della CLI.
+# Copilot CLI: in S16b non verificabile senza rete (nessuna copia locale di `@github/copilot`);
+# resta `COPILOT_GITHUB_TOKEN`, il primo nell'ordine noto (poi `GH_TOKEN`, `GITHUB_TOKEN`), da
+# riverificare alla prima prova reale della CLI.
 SECRET_VARIABLES: dict[ExternalCli, str] = {
     ExternalCli.CLAUDE_CODE: "ANTHROPIC_API_KEY",
     ExternalCli.CODEX: "OPENAI_API_KEY",
