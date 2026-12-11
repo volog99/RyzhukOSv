@@ -441,8 +441,10 @@ def agent_with_resume(agent: dict, session_id: str) -> dict:
     value = str(session_id or "").strip()
     if not _SESSION_ID.match(value):
         return result
-    params = result.get("params") if isinstance(result.get("params"), dict) else {}
-    external = params.get("external") if isinstance(params.get("external"), dict) else {}
+    found = result.get("params")
+    params: dict[str, Any] = found if isinstance(found, dict) else {}
+    found = params.get("external")
+    external: dict[str, Any] = found if isinstance(found, dict) else {}
     result["params"] = {**params, "external": {**external, "resume": value}}
     return result
 
