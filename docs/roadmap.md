@@ -30,8 +30,8 @@ locali. Dettagli nel quaderno.
    - ~~prima di AS1 e AS4a: la domanda sulle transizioni mancanti~~ chiusa con la decisione 19.1 (PR #76).
 
 ## Rischi della prima CI
-- Controlli attesi: 8, confermato sulla PR #3 (4 versioni di Python per push e pull_request, un solo workflow
-  `quality`). Se la matrice cambia, si cambia `CONTROLLI_ATTESI`.
+- Controlli attesi: 4 controlli `quality` di un run `pull_request` (uno per versione di Python; `push` solo su
+  `main`), un solo workflow. Se la matrice cambia, si cambia `CONTROLLI_ATTESI`.
 - `ruff format --check` con il ruff più recente segnala 8 script esistenti già su `main` (`backup_locale`,
   `benchmark_baseline`, `quality_gate`, `run_browser_suite`, `run_t011b_smoke`, `run_t011c_export`,
   `verify_compute_control`, `weave_real_provider_smoke`). Ruff non ha versione fissata in `[dev]`.

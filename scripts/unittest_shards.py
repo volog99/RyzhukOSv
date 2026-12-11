@@ -114,10 +114,12 @@ def copy_root(root: Path, dest: Path) -> Path:
             continue
         try:
             link.symlink_to(near, target_is_directory=near.is_dir())
-        except (
-            OSError
-        ):  # Windows senza permesso per i collegamenti: i test sui vicini si saltano da soli
-            pass
+        except OSError:  # Windows senza permesso per i collegamenti: i test sui vicini si saltano
+            if near.name == "ryzhukai.net":
+                _say(
+                    "[shards] avviso: manca il permesso per il collegamento a ../ryzhukai.net, "
+                    "i test che lo usano si salteranno"
+                )
     return dest
 
 

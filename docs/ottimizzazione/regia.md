@@ -62,7 +62,8 @@ qui c'è come lavorare. Carlo (la sessione di progettazione) dirige i lavori; i 
   pochi secondi). Si installa con `scripts/installa-hook.sh` in ogni clone e non si salta con `--no-verify`.
 - `scripts/stato-lavori.sh` mostra la coda della CI: con run in coda da molti minuti non lanciare altro.
 - **Unione:**
-  - con tutti i controlli finiti e verdi (`scripts/pr-stato.sh <n>`: 8 `quality (...)` per una PR) si lancia
+  - con tutti i controlli finiti e verdi (`scripts/pr-stato.sh <n>`: 4 `quality (...)` di un run `pull_request`,
+    uno per versione di Python; `push` solo su `main`) si lancia
     `scripts/unisci-tappa.sh <n>` (da un worktree va bene: se il checkout principale non è su `main`, salta fetch,
     merge e pulizia lì e avvisa; cancella solo il branch della PR);
   - lo script decide da sé e rilancia una volta un solo rosso;

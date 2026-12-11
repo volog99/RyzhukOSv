@@ -14,6 +14,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scripts import test_baseline as tb
 from scripts import unittest_shards as us
@@ -260,6 +261,20 @@ class ShardsEndToEndTest(unittest.TestCase):
         copy = us.copy_root(root, self.tmp / "copia")
         found = sorted(p.relative_to(copy).as_posix() for p in copy.rglob("*") if p.is_file())
         self.assertEqual(found, [".git/HEAD", "pkg/a.py", "tests/data/fixture.json"])
+
+    def test_copy_warns_when_the_link_to_the_site_is_refused(self):
+        root = self.tmp / "radice"
+        root.mkdir()
+        (self.tmp / "ryzhukai.net").mkdir()
+        said: list[str] = []
+        with (
+            mock.patch.object(Path, "symlink_to", side_effect=OSError),
+            mock.patch.object(us, "_say", said.append),
+        ):
+            us.copy_root(root, self.tmp / "copia" / "radice")
+        self.assertEqual(len(said), 1, said)
+        self.assertIn("[shards]", said[0])
+        self.assertIn("ryzhukai.net", said[0])
 
     def discover_count(self) -> int:
         return unittest.TestLoader().discover(str(self.tmp)).countTestCases()
