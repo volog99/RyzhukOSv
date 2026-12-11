@@ -34,6 +34,13 @@ from ryzhuk_os.contracts.common import (
     utc_now,
 )
 from ryzhuk_os.contracts.events import EventEnvelope
+from ryzhuk_os.contracts.project import (
+    GATE_FOR_TARGET,
+    ApprovalGate,
+    ProjectPhaseState,
+    check_phase_step,
+    phase_for,
+)
 from ryzhuk_os.contracts.work_order import (
     WorkOrder,
     WorkOrderStatus,
@@ -1278,6 +1285,22 @@ def _new_id() -> str:
     return uuid.uuid4().hex
 
 
+_MANCA_OK: dict[ApprovalGate, str] = {
+    ApprovalGate.IDEA: "serve l'ok del capo sull'idea, sulla versione attuale",
+    ApprovalGate.SPEC: "serve l'ok del capo sulla spec, sulla versione attuale",
+    ApprovalGate.PRODUCT: "serve l'ok del capo sul prodotto, sulla versione attuale",
+}
+
+
+def _project_payload(state: ProjectPhaseState) -> dict[str, Any]:
+    """Le chiavi di progetto nel payload di un checkpoint della radice."""
+    return {
+        "project_id": state.project_id,
+        "phase": state.phase.value,
+        "project_phase": state.to_dict(),
+    }
+
+
 class WorkflowEngine:
     """Applica le transizioni proposte da modelli e tool, con policy ed evidenze.
 
@@ -1379,6 +1402,7 @@ class WorkflowEngine:
                 )
             self._check_policy(current_order, transition, target)
             self._check_loops(current_order, transition, current, target)
+            project = self._project_keys(order.id, target, gates=True)
             new_order = replace(
                 current_order,
                 status=WorkOrderStatus(target),
@@ -1398,11 +1422,95 @@ class WorkflowEngine:
                     work_order_id=order.id,
                     status=target,
                     position=self.store.next_position(order.id),
-                    payload=new_order.to_dict(),
+                    payload={**new_order.to_dict(), **project},
                     revision=new_order.revision,
                 )
             )
             return new_order
+
+    # -- progetti (S19, spec plancia e squadra 6bis) ---------------------
+
+    def project_state(self, work_order_id: str) -> ProjectPhaseState | None:
+        """Lo stato di fase di un progetto radice, dall'ultimo checkpoint che lo porta.
+
+        Si cerca fra tutti i checkpoint, anche quelli invalidati da un riavvolgimento:
+        gli ok del capo restano legati alle impronte, non ai passi.
+        """
+        for checkpoint in reversed(self.store.checkpoints(work_order_id)):
+            data = checkpoint.payload.get("project_phase")
+            if data is not None:
+                return ProjectPhaseState.from_dict(data)
+        return None
+
+    def project_of(self, work_order_id: str) -> str:
+        """Il progetto a cui appartiene un ordine (radice o incarico figlio), o vuoto."""
+        for checkpoint in reversed(self.store.checkpoints(work_order_id)):
+            project_id = checkpoint.payload.get("project_id")
+            if project_id:
+                return str(project_id)
+        return ""
+
+    def _project_keys(self, work_order_id: str, target: str, *, gates: bool) -> dict[str, Any]:
+        """Chiavi di progetto del prossimo checkpoint; per la radice controlla porte e fasi."""
+        state = self.project_state(work_order_id)
+        if state is None:
+            project_id = self.project_of(work_order_id)
+            if not project_id:
+                return {}
+            latest = self.store.latest_checkpoint(work_order_id)
+            phase = latest.payload.get("phase", "") if latest is not None else ""
+            return {"project_id": project_id, "phase": phase}
+        gate = GATE_FOR_TARGET.get(target)
+        if gates and gate is not None and not state.approved(gate):
+            raise PolicyError(_MANCA_OK[gate])
+        phase = phase_for(target, state.phase)
+        try:
+            check_phase_step(state.phase, phase)
+        except ContractValidationError as error:
+            raise PolicyError(str(error)) from None
+        new_state = replace(state, phase=phase)
+        return _project_payload(new_state)
+
+    def save_project_checkpoint(
+        self,
+        order: WorkOrder,
+        *,
+        project_id: str,
+        state: ProjectPhaseState | None = None,
+        phase: str = "",
+        ledger_action: str = "",
+        detail: str = "",
+        why: str = "",
+    ) -> WorkOrder:
+        """Checkpoint di progetto allo stato attuale (nascita, documento, ok del capo).
+
+        Con `state` l'ordine e' la radice; senza, e' un incarico figlio del progetto. Con
+        `ledger_action` la riga nel registro va insieme al checkpoint: senza registro e'
+        rifiutato, come il riavvolgimento.
+        """
+        if ledger_action and self.ledger is None:
+            raise PolicyError("l'ok del capo richiede il registro delle azioni")
+        with self.store.atomic_step(self.repository):
+            current_order = self._current(order)
+            if current_order.revision != order.revision:
+                raise ContractConflict("work order changed before project checkpoint")
+            if state is not None:
+                keys = _project_payload(state)
+            else:
+                keys = {"project_id": project_id, "phase": phase}
+            self.store._insert_checkpoint(
+                WorkflowCheckpoint(
+                    id=_new_id(),
+                    work_order_id=order.id,
+                    status=normalize_status(current_order.status),
+                    position=self.store.next_position(order.id),
+                    payload={**current_order.to_dict(), **keys},
+                    revision=current_order.revision,
+                )
+            )
+            if ledger_action:
+                self.ledger.write(ledger_action, "fatto", detail=detail, why=why)
+            return current_order
 
     def _check_policy(self, order: WorkOrder, transition: WorkflowTransition, target: str) -> None:
         if target == WorkOrderStatus.RELEASED.value:
@@ -1512,13 +1620,14 @@ class WorkflowEngine:
             self.store._insert_transition(transition)
             self.store._insert_invalidations(order.id, [c.id for c in later], transition.id)
             self.store._mark_stage_runs_invalid(order.id, sorted(set(later_statuses)))
+            project = self._project_keys(order.id, destination, gates=False)
             self.store._insert_checkpoint(
                 WorkflowCheckpoint(
                     id=_new_id(),
                     work_order_id=order.id,
                     status=destination,
                     position=self.store.next_position(order.id),
-                    payload=new_order.to_dict(),
+                    payload={**new_order.to_dict(), **project},
                     revision=new_order.revision,
                 )
             )
