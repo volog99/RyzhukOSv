@@ -20,7 +20,7 @@ I minuti sono tempo degli agenti, non di orologio (le tappe giravano anche in pa
 AS-T1: il piano diceva Sonnet, il brief del blocco ha scelto Opus.
 
 ## Sprechi
-- Più giri di revisione per tappa: #68 3, #69 3, #70 3, #71 2. I revisori pesano quasi quanto gli esecutori.
+- Più giri di revisione per tappa: #68 3, #69 2, #70 3, #71 2. I revisori pesano quasi quanto gli esecutori.
 - CI rossa in MZ0a (mypy ed egress_choke); in AS-T1 push partito prima della fine di mypy.
 
 ## Ottimizzazioni
