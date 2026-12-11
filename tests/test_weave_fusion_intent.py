@@ -197,6 +197,8 @@ def booking(mediator=None, spec=SPEC, a=A, b=B):
 
 def verify(snapshot, composition, checks=CHECKS, spec=SPEC, run=runner, head=None, **extra):
     current = head or (lambda: intent.revision(snapshot))
+    # il gate chiede sempre un revisore indipendente: i test che non lo provano lo danno
+    extra.setdefault("review", Review("revisore", composition.candidate_revision, "APPROVE"))
     return gate(checks, run).verify(composition, snapshot, spec, head=current, **extra)
 
 

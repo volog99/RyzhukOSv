@@ -107,7 +107,12 @@ def _shape(node) -> str:
 
 @dataclass(frozen=True)
 class _JsSignature:
-    same_params: bool  # cambia solo cio' che sta fuori dalle parentesi (tipo di ritorno)
+    same_params: bool  # cambia solo cio' che segue le parentesi (tipo di ritorno)
+
+
+def _js_head(line: str) -> str:
+    """Cio' che precede `(`: `export`, `async`, `static` cambiano chi e come chiama."""
+    return " ".join(line.split("(", 1)[0].split())
 
 
 def _js_params(line: str) -> str:
@@ -138,7 +143,9 @@ def _broken_api(path: str, before: bytes, after: bytes | None):
             continue
         now = new_texts[name].splitlines()[:1]
         if now != first:
-            yield name, _JsSignature(_js_params("".join(now)) == _js_params("".join(first)))
+            same = _js_head("".join(now)) == _js_head("".join(first))
+            same = same and _js_params("".join(now)) == _js_params("".join(first))
+            yield name, _JsSignature(same)
 
 
 def _binds(node, call: ast.Call, bound: bool) -> bool:

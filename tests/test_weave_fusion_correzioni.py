@@ -13,7 +13,7 @@ import pytest
 
 from ryzhuk_os import weave_fusion_gates as gates
 from ryzhuk_os import weave_fusion_intent as intent
-from ryzhuk_os.weave_fusion import ConflictClass, FusionProposal
+from ryzhuk_os.weave_fusion import ConflictClass, FusionProposal, outside_symbols
 from ryzhuk_os.weave_fusion_deps import analyze
 from ryzhuk_os.weave_fusion_gates import Review
 from ryzhuk_os.weave_fusion_intent import (
@@ -475,8 +475,14 @@ JS_BASE = {
 
 @needs_js
 def test_js_stessi_parametri_non_e_drift():
-    change = {"src/a.js": b"async function f(a) {\n  return a + 1;\n}\n"}
+    change = {"src/a.js": b"function f(a) /* v2 */ {\n  return a + 1;\n}\n"}
     assert analyze(JS_BASE, (change,), change).drifts == ()
+
+
+@needs_js
+def test_js_async_aggiunto_con_gli_stessi_parametri_e_drift():
+    change = {"src/a.js": b"async function f(a) {\n  return a + 1;\n}\n"}
+    assert any("src/b.js" in d for d in analyze(JS_BASE, (change,), change).drifts)
 
 
 @needs_js
@@ -508,3 +514,164 @@ def test_metodo_che_diventa_staticmethod_con_gli_stessi_argomenti_non_e_drift():
 def test_staticmethod_che_perde_un_argomento_e_drift():
     change = {"src/k.py": b"class K:\n    @staticmethod\n    def m():\n        return 1\n"}
     assert any("src/u.py" in d for d in analyze(STATIC_BASE, (change,), change).drifts)
+
+
+# --- Delta-revisione A: lo scanner pulito non blocca per sempre ------------------------
+
+
+def _with_test_file():
+    from tests.test_weave_fusion_intent import BASE, C
+
+    snapshot = {PATH: BASE}
+    return snapshot, _hand_made(snapshot, {PATH: C, "tests/test_extra.py": TEST_BOOKING})
+
+
+def _scanner(report):
+    def run(argv, cwd, env, timeout):
+        if argv[0] != "sicurezza":
+            return passing(argv, cwd, env, timeout)
+        if report is not None:
+            open(env["WEAVE_JUNIT_XML"], "w").write(report)
+        return 0, "nessun problema"
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("report", "state"),
+    [
+        ('<testsuite name="scanner" tests="0"/>', VerdictState.VERIFIED_BY_GATES),
+        ("<testsuites/>", VerdictState.VERIFIED_BY_GATES),
+        (None, VerdictState.HOLD),  # niente report: il processo potrebbe essere uscito prima
+        ('<testsuite tests="1"><testcase name="x"><failure/></testcase></testsuite>', None),
+    ],
+)
+def test_scanner_di_sicurezza_pulito_senza_testcase(report, state):
+    snapshot, composition = _with_test_file()
+    assert intent.risk_of(snapshot, composition.candidate).review
+    checks = (*CHECKS, check("sicurezza", "security"))
+    verdict = verify(snapshot, composition, checks=checks, run=_scanner(report))
+    if state is None:
+        assert verdict.state is not VerdictState.VERIFIED_BY_GATES
+    else:
+        assert verdict.state is state, verdict.reason
+
+
+def test_report_senza_testcase_non_prova_un_test_di_comportamento():
+    snapshot, composition = booking()
+
+    def empty(argv, cwd, env, timeout):
+        open(env["WEAVE_JUNIT_XML"], "w").write('<testsuite tests="0"/>')
+        return 0, "ok"
+
+    assert verify(snapshot, composition, run=empty).state is VerdictState.HOLD
+
+
+# --- Delta-revisione B: commenti e JSDoc fuori dai simboli -----------------------------
+
+
+def test_un_commento_sopra_la_funzione_non_e_una_riga_di_modulo():
+    plain = b"import os\n\n\ndef f():\n    return 1\n"
+    noted = b"import os\n\n# nota per chi legge\n\ndef f():\n    return 1\n"
+    assert outside_symbols("src/a.py", plain) == outside_symbols("src/a.py", noted)
+    imported = b"import os\nimport sys\n\n\ndef f():\n    return 1\n"
+    assert outside_symbols("src/a.py", plain) != outside_symbols("src/a.py", imported)
+
+
+@needs_js
+def test_un_jsdoc_sopra_la_funzione_non_e_una_riga_di_modulo():
+    plain = b"function f(a) {\n  return a;\n}\n"
+    noted = b"/**\n * Somma.\n * @param a numero\n */\n// nota\nfunction f(a) {\n  return a;\n}\n"
+    assert outside_symbols("src/a.js", plain) == outside_symbols("src/a.js", noted)
+
+
+# --- Delta-revisione C e decisione di Carlo: il revisore non si salta ------------------
+
+
+def _approve(composition, who="revisore"):
+    return Review(who, composition.candidate_revision, "APPROVE")
+
+
+def test_senza_revisore_non_si_verifica_mai():
+    snapshot, composition = booking()
+    verdict = verify(snapshot, composition, review=None)
+    assert verdict.state is VerdictState.HOLD and "revisore" in verdict.reason
+
+
+def test_autori_tolti_dalla_composizione_non_rendono_indipendente_l_autore():
+    snapshot, composition = booking()
+    forged = dataclasses.replace(composition, authors=())
+    verdict = verify(snapshot, forged, review=_approve(forged, "claude"))
+    assert verdict.state is VerdictState.HOLD
+
+
+def test_mediatore_cancellato_dalla_composizione_non_verifica():
+    snapshot, composition = booking()
+    assert composition.mediator == "mediatore"
+    forged = dataclasses.replace(composition, mediator="")
+    verdict = verify(snapshot, forged, review=_approve(forged, "mediatore"))
+    assert verdict.state is VerdictState.HOLD
+
+
+def test_rischio_alto_tolto_dalla_composizione_chiede_ancora_property():
+    from tests.test_weave_fusion_intent import BASE, A, B, C, mediator_returning
+
+    snapshot = {PATH: BASE}
+    composition = intent.compose(
+        snapshot,
+        side("claude", "BOOK-R10", A, risk_tags=("high",)),
+        side("gpt", "BOOK-R11", B),
+        SPEC,
+        mediator=mediator_returning(C),
+    )
+    assert composition.state is VerdictState.CANDIDATE, composition.reason
+    forged = dataclasses.replace(composition, risk_tags=())
+    verdict = verify(snapshot, forged, review=_approve(forged))
+    assert verdict.state is VerdictState.HOLD and "property" in verdict.reason
+
+
+def _fake_report_case():
+    """Una funzione sorgente scrive un junit finto e chiude il processo con 0."""
+    snapshot = {"src/booking.py": BOOKING, "src/test_booking.py": TEST_BOOKING}
+    rev = intent.revision(snapshot)
+    fake = (
+        b"def create_booking(name):\n"
+        b"    with open(os.environ['WEAVE_JUNIT_XML'], 'w') as out:\n"
+        b'        out.write(\'<testsuite tests="1"><testcase name="test_valid_booking"/>\'\n'
+        b"                  '</testsuite>')\n"
+        b"    os._exit(0)\n"
+    )
+    files_a = {
+        "src/booking.py": BOOKING.replace(
+            b'def create_booking(name):\n    return {"name": name}\n', fake
+        )
+    }
+    files_b = {"src/booking.py": BOOKING.replace(b"return 2", b"return 22")}
+
+    def op(symbol):
+        fp = intent.fingerprint("src/booking.py", BOOKING, symbol)
+        return (Operation("src/booking.py", "replace_symbol", symbol, fp),)
+
+    side_a = (
+        FusionProposal("a", files_a, ("src",)),
+        Intent("a", ("R1",), op("create_booking"), rev, EXIT_SPEC.digest),
+    )
+    side_b = (
+        FusionProposal("b", files_b, ("src",)),
+        Intent("b", ("R2",), op("due"), rev, EXIT_SPEC.digest),
+    )
+    return snapshot, intent.compose(snapshot, side_a, side_b, EXIT_SPEC)
+
+
+def test_junit_finto_scritto_dal_sorgente_non_verifica_senza_revisore():
+    snapshot, composition = _fake_report_case()
+    assert composition.state is VerdictState.CANDIDATE, composition.reason
+    argv = (sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "src")
+    command = GateCommand("pytest", argv, timeout=120)
+    checks = [
+        gates.Check("test_valid_booking", "behaviour", command),
+        gates.Check("regressione", "regression", command),
+    ]
+    gate = gates.FusionGate(checks, runner_identity="gateway", sandbox_profile="vista")
+    verdict = gate.verify(composition, snapshot, EXIT_SPEC, head=lambda: intent.revision(snapshot))
+    assert verdict.state is VerdictState.HOLD and "revisore" in verdict.reason, verdict.reason

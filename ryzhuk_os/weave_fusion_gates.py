@@ -11,8 +11,14 @@ Il codice di uscita non basta: `os._exit(0)` nel candidato chiude pytest con 0 s
 aver eseguito i test. Per questo ogni controllo scrive un report junit in un percorso
 nuovo fuori dalla vista (`{junit}` nell'argv, o la variabile `WEAVE_JUNIT_XML`), e il
 gate lo legge: report assente, tagliato o senza il test richiesto passato = HOLD.
-Limite dichiarato: il codice che gira nello stesso processo dei test potrebbe scriversi
-un report finto; per questo ogni file di test toccato o nuovo chiede un revisore.
+Gli scanner (`security`, `static`) possono dare un report senza testcase: basta che
+ci sia e che non abbia errori. I tipi di test (`behaviour`, `regression`, `integration`,
+`property`) devono avere almeno un test passato.
+
+Limite dichiarato: il processo dei test non e' isolato e nessuna tappa lo isola ancora.
+Una funzione sorgente puo' scrivere un junit finto in `WEAVE_JUNIT_XML` e chiudere il
+processo con 0. Per questo nessun `VERIFIED_BY_GATES` senza un revisore indipendente
+(decisione di Carlo, 11/12/2026), qualunque file sia toccato.
 
 Il gate non si fida della `Composition`: ricontrolla percorsi protetti, dipendenze e
 intenti sul candidato e ricava i requisiti dagli intenti e dalla SPEC.
@@ -35,6 +41,7 @@ from .weave_fusion_intent import (
     Composition,
     FrozenSpec,
     Risk,
+    Strategy,
     VerdictState,
     blob_hash,
     candidate_revision_of,
@@ -57,6 +64,7 @@ REPORT_PLACEHOLDER = "{junit}"
 REPORT_ENV = "WEAVE_JUNIT_XML"
 MAX_REPORT_BYTES = 5_000_000
 _TESTED_KINDS = ("behaviour", "property", "integration")
+_REPORTED_KINDS = (*_TESTED_KINDS, "regression")  # chiedono almeno un test passato
 
 
 class FusionGateError(ValueError):
@@ -99,12 +107,12 @@ class Receipt:
 
     @property
     def proved(self) -> bool:
-        """Uscita 0 e un report junit leggibile con almeno un test passato e nessun fallito."""
+        """Uscita 0 e report junit leggibile senza falliti; ai tipi di test serve un passato."""
         return (
             self.complete
             and self.exit_status == 0
             and bool(self.report_digest)
-            and bool(self.passed_tests)
+            and (bool(self.passed_tests) or self.kind not in _REPORTED_KINDS)
             and not self.report_problem
         )
 
@@ -221,8 +229,10 @@ def read_report(path: Path) -> tuple[str, tuple[str, ...], str]:
         declared = max(int(suite.get("tests") or 0) for suite in suites) if suites else 0
     except ValueError:
         return "", (), "report dei test non valido"
-    if not cases or len(cases) < declared:
+    if len(cases) < declared:
         return "", (), "report dei test incompleto"
+    if not cases:  # scanner pulito; ai tipi di test non basta (`Receipt.proved`)
+        return blob_hash(data), (), ""
     if any(case.find("failure") is not None or case.find("error") is not None for case in cases):
         return blob_hash(data), (), "il report dei test contiene test falliti"
     passed = tuple(case.get("name") or "" for case in cases if case.find("skipped") is None)
@@ -304,7 +314,7 @@ class FusionGate:
         )  # fmt: skip
 
     def _required(
-        self, composition, spec, risk: Risk, public_api: bool
+        self, composition, spec, risk: Risk, public_api: bool, scope: str
     ) -> tuple[set[str], set[str], list[str]]:
         """(controlli obbligatori, test dei requisiti, cio' che manca nell'elenco)."""
         catalog = {c.name: c for c in self._checks}
@@ -324,11 +334,12 @@ class FusionGate:
                     required.add(name)
         named = set(required)
         kinds = ["behaviour", "regression"]
-        if public_api or composition.invalidation != "targeted":
+        if public_api or scope != "targeted":
             kinds.append("integration")
         if risk.review:
             kinds.append("security")
-        if "high" in composition.risk_tags:
+        claimed = (tag for claim in composition.intents for tag in claim.risk_tags)
+        if "high" in {*composition.risk_tags, *claimed}:
             kinds.append("property")
         for kind in kinds:
             names = {c.name for c in self._checks if c.kind == kind}
@@ -347,6 +358,10 @@ class FusionGate:
         for claim in composition.intents:
             if claim.spec_hash != spec.digest or claim.base_revision != composition.base_revision:
                 return "Un intento e' nato su un'altra base o un'altra SPEC."
+        if not {claim.author for claim in composition.intents} <= set(composition.authors):
+            return "Gli autori della composizione non sono quelli degli intenti."
+        if composition.strategy is Strategy.MEDIATED and not composition.mediator.strip():
+            return "Il mediatore non si e' identificato."
         operations = [op for claim in composition.intents for op in claim.operations]
         problem = undeclared_change(snapshot, composition.candidate, operations)
         if problem:
@@ -395,11 +410,11 @@ class FusionGate:
         risk = Risk(
             found.review or composition.needs_review, found.owner or composition.needs_owner
         )
-        public_api = bool(
-            composition.public_api_changed
-            or analyze(snapshot, (), composition.candidate).public_api_changed
-        )
-        required, named, missing = self._required(composition, spec, risk, public_api)
+        deps = analyze(snapshot, (), composition.candidate)
+        public_api = bool(composition.public_api_changed or deps.public_api_changed)
+        # la portata si ricalcola: vale la piu' larga fra quella dichiarata e quella vista
+        scope = deps.scope if deps.scope != "targeted" else composition.invalidation
+        required, named, missing = self._required(composition, spec, risk, public_api, scope)
         files = {
             path: (data, False)
             for path, data in {**snapshot, **composition.candidate}.items()
@@ -437,7 +452,11 @@ class FusionGate:
             return end(
                 VerdictState.HOLD, "Report dei test non valido: " + ", ".join(unproved) + "."
             )
-        outsiders = (*composition.authors, composition.mediator)
+        outsiders = {
+            *composition.authors,
+            composition.mediator,
+            *(claim.author for claim in composition.intents),
+        }
         independent = (
             review is not None
             and review.reviewer.strip()
@@ -448,7 +467,7 @@ class FusionGate:
             return end(VerdictState.REJECTED, "Il revisore respinge: " + review.notes)
         if review is not None and review.verdict != "APPROVE":
             return end(VerdictState.HOLD, "Il revisore chiede un chiarimento: " + review.notes)
-        if risk.review and not independent:
+        if not independent:  # il processo dei test non e' isolato: sempre (Carlo, 11/12/2026)
             return end(VerdictState.HOLD, "Serve un revisore indipendente su questo candidato.")
         if risk.owner and not _approved(owner_approval, revision_):
             return end(VerdictState.HOLD, "Serve l'approvazione del proprietario.")

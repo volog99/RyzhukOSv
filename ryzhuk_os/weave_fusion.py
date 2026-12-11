@@ -518,7 +518,9 @@ def outside_symbols(path: str, data: bytes | None) -> tuple[str, ...] | None:
         return None
     inside = {line for sym in symbols for line in range(sym.start, sym.end)}
     lines = _lines(text, path)
-    return tuple(line.strip() for i, line in enumerate(lines) if i not in inside and line.strip())
+    marks = ("#",) if language_of(path) == "python" else ("//", "/*", "*")  # solo commento
+    kept = (line.strip() for i, line in enumerate(lines) if i not in inside)
+    return tuple(line for line in kept if line and not line.startswith(marks))
 
 
 def _fuse_structure(path, base, a, b, base_text, a_text, b_text, parsed) -> FileFusion:
