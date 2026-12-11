@@ -126,7 +126,8 @@ def test_linux_nomi_minuscoli_non_passano(monkeypatch):
 
 
 def test_path_senza_cartelle_relative_ne_del_worktree(tmp_path, monkeypatch):
-    monkeypatch.setattr(enclosure, "_windows", lambda: False)
+    # cartelle vere del sistema che esegue il test: il modo segue il sistema
+    monkeypatch.setattr(enclosure, "_windows", lambda: os.name == "nt")
     worktree = tmp_path / "wt"
     (worktree / "bin").mkdir(parents=True)
     buona = tmp_path / "bin"
@@ -198,6 +199,12 @@ def test_argomenti_legittimi_passano(argv):
         (["bash", "-c", "cd /tmp/x && copilot -p"], ExternalCli.COPILOT_CLI),
         (["env", "FOO=1", "timeout", "10", "codex"], ExternalCli.CODEX),
         (["node", r"C:\npm\bin\codex.js"], ExternalCli.CODEX),
+        # opzioni con valore dopo un lanciatore
+        (["env", "-u", "X", "claude"], ExternalCli.CLAUDE_CODE),
+        (["wsl", "-d", "Ubuntu", "codex"], ExternalCli.CODEX),
+        (["sudo", "-u", "u", "claude"], ExternalCli.CLAUDE_CODE),
+        (["timeout", "-s", "KILL", "5", "codex"], ExternalCli.CODEX),
+        (["cmd", "/s", "/c", "claude -p"], ExternalCli.CLAUDE_CODE),
         # comandi generici: il nome di una CLI fuori dalla posizione di comando non conta
         (["python", "-c", "print(1)"], None),
         (["git", "status"], None),
@@ -210,6 +217,10 @@ def test_argomenti_legittimi_passano(argv):
         ([r"C:\Users\finto\codex\tool.exe", "--gemini"], None),
         (["npx", "prettier", "codex.md"], None),
         (["sh", "-c", "echo claude"], None),
+        (["git", "commit", "-m", "fix (codex)"], None),
+        (["python", "-c", "x = 1; codex"], None),
+        (["sudo", "ls", "/opt/codex"], None),
+        (["npx", "prettier", "codex"], None),
         ([], None),
         ([""], None),
         (["   "], None),
@@ -228,6 +239,7 @@ def test_riconosce_le_cli_esterne(parts, atteso):
         (["node", r"C:\npm\node_modules\@anthropic-ai\claude-code\cli.js"], "node"),
         (["cmd", "/c", "claude"], "cmd"),
         (["bash", "-lc", "claude -p"], "bash"),
+        (["sudo", "-u", "u", "claude"], "sudo"),
         (["python", "-c", "print(1)"], ""),
         ([], ""),
     ],
@@ -337,8 +349,11 @@ def test_cli_finta_ambiente_minimo_e_prompt_su_stdin(cli_finta):
     assert PROMPT in uscita["stdin"]
     assert not any(PROMPT in a for a in uscita["argv"])
     ambiente = {k for k in uscita["env"] if not k.startswith("=")}
-    # cmd.exe aggiunge al massimo PROMPT; nient'altro oltre la lista ammessa
-    ammesse = {n.upper() for n in external_agent_env.ALLOWED_VARIABLES} | {"PROMPT"}
+    # la shell del lanciatore aggiunge le sue (cmd.exe PROMPT, /bin/sh PWD e simili) e noi
+    # NoDefaultCurrentDirectoryInExePath; nient'altro oltre la lista ammessa
+    di_shell = {"PROMPT", "PWD", "OLDPWD", "SHLVL", "_"}
+    ammesse = {n.upper() for n in external_agent_env.ALLOWED_VARIABLES} | di_shell
+    ammesse.add("NoDefaultCurrentDirectoryInExePath".upper())
     assert {k.upper() for k in ambiente} <= ammesse, ambiente - ammesse
     testo = json.dumps(uscita["env"])
     for valore in [*CHIAVI_ALTRUI.values(), SEGRETO]:

@@ -260,8 +260,9 @@ def test_cartella_illeggibile_saltata_e_radice_illeggibile_rifiutata(
     vero = os.scandir
     negate = {"progetto"}
 
-    def leggi(cartella):
-        if Path(cartella).name in negate:
+    def leggi(cartella="."):
+        # su Linux `shutil.rmtree` chiama `os.scandir` con un descrittore intero
+        if isinstance(cartella, (str, os.PathLike)) and Path(cartella).name in negate:
             raise PermissionError(13, "accesso negato")
         return vero(cartella)
 

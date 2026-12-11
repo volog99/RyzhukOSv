@@ -23,7 +23,9 @@ Il driver (S16b, `external_agent_driver.py`) chiama queste funzioni prima di ogn
 from __future__ import annotations
 
 import json
+import ntpath
 import os
+import posixpath
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -128,6 +130,9 @@ _WORD = re.compile(r"[;&|()`{}\n]+|[^\s;&|()`{}<>'\"]+")
 _SEPARATOR = re.compile(r"[;&|()`{}\n]+")
 _SHELL_TEXT = re.compile(r"[\s;&|()`{}<>'\"]")
 _CMD_SWITCH = re.compile(r"/[A-Za-z?]{1,2}")
+# Shell e opzioni che le fanno eseguire il testo dell'argomento seguente.
+_SHELLS = {"cmd", "powershell", "pwsh", "bash", "sh", "zsh", "dash", "fish"}
+_SHELL_SWITCH = re.compile(r"-[a-z]*c|/[ck]|-command", re.IGNORECASE)
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 _NUMBER = re.compile(r"\d+(?:\.\d+)?[smhd]?")
 
@@ -159,17 +164,35 @@ def _stem(word: str) -> str:
 
 
 def _tokens(parts: Sequence[str]) -> list[str]:
-    """Le parole del comando; un elemento con spazi o simboli di shell si apre in parole."""
+    """Le parole del comando.
+
+    Si apre in parole solo il testo che una shell esegue: l'argomento di `-c`/`/c`/`-Command`
+    dopo una shell (preceduto da un separatore: e' un comando nuovo) o un primo elemento che
+    e' gia' una riga di shell. Il testo di altri argomenti (`git commit -m "fix (codex)"`) resta
+    una parola sola.
+    """
     out: list[str] = []
+    shell, script = False, False
     for part in parts:
         text = str(part or "").strip().strip("\"'")
         if not text:
             continue
         stem = _stem(text)
-        if stem in _NAMES or stem in _LAUNCHERS or not _SHELL_TEXT.search(text):
-            out.append(text)
+        if script or (
+            not out and stem not in _NAMES and stem not in _LAUNCHERS and _SHELL_TEXT.search(text)
+        ):
+            if script:
+                out.append(";")
+            out.extend(_WORD.findall(text))
+            shell, script = False, False
             continue
-        out.extend(_WORD.findall(text))
+        out.append(text)
+        if stem in _SHELLS:
+            shell = True
+        elif shell and _SHELL_SWITCH.fullmatch(text):
+            script = True
+        elif not text.startswith(("-", "/")):
+            shell = False
     return out
 
 
@@ -193,19 +216,26 @@ def _skippable(token: str) -> bool:
 
 def _find(parts: Sequence[str]) -> tuple[ExternalCli | None, bool]:
     """La CLI lanciata e se parte da sola (`True`) o dietro un lanciatore o una shell."""
-    command_position, first = True, True
+    # Dopo un lanciatore anche la parola che segue un'opzione conta: puo' essere il suo
+    # valore (`sudo -u u claude`, `wsl -d Ubuntu codex`, `timeout -s KILL 5 codex`).
+    command_position, first, option_value = True, True, False
     for token in _tokens(parts):
         if _SEPARATOR.fullmatch(token):
-            command_position, first = True, False
+            command_position, first, option_value = True, False, False
             continue
-        if not command_position or _skippable(token):
+        if not command_position:
             first = False
+            continue
+        if _skippable(token):
+            first = False
+            option_value = token.startswith("-") and "=" not in token
             continue
         cli = _cli_of(token)
         if cli is not None:
             return cli, first
         first = False
-        command_position = _stem(token) in _LAUNCHERS
+        command_position = _stem(token) in _LAUNCHERS or option_value
+        option_value = False
     return None, False
 
 
@@ -245,16 +275,18 @@ def _inside(path: str, folders: Sequence[str]) -> bool:
     return False
 
 
-def _clean_path(value: str, worktree: str) -> str:
+def _clean_path(value: str, worktree: str, windows: bool) -> str:
+    """Il PATH senza cartelle relative o dentro il worktree, con le regole del sistema scelto."""
+    flavour = ntpath if windows else posixpath
     kept = []
-    for folder in str(value or "").split(os.pathsep):
+    for folder in str(value or "").split(flavour.pathsep):
         folder = folder.strip().strip('"')
-        if not folder or not os.path.isabs(folder):
+        if not folder or not flavour.isabs(folder):
             continue
         if _inside(folder, [worktree]):
             continue
         kept.append(folder)
-    return os.pathsep.join(kept)
+    return flavour.pathsep.join(kept)
 
 
 def minimal_environment(
@@ -277,7 +309,7 @@ def minimal_environment(
             continue
         env.setdefault(key, str(value))
     if "PATH" in env:
-        env["PATH"] = _clean_path(env["PATH"], worktree)
+        env["PATH"] = _clean_path(env["PATH"], worktree, windows)
     env[_NO_CWD] = "1"
     if secret_variable:
         env[secret_variable] = secret
