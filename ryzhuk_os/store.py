@@ -71,6 +71,8 @@ def derive_event_kind(kind: str) -> str:
         "compiti",
         "terminale",
         "fuori_recinto",
+        "agenti_esterni",
+        "agenti_esterni_strumenti",
     ):
         return "tool_call"
     return "other"

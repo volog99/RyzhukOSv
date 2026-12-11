@@ -211,15 +211,19 @@ class Gate:
             if request is None or request.event.is_set():
                 return {"error": "richiesta sconosciuta, gia' risolta o scaduta"}
             request.answered = bool(approved)
-            request.event.set()
-        self.store.note_action(
-            request.key,
-            "approvato dal capo" if approved else "negato dal capo",
-            {"id": request.agent_id, "name": request.agent_name},
-            request.detail,
-            f"risposta alla richiesta {request.id}",
-            actor="operatore",
-        )
+            # la risposta va nel registro prima che `check` riparta e scriva l'esito:
+            # l'ordine delle righe resta risposta -> esito
+            try:
+                self.store.note_action(
+                    request.key,
+                    "approvato dal capo" if approved else "negato dal capo",
+                    {"id": request.agent_id, "name": request.agent_name},
+                    request.detail,
+                    f"risposta alla richiesta {request.id}",
+                    actor="operatore",
+                )
+            finally:
+                request.event.set()
         return {"answered": request.id, "approved": bool(approved)}
 
     def waiting(self) -> list[dict]:
