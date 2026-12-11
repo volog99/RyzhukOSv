@@ -137,9 +137,7 @@ class MissionResultApplyTest(unittest.TestCase):
         ):
             with self.subTest(nome=nome):
                 order = self.vecchia_in_attesa(nome)
-                update_from_mission_result(
-                    self.store.contracts, order.id, risultato, error=errore
-                )
+                update_from_mission_result(self.store.contracts, order.id, risultato, error=errore)
                 salvato = self.store.contracts.get("work-order", order.id)
                 self.assertEqual(salvato.status, atteso)
                 self.assertEqual(salvato.return_to, "")
@@ -155,9 +153,7 @@ class MissionResultApplyTest(unittest.TestCase):
         senza_missione = self.vecchia_in_attesa("ordine-non-missione", inputs={})
         con_provenienza = self.crea("missione-con-provenienza")
         con_provenienza = engine.apply(con_provenienza, passo(con_provenienza.id, "clarified"))
-        con_provenienza = engine.apply(
-            con_provenienza, passo(con_provenienza.id, "waiting_input")
-        )
+        con_provenienza = engine.apply(con_provenienza, passo(con_provenienza.id, "waiting_input"))
         for order in (senza_missione, con_provenienza):
             with self.subTest(ordine=order.id):
                 with self.assertRaises(PolicyError):
