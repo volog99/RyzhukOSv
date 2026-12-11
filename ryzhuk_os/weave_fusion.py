@@ -12,8 +12,9 @@ che modo, in modo prudente e deterministico:
   candidato (il mediatore e i gate sono S10a); un file senza parser va in serie.
 
 Non e' mai «fusione garantita»: il candidato nasce solo da modifiche disgiunte
-e deve rileggersi con il parser. Le prove (test, scansioni, revisione) e i
-livelli 3-5 restano a S10a.
+e deve rileggersi con il parser. Le dipendenze (livello 3) sono in
+`weave_fusion_deps.py`; intenti (4) in `weave_fusion_intent.py`, prove (5) in
+`weave_fusion_gates.py`.
 
 Idea da Ataraxy-Labs/weave `crates/weave-core/src/merge.rs` (unione a livello
 di entita' invece che di righe), riscritta per Python senza copiare codice.
@@ -145,16 +146,20 @@ class FusionReport:
 
 
 def path_is_declared(path: str, declared: tuple[str, ...]) -> bool:
-    """Vero se `path` sta sotto un percorso dichiarato (file esatto o cartella)."""
+    """Vero se `path` sta sotto un percorso dichiarato (file esatto o cartella).
+
+    Maiuscole e minuscole contano (revisione #33): `SRC/x` non e' sotto `src`, perche'
+    su un filesystem che le distingue il candidato finirebbe altrove.
+    """
     raw = path.replace("\\", "/")
     if raw.startswith("/"):
         return False
-    clean = normalize_path(path).casefold()
+    clean = normalize_path(path)
     parts = PurePosixPath(clean).parts
     if not clean or ".." in parts or parts[0].endswith(":"):
         return False
     for entry in declared:
-        base = normalize_path(entry).casefold()
+        base = normalize_path(entry)
         if not base or ".." in PurePosixPath(base).parts:
             continue
         if clean == base or clean.startswith(base + "/"):
@@ -478,6 +483,29 @@ def _texts_by_name(symbols: tuple[Symbol, ...], lines: list[str]) -> dict[str, s
 
 def _related(name_a: str, name_b: str) -> bool:
     return name_a == name_b or name_a.startswith(name_b + ".") or name_b.startswith(name_a + ".")
+
+
+def changed_symbols(path: str, before: bytes, after: bytes) -> tuple[tuple[str, ...], ...] | None:
+    """(cambiati o tolti, aggiunti) fra due versioni; None se non c'e' un parser che le legga."""
+    texts = [_text(before), _text(after)]
+    if not language_of(path) or any(item is None for item in texts):
+        return None
+    old, new = (item or "" for item in texts)
+    parsed_old, parsed_new = parse_symbols(path, old), parse_symbols(path, new)
+    if parsed_old.symbols is None or parsed_new.symbols is None:
+        return None
+    changed = _changed(parsed_old.symbols, _lines(old, path), parsed_new.symbols, _lines(new, path))
+    added = {s.qualname for s in parsed_new.symbols} - {s.qualname for s in parsed_old.symbols}
+    return changed, tuple(sorted(added))
+
+
+def symbol_texts(path: str, data: bytes | None) -> dict[str, str]:
+    """Il testo di ogni simbolo (senza i figli); vuoto se il file non si legge."""
+    text = _text(data)
+    if not text or not language_of(path):
+        return {}
+    parsed = parse_symbols(path, text)
+    return _texts_by_name(parsed.symbols or (), _lines(text, path))
 
 
 def _fuse_structure(path, base, a, b, base_text, a_text, b_text, parsed) -> FileFusion:
