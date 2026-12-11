@@ -129,6 +129,9 @@ class WorkOrder:
     artifacts: tuple[str, ...] = ()
     reviews: tuple[str, ...] = ()
     approvals: tuple[str, ...] = ()
+    # Lo stato da cui l'ordine e' entrato in `waiting_input`: l'unica ripresa ammessa
+    # oltre a `cancelled` (spec 2.1). Vuoto fuori dalla pausa e nei dati vecchi.
+    return_to: str = ""
     revision: int = 0
     created_at: str = field(default_factory=utc_now)
     updated_at: str = field(default_factory=utc_now)
@@ -149,6 +152,8 @@ class WorkOrder:
             raise ContractValidationError("attempt must be non-negative")
         if self.revision < 0:
             raise ContractValidationError("revision must be non-negative")
+        if self.return_to and self.return_to not in _STATUS_VALUES:
+            raise ContractValidationError("return_to must be a work order status")
 
     def to_dict(self) -> dict:
         return {
@@ -177,6 +182,7 @@ class WorkOrder:
             "artifacts": list(self.artifacts),
             "reviews": list(self.reviews),
             "approvals": list(self.approvals),
+            "returnTo": self.return_to,
             "revision": self.revision,
             "createdAt": self.created_at,
             "updatedAt": self.updated_at,
@@ -211,6 +217,7 @@ class WorkOrder:
             artifacts=tuple(data.get("artifacts", ())),
             reviews=tuple(data.get("reviews", ())),
             approvals=tuple(data.get("approvals", ())),
+            return_to=str(data.get("returnTo") or ""),
             revision=int(data.get("revision", 0)),
             created_at=str(data.get("createdAt", utc_now())),
             updated_at=str(data.get("updatedAt", utc_now())),
@@ -219,3 +226,18 @@ class WorkOrder:
 
 
 register_contract(WorkOrder.CONTRACT_TYPE, "1.0", WorkOrder)
+
+_STATUS_VALUES = frozenset(status.value for status in WorkOrderStatus)
+
+# Riprese ammesse da una pausa dei dati vecchi, scritti senza `return_to`: le
+# uscite che la tabella prevedeva prima di MZ0b.
+_USCITE_SENZA_PROVENIENZA = frozenset({"clarified", "scoped"})
+
+
+def uscita_waiting_input_ammessa(return_to: str, target: str) -> bool:
+    """Da `waiting_input` si esce solo verso la provenienza o `cancelled`."""
+    if target == WorkOrderStatus.CANCELLED.value:
+        return True
+    if not return_to:
+        return target in _USCITE_SENZA_PROVENIENZA
+    return target == return_to

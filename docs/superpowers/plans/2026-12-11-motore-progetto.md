@@ -200,7 +200,7 @@ Rischio alto di conflitto: MZ0b e MZ4d toccano entrambe `durable.py` (O2/O3: MZ4
 | Tappa | PR | Stato | Token | Durata |
 |---|---|---|---|---|
 | MZ0a | #68 | PR aperta | | |
-| MZ0b | | da fare | | |
+| MZ0b | #70 | PR aperta | | |
 | MZ1 | | da fare (serve spec figlio) | | |
 | MZ2 | | da fare (serve spec figlio) | | |
 | MZ3 | | da fare (serve spec figlio) | | |

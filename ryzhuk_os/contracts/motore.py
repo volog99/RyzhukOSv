@@ -616,4 +616,4 @@ REGISTRATI: tuple[type[_Contratto], ...] = (
 )
 
 for _tipo in REGISTRATI:
-    register_contract(_tipo.CONTRACT_TYPE, str(SCHEMA_VERSION), _tipo)
+    register_contract(_tipo.CONTRACT_TYPE, str(SCHEMA_VERSION), _tipo, avanti=True)

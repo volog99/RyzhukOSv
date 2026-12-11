@@ -25,7 +25,7 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from . import egress
+from . import egress, migrazioni
 from .arena import INITIAL, duel
 from .code_memory import CodeMemory, default_root
 from .contract_store import ContractRepository
@@ -682,6 +682,10 @@ class Store:
         self.tools = ToolCatalog(self.contracts, seeds=(weave_record(),))
         self.security = SecurityState(self.contracts)
         self.dogfood = DogfoodStore(self.contracts)
+        # MZ0b: migrazioni numerate (`PRAGMA user_version`); un database scritto da
+        # una versione piu' nuova del codice si apre in sola lettura.
+        with self._lock:
+            self.sola_lettura = migrazioni.allinea(self._db)
 
     def _migrate(self) -> None:
         """Adds the columns a database from an older version does not have.
