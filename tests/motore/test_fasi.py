@@ -4,10 +4,9 @@ motore: soglie predefinite e principi fissi."""
 import unittest
 
 from ryzhuk_os.contracts.motore import Fase
-from ryzhuk_os.motore.dati import carica_fasi, carica_principi, carica_ritorni, soglie_predefinite
-
 from ryzhuk_os.contracts.work_order import WorkOrderStatus
 from ryzhuk_os.durable import NORMATIVE_ORDER, can_transition
+from ryzhuk_os.motore.dati import carica_fasi, carica_principi, carica_ritorni, soglie_predefinite
 
 STATI = {status.value for status in WorkOrderStatus}
 

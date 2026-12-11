@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "descrizione": "Principi fissi che ogni spec e ogni piano del motore rispettano (spec motore, F8). Si cambiano solo con un ok del capo.",
+  "principi": [
+    {"id": "tdd", "testo": "Prima il test che fallisce, poi il codice minimo che lo fa passare.", "fonte": "AGENTS.md, Ogni task"},
+    {"id": "dipendenze", "testo": "Nessuna dipendenza nuova senza un ok esplicito del capo: il codice si copia e si adatta.", "fonte": "AGENTS.md, Regole non negoziabili"},
+    {"id": "test_senza_rete", "testo": "I test non consumano token ne' rete: modelli e servizi finti.", "fonte": "AGENTS.md, Regole non negoziabili"},
+    {"id": "python_310", "testo": "Il codice resta compatibile con Python 3.10.", "fonte": "AGENTS.md, Regole non negoziabili"},
+    {"id": "italiano", "testo": "Cio' che l'utente vede e' in italiano; gli identificatori nel codice in inglese.", "fonte": "AGENTS.md, Lingua e codice"},
+    {"id": "moduli_autorevoli", "testo": "Permessi, approvazioni, registro, segreti e archivio passano dai moduli autorevoli, che si estendono e non si aggirano.", "fonte": "AGENTS.md, Regole non negoziabili"},
+    {"id": "contratti", "testo": "Ogni lavoro lascia contratti espliciti tra i moduli: interfaccia piccola, schemi tipizzati e test di contratto.", "fonte": "AGENTS.md, Come lavorare con l'utente"},
+    {"id": "dati_finti", "testo": "Mai dati reali, segreti o chiavi nel repo; nei test solo dati finti.", "fonte": "AGENTS.md, Regole non negoziabili"},
+    {"id": "criteri_verificabili", "testo": "Ogni criterio di accettazione ha la forma «quando X, il sistema Y» e un test che lo prova.", "fonte": "spec motore, F8"}
+  ]
+}

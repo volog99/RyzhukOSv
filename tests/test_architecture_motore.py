@@ -40,7 +40,11 @@ def import_assoluti(percorso: Path, pacchetto: str) -> list[str]:
                 nome = ".".join(base + ([nodo.module] if nodo.module else []))
             else:
                 nome = nodo.module or ""
-            moduli.append(nome)
+            if nome == "ryzhuk_os":
+                # `from ryzhuk_os import feature_flags` importa un modulo: conta il nome importato.
+                moduli.extend(nome + "." + alias.name for alias in nodo.names)
+            else:
+                moduli.append(nome)
     return moduli
 
 

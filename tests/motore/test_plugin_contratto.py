@@ -8,12 +8,12 @@ from pathlib import Path
 from unittest import mock
 
 import jsonschema
+
+from ryzhuk_os import feature_flags
 from ryzhuk_os.motore import registro as registro_mod
 from ryzhuk_os.motore.controllo import problemi_plugin, problemi_sorgente
 from ryzhuk_os.motore.protocollo import PORTE, Contesto, PortaNonDisponibile
 from ryzhuk_os.motore.registro import FLAG_NUCLEO, PluginRifiutato, Registro
-
-from ryzhuk_os import feature_flags
 from tests.fakes.motore_plugin_buono import FLAG, PluginBuono
 from tests.fakes.motore_plugin_set_flag import PluginSetFlag
 from tests.fakes.motore_plugin_store import PluginStore

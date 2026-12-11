@@ -1,7 +1,6 @@
 """Plugin finto che prova ad accendere un flag da solo: va rifiutato (criterio 3)."""
 
 from ryzhuk_os.contracts.motore import Dichiarazione, Esito
-
 from ryzhuk_os.feature_flags import set_flag
 
 

@@ -489,6 +489,18 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.compensation_record | compensation-record | CompensationRecord | ryzhuk_os/contracts/workflow.py | 1.0 | implemented | codec |
 | rz.data.scheduled_job | scheduled-job | ScheduledJob | ryzhuk_os/contracts/schedule.py | 1.0 | implemented | codec |
 | rz.event.scheduled_job_rescheduled | scheduled-job-rescheduled | ScheduledJobRescheduled | ryzhuk_os/contracts/schedule.py | 1.0 | implemented | codec |
+| rz.data.motore_fase | motore-fase | Fase | ryzhuk_os/contracts/motore.py | 1 | implemented | codec, work_order (WorkOrderStatus); fuori da `contracts/__init__.py` (MZ0a) |
+| rz.data.motore_tappa | motore-tappa | Tappa | ryzhuk_os/contracts/motore.py | 1 | implemented | codec, work_order (WorkOrderStatus) |
+| rz.data.motore_piano | motore-piano | Piano | ryzhuk_os/contracts/motore.py | 1 | implemented | codec, motore-tappa |
+| rz.data.motore_domanda | motore-domanda | Domanda | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
+| rz.data.motore_preferenza | motore-preferenza | Preferenza | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
+| rz.data.motore_decisione_automatica | motore-decisione-automatica | DecisioneAutomatica | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
+| rz.data.motore_stato_pr | motore-stato-pr | StatoPR | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
+| rz.data.motore_esito_ci | motore-esito-ci | EsitoCI | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
+| rz.data.motore_revisione | motore-revisione | Revisione | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
+| rz.data.motore_proposta_miglioramento | motore-proposta-miglioramento | PropostaMiglioramento | ryzhuk_os/contracts/motore.py | 1 | implemented | codec |
+| rz.data.motore_dichiarazione | motore-dichiarazione | Dichiarazione | ryzhuk_os/contracts/motore.py | 1 | implemented | codec (plugin del motore, `motore/protocollo.py`) |
+| rz.data.motore_esito | motore-esito | Esito | ryzhuk_os/contracts/motore.py | 1 | implemented | codec (plugin del motore, `motore/protocollo.py`) |
 
 Totale: **49 contratti** — 49 entry in `_REGISTRY`, 49 ID distinti (46 chiamate
 `register_contract` esplicite su `ryzhuk_os/contracts/` più i 3 tipi registrati dal
@@ -501,7 +513,9 @@ ciclo `for _cls in (...)` di `model_management.py`: `capability-profile`,
 (T-012, `contracts/routing.py`). Nuovi del 09/12: `cost-reservation`, `cost-settlement`
 (S01 «Plancia della squadra», porta unica dei costi, `contracts/costs.py`); `squad`
 (S03, `contracts/squad.py`); `bridge-request`, `bridge-response` (S05, `contracts/bridge.py`);
-`board-post` (S12, `contracts/channel.py`).
+`board-post` (S12, `contracts/channel.py`). Nuovi dell'11/12: i 12 tipi `motore-*`
+(MZ0a, `contracts/motore.py`, versione intera `1`; il modulo non entra in `contracts/__init__.py`
+e si carica con `scripts/verify_contract_registry.py`).
 Il totale sopra e' storico: al 09/12, con S12, `python -m scripts.verify_contract_registry`
 conta 69/69 contratti fra registro e runtime (il numero vero lo da' sempre lo script).
 

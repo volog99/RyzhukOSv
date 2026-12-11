@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.motore_stato_pr",
+  "title": "Stato di una PR",
+  "description": "Forma su filo di `StatoPR`. Da `ryzhuk_os/contracts/motore.py`; le regole che legano piu' campi le fa rispettare la classe. `schemaVersion` piu' alto del codice: il dato si apre in sola lettura.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "numero",
+    "branch",
+    "titolo",
+    "stato",
+    "bozza",
+    "headSha",
+    "schemaVersion"
+  ],
+  "properties": {
+    "numero": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "branch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "titolo": {
+      "type": "string",
+      "minLength": 1
+    },
+    "stato": {
+      "enum": [
+        "aperta",
+        "unita",
+        "chiusa"
+      ]
+    },
+    "bozza": {
+      "type": "boolean"
+    },
+    "headSha": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

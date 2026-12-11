@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.motore_fase",
+  "title": "Fase del ciclo del motore",
+  "description": "Forma su filo di `Fase`: raggruppa stati consecutivi del work order. Da `ryzhuk_os/contracts/motore.py`; le regole che legano piu' campi le fa rispettare la classe. `schemaVersion` piu' alto del codice: il dato si apre in sola lettura.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "nome",
+    "stati",
+    "uscita",
+    "plugin",
+    "schemaVersion"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "nome": {
+      "type": "string",
+      "minLength": 1
+    },
+    "stati": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "enum": [
+          "draft",
+          "clarified",
+          "scoped",
+          "risk_assessed",
+          "planned",
+          "approved",
+          "queued",
+          "running",
+          "self_checked",
+          "independent_review",
+          "integration_review",
+          "release_candidate",
+          "human_approval",
+          "released",
+          "verified",
+          "closed"
+        ]
+      }
+    },
+    "uscita": {
+      "type": "string",
+      "minLength": 1
+    },
+    "plugin": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

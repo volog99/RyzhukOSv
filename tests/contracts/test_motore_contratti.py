@@ -6,6 +6,9 @@ import unittest
 from pathlib import Path
 
 import jsonschema
+
+from ryzhuk_os.contracts import decode_contract, encode_contract
+from ryzhuk_os.contracts.common import ContractValidationError
 from ryzhuk_os.contracts.motore import (
     SCHEMA_VERSION,
     CategoriaDomanda,
@@ -25,9 +28,6 @@ from ryzhuk_os.contracts.motore import (
     Tappa,
     sola_lettura,
 )
-
-from ryzhuk_os.contracts import decode_contract, encode_contract
-from ryzhuk_os.contracts.common import ContractValidationError
 
 SCHEMAS = Path(__file__).resolve().parents[2] / "schemas" / "contracts"
 

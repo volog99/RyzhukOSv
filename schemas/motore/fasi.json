@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "descrizione": "Fasi del motore del progetto (spec motore, 2.1): ogni fase raggruppa stati consecutivi della catena normativa di WorkOrderStatus, con l'uscita obbligatoria e il plugin che la esegue. I ritorni sono le strade indietro ammesse (domanda al capo, revisione con difetti); gli archi in durable.TRANSITIONS arrivano con MZ0b. I riavvolgimenti stanno in durable.RIAVVOLGIMENTI, non qui.",
+  "fasi": [
+    {"id": "idea", "nome": "Idea e domande", "stati": ["draft", "clarified"], "uscita": "brief con domande chiuse", "plugin": "fase.idea"},
+    {"id": "riuso", "nome": "Riuso", "stati": ["scoped"], "uscita": "docs/riuso/<nome>.md con tabella e licenze", "plugin": "fase.riuso"},
+    {"id": "spec", "nome": "Spec", "stati": ["risk_assessed"], "uscita": "spec con ok del capo", "plugin": "fase.spec"},
+    {"id": "piano", "nome": "Piano a tappe", "stati": ["planned", "approved"], "uscita": "piano con registro di avanzamento", "plugin": "fase.piano"},
+    {"id": "esecuzione", "nome": "Esecuzione", "stati": ["queued", "running"], "uscita": "una PR aperta per tappa", "plugin": "fase.esecuzione"},
+    {"id": "verifica", "nome": "Verifica e unione", "stati": ["self_checked", "independent_review", "integration_review", "release_candidate"], "uscita": "CI verde e revisione indipendente", "plugin": "fase.verifica"},
+    {"id": "rilascio", "nome": "Rilascio", "stati": ["human_approval", "released"], "uscita": "main aggiornato", "plugin": "fase.rilascio"},
+    {"id": "collaudo", "nome": "Collaudo nel browser", "stati": ["verified"], "uscita": "prove: tracce e schermate", "plugin": "fase.collaudo"},
+    {"id": "chiusura", "nome": "Chiusura", "stati": ["closed"], "uscita": "documenti, errori e retrospettiva", "plugin": "fase.chiusura"}
+  ],
+  "ritorni": [
+    {"nome": "domanda", "da": "draft", "a": "waiting_input", "ripresa": "draft", "condizione": "domanda al capo aperta", "tetto": null},
+    {"nome": "domanda", "da": "clarified", "a": "waiting_input", "ripresa": "clarified", "condizione": "domanda al capo aperta", "tetto": null},
+    {"nome": "domanda", "da": "scoped", "a": "waiting_input", "ripresa": "scoped", "condizione": "domanda al capo aperta", "tetto": null},
+    {"nome": "domanda", "da": "risk_assessed", "a": "waiting_input", "ripresa": "risk_assessed", "condizione": "domanda al capo aperta", "tetto": null},
+    {"nome": "domanda", "da": "planned", "a": "waiting_input", "ripresa": "planned", "condizione": "domanda al capo aperta", "tetto": null},
+    {"nome": "domanda", "da": "running", "a": "waiting_input", "ripresa": "running", "condizione": "domanda al capo aperta", "tetto": null},
+    {"nome": "domanda", "da": "independent_review", "a": "waiting_input", "ripresa": "independent_review", "condizione": "domanda al capo aperta", "tetto": null},
+    {"nome": "revisione_con_difetti", "da": "independent_review", "a": "running", "ripresa": "running", "condizione": "la revisione indipendente trova difetti", "tetto": "motore.giri_revisione_max"}
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.motore_esito_ci",
+  "title": "Esito della CI per una PR",
+  "description": "Forma su filo di `EsitoCI`, con i controlli letti. Da `ryzhuk_os/contracts/motore.py`; le regole che legano piu' campi le fa rispettare la classe. `schemaVersion` piu' alto del codice: il dato si apre in sola lettura.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "pr",
+    "headSha",
+    "controlli",
+    "lettoIl",
+    "schemaVersion"
+  ],
+  "properties": {
+    "pr": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "headSha": {
+      "type": "string",
+      "minLength": 1
+    },
+    "controlli": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/controllo"
+      }
+    },
+    "lettoIl": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "$defs": {
+    "controllo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nome",
+        "evento",
+        "stato",
+        "conclusione"
+      ],
+      "properties": {
+        "nome": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evento": {
+          "enum": [
+            "push",
+            "pull_request"
+          ]
+        },
+        "stato": {
+          "enum": [
+            "queued",
+            "in_progress",
+            "completed"
+          ]
+        },
+        "conclusione": {
+          "enum": [
+            "",
+            "success",
+            "failure",
+            "cancelled",
+            "timed_out",
+            "skipped",
+            "neutral"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.motore_domanda",
+  "title": "Domanda al capo",
+  "description": "Forma su filo di `Domanda`: scadono solo le categorie preferenza e informazione. Da `ryzhuk_os/contracts/motore.py`; le regole che legano piu' campi le fa rispettare la classe. `schemaVersion` piu' alto del codice: il dato si apre in sola lettura.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "testo",
+    "tipo",
+    "categoria",
+    "opzioni",
+    "consigliata",
+    "perche",
+    "creataIl",
+    "scadeIl",
+    "decisioneAutomatica",
+    "risposta",
+    "schemaVersion"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "testo": {
+      "type": "string",
+      "minLength": 1
+    },
+    "tipo": {
+      "enum": [
+        "preferenza",
+        "tecnica",
+        "informazione_mancante"
+      ]
+    },
+    "categoria": {
+      "enum": [
+        "preferenza",
+        "informazione",
+        "idee",
+        "spec",
+        "dipendenze",
+        "regole",
+        "segreti",
+        "storia",
+        "cancellazioni",
+        "spesa",
+        "irreversibili",
+        "approvazioni_riservate",
+        "informazioni_senza_opzione"
+      ]
+    },
+    "opzioni": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "consigliata": {
+      "type": "string"
+    },
+    "perche": {
+      "type": "string"
+    },
+    "creataIl": {
+      "type": "string"
+    },
+    "scadeIl": {
+      "type": "string"
+    },
+    "decisioneAutomatica": {
+      "type": "string"
+    },
+    "risposta": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

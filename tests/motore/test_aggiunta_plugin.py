@@ -10,11 +10,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from ryzhuk_os import feature_flags
 from ryzhuk_os.motore import registro as registro_mod
 from ryzhuk_os.motore.controllo import fuori_perimetro_aggiunta, problemi_sorgente
 from ryzhuk_os.motore.protocollo import Contesto
-
-from ryzhuk_os import feature_flags
 
 NOME = "file_grandi"
 MODULO = "motore_plugin_file_grandi_finto"
@@ -53,7 +52,9 @@ def esegui_sorgente(nome: str, sorgente: str, percorso: str, pacchetto: str) -> 
     modulo = types.ModuleType(nome)
     modulo.__package__ = pacchetto
     modulo.__file__ = percorso
-    exec(compile(sorgente, percorso, "exec"), modulo.__dict__)
+    # `dataclasses` cerca il modulo in `sys.modules`: lo si registra solo per il tempo dell'esecuzione.
+    with mock.patch.dict(sys.modules, {nome: modulo}):
+        exec(compile(sorgente, percorso, "exec"), modulo.__dict__)
     return modulo
 
 

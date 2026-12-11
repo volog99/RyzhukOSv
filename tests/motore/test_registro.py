@@ -4,6 +4,7 @@ plugin che parla un contratto piu' nuovo del nucleo e' rifiutato."""
 import unittest
 from unittest import mock
 
+from ryzhuk_os import feature_flags
 from ryzhuk_os.contracts.motore import Esito
 from ryzhuk_os.motore import registro as registro_mod
 from ryzhuk_os.motore.protocollo import Contesto
@@ -14,8 +15,6 @@ from ryzhuk_os.motore.registro import (
     Registro,
     da_predefiniti,
 )
-
-from ryzhuk_os import feature_flags
 from tests.fakes.motore_plugin_buono import (
     FLAG,
     PluginBuono,
