@@ -53,6 +53,15 @@ class TestQualityGate(unittest.TestCase):
             next(c for c in checks if c.name == "unittest").argv,
         )
 
+    def test_unittest_runs_the_whole_discovery_in_shards_under_the_baseline(self):
+        argv = next(c for c in build_checks("python") if c.name == "unittest").argv
+        self.assertEqual(
+            argv[:6], ("python", "-m", "scripts.test_baseline", "--kind", "unittest", "--")
+        )
+        self.assertIn("scripts.unittest_shards", argv)
+        self.assertEqual(argv[argv.index("--start") + 1], "tests")
+        self.assertEqual(argv[argv.index("-W") + 1], "error::ResourceWarning")
+
     def test_browser_suite_runs_in_its_own_process_and_is_skipped_in_discover(self):
         checks = {c.name: c for c in build_checks("python")}
         self.assertIn(("RZ_SKIP_BROWSER_SUITE", "1"), checks["unittest"].env)

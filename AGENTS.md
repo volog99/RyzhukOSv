@@ -63,7 +63,8 @@ Sei fasi in ordine. Dettagli in `docs/ottimizzazione/processo-di-lavoro.md`.
    - prima del push gira l'hook `.githooks/pre-push` (controlli da secondi). Si installa con
      `scripts/installa-hook.sh` e non si salta mai con `--no-verify`.
 5. **Unione:**
-   - con tutti i controlli `quality` verdi (8 per una PR: 4 versioni di Python per push e pull_request) la PR si
+   - con tutti i controlli `quality` verdi (4 per una PR, di un run `pull_request`: uno per versione di Python;
+     `push` solo su `main`) la PR si
      unisce con `scripts/unisci-tappa.sh <n>`, che cancella solo il branch della PR (mai gli altri) e non tocca il
      checkout principale se non è su `main`;
    - a fine task vale la regola di allineamento (sotto).

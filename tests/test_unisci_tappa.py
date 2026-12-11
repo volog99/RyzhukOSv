@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -27,6 +28,7 @@ case "$*" in
   *headRefName*) echo "$FAKE_HEAD" ;;
   *isCrossRepository*) echo "${FAKE_CROSS:-false}" ;;
   *statusCheckRollup*) cat "$FAKE_ROLLUP" ;;
+  "pr checks"*) cat "$FAKE_CHECKS" ;;
   "pr merge"*) echo merge >> "$FAKE_LOG" ;;
   *) echo "gh finto: comando non previsto: $*" >&2; exit 1 ;;
 esac
@@ -73,15 +75,12 @@ class UnisciTappaBehaviourTest(unittest.TestCase):
         gh = bindir / "gh"
         gh.write_text(FAKE_GH, encoding="utf-8", newline="\n")
         gh.chmod(0o755)
-        names = [f"quality (3.{v})" for v in (10, 11, 12, 13)] * 2
-        rollup = {
-            "isDraft": False,
-            "statusCheckRollup": [
-                {"name": n, "status": "COMPLETED", "conclusion": "SUCCESS"} for n in names
-            ],
-        }
+        runs = pr_run()
+        rollup = {"isDraft": False, "statusCheckRollup": [c[0] for c in runs]}
         self.rollup = self.tmp / "rollup.json"
         self.rollup.write_text(json.dumps(rollup), encoding="utf-8")
+        self.checks = self.tmp / "checks.json"
+        self.checks.write_text(json.dumps([c[1] for c in runs]), encoding="utf-8")
         self.log = self.tmp / "gh.log"
         self.fake = {
             "PATH": _p(bindir) + os.pathsep + self.env["PATH"],
@@ -90,6 +89,7 @@ class UnisciTappaBehaviourTest(unittest.TestCase):
             "FAKE_SHA": self.sha,
             "FAKE_HEAD": "feat",
             "FAKE_ROLLUP": _p(self.rollup),
+            "FAKE_CHECKS": _p(self.checks),
             "FAKE_LOG": _p(self.log),
         }
 
@@ -191,7 +191,7 @@ class UnisciTappaBehaviourTest(unittest.TestCase):
 
     def test_non_green_pr_is_not_merged_and_nothing_is_touched(self):
         data = json.loads(self.rollup.read_text(encoding="utf-8"))
-        data["statusCheckRollup"] = data["statusCheckRollup"][:7]
+        data["statusCheckRollup"] = data["statusCheckRollup"][:3]
         self.rollup.write_text(json.dumps(data), encoding="utf-8")
         done = self.run_script()
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
@@ -205,27 +205,140 @@ class UnisciTappaBehaviourTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
 
 
+VERSIONS = ("3.10", "3.11", "3.12", "3.13")
+WORKFLOW = ROOT / ".github" / "workflows" / "tests.yml"
+STATES = {
+    "ok": {"status": "COMPLETED", "conclusion": "SUCCESS"},
+    "ko": {"status": "COMPLETED", "conclusion": "FAILURE"},
+    "att": {"status": "IN_PROGRESS", "conclusion": None},
+    "annullato": {"status": "COMPLETED", "conclusion": "CANCELLED"},
+}
+
+
+def check(version, state="ok", event="pull_request", run=100):
+    """Una voce di `statusCheckRollup` e la voce di `gh pr checks` dello stesso job."""
+    link = f"https://github.com/o/r/actions/runs/{run}/job/{run}{version[-2:]}"
+    rollup = {"name": f"quality ({version})", "detailsUrl": link, **STATES[state]}
+    return rollup, {"name": rollup["name"], "event": event, "link": link}
+
+
+def pr_run(state="ok", run=100):
+    """Il giro pull_request di oggi: 4 controlli, uno per versione."""
+    return [check(v, state, "pull_request", run) for v in VERSIONS]
+
+
+def old_runs(push="ok", pr="ok"):
+    """Branch col workflow vecchio: push e pull_request, 8 controlli."""
+    return [check(v, push, "push", 200) for v in VERSIONS] + [
+        check(v, pr, "pull_request", 300) for v in VERSIONS
+    ]
+
+
 class ControlliPrTest(unittest.TestCase):
-    def esito(self, names):
-        data = {
-            "isDraft": False,
-            "statusCheckRollup": [
-                {"name": n, "status": "COMPLETED", "conclusion": "SUCCESS"} for n in names
-            ],
-        }
+    def esito(self, checks, draft=False, events=True, env=None):
+        data = {"isDraft": draft, "statusCheckRollup": [c[0] for c in checks]}
+        text = json.dumps(data)
+        if events:
+            text += "\n" + json.dumps([c[1] for c in checks])
         done = subprocess.run(
             [sys.executable, "-I", str(ROOT / "scripts" / "controlli_pr.py"), "esito"],
-            input=json.dumps(data),
+            input=text,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "CONTROLLI_ATTESI": "", **(env or {})},
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def test_four_green_pull_request_checks_merge(self):
+        self.assertEqual(self.esito(pr_run()), "unisci 4/4 verdi")
+
+    def test_a_missing_version_keeps_it_closed(self):
+        verdict = self.esito(pr_run()[:3])
+        self.assertTrue(verdict.startswith("no"), verdict)
+        self.assertIn("quality (3.13)", verdict)
+
+    def test_four_greens_of_one_version_are_not_enough(self):
+        self.assertTrue(self.esito([check("3.10", run=r) for r in (1, 2, 3, 4)]).startswith("no"))
+
+    def test_draft_in_progress_and_two_reds_stay_closed(self):
+        self.assertEqual(self.esito(pr_run(), draft=True), "no PR in bozza")
+        running = pr_run()[:3] + [check("3.13", "att")]
+        self.assertTrue(self.esito(running).startswith("no 1 controlli in corso"))
+        two = pr_run()[:2] + [check("3.12", "ko"), check("3.13", "ko")]
+        self.assertTrue(self.esito(two).startswith("no"))
+
+    def test_one_red_with_the_rest_green_is_rerun_once(self):
+        checks = pr_run()[:2] + [check("3.12", "ko"), check("3.13")]
+        self.assertEqual(self.esito(checks), "rilancia 100 quality (3.12)")
+
+    def test_one_red_with_a_missing_version_is_not_rerun(self):
+        checks = pr_run()[:2] + [check("3.12", "ko")]
+        self.assertTrue(self.esito(checks).startswith("no"))
+
+    def test_old_workflow_branches_with_eight_checks_still_merge(self):
+        self.assertEqual(self.esito(old_runs()), "unisci 8/4 verdi")
+        self.assertEqual(self.esito(old_runs(), env={"CONTROLLI_ATTESI": "8"}), "unisci 8/8 verdi")
+        red_push = old_runs()
+        red_push[1] = check("3.11", "ko", "push", 200)
+        self.assertEqual(self.esito(red_push), "rilancia 200 quality (3.11)")
+
+    def test_conflicting_pr_with_only_push_checks_stays_closed(self):
+        verdict = self.esito(old_runs()[:4])
+        self.assertTrue(verdict.startswith("no"), verdict)
+        self.assertIn("pull_request", verdict)
+
+    def test_no_checks_at_all_stays_closed(self):
+        self.assertTrue(self.esito([], events=False).startswith("no"))
+
+    def test_cancelled_run_counts_only_if_superseded_by_a_green_one(self):
+        superseded = [check(v, "annullato", run=90) for v in VERSIONS] + pr_run()
+        self.assertEqual(self.esito(superseded), "unisci 4/4 verdi")
+        alone = pr_run()[:3] + [check("3.13", "annullato")]
+        verdict = self.esito(alone)
+        self.assertTrue(verdict.startswith("no"), verdict)
+        self.assertIn("quality (3.13)", verdict)
+
+    def test_controlli_attesi_set_by_hand(self):
+        self.assertEqual(self.esito(pr_run(), env={"CONTROLLI_ATTESI": "8"}), "no 4/8 verdi")
+        self.assertTrue(self.esito(pr_run()[:3], env={"CONTROLLI_ATTESI": "1"}).startswith("no"))
+        self.assertEqual(self.esito(pr_run(), env={"CONTROLLI_ATTESI": "x"}), "unisci 4/4 verdi")
+
+    def test_unknown_events_keep_it_closed(self):
+        self.assertTrue(self.esito(pr_run(), events=False).startswith("no eventi"))
+
+    def test_other_red_status_blocks(self):
+        status = (
+            {"context": "altro", "state": "FAILURE"},
+            {"name": "altro", "event": "", "link": ""},
+        )
+        self.assertTrue(self.esito(pr_run() + [status]).startswith("no"))
+
+    def test_empty_input_is_closed(self):
+        done = subprocess.run(
+            [sys.executable, "-I", str(ROOT / "scripts" / "controlli_pr.py"), "esito"],
+            input="",
             capture_output=True,
             text=True,
         )
-        return done.stdout.strip()
+        self.assertEqual(done.stdout.strip(), "no controlli non letti")
 
-    def test_needs_two_green_checks_for_each_distinct_name(self):
-        full = [f"quality (3.{v})" for v in (10, 11, 12, 13)] * 2
-        self.assertTrue(self.esito(full).startswith("unisci"))
-        self.assertTrue(self.esito(["quality (3.10)"] * 8).startswith("no"))
-        self.assertTrue(self.esito(full[:7]).startswith("no"))
+    def test_versions_match_the_workflow_matrix(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        matrix = re.search(r"python-version: \[([^\]]*)\]", text)
+        self.assertIsNotNone(matrix)
+        found = tuple(v.strip().strip("'\"") for v in matrix.group(1).split(","))
+        self.assertEqual(found, VERSIONS)
+        from scripts import controlli_pr
+
+        self.assertEqual(controlli_pr.VERSIONI, VERSIONS)
+
+    def test_workflow_runs_push_only_on_main_and_cancels_only_pr_runs(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?m)^  push:\n    branches: \[main\]$")
+        self.assertRegex(text, r"(?m)^  pull_request:$")
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", text)
+        self.assertIn("format('run-{0}', github.run_id)", text)
 
 
 if __name__ == "__main__":

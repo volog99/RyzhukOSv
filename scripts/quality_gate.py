@@ -132,17 +132,17 @@ def build_checks(python: str = sys.executable) -> tuple[Check, ...]:
         ),
         Check(
             "unittest",
+            # Gli stessi test di `unittest discover -s tests -v`, divisi in piu' processi (PV1): il totale eseguito
+            # deve restare quello della scoperta e un processo morto fa rosso (vedi scripts/unittest_shards.py).
             (
                 *baseline_runner("unittest", python),
                 python,
+                "-m",
+                "scripts.unittest_shards",
+                "--start",
+                "tests",
                 "-W",
                 "error::ResourceWarning",
-                "-m",
-                "unittest",
-                "discover",
-                "-s",
-                "tests",
-                "-v",
             ),
             env=((SKIP_BROWSER_ENV, "1"),),
         ),
