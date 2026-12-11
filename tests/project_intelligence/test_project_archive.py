@@ -132,3 +132,26 @@ def test_unreadable_row_is_skipped(tmp_path: Path):
     assert [p["projectId"] for p in store.projects()] == ["ok-1"]
     assert store.project_archive.get("rotto") is None
     store.close()
+
+
+def test_scan_reports_partial_forbidden_and_missing_folder(tmp_path: Path):
+    folder = tmp_path / "p"
+    (folder / "data").mkdir(parents=True)
+    (folder / "data" / "token.txt").write_text("abc")
+    (folder / "a.py").write_text("x = 1")
+    store = Store(tmp_path / "hub.sqlite3")
+    service = ProjectIntelligenceService(store=store, forbidden=lambda: (folder / "data",))
+    pid = service.add_folder(str(folder))["projectId"]
+    result = service.scan(pid)
+    assert result["partial"] is False
+    assert [e["path"] for e in result["entries"]] == ["a.py"]
+    with pytest.raises(ProjectIntelligenceError):
+        service.add_folder(str(folder / "data"))
+    (folder / "a.py").unlink()
+    (folder / "data" / "token.txt").unlink()
+    (folder / "data").rmdir()
+    folder.rmdir()
+    with pytest.raises(ProjectIntelligenceError, match="mancante") as caught:
+        service.scan(pid)
+    assert caught.value.code == "PI_CONFLICT"
+    store.close()

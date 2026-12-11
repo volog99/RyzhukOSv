@@ -8,6 +8,9 @@ import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterable
+
+from ryzhuk_os.files import is_sensitive
 
 from .contracts import ProjectIntelligenceError
 
@@ -21,6 +24,13 @@ _DEFAULT_EXCLUSIONS = (
     ".ryzhuk",
 )
 _SECRET = re.compile(r"(?i)(?:api[_-]?key|password|secret|token)\s*[:=]\s*['\"]?[^\s'\"]{8,}")
+
+
+@dataclass(frozen=True)
+class ScanReport:
+    entries: tuple
+    partial: bool
+    visited: tuple
 
 
 @dataclass(frozen=True)
@@ -51,9 +61,10 @@ class ProjectScanner:
     """Inventario dei file con `os.walk` (spec Progetti 3.1 e 7.1, tappa PG2).
 
     Le cartelle escluse si potano prima di entrarci; i collegamenti non si seguono e una
-    cartella il cui `realpath` esce dalla radice (junction su Windows) non si visita.
-    Oltre `max_files` file o `max_seconds` secondi l'inventario e' parziale e lo dice
-    (`partial`). `visited` elenca le cartelle visitate nell'ultima scansione.
+    cartella il cui `realpath` esce dalla radice (junction su Windows) o e' gia' stata vista
+    non si visita; le cartelle `forbidden` (i dati di Ryzhuk OS) non si visitano mai.
+    Oltre `max_files` file o `max_seconds` secondi il `ScanReport` e' `partial`.
+    Nessuno stato tra due scansioni: il risultato e' tutto nel valore restituito.
     """
 
     def __init__(
@@ -65,22 +76,22 @@ class ProjectScanner:
         self.max_file_bytes = max_file_bytes
         self.max_files = max_files
         self.max_seconds = max_seconds
-        self.visited: list[str] = []
-        self.partial = False
 
-    def scan(self, root: Path) -> tuple[InventoryEntry, ...]:
+    def scan(self, root: Path, forbidden: Iterable[Path] = ()) -> tuple[InventoryEntry, ...]:
+        return self.report(root, forbidden).entries
+
+    def report(self, root: Path, forbidden: Iterable[Path] = ()) -> ScanReport:
         root = root.resolve(strict=True)
         real_root = os.path.realpath(root)
         patterns = self._patterns(root)
         found: list[InventoryEntry] = []
-        self.visited, self.partial = [], False
+        visited: list[str] = []
         started = time.monotonic()
-        seen = {real_root}
+        seen = {real_root} | {os.path.realpath(item) for item in forbidden}
         for current, dirs, files in os.walk(root, followlinks=False):
-            self.visited.append(current)
+            visited.append(current)
             if time.monotonic() - started > self.max_seconds:
-                self.partial = True
-                return tuple(found)
+                return ScanReport(tuple(found), True, tuple(visited))
             base = Path(current).relative_to(root).as_posix()
             prefix = "" if base == "." else base + "/"
             kept = []
@@ -97,10 +108,9 @@ class ProjectScanner:
             dirs[:] = kept
             for name in sorted(files):
                 if len(found) >= self.max_files or time.monotonic() - started > self.max_seconds:
-                    self.partial = True
-                    return tuple(found)
+                    return ScanReport(tuple(found), True, tuple(visited))
                 found.append(self._entry(root, Path(current) / name, patterns))
-        return tuple(found)
+        return ScanReport(tuple(found), False, tuple(visited))
 
     def _entry(self, root: Path, candidate: Path, patterns: tuple[str, ...]) -> InventoryEntry:
         try:
@@ -109,6 +119,8 @@ class ProjectScanner:
             return InventoryEntry(str(candidate), 0, "excluded", "symlink escapes root")
         if self._excluded(relative, patterns):
             return InventoryEntry(relative, 0, "excluded", "ignore policy")
+        if is_sensitive(relative):
+            return InventoryEntry(relative, 0, "excluded", "sensitive file")
         try:
             size = candidate.stat().st_size
             if size > self.max_file_bytes:

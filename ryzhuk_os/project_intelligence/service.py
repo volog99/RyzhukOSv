@@ -7,7 +7,7 @@ import hashlib
 import re
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from ryzhuk_os.artifact_store import ArtifactStore
 from ryzhuk_os.contracts.project_card import ProjectCard, ProjectOrigin
@@ -38,10 +38,13 @@ def _view(card: ProjectCard) -> dict:
 
 class ProjectIntelligenceService:
     """Facade del Project Brain. Con uno `store` l'elenco dei progetti e' persistente
-    (tabella `projects`, PG2); senza, tutto resta in memoria come prima."""
+    (tabella `projects`, PG2); senza, tutto resta in memoria come prima.
+    `forbidden` da' le cartelle (i dati di Ryzhuk OS) che non diventano progetti e che
+    la scansione non visita mai, anche dentro un progetto che le contiene."""
 
-    def __init__(self, store: Any = None) -> None:
+    def __init__(self, store: Any = None, forbidden: Callable[[], Iterable[Path]] = tuple) -> None:
         self._store = store  # tiene viva la connessione dell'archivio
+        self._forbidden = forbidden
         self._archive = getattr(store, "project_archive", None)
         self.scanner = ProjectScanner()
         self.documents = DocumentTransactionEngine()
@@ -89,7 +92,7 @@ class ProjectIntelligenceService:
             raise ProjectIntelligenceError("PI_VALIDATION", "serve una cartella, non un file")
         if resolved == Path(resolved.anchor):
             raise ProjectIntelligenceError("PI_FORBIDDEN", "la radice del disco non e' un progetto")
-        for item in forbidden:
+        for item in (*forbidden, *self._forbidden()):
             blocked = Path(item).resolve(strict=False)
             if resolved == blocked or blocked in resolved.parents:
                 raise ProjectIntelligenceError(
@@ -147,7 +150,13 @@ class ProjectIntelligenceService:
 
     def scan(self, project_id: str) -> dict:
         project = self._project(project_id)
-        inventory = self.scanner.scan(Path(project["root"]))
+        try:
+            report = self.scanner.report(Path(project["root"]), self._forbidden())
+        except OSError as exc:
+            raise ProjectIntelligenceError(
+                "PI_CONFLICT", "cartella mancante: usa «Ricollega»"
+            ) from exc
+        inventory = report.entries
         project["inventory"] = [
             {
                 "path": item.path,
@@ -170,6 +179,7 @@ class ProjectIntelligenceService:
             "included": sum(item.status == "included" for item in inventory),
             "excluded": sum(item.status == "excluded" for item in inventory),
             "entries": project["inventory"],
+            "partial": report.partial,
         }
 
     def add_entity(self, entity: KnowledgeEntity) -> dict:

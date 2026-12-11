@@ -20,12 +20,16 @@ def test_verified_claim_needs_evidence():
 
 def test_scan_excludes_secrets_before_indexing(tmp_path: Path):
     (tmp_path / "clean.py").write_text("x = 1")
+    (tmp_path / "settings.py").write_text("API_KEY=verysecretvalue")
     (tmp_path / ".env").write_text("API_KEY=verysecretvalue")
     service = ProjectIntelligenceService()
     service.connect("p", str(tmp_path))
     result = service.scan("p")
     assert result["included"] == 1
-    assert any(row["reason"] == "potential secret" for row in result["entries"])
+    reasons = {row["path"]: row["reason"] for row in result["entries"]}
+    assert reasons["settings.py"] == "potential secret"
+    # PG2: un file sensibile per nome si esclude prima di leggerlo.
+    assert reasons[".env"] == "sensitive file"
 
 
 def test_relations_require_entities_and_are_not_duplicated(tmp_path: Path):

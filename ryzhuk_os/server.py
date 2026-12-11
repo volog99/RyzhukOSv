@@ -310,7 +310,9 @@ ORGANIZATION = OrganizationCoordinator(STORE, HUB, publish)
 LSP = lsp.LspClient()
 TERMINAL_SESSIONS = terminal_sessions.TerminalSessionManager()
 # PG2: l'elenco dei progetti e' persistente nella tabella `projects` dello Store.
-PROJECT_INTELLIGENCE = ProjectIntelligenceService(store=STORE)
+PROJECT_INTELLIGENCE = ProjectIntelligenceService(
+    store=STORE, forbidden=lambda: (TOKEN_FILE.parent, STORE.path.parent)
+)
 
 # Il servizio di controllo riusa gate (policy/approvazione) e ledger (audit):
 # nessun secondo motore viene introdotto. Lo stato è una proiezione, non una
@@ -5452,7 +5454,7 @@ def _project_intelligence_scan(_match, body, _query):
         _audit_control("project-intelligence/scan", "ok", result["project"])
         return result
     except ProjectIntelligenceError as exc:
-        return {"error": str(exc)}, 400
+        return {"error": str(exc)}, 409 if exc.code == "PI_CONFLICT" else 400
 
 
 @route("POST", "/api/project-intelligence/context")
