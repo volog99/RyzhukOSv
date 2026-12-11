@@ -5,10 +5,14 @@ Ogni processo figlio fa la stessa scoperta di `python -m unittest discover -s <s
 una classe resta intera nello stesso processo (setUpClass una volta sola) e ogni test va in un solo shard.
 Un errore di import diventa un test `unittest.loader._FailedTest` che fallisce, come in `discover`.
 
+Prima dei figli, un processo di conteggio fa la scoperta da solo: gli effetti dell'import dei moduli di test
+(database creati o migrati, chiavi scritte, come `Store()` in `ryzhuk_os/server.py`) avvengono una volta, in serie,
+e non in gara fra i figli; il suo totale e' il riferimento.
 Il padre fa rosso (codice EXIT_IRREGULAR) se:
 - un figlio non lascia il suo resoconto o esce con un codice diverso da 0 o 1 (processo morto o ucciso);
 - un figlio supera il tempo massimo;
-- i figli non concordano sul totale scoperto, o la somma dei test eseguiti non e' quel totale;
+- il conteggio fallisce, o i figli non concordano fra loro o con il conteggio sul totale scoperto, o la somma dei
+  test eseguiti non e' quel totale;
 - non si scopre nessun test.
 Altrimenti esce con 0 (tutto verde) o 1 (test falliti, che `scripts.test_baseline` confronta con la baseline).
 L'uscita di ogni figlio si stampa intera, uno dopo l'altro, con le righe `FAIL:`/`ERROR:` di unittest.
@@ -93,7 +97,15 @@ def run_worker(start: str, index: int, shards: int, report: Path) -> int:
     return 0 if result.wasSuccessful() else 1
 
 
-def verify(reports: Sequence[dict | None], codes: Sequence[int | None]) -> list[str]:
+def run_count(start: str, report: Path) -> int:
+    discovered = unittest.TestLoader().discover(start).countTestCases()
+    report.write_text(json.dumps({"discovered": discovered}), encoding="utf-8")
+    return 0
+
+
+def verify(
+    reports: Sequence[dict | None], codes: Sequence[int | None], expected: int | None = None
+) -> list[str]:
     """Problemi che rendono la divisione non affidabile (lista vuota = shard regolari)."""
     if not reports:
         return ["nessuno shard eseguito"]
@@ -113,6 +125,10 @@ def verify(reports: Sequence[dict | None], codes: Sequence[int | None]) -> list[
             )
     done = [r for r in reports if r is not None]
     totals = {r["discovered"] for r in done}
+    if expected is not None and totals - {expected}:
+        problems.append(
+            f"shard con un totale scoperto diverso dal conteggio in serie ({expected}): {sorted(totals)}"
+        )
     if len(totals) > 1:
         problems.append(f"shard in disaccordo sul totale scoperto: {sorted(totals)}")
     if len(done) == len(reports) and len(totals) == 1:
@@ -137,15 +153,42 @@ def _popen_kwargs() -> dict:
     return {"start_new_session": True}
 
 
-def _read_report(path: Path) -> dict | None:
+def _read_json(path: Path) -> dict | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    return data if isinstance(data, dict) else None
+
+
+def _read_report(path: Path) -> dict | None:
+    data = _read_json(path)
     keys = ("discovered", "assigned", "ran")
     if not isinstance(data, dict) or not all(isinstance(data.get(k), int) for k in keys):
         return None
     return data
+
+
+def _count(start: str, flags: Sequence[str], report: Path, timeout: float) -> int | None:
+    """Totale della scoperta fatta da un processo solo, prima dei figli (None se non riesce)."""
+    argv = [sys.executable, *flags, "-m", "scripts.unittest_shards", "--count", "--start", start]
+    try:
+        done = subprocess.run(
+            [*argv, "--report", str(report)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=timeout,
+            **_popen_kwargs(),
+        )
+    except subprocess.TimeoutExpired:
+        return None
+    data = _read_json(report)
+    value = data.get("discovered") if data is not None else None
+    if done.returncode != 0 or not isinstance(value, int):
+        sys.stdout.flush()
+        sys.stdout.buffer.write(done.stdout or b"")
+        return None
+    return value
 
 
 def run_parent(start: str, shards: int, warnings: Sequence[str], timeout: float) -> int:
@@ -155,6 +198,10 @@ def run_parent(start: str, shards: int, warnings: Sequence[str], timeout: float)
     began = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="rz-shards-") as tmp:
         folder = Path(tmp)
+        expected = _count(start, flags, folder / "count.json", timeout)
+        if expected is None:
+            _say("[shards] conteggio dei test non riuscito: si ferma prima degli shard")
+            return EXIT_IRREGULAR
         processes = []
         logs = []
         for index in range(shards):
@@ -193,7 +240,7 @@ def run_parent(start: str, shards: int, warnings: Sequence[str], timeout: float)
             sys.stdout.buffer.write((folder / f"shard-{index}.log").read_bytes())
             _say(f"[shards] shard {index + 1}/{shards}: uscita {codes[index]}")
             reports.append(_read_report(folder / f"shard-{index}.json"))
-    problems = verify(reports, codes)
+    problems = verify(reports, codes, expected)
     for problem in problems:
         _say(f"[shards] {problem}")
     if problems:
@@ -214,11 +261,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("-W", dest="warnings", action="append", default=[])
     parser.add_argument("--worker", type=int, default=None)
     parser.add_argument("--report", default=None)
+    parser.add_argument("--count", action="store_true")
     args = parser.parse_args(argv)
     shards = default_shards() if args.shards is None else args.shards
     if shards < 1:
         _say("[shards] servono almeno 1 shard")
         return 2
+    if args.count:
+        if args.report is None:
+            _say("[shards] conteggio senza --report")
+            return 2
+        return run_count(args.start, Path(args.report))
     if args.worker is not None:
         if args.report is None or not 0 <= args.worker < shards:
             _say("[shards] worker senza --report o con indice fuori dagli shard")

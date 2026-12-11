@@ -132,6 +132,12 @@ class VerifyTest(unittest.TestCase):
     def test_empty_shard_list_is_a_problem(self):
         self.assertTrue(us.verify([], []))
 
+    def test_shards_must_match_the_serial_count(self):
+        reports = [self.report(), self.report(assigned=3, ran=3)]
+        self.assertEqual(us.verify(reports, [0, 0], expected=5), [])
+        problems = us.verify(reports, [0, 0], expected=6)
+        self.assertTrue(any("conteggio" in p and "6" in p for p in problems))
+
 
 class ShardsEndToEndTest(unittest.TestCase):
     def setUp(self):
@@ -174,6 +180,34 @@ class ShardsEndToEndTest(unittest.TestCase):
             errors="replace",
             timeout=120,
         )
+
+    def test_import_side_effects_run_once_before_the_shards(self):
+        # Come `server.py` con `Store()`: all'import una migrazione non idempotente su un database comune. Se i
+        # processi importano insieme, uno trova la colonna già aggiunta e il modulo diventa un errore di import.
+        db = (self.tmp / "comune.sqlite3").as_posix()
+        self.write(
+            "test_migra.py",
+            f"""
+            import sqlite3, time, unittest
+
+            con = sqlite3.connect({db!r}, timeout=30)
+            con.execute("CREATE TABLE IF NOT EXISTS t (a)")
+            con.commit()
+            cols = [r[1] for r in con.execute("PRAGMA table_info(t)")]
+            time.sleep(0.5)
+            if "b" not in cols:
+                con.execute("ALTER TABLE t ADD COLUMN b")
+                con.commit()
+            con.close()
+
+            class M(unittest.TestCase):
+                def test_ok(self):
+                    pass
+            """,
+        )
+        done = self.run_shards(shards=4)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("eseguiti 8 test su 8 scoperti in 4 processi", done.stdout)
 
     def discover_count(self) -> int:
         return unittest.TestLoader().discover(str(self.tmp)).countTestCases()
