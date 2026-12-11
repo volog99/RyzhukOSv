@@ -20,10 +20,12 @@ import random
 import sqlite3
 import time
 import uuid
+import weakref
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import Any, Callable, TypeVar
 
+from ryzhuk_os.blocco_avvio import BloccoAvvio, cartella_per
 from ryzhuk_os.contracts.codec import decode_contract, encode_contract
 from ryzhuk_os.contracts.common import (
     ContractConflict,
@@ -339,6 +341,11 @@ CREATE TABLE IF NOT EXISTS workflow_queue (
 );
 CREATE INDEX IF NOT EXISTS idx_queue_status
     ON workflow_queue (status, priority, created_at);
+CREATE TABLE IF NOT EXISTS workflow_claims (
+    item_id TEXT PRIMARY KEY,
+    avvio TEXT NOT NULL DEFAULT '',
+    claimed_at TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS dead_letter (
     id TEXT PRIMARY KEY,
     work_order_id TEXT NOT NULL,
@@ -391,11 +398,20 @@ class WorkflowStore:
     def __init__(self, db: sqlite3.Connection, lock: Any) -> None:
         self._db = db
         self._lock = lock
-        # Le voci prese da questo processo: all'avvio le altre `dequeued` sono di un processo
-        # morto (MZ4d). Vive solo in memoria, come il processo che le lavora.
-        self._claimed: set[str] = set()
         with self._lock:
             self._db.executescript(WORKFLOW_SCHEMA)
+            base = ""
+            for riga in self._db.execute("PRAGMA database_list").fetchall():
+                if riga[1] == "main":
+                    base = str(riga[2] or "")
+        # MZ4d: chi prende una voce scrive il proprio id di avvio in `workflow_claims` e
+        # tiene un blocco del sistema operativo finche' l'archivio e' aperto (`blocco_avvio`).
+        self._avvio = BloccoAvvio(cartella_per(base))
+        weakref.finalize(self, self._avvio.chiudi)
+
+    def close(self) -> None:
+        """Libera il blocco dell'avvio; la connessione resta di chi l'ha aperta."""
+        self._avvio.chiudi()
 
     # -- checkpoint -----------------------------------------------------
 
@@ -995,8 +1011,14 @@ class WorkflowStore:
                     "UPDATE workflow_queue SET status='dequeued', heartbeat_at=? WHERE id=?",
                     (now, item.id),
                 )
+                # Il blocco si prende prima di scrivere l'id: chi legge l'id trova il blocco.
+                avvio = self._avvio.id if self._avvio.tieni() else ""
+                self._db.execute(
+                    "INSERT OR REPLACE INTO workflow_claims (item_id, avvio, claimed_at)"
+                    " VALUES (?, ?, ?)",
+                    (item.id, avvio, now),
+                )
                 self._db.commit()
-                self._claimed.add(item.id)
             except BaseException:
                 self._db.rollback()
                 raise
@@ -1032,8 +1054,8 @@ class WorkflowStore:
             if not row or row["status"] != "dequeued":
                 return None
             self._db.execute("DELETE FROM workflow_queue WHERE id=?", (item_id,))
+            self._db.execute("DELETE FROM workflow_claims WHERE item_id=?", (item_id,))
             self._db.commit()
-            self._claimed.discard(item_id)
         return QueueItem(
             id=row["id"],
             work_order_id=row["work_order_id"],
@@ -1044,9 +1066,18 @@ class WorkflowStore:
             created_at=row["created_at"],
         )
 
-    def claimed_here(self, item_id: str) -> bool:
-        """Vero se la voce l'ha presa questo processo (MZ4d)."""
-        return item_id in self._claimed
+    def claim_alive(self, item_id: str) -> bool | None:
+        """Chi ha preso la voce e' ancora vivo? (MZ4d)
+
+        Vero se tiene il blocco del suo avvio (o e' questo archivio), falso se il blocco e'
+        libero, None se non si sa: voce presa prima di MZ4d, senza id o archivio in memoria.
+        """
+        with self._lock:
+            row = self._db.execute(
+                "SELECT avvio FROM workflow_claims WHERE item_id=?", (item_id,)
+            ).fetchone()
+        avvio = str(row[0] or "") if row is not None else ""
+        return self._avvio.vivo(avvio) if avvio else None
 
     def requeue_stale(
         self, observation: QueueItem, *, payload: dict | None = None
@@ -1090,10 +1121,11 @@ class WorkflowStore:
                 "WHERE id=? AND status='dequeued' AND heartbeat_at=?",
                 (now, text, item_id, row["heartbeat_at"]),
             )
+            if cursor.rowcount:
+                self._db.execute("DELETE FROM workflow_claims WHERE item_id=?", (item_id,))
             self._db.commit()
             if not cursor.rowcount:
                 return None
-            self._claimed.discard(item_id)
         return QueueItem(
             id=row["id"],
             work_order_id=row["work_order_id"],
@@ -1118,6 +1150,7 @@ class WorkflowStore:
                 (item_id, row["work_order_id"], reason, row["payload"], utc_now()),
             )
             self._db.execute("DELETE FROM workflow_queue WHERE id=?", (item_id,))
+            self._db.execute("DELETE FROM workflow_claims WHERE item_id=?", (item_id,))
             self._db.commit()
 
     def dead_letter_work_order(

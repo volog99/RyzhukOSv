@@ -10,8 +10,8 @@ Regole:
 - archivio in sola lettura, freno tirato o motore in pausa: nulla riparte;
 - le tappe chiuse non si rifanno: riparte una tappa `running`, o `queued` gia' partita (con una
   voce in coda o un passo in `stage_runs`); quelle mai partite le avvia il gestore;
-- all'avvio (`all_avvio=True`) una voce presa da un altro processo e' morta anche col battito
-  recente; quelle prese da questo processo non si toccano;
+- all'avvio (`all_avvio=True`) una voce presa e' morta solo se il blocco del suo avvio e'
+  libero (`blocco_avvio`), anche col battito recente; senza id vale la scadenza del battito;
 - la voce ripresa porta ramo, PR e pacchetto aggiornati, scritti col CAS sul battito;
 - un'esecuzione senza esito confermato non riparte da sola, va verificata (niente doppie PR);
 - la voce in coda si scrive una sola volta (`enqueue_once`) e porta ramo e PR gia' aperti;
@@ -123,8 +123,8 @@ class _Giro:
 def recover(store: Any, motore: MotoreRipresa, *, all_avvio: bool = False) -> EsitoRipresa:
     """Un giro di ripresa su tutti i Progetti-run attivi; ripetibile senza duplicare.
 
-    `all_avvio=True` (solo dal percorso di boot): una voce `dequeued` che questo processo
-    non ha preso e' di un processo morto anche se il suo battito e' recente.
+    `all_avvio=True` (solo dal percorso di boot): una voce `dequeued` il cui avvio non tiene
+    piu' il blocco e' di un processo morto anche se il suo battito e' recente.
     """
     if getattr(store, "sola_lettura", False):
         return EsitoRipresa(fermo=SOLA_LETTURA)
@@ -239,8 +239,12 @@ def _viva(flusso: Any, voce: Any, motore: MotoreRipresa, all_avvio: bool) -> boo
     """Una voce in attesa o presa da un lavoratore che batte ancora."""
     if voce.status == "pending":
         return True
-    if all_avvio and not flusso.claimed_here(voce.id):
-        return False  # all'avvio: presa da un processo che non c'e' piu'
+    if all_avvio:
+        # All'avvio decide il blocco di chi l'ha presa: libero = processo morto, anche col
+        # battito recente; tenuto = vivo, anche se lento. Voci senza id: vale il battito.
+        vivo = flusso.claim_alive(voce.id)
+        if vivo is not None:
+            return bool(vivo)
     return heartbeat_age(voce.heartbeat_at) <= motore.scadenza_battito
 
 

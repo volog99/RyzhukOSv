@@ -6,6 +6,7 @@ per tutto cio' che non sta su disco. Solo dati finti, niente rete.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import uuid
 from pathlib import Path
@@ -16,6 +17,7 @@ import pytest
 
 from ryzhuk_os import mission as mission_module
 from ryzhuk_os import permissions
+from ryzhuk_os.blocco_avvio import BloccoAvvio, cartella_per
 from ryzhuk_os.contracts.work_order import (
     DataClassification,
     Office,
@@ -268,6 +270,85 @@ def test_all_avvio_non_ruba_il_lavoro_di_questo_processo(riaperto):
     esito = motore(riaperto).recover(all_avvio=True)
     assert esito.gia_in_coda == (A_META,) and esito.riprese == ()
     assert [v["status"] for v in in_coda(riaperto)] == ["dequeued"]
+
+
+def test_all_avvio_non_ruba_la_voce_di_un_altro_processo_vivo(percorso):
+    """Due archivi sulla stessa base (due Avvia.cmd): il primo e' vivo e tiene il blocco."""
+    primo = Store(percorso)
+    secondo = None
+    try:
+        assert motore(primo).recover().riprese == (A_META,)
+        assert primo.workflow_store.dequeue() is not None
+        secondo = Store(percorso)
+        esito = motore(secondo).recover(all_avvio=True)
+        assert esito.gia_in_coda == (A_META,) and esito.riprese == ()
+        assert [v["status"] for v in in_coda(secondo)] == ["dequeued"]
+    finally:
+        if secondo is not None:
+            secondo.close()
+        primo.close()
+
+
+def test_la_chiusura_libera_il_blocco(percorso):
+    cartella = percorso.with_name(percorso.name + ".avvii")
+    primo = Store(percorso)
+    try:
+        motore(primo).recover()
+        voce = primo.workflow_store.dequeue()
+        assert len(list(cartella.glob("*.lock"))) == 1
+    finally:
+        primo.close()
+    assert list(cartella.glob("*.lock")) == []
+    secondo = Store(percorso)
+    try:
+        assert secondo.workflow_store.claim_alive(voce.id) is False
+    finally:
+        secondo.close()
+
+
+def test_processo_morto_senza_pulire(percorso):
+    """Il sistema operativo libera il blocco, ma il file resta: la voce e' morta."""
+    cartella = percorso.with_name(percorso.name + ".avvii")
+    primo = Store(percorso)
+    try:
+        motore(primo).recover()
+        voce = primo.workflow_store.dequeue()
+        blocco = primo.workflow_store._avvio
+        fd, blocco._fd = blocco._fd, None
+        os.close(fd)  # come alla morte del processo: blocco libero, file rimasto
+        assert len(list(cartella.glob("*.lock"))) == 1
+        secondo = Store(percorso)
+        try:
+            assert secondo.workflow_store.claim_alive(voce.id) is False
+            assert list(cartella.glob("*.lock")) == []
+            assert motore(secondo).recover(all_avvio=True).riprese == (A_META,)
+        finally:
+            secondo.close()
+    finally:
+        primo.close()
+
+
+@pytest.mark.parametrize("battito, attesa", [(None, "gia_in_coda"), (VECCHIO, "riprese")])
+def test_voce_senza_id_di_avvio_vale_il_battito(percorso, battito, attesa):
+    _morto_entro_la_scadenza(percorso)
+    riga(percorso, "DELETE FROM workflow_claims", ())
+    if battito:
+        riga(percorso, "UPDATE workflow_queue SET heartbeat_at=?", (battito,))
+    store = Store(percorso)
+    try:
+        esito = motore(store).recover(all_avvio=True)
+        assert getattr(esito, attesa) == (A_META,)
+    finally:
+        store.close()
+
+
+def test_blocco_di_un_archivio_in_memoria():
+    blocco = BloccoAvvio(cartella_per(""))
+    assert blocco.tieni() is True
+    assert blocco.vivo(blocco.id) is True and blocco.vivo("altro") is None
+    assert blocco.vivo("") is None
+    blocco.chiudi()
+    blocco.chiudi()
 
 
 def test_tappa_in_coda_mai_partita_non_parte(riaperto):
