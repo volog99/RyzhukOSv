@@ -1,0 +1,166 @@
+"""S15b, criterio 16: `edit.live` da due fonti (hook di NativeEditor e osservatore del worktree).
+
+Orologio finto: l'osservatore guarda il disco solo quando `tick` trova passati 300 ms.
+Niente rete, niente programmi veri.
+"""
+
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+
+import pytest
+
+from ryzhuk_os.event_buffer import squad_event_problems
+from ryzhuk_os.native_edit import STATE_DIR, NativeEditor, digest
+from ryzhuk_os.worktree_observer import LiveEditFeed, WorktreeObserver
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    (tmp_path / "app.py").write_text("uno\n", encoding="utf-8")
+    return tmp_path
+
+
+def _feed(events: list) -> LiveEditFeed:
+    return LiveEditFeed(events.append, squad_id="squadra-1")
+
+
+def _apply(editor: NativeEditor, path: str, text: str) -> None:
+    old = (editor.root / path).read_bytes() if (editor.root / path).exists() else None
+    proposal = editor.propose_write(
+        work_order_id="wo-1",
+        agent_id="agente-1",
+        path=path,
+        text=text,
+        expected_sha256=digest(old),
+    )
+    editor.apply(proposal, authorize=lambda _p: True)
+
+
+def test_hook_nativo_pubblica_edit_live_valido(root):
+    events: list = []
+    feed = _feed(events)
+    editor = NativeEditor(root, on_write=feed.native)
+    _apply(editor, "app.py", "due\n")
+    assert len(events) == 1
+    event = events[0]
+    assert squad_event_problems(event) == []
+    assert (event["kind"], event["source"], event["path"], event["seq"]) == (
+        "edit.live",
+        "native",
+        "app.py",
+        0,
+    )
+    assert event["agent_id"] == "agente-1"
+    assert "-uno" in event["diff"] and "+due" in event["diff"]
+
+
+def test_hook_che_fallisce_non_rompe_la_modifica(root):
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("plancia giu'")
+
+    editor = NativeEditor(root, on_write=broken)
+    _apply(editor, "app.py", "due\n")
+    assert (root / "app.py").read_text(encoding="utf-8") == "due\n"
+
+
+def test_osservatore_entro_un_secondo_con_orologio_finto(root):
+    events: list = []
+    clock = FakeClock()
+    observer = WorktreeObserver(root, _feed(events).watcher, clock=clock)
+    assert observer.tick() == []  # prima scansione: solo la base
+    (root / "app.py").write_text("tre\n", encoding="utf-8")
+    start = clock.now
+    while not events and clock.now - start <= 1.0:
+        clock.now += 0.05
+        observer.tick()
+    assert events, "nessun edit.live entro 1 s"
+    assert clock.now - start <= 1.0
+    event = events[0]
+    assert squad_event_problems(event) == []
+    assert (event["source"], event["path"]) == ("watcher", "app.py")
+    assert "+tre" in event["diff"]
+
+
+def test_osservatore_non_guarda_prima_di_300_ms(root):
+    clock = FakeClock()
+    observer = WorktreeObserver(root, lambda **_kw: None, clock=clock)
+    observer.tick()
+    clock.now += 0.29
+    assert observer.tick() is None  # troppo presto: nessuna scansione
+    clock.now += 0.02
+    assert observer.tick() == []
+
+
+def test_due_fonti_entro_un_secondo_e_seq_crescente(root):
+    events: list = []
+    clock = FakeClock()
+    feed = _feed(events)
+    observer = WorktreeObserver(root, feed.watcher, clock=clock)
+    feed.attach(observer)
+    editor = NativeEditor(root, on_write=feed.native)
+    observer.tick()
+    start = clock.now
+    _apply(editor, "app.py", "nativo\n")
+    (root / "altro.txt").write_text("a mano\n", encoding="utf-8")
+    while len(events) < 2 and clock.now - start <= 1.0:
+        clock.now += 0.1
+        observer.tick()
+    assert {e["source"] for e in events} == {"native", "watcher"}
+    assert [e["seq"] for e in events] == [0, 1]
+    # la scrittura nativa non torna una seconda volta dall'osservatore
+    assert [e["path"] for e in events if e["source"] == "watcher"] == ["altro.txt"]
+    assert all(squad_event_problems(e) == [] for e in events)
+
+
+def test_cartelle_riservate_ignorate_e_cancellazione_vista(root):
+    events: list = []
+    clock = FakeClock()
+    observer = WorktreeObserver(root, _feed(events).watcher, clock=clock)
+    observer.tick()
+    (root / ".git").mkdir()
+    (root / ".git" / "HEAD").write_text("ref\n", encoding="utf-8")
+    (root / STATE_DIR).mkdir(mode=0o700)
+    (root / STATE_DIR / "x.json").write_text("{}", encoding="utf-8")
+    (root / "binario.bin").write_bytes(b"\x00\x01")
+    (root / "app.py").unlink()
+    clock.now += 0.3
+    observer.tick()
+    seen = {e["path"]: e["diff"] for e in events}
+    assert sorted(seen) == ["app.py", "binario.bin"]  # niente da .git e dall'archivio
+    assert "-uno" in seen["app.py"]
+    assert "diff omesso" in seen["binario.bin"]
+
+
+def test_diff_lungo_tagliato_allo_schema(root):
+    events: list = []
+    clock = FakeClock()
+    observer = WorktreeObserver(root, _feed(events).watcher, clock=clock)
+    observer.tick()
+    (root / "grande.txt").write_text("riga\n" * 10_000, encoding="utf-8")
+    clock.now += 0.3
+    observer.tick()
+    assert len(events[0]["diff"]) <= 20_000
+    assert squad_event_problems(events[0]) == []
+
+
+def test_run_si_ferma_con_l_evento_di_stop(root):
+    observer = WorktreeObserver(root, lambda **_kw: None)
+    stop = threading.Event()
+    stop.set()
+    observer.run(stop)  # ritorna subito, senza aspettare
+    assert observer.scans == 1
+
+
+def test_squadra_vuota_rifiutata():
+    with pytest.raises(ValueError):
+        LiveEditFeed(lambda _e: None, squad_id=" ")

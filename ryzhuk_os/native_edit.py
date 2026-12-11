@@ -15,6 +15,7 @@ import os
 import stat
 import sys
 import tempfile
+import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
@@ -23,6 +24,11 @@ from typing import Callable, Iterator
 MAX_BYTES = 2_000_000
 STATE_DIR = ".ryzhuk-native-edits"
 DENIED = frozenset({".git", "data", ".venv", "venv", "__pycache__", "node_modules", STATE_DIR})
+LEASE_FILE = "leases.json"
+LEASE_MAX_SECONDS = 3600.0
+
+# Chiamata dopo ogni scrittura riuscita (apply o rollback): path, agente, diff unificato.
+WriteHook = Callable[..., None]
 
 
 class NativeEditError(RuntimeError):
@@ -49,6 +55,15 @@ class EditProposal:
 
 
 @dataclass(frozen=True)
+class FileLease:
+    """Un file riservato a un agente fino a `expires_at` (secondi dell'orologio dell'editor)."""
+
+    path: str
+    agent_id: str
+    expires_at: float
+
+
+@dataclass(frozen=True)
 class EditReceipt:
     transaction_id: str
     work_order_id: str
@@ -60,11 +75,90 @@ class EditReceipt:
 
 
 class NativeEditor:
-    def __init__(self, root: str | Path):
+    def __init__(
+        self,
+        root: str | Path,
+        *,
+        on_write: WriteHook | None = None,
+        clock: Callable[[], float] = time.time,
+    ):
         self.root = Path(root).resolve(strict=True)
         if not self.root.is_dir():
             raise NativeEditError("workspace non valido")
         self.workspace_id = hashlib.sha256(os.fsencode(str(self.root))).hexdigest()
+        self.on_write = on_write
+        self.clock = clock
+
+    def _notify(self, path: str, agent_id: str, before: bytes | None, after: bytes | None) -> None:
+        """Avvisa l'hook (edit.live, fonte «native»); un hook rotto non annulla la scrittura."""
+        if self.on_write is None:
+            return
+        old = before.decode("utf-8") if before is not None else ""
+        new = after.decode("utf-8") if after is not None else ""
+        diff = "".join(
+            difflib.unified_diff(
+                old.splitlines(True), new.splitlines(True), fromfile=path, tofile=path
+            )
+        )
+        try:
+            self.on_write(path=path, agent_id=agent_id, diff=diff)
+        except Exception:  # noqa: BLE001 - il file e' gia' scritto: l'avviso e' accessorio
+            pass
+
+    # -- lease sui file (S15b): un solo agente alla volta, sopra _lock ---------
+
+    def _lease_key(self, path: str) -> str:
+        return self._path(path).relative_to(self.root).as_posix()
+
+    def _leases(self, state: Path) -> dict[str, dict]:
+        file = state / LEASE_FILE
+        if not file.is_file():
+            return {}
+        try:
+            rows = json.loads(file.read_text("utf-8"))
+        except (OSError, ValueError):
+            raise NativeEditError("archivio dei lease illeggibile") from None
+        now = self.clock()
+        return {
+            k: v for k, v in rows.items() if isinstance(v, dict) and v.get("expires_at", 0) > now
+        }
+
+    def _check_lease(self, state: Path, path: str, agent_id: str) -> None:
+        row = self._leases(state).get(self._lease_key(path))
+        if row and row.get("agent_id") != agent_id:
+            raise EditConflict("file riservato a un altro agente")
+
+    def lease(self, path: str, agent_id: str, *, seconds: float) -> FileLease:
+        """Riserva il file all'agente; lo stesso agente rinnova, un altro trova conflitto."""
+        if not isinstance(agent_id, str) or not agent_id.strip():
+            raise ValueError("agente richiesto")
+        if not 0 < seconds <= LEASE_MAX_SECONDS:
+            raise ValueError("durata del lease non valida")
+        key = self._lease_key(path)
+        with self._lock() as state:
+            rows = self._leases(state)
+            held = rows.get(key)
+            if held and held.get("agent_id") != agent_id:
+                raise EditConflict("file riservato a un altro agente")
+            rows[key] = {"agent_id": agent_id, "expires_at": self.clock() + seconds}
+            self._atomic(state / LEASE_FILE, json.dumps(rows, sort_keys=True).encode("utf-8"))
+            return FileLease(key, agent_id, rows[key]["expires_at"])
+
+    def release(self, path: str, agent_id: str) -> bool:
+        key = self._lease_key(path)
+        with self._lock() as state:
+            rows = self._leases(state)
+            if rows.get(key, {}).get("agent_id") != agent_id:
+                return False
+            del rows[key]
+            self._atomic(state / LEASE_FILE, json.dumps(rows, sort_keys=True).encode("utf-8"))
+            return True
+
+    def lease_of(self, path: str) -> FileLease | None:
+        key = self._lease_key(path)
+        with self._lock() as state:
+            row = self._leases(state).get(key)
+        return FileLease(key, row["agent_id"], row["expires_at"]) if row else None
 
     def _path(self, relative: str) -> Path:
         if not isinstance(relative, str) or not relative or "\x00" in relative:
@@ -250,6 +344,7 @@ class NativeEditor:
             old = self._read(target)
             if digest(old) != proposal.original_sha256:
                 raise EditConflict("file modificato da un altro agente")
+            self._check_lease(state, proposal.path, proposal.agent_id)
             if not authorize(proposal):
                 raise PermissionError("modifica non autorizzata")
             transaction_id = uuid.uuid4().hex
@@ -277,7 +372,7 @@ class NativeEditor:
             self._atomic(target, new, mode=mode)
             row["status"] = "committed"
             self._manifest(state, row)
-            return EditReceipt(
+            receipt = EditReceipt(
                 transaction_id,
                 proposal.work_order_id,
                 proposal.agent_id,
@@ -286,6 +381,8 @@ class NativeEditor:
                 hashlib.sha256(new).hexdigest(),
                 "committed",
             )
+        self._notify(proposal.path, proposal.agent_id, old, new)
+        return receipt
 
     def rollback(
         self, receipt: EditReceipt, *, authorize: Callable[[EditReceipt], bool]
@@ -310,8 +407,10 @@ class NativeEditor:
                 raise EditConflict("impossibile ripristinare: il file e' cambiato")
             if row["status"] not in ("committed", "prepared"):
                 raise NativeEditError("transazione non ripristinabile")
+            self._check_lease(state, row["path"], receipt.agent_id)
             if not authorize(receipt):
                 raise PermissionError("ripristino non autorizzato")
+            original: bytes | None = None
             if row["before"] is None:
                 target.unlink()
             else:
@@ -322,7 +421,7 @@ class NativeEditor:
                 self._atomic(target, original, mode=mode)
             row["status"] = "rolled_back"
             self._manifest(state, row)
-            return EditReceipt(
+            undone = EditReceipt(
                 receipt.transaction_id,
                 receipt.work_order_id,
                 receipt.agent_id,
@@ -331,6 +430,8 @@ class NativeEditor:
                 receipt.after_sha256,
                 "rolled_back",
             )
+        self._notify(receipt.path, receipt.agent_id, current, original)
+        return undone
 
     def recover(self) -> dict[str, str]:
         """Riconcilia journal preparati senza rieseguire modifiche al sorgente."""
