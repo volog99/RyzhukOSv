@@ -11,11 +11,20 @@ SQLite/Postgres/object storage without changing the orchestration API.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
+import re
 import time
 from dataclasses import asdict, dataclass, field, replace
 from enum import Enum
+from pathlib import Path
+from typing import Any
+
+from .no_progress_guard import NoProgressGuard, ProgressDecision
+
+# Stessa forma accettata dal driver degli agenti esterni (S16b) per `--resume`.
+_SESSION_ID = re.compile(r"^[A-Za-z0-9-]{1,128}$")
 
 
 class CheckpointKind(str, Enum):
@@ -57,12 +66,29 @@ class Checkpoint:
     token_spent: int = 0
     created_at: float = field(default_factory=time.time)
     state_hash: str = ""
+    # S20: spesa gia' scritta nel registro costi per l'incarico, modello e sessione esterna.
+    spent_usd: float = 0.0
+    model_id: str = ""
+    external_session_id: str = ""
 
     def __post_init__(self) -> None:
         if self.sequence < 0:
             raise ValueError("checkpoint sequence must be non-negative")
         if self.token_spent < 0:
             raise ValueError("token_spent cannot be negative")
+        if self.spent_usd < 0:
+            raise ValueError("spent_usd cannot be negative")
+
+    def progress_state(self) -> dict[str, object]:
+        """Cio' che misura il lavoro fatto: riassunto, token e spesa non sono progresso."""
+        return {
+            "state": self.state,
+            "completed": list(self.completed),
+            "next_actions": list(self.next_actions),
+            "durable_facts": sorted((fact.key, fact.value) for fact in self.durable_facts),
+            "artifact_refs": list(self.artifact_refs),
+            "blockers": list(self.blockers),
+        }
 
     def compact(
         self, max_summary_chars: int = 1200, *, now: float | None = None
@@ -84,6 +110,8 @@ class Checkpoint:
             "summary": self.summary[:max_summary_chars],
             "token_spent": self.token_spent,
             "created_at": self.created_at,
+            "spent_usd": self.spent_usd,
+            "model_id": self.model_id,
         }
 
     def with_hash(self) -> "Checkpoint":
@@ -109,6 +137,10 @@ class ResumePacket:
     prior_token_spent: int
     state_hash: str
     completed: tuple[str, ...] = ()
+    prior_spent_usd: float = 0.0
+    model_id: str = ""
+    external_session_id: str = ""
+    no_progress: bool = False
 
     def to_dict(self) -> dict[str, object]:
         """Forma JSON del pacchetto, per farlo viaggiare nella coda durevole (MZ4d)."""
@@ -130,6 +162,12 @@ class ResumePacket:
         def number(key: str) -> int:
             value = raw.get(key)
             return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+        def money(key: str) -> float:
+            value = raw.get(key)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return 0.0
+            return float(value) if value > 0 else 0.0
 
         def texts(key: str) -> tuple[str, ...]:
             value = raw.get(key)
@@ -168,6 +206,10 @@ class ResumePacket:
             prior_token_spent=number("prior_token_spent"),
             state_hash=text("state_hash"),
             completed=texts("completed"),
+            prior_spent_usd=money("prior_spent_usd"),
+            model_id=text("model_id"),
+            external_session_id=text("external_session_id"),
+            no_progress=raw.get("no_progress") is True,
         )
 
 
@@ -209,6 +251,9 @@ class InMemoryCheckpointStore:
             prior_token_spent=latest.token_spent,
             state_hash=latest.state_hash,
             completed=latest.completed,
+            prior_spent_usd=latest.spent_usd,
+            model_id=latest.model_id,
+            external_session_id=latest.external_session_id,
         )
 
     def history(self, mission_id: str, work_order_id: str) -> tuple[Checkpoint, ...]:
@@ -224,10 +269,15 @@ class LongRunningRuntime:
         *,
         checkpoint_every_steps: int = 5,
         checkpoint_summary_chars: int = 1200,
+        ledger: Any = None,
+        max_unchanged: int = 2,
     ) -> None:
         if checkpoint_every_steps < 1:
             raise ValueError("checkpoint_every_steps must be positive")
         self.store = store or InMemoryCheckpointStore()
+        # S20: il registro costi firmato (`ledger.Ledger`), letto a ogni checkpoint.
+        self.ledger = ledger
+        self.max_unchanged = max_unchanged
         self.checkpoint_every_steps = checkpoint_every_steps
         self.checkpoint_summary_chars = checkpoint_summary_chars
 
@@ -256,6 +306,8 @@ class LongRunningRuntime:
         blockers: tuple[str, ...] = (),
         summary: str = "",
         token_spent: int = 0,
+        model_id: str = "",
+        external_session_id: str = "",
     ) -> Checkpoint:
         checkpoint = Checkpoint(
             mission_id=mission_id,
@@ -272,13 +324,54 @@ class LongRunningRuntime:
             blockers=blockers,
             summary=summary[: self.checkpoint_summary_chars],
             token_spent=token_spent,
+            spent_usd=self.spent_on(work_order_id),
+            model_id=model_id,
+            external_session_id=external_session_id
+            if _SESSION_ID.match(external_session_id or "")
+            else "",
         )
         return self.store.append(checkpoint)
 
-    def resume_prompt(self, mission_id: str, work_order_id: str) -> str:
+    def spent_on(self, work_order_id: str) -> float:
+        """La spesa dell'incarico letta dal registro costi; senza registro, zero."""
+        read = getattr(self.ledger, "spent_on_task", None)
+        if not work_order_id or not callable(read):
+            return 0.0
+        return max(0.0, float(read(work_order_id) or 0.0))
+
+    def progress(self, mission_id: str, work_order_id: str) -> ProgressDecision:
+        """Lucidita' (spec §8): stop dopo `max_unchanged` passi senza lavoro nuovo.
+
+        Si rilegge la storia dei checkpoint, quindi il conto vale anche dopo un riavvio.
+        """
+        guard = NoProgressGuard(max_unchanged=self.max_unchanged)
+        decision = ProgressDecision(False, 0, "", "progress budget remains")
+        for checkpoint in self.store.history(mission_id, work_order_id):
+            decision = guard.observe(checkpoint.progress_state())
+        return decision
+
+    def resume(self, mission_id: str, work_order_id: str) -> ResumePacket | None:
+        """Il pacchetto di ripresa col giudizio di lucidita' (porta `packets` di MZ4d)."""
         packet = self.store.resume(mission_id, work_order_id)
         if packet is None:
+            return None
+        return replace(packet, no_progress=self.progress(mission_id, work_order_id).should_stop)
+
+    def resume_prompt(self, mission_id: str, work_order_id: str, *, model_id: str = "") -> str:
+        packet = self.resume(mission_id, work_order_id)
+        if packet is None:
             return ""
+        from .transition_awareness import resume_brief
+
+        notes = []
+        if packet.no_progress:
+            notes.append(
+                "FERMATI: nessun progresso misurabile negli ultimi passi; "
+                "avvisa il capo-squadra invece di riprovare.\n"
+            )
+        brief = resume_brief(packet.model_id, model_id)
+        if brief:
+            notes.append(f"Cambio di modello: {brief}\n")
         facts = (
             "\n".join(
                 f"- {fact.key}: {fact.value} [{fact.source_ref}]" for fact in packet.durable_facts
@@ -300,7 +393,10 @@ class LongRunningRuntime:
             f"Blockers: {', '.join(packet.blockers) or 'none'}\n"
             f"Summary: {packet.compact_summary}\n"
             f"Prior token spend: {packet.prior_token_spent}\n"
-            "Use referenced artifacts/context only when needed."
+            f"Spesa gia' registrata (USD): {packet.prior_spent_usd:.6g}; "
+            "non rifare i passi completati, sono gia' pagati.\n"
+            + "".join(notes)
+            + "Use referenced artifacts/context only when needed."
         )
 
     @staticmethod
@@ -312,6 +408,45 @@ class LongRunningRuntime:
         return tuple(latest.values())
 
 
+def claude_resume_id(log_path: str | Path) -> str:
+    """L'id dell'ultima sessione di Claude Code nel suo registro JSONL, per `--resume`.
+
+    Legge solo i metadati (`session_log_reader`); un id fuori forma, un file assente
+    o illeggibile danno una stringa vuota: la ripresa allora riparte da un pacchetto.
+    """
+    if not str(log_path or "").strip():
+        return ""
+    from .session_log_reader import read_session_metadata
+
+    last, offset = "", 0
+    try:
+        for _ in range(100_000):
+            events, after = read_session_metadata(log_path, offset=offset, max_events=200)
+            for event in events:
+                last = str(event.get("session_id") or last)
+            if after == offset:
+                break
+            offset = after
+    except (OSError, ValueError):
+        return ""
+    return last if _SESSION_ID.match(last) else ""
+
+
+def agent_with_resume(agent: dict, session_id: str) -> dict:
+    """Copia dell'agente con `params.external.resume`: l'opzione letta dal driver (S16b).
+
+    Il driver non cambia; un id vuoto o fuori forma lascia l'agente com'era.
+    """
+    result = copy.deepcopy(agent) if isinstance(agent, dict) else {}
+    value = str(session_id or "").strip()
+    if not _SESSION_ID.match(value):
+        return result
+    params = result.get("params") if isinstance(result.get("params"), dict) else {}
+    external = params.get("external") if isinstance(params.get("external"), dict) else {}
+    result["params"] = {**params, "external": {**external, "resume": value}}
+    return result
+
+
 __all__ = [
     "Checkpoint",
     "CheckpointKind",
@@ -319,4 +454,6 @@ __all__ = [
     "InMemoryCheckpointStore",
     "LongRunningRuntime",
     "ResumePacket",
+    "agent_with_resume",
+    "claude_resume_id",
 ]

@@ -49,6 +49,7 @@ class RecoveryController:
         governor_decision: str = "deny",
         failure_class: str = "quality",
         escalation_count: int = 0,
+        progress_guard: NoProgressGuard | None = None,
     ) -> RecoveryOutcome:
         current = cycle
         metrics = self.runtime.recovery_metric(work_order_id)
@@ -57,11 +58,15 @@ class RecoveryController:
                 "stop", current, 0, metrics, "only quality failures permit recovery"
             )
         reuse_attempted = False
-        progress_guard = NoProgressGuard(max_unchanged=2)
+        # S20: a guard restored from a checkpoint keeps counting across a restart.
+        if progress_guard is None:
+            progress_guard = NoProgressGuard(max_unchanged=2)
 
         for attempt in range(self.max_attempts):
-            if current.status in {"blocked", "denied", "refused", "failed"} or any(
-                current.result.get(flag) for flag in ("refusal", "refused", "policyBlocked")
+            status = str(getattr(current, "status", "") or "")
+            result = getattr(current, "result", None) or {}
+            if status in {"blocked", "denied", "refused", "failed"} or any(
+                result.get(flag) for flag in ("refusal", "refused", "policyBlocked")
             ):
                 return RecoveryOutcome(
                     "stop",
@@ -72,10 +77,10 @@ class RecoveryController:
                 )
             progress = progress_guard.observe(
                 {
-                    "status": current.status,
-                    "score": current.score,
-                    "result": current.result,
-                    "stages": current.stages,
+                    "status": status,
+                    "score": getattr(current, "score", 0),
+                    "result": result,
+                    "stages": getattr(current, "stages", None) or [],
                 }
             )
             if progress.should_stop:
@@ -101,15 +106,28 @@ class RecoveryController:
                     budget_remaining_usd=budget_remaining_usd,
                 )
                 if plan.action == "reuse":
+                    # A resume never pays twice: an existing continuation is reused,
+                    # and one with an unknown or paid outcome stops for verification.
+                    child, decision = self._paid_continuation(work_order_id)
+                    if child is not None and decision == "verify":
+                        return RecoveryOutcome(
+                            "verify",
+                            current,
+                            attempt + 1,
+                            metrics,
+                            "la continuazione era gia' partita o pagata: da verificare "
+                            "prima di ripeterla",
+                        )
                     metrics = self.runtime.record_reuse_attempt(
                         work_order_id, plan, base_metrics=metrics
                     )
-                    child = self.runtime.create_continuation_work_order(
-                        work_order_id,
-                        current,
-                        plan,
-                        budget_remaining_usd=budget_remaining_usd,
-                    )
+                    if child is None:
+                        child = self.runtime.create_continuation_work_order(
+                            work_order_id,
+                            current,
+                            plan,
+                            budget_remaining_usd=budget_remaining_usd,
+                        )
                     current = self.runtime.execute(child.id, adapter_factory(child.id, current))
                     work_order_id = child.id
                     reuse_attempted = True
@@ -118,7 +136,7 @@ class RecoveryController:
                     return RecoveryOutcome(plan.action, current, attempt + 1, metrics, plan.reason)
 
             order = self.runtime.work_orders.get(work_order_id)
-            model = current.proposal.model_id
+            model = getattr(getattr(current, "proposal", None), "model_id", "")
             if not model:
                 return RecoveryOutcome(
                     "blocked",
@@ -155,6 +173,11 @@ class RecoveryController:
             current = self.runtime.execute(work_order_id, adapter_factory(work_order_id, current))
             escalation_count += 1
 
+        # The last attempt already ran and was paid: judge it instead of discarding
+        # it, otherwise an accepted result would be reported as a failure and redone.
+        final = self._quality_gate(current)
+        if final.decision == GateDecision.ACCEPT:
+            return RecoveryOutcome("completed", current, self.max_attempts, metrics, final.reason)
         return RecoveryOutcome(
             "max_attempts",
             current,
@@ -163,8 +186,14 @@ class RecoveryController:
             "recovery attempt limit reached",
         )
 
+    def _paid_continuation(self, work_order_id: str) -> tuple[Any, str]:
+        find = getattr(self.runtime, "paid_continuation", None)
+        if not callable(find):
+            return None, "fresh"
+        return find(work_order_id)
+
     def _quality_gate(self, cycle: AgentCycle):
-        result = cycle.result or {}
+        result = getattr(cycle, "result", None) or {}
         schema_valid = True
         schema = result.get("outputSchema")
         if isinstance(schema, dict) and "output" in result:
@@ -177,8 +206,8 @@ class RecoveryController:
             schema_valid=schema_valid,
         )
         return evaluate(
-            score=cycle.score,
-            risk_level=cycle.proposal.risk_level,
+            score=getattr(cycle, "score", 0),
+            risk_level=getattr(getattr(cycle, "proposal", None), "risk_level", "low"),
             evidence=evidence,
             quality_threshold=self.threshold,
         )

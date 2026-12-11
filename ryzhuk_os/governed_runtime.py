@@ -18,7 +18,7 @@ from .context_broker import ContextBroker, ContextRequest
 from .contracts.common import ContractValidationError
 from .contracts.work_order import DataClassification
 from .cost_model_router import CostModelRouter, ModelRouteDecision, ModelRouteRequest
-from .durable_execution import DurableExecutionCoordinator
+from .durable_execution import DurableExecutionCoordinator, resume_decision
 from .evaluation_score import EvaluationScore, calculate
 from .execution_plane import ExecutionPlane
 from .memory_fabric import MemoryFabric, MemoryRecord
@@ -445,6 +445,45 @@ class GovernedAgentRuntime:
             escalation_count=escalation_count,
         )
 
+    def paid_continuation(self, work_order_id: str) -> tuple[WorkOrder | None, str]:
+        """The continuation already created for an order, and what a resume may do with it (S20).
+
+        ``fresh``: never started, it can run; ``finish``/``done``: ``execute`` returns the
+        saved result without calling the provider again; ``verify``: the attempt was paid
+        or its outcome is unknown, so it is never re-run automatically.
+        """
+        if not work_order_id:
+            return None, "fresh"
+        order = self.work_orders.get(work_order_id)
+        title = f"Continuation: {order.title}"
+        children = [
+            item
+            for item in self.work_orders.list(project_id=order.project_id)
+            if item.parent_id == order.id and item.title == title
+        ]
+        if not children:
+            return None, "fresh"
+        # With several continuations the most prudent answer wins: one to verify
+        # stops the resume, a recorded result is reused before an untouched one.
+        rank = {"verify": 0, "finish": 1, "done": 1, "fresh": 2}
+        found = [(self._continuation_decision(item), item) for item in children]
+        decision, child = min(found, key=lambda pair: rank.get(pair[0], 0))
+        return child, decision
+
+    def _continuation_decision(self, child: WorkOrder) -> str:
+        if self.durable is not None:
+            decision, _position = resume_decision(self.durable.workflow_store, child.id)
+        else:
+            started = child.state not in {"draft", "ready", "assigned"}
+            decision = "verify" if started else "fresh"
+        if decision == "fresh" and self._ledger_spend(child.id) > 0:
+            decision = "verify"
+        return decision
+
+    def _ledger_spend(self, work_order_id: str) -> float:
+        read = getattr(self.ledger, "spent_on_task", None)
+        return float(read(work_order_id) or 0.0) if callable(read) else 0.0
+
     def recovery_metric(self, work_order_id: str) -> RecoveryMetrics:
         return self.recovery_metrics.get(work_order_id, RecoveryMetrics())
 
@@ -569,9 +608,16 @@ class GovernedAgentRuntime:
         result is the smallest headroom over the order and its ancestors,
         expressed as spend on this order's budget for the Governor.
         """
-        read_spend = getattr(self.cost_store, "mission_spent", None)
-        if not callable(read_spend):
+        table_spend = getattr(self.cost_store, "mission_spent", None)
+        if not callable(table_spend) and not callable(getattr(self.ledger, "spent_on_task", None)):
             return 0.0
+
+        def read_spend(work_order_id: str) -> float:
+            # The signed ledger is the cost register (S20): it also holds unconfirmed
+            # outcomes the cost table never sees. The larger figure never double-counts.
+            table = float(table_spend(work_order_id)) if callable(table_spend) else 0.0
+            return max(table, self._ledger_spend(work_order_id))
+
         chain = [order]
         while chain[-1].parent_id and len(chain) <= 64:
             try:
