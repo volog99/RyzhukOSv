@@ -5,20 +5,13 @@ indietro (`giu`). Ogni passo gira in una transazione sua insieme al nuovo
 numero di versione, cosi' un passo fallito non lascia mezzi cambi. Un database
 scritto da una versione piu' nuova del codice non si migra: si apre in sola
 lettura (`allinea`).
-
-Una migrazione `facoltativa` (pulizia, non schema) non blocca l'avvio se fallisce:
-il database resta alla versione di prima e il passo si riprova all'avvio dopo.
-`dopo` gira fuori dalla transazione, solo quando il passo e' appena riuscito.
 """
 
 from __future__ import annotations
 
-import logging
 import sqlite3
 from dataclasses import dataclass
-from typing import Callable, Optional, Tuple
-
-LOG = logging.getLogger(__name__)
+from typing import Callable, Tuple
 
 
 class ErroreMigrazione(Exception):
@@ -35,8 +28,6 @@ class Migrazione:
     nome: str
     su: Callable[[sqlite3.Connection], None]
     giu: Callable[[sqlite3.Connection], None]
-    facoltativa: bool = False
-    dopo: Optional[Callable[[sqlite3.Connection], None]] = None
 
 
 def _nucleo_su(conn: sqlite3.Connection) -> None:
@@ -76,57 +67,8 @@ def _nucleo_giu(conn: sqlite3.Connection) -> None:
     conn.execute("DROP TABLE IF EXISTS projects_runs")
 
 
-def _ha_colonna(conn: sqlite3.Connection, tabella: str, colonna: str) -> bool:
-    if not conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (tabella,)
-    ).fetchone():
-        return False
-    return any(riga[1] == colonna for riga in conn.execute("PRAGMA table_info(%s)" % tabella))
-
-
-def _svuota_segreti_ganci(conn: sqlite3.Connection) -> None:
-    """Svuota `event_hooks.secret` (ganci tolti in G1, decisione 18.1).
-
-    Solo quella colonna: niente DROP, nessuna riga tolta. Con `secure_delete` la
-    cella vecchia si azzera mentre si riscrive, cosi' il testo non resta nello
-    spazio libero delle pagine. Nessun valore finisce in log o messaggi.
-    """
-    if not _ha_colonna(conn, "event_hooks", "secret"):
-        return
-    prima = int(conn.execute("PRAGMA secure_delete").fetchone()[0])
-    conn.execute("PRAGMA secure_delete = ON")
-    try:
-        conn.execute("UPDATE event_hooks SET secret = '' WHERE secret IS NOT NULL AND secret <> ''")
-    finally:
-        conn.execute("PRAGMA secure_delete = %d" % prima)
-
-
-def _ganci_su(conn: sqlite3.Connection) -> None:
-    _svuota_segreti_ganci(conn)
-
-
-def _ganci_giu(_conn: sqlite3.Connection) -> None:
-    """Niente da rimettere: un segreto svuotato non si ricostruisce."""
-
-
-def _travasa_wal(conn: sqlite3.Connection) -> None:
-    """Porta le pagine nuove nel database e tronca il WAL: fra le pagine vecchie del
-    file principale e i frame vecchi del WAL non resta il testo di prima."""
-    esito = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-    if esito and int(esito[0]) != 0:
-        LOG.warning("travaso del WAL rimandato: il database e' occupato, finira' al prossimo")
-
-
 MIGRAZIONI: Tuple[Migrazione, ...] = (
     Migrazione(1, "nucleo del motore: progetti e passi", _nucleo_su, _nucleo_giu),
-    Migrazione(
-        2,
-        "segreti dei vecchi ganci svuotati",
-        _ganci_su,
-        _ganci_giu,
-        facoltativa=True,
-        dopo=_travasa_wal,
-    ),
 )
 ULTIMA = MIGRAZIONI[-1].numero
 
@@ -177,28 +119,5 @@ def allinea(conn: sqlite3.Connection) -> bool:
             conn.commit()
         conn.execute("PRAGMA query_only = ON")
         return True
-    per_numero = {m.numero: m for m in MIGRAZIONI}
-    attuale = versione(conn)
-    while attuale < ULTIMA:
-        passo = per_numero[attuale + 1]
-        try:
-            migra(conn, passo.numero)
-        except Exception:
-            if not passo.facoltativa:
-                raise
-            # Niente testo dell'errore: potrebbe riportare dati della riga.
-            LOG.warning(
-                "migrazione %d (%s) non riuscita: il database resta alla versione %d,"
-                " si riprova al prossimo avvio",
-                passo.numero,
-                passo.nome,
-                attuale,
-            )
-            return False
-        attuale = passo.numero
-        if passo.dopo is not None:
-            try:
-                passo.dopo(conn)
-            except Exception:
-                LOG.warning("migrazione %d: rifinitura non riuscita", passo.numero)
+    migra(conn, ULTIMA)
     return False

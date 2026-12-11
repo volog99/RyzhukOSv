@@ -60,7 +60,8 @@ Fonti e verifica:
   (decisione del capo 09/12, `docs/riuso/potatura-giro-2.md` sez. 3): `POST /api/events/hooks` e
   `POST /api/events/emit`. Anche `GET`/`DELETE /api/events/hooks` e `events.py` sono stati tolti (G1, 10/12/2026,
   domanda 12.1): la tabella `event_hooks` resta nei DB vecchi, non letta; la sua colonna `secret` si svuota
-  alla migrazione 2 (decisione 18.1, 11/12/2026).
+  una volta con la pulizia `segreti-ganci` di `pulizie.py`, marcatore nella tabella `pulizie` (decisione 18.1,
+  11/12/2026).
   S14b «Plancia della squadra» (09/12/2026): `+6` rotte `/api/squads/<id>/*` (chat del capo-squadra,
   approvazione del piano, conversazioni tra agenti in sola lettura, bacheche, copie dei passaggi, pausa
   per agente). L'approvazione del piano (e la ripresa di un agente fermato) vuole anche il cookie del

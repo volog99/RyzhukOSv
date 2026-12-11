@@ -2,7 +2,7 @@
 
 ## 11 dicembre 2026
 
-Segreti dei vecchi ganci svuotati (decisione del capo 18.1): la migrazione 2 (`ryzhuk_os/migrazioni.py`) svuota una volta sola la colonna `event_hooks.secret` dei database vecchi, con `secure_delete` e travaso del WAL, così il testo non resta nei file del database. Tabella e righe restano; un guasto non blocca l'avvio e il passo si riprova al successivo.
+Segreti dei vecchi ganci svuotati (decisione del capo 18.1): la pulizia `segreti-ganci` (`ryzhuk_os/pulizie.py`, fuori dalla catena delle migrazioni di schema, con un marcatore suo nella tabella `pulizie`) svuota una volta sola la colonna `event_hooks.secret` dei database vecchi, con `secure_delete` e travaso del WAL. Tabella e righe restano; un guasto non blocca l'avvio né le migrazioni e la pulizia si riprova al successivo. Limite dichiarato: i segreti di ganci cancellati prima possono restare nelle pagine libere del database (li toglierebbe un VACUUM, non deciso), e le copie già fatte in `data/salvataggi/` li contengono ancora.
 
 ## 10 dicembre 2026
 

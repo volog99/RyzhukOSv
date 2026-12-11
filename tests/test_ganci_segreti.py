@@ -134,6 +134,8 @@ class SegretiGanciTest(unittest.TestCase):
         cred = store.add_credential("custom", "prova", CREDENZIALE)
         store.close()
         conn = sqlite3.connect(str(self.percorso))
+        # Come un database di prima della pulizia: senza marcatore, con i ganci.
+        conn.execute("DROP TABLE pulizie")
         conn.execute(
             "CREATE TABLE event_hooks (id TEXT PRIMARY KEY, event TEXT NOT NULL,"
             " url TEXT NOT NULL, secret TEXT DEFAULT '', created_at REAL NOT NULL)"
