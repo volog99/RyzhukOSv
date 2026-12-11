@@ -202,15 +202,7 @@ def test_dominio_solo_per_nodi_sconosciuti():
     assert nodo(node_id="unknown-2", domain="example.com").domain == "example.com"
     with pytest.raises(ContractValidationError):
         nodo(domain="example.com")
-    for cattivo in (
-        "tunnel.example.com/x",
-        "Example.com",
-        "example.com?x=1",
-        "a b.com",
-        "10.0.0.5",
-        "localhost",
-        "nas",
-    ):
+    for cattivo in ("tunnel.example.com/x", "Example.com", "example.com?x=1", "a b.com"):
         with pytest.raises(ContractValidationError):
             nodo(node_id="unknown-2", domain=cattivo)
     dati = nodo().to_dict()
@@ -241,11 +233,6 @@ NON_VALIDI = [
     (serie, "connection-series", "bucket", "bucket", "second"),
     (serie, "connection-series", "node_id", "nodeId", "a?b"),
     (tick, "connection-tick", "at", "at", ""),
-    (tick, "connection-tick", "at", "at", "connessione di prova"),
-    (tick, "connection-tick", "at", "at", "2026-12-11T10:00:00"),
-    (grafo, "connection-graph", "generated_at", "generatedAt", "adesso"),
-    (nodo, "connection-node", "last_contact", "lastContact", "ieri"),
-    (dettaglio, "connection-detail", "last_contact", "lastContact", "token sk-finto"),
 ]
 
 
@@ -262,8 +249,6 @@ def test_non_validi_rifiutati_da_classe_e_schema(fa, tipo, campo, chiave, valore
 def test_punto_della_serie_con_byte_negativi():
     with pytest.raises(ContractValidationError):
         serie(points=({"at": "2026-12-11T10:00:00Z", "bytesOut": -1},))
-    with pytest.raises(ContractValidationError):
-        serie(points=({"at": "un'etichetta"},))
     dati = serie().to_dict()
     dati["points"][0]["bytesOut"] = -1
     with pytest.raises(jsonschema.ValidationError):
@@ -329,16 +314,76 @@ def test_grafo_accetta_dizionari_annidati():
         ConnectionGraph(generated_at="2026-12-11T10:00:00Z", nodes="nodo")
 
 
+DATE_NON_VALIDE = ["ieri", "2026-13-01T10:00:00Z", "2026-12-11T10:00:00", "2026-12-11"]
+CAMPI_DATA = [
+    (nodo, "connection-node", "last_contact", "lastContact"),
+    (grafo, "connection-graph", "generated_at", "generatedAt"),
+    (dettaglio, "connection-detail", "last_contact", "lastContact"),
+    (tick, "connection-tick", "at", "at"),
+]
+
+
+@pytest.mark.parametrize("valore", DATE_NON_VALIDE)
+@pytest.mark.parametrize(("fa", "tipo", "campo", "chiave"), CAMPI_DATA)
+def test_date_solo_iso_con_fuso(fa, tipo, campo, chiave, valore):
+    with pytest.raises(ContractValidationError):
+        fa(**{campo: valore})
+    dati = fa().to_dict()
+    dati[chiave] = valore
+    with pytest.raises(jsonschema.ValidationError):
+        valida(tipo, dati)
+    if tipo == "connection-tick":
+        with pytest.raises(ContractValidationError):
+            ConnectionTick.from_dict(dati)
+
+
+@pytest.mark.parametrize("valore", DATE_NON_VALIDE)
+def test_data_del_punto_solo_iso(valore):
+    with pytest.raises(ContractValidationError):
+        serie(points=({"at": valore, "bytesOut": 1, "bytesIn": 1, "errors": 0},))
+    dati = serie().to_dict()
+    dati["points"][0]["at"] = valore
+    with pytest.raises(jsonschema.ValidationError):
+        valida("connection-series", dati)
+
+
+def test_date_iso_ammesse_e_schema_con_formato():
+    assert nodo(last_contact="").last_contact == ""
+    assert dettaglio(last_contact="").last_contact == ""
+    assert nodo(last_contact="2026-12-11T10:00:00.123+01:00").last_contact
+    with pytest.raises(ContractValidationError):
+        grafo(generated_at="")
+    for nome, chiave in (
+        ("connection-node", "lastContact"),
+        ("connection-graph", "generatedAt"),
+        ("connection-detail", "lastContact"),
+        ("connection-point", "at"),
+        ("connection-tick", "at"),
+    ):
+        assert "date-time" in json.dumps(SCHEMA["$defs"][nome]["properties"][chiave])
+
+
+@pytest.mark.parametrize("ospite", ["localhost", "router", "192.168.1.10", "10.0.0.1", "::1"])
+def test_dominio_vuoto_per_ip_e_nomi_senza_suffisso(ospite):
+    """Per IP e nomi senza suffisso pubblico MC1 lascia `domain` vuoto: il nodo resta valido."""
+    assert nodo(node_id="unknown-3", domain="").domain == ""
+    with pytest.raises(ContractValidationError):
+        nodo(node_id="unknown-3", domain=ospite)
+    dati = nodo(node_id="unknown-3").to_dict()
+    dati["domain"] = ospite
+    with pytest.raises(jsonschema.ValidationError):
+        valida("connection-node", dati)
+
+
 @pytest.mark.parametrize(
     "istante",
     [
-        "2026-12-11T10:00:00Z",
         "2026-12-11T10:00:00.1Z",
         "2026-12-11T10:00:00.12345+02:00",
         "2026-12-11T10:00:00.123456-05:30",
     ],
 )
-def test_date_ammesse_anche_con_frazioni_corte(istante):
+def test_date_con_frazioni_corte_anche_su_python_310(istante):
     t = tick(at=istante)
     valida("connection-tick", t.to_dict())
     assert t.at == istante
