@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.motore_esito",
+  "title": "Esito di un plugin",
+  "description": "Forma su filo di `Esito`; un esito vuoto vale «fatto». Da `ryzhuk_os/contracts/motore.py`; le regole che legano piu' campi le fa rispettare la classe. `schemaVersion` piu' alto del codice: il dato si apre in sola lettura.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "stato",
+    "messaggio",
+    "uscite",
+    "schemaVersion"
+  ],
+  "properties": {
+    "stato": {
+      "enum": [
+        "fatto",
+        "fallito",
+        "saltato",
+        "in_attesa"
+      ]
+    },
+    "messaggio": {
+      "type": "string"
+    },
+    "uscite": {
+      "type": "object",
+      "propertyNames": {
+        "minLength": 1
+      }
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

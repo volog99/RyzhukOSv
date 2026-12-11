@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.motore_tappa",
+  "title": "Tappa di un piano",
+  "description": "Forma su filo di `Tappa`. Da `ryzhuk_os/contracts/motore.py`; le regole che legano piu' campi le fa rispettare la classe. `schemaVersion` piu' alto del codice: il dato si apre in sola lettura.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "titolo",
+    "dipendenze",
+    "fileToccati",
+    "stato",
+    "branch",
+    "pr",
+    "spec",
+    "modello",
+    "schemaVersion"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "titolo": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dipendenze": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "fileToccati": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "stato": {
+      "enum": [
+        "draft",
+        "clarified",
+        "scoped",
+        "risk_assessed",
+        "planned",
+        "approved",
+        "queued",
+        "running",
+        "self_checked",
+        "independent_review",
+        "integration_review",
+        "release_candidate",
+        "human_approval",
+        "released",
+        "verified",
+        "closed",
+        "waiting_input",
+        "waiting_dependency",
+        "retry_scheduled",
+        "compensating",
+        "rolled_back",
+        "rejected",
+        "cancelled",
+        "failed",
+        "quarantined",
+        "verifying",
+        "awaiting_approval"
+      ]
+    },
+    "branch": {
+      "type": "string"
+    },
+    "pr": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "spec": {
+      "type": "string"
+    },
+    "modello": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

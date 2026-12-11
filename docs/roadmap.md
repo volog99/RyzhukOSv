@@ -19,6 +19,10 @@ locali. Dettagli nel quaderno.
    Più squadre in parallelo: spec congelata come bozza di direzione, non approvata (09/12/2026), da riverificare a S19
    (`docs/superpowers/specs/2026-12-09-piu-squadre-bozza.md`).
 6. **Prototipo v7 della plancia approvato dal capo (10/12/2026)** (`docs/plancia/prototipo-v7.html`, requisiti per S14b in `docs/plancia/requisiti-dal-prototipo.md`).
+7. **Piano «Motore del progetto» (11/12/2026)** (`docs/superpowers/plans/2026-12-11-motore-progetto.md`, tappe da MZ0a,
+   registro nel piano): MZ0a fa contratti, registro dei plugin e dati del motore, dietro il flag `motore_progetto` spento.
+8. **Piano «Ambienti di lavoro e sessioni degli agenti» (11/12/2026)**
+   (`docs/superpowers/plans/2026-12-11-ambienti-sessioni.md`, tappe AS, registro nel piano).
 
 ## Rischi della prima CI
 - Controlli attesi: 8, confermato sulla PR #3 (4 versioni di Python per push e pull_request, un solo workflow

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.motore_decisione_automatica",
+  "title": "Decisione automatica",
+  "description": "Forma su filo di `DecisioneAutomatica`: «deciso, da confermare». Da `ryzhuk_os/contracts/motore.py`; le regole che legano piu' campi le fa rispettare la classe. `schemaVersion` piu' alto del codice: il dato si apre in sola lettura.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "domandaId",
+    "scelta",
+    "origine",
+    "decisoIl",
+    "stato",
+    "nuovaScelta",
+    "schemaVersion"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "domandaId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scelta": {
+      "type": "string",
+      "minLength": 1
+    },
+    "origine": {
+      "enum": [
+        "scadenza",
+        "previsione"
+      ]
+    },
+    "decisoIl": {
+      "type": "string",
+      "minLength": 1
+    },
+    "stato": {
+      "enum": [
+        "da_confermare",
+        "confermata",
+        "cambiata"
+      ]
+    },
+    "nuovaScelta": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

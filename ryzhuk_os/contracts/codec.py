@@ -21,7 +21,8 @@ def register_contract(contract_type: str, version: str, cls: type) -> None:
 
 
 def encode_contract(contract: Any) -> dict:
-    version = getattr(contract, "schema_version", "")
+    # Il registro usa versioni in testo; i contratti con `schema_version` intero (motore) si allineano qui.
+    version = str(getattr(contract, "schema_version", ""))
     contract_type = getattr(contract, "CONTRACT_TYPE", "")
     if not contract_type:
         contract_type = next(
