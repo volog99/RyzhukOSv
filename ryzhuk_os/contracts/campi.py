@@ -8,6 +8,7 @@ Le tabelle degli stati vivono nei moduli dei contratti; qui c'e' solo il control
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import MISSING, Field, fields
 from enum import Enum
 from typing import Any, ClassVar, Mapping
@@ -97,6 +98,34 @@ def scelta(enum: type[Enum], nome: str, valore: Any) -> Any:
         return enum(valore)
     except ValueError:
         raise errore(f"{nome}: valore non ammesso {valore!r}") from None
+
+
+_UNITA = re.compile(r"[A-Za-z]:")
+_RAMO = re.compile(r"(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9._/-]*")
+
+
+def percorso_relativo(nome: str, valore: Any) -> str:
+    """Un percorso relativo alla cartella del progetto: niente radice, unita' o `..` (PG1)."""
+    if not isinstance(valore, str) or not valore.strip():
+        raise errore(f"{nome}: serve un testo non vuoto")
+    unito = valore.replace("\\", "/")
+    if (
+        valore != valore.strip()
+        or "\x00" in valore
+        or unito.startswith("/")
+        or _UNITA.match(unito)
+        or ".." in unito.split("/")
+    ):
+        raise errore(f"{nome}: serve un percorso relativo senza '..': {valore!r}")
+    return valore
+
+
+def ramo(nome: str, valore: Any) -> str:
+    """Nome di un branch git, o vuoto; mai `+` o `-` in testa (push forzato, opzioni) (PG1)."""
+    nome_ramo = opzionale(nome, valore)
+    if nome_ramo and not _RAMO.fullmatch(nome_ramo):
+        raise errore(f"{nome}: nome di branch non ammesso {nome_ramo!r}")
+    return nome_ramo
 
 
 def imposta(oggetto: Any, nome: str, valore: Any) -> None:

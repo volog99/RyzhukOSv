@@ -58,6 +58,7 @@ Ogni punto passa dalle sei fasi del flusso (idea, riuso, spec, piano, esecuzione
 - Ambienti e sessioni (#69): `authorize` non redige il dettaglio (tocca a chi chiama, AS4a); la ripresa col freno
   tirato va bloccata dal servizio delle sessioni con `Gate.may_start` (AS4a); il «chiedi sempre» di `fuori_recinto`
   vale solo per chi passa da `authorize` (`enclosure.prepare` è invariato).
+- S19, coda degli ok (`OwnerInbox`): sta in memoria e si perde al riavvio della plancia; da chiudere presto (vista in PG1, non toccata dai contratti di Progetti).
 - Test instabile (visto in #69): `TestCodeHttp::test_completion_is_available_over_http` può dare errore al teardown
   per una connessione bloccata; da solo passa.
 - Motore, flussi (#70): `ok-capo` è una stringa nelle evidenze, non legata a un'approvazione di `gate.py`

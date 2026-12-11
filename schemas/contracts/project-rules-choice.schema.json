@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.project_rules_choice",
+  "title": "Scelta sulle regole d'autore di un progetto",
+  "description": "Forma su filo di `ProjectRulesChoice` (spec Progetti, sezione 9), da `ryzhuk_os/contracts/project_rules.py`. `mode`: seguire, ignorare o tenere in parte le regole d'autore. Percorsi relativi senza `..`; `keptItems` solo con `partial`. Il tetto di 32 KiB vale per la somma dei byte: lo schema controlla ogni fonte, la somma la controlla la classe.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "mode",
+    "sources",
+    "keptItems",
+    "decidedAt",
+    "status",
+    "schemaVersion"
+  ],
+  "properties": {
+    "mode": {
+      "enum": [
+        "follow",
+        "ignore",
+        "partial"
+      ]
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "sha256",
+          "bytes"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^(?!\\s)(?![\\\\/])(?![A-Za-z]:)(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$))[^\\u0000]*[^\\s\\u0000]$"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32768
+          }
+        }
+      }
+    },
+    "keptItems": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "decidedAt": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "valid",
+        "to_review"
+      ]
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "if": {
+    "properties": {
+      "mode": {
+        "not": {
+          "const": "partial"
+        }
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "keptItems": {
+        "maxItems": 0
+      }
+    }
+  }
+}

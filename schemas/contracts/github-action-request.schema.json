@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.github_action_request",
+  "title": "Richiesta di scrittura su GitHub",
+  "description": "Forma su filo di `GitHubActionRequest` (spec Progetti, sezione 9), da `ryzhuk_os/contracts/github_action.py`. `stateHash` e' l'impronta JCS (`approval_digest.sha256_jcs`) di tutti gli altri campi: la verifica la fa la classe, lo schema ne controlla la forma. Niente `force`; il branch non inizia con `+` o `-`. `push` vuole almeno un commit, `open_pr` un titolo.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "action",
+    "repo",
+    "branch",
+    "commits",
+    "files",
+    "title",
+    "body",
+    "schemaVersion",
+    "stateHash"
+  ],
+  "properties": {
+    "action": {
+      "enum": [
+        "push",
+        "open_pr"
+      ]
+    },
+    "repo": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"
+    },
+    "branch": {
+      "type": "string",
+      "pattern": "^(?!.*\\.\\.)[A-Za-z0-9_][A-Za-z0-9._/-]*$"
+    },
+    "commits": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(?!\\s)(?![\\\\/])(?![A-Za-z]:)(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$))[^\\u0000]*[^\\s\\u0000]$"
+      }
+    },
+    "title": {
+      "type": "string"
+    },
+    "body": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "stateHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "push"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "commits": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "open_pr"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "title": {
+            "pattern": "\\S"
+          }
+        }
+      }
+    }
+  ]
+}

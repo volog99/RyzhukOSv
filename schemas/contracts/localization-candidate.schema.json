@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.localization_candidate",
+  "title": "Candidato di «Dove tocco?»",
+  "description": "Forma su filo di `LocalizationCandidate` (spec Progetti, sezione 9), da `ryzhuk_os/contracts/localization.py`. Percorso relativo senza `..`; righe entrambe a 0 per il file intero. `lineStart <= lineEnd` lo controlla la classe (lo schema non confronta due campi).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "path",
+    "confidence",
+    "symbols",
+    "lineStart",
+    "lineEnd",
+    "reason",
+    "source",
+    "schemaVersion"
+  ],
+  "properties": {
+    "path": {
+      "type": "string",
+      "pattern": "^(?!\\s)(?![\\\\/])(?![A-Za-z]:)(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$))[^\\u0000]*[^\\s\\u0000]$"
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "symbols": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "lineStart": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "lineEnd": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reason": {
+      "type": "string"
+    },
+    "source": {
+      "enum": [
+        "map",
+        "agent",
+        "both"
+      ]
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "lineStart": {
+            "const": 0
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "lineEnd": {
+            "const": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "lineEnd": {
+            "const": 0
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "lineStart": {
+            "const": 0
+          }
+        }
+      }
+    }
+  ]
+}

@@ -516,6 +516,11 @@ Tutti i contratti sono registrati a runtime con
 | rz.data.agent_session | agent-session | AgentSession | ryzhuk_os/contracts/agent_session.py | 1 | implemented | codec, `campi` (tabella `SESSION_TRANSITIONS`); costo in euro (AS0) |
 | rz.data.manager_decision | manager-decision | ManagerDecision | ryzhuk_os/contracts/manager_decision.py | 1 | implemented | codec, `campi`; regole R1-R8 del gestore (AS0) |
 | rz.data.external_agent_run | external-agent-run | ExternalAgentRun | ryzhuk_os/contracts/external_agent.py | 1 | implemented | codec, `campi`; regole dell'abbonamento, del contatore e della riserva in cloud; `secret_variable`, `is_excluded` per il driver S16b; fuori da `contracts/__init__.py` (S16a) |
+| rz.data.project_card | project-card | ProjectCard | ryzhuk_os/contracts/project_card.py | 1 | implemented | codec, `campi`, `project_rules`; `remoteUrl` solo `https://github.com/...`, `workBranch` diverso da `defaultBranch`, `argv` lista; `ProjectRecipe` annidato; fuori da `contracts/__init__.py` (PG1) |
+| rz.data.project_rules_choice | project-rules-choice | ProjectRulesChoice | ryzhuk_os/contracts/project_rules.py | 1 | implemented | codec, `campi`; somma dei byte ≤ 32 KiB, percorsi relativi senza `..`, `keptItems` solo con `partial`; `RuleSource` annidato; fuori da `contracts/__init__.py` (PG1) |
+| rz.data.localization_candidate | localization-candidate | LocalizationCandidate | ryzhuk_os/contracts/localization.py | 1 | implemented | codec, `campi`; percorso relativo, `lineStart ≤ lineEnd` (0/0 = file intero); fuori da `contracts/__init__.py` (PG1) |
+| rz.data.localization_result | localization-result | LocalizationResult | ryzhuk_os/contracts/localization.py | 1 | implemented | codec, `campi`; livello 0-3, ≤ 10 candidati, `costUsd` (valuta del Governor) assente al livello 0; fuori da `contracts/__init__.py` (PG1) |
+| rz.data.github_action_request | github-action-request | GitHubActionRequest | ryzhuk_os/contracts/github_action.py | 1 | implemented | codec, `campi`, `approval_digest` (`stateHash` = `sha256_jcs` degli altri campi); niente `force`; fuori da `contracts/__init__.py` (PG1) |
 
 Totale: **49 contratti** — 49 entry in `_REGISTRY`, 49 ID distinti (46 chiamate
 `register_contract` esplicite su `ryzhuk_os/contracts/` più i 3 tipi registrati dal
