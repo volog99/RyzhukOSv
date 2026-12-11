@@ -1,8 +1,10 @@
 """Catalogo delle shell (spec ambienti-sessioni 6.1 a, criterio 37).
 
-Tutto con `which` finto e ambiente finto: nessuna shell vera parte.
+Tutto con `which` finto (un disco finto: l'insieme dei file che esistono) e
+ambiente finto: nessuna shell vera parte.
 """
 
+import os
 import unittest
 from unittest import mock
 
@@ -12,49 +14,52 @@ from ryzhuk_os import shells, terminal
 from tests.test_ryzhuk_os import ServerCase
 
 PF = r"C:\Program Files"
-COMSPEC = r"C:\Windows\system32\cmd.exe"
-POWERSHELL = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
-PWSH = r"C:\Program Files\PowerShell\7\pwsh.exe"
+ROOT = r"C:\Windows"
+SYS32 = r"C:\Windows\System32"
+COMSPEC = r"C:\Windows\System32\cmd.exe"
+PS_DIR = r"C:\Windows\System32\WindowsPowerShell\v1.0"
+POWERSHELL = PS_DIR + r"\powershell.exe"
+PWSH_DIR = r"C:\Program Files\PowerShell\7"
+PWSH = PWSH_DIR + r"\pwsh.exe"
 WSL = r"C:\Windows\System32\wsl.exe"
 GIT_BASH = r"C:\Program Files\Git\bin\bash.exe"
 WSL_BASH = r"C:\Windows\System32\bash.exe"
+WIN_PATH = ";".join([SYS32, PS_DIR + "\\", f'"{PWSH_DIR}"', ".", "bin", ""])
 
 
-def fake_which(table: dict):
-    """Un `shutil.which` finto: trova solo cio' che e' nella tabella."""
+def fake_which(files):
+    """Un `shutil.which` finto: trova solo i file del disco finto."""
     seen = []
 
     def which(name):
         seen.append(name)
-        return table.get(name)
+        return name if name in files else None
 
     which.seen = seen
     return which
 
 
-WIN_ALL = {
-    COMSPEC: COMSPEC,
-    "powershell.exe": POWERSHELL,
-    "pwsh.exe": PWSH,
-    "wsl.exe": WSL,
-    GIT_BASH: GIT_BASH,
-}
-WIN_ENV = {"COMSPEC": COMSPEC, "ProgramFiles": PF}
+WIN_ALL = {COMSPEC, POWERSHELL, PWSH, WSL, GIT_BASH}
+WIN_ENV = {"COMSPEC": COMSPEC, "ProgramFiles": PF, "SystemRoot": ROOT, "PATH": WIN_PATH}
 
 
-def win_catalog(table, environ=None):
+def win_catalog(files, environ=None, which=None):
     env = WIN_ENV if environ is None else environ
-    return shells.catalog(fake_which(table), os_name="nt", environ=env)
+    return shells.catalog(which or fake_which(files), os_name="nt", environ=env)
 
 
-def win_resolve(shell_id, table, environ=None):
+def win_resolve(shell_id, files, environ=None):
     env = WIN_ENV if environ is None else environ
-    return shells.resolve(shell_id, which=fake_which(table), os_name="nt", environ=env)
+    return shells.resolve(shell_id, which=fake_which(files), os_name="nt", environ=env)
+
+
+def ids(found):
+    return [s.id for s in found]
 
 
 def test_windows_tutte_presenti_in_ordine():
     found = win_catalog(WIN_ALL)
-    assert [s.id for s in found] == ["cmd", "powershell", "pwsh", "wsl", "gitbash"]
+    assert ids(found) == ["cmd", "powershell", "pwsh", "wsl", "gitbash"]
     by_id = {s.id: s for s in found}
     assert by_id["cmd"].argv == (COMSPEC,)
     assert by_id["powershell"].argv == (POWERSHELL, "-NoLogo")
@@ -67,52 +72,86 @@ def test_windows_tutte_presenti_in_ordine():
 
 
 def test_windows_nessuna_presente():
-    assert win_catalog({}) == []
+    assert win_catalog(set()) == []
 
 
 def test_windows_solo_alcune_presenti():
-    found = win_catalog({COMSPEC: COMSPEC, "pwsh.exe": PWSH})
-    assert [s.id for s in found] == ["cmd", "pwsh"]
+    assert ids(win_catalog({COMSPEC, PWSH})) == ["cmd", "pwsh"]
+
+
+def test_which_chiamato_solo_con_percorsi_assoluti():
+    # Mai un nome nudo: su Windows `which` cercherebbe prima nella cartella corrente.
+    which = fake_which(WIN_ALL)
+    win_catalog(WIN_ALL, which=which)
+    assert which.seen
+    for asked in which.seen:
+        assert shells._is_absolute(asked, True), asked
+
+
+def test_risultati_relativi_scartati():
+    # Un `.\pwsh.exe` piantato nella cartella corrente non diventa una shell.
+    for planted in (r".\pwsh.exe", r"bin\bash.exe", "pwsh.exe", r"C:pwsh.exe", r"\pwsh.exe"):
+        assert win_catalog(WIN_ALL, which=lambda _name, p=planted: p) == []
+    posix = shells.catalog(lambda _name: "./bash", os_name="posix", environ={"PATH": "/bin"})
+    assert posix == []
+
+
+def test_cartelle_relative_del_path_ignorate():
+    which = fake_which({r"bin\pwsh.exe", r".\pwsh.exe"})
+    found = win_catalog(set(), environ={"PATH": ".;bin;;"}, which=which)
+    assert found == []
+    assert all(shells._is_absolute(asked, True) for asked in which.seen)
 
 
 def test_gitbash_mai_il_bash_di_system32():
     # `bash` sul PATH di Windows e' spesso WSL: non e' Git Bash.
-    table = {"bash.exe": WSL_BASH, "bash": WSL_BASH, WSL_BASH: WSL_BASH}
-    found = win_catalog(table)
-    assert "gitbash" not in [s.id for s in found]
-
-
-def test_gitbash_in_system32_rifiutato_anche_se_risalito():
-    # Un git finto in System32 non porta mai al bash di WSL.
-    table = {"git.exe": r"C:\Windows\System32\git.exe", WSL_BASH: WSL_BASH}
-    found = win_catalog(table, environ={"COMSPEC": COMSPEC})
-    assert "gitbash" not in [s.id for s in found]
+    assert "gitbash" not in ids(win_catalog({WSL_BASH}))
 
 
 def test_gitbash_che_si_risolve_in_system32_rifiutato():
     # Anche se il percorso di Git porta (per un collegamento) al bash di System32.
-    found = win_catalog({GIT_BASH: WSL_BASH})
-    assert "gitbash" not in [s.id for s in found]
+    def which(name):
+        return WSL_BASH if name == GIT_BASH else None
+
+    assert "gitbash" not in ids(win_catalog(set(), which=which))
 
 
-def test_gitbash_risalito_dal_percorso_di_git():
+def test_gitbash_risalito_da_git_cmd():
     other = r"D:\Strumenti\Git\bin\bash.exe"
-    table = {"git.exe": r"D:\Strumenti\Git\cmd\git.exe", other: other}
-    found = win_catalog(table, environ={"COMSPEC": COMSPEC})
-    assert [s.argv for s in found if s.id == "gitbash"] == [(other,)]
+    files = {r"D:\Strumenti\Git\cmd\git.exe", other}
+    env = {"PATH": r"D:\Strumenti\Git\cmd"}
+    assert [s.argv for s in win_catalog(files, environ=env)] == [(other,)]
 
 
-def test_gitbash_dal_mingw64_di_git():
-    other = r"D:\Git\bin\bash.exe"
-    table = {"git.exe": r"D:\Git\mingw64\bin\git.exe", other: other}
-    found = win_catalog(table, environ={})
-    assert [s.argv for s in found if s.id == "gitbash"] == [(other,)]
+def test_gitbash_risalito_da_mingw64_bin_e_portablegit():
+    other = r"D:\PortableGit\bin\bash.exe"
+    files = {r"D:\PortableGit\mingw64\bin\git.exe", other}
+    env = {"PATH": r"D:\PortableGit\mingw64\bin"}
+    assert [s.argv for s in win_catalog(files, environ=env)] == [(other,)]
 
 
-def test_cmd_senza_comspec_usa_cmd_exe():
-    table = {"cmd.exe": COMSPEC}
-    found = win_catalog(table, environ={})
-    assert [s.argv for s in found] == [(COMSPEC,)]
+def test_gitbash_non_risale_da_cartelle_estranee():
+    # Un git.exe in una cartella qualunque non porta a un bash qualunque.
+    files = {r"D:\Strumenti\bin\git.exe", r"D:\bin\bash.exe", r"D:\Strumenti\bin\bin\bash.exe"}
+    env = {"PATH": r"D:\Strumenti\bin"}
+    assert win_catalog(files, environ=env) == []
+
+
+def test_cmd_senza_comspec_usa_system32():
+    env = {"SystemRoot": ROOT}
+    assert [s.argv for s in win_catalog({COMSPEC}, environ=env)] == [(COMSPEC,)]
+
+
+def test_comspec_relativo_o_rotto_ripiega_su_system32():
+    for broken in ("cmd.exe", r".\cmd.exe", r"C:\non\esiste\cmd.exe"):
+        env = {"COMSPEC": broken, "SystemRoot": ROOT}
+        assert [s.argv for s in win_catalog({COMSPEC}, environ=env)] == [(COMSPEC,)]
+
+
+def test_senza_comspec_ne_systemroot_niente_cmd_relativo():
+    which = fake_which({"cmd.exe"})
+    assert win_catalog({"cmd.exe"}, environ={}, which=which) == []
+    assert "cmd.exe" not in which.seen
 
 
 def test_shell_mancante_vale_il_default_comspec():
@@ -122,10 +161,11 @@ def test_shell_mancante_vale_il_default_comspec():
         assert chosen.argv == (COMSPEC,)
 
 
-def test_default_senza_comspec_e_cmd_exe():
-    chosen = win_resolve(None, {}, environ={})
-    assert chosen.id == "cmd"
-    assert chosen.argv == ("cmd.exe",)
+def test_default_assente_e_errore_chiaro():
+    with pytest.raises(shells.ShellError) as error:
+        win_resolve(None, {PWSH}, environ={"COMSPEC": r"C:\rotto\cmd.exe", "PATH": PWSH_DIR})
+    text = _message(error)
+    assert "predefinita" in text and "pwsh" in text
 
 
 def test_scelta_per_id_senza_badare_a_maiuscole_e_spazi():
@@ -141,7 +181,7 @@ def _message(error) -> str:
 
 def test_id_sconosciuto_errore_in_italiano_con_le_presenti():
     with pytest.raises(shells.ShellError) as error:
-        win_resolve("fish", {COMSPEC: COMSPEC, "pwsh.exe": PWSH})
+        win_resolve("fish", {COMSPEC, PWSH})
     text = _message(error)
     assert "fish" in text and "sconosciuta" in text
     assert "cmd, pwsh" in text
@@ -149,7 +189,7 @@ def test_id_sconosciuto_errore_in_italiano_con_le_presenti():
 
 def test_shell_assente_errore_in_italiano_con_le_presenti():
     with pytest.raises(shells.ShellError) as error:
-        win_resolve("powershell", {COMSPEC: COMSPEC})
+        win_resolve("powershell", {COMSPEC})
     text = _message(error)
     assert "powershell" in text and "non e' presente" in text
     assert "cmd" in text
@@ -157,7 +197,7 @@ def test_shell_assente_errore_in_italiano_con_le_presenti():
 
 def test_nessuna_shell_presente_lo_dice():
     with pytest.raises(shells.ShellError) as error:
-        win_resolve("pwsh", {})
+        win_resolve("pwsh", set())
     assert "nessuna shell" in _message(error)
 
 
@@ -167,33 +207,48 @@ def test_id_non_testo_errore():
     _message(error)
 
 
+POSIX_ENV = {"PATH": "/usr/bin:/bin:.:bin:"}
+
+
 def test_posix_bash_zsh_sh():
-    table = {"bash": "/usr/bin/bash", "zsh": "/usr/bin/zsh", "sh": "/bin/sh"}
-    found = shells.catalog(fake_which(table), os_name="posix", environ={})
-    assert [s.id for s in found] == ["bash", "zsh", "sh"]
+    files = {"/usr/bin/bash", "/usr/bin/zsh", "/bin/sh"}
+    found = shells.catalog(fake_which(files), os_name="posix", environ=POSIX_ENV)
+    assert ids(found) == ["bash", "zsh", "sh"]
     assert {s.newline for s in found} == {"\n"}
-    assert [s.id for s in shells.catalog(fake_which({}), os_name="posix", environ={})] == []
+    assert shells.catalog(fake_which(set()), os_name="posix", environ=POSIX_ENV) == []
 
 
 def test_posix_default_da_shell_e_ripiego_bin_bash():
-    table = {"zsh": "/usr/bin/zsh"}
-    chosen = shells.resolve(
-        None, which=fake_which(table), os_name="posix", environ={"SHELL": "/usr/bin/zsh"}
-    )
-    assert (chosen.id, chosen.argv) == ("zsh", ("/usr/bin/zsh",))
-    fallback = shells.resolve("", which=fake_which({}), os_name="posix", environ={})
-    assert fallback.argv == ("/bin/bash",)
+    files = {"/opt/zsh/bin/zsh", "/bin/bash"}
+    env = {**POSIX_ENV, "SHELL": "/opt/zsh/bin/zsh"}
+    chosen = shells.resolve(None, which=fake_which(files), os_name="posix", environ=env)
+    assert (chosen.id, chosen.argv) == ("zsh", ("/opt/zsh/bin/zsh",))
+    fallback = shells.resolve("", which=fake_which(files), os_name="posix", environ=POSIX_ENV)
+    assert (fallback.id, fallback.argv) == ("bash", ("/bin/bash",))
+
+
+def test_posix_shell_sconosciuta_come_default_ripiega_su_bash():
+    env = {**POSIX_ENV, "SHELL": "/usr/bin/fish"}
+    files = {"/usr/bin/fish", "/usr/bin/bash"}
+    chosen = shells.resolve(None, which=fake_which(files), os_name="posix", environ=env)
+    assert chosen.id == "bash"
+    with pytest.raises(shells.ShellError):
+        shells.resolve(None, which=fake_which({"/usr/bin/fish"}), os_name="posix", environ=env)
 
 
 def test_posix_non_offre_le_shell_di_windows():
     with pytest.raises(shells.ShellError):
         shells.resolve(
-            "powershell", which=fake_which({"bash": "/bin/bash"}), os_name="posix", environ={}
+            "powershell", which=fake_which({"/bin/bash"}), os_name="posix", environ=POSIX_ENV
         )
 
 
 def test_default_coincide_con_terminal_default_shell():
-    assert list(shells.resolve(None, which=lambda _name: None).argv) == terminal.default_shell()
+    expected = terminal.default_shell()
+    name = os.path.basename(expected[0]).lower()
+    if not os.path.isabs(expected[0]) or name not in ("cmd.exe", "bash", "zsh", "sh"):
+        pytest.skip("la shell di sistema di questa macchina non e' nel catalogo")
+    assert list(shells.resolve(None).argv) == expected
 
 
 def test_as_dict_per_la_plancia():
@@ -208,25 +263,26 @@ def test_as_dict_per_la_plancia():
 
 
 class TestShellRoute(ServerCase):
-    def _patched(self, table):
+    def _patched(self, files, environ=None):
+        env = WIN_ENV if environ is None else environ
         real_catalog, real_resolve = shells.catalog, shells.resolve
         return (
             mock.patch.object(
                 self.server_module.shells,
                 "catalog",
-                lambda: real_catalog(fake_which(table), os_name="nt", environ=WIN_ENV),
+                lambda *_a, **_k: real_catalog(fake_which(files), os_name="nt", environ=env),
             ),
             mock.patch.object(
                 self.server_module.shells,
                 "resolve",
                 lambda shell_id: real_resolve(
-                    shell_id, which=fake_which(table), os_name="nt", environ=WIN_ENV
+                    shell_id, which=fake_which(files), os_name="nt", environ=env
                 ),
             ),
         )
 
     def test_elenca_solo_le_presenti_e_scrive_il_registro(self):
-        catalog_patch, resolve_patch = self._patched({COMSPEC: COMSPEC, "pwsh.exe": PWSH})
+        catalog_patch, resolve_patch = self._patched({COMSPEC, PWSH})
         with catalog_patch, resolve_patch:
             status, body = self.call("GET", "/api/shell")
         self.assertEqual(status, 200)
@@ -237,12 +293,22 @@ class TestShellRoute(ServerCase):
             any(r.get("action") == "sessioni_lettura" and r.get("actor") == "capo" for r in rows)
         )
 
-    def test_nessuna_shell_lista_vuota(self):
-        catalog_patch, resolve_patch = self._patched({})
+    def test_nessuna_shell_lista_vuota_e_default_nullo(self):
+        catalog_patch, resolve_patch = self._patched(set())
         with catalog_patch, resolve_patch:
             status, body = self.call("GET", "/api/shell")
         self.assertEqual(status, 200)
         self.assertEqual(body["shells"], [])
+        self.assertIsNone(body["default"])
+
+    def test_default_rotto_non_e_un_id_assente(self):
+        env = {"COMSPEC": r"C:\rotto\cmd.exe", "PATH": PWSH_DIR}
+        catalog_patch, resolve_patch = self._patched({PWSH}, environ=env)
+        with catalog_patch, resolve_patch:
+            status, body = self.call("GET", "/api/shell")
+        self.assertEqual(status, 200)
+        self.assertEqual([s["id"] for s in body["shells"]], ["pwsh"])
+        self.assertIsNone(body["default"])
 
     def test_solo_il_proprietario(self):
         with mock.patch.object(self.server_module, "is_admin", lambda: False):

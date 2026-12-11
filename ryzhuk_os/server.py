@@ -693,10 +693,11 @@ def _shell_catalog(_match, _body, _query):
         )
     except GateDenied as error:
         return {"error": str(error)}, 403
-    return {
-        "shells": [shell.as_dict() for shell in shells.catalog()],
-        "default": shells.resolve(None).id,
-    }
+    try:
+        default = shells.resolve(None).id  # solo un id presente nel catalogo
+    except shells.ShellError:
+        default = None
+    return {"shells": [shell.as_dict() for shell in shells.catalog()], "default": default}
 
 
 # ---------------------------------- selettore di percorso e dati grafica (T-102)

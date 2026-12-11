@@ -1,10 +1,16 @@
 """Catalogo delle shell presenti sull'host (spec ambienti-sessioni 6.1 a).
 
 Rileva le shell con `shutil.which` (iniettabile: i test usano un finto) e
-sceglie quella chiesta per id. Senza id vale il default di oggi,
+sceglie quella chiesta per id. Senza id vale il default di
 `terminal.default_shell()`: `COMSPEC` su Windows, `SHELL` o `/bin/bash` su
-POSIX. Non avvia nulla: dice solo quale comando lanciare, quale a capo mandare
-e come uscire.
+POSIX, ma solo se e' davvero presente. Non avvia nulla: dice solo quale comando
+lanciare, quale a capo mandare e come uscire.
+
+Sicurezza: `which` riceve solo percorsi assoluti, costruiti dalle cartelle
+assolute del PATH. Con un nome nudo, su Windows, cercherebbe prima nella
+cartella corrente (anche con `path=` su Python 3.10 e 3.11): un `pwsh.exe`
+piantato li' diventerebbe una shell legittima. Ogni risultato non assoluto
+si scarta comunque.
 """
 
 from __future__ import annotations
@@ -31,7 +37,6 @@ _LABELS = {
     "bash": "Bash",
     "zsh": "Zsh",
     "sh": "sh",
-    "default": "Shell di sistema",
 }
 
 # Le cartelle di sistema dove `bash.exe` e' il lanciatore di WSL, non Git Bash.
@@ -70,9 +75,64 @@ def _env(environ: Mapping[str, str] | None) -> Mapping[str, str]:
     return os.environ if environ is None else environ
 
 
+def _is_absolute(path: object, windows: bool) -> bool:
+    """Assoluto davvero: su Windows con unita' o UNC (`C:x` e `\\x` non lo sono)."""
+    if not isinstance(path, str) or not path:
+        return False
+    if windows:
+        drive, _rest = ntpath.splitdrive(path)
+        return bool(drive) and ntpath.isabs(path)
+    return posixpath.isabs(path)
+
+
+def _join(windows: bool, *parts: str) -> str:
+    return ntpath.join(*parts) if windows else posixpath.join(*parts)
+
+
+def _checked(which: Which, candidate: str, windows: bool) -> str | None:
+    """Il file se esiste; solo percorsi assoluti in entrata e in uscita."""
+    if not _is_absolute(candidate, windows):
+        return None
+    found = which(candidate)
+    return found if _is_absolute(found, windows) else None
+
+
+def _path_dirs(environ: Mapping[str, str], windows: bool) -> list[str]:
+    raw = environ.get("PATH") or environ.get("Path") or ""
+    folders: list[str] = []
+    for item in raw.split(";" if windows else ":"):
+        folder = item.strip().strip('"')
+        if _is_absolute(folder, windows) and folder not in folders:
+            folders.append(folder)
+    return folders
+
+
+def _search(which: Which, name: str, environ: Mapping[str, str], windows: bool) -> str | None:
+    """Come `which(name)`, ma solo nelle cartelle assolute del PATH."""
+    for folder in _path_dirs(environ, windows):
+        found = _checked(which, _join(windows, folder, name), windows)
+        if found:
+            return found
+    return None
+
+
 def _in_windows_system_dir(path: str) -> bool:
     folder = ntpath.basename(ntpath.dirname(path)).lower()
     return folder in _WINDOWS_SYSTEM_DIRS
+
+
+def _git_root(git: str) -> str | None:
+    """La cartella di Git for Windows da `Git\\cmd`, `Git\\bin` o `Git\\mingw64\\bin`."""
+    folder = ntpath.dirname(git)
+    if ntpath.basename(folder).lower() not in ("cmd", "bin"):
+        return None
+    root = ntpath.dirname(folder)
+    if ntpath.basename(folder).lower() == "bin" and ntpath.basename(root).lower() == "mingw64":
+        root = ntpath.dirname(root)
+    # `Git` o `PortableGit`: una cartella qualunque non porta a un bash qualunque.
+    if not ntpath.basename(root).lower().endswith("git"):
+        return None
+    return root
 
 
 def _git_bash(which: Which, environ: Mapping[str, str]) -> str | None:
@@ -85,19 +145,26 @@ def _git_bash(which: Which, environ: Mapping[str, str]) -> str | None:
     local = (environ.get("LOCALAPPDATA") or "").strip()
     if local:
         candidates.append(ntpath.join(local, "Programs", "Git", "bin", "bash.exe"))
-    # Risalendo da git.exe (`Git\cmd`, `Git\bin`, `Git\mingw64\bin`) si trova `Git\bin`.
-    git = which("git.exe") or which("git")
-    if git and not _in_windows_system_dir(git):
-        folder = ntpath.dirname(git)
-        for _ in range(3):
-            candidates.append(ntpath.join(folder, "bin", "bash.exe"))
-            parent = ntpath.dirname(folder)
-            if parent == folder:
-                break
-            folder = parent
+    git = _search(which, "git.exe", environ, True)
+    root = _git_root(git) if git else None
+    if root:
+        candidates.append(ntpath.join(root, "bin", "bash.exe"))
     for candidate in candidates:
-        found = which(candidate)
+        found = _checked(which, candidate, True)
         if found and not _in_windows_system_dir(found):
+            return found
+    return None
+
+
+def _cmd(which: Which, environ: Mapping[str, str]) -> str | None:
+    """`COMSPEC` se assoluto ed esistente, altrimenti `%SystemRoot%\\System32\\cmd.exe`."""
+    candidates = [(environ.get("COMSPEC") or "").strip()]
+    system_root = (environ.get("SystemRoot") or environ.get("SYSTEMROOT") or "").strip()
+    if system_root:
+        candidates.append(ntpath.join(system_root, "System32", "cmd.exe"))
+    for candidate in candidates:
+        found = _checked(which, candidate, True)
+        if found:
             return found
     return None
 
@@ -109,19 +176,26 @@ def _windows(which: Which, environ: Mapping[str, str]) -> list[ShellInfo]:
         if path:
             found.append(ShellInfo(shell_id, _LABELS[shell_id], (path, *extra), "\r"))
 
-    comspec = (environ.get("COMSPEC") or "").strip()
-    add("cmd", which(comspec) if comspec else which("cmd.exe"))
-    add("powershell", which("powershell.exe"), "-NoLogo")
-    add("pwsh", which("pwsh.exe"), "-NoLogo")
-    add("wsl", which("wsl.exe"))
+    add("cmd", _cmd(which, environ))
+    add("powershell", _search(which, "powershell.exe", environ, True), "-NoLogo")
+    add("pwsh", _search(which, "pwsh.exe", environ, True), "-NoLogo")
+    add("wsl", _search(which, "wsl.exe", environ, True))
     add("gitbash", _git_bash(which, environ))
     return found
 
 
-def _posix(which: Which) -> list[ShellInfo]:
+def _posix_preferred(environ: Mapping[str, str]) -> str:
+    """La shell di sistema come in `terminal.default_shell()`."""
+    return (environ.get("SHELL") or "").strip() or "/bin/bash"
+
+
+def _posix(which: Which, environ: Mapping[str, str]) -> list[ShellInfo]:
+    preferred = _posix_preferred(environ)
+    preferred_id = posixpath.basename(preferred)
     found: list[ShellInfo] = []
     for shell_id in _POSIX_IDS:
-        path = which(shell_id)
+        path = _checked(which, preferred, False) if shell_id == preferred_id else None
+        path = path or _search(which, shell_id, environ, False)
         if path:
             found.append(ShellInfo(shell_id, _LABELS[shell_id], (path,), "\n"))
     return found
@@ -136,18 +210,14 @@ def catalog(
     """Le shell presenti sull'host, nell'ordine fisso della piattaforma."""
     if _is_windows(os_name):
         return _windows(which, _env(environ))
-    return _posix(which)
+    return _posix(which, _env(environ))
 
 
-def _default(os_name: str | None, environ: Mapping[str, str]) -> ShellInfo:
-    """Lo stesso default di `terminal.default_shell()`, letto dall'ambiente dato."""
+def _default_id(os_name: str | None, environ: Mapping[str, str]) -> str:
     if _is_windows(os_name):
-        path = (environ.get("COMSPEC") or "").strip() or "cmd.exe"
-        return ShellInfo("cmd", _LABELS["cmd"], (path,), "\r")
-    path = (environ.get("SHELL") or "").strip() or "/bin/bash"
-    name = posixpath.basename(path)
-    shell_id = name if name in _POSIX_IDS else "default"
-    return ShellInfo(shell_id, _LABELS[shell_id], (path,), "\n")
+        return "cmd"
+    name = posixpath.basename(_posix_preferred(environ))
+    return name if name in _POSIX_IDS else "bash"
 
 
 def _present_text(found: list[ShellInfo]) -> str:
@@ -163,14 +233,21 @@ def resolve(
     os_name: str | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> ShellInfo:
-    """La shell scelta per id; senza id (o vuoto) il default dell'host."""
+    """La shell scelta per id; senza id (o vuoto) il default, se e' presente."""
     env = _env(environ)
+    found = catalog(which, os_name=os_name, environ=env)
     if shell_id is None or (isinstance(shell_id, str) and not shell_id.strip()):
-        return _default(os_name, env)
+        wanted = _default_id(os_name, env)
+        for shell in found:
+            if shell.id == wanted:
+                return shell
+        raise ShellError(
+            f"la shell predefinita ({wanted}) non e' presente su questo computer; "
+            f"{_present_text(found)}"
+        )
     if not isinstance(shell_id, str):
         raise ShellError("la shell va indicata con il suo nome, per esempio cmd o powershell")
     wanted = shell_id.strip().lower()
-    found = catalog(which, os_name=os_name, environ=env)
     for shell in found:
         if shell.id == wanted:
             return shell
