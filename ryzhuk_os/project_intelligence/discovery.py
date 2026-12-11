@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import fnmatch
+import os
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,43 +40,78 @@ def safe_relative_path(root: Path, candidate: Path) -> str:
         raise ProjectIntelligenceError("PI_FORBIDDEN", "path escapes project root") from exc
 
 
+def _inside(real_root: str, real_path: str) -> bool:
+    try:
+        return os.path.commonpath([real_root, real_path]) == real_root
+    except ValueError:  # unita' diverse su Windows
+        return False
+
+
 class ProjectScanner:
-    def __init__(self, max_file_bytes: int = 1_000_000) -> None:
+    """Inventario dei file con `os.walk` (spec Progetti 3.1 e 7.1, tappa PG2).
+
+    Le cartelle escluse si potano prima di entrarci; i collegamenti non si seguono e una
+    cartella il cui `realpath` esce dalla radice (junction su Windows) non si visita.
+    Oltre `max_files` file o `max_seconds` secondi l'inventario e' parziale e lo dice
+    (`partial`). `visited` elenca le cartelle visitate nell'ultima scansione.
+    """
+
+    def __init__(
+        self,
+        max_file_bytes: int = 1_000_000,
+        max_files: int = 200_000,
+        max_seconds: float = 120.0,
+    ) -> None:
         self.max_file_bytes = max_file_bytes
+        self.max_files = max_files
+        self.max_seconds = max_seconds
+        self.visited: list[str] = []
+        self.partial = False
 
     def scan(self, root: Path) -> tuple[InventoryEntry, ...]:
         root = root.resolve(strict=True)
+        real_root = os.path.realpath(root)
         patterns = self._patterns(root)
         found: list[InventoryEntry] = []
-        for candidate in sorted(root.rglob("*")):
-            if candidate.is_dir():
-                continue
-            try:
-                relative = safe_relative_path(root, candidate)
-            except ProjectIntelligenceError:
-                found.append(InventoryEntry(str(candidate), 0, "excluded", "symlink escapes root"))
-                continue
-            if self._excluded(relative, patterns):
-                found.append(InventoryEntry(relative, 0, "excluded", "ignore policy"))
-                continue
-            try:
-                size = candidate.stat().st_size
-                if size > self.max_file_bytes:
-                    found.append(
-                        InventoryEntry(relative, size, "excluded", "file exceeds size limit")
-                    )
-                    continue
-                raw = candidate.read_bytes()
-            except OSError:
-                found.append(InventoryEntry(relative, 0, "excluded", "unreadable"))
-                continue
-            if b"\x00" in raw:
-                found.append(InventoryEntry(relative, size, "excluded", "binary file"))
-            elif _SECRET.search(raw.decode("utf-8", "replace")):
-                found.append(InventoryEntry(relative, size, "excluded", "potential secret"))
-            else:
-                found.append(InventoryEntry(relative, size, "included"))
+        self.visited, self.partial = [], False
+        started = time.monotonic()
+        for current, dirs, files in os.walk(root, followlinks=False):
+            self.visited.append(current)
+            base = Path(current).relative_to(root).as_posix()
+            prefix = "" if base == "." else base + "/"
+            dirs[:] = [
+                name
+                for name in sorted(dirs)
+                if not self._excluded(prefix + name, patterns)
+                and not os.path.islink(os.path.join(current, name))
+                and _inside(real_root, os.path.realpath(os.path.join(current, name)))
+            ]
+            for name in sorted(files):
+                if len(found) >= self.max_files or time.monotonic() - started > self.max_seconds:
+                    self.partial = True
+                    return tuple(found)
+                found.append(self._entry(root, Path(current) / name, patterns))
         return tuple(found)
+
+    def _entry(self, root: Path, candidate: Path, patterns: tuple[str, ...]) -> InventoryEntry:
+        try:
+            relative = safe_relative_path(root, candidate)
+        except ProjectIntelligenceError:
+            return InventoryEntry(str(candidate), 0, "excluded", "symlink escapes root")
+        if self._excluded(relative, patterns):
+            return InventoryEntry(relative, 0, "excluded", "ignore policy")
+        try:
+            size = candidate.stat().st_size
+            if size > self.max_file_bytes:
+                return InventoryEntry(relative, size, "excluded", "file exceeds size limit")
+            raw = candidate.read_bytes()
+        except OSError:
+            return InventoryEntry(relative, 0, "excluded", "unreadable")
+        if b"\x00" in raw:
+            return InventoryEntry(relative, size, "excluded", "binary file")
+        if _SECRET.search(raw.decode("utf-8", "replace")):
+            return InventoryEntry(relative, size, "excluded", "potential secret")
+        return InventoryEntry(relative, size, "included")
 
     def _patterns(self, root: Path) -> tuple[str, ...]:
         out = list(_DEFAULT_EXCLUSIONS)

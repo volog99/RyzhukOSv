@@ -38,6 +38,7 @@ from .knowledge import Knowledge
 from .knowledge_graph import KnowledgeGraph
 from .ledger import open_ledger
 from .memory import Memories
+from .project_store import ProjectArchive
 from .security_state import SecurityState
 from .tool_catalog import ToolCatalog
 
@@ -676,6 +677,8 @@ class Store:
         self.contracts = ContractRepository(self._db, self._lock)
         self.workflow_store = WorkflowStore(self._db, self._lock)
         self.knowledge_graph = KnowledgeGraph(self._db, self._lock)
+        # PG2: archivio dei progetti noti (area «Progetti»), tabella `projects`.
+        self.project_archive = ProjectArchive(self._db, self._lock)
         # S05: Weave, programma esterno, e' un seme del catalogo: si scrive in
         # quarantena al primo uso (una volta per versione), non all'apertura;
         # senza il permesso `weave` resta comunque negato.
@@ -772,6 +775,10 @@ class Store:
     @property
     def closed(self) -> bool:
         return self._closed
+
+    def projects(self, include_archived: bool = False) -> list[dict]:
+        """I progetti dell'area «Progetti» (PG2), come dizionari della `ProjectCard`."""
+        return [c.to_dict() for c in self.project_archive.cards(include_archived)]
 
     def __enter__(self) -> "Store":
         return self
