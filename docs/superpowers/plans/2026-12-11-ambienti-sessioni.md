@@ -241,7 +241,7 @@ Windows, una sessione Claude Code e una Cline); retrospettiva in `docs/ottimizza
 |---|---|---|---|---|
 | AS0 | #69 | PR aperta | | |
 | AS1 | | da fare (attende PG2) | | |
-| AS-T1 | | da fare | | |
+| AS-T1 | #71 | PR aperta | | |
 | AS2 | | da fare | | |
 | AS3 | | da fare (attende S16a) | | |
 | AS3b | | da fare | | |
