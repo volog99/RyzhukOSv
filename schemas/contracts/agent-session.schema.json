@@ -73,7 +73,8 @@
         "stopped",
         "failed",
         "resumable",
-        "closed"
+        "closed",
+        "quota_esaurita"
       ]
     },
     "pauseMode": {

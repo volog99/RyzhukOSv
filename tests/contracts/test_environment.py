@@ -157,10 +157,10 @@ def test_porte_fuori_intervallo():
 
 
 ATTESE = {
-    EnvState.CREATING: {EnvState.READY},
+    EnvState.CREATING: {EnvState.READY, EnvState.BROKEN},
     EnvState.READY: {EnvState.IN_USE, EnvState.BROKEN, EnvState.ARCHIVED},
     EnvState.IN_USE: {EnvState.READY, EnvState.BROKEN},
-    EnvState.BROKEN: set(),
+    EnvState.BROKEN: {EnvState.ARCHIVED},
     EnvState.ARCHIVED: {EnvState.DELETED},
     EnvState.DELETED: set(),
 }

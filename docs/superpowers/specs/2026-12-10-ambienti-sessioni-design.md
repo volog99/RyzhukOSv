@@ -77,10 +77,12 @@ euro. `cost` della sessione è cumulativo: nel registro si scrive solo il **delt
 Stati e transizioni (tabella nel codice; ogni passaggio fuori tabella alza errore):
 
 ```
-Ambiente:  creating -> ready <-> in_use ; ready|in_use -> broken ; ready -> archived -> deleted
+Ambiente:  creating -> ready <-> in_use ; creating|ready|in_use -> broken ; ready|broken -> archived -> deleted
            (deleted solo da archived, con ok del capo; in_use non si cancella)
-Sessione:  queued -> starting -> running <-> paused(turn) ; running <-> frozen ;
-           running|paused|frozen -> stopping -> stopped ; running -> failed ;
+Sessione:  queued -> starting -> running <-> paused(turn) ; running <-> frozen ; paused -> queued ;
+           running|paused|frozen -> stopping -> stopped ; starting|running -> failed ; queued -> closed ;
+           starting|running -> quota_esaurita (R8, sezione 8) ; quota_esaurita -> stopping|closed se esiste la coppia di ripiego (vale solo per la scelta automatica del gestore, R8; Ferma/Chiudi del capo e il freno generale -> stopping|closed sono sempre ammessi) ;
+           quota_esaurita -> queued all'orario di riprendi_dopo, solo senza ripiego (si attende il rinnovo della quota) ;
            stopped|failed -> resumable (nativa se native_session_id, altrimenti di riserva, sezione 7) -> queued ; stopped|failed -> closed
 ```
 
