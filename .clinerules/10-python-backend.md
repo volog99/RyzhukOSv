@@ -13,4 +13,5 @@ paths:
 - External services use adapters and test fakes; unit tests never require live network or paid model calls.
 - Side effects must be idempotent or guarded by durable operation IDs.
 - Secrets are referenced by ID and redacted from prompts, logs, API responses and fixtures.
-- Run the current task's targeted pytest first; run Ruff and mypy at the plan gate.
+- Run the current task's targeted pytest first, then Ruff on touched files. mypy runs only in CI; read its result
+  with `scripts/rossi-ci.sh <pr>`.

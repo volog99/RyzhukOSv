@@ -6,6 +6,17 @@ from ryzhuk_os.recovery_controller import RecoveryController
 from ryzhuk_os.recovery_metrics import RecoveryMetrics
 
 
+def _cycle(score, model, *, verified=False):
+    # Same shape as AgentCycle: status, result and stages are read by the controller.
+    return SimpleNamespace(
+        status="succeeded",
+        score=score,
+        result={"verified": True} if verified else {},
+        stages=[],
+        proposal=SimpleNamespace(context={}, model_id=model, risk_level="low"),
+    )
+
+
 def test_recovery_controller_reuses_before_escalation():
     class Runtime:
         def __init__(self):
@@ -33,13 +44,13 @@ def test_recovery_controller_reuses_before_escalation():
 
         def execute(self, *_args, **_kwargs):
             self.calls.append("execute")
-            return SimpleNamespace(score=0.9, proposal=SimpleNamespace(context={}, model_id="m"))
+            return _cycle(0.9, "m", verified=True)
 
         def provider_for_model(self, _):
             return "provider"
 
     runtime = Runtime()
-    cycle = SimpleNamespace(score=0.2, proposal=SimpleNamespace(context={}, model_id="m"))
+    cycle = _cycle(0.2, "m")
     out = RecoveryController(runtime, max_attempts=3).recover(
         "parent",
         cycle,
@@ -91,13 +102,14 @@ def test_recovery_controller_escalates_after_one_insufficient_reuse():
 
         def execute(self, work_order_id, adapter):
             self.calls.append(("execute", work_order_id))
-            return SimpleNamespace(
-                score=0.95 if work_order_id == "child" else 0.4,
-                proposal=SimpleNamespace(context={}, model_id="m2"),
+            # The first continuation is insufficient, the escalated run passes.
+            first = sum(
+                1 for call in self.calls if isinstance(call, tuple) and call[0] == "execute"
             )
+            return _cycle(0.4 if first == 1 else 0.95, "m2", verified=True)
 
     runtime = Runtime()
-    cycle = SimpleNamespace(score=0.2, proposal=SimpleNamespace(context={}, model_id="m1"))
+    cycle = _cycle(0.2, "m1")
     out = RecoveryController(runtime, max_attempts=2).recover(
         "parent",
         cycle,

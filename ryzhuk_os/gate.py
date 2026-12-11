@@ -33,14 +33,21 @@ class Denied(Exception):
 class Request:
     """Una richiesta di permesso in attesa di una persona."""
 
-    def __init__(self, agent: dict, key: str, detail: str) -> None:
+    def __init__(
+        self, agent: dict, key: str, detail: str, record: str | None = None, tag: str = ""
+    ) -> None:
         self.id = uuid.uuid4().hex[:12]
         self.agent_id = agent.get("id", "")
         self.agent_name = agent.get("name", "")
         self.key = key
         self.detail = detail
+        # cio' che va nel registro firmato, se diverso da cio' che vede il capo (S16b)
+        self.record = detail if record is None else record
+        self.tag = str(tag or "")
         self.asked_at = time.time()
         self.answered: bool | None = None
+        self.claimed = False  # una risposta (o il ritiro) l'ha gia' presa
+        self.closed = False  # `ask` ha letto la decisione: non cambia piu'
         self.event = threading.Event()
 
     def as_dict(self) -> dict:
@@ -58,6 +65,9 @@ class Request:
 
 class Gate:
     """I permessi applicati, non solo dichiarati."""
+
+    # quanto `ask`, scaduto il tempo, aspetta una risposta gia' in scrittura nel registro
+    ANSWER_GRACE = 30.0
 
     def __init__(self, store, publish) -> None:
         self.store = store
@@ -132,6 +142,8 @@ class Gate:
         subkey: str = "",
         alert_detail: str | None = None,
         actor: str = "",
+        record_detail: str | None = None,
+        tag: str = "",
     ) -> None:
         """Lascia passare, oppure alza Denied con il motivo. Scrive sempre.
 
@@ -139,9 +151,13 @@ class Gate:
         `permessiDettaglio` con `chiave:sottotasto` (es. `comandi:ls`) che
         vince sullo stato della capacita' intera. `alert_detail`, se dato,
         sostituisce `detail` solo nell'avviso che esce dalla macchina
-        (webhook, ntfy): plancia e registro vedono sempre `detail`. `actor`, se dato,
-        e' l'attore delle righe nel registro firmato (vuoto: «agente», come prima).
+        (webhook, ntfy): la plancia vede sempre `detail`. `record_detail`, se dato,
+        sostituisce `detail` nel registro firmato (S16b: il capo vede il comando intero,
+        il registro quello senza chiavi). `actor`, se dato, e' l'attore delle righe nel
+        registro (vuoto: «agente», come prima). `tag` lega la richiesta a una corsa, per
+        ritirarla con `withdraw` quando la corsa finisce.
         """
+        record = detail if record_detail is None else record_detail
         state = self.allows(agent, key)
         if subkey:
             granular = (agent.get("params") or {}).get("permessiDettaglio") or {}
@@ -152,7 +168,7 @@ class Gate:
         label = capability.label if capability else key
 
         if state == permissions.ON:
-            self.store.note_action(key, "fatto", agent, detail, actor=actor)
+            self.store.note_action(key, "fatto", agent, record, actor=actor)
             return
 
         if state == permissions.OFF:
@@ -161,24 +177,36 @@ class Gate:
                 if capability and not capability.ready
                 else "il permesso e' spento nel pannello"
             )
-            self.store.note_action(key, "rifiutato", agent, detail, why, actor=actor)
+            self.store.note_action(key, "rifiutato", agent, record, why, actor=actor)
             raise Denied(f"«{label}» non e' concesso: {why}")
 
-        if alert_detail is None:
-            approved = self.ask(agent, key, detail)
-        else:
-            approved = self.ask(agent, key, detail, alert_detail=alert_detail)
+        extra: dict = {}
+        if alert_detail is not None:
+            extra["alert_detail"] = alert_detail
+        if record_detail is not None:
+            extra["record_detail"] = record_detail
+        if tag:
+            extra["tag"] = tag
+        approved = self.ask(agent, key, detail, **extra)
         if not approved:
             self.store.note_action(
-                key, "negato", agent, detail, "nessuna approvazione", actor=actor
+                key, "negato", agent, record, "nessuna approvazione", actor=actor
             )
             raise Denied(f"«{label}» richiedeva un'approvazione che non e' arrivata")
-        self.store.note_action(key, "approvato", agent, detail, actor=actor)
+        self.store.note_action(key, "approvato", agent, record, actor=actor)
 
-    def ask(self, agent: dict, key: str, detail: str, alert_detail: str | None = None) -> bool:
+    def ask(
+        self,
+        agent: dict,
+        key: str,
+        detail: str,
+        alert_detail: str | None = None,
+        record_detail: str | None = None,
+        tag: str = "",
+    ) -> bool:
         """Chiede a una persona e aspetta. Il silenzio e' un no."""
         outside = detail if alert_detail is None else alert_detail
-        request = Request(agent, key, detail)
+        request = Request(agent, key, detail, record_detail, tag)
         with self._lock:
             self.pending[request.id] = request
         self.publish({"kind": "approvalNeeded", "request": request.as_dict()})
@@ -195,23 +223,69 @@ class Gate:
         request.event.wait(timeout=max(5.0, seconds))
         with self._lock:
             self.pending.pop(request.id, None)
-        self.publish(
-            {
-                "kind": "approvalDone",
-                "requestId": request.id,
-                "approved": bool(request.answered),
-            }
-        )
-        return bool(request.answered)
+            # scaduto il tempo, nessuna risposta puo' piu' arrivare; una gia' presa si aspetta
+            answering = request.claimed and not request.event.is_set()
+            request.claimed = True
+        if answering:
+            request.event.wait(timeout=self.ANSWER_GRACE)
+        with self._lock:
+            # da qui la decisione e' presa: una risposta che arriva dopo non la cambia
+            request.closed = True
+            approved = bool(request.answered)
+        self.publish({"kind": "approvalDone", "requestId": request.id, "approved": approved})
+        return approved
 
     def answer(self, request_id: str, approved: bool) -> dict:
+        """La risposta del capo: vale una volta sola e resta nel registro firmato (S16b).
+
+        Prima il registro, poi lo sblocco di `check`: l'ordine delle righe resta
+        risposta -> esito, e una risposta che non si riesce a scrivere vale un no.
+        La scrittura e' fuori dal lock (SQLite puo' essere lento); la richiesta e' gia'
+        presa, quindi una seconda risposta o un ritiro non la toccano.
+        """
         with self._lock:
-            request = self.pending.get(request_id)
-        if not request:
-            return {"error": "richiesta sconosciuta o gia' scaduta"}
-        request.answered = approved
+            request = self.pending.get(str(request_id or ""))
+            if request is None or request.claimed or request.event.is_set():
+                return {"error": "richiesta sconosciuta, gia' risolta o scaduta"}
+            request.claimed = True
+        try:
+            self.store.note_action(
+                request.key,
+                "approvato dal capo" if approved else "negato dal capo",
+                {"id": request.agent_id, "name": request.agent_name},
+                request.record,
+                f"risposta alla richiesta {request.id}",
+                actor="operatore",
+            )
+        except Exception:  # noqa: BLE001 - senza la riga nel registro l'azione non parte
+            with self._lock:
+                request.answered = False
+            request.event.set()
+            return {"error": "la risposta non si e' potuta scrivere nel registro: azione negata"}
+        with self._lock:
+            # `ask` puo' aver gia' chiuso con un no mentre si scriveva: vale quello
+            late = request.closed
+            if not late:
+                request.answered = bool(approved)
         request.event.set()
-        return {"answered": request_id, "approved": approved}
+        if late:
+            return {"error": "la richiesta era gia' scaduta mentre si scriveva: azione negata"}
+        return {"answered": request.id, "approved": bool(approved)}
+
+    def withdraw(self, tag: str) -> int:
+        """Ritira le richieste ancora in attesa di una corsa finita: ognuna vale un no."""
+        tag = str(tag or "")
+        if not tag:
+            return 0
+        with self._lock:
+            found = [r for r in self.pending.values() if r.tag == tag and not r.claimed]
+            for request in found:
+                request.claimed = True
+                request.answered = False
+                self.pending.pop(request.id, None)
+        for request in found:
+            request.event.set()
+        return len(found)
 
     def waiting(self) -> list[dict]:
         with self._lock:

@@ -85,6 +85,7 @@ class Ledger:
         self._size = self.path.stat().st_size if self.path.exists() else 0
         self._costs: list[tuple[float, float]] = []
         self._cost_ids: set[str] = set()
+        self._task_costs: dict[str, float] = {}
         self._costs_offset = 0
 
     # -- chiave --------------------------------------------------------
@@ -234,13 +235,26 @@ class Ledger:
             self._scan_costs()
             return bool(entry_id) and str(entry_id)[:64] in self._cost_ids
 
+    def spent_on_task(self, task_id: str) -> float:
+        """Dollari delle voci di costo di quell'incarico (S20: la ripresa legge qui)."""
+        key = str(task_id or "")[:64]
+        if not key:
+            return 0.0
+        with self._lock:
+            self._scan_costs()
+            return round(self._task_costs.get(key, 0.0), 6)
+
+    def _forget_costs(self) -> None:
+        self._costs, self._cost_ids, self._costs_offset = [], set(), 0
+        self._task_costs = {}
+
     def _scan_costs(self) -> None:
         if not self.path.exists():
-            self._costs, self._cost_ids, self._costs_offset = [], set(), 0
+            self._forget_costs()
             return
         size = self.path.stat().st_size
         if size < self._costs_offset:
-            self._costs, self._cost_ids, self._costs_offset = [], set(), 0
+            self._forget_costs()
         if size == self._costs_offset:
             return
         with self.path.open("rb") as handle:
@@ -255,9 +269,12 @@ class Ledger:
                 if row.get("action") != COST_ACTION:
                     continue
                 detail = json.loads(row.get("detail") or "{}")
-                usd = float(detail.get("usd") or 0)
-                self._costs.append((float(row.get("at") or 0), max(0.0, usd)))
+                usd = max(0.0, float(detail.get("usd") or 0))
+                self._costs.append((float(row.get("at") or 0), usd))
                 self._cost_ids.add(str(detail.get("id") or ""))
+                task = str(detail.get("task") or "")
+                if task:
+                    self._task_costs[task] = self._task_costs.get(task, 0.0) + usd
             except (ValueError, TypeError, AttributeError):
                 continue
         self._costs_offset += end
