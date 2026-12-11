@@ -2022,12 +2022,12 @@ def _ledger_verify(_match, _body, _query):
 
 
 def _own_agent_rows(rows: list[dict]) -> list[dict]:
-    """Per l'operatore solo le righe dei suoi agenti (non quelli condivisi); tutto all'amministratore."""
+    """Per l'operatore solo le righe degli agenti che vede (suoi e condivisi); tutto all'amministratore."""
     owner = visible_owner()
     if owner is None:
         return rows
-    mine = {a["id"] for a in STORE.agents(owner=owner) if a.get("owner") == owner}
-    return [row for row in rows if row.get("agentId") in mine]
+    visible = {a["id"] for a in STORE.agents(owner=owner)}
+    return [row for row in rows if row.get("agentId") in visible]
 
 
 @route("GET", "/api/panel")
@@ -3581,6 +3581,8 @@ def _otel_traces(_match, _body, _query):
 
 @route("POST", "/api/otel/export")
 def _otel_export(_match, body, _query):
+    if not is_admin():
+        return {"error": "solo l'amministratore esporta le tracce"}, 403
     endpoint = ((body or {}).get("endpoint") or "").strip()
     if not endpoint:
         return {"error": "serve un endpoint OTLP (es. http://localhost:4318)"}, 400
