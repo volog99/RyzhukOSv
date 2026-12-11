@@ -52,6 +52,7 @@ class ContractRepository:
         self._db = db
         self._lock = lock
         self._transaction_state = threading.local()
+        self._workflow_store: Any = None
         with self._lock:
             if self._db.row_factory is None:
                 self._db.row_factory = sqlite3.Row
@@ -60,6 +61,16 @@ class ContractRepository:
 
     def shares_storage(self, db: sqlite3.Connection, lock: Any) -> bool:
         return self._db is db and self._lock is lock
+
+    def workflow_store(self) -> Any:
+        """Il WorkflowStore sulla stessa connessione e lo stesso lock (per `WorkflowEngine`)."""
+        cached = self._workflow_store
+        if cached is None:
+            from .durable import WorkflowStore
+
+            cached = WorkflowStore(self._db, self._lock)
+            self._workflow_store = cached
+        return cached
 
     def _access(self):
         return nullcontext() if getattr(self._transaction_state, "active", False) else self._lock
