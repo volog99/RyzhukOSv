@@ -1,0 +1,149 @@
+"""MZ0a, criterio 3: dichiarazione ed esito validi contro lo schema, nessun
+import dei moduli autorevoli; un plugin che usa `ctx.store` o `set_flag` fallisce."""
+
+import importlib
+import json
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import jsonschema
+from ryzhuk_os.motore import registro as registro_mod
+from ryzhuk_os.motore.controllo import problemi_plugin, problemi_sorgente
+from ryzhuk_os.motore.protocollo import PORTE, Contesto, PortaNonDisponibile
+from ryzhuk_os.motore.registro import FLAG_NUCLEO, PluginRifiutato, Registro
+
+from ryzhuk_os import feature_flags
+from tests.fakes.motore_plugin_buono import FLAG, PluginBuono
+from tests.fakes.motore_plugin_set_flag import PluginSetFlag
+from tests.fakes.motore_plugin_store import PluginStore
+
+SCHEMAS = Path(__file__).resolve().parents[2] / "schemas" / "contracts"
+
+
+def validator(nome):
+    schema = json.loads((SCHEMAS / nome).read_text(encoding="utf-8"))
+    return jsonschema.Draft202012Validator(schema)
+
+
+def carica(voce):
+    modulo, classe = voce[0].split(":")
+    return getattr(importlib.import_module(modulo), classe)()
+
+
+class PluginDelRegistroTest(unittest.TestCase):
+    def test_ogni_plugin_predefinito_rispetta_il_contratto(self):
+        dichiarazioni = validator("motore-dichiarazione.schema.json")
+        for voce in registro_mod.PREDEFINITI:
+            with self.subTest(plugin=voce[0]):
+                plugin = carica(voce)
+                self.assertEqual(problemi_plugin(plugin), [])
+                dichiarazioni.validate(plugin.dichiara().to_dict())
+
+    def test_plugin_finto_pulito_rispetta_il_contratto(self):
+        plugin = PluginBuono()
+        self.assertEqual(problemi_plugin(plugin), [])
+        validator("motore-dichiarazione.schema.json").validate(plugin.dichiara().to_dict())
+        esito = plugin.esegui(Contesto(leggi_soglia=lambda c: 2, ledger=lambda e, **d: None))
+        validator("motore-esito.schema.json").validate(esito.to_dict())
+
+
+class PluginCheEscono(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.dict(feature_flags.DEFAULTS, {FLAG: False})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.registro = Registro(lambda nome: nome in {FLAG_NUCLEO, FLAG})
+
+    def test_plugin_che_usa_ctx_store_fallisce(self):
+        problemi = problemi_plugin(PluginStore())
+        self.assertTrue(any("store" in p for p in problemi), problemi)
+        with self.assertRaises(PluginRifiutato):
+            self.registro.register(PluginStore(), FLAG)
+
+    def test_plugin_che_usa_set_flag_fallisce(self):
+        problemi = problemi_plugin(PluginSetFlag())
+        self.assertTrue(any("feature_flags" in p for p in problemi), problemi)
+        with self.assertRaises(PluginRifiutato):
+            self.registro.register(PluginSetFlag(), FLAG)
+
+    def test_a_runtime_il_contesto_non_ha_lo_store(self):
+        ctx = Contesto()
+        for nome in ("store", "set_flag", "setting", "set_setting", "credentials"):
+            with self.subTest(nome=nome), self.assertRaises(AttributeError):
+                getattr(ctx, nome)
+        with self.assertRaises(AttributeError):
+            ctx.store = object()
+
+
+class ContestoTest(unittest.TestCase):
+    def test_porte_sconosciute_rifiutate(self):
+        with self.assertRaises(ValueError):
+            Contesto(store=object())
+
+    def test_porta_mancante(self):
+        with self.assertRaises(PortaNonDisponibile):
+            Contesto().leggi_soglia("motore.giri_revisione_max")
+
+    def test_soglie_solo_del_motore(self):
+        ctx = Contesto(leggi_soglia=lambda chiave: 10)
+        self.assertEqual(ctx.leggi_soglia("motore.giri_revisione_max"), 10)
+        for chiave in ("governor.monthly_cap_eur", "flag.motore_progetto", ""):
+            with self.subTest(chiave=chiave), self.assertRaises(ValueError):
+                ctx.leggi_soglia(chiave)
+
+    def test_ledger_solo_scrittura(self):
+        ctx = Contesto(ledger=lambda evento, **dettagli: "riga-segreta")
+        self.assertIsNone(ctx.ledger("x", a=1))
+
+    def test_segreto_e_un_riferimento(self):
+        ctx = Contesto(chiedi_segreto=lambda nome: "rif:" + nome)
+        self.assertEqual(ctx.chiedi_segreto("github"), "rif:github")
+        with self.assertRaises(ValueError):
+            ctx.chiedi_segreto("")
+
+    def test_ogni_porta_e_un_metodo(self):
+        for porta in PORTE:
+            with self.subTest(porta=porta):
+                self.assertTrue(callable(getattr(Contesto, porta)))
+
+
+class ScansioneSorgenteTest(unittest.TestCase):
+    VIETATI = {
+        "permissions": "import ryzhuk_os.permissions\n",
+        "gate": "from ryzhuk_os import gate\n",
+        "store": "from ...store import Store\n",
+        "ledger": "from ryzhuk_os.ledger import Ledger\n",
+        "vault": "import ryzhuk_os.vault as v\n",
+        "subprocess": "import subprocess\n",
+        "importlib": "import importlib\n",
+        "getattr ctx": "def esegui(self, ctx):\n    return getattr(ctx, 'store')\n",
+        "porta ignota": "def esegui(self, ctx):\n    return ctx._porte\n",
+        "__import__": "x = __import__('os')\n",
+        "set_setting": "def f(s):\n    s.set_setting('a', 1)\n",
+    }
+    AMMESSI = (
+        "from ryzhuk_os.contracts.motore import Esito\n",
+        "from ryzhuk_os.motore.protocollo import Contesto\n",
+        "from ..protocollo import Contesto\n",
+        "import json\nimport re\n",
+        "def esegui(self, ctx):\n    return ctx.egress('testo', 'github')\n",
+    )
+
+    def test_vietati(self):
+        for nome, sorgente in self.VIETATI.items():
+            with self.subTest(caso=nome):
+                self.assertNotEqual(problemi_sorgente(sorgente), [])
+
+    def test_ammessi(self):
+        for sorgente in self.AMMESSI:
+            with self.subTest(sorgente=sorgente):
+                self.assertEqual(problemi_sorgente(sorgente), [])
+
+    def test_sorgente_vuoto_o_rotto(self):
+        self.assertEqual(problemi_sorgente(""), [])
+        self.assertNotEqual(problemi_sorgente("def ("), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
