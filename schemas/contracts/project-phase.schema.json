@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.project_phase",
+  "title": "Fase di un progetto",
+  "description": "Forma su filo di `ProjectPhaseState` (spec plancia e squadra, sezione 6bis), da `ryzhuk_os/contracts/project.py`. Sta nel payload dei checkpoint del work order radice (`payload[\"project_phase\"]`). `documents` tiene l'impronta del documento attuale di ogni porta (idea, spec, prodotto), `approvals` l'impronta che il capo ha approvato: l'ok vale solo se le due coincidono.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "projectId",
+    "phase",
+    "documents",
+    "approvals",
+    "schemaVersion"
+  ],
+  "properties": {
+    "projectId": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "phase": {
+      "enum": [
+        "request",
+        "idea",
+        "spec",
+        "plan",
+        "execute",
+        "verify",
+        "deliver"
+      ]
+    },
+    "documents": {
+      "$ref": "#/$defs/impronte"
+    },
+    "approvals": {
+      "$ref": "#/$defs/impronte"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "$defs": {
+    "impronte": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "idea",
+          "spec",
+          "product"
+        ]
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      }
+    }
+  }
+}
