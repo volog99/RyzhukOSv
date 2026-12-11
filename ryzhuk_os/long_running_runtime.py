@@ -110,6 +110,66 @@ class ResumePacket:
     state_hash: str
     completed: tuple[str, ...] = ()
 
+    def to_dict(self) -> dict[str, object]:
+        """Forma JSON del pacchetto, per farlo viaggiare nella coda durevole (MZ4d)."""
+        data = asdict(self)
+        for key, value in data.items():
+            if isinstance(value, tuple):
+                data[key] = list(value)
+        return data
+
+    @classmethod
+    def from_dict(cls, data: object) -> "ResumePacket":
+        """Ricostruisce il pacchetto; campi mancanti, vuoti o rotti diventano vuoti."""
+        raw = data if isinstance(data, dict) else {}
+
+        def text(key: str) -> str:
+            value = raw.get(key)
+            return value if isinstance(value, str) else ""
+
+        def number(key: str) -> int:
+            value = raw.get(key)
+            return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+        def texts(key: str) -> tuple[str, ...]:
+            value = raw.get(key)
+            if not isinstance(value, (list, tuple)):
+                return ()
+            return tuple(item for item in value if isinstance(item, str))
+
+        facts = []
+        items = raw.get("durable_facts")
+        for item in items if isinstance(items, (list, tuple)) else ():
+            if not isinstance(item, dict):
+                continue
+            confidence = item.get("confidence")
+            expires = item.get("expires_at")
+            facts.append(
+                DurableFact(
+                    key=str(item.get("key") or ""),
+                    value=str(item.get("value") or ""),
+                    source_ref=str(item.get("source_ref") or ""),
+                    confidence=float(confidence) if isinstance(confidence, (int, float)) else 1.0,
+                    expires_at=float(expires) if isinstance(expires, (int, float)) else None,
+                )
+            )
+        return cls(
+            mission_id=text("mission_id"),
+            work_order_id=text("work_order_id"),
+            objective=text("objective"),
+            resume_from_sequence=number("resume_from_sequence"),
+            state=text("state"),
+            next_actions=texts("next_actions"),
+            durable_facts=tuple(facts),
+            artifact_refs=texts("artifact_refs"),
+            context_refs=texts("context_refs"),
+            blockers=texts("blockers"),
+            compact_summary=text("compact_summary"),
+            prior_token_spent=number("prior_token_spent"),
+            state_hash=text("state_hash"),
+            completed=texts("completed"),
+        )
+
 
 class InMemoryCheckpointStore:
     """Reference store; production persistence can implement the same protocol."""

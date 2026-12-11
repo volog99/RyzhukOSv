@@ -878,6 +878,13 @@ def resume(store, hub, publish, mission_id: str, limits: Limits | None = None) -
     boss = next((a for a in store.agents() if a["name"] == row["boss"] and a["enabled"]), None)
     if not boss:
         return {"error": f"il capo «{row['boss']}» non esiste piu' o e' spento"}
+    # MZ4d: col freno tirato, il capo in pausa o il tetto raggiunto la missione non riparte.
+    gate = getattr(hub, "gate", None)
+    if gate is not None:
+        allowed, why = gate.may_start(boss)
+        if not allowed:
+            store.note_action("missione", "rifiutato", boss, "ripresa " + mission_id, why)
+            return {"error": why}
     mission = Mission(
         store,
         hub,
@@ -889,7 +896,17 @@ def resume(store, hub, publish, mission_id: str, limits: Limits | None = None) -
         resumed=True,
         work_order_id=mission_id,
     )
-    threading.Thread(target=mission.run, daemon=True).start()
+    # La prenotazione precede il filo: due riprese ravvicinate non ne avviano due.
+    with ACTIVE_LOCK:
+        if mission_id in ACTIVE:
+            return {"error": "questa missione sta gia' girando"}
+        ACTIVE.add(mission_id)
+    try:
+        threading.Thread(target=mission.run, daemon=True).start()
+    except BaseException:
+        with ACTIVE_LOCK:
+            ACTIVE.discard(mission_id)
+        raise
     return {
         "missionId": mission.id,
         "thread": mission.thread,
