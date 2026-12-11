@@ -30,12 +30,16 @@ from pathlib import Path
 
 
 def _carica(nome: str):
-    """Modulo vicino caricato per percorso: con `-I` la cartella dell'hook non è negli import."""
-    spec = importlib.util.spec_from_file_location(nome, Path(__file__).with_name(f"{nome}.py"))
-    assert spec and spec.loader
-    modulo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(modulo)
-    return modulo
+    """Modulo vicino caricato per percorso (con `-I` la cartella dell'hook non è negli import); None se è guasto,
+    così le regole di questo file restano attive."""
+    try:
+        spec = importlib.util.spec_from_file_location(nome, Path(__file__).with_name(f"{nome}.py"))
+        assert spec and spec.loader
+        modulo = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(modulo)
+        return modulo
+    except Exception:
+        return None
 
 
 pesanti = _carica("comandi_pesanti")
@@ -102,7 +106,8 @@ def links_in_worktree(command: str, cwd: str = "") -> bool:
 
 def problems(command: str, cwd: str = "", shell: str = "Bash") -> list[str]:
     found = [LINK_PROBLEM] if links_in_worktree(command, cwd) else []
-    found += pesanti.problemi(command, cwd)
+    if pesanti is not None:
+        found += pesanti.problemi(command, cwd)
     if shell == "PowerShell":
         return found
     bare = structure(command)
@@ -116,11 +121,15 @@ def main() -> int:
         command = payload["tool_input"]["command"]
         cwd = str(payload.get("cwd") or "")
         found = problems(command, cwd, str(payload.get("tool_name") or "Bash"))
+    except Exception:  # un guasto dell'hook non ferma il lavoro
+        return 0
+    livello, testo = "", ""
+    try:  # un guasto dei limiti spegne solo i limiti, mai le regole sopra (--no-verify, pr-*.md, collegamenti)
         livello, testo = limiti.stato(payload)
         if livello == "chiusura" and not pesanti.solo_chiusura(command):
             found.append(testo)
-    except Exception:  # un guasto dell'hook non ferma il lavoro
-        return 0
+    except Exception:
+        livello = ""
     if not found:
         if livello == "avviso":
             sys.stdout.write(limiti.avviso_json(testo))

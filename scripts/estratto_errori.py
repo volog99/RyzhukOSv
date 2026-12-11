@@ -9,6 +9,7 @@ Uso: python -I scripts/estratto_errori.py              rigenera l'estratto
 """
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -23,14 +24,18 @@ _spec.loader.exec_module(_controlla)
 UTILI = ("Medio", "Grave", "Critico")
 INTESTAZIONE = (
     "# Regole dagli errori (estratto)\n\n"
-    "Generato da `scripts/estratto_errori.py` da `errori.md`: non si modifica a mano. Solo le regole di gravità "
-    "Medio, Grave e Critico; il racconto di un errore si cerca nel registro con `grep -n '^| <numero> |'`.\n\n"
+    "Generato da `scripts/estratto_errori.py` da `errori.md` e dagli `errori-<tappa>.md` non ancora riuniti "
+    "(numero `<tappa>-<n>`): non si modifica a mano. Solo le regole di gravità Medio, Grave e Critico, senza "
+    "quelle superate; il racconto di un errore si cerca nel registro con `grep -n '^| <numero> |'`.\n\n"
 )
 
 
-def estratto(registro: str) -> str:
-    righe = []
-    for line in registro.splitlines():
+_SUPERA = re.compile(r"\b[Ss]upera (?:le voci |la voce )?(\d+(?:(?:,\s*|\s+e\s+)\d+)*)")
+
+
+def _voci(testo: str) -> list[tuple[str, str, str]]:
+    voci = []
+    for line in testo.splitlines():
         if not line.lstrip().startswith("|"):
             continue
         cols = _controlla.cells(line)
@@ -38,14 +43,33 @@ def estratto(registro: str) -> str:
             continue
         numero, _, gravita, _, regola = cols
         if gravita in UTILI and regola:
-            righe.append(f"- {numero} [{gravita}] {regola}")
+            voci.append((numero, gravita, regola))
+    return voci
+
+
+def estratto(registro: str, tappe: dict[str, str] | None = None) -> str:
+    """Regole utili del registro e dei file `errori-<tappa>.md` non ancora riuniti; una voce di tappa che dice
+    «Supera le voci 24, 70 e 93» toglie quelle regole del registro dall'estratto (il registro non si tocca)."""
+    aggiunte = [
+        (f"{t}-{n}", g, r) for t, testo in sorted((tappe or {}).items()) for n, g, r in _voci(testo)
+    ]
+    superate = {
+        n
+        for _, _, r in aggiunte
+        for m in _SUPERA.finditer(r)
+        for n in re.findall(r"\d+", m.group(1))
+    }
+    righe = [f"- {n} [{g}] {r}" for n, g, r in _voci(registro) + aggiunte if n not in superate]
     return INTESTAZIONE + "\n".join(righe) + "\n"
 
 
 def main(argv: list[str], folder: Path = FOLDER) -> int:
     registro = folder / "errori.md"
     uscita = folder / "regole-errori.md"
-    atteso = estratto(registro.read_text(encoding="utf-8") if registro.exists() else "")
+    tappe = {
+        p.stem[len("errori-") :]: p.read_text(encoding="utf-8") for p in folder.glob("errori-*.md")
+    }
+    atteso = estratto(registro.read_text(encoding="utf-8") if registro.exists() else "", tappe)
     if "--controlla" in argv:
         attuale = uscita.read_text(encoding="utf-8") if uscita.exists() else ""
         if attuale != atteso:

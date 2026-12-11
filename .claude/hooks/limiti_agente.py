@@ -28,6 +28,28 @@ AVVISO = (
 )
 
 
+BLOCCATI = {
+    "esecutore-tappa"
+}  # gli altri subagent lavorano in sola lettura: al limite solo un avviso
+LETTURA = (
+    "Avviso limiti: {turni} turni, contesto {k}k, oltre il tetto di {t} turni o {c}k: chiudi ora con il rapporto "
+    "finale su ciò che hai già controllato."
+)
+
+
+def tipo(payload: dict, path: Path) -> str:
+    """Tipo dell'agente: `agent_type` del payload (documentato con `agent_id`), altrimenti `agentType` del
+    `.meta.json` accanto al transcript; "" se non si sa."""
+    dichiarato = str(payload.get("agent_type") or "")
+    if dichiarato:
+        return dichiarato
+    try:
+        meta = json.loads(path.with_suffix(".meta.json").read_text(encoding="utf-8"))
+        return str(meta.get("agentType") or "") if isinstance(meta, dict) else ""
+    except (OSError, ValueError):
+        return ""
+
+
 def transcript(payload: dict) -> Path | None:
     agente = str(payload.get("agent_id") or "")
     principale = str(payload.get("transcript_path") or "")
@@ -81,7 +103,10 @@ def stato(payload: dict) -> tuple[str, str]:
         "t": CHIUSURA_TURNI,
         "c": CHIUSURA_CONTESTO // 1000,
     }
-    if turni >= CHIUSURA_TURNI or contesto >= CHIUSURA_CONTESTO:
+    oltre = turni >= CHIUSURA_TURNI or contesto >= CHIUSURA_CONTESTO
+    if tipo(payload, path) not in BLOCCATI:
+        return ("avviso", LETTURA.format(**dati)) if oltre and turni % 5 == 0 else ("", "")
+    if oltre:
         return "chiusura", CHIUSURA.format(**dati)
     vicino = turni >= AVVISO_TURNI or contesto >= AVVISO_CONTESTO
     if vicino and turni % 5 == 0:  # un avviso ogni 5 turni, non a ogni chiamata

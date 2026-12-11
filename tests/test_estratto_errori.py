@@ -39,6 +39,22 @@ def test_valori_vuoti_e_controllo(tmp_path):
     assert ee.main(["--controlla"], tmp_path) == 0
 
 
+def test_voci_delle_tappe_entrano_e_superano_quelle_del_registro(tmp_path):
+    tappa = (
+        "| # | Errore | Gravità | Fase/Task | Regola applicata |\n|---|---|---|---|---|\n"
+        "| 1 | racconto | Medio | PV3 | Supera le voci 2 e 3: solo in CI |\n"
+        "| 2 | racconto | Banale | PV3 | regola banale |\n"
+    )
+    testo = ee.estratto(REGISTRO, {"pv3": tappa})
+    assert "- pv3-1 [Medio] Supera le voci 2 e 3: solo in CI" in testo
+    assert "usa `a" not in testo and "regola critica" not in testo and "regola banale" not in testo
+    assert ee.estratto(REGISTRO, {}) == ee.estratto(REGISTRO)
+    (tmp_path / "errori.md").write_text(REGISTRO, encoding="utf-8")
+    (tmp_path / "errori-pv3.md").write_text(tappa, encoding="utf-8")
+    assert ee.main([], tmp_path) == 0
+    assert "pv3-1" in (tmp_path / "regole-errori.md").read_text(encoding="utf-8")
+
+
 def test_estratto_del_repo_aggiornato():
     """Se fallisce: python -I scripts/estratto_errori.py (errori.md è cambiato)."""
     assert ee.main(["--controlla"]) == 0

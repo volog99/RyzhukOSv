@@ -140,6 +140,23 @@ def test_stampa_di_file_grandi(tmp_path):
         assert cp.problemi(permesso, cwd) == [], permesso
 
 
+def test_redirezioni_e_parentesi_non_spezzano():
+    assert cp.segmenti("git log 2>&1 | tail -3") == [
+        (["git", "log", "2>&1"], "|"),
+        (["tail", "-3"], ""),
+    ]
+    assert cp.segmenti("echo x >&2; cat <&3") == [(["echo", "x", ">&2"], ";"), (["cat", "<&3"], "")]
+    assert cp.segmenti("ls &> f") == [(["ls", "&>", "f"], "")]
+    assert cp.segmenti("git stash drop stash@{0}") == [(["git", "stash", "drop", "stash@{0}"], "")]
+    for comando in (
+        "git log 2>&1 | tail -5",
+        "gh pr checks 84 | head -3",
+        "git stash show stash@{1} 2>&1",
+    ):
+        assert cp.solo_chiusura(comando), comando
+    assert not cp.solo_chiusura("git log | python -c 'x'")
+
+
 def test_segmenti_e_operatori():
     segs = cp.segmenti("a 'b c' && d | e || f; g")
     assert segs == [(["a", "b c"], "&&"), (["d"], "|"), (["e"], "||"), (["f"], ";"), (["g"], "")]
@@ -157,7 +174,9 @@ def test_bash_guard_blocca_mypy_anche_in_powershell_e_resta_permissivo_sui_guast
     assert _hook("bash_guard.py", {"tool_input": {}}).returncode == 0
 
 
-def _transcript(cartella: Path, turni: int, contesto: int, agente="abc") -> dict:
+def _transcript(
+    cartella: Path, turni: int, contesto: int, agente="abc", tipo="esecutore-tappa"
+) -> dict:
     principale = cartella / "sessione.jsonl"
     principale.write_text("{}\n", encoding="utf-8")
     sub = cartella / "sessione" / "subagents"
@@ -170,7 +189,35 @@ def _transcript(cartella: Path, turni: int, contesto: int, agente="abc") -> dict
         righe.append(json.dumps({"type": "assistant", "message": msg}))  # stesso turno, due blocchi
     righe.append("{rotto")
     (sub / f"agent-{agente}.jsonl").write_text("\n".join(righe) + "\n", encoding="utf-8")
+    (sub / f"agent-{agente}.meta.json").write_text(
+        json.dumps({"agentType": tipo}), encoding="utf-8"
+    )
     return {"agent_id": agente, "transcript_path": str(principale)}
+
+
+def test_blocco_solo_per_gli_esecutori(tmp_path):
+    base = _transcript(tmp_path, 130, 50_000, tipo="revisore-pr")
+    livello, testo = la.stato(base)
+    assert livello == "avviso" and "rapporto" in testo  # sola lettura: avviso, mai blocco
+    assert (
+        la.stato({**base, "agent_type": "esecutore-tappa"})[0] == "chiusura"
+    )  # il payload vale sul meta
+    assert la.stato({**base, "agent_type": "ricercatore-riuso"})[0] == "avviso"
+    r = _hook("bash_guard.py", {**base, "tool_name": "Bash", "tool_input": {"command": "ls"}})
+    assert r.returncode == 0
+    (tmp_path / "sessione" / "subagents" / "agent-abc.meta.json").unlink()
+    assert la.stato(base)[0] == "avviso"  # tipo ignoto: niente blocco
+
+
+def test_limiti_guasti_non_spengono_le_altre_regole(tmp_path):
+    (tmp_path / "sessione" / "subagents" / "agent-abc.jsonl").mkdir(parents=True)  # stato() solleva
+    (tmp_path / "sessione.jsonl").write_text("{}", encoding="utf-8")
+    base = {"agent_id": "abc", "transcript_path": str(tmp_path / "sessione.jsonl")}
+    r = _hook(
+        "bash_guard.py",
+        {**base, "tool_name": "Bash", "tool_input": {"command": "git push --no-verify"}},
+    )
+    assert r.returncode == 2 and "pre-push non si salta" in r.stderr
 
 
 def test_limiti_solo_per_i_subagent(tmp_path):
@@ -228,6 +275,8 @@ def test_read_guard_file_grandi(tmp_path):
     grande.write_text("x = 1\n" * 6000, encoding="utf-8")
     immagine = tmp_path / "foto.png"
     immagine.write_bytes(b"\0" * 40_000)
+    for nome in ("doc.pdf", "quaderno.ipynb"):
+        (tmp_path / nome).write_bytes(b"\0" * 40_000)
     r = _hook("read_guard.py", {"tool_name": "Read", "tool_input": {"file_path": str(grande)}})
     assert r.returncode == 2 and "offset e limit" in r.stderr and "grande.py" in r.stderr
     for ingresso in (
@@ -236,6 +285,9 @@ def test_read_guard_file_grandi(tmp_path):
         {"file_path": str(immagine)},
         {"file_path": __file__},
         {"file_path": str(tmp_path / "manca.py")},
+        {"file_path": str(grande), "allow_large": True},
+        {"file_path": str(tmp_path / "doc.pdf")},
+        {"file_path": str(tmp_path / "quaderno.ipynb")},
         {"file_path": ""},
         {},
     ):

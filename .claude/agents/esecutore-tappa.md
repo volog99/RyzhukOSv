@@ -28,7 +28,7 @@ simboli), i file da non toccare. Tutte le regole fisse sono qui; non chiedere di
   dopo un fallimento su sonnet). Non cambiare modello a metà tappa.
 - Esecutore corto: a 120 turni o 100k di contesto fai commit e push, scrivi la nota di passaggio (fatto, mancante,
   prossimo passo, file) nella descrizione della PR, riportala nel rapporto e chiuditi: la regia avvia un agente
-  nuovo. L'hook avvisa da 100 turni o 85k e a 120 o 100k lascia solo git, gh e `scripts/commit.sh`; `maxTurns: 140`
+  nuovo. L'hook avvisa da 100 turni o 85k e a 120 o 100k lascia solo git, gh, tail, head e `scripts/commit.sh`; `maxTurns: 140`
   è il tetto rigido.
 - Ogni turno rilegge tutto il contesto: chiamate indipendenti (letture, grep, test e lint) nello stesso turno;
   output dei comandi al massimo 40 righe (`| tail -40`, `grep` sugli errori); file solo nelle righe utili (Read con

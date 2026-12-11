@@ -50,7 +50,7 @@ _PYTEST_VALORE = {
 _MODULI_MYPY = {"mypy", "dmypy", "mypy.dmypy", "scripts.mypy_baseline"}
 _STAMPE = {"cat", "type", "get-content", "gc", "bat", "more", "less"}
 _PARZIALE = re.compile(r"^-(?:totalcount|head|tail|first|last)$", re.I)
-_SOLO_CHIUSURA = {"git", "gh", "cd"}
+_SOLO_CHIUSURA = {"git", "gh", "cd", "tail", "head"}
 
 
 def _senza_heredoc(command: str) -> str:
@@ -74,7 +74,8 @@ def segmenti(command: str) -> list[tuple[list[str], str]]:
     parole: list[str] = []
     tok: str | None = None
     quote = ""
-    for ch in testo:
+    for i, ch in enumerate(testo):
+        prima, dopo = testo[i - 1 : i], testo[i + 1 : i + 2]
         if quote:
             if ch == quote:
                 quote = ""
@@ -82,6 +83,12 @@ def segmenti(command: str) -> list[tuple[list[str], str]]:
                 tok = (tok or "") + ch
         elif ch in "'\"":
             quote, tok = ch, tok or ""
+        elif (ch == "&" and (prima in "<>" and prima or dopo == ">")) or (
+            ch in "{}" and tok is not None
+        ):
+            tok = (
+                tok or ""
+            ) + ch  # redirezioni (`2>&1`, `>&2`, `<&3`, `&>`) e `stash@{0}`, `${HOME}`
         elif ch in ";&|\n(){}":
             if tok is not None:
                 parole.append(tok)
@@ -289,7 +296,7 @@ def problemi(command: str, cwd: str = "") -> list[str]:
 
 
 def solo_chiusura(command: str) -> bool:
-    """Vero se ogni segmento è git, gh, cd o scripts/commit.sh: i comandi per chiudere una tappa."""
+    """Vero se ogni segmento è git, gh, cd, tail, head o scripts/commit.sh: i comandi per chiudere una tappa."""
     for parole, _ in segmenti(command):
         cmd = programma(parole)
         if not cmd:
