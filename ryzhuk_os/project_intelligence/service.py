@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from ryzhuk_os.artifact_store import ArtifactStore
-from ryzhuk_os.contracts.project_card import ProjectCard
+from ryzhuk_os.contracts.project_card import ProjectCard, ProjectOrigin
 from ryzhuk_os.guardrails import redact
 
 from .contracts import (
@@ -67,7 +67,9 @@ class ProjectIntelligenceService:
         }
         if self._archive is not None and self._archive.get(project_id) is None:
             self._archive.save(
-                ProjectCard(project_id, resolved.name or str(resolved), "local", str(resolved))
+                ProjectCard(
+                    project_id, resolved.name or str(resolved), ProjectOrigin.LOCAL, str(resolved)
+                )
             )
         return self._projects[project_id]
 
@@ -104,7 +106,7 @@ class ProjectIntelligenceService:
         else:
             label = str(name or "").strip() or resolved.name
             card = archive.save(
-                ProjectCard(_new_id(label, resolved), label, "local", str(resolved))
+                ProjectCard(_new_id(label, resolved), label, ProjectOrigin.LOCAL, str(resolved))
             )
         self._remember(card)
         return _view(card)
