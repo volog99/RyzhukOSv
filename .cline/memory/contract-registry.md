@@ -385,6 +385,7 @@ autenticazione che questo server riconosce, riservata al Ryzhuk Assistant Servic
 | rz.api.servers_probe_item | POST | /api/servers/([a-f0-9]+)/probe | token/sessione | implemented |
 | rz.api.session | GET | /api/session | token/sessione | implemented |
 | rz.api.settings | POST | /api/settings | token/sessione | implemented |
+| rz.api.shell | GET | /api/shell | token/sessione + solo-proprietario (sessioni lettura) | implemented |
 | rz.api.skills | GET, POST | /api/skills | token/sessione | implemented |
 | rz.api.skills__item_delete | DELETE | /api/skills/([^/]+) | token/sessione | implemented |
 | rz.api.squads_chat_item | GET | /api/squads/([a-f0-9]+)/chat | token/sessione + solo-proprietario | implemented |

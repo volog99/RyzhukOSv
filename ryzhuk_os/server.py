@@ -82,6 +82,7 @@ from . import (
     router,
     security_state,
     selfedit,
+    shells,
     skills,
     squad_panel,
     sso,
@@ -110,6 +111,7 @@ from .contracts.work_order import DataClassification, Office, RiskLevel
 from .data_center import SERVICE as data_center
 from .execution_plane import ExecutionRequest
 from .failure_memory import lookup_before_fix as _lookup_before_fix
+from .gate import Denied as GateDenied
 from .governed_runtime import GovernedAgentRuntime
 from .hub import Hub
 from .lead_agent import LeadAgent
@@ -677,6 +679,23 @@ def _terminal_sessions_reconnect(match, _body, _query):
         "cursor": session.reconnect_cursor,
         "exitCode": session.exit_code,
         "alive": session.alive,
+    }
+
+
+@route("GET", "/api/shell")
+def _shell_catalog(_match, _body, _query):
+    """Le shell presenti sull'host (spec ambienti-sessioni 6.1 a), solo per il capo."""
+    if (denied := _terminal_owner_only()) is not None:
+        return denied
+    try:
+        permissions.authorize(
+            STORE, HUB.gate, permissions.Actor("capo"), "sessioni_lettura", "elenco delle shell"
+        )
+    except GateDenied as error:
+        return {"error": str(error)}, 403
+    return {
+        "shells": [shell.as_dict() for shell in shells.catalog()],
+        "default": shells.resolve(None).id,
     }
 
 
