@@ -7703,6 +7703,7 @@ function modoPagina() { return $('sheet').classList.contains('in-pagina'); }
 function vai(sezione, pagina, opzioni = {}) {
   let sez = sezioneDi(sezione);
   let chiave = sez ? sezione + '/' + pagina : '';
+  if (sez && !paginaVisibile(pagina)) { sez = null; chiave = ''; }
   if (!sez || !PAGINE[chiave]) {
     if (sez && sez.pagine.length) { pagina = sez.pagine[0][0]; chiave = sezione + '/' + pagina; }
     else { sezione = 'plancia'; pagina = 'oggi'; sez = sezioneDi('plancia'); chiave = 'plancia/oggi'; }

@@ -453,7 +453,7 @@ def snapshot() -> dict:
         "tasks": STORE.tasks(),
         # Le richieste di permesso ancora senza risposta: dopo una
         # riconnessione la pagina deve poterle rimostrare.
-        "waiting": HUB.gate.waiting(),
+        "waiting": _own_agent_rows(HUB.gate.waiting()),
         "comparisons": STORE.comparisons(20),
         "arena": STORE.ratings(),
         "arenaModels": STORE.ratings("model"),
@@ -3771,7 +3771,7 @@ def _audit(_match, _body, query):
 def _proposals(_match, _body, query):
     path = (query.get("path") or [""])[0]
     state = (query.get("state") or [""])[0]
-    proposals = STORE.proposals(200)
+    proposals = _own_agent_rows(STORE.proposals(200))
     if path:
         proposals = [p for p in proposals if p["path"] == path]
     if state:
@@ -5412,6 +5412,8 @@ def _cognitive_layout(_match, body, _query):
 @route("POST", "/api/cognitive/inbox/([a-zA-Z0-9_-]+)/(approve|deny|postpone)")
 def _cognitive_inbox_act(match, body, _query):
     """Agisce su una voce dell'Owner Inbox (binding hash per l'approvazione)."""
+    if not is_admin():
+        return {"error": "solo l'amministratore decide sull'Owner Inbox"}, 403
     if (
         match.group(2) == "approve"
         and match.group(1).startswith("squad-plan-")

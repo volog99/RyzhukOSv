@@ -118,6 +118,26 @@ class TestPanelIsFilteredForAnOperator(ServerCase):
             self.assertNotIn(self.other["id"], ids, key)
             self.assertIn(self.mine["id"], ids, key)
 
+    def test_the_operator_sees_only_proposals_of_their_agents(self):
+        status, body = self.call("GET", "/api/proposals", token=self.session)
+        self.assertEqual(status, 200)
+        ids = {row["agentId"] for row in body["proposals"]}
+        self.assertIn(self.mine["id"], ids)
+        self.assertNotIn(self.other["id"], ids)
+
+    def test_the_operator_state_has_only_waiting_of_their_agents(self):
+        with mock.patch.object(self.server_module.HUB.gate, "waiting", return_value=self.waiting):
+            status, body = self.call("GET", "/api/state", token=self.session)
+        self.assertEqual(status, 200)
+        self.assertEqual([w["agentId"] for w in body["waiting"]], [self.mine["id"]])
+
+    def test_the_operator_cannot_act_on_the_owner_inbox(self):
+        status, body = self.call(
+            "POST", "/api/cognitive/inbox/voce-1/deny", {"hash": ""}, token=self.session
+        )
+        self.assertEqual(status, 403)
+        self.assertNotIn("item", body)
+
     def test_the_owner_still_sees_everything(self):
         status, body = self._panel()
         self.assertEqual(status, 200)
@@ -136,5 +156,6 @@ class TestOperatorInterfaceHidesOwnerPages(ServerCase):
         line = next(row for row in html.splitlines() if "const SOLO_AMMINISTRATORE" in row)
         for page in ("utenti", "firmato", "tracce", "cognitive"):
             self.assertIn(f"'{page}'", line)
-        self.assertNotIn("p[0] !== 'utenti'", html)
-        self.assertNotIn("pag === 'utenti'", html)
+        self.assertFalse("p[0] !== 'utenti'" in html)
+        self.assertFalse("pag === 'utenti'" in html)
+        self.assertTrue("!paginaVisibile(pagina)" in html)  # anche la navigazione diretta (#/...)
