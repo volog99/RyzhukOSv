@@ -22,6 +22,38 @@ TESTS = Path(__file__).resolve().parent
 SERVER = TESTS.parent / "ryzhuk_os" / "server.py"
 
 ROOT_ATTRIBUTES = {"ROOT", "PLANCIA", "REPO", "REPO_ROOT", "PROJECT_ROOT"}
+# Chiamate che aprono o costruiscono un percorso: un argomento `"data/..."` relativo e'
+# `data/` del repo (la suite gira dalla radice). `get("data")` e simili non contano.
+PATH_CALLS = {
+    "Path",
+    "PurePath",
+    "PosixPath",
+    "WindowsPath",
+    "PurePosixPath",
+    "PureWindowsPath",
+    "open",
+    "connect",
+    "join",
+    "exists",
+    "isdir",
+    "isfile",
+    "listdir",
+    "scandir",
+    "walk",
+    "glob",
+    "rmtree",
+    "makedirs",
+    "mkdir",
+    "remove",
+    "unlink",
+    "copy",
+    "copy2",
+    "copyfile",
+    "copytree",
+    "move",
+    "rename",
+    "Store",
+}
 
 # Elenco chiuso: «file:funzione» (o «file:Classe» per il corpo di una classe)
 # -> perche' e' accettabile.
@@ -76,6 +108,28 @@ def _is_data(node: ast.AST) -> bool:
     return first.casefold() == "data"
 
 
+def _is_relative_data(node: ast.AST) -> bool:
+    """`"data"`, `"data/x"` o `f"data/{x}"`: relativo, quindi `data/` del repo se la cartella
+    corrente e' il repo (come nella suite). `"/data"` e' un altro percorso."""
+    if isinstance(node, ast.JoinedStr) and node.values:
+        node = node.values[0]
+    if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+        return False
+    text = node.value.replace("\\", "/")
+    return not text.startswith("/") and text.split("/")[0].casefold() == "data"
+
+
+def _relative_data_call(node: ast.Call) -> bool:
+    func = node.func
+    name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
+    if name not in PATH_CALLS:
+        return False
+    values = [*node.args, *(k.value for k in node.keywords)]
+    if name == "join":  # `join(radice, "data")` e' gia' l'altra regola; qui conta la testa
+        values = values[:1]
+    return any(_is_relative_data(value) for value in values)
+
+
 def _is_default_store(node: ast.Call) -> bool:
     func = node.func
     name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
@@ -105,6 +159,8 @@ def _hits(path: Path) -> list[tuple[str, int, str]]:
                 found.append((function, node.lineno, "os.path.join(radice, 'data')"))
             if _is_default_store(node):
                 found.append((function, node.lineno, "Store() senza percorso"))
+            elif _relative_data_call(node):
+                found.append((function, node.lineno, "percorso relativo 'data/...'"))
         for child in ast.iter_child_nodes(node):
             visit(child, function)
 
@@ -152,7 +208,17 @@ def test_la_regola_riconosce_i_casi(tmp_path: Path):
         "def test_d(Store):\n"
         "    return Store()\n"
         "def test_e(tmp_path):\n"
-        "    return tmp_path / 'data', BASE / 'docs', Store(tmp_path / 'h.db')\n",
+        "    return tmp_path / 'data', BASE / 'docs', Store(tmp_path / 'h.db')\n"
+        "def test_f():\n"
+        "    return Path('data') / 'behavior' / 'x.json'\n"
+        "def test_g():\n"
+        "    return open('data/hub.sqlite3')\n"
+        "def test_h(sqlite3, x):\n"
+        "    return sqlite3.connect(f'data/{x}.db')\n"
+        "def test_i():\n"
+        "    return os.path.join('data', 'x'), os.path.exists('data\\\\x')\n"
+        "def test_l(body, Path):\n"
+        "    return body.get('data'), Path('/data/x'), Path('docs/data'), open('dati.txt')\n",
         encoding="utf-8",
     )
     assert [function for function, _, _ in _hits(sample)] == [
@@ -160,6 +226,11 @@ def test_la_regola_riconosce_i_casi(tmp_path: Path):
         "test_b",
         "test_c",
         "test_d",
+        "test_f",
+        "test_g",
+        "test_h",
+        "test_i",
+        "test_i",
     ]
 
 

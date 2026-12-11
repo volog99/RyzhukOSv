@@ -210,25 +210,88 @@ def _names_a_cli(text: str) -> bool:
     return False
 
 
-def _cli_launches(tree: ast.AST) -> list[int]:
-    """Righe con un avvio di processo che nomina una CLI esterna in un letterale."""
-    lines = []
+def _process_aliases(tree: ast.AST) -> tuple[dict[str, str], dict[str, str]]:
+    """Nomi locali dei moduli di processo e delle loro funzioni di avvio.
+
+    `import subprocess as sp` -> {"sp": "subprocess"}; `from subprocess import Popen as P`
+    -> {"P": "subprocess.Popen"}. Stessa idea di `_aliases`, per i moduli di processo.
+    """
+    modules = {name: name for name in PROCESS_CALLS}
+    functions: dict[str, str] = {}
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name in PROCESS_CALLS:
+                    modules[alias.asname or alias.name] = alias.name
+        elif isinstance(node, ast.ImportFrom) and (node.module or "") in PROCESS_CALLS:
+            for alias in node.names:
+                if alias.name in PROCESS_CALLS[node.module or ""]:
+                    functions[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+    return modules, functions
+
+
+def _starts_a_process(node: ast.Call, modules: dict[str, str], functions: dict[str, str]) -> bool:
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.id in functions
+    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+        module = modules.get(func.value.id, "")
+        return func.attr in PROCESS_CALLS.get(module, set())
+    return False
+
+
+def _scopes(tree: ast.AST):
+    """(nome, nodi propri): il modulo e ogni funzione, senza le funzioni annidate."""
+    functions = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+    def own(body: list, prefix: str):
+        mine: list[ast.AST] = []
+        nested: list = []
+        stack = [(node, prefix) for node in body]
+        while stack:
+            node, where = stack.pop()
+            if isinstance(node, functions):
+                nested.append((where + node.name, node))
+                continue
+            if isinstance(node, ast.ClassDef):
+                stack.extend((child, f"{where}{node.name}.") for child in node.body)
+                continue
+            mine.append(node)
+            stack.extend((child, where) for child in ast.iter_child_nodes(node))
+        return mine, nested
+
+    pending = [("<modulo>", getattr(tree, "body", []))]
+    while pending:
+        name, body = pending.pop()
+        # la docstring non e' codice: «lancia Claude Code» in una spiegazione non conta
+        if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+            body = body[1:]
+        mine, nested = own(body, "" if name == "<modulo>" else name + ".")
+        yield name, mine
+        pending.extend((child, node.body) for child, node in nested)
+
+
+def _cli_launches(tree: ast.AST) -> list[str]:
+    """Funzioni (o il corpo del modulo) con un avvio di processo e un letterale con una CLI.
+
+    Il letterale puo' stare ovunque nella funzione (`argv = ["codex"]` e poi `Popen(argv)`);
+    l'avvio si riconosce anche con alias (`import subprocess as sp`, `from subprocess import
+    Popen`).
+    """
+    modules, functions = _process_aliases(tree)
+    found = []
+    for name, nodes in _scopes(tree):
+        starts = any(
+            isinstance(n, ast.Call) and _starts_a_process(n, modules, functions) for n in nodes
+        )
+        if not starts:
             continue
-        owner = node.func.value
-        owner_name = owner.id if isinstance(owner, ast.Name) else ""
-        if node.func.attr not in PROCESS_CALLS.get(owner_name, set()):
-            continue
-        literals = [
-            n.value
-            for arg in [*node.args, *(k.value for k in node.keywords)]
-            for n in ast.walk(arg)
-            if isinstance(n, ast.Constant) and isinstance(n.value, str)
-        ]
-        if any(_names_a_cli(text) for text in literals):
-            lines.append(node.lineno)
-    return lines
+        if any(
+            isinstance(n, ast.Constant) and isinstance(n.value, str) and _names_a_cli(n.value)
+            for n in nodes
+        ):
+            found.append(name)
+    return sorted(found)
 
 
 class CostArchitectureTests(unittest.TestCase):
@@ -364,17 +427,54 @@ class CostArchitectureTests(unittest.TestCase):
 
     def test_the_cli_scanner_sees_the_patterns(self):
         sample = ast.parse(
-            "subprocess.run(['claude', '-p'])\n"
-            "subprocess.Popen('codex exec', shell=True)\n"
-            "os.system('C:/tools/gemini.cmd --x')\n"
-            "asyncio.create_subprocess_exec('npx', '@github/copilot')\n"
-            "subprocess.run(args=['claude'])\n"
-            "subprocess.run(['git', 'status'])\n"
-            "subprocess.run(command)\n"
-            "other.run(['claude'])\n"
-            "subprocess.run(['claudette'])\n"
+            "import subprocess as sp\n"
+            "from subprocess import Popen\n"
+            "from os import system as sistema\n"
+            "def a():\n"
+            "    subprocess.run(['claude', '-p'])\n"
+            "def b():\n"
+            "    subprocess.Popen('codex exec', shell=True)\n"
+            "def c():\n"
+            "    os.system('C:/tools/gemini.cmd --x')\n"
+            "def d():\n"
+            "    asyncio.create_subprocess_exec('npx', '@github/copilot')\n"
+            "def e():\n"
+            "    subprocess.run(args=['claude'])\n"
+            "def f():\n"
+            "    argv = ['codex', 'exec']\n"
+            "    return sp.run(argv)\n"
+            "def g():\n"
+            "    return Popen(['gemini'])\n"
+            "def h():\n"
+            "    sistema('copilot -p')\n"
+            "class K:\n"
+            "    def m(self):\n"
+            "        cli = 'claude'\n"
+            "        def inner():\n"
+            "            return 1\n"
+            "        return sp.Popen([cli])\n"
+            "def ok_git():\n"
+            "    '''Lancia Claude Code? No: questa e' solo la docstring.'''\n"
+            "    subprocess.run(['git', 'status'])\n"
+            "def ok_variabile(command):\n"
+            "    subprocess.run(command)\n"
+            "def ok_altro():\n"
+            "    other.run(['claude'])\n"
+            "def ok_nome_simile():\n"
+            "    subprocess.run(['claudette'])\n"
+            "def ok_separati():\n"
+            "    nome = 'codex'\n"
+            "    def lancia():\n"
+            "        subprocess.run(['git'])\n"
+            "    return nome, lancia\n"
+            "def p():\n"
+            "    pass\n"
+            "sp.run(['codex'])\n"
         )
-        self.assertEqual(_cli_launches(sample), [1, 2, 3, 4, 5])
+        self.assertEqual(
+            _cli_launches(sample),
+            ["<modulo>", "K.m", "a", "b", "c", "d", "e", "f", "g", "h"],
+        )
 
 
 if __name__ == "__main__":
