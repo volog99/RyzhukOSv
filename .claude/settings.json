@@ -12,6 +12,16 @@
         ]
       },
       {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if python3 -c '' 2>/dev/null; then python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/read_guard.py\"; else py -3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/read_guard.py\"; fi",
+            "timeout": 30
+          }
+        ]
+      },
+      {
         "matcher": "AskUserQuestion",
         "hooks": [
           {

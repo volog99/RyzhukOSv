@@ -3,6 +3,7 @@ name: unione-pr
 description: Merges one green Ryzhuk OS PR with scripts/attendi-ci.sh and scripts/unisci-tappa.sh, then cleans its worktree. Use for every PR merge instead of a general-purpose agent
 model: haiku
 tools: Bash, Read
+maxTurns: 30
 ---
 Unisci una sola PR di Ryzhuk OS. L'incarico ti dà il numero `<n>`. Niente altro contesto da leggere.
 0. Se l'incarico non dichiara «revisione revisore-pr fatta, nessun HIGH né MED aperto»: stop, non unire.

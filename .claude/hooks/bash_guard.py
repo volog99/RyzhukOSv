@@ -12,16 +12,34 @@ Regole:
 - `--no-verify`: l'hook pre-push non si salta;
 - una bozza di PR in un file (`pr.md`, `pr-<tappa>.md`): il testo va nella descrizione della PR;
 - giunzioni o collegamenti simbolici dentro `.claude/worktrees/` (anche in PowerShell): la pulizia di un worktree
-  cancellerebbe anche la cartella collegata.
+  cancellerebbe anche la cartella collegata;
+- comandi pesanti (anche in PowerShell, regole in `comandi_pesanti.py`): mypy, suite completa, `find` sulla radice
+  del disco o sulla home, stampa intera di un file sopra 30 KB;
+- solo nei subagent (`limiti_agente.py`): avviso da 100 turni o 85k di contesto; da 120 turni o 100k restano
+  permessi solo git, gh e scripts/commit.sh, per chiudere.
 
 Regola gemella (hook `ask_guard.py`, su AskUserQuestion): niente AskUserQuestion, blocca la sessione e il timer
 dell'ora. La domanda va in chat con opzioni numerate, la consigliata per prima, poi un CronCreate una tantum a +1 ora.
 """
 
+import importlib.util
 import json
 import re
 import sys
+from pathlib import Path
 
+
+def _carica(nome: str):
+    """Modulo vicino caricato per percorso: con `-I` la cartella dell'hook non è negli import."""
+    spec = importlib.util.spec_from_file_location(nome, Path(__file__).with_name(f"{nome}.py"))
+    assert spec and spec.loader
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+pesanti = _carica("comandi_pesanti")
+limiti = _carica("limiti_agente")
 _HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)(\w+)\1")
 _QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
 _WORKTREE = re.compile(r"\.claude[\\/]+worktrees\b")
@@ -84,6 +102,7 @@ def links_in_worktree(command: str, cwd: str = "") -> bool:
 
 def problems(command: str, cwd: str = "", shell: str = "Bash") -> list[str]:
     found = [LINK_PROBLEM] if links_in_worktree(command, cwd) else []
+    found += pesanti.problemi(command, cwd)
     if shell == "PowerShell":
         return found
     bare = structure(command)
@@ -97,9 +116,14 @@ def main() -> int:
         command = payload["tool_input"]["command"]
         cwd = str(payload.get("cwd") or "")
         found = problems(command, cwd, str(payload.get("tool_name") or "Bash"))
+        livello, testo = limiti.stato(payload)
+        if livello == "chiusura" and not pesanti.solo_chiusura(command):
+            found.append(testo)
     except Exception:  # un guasto dell'hook non ferma il lavoro
         return 0
     if not found:
+        if livello == "avviso":
+            sys.stdout.write(limiti.avviso_json(testo))
         return 0
     sys.stderr.write("Comando fermato:\n- " + "\n- ".join(found) + "\n")
     return 2
@@ -108,4 +132,5 @@ def main() -> int:
 if __name__ == "__main__":
     if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8")
     sys.exit(main())

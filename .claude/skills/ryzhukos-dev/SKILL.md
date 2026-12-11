@@ -21,7 +21,7 @@ Regole generali in `AGENTS.md`; regole tecniche in `.clinerules/`; processo in
 
 ## Avvio task
 - `git fetch origin main && git checkout -b <nome> origin/main` (in un worktree se in parallelo).
-- Leggi le ultime righe di `docs/ottimizzazione/errori.md` e la sezione utile di spec e piano (`grep -n` poi
+- Leggi `docs/ottimizzazione/regole-errori.md` (estratto; `errori.md` mai intero) e la sezione utile di spec e piano (`grep -n` poi
   `sed -n A,Bp`), mai il file intero.
 - Leggi `.clinerules/00-ryzhukos-core.md` e solo le regole delle aree toccate.
 
