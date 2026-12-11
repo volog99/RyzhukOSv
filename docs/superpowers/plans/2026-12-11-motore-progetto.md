@@ -141,8 +141,8 @@ Rischio alto di conflitto: MZ0b e MZ4d toccano entrambe `durable.py` (O2/O3: MZ4
 ### MZ4c — `decidi_unione`, `unisci`, elenco protetto, anti «verde ad arte» (Opus)  [spec figlio]
 - **Crea:** `ryzhuk_os/motore/unisci.py` (`decidi_unione(checks, revisione, diff) -> Decisione`), `motore/protetti.py`
   (costante dei percorsi, spec 3.6), `tests/motore/test_unisci.py`, `test_protetti.py`, `test_verde_ad_arte.py`.
-- **Tocca:** `scripts/controlli_pr.py` come modello (non si modifica; altrimenti revisione indipendente obbligatoria, `AGENTS.md`), `ryzhuk_os/permissions.py` (permesso `unione`).
-- **Test prima:** unione automatica solo con le quattro condizioni della spec (CI tutta verde, revisione senza difetti ALTA, diff fuori dai protetti, tetto di spesa rispettato; il branch `tappa/*` è una quinta condizione, non una delle quattro); `test_decidi_unione` (18); rosso di infrastruttura rilanciato e non contato in `rossi_uguali_max` (48);
+- **Tocca:** `ryzhuk_os/motore/forge.py` (aggiunge `Forge.aggiorna_branch(tappa)`: merge di `main` nel branch, mai `push --force`; file protetto da 3.6, revisione indipendente), `ryzhuk_os/weave_ibct.py` (esiste; `IbctBook.classify` a :595, `API_OVERLAP` da `weave_rules.py`; solo lettura per il controllo «file toccati ⊆ dichiarati»), `scripts/controlli_pr.py` come modello (non si modifica; altrimenti revisione indipendente obbligatoria, `AGENTS.md`), `ryzhuk_os/permissions.py` (permesso `unione`).
+- **Test prima:** `test_aggiorna_branch_conflitti` (43: merge di `main` prima di `decidi_unione`; con conflitto nasce la tappa figlia «risolvi conflitto»; dopo 2 tentativi domanda tecnica alla regia, mai al capo; file non dichiarato = unione automatica bloccata); unione automatica solo con le quattro condizioni della spec (CI tutta verde, revisione senza difetti ALTA, diff fuori dai protetti, tetto di spesa rispettato; il branch `tappa/*` è una quinta condizione, non una delle quattro); `test_decidi_unione` (18); rosso di infrastruttura rilanciato e non contato in `rossi_uguali_max` (48);
   test cancellati, conteggio che cala, nuovi `skip`/`xfail`, soglia abbassata = blocco (criterio 31); `--no-verify` non esposto.
 - **Accettazione:** criteri 18, 19, 25, 31, 43 e 48 (decisione 9). **Dipende da** MZ4b.
 
@@ -152,17 +152,17 @@ Rischio alto di conflitto: MZ0b e MZ4d toccano entrambe `durable.py` (O2/O3: MZ4
 - **Accettazione:** criterio 20. **Dipende da** MZ4c.
 
 ### MZ4d — Ripresa dopo il riavvio (Opus)
-- **Tocca:** `ryzhuk_os/durable_execution.py` (crea `motore.recover()` senza gestore: il gestore è di AS7b, che dipende da MZ4d, quindi nessun ciclo), `ryzhuk_os/mission.py` (`resume`), `ryzhuk_os/long_running_runtime.py` (`ResumePacket`); **crea** `tests/motore/test_ripresa.py`.
+- **Tocca:** `ryzhuk_os/durable_execution.py` (crea `motore.recover()` senza gestore: il gestore è di AS7b, che dipende da MZ4d, quindi nessun ciclo), `ryzhuk_os/mission.py` (`resume`), `ryzhuk_os/long_running_runtime.py` (`ResumePacket`); **crea** `ryzhuk_os/motore/ripresa.py` (`recover(store, motore)`, esposta come `motore.recover()`, senza gestore; AS7b la chiama da `requeue_on_boot(store, motore)`) e `tests/motore/test_ripresa.py`.
 - **Test prima:** le prove di ripresa che oggi falliscono (`docs/STATO-SVILUPPO.md`) diventano il rosso di partenza; poi un Progetto-run con tappa in corso riparte dopo il riavvio senza duplicare PR (idempotenza).
 - **Accettazione:** criteri 22 e 42 (riavvio simulato verso `motore.recover()`; il ciclo del gestore e la voce di Windows si chiudono con AS7b). **Dipende da** MZ0b; **dopo l'unione di MZ0b** (stesso `durable.py`).
 
 ### MZ5 — Esecuzione di una tappa (Opus) †  [spec figlio]
 - **Crea:** `ryzhuk_os/motore/plugin/esegui_tappa.py`, `motore/correzione.py` (impronta del rosso, contatori in `stage_runs`),
-  `motore/spesa.py` (tetto 1 € per tappa, finestre d'uso), `tests/fakes/fake_agent_executor.py`, test omonimi; **crea la porta `AmbienteSessioni`** (la usano AS4a/AS4b e MZ7; posizione nello spec figlio).
+  `motore/spesa.py` (tetto 1 € per tappa, finestre d'uso), `tests/fakes/fake_agent_executor.py`, test omonimi; **crea la porta `AmbienteSessioni`** (adatta i servizi di AS4a/AS4b; la usano MZ5 e MZ7; posizione nello spec figlio).
 - **Tocca:** `ryzhuk_os/execution_engine.py` (via `AgentExecutor`), `ryzhuk_os/lead_agent.py` solo per collegare, `cost_governor.py`/`gate.py` (estensione), `motore/registro.py` e `feature_flags.py` (condivisi dei plugin).
 - **Test prima:** 2 rossi con la stessa impronta = stop con rapporto; 2 giri senza progresso = stop; tetto di tappa e mensile rispettati;
-  prompt filtrati da `egress.outbound` (34); consenso del capo per ogni sessione CLI (35); esiti scritti in `esempi_motore`.
-- **Accettazione:** criteri 21, 23, 34, 35, 49. **Dipende da** MZ4c, MZ4d, MZ4e e dal piano ambienti (AS4a, AS4b: tappe da collegare). Tocca file caldi: in serie.
+  prompt filtrati da `egress.outbound` (34); consenso del capo per ogni sessione CLI (35); `pip install` rifiutato dal proxy = una sola domanda con pacchetto e host, alternativa nel ledger (45); esiti scritti in `esempi_motore`.
+- **Accettazione:** criteri 21, 23, 34, 35, 45 (L5, con MZ3b), 49. **Dipende da** MZ4c, MZ4d, MZ4e e dal piano ambienti (AS4a, AS4b: tappe da collegare). Tocca file caldi: in serie.
 
 ### MZ5a — Assegnazione agente-modello (Sonnet)
 - **Crea:** `ryzhuk_os/motore/assegnazione.py` (scelta e sostituzione, L7, L1, L4), `tests/motore/test_assegnazione.py`, `tests/motore/test_quota_ripiego.py`.
