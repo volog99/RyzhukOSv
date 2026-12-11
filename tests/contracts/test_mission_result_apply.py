@@ -3,11 +3,18 @@
 import tempfile
 import unittest
 import uuid
+from dataclasses import replace
 from pathlib import Path
 
 from ryzhuk_os.contracts.work_order import WorkOrderStatus
 from ryzhuk_os.contracts.workflow import WorkflowTransition
-from ryzhuk_os.durable import MARCA_ESITO_MISSIONE, PolicyError, WorkflowEngine, replay
+from ryzhuk_os.durable import (
+    MARCA_ESITO_MISSIONE,
+    MARCA_PROVENIENZA_MISSIONE,
+    PolicyError,
+    WorkflowEngine,
+    replay,
+)
 from ryzhuk_os.mission import Limits
 from ryzhuk_os.mission_contracts import update_from_mission_result, work_order_for_mission
 from ryzhuk_os.store import Store
@@ -115,6 +122,86 @@ class MissionResultApplyTest(unittest.TestCase):
                 salvato = self.store.contracts.get("work-order", order.id)
                 self.assertEqual(salvato.status, WorkOrderStatus.CLARIFIED)
                 self.assertEqual(salvato.revision, avanti.revision)
+
+    def vecchia_in_attesa(self, mission_id, **campi):
+        """Dato scritto prima di MZ0b: waiting_input senza `return_to` ne' transizioni."""
+        order = self.crea(mission_id)
+        vecchio = replace(order, status=WorkOrderStatus.WAITING_INPUT, return_to="", **campi)
+        self.store.contracts.save(vecchio, expected_revision=order.revision)
+        return self.store.contracts.get("work-order", order.id)
+
+    def test_missione_vecchia_in_attesa_si_chiude(self):
+        for nome, risultato, errore, atteso in (
+            ("missione-vecchia-chiusa", {"why": "finita"}, "", WorkOrderStatus.CLOSED),
+            ("missione-vecchia-rotta", {}, "rotta", WorkOrderStatus.FAILED),
+        ):
+            with self.subTest(nome=nome):
+                order = self.vecchia_in_attesa(nome)
+                update_from_mission_result(
+                    self.store.contracts, order.id, risultato, error=errore
+                )
+                salvato = self.store.contracts.get("work-order", order.id)
+                self.assertEqual(salvato.status, atteso)
+                self.assertEqual(salvato.return_to, "")
+                workflow = self.store.contracts.workflow_store()
+                passi = workflow.transitions(order.id)
+                self.assertEqual([p.target_status for p in passi], ["draft", atteso.value])
+                self.assertIn(MARCA_PROVENIENZA_MISSIONE, passi[0].evidence)
+                self.assertEqual(replay(workflow, order.id, "waiting_input"), atteso.value)
+
+    def test_provenienza_missione_solo_per_missioni_senza_return_to(self):
+        workflow = self.store.contracts.workflow_store()
+        engine = WorkflowEngine(workflow, self.store.contracts)
+        senza_missione = self.vecchia_in_attesa("ordine-non-missione", inputs={})
+        con_provenienza = self.crea("missione-con-provenienza")
+        con_provenienza = engine.apply(con_provenienza, passo(con_provenienza.id, "clarified"))
+        con_provenienza = engine.apply(
+            con_provenienza, passo(con_provenienza.id, "waiting_input")
+        )
+        for order in (senza_missione, con_provenienza):
+            with self.subTest(ordine=order.id):
+                with self.assertRaises(PolicyError):
+                    engine.apply(
+                        order,
+                        passo(order.id, "draft", evidence=(MARCA_PROVENIENZA_MISSIONE,)),
+                    )
+                salvato = self.store.contracts.get("work-order", order.id)
+                self.assertEqual(salvato.revision, order.revision)
+        # Senza il marcatore il replay di un dato vecchio non indovina la provenienza.
+        self.assertEqual(replay(workflow, senza_missione.id, "waiting_input"), "waiting_input")
+
+    def test_esito_solo_per_ordini_di_missione(self):
+        order = self.crea("ordine-generico")
+        generico = replace(order, inputs={})
+        self.store.contracts.save(generico, expected_revision=order.revision)
+        generico = self.store.contracts.get("work-order", order.id)
+        engine = WorkflowEngine(self.store.contracts.workflow_store(), self.store.contracts)
+        with self.assertRaises(PolicyError):
+            engine.esito_missione(generico, "closed", "fatto")
+        with self.assertRaises(PolicyError):
+            update_from_mission_result(self.store.contracts, order.id, {"why": "fatto"})
+        salvato = self.store.contracts.get("work-order", order.id)
+        self.assertEqual(salvato.status, WorkOrderStatus.DRAFT)
+        self.assertEqual(salvato.revision, generico.revision)
+
+    def test_motivo_redatto_prima_di_transizioni(self):
+        segreto = "Bearer abcdefghijklmnop123456"
+        attesa = self.crea("missione-segreta-attesa")
+        update_from_mission_result(
+            self.store.contracts, attesa.id, {"waiting": True, "why": "chiedi " + segreto}
+        )
+        fallita = self.crea("missione-segreta-fallita")
+        update_from_mission_result(self.store.contracts, fallita.id, {}, error="giu' " + segreto)
+        workflow = self.store.contracts.workflow_store()
+        for order in (attesa, fallita):
+            with self.subTest(ordine=order.id):
+                salvato = self.store.contracts.get("work-order", order.id)
+                testi = [p.reason for p in workflow.transitions(order.id)]
+                testi += list(salvato.reviews)
+                testi.append(str(workflow.latest_checkpoint(order.id).payload))
+                for testo in testi:
+                    self.assertNotIn("abcdefghijklmnop123456", testo)
+                self.assertTrue(any("RIMOSSO" in t for t in testi))
 
     def test_risultato_vuoto_e_ordine_assente(self):
         order = self.crea("missione-vuota")
