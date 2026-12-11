@@ -70,6 +70,18 @@ Fonti e verifica:
   per agente). L'approvazione del piano (e la ripresa di un agente fermato) vuole anche il cookie del
   pannello (`squad_panel.PanelToken`, in memoria, nuovo a ogni avvio), che i client MCP non hanno;
   `POST /api/cognitive/inbox/squad-plan-*/approve` lo vuole a sua volta. Nessuna rotta tolta.
+  S15b «Plancia della squadra» (11/12/2026): nessuna rotta o `register_contract` nuovi (le rotte sono della
+  parte B2). Interfacce piccole: `edit_proposals.ProposalDesk` (`propose_write`, `propose_replace`, `revise`,
+  `reject`, `apply`, `rollback`, `get`, `proposals`; ogni azione passa da `Gate` e lascia una riga `codice` nel
+  registro, anche il rifiuto di un alias come `ENV~1:x`) e `worktree_observer` (`WorktreeObserver.poll/tick/run`,
+  `LiveEditFeed.native/watcher/intent/attach`; i file cloud solo online si firmano ma non si leggono). Le proposte
+  persistono in `.ryzhuk-native-edits/proposals.store` (JSON `version` 1, sotto il lock di `NativeEditor`, mai
+  proposte su file di segreti; dell'agente solo id e nome, i permessi si rileggono dallo `Store`; archivio
+  illeggibile: `ProposalError`; riga guasta: messa da parte sul disco e motivo in `ProposalDesk.problems`; al
+  caricamento lo stato si riallinea ai journal di `native_edit`). Evento
+  `rz.event.squad_event` 1.0: `edit.proposal.state` aggiunge `rolled_back` (pubblicato dal ripristino); gli stati
+  vecchi restano validi. Test: `tests/test_proposals.py`, `tests/test_worktree_observer.py`,
+  `tests/contracts/test_squad_events.py`.
   I conteggi storici sono fermi alle date indicate: il controllo vero e' lo script.
   `scripts.verify_contract_registry` confronta il codice, non questo testo. Il
   numero di righe API della tabella (sezione 1.1) deve restare uguale ai path distinti (308 dopo S14b).

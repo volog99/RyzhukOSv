@@ -405,3 +405,167 @@ def test_osservatore_scarta_nomi_non_canonici(root):
     observer = WorktreeObserver(root, lambda **_k: None)
     assert observer._skip("data ") and observer._skip(".git.") and observer._skip("a:b")
     assert not observer._skip("file~") and not observer._skip(".gitignore")
+
+
+# -- S15b parte B1: file OneDrive solo online ------------------------------------
+
+
+class _SoloOnline:
+    """Una voce di scandir con gli attributi di un file OneDrive non scaricato."""
+
+    def __init__(self, entry, attributes: int, tag: int = 0) -> None:
+        self._entry = entry
+        self.name = entry.name
+        self.path = entry.path
+        self._attributes = attributes
+        self._tag = tag
+
+    def is_symlink(self) -> bool:
+        return False
+
+    def is_dir(self, follow_symlinks: bool = True) -> bool:
+        return self._entry.is_dir(follow_symlinks=False)
+
+    def is_file(self, follow_symlinks: bool = True) -> bool:
+        return self._entry.is_file(follow_symlinks=False)
+
+    def stat(self, follow_symlinks: bool = True):
+        import types
+
+        info = self._entry.stat(follow_symlinks=False)
+        return types.SimpleNamespace(
+            st_mtime_ns=info.st_mtime_ns,
+            st_size=info.st_size,
+            st_file_attributes=self._attributes,
+            st_reparse_tag=self._tag,
+        )
+
+
+@pytest.mark.parametrize(
+    ("attributi", "tag"),
+    [(0x400000, 0), (0x1000, 0), (0x40000, 0), (0x400400, 0x9000101A)],
+)
+def test_file_solo_online_firmato_ma_non_letto(root, monkeypatch, attributi, tag):
+    import builtins
+    import os
+
+    import ryzhuk_os.worktree_observer as wo
+
+    (root / "nuvola.txt").write_text("prima\n", encoding="utf-8")
+
+    def entries(folder):
+        return [
+            _SoloOnline(e, attributi, tag) if e.name == "nuvola.txt" else e
+            for e in os.scandir(folder)
+        ]
+
+    monkeypatch.setattr(wo, "_entries", entries)
+    aperto = builtins.open
+
+    def guardia(file, *args, **kwargs):
+        assert not str(file).endswith("nuvola.txt"), "file solo online letto"
+        return aperto(file, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", guardia)
+    events: list = []
+    clock = FakeClock()
+    observer = WorktreeObserver(root, _feed(events).watcher, clock=clock)
+    observer.tick()
+    assert "nuvola.txt" in observer._signatures
+    (root / "nuvola.txt").write_bytes(b"dopo, piu' lungo\n")
+    clock.now += 0.3
+    observer.tick()
+    assert [e["path"] for e in events] == ["nuvola.txt"]
+    assert "file non scaricato" in events[0]["diff"]
+    assert "dopo" not in events[0]["diff"]
+    assert squad_event_problems(events[0]) == []
+
+
+def test_file_scaricato_con_tag_cloud_resta_leggibile():
+    """Un file OneDrive scaricato tiene il tag cloud: conta solo l'attributo di richiamo."""
+    import types
+
+    import ryzhuk_os.worktree_observer as wo
+
+    def info(attributi: int, tag: int = 0):
+        return types.SimpleNamespace(st_file_attributes=attributi, st_reparse_tag=tag)
+
+    assert not wo._offline(info(0x20))
+    assert not wo._offline(info(0x400, 0x9000F01A))  # scaricato: tag cloud, niente richiamo
+    assert wo._offline(info(0x400400, 0x9000F01A))
+    assert not wo._offline(types.SimpleNamespace())  # Linux e macOS: niente attributi
+
+
+def test_file_scaricato_dopo_essere_solo_online_ha_il_diff_vero(root, monkeypatch):
+    import os
+
+    import ryzhuk_os.worktree_observer as wo
+
+    (root / "nuvola.txt").write_text("prima\n", encoding="utf-8")
+    online = {"solo": True}
+
+    def entries(folder):
+        return [
+            _SoloOnline(e, 0x400400, 0x9000101A) if e.name == "nuvola.txt" and online["solo"] else e
+            for e in os.scandir(folder)
+        ]
+
+    monkeypatch.setattr(wo, "_entries", entries)
+    events: list = []
+    clock = FakeClock()
+    observer = WorktreeObserver(root, _feed(events).watcher, clock=clock)
+    observer.tick()
+    online["solo"] = False  # OneDrive lo scarica: stessa data e dimensione
+    clock.now += 0.3
+    assert observer.tick() == []
+    (root / "nuvola.txt").write_text("dopo\n", encoding="utf-8")
+    clock.now += 0.3
+    observer.tick()
+    assert len(events) == 1
+    assert "-prima" in events[0]["diff"] and "+dopo" in events[0]["diff"]
+
+
+def test_file_scaricato_e_cambiato_insieme_dice_non_scaricato(root, monkeypatch):
+    import os
+
+    import ryzhuk_os.worktree_observer as wo
+
+    (root / "nuvola.txt").write_text("prima\n", encoding="utf-8")
+    online = {"solo": True}
+
+    def entries(folder):
+        return [
+            _SoloOnline(e, 0x400000) if e.name == "nuvola.txt" and online["solo"] else e
+            for e in os.scandir(folder)
+        ]
+
+    monkeypatch.setattr(wo, "_entries", entries)
+    events: list = []
+    clock = FakeClock()
+    observer = WorktreeObserver(root, _feed(events).watcher, clock=clock)
+    observer.tick()
+    online["solo"] = False
+    (root / "nuvola.txt").write_text("dopo, scaricato\n", encoding="utf-8")
+    clock.now += 0.3
+    observer.tick()
+    assert len(events) == 1 and "file non scaricato" in events[0]["diff"]
+    assert "binario" not in events[0]["diff"]
+
+
+def test_scansione_parziale_non_dimentica_i_file_solo_online(root, monkeypatch):
+    observer = WorktreeObserver(root, lambda **_k: None)
+    observer._offline = {"nuvola.txt"}
+    monkeypatch.setattr(observer, "_walk", lambda: ({}, True, set()))
+    observer.poll()
+    assert "nuvola.txt" in observer._offline
+
+
+def test_refresh_di_un_file_solo_online_non_lo_legge(root, monkeypatch):
+    import ryzhuk_os.worktree_observer as wo
+
+    (root / "nuvola.txt").write_text("prima\n", encoding="utf-8")
+    observer = WorktreeObserver(root, lambda **_k: None)
+    monkeypatch.setattr(wo, "_offline", lambda _info: True)
+    monkeypatch.setattr(observer, "_text", lambda _rel: pytest.fail("file solo online letto"))
+    observer.refresh("nuvola.txt")
+    assert "nuvola.txt" in observer._offline and "nuvola.txt" in observer._signatures
