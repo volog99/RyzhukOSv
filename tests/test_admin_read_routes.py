@@ -60,6 +60,30 @@ class TestOwnerOnlyReadRoutes(ServerCase):
         self.assertEqual(status, 403)
         self.assertNotIn("otel", body)
 
+    def test_otel_export_is_refused_to_an_operator_and_sends_nothing(self):
+        telemetry = self.server_module.telemetry
+        with mock.patch.object(telemetry, "export") as export:
+            status, body = self.call(
+                "POST",
+                "/api/otel/export",
+                {"endpoint": "http://collettore-operatore.example:4318"},
+                token=self._operator_session(),
+            )
+        self.assertEqual(status, 403)
+        self.assertNotIn("sent", body)
+        export.assert_not_called()
+
+    def test_the_owner_still_exports_traces(self):
+        telemetry = self.server_module.telemetry
+        result = {"sent": 0, "status": 200, "endpoint": "http://localhost:4318/v1/traces"}
+        with mock.patch.object(telemetry, "export", return_value=result) as export:
+            status, body = self.call(
+                "POST", "/api/otel/export", {"endpoint": "http://localhost:4318"}
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, result)
+        export.assert_called_once()
+
     def test_the_owner_still_reads_audit_and_traces(self):
         for path in ("/api/audit", "/api/traces", "/api/otel/traces"):
             status, _ = self.call("GET", path)
@@ -137,6 +161,23 @@ class TestPanelIsFilteredForAnOperator(ServerCase):
         )
         self.assertEqual(status, 403)
         self.assertNotIn("item", body)
+
+    def test_the_operator_sees_rows_of_a_shared_agent_but_not_of_a_private_one(self):
+        store = self.server_module.STORE
+        shared = store.add_agent(name="Condiviso", owner="qualcun-altro", shared=True)
+        store.note_action("prova_pannello", "ok", agent=shared, detail="Condiviso")
+        store.add_proposal(shared["id"], "Condiviso", "b.py", "x", "y", "perche'", "diff")
+        self.waiting.append({"id": "w3", "agentId": shared["id"], "agentName": "Condiviso"})
+        status, body = self._panel(self.session)
+        self.assertEqual(status, 200)
+        for key in ("audit", "waiting", "proposals"):
+            ids = {row["agentId"] for row in body[key]}
+            self.assertIn(shared["id"], ids, key)
+            self.assertNotIn(self.other["id"], ids, key)
+        with mock.patch.object(self.server_module.HUB.gate, "waiting", return_value=self.waiting):
+            status, state = self.call("GET", "/api/state", token=self.session)
+        self.assertEqual(status, 200)
+        self.assertEqual({w["agentId"] for w in state["waiting"]}, {self.mine["id"], shared["id"]})
 
     def test_the_owner_still_sees_everything(self):
         status, body = self._panel()
