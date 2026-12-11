@@ -453,7 +453,7 @@ def snapshot() -> dict:
         "tasks": STORE.tasks(),
         # Le richieste di permesso ancora senza risposta: dopo una
         # riconnessione la pagina deve poterle rimostrare.
-        "waiting": HUB.gate.waiting(),
+        "waiting": _own_agent_rows(HUB.gate.waiting()),
         "comparisons": STORE.comparisons(20),
         "arena": STORE.ratings(),
         "arenaModels": STORE.ratings("model"),
@@ -2001,7 +2001,9 @@ def _file_write(_match, body, _query):
 
 @route("GET", "/api/ledger")
 def _ledger(_match, _body, query):
-    """Il registro firmato: si legge, non si scrive."""
+    """Il registro firmato: si legge, non si scrive. Solo l'amministratore."""
+    if not is_admin():
+        return {"error": "solo l'amministratore legge il registro firmato"}, 403
     limit = int((query.get("limit") or ["200"])[0])
     actor = (query.get("actor") or [""])[0]
     return {
@@ -2019,6 +2021,15 @@ def _ledger_verify(_match, _body, _query):
 # ------------------------------------------------- pannello di controllo
 
 
+def _own_agent_rows(rows: list[dict]) -> list[dict]:
+    """Per l'operatore solo le righe degli agenti che vede (suoi e condivisi); tutto all'amministratore."""
+    owner = visible_owner()
+    if owner is None:
+        return rows
+    visible = {a["id"] for a in STORE.agents(owner=owner)}
+    return [row for row in rows if row.get("agentId") in visible]
+
+
 @route("GET", "/api/panel")
 def _panel(_match, _body, _query):
     """Tutto cio' che si puo' accendere, spegnere, regolare o rivedere."""
@@ -2027,9 +2038,9 @@ def _panel(_match, _body, _query):
         **data,
         "me": current_user() or {"username": "admin", "role": "admin"},
         "users": STORE.users() if is_admin() else [],
-        "waiting": HUB.gate.waiting(),
-        "audit": STORE.audit(60),
-        "proposals": STORE.proposals(20),
+        "waiting": _own_agent_rows(HUB.gate.waiting()),
+        "audit": _own_agent_rows(STORE.audit(60)),
+        "proposals": _own_agent_rows(STORE.proposals(20)),
         "servers": [server_view(row) for row in STORE.servers()],
         "spentToday": STORE.spent_today(),
         "paused": bool(permissions.setting(STORE, "pausa")),
@@ -3545,11 +3556,15 @@ def _delete_eval_dataset(match, _body, _query):
 
 @route("GET", "/api/traces")
 def _traces(_match, _body, _query):
+    if not is_admin():
+        return {"error": "solo l'amministratore vede le tracce"}, 403
     return {"traces": STORE.traces()}
 
 
 @route("GET", "/api/traces/([a-f0-9]+)")
 def _trace(match, _body, _query):
+    if not is_admin():
+        return {"error": "solo l'amministratore vede le tracce"}, 403
     spans = STORE.spans_for_trace(match.group(1))
     if not spans:
         return {"error": "traccia sconosciuta"}, 404
@@ -3559,11 +3574,15 @@ def _trace(match, _body, _query):
 @route("GET", "/api/otel/traces")
 def _otel_traces(_match, _body, _query):
     """Le tracce nel formato OTLP/JSON delle semantic conventions GenAI."""
+    if not is_admin():
+        return {"error": "solo l'amministratore vede le tracce"}, 403
     return {"otel": telemetry.build_otlp(STORE, 100)}
 
 
 @route("POST", "/api/otel/export")
 def _otel_export(_match, body, _query):
+    if not is_admin():
+        return {"error": "solo l'amministratore esporta le tracce"}, 403
     endpoint = ((body or {}).get("endpoint") or "").strip()
     if not endpoint:
         return {"error": "serve un endpoint OTLP (es. http://localhost:4318)"}, 400
@@ -3741,6 +3760,8 @@ def _guardrails_check(_match, body, _query):
 
 @route("GET", "/api/audit")
 def _audit(_match, _body, query):
+    if not is_admin():
+        return {"error": "solo l'amministratore legge il registro delle azioni"}, 403
     return {
         "audit": STORE.audit(
             int((query.get("limit") or ["200"])[0]), (query.get("kind") or [""])[0]
@@ -3752,7 +3773,7 @@ def _audit(_match, _body, query):
 def _proposals(_match, _body, query):
     path = (query.get("path") or [""])[0]
     state = (query.get("state") or [""])[0]
-    proposals = STORE.proposals(200)
+    proposals = _own_agent_rows(STORE.proposals(200))
     if path:
         proposals = [p for p in proposals if p["path"] == path]
     if state:
@@ -5373,6 +5394,8 @@ def _project_intelligence_context(_match, body, _query):
 @route("GET", "/api/cognitive/state")
 def _cognitive_state(_match, _body, _query):
     """Lo stato del Cognitive Operating Environment: modalità, layout, salute, inbox."""
+    if not is_admin():
+        return {"error": "solo l'amministratore vede l'Owner Inbox"}, 403
     return cognitive_service.state()
 
 
@@ -5391,6 +5414,8 @@ def _cognitive_layout(_match, body, _query):
 @route("POST", "/api/cognitive/inbox/([a-zA-Z0-9_-]+)/(approve|deny|postpone)")
 def _cognitive_inbox_act(match, body, _query):
     """Agisce su una voce dell'Owner Inbox (binding hash per l'approvazione)."""
+    if not is_admin():
+        return {"error": "solo l'amministratore decide sull'Owner Inbox"}, 403
     if (
         match.group(2) == "approve"
         and match.group(1).startswith("squad-plan-")

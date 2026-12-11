@@ -1,6 +1,10 @@
 # Mappa delle connessioni — spec di design (10/12/2026)
 
-Stato: **approvata dal capo l'11/12/2026**. Nessuna domanda aperta; le decisioni del 10/12/2026 sono nella sezione 12. Fase 3 del flusso (solo documenti, niente codice). Fonte dell'elenco dei nodi: `docs/superpowers/specs/2026-12-09-progetti-uscite.md` (A1-A9, B1-B13).
+Stato: **approvata dal capo l'11/12/2026**. Nessuna domanda aperta; le decisioni del 10/12/2026 sono nella sezione 12. Fase 3 del flusso (solo documenti, niente codice). Fonte dell'elenco dei nodi: `docs/superpowers/specs/2026-12-09-progetti-uscite.md` (A1-A9, B1-B13; B7 tolta).
+
+Correzioni dell'11/12/2026 (approvate dal capo l'11/12/2026)
+- B7 (webhook degli eventi) tolta: `events.py` non esiste, uscita «TOLTA (G1)» nella tabella delle uscite.
+- `mappa_lettura`: capacità nuova (ON, con `is_admin`); «nessun nuovo permesso» diventa «nessun permesso che chieda ok».
 
 ## 1. Scopo e scelte del capo
 
@@ -21,9 +25,9 @@ Tutti i riferimenti verificati su `main` il 10/12/2026.
 | Pezzo | Dove | Fa | Manca |
 |---|---|---|---|
 | Filtro d'uscita | `ryzhuk_os/egress.py:outbound` (`:559`); log `LOG.info("uscita verso %s: %d byte riservati tolti")` | toglie segreti e credenziali dal testo verso un destinatario (`dest`) | **non conta niente**: la quantità tolta resta una variabile locale e va solo nel log; non restituisce i byte del testo uscito; non vede le risposte |
-| Elenco delle uscite | `docs/superpowers/specs/2026-12-09-progetti-uscite.md`, tabelle A (`A1-A9`) e B (`B1-B13`), elenco delle primitive (`PRIMITIVE`) e scansione `tests/scansione_uscite.py` | 22 uscite con contenuto, punto per punto e a quale funzione appartengono; la scansione fa fallire ogni nuova riga non classificata | le righe riportano numeri di riga che si spostano: la mappa usa **ID e nome della funzione**, non la riga |
+| Elenco delle uscite | `docs/superpowers/specs/2026-12-09-progetti-uscite.md`, tabelle A (`A1-A9`) e B (`B1-B13`), elenco delle primitive (`PRIMITIVE`) e scansione `tests/scansione_uscite.py` | 21 uscite con contenuto (B7 è «TOLTA (G1)»), punto per punto e a quale funzione appartengono; la scansione fa fallire ogni nuova riga non classificata | le righe riportano numeri di riga che si spostano: la mappa usa **ID e nome della funzione**, non la riga |
 | Invio ai modelli | `providers.py:run` (`:1183`), `_open` (`:298`), `_terminal` (`:915`), `_browser` (`:1068`), `ollama_quick_test` (`:1241`) | A1-A4 | contatori di byte e latenza in entrata |
-| Altri invii | `connectors.py:Connector._send` (`:178`), `HttpConnector._request` (`:322`); `mcp_server.py:dispatch` (`:219`); `assistant_proxy.py:forward` (`:264`), `open_event_stream` (`:323`); `channels.py:Telegram._call` (`:62`); `alerts.py:send`/`_email` (`:46`, `:94`), `notify` (`:124`); `events.py:_send` (`:51`); `telemetry.py:export` (`:134`); `a2a.py:send_message` (`:61`); `tools.py:run` (`:269`); `hub.py:run_terminal` (`:956`); `desktop.py:execute` (`:932`); `sso.py:exchange` (`:162`); `completion.py:fim_suggestions` (`:111`); `embeddings.py` (`:142`, `:168`); `role_eval.py:default_ask` (`:327`); `model_lab/eval_golden.py:ask_ollama` (`:48`) | B1-B13, A5-A9 | nessun contatore in entrata, nessuna latenza, nessun conteggio degli errori per nodo |
+| Altri invii | `connectors.py:Connector._send` (`:178`), `HttpConnector._request` (`:322`); `mcp_server.py:dispatch` (`:219`); `assistant_proxy.py:forward` (`:264`), `open_event_stream` (`:323`); `channels.py:Telegram._call` (`:62`); `alerts.py:send`/`_email` (`:46`, `:94`), `notify` (`:124`); `telemetry.py:export` (`:134`); `a2a.py:send_message` (`:61`); `tools.py:run` (`:269`); `hub.py:run_terminal` (`:956`); `desktop.py:execute` (`:932`); `sso.py:exchange` (`:162`); `completion.py:fim_suggestions` (`:111`); `embeddings.py` (`:142`, `:168`); `role_eval.py:default_ask` (`:327`); `model_lab/eval_golden.py:ask_ollama` (`:48`) | B1-B6, B8-B13, A5-A9 | nessun contatore in entrata, nessuna latenza, nessun conteggio degli errori per nodo |
 | Rete sicura | `safe_http.py:post` (`:65`), `get` (`:82`) | fetch di URL non fidati | nessun contatore |
 | Spesa | `ledger.py:write_cost` (`:184`), `spent_since` (`:214`); `cost_governor.py:guard` (`:392`), `settle` (`:511`) | voci di costo con `provider` e `model` | legame «voce di costo → nodo» (si fa dal campo `provider` della voce, sezione 4) |
 | Flusso dal vivo | `server.py:_events` (`:6111`), `SUBSCRIBERS` (`:245`), `snapshot` (`:429`) | eventi alla plancia con riconnessione | evento `connections.tick` |
@@ -46,7 +50,6 @@ Un **nodo** è un punto di collegamento esterno, non un'uscita del codice: più 
 | Assistente locale | Locale | B4 (solo `127.0.0.1`) | il processo risponde |
 | Telegram | Canali | B5 | token e canale configurati |
 | Avvisi (webhook, ntfy, Pushover, posta) | Canali | B6 | almeno un canale di avviso |
-| Webhook degli eventi | Canali | B7 | almeno un hook (`event_hooks`) |
 | Telemetria OTLP | Osservabilità | B8 | endpoint configurato |
 | Agenti A2A | Agenti | B9 | una carta A2A salvata |
 | Shell e comandi degli agenti | Locale | B10, B11 | un terminale o comando in corso (rete libera se non c'è recinto: è proprio il tipo di uscita da mostrare) |
@@ -75,7 +78,7 @@ Contatori a **secchi di 1 secondo** nella RAM per gli ultimi 15 minuti (per le v
 **In uscita** (esiste in parte). `egress.outbound` (`egress.py:559`) non cambia firma: si aggiunge un **accumulatore per thread aperto dal punto di invio** (`with egress.count_redactions() as c:` … `meter.sent(..., redacted=c.n)`), **mai azzerato da `outbound`**: `run` chiama `outbound` per `system` e per ogni messaggio (`providers.py:1198-1199`) e `map_strings` per ogni stringa, quindi un contatore azzerato a ogni chiamata perderebbe i conteggi. Conta quanti valori sono tolti (il `removed` oggi solo nel log, in byte). I **byte** sono quelli del testo **già uscito dal filtro** (`len(out.encode())`), misurati nel punto di invio (`_open`, `Connector._send`, …) dove si sa che la richiesta parte davvero, non dentro `outbound`, che può essere chiamato più volte per la stessa richiesta (sistema e messaggi) o per una prova a vuoto.
 
 **In entrata** (manca ovunque). Per ogni punto di invio della tabella delle uscite si aggiunge **un solo gancio** sul ritorno, con lo stesso nodo dell'invio:
-- risposte HTTP: `providers._open` (`:298`), `safe_http.post`/`get` (`:65`, `:82`), `HttpConnector._request` (`:322`), `assistant_proxy.forward` (`:264`), `a2a.send_message` (`:61`), `telemetry.export` (`:134`), `sso.exchange` (`:162`), `alerts.send` (`:46`), `events._send` (`:51`), `channels.Telegram._call` (`:62`): `received` con la lunghezza del corpo (o dei pezzi del flusso man mano) e `done` con il tempo e l'esito;
+- risposte HTTP: `providers._open` (`:298`), `safe_http.post`/`get` (`:65`, `:82`), `HttpConnector._request` (`:322`), `assistant_proxy.forward` (`:264`), `a2a.send_message` (`:61`), `telemetry.export` (`:134`), `sso.exchange` (`:162`), `alerts.send` (`:46`), `channels.Telegram._call` (`:62`): `received` con la lunghezza del corpo (o dei pezzi del flusso man mano) e `done` con il tempo e l'esito;
 - flussi: `providers.run` in streaming e `assistant_proxy.open_event_stream` (`:323`): `received` a ogni pezzo, senza copiare il testo;
 - processi: `Connector._send` (`:178`) e le sue risposte sullo stdout; `tools.run` (`:269`), `hub.run_terminal` (`:956`) e i terminali: byte letti dal processo;
 - chi ci chiama da fuori: `mcp_server.dispatch` (`:219`): `received` = corpo della richiesta, `sent` = risposta (nodo «Server MCP»);
@@ -104,7 +107,7 @@ Evento dal vivo `connections.tick` sul flusso esistente (`server.py:_events`, `:
 
 ## 6. Permessi, gate, registro e rischi
 
-- **Sola lettura e solo osservazione.** La mappa non ha pulsanti che cambiano permessi o bloccano canali; per agire il capo va alle pagine esistenti (permessi, connettori). Così non c'è nulla da far passare da `Gate` e nessun nuovo permesso: capacità nuova `mappa_lettura`, `default=ON`, solo per l'amministratore.
+- **Sola lettura e solo osservazione.** La mappa non ha pulsanti che cambiano permessi o bloccano canali; per agire il capo va alle pagine esistenti (permessi, connettori). Così non c'è nulla da far passare da `Gate` e nessun permesso che chieda ok: capacità nuova `mappa_lettura` (da creare in `ryzhuk_os/permissions.py`), `default=ON`, solo per l'amministratore (`is_admin`).
 - **Il misuratore non apre la rete e non decide.** Non c'è modo che un contatore rifiuti o ritardi una chiamata (sezione 4); in caso di errore del misuratore la chiamata prosegue.
 - **Rischio: il pannello come canale di fuga.** Una mappa che mostra testo diventa essa stessa una vista dei segreti. Per questo solo numeri, tipi ed etichette fisse; nessun URL con percorso; nessun nome di file; i nomi dei connettori vengono dalla configurazione (già nota al capo) e non dal traffico.
 - **Rischio: costo di CPU.** I ganci stanno sul percorso di ogni chiamata. Budget: ogni gancio fa un'aggiunta a un contatore protetto da un piccolo lock a sé (mai lo stesso del `Store`) e basta; un test misura 10.000 chiamate finte entro la soglia del criterio 17.
@@ -145,7 +148,7 @@ La mappa non costa denaro. Memoria: al massimo `nodi × 900 secchi × 6 numeri` 
 ## 9. Criteri di accettazione (offline: trasporto finto, orologio finto, nessuna rete)
 
 1. I contratti fanno andata e ritorno e passano lo schema; gli esempi non validi no.
-2. **Nodi dalla tabella:** ogni ID `A1-A9` e `B1-B13` della tabella delle uscite compare in **almeno un nodo** di `connection_nodes.py`, con la regola di risoluzione scritta (A1: nodo dal provider della chiamata); una riga finta `A99` senza nodo fa fallire il test.
+2. **Nodi dalla tabella:** ogni ID `A1-A9`, `B1-B6` e `B8-B13` della tabella delle uscite (B7, «TOLTA (G1)», è esclusa) compare in **almeno un nodo** di `connection_nodes.py`, con la regola di risoluzione scritta (A1: nodo dal provider della chiamata); una riga finta `A99` senza nodo fa fallire il test.
 3. **Uscita:** una chiamata finta a `providers.run` con trasporto finto aumenta `bytes_out` del nodo del provider di `len(testo filtrato)`; i valori redatti contano il numero di segreti finti tolti, non i loro byte: con 2 segreti, uno in `system` e uno nei messaggi, il conteggio è 2 (l'accumulatore non si azzera a ogni `outbound`).
 4. **Entrata:** la risposta finta (corpo di N byte, anche a pezzi) aumenta `bytes_in` di N; vale per ogni punto di gancio della sezione 4 (un test parametrizzato per gancio, trasporto finto).
 5. **Latenza ed errori:** con orologio finto, `done` calcola i millisecondi; un timeout finto, un 500 finto e un rifiuto sono contati per tipo; la mediana e il p95 sono quelli attesi.
@@ -179,7 +182,7 @@ La mappa non costa denaro. Memoria: al massimo `nodi × 900 secchi × 6 numeri` 
 | MC1 | `connection_meter.py` (secchi, totali per ora, tabella nello `Store`, pulizia a 90 giorni), contatore dei valori redatti in `egress.py`, e `public_suffix.py` con la Public Suffix List come file di dati nel pacchetto (`ryzhuk_os/data_files/public_suffix_list.dat`, glob `"data_files/*.dat"` aggiunto a `package-data` di `pyproject.toml`, riga 43; parser minimo `# Adattato da tldextract`; riga in `THIRD_PARTY_NOTICES.md` con provenienza e licenza) (criteri 7, 8, 9, 12, 18) | MC0 | Sonnet / medio |
 | MC2 | Ganci in **uscita** e **entrata** sui punti di A1 e A4-A9 (modelli e Ollama, ciascuno con il suo file:riga della tabella: `providers.installed_models_detailed` (`providers.py:1235`, `httpx.get`; i suoi chiamanti diretti `dashboard.py:75`, `server.py:181`, `server.py:3931` e `installed_models`, `providers.py:1225`, passano dallo stesso gancio) per A4, `role_eval.py:349` per A8, `eval_golden.py:55` per A9, più `_open`, `run`, `embeddings`, `completion`); A2 e A3 solo in MC4 (criteri 3, 4, 5) | MC1 | Opus / medio (percorso caldo) |
 | MC3a | Ganci su B1-B4: connettori, server MCP, assistente locale, e la catena `chain()` (criteri 3, 4, 5, 19) | MC2 | Sonnet / medio |
-| MC3b | Ganci su B5-B9 e B13: Telegram, avvisi, webhook, telemetria, A2A, SSO (criteri 3, 4, 5, 11) | MC3a | Sonnet / medio |
+| MC3b | Ganci su B5, B6, B8, B9 e B13: Telegram, avvisi, telemetria, A2A, SSO (criteri 3, 4, 5, 11) | MC3a | Sonnet / medio |
 | MC4 | Ganci su B10-B12 e agenti CLI/browser con il limite «non misurabile»; spesa per nodo e stato acceso/spento (criteri 6, 10, 16) | MC3b | Sonnet / medio |
 | MC5 | Servizio e rotte `/api/connessioni*`, evento `connections.tick` (criteri 13, 14, 11) | MC4 | Sonnet / medio |
 | MC6 | Pagina SVG a mano, pannello, vista elenco, accessibilità, documenti e `docs/roadmap.md` (criteri 15, 17, 20) | MC5 | Sonnet / medio |
