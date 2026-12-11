@@ -67,6 +67,8 @@ MAPPA = {
     ("providers.py", "_terminal"): ("run",),
     ("providers.py", "_browser"): ("run",),
     ("providers.py", "_litellm"): ("run",),
+    # S16b: la CLI esterna parte da `providers._terminal`, il prompt e' filtrato in `run`
+    ("external_agent_driver.py", "_drive"): ("providers.py:run",),
     ("connectors.py", "Connector.start"): ("Connector._send",),
     # unico chiamante vero: A2A (B9, esente); i ganci in uscita sono stati tolti (G1)
     ("safe_http.py", "post"): ("a2a.py:send_message",),

@@ -54,6 +54,7 @@ from . import (
     embeddings,
     event_buffer,
     experience,
+    external_agent_driver,
     feature_flags,
     fs_browser,
     grafica_api,
@@ -4837,6 +4838,13 @@ def _mcp_rpc(_match, body, _query):
     return {"jsonrpc": "2.0", "id": call_id, "result": result}
 
 
+@route("POST", "/api/agenti-esterni/rpc")
+def _external_agent_rpc(_match, body, _query):
+    headers = getattr(_ctx, "headers", None)
+    token = (headers.get(external_agent_driver.RUN_HEADER) if headers is not None else "") or ""
+    return mcp_server.agent_rpc(token, body)
+
+
 @route("DELETE", "/api/knowledge/([a-f0-9]+)")
 def _delete_knowledge(match, _body, _query):
     if not STORE.knowledge.delete(match.group(1)):
@@ -5980,6 +5988,21 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if not assistant_adapter.verify_bearer(self.headers.get("Authorization") or ""):
                 self._json({"error": "token peer mancante o errato"}, 401)
+                return
+            _ctx.user = None
+            _ctx.headers = self.headers
+        # S16b: la CLI di un agente esterno chiede qui i permessi (`approve`). Niente token
+        # del pannello: apre solo il gettone della corsa, valido finche' la corsa dura.
+        elif path == mcp_server.AGENT_RPC_PATH:
+            if not self._local_request_ok():
+                self._json({"error": "host non consentito"}, 403)
+                return
+            if method != "POST":
+                self._json({"error": "solo POST"}, 405)
+                return
+            token = self.headers.get(external_agent_driver.RUN_HEADER) or ""
+            if external_agent_driver.binding(token) is None:
+                self._json({"error": "gettone della corsa mancante o scaduto"}, 401)
                 return
             _ctx.user = None
             _ctx.headers = self.headers
@@ -7476,6 +7499,10 @@ def main() -> None:
     COMPUTE_CONTROL.start_watchdog()
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     server.daemon_threads = True
+    # S16b: dove Claude Code chiede i permessi (`approve`), solo su questa macchina.
+    external_agent_driver.install(
+        approvals_url=f"http://127.0.0.1:{PORT}{mcp_server.AGENT_RPC_PATH}"
+    )
     print("Ryzhuk OS su http://localhost:" + str(PORT))
     # Mai il token in chiaro sulla console: l'uscita finisce spesso in un file di
     # registro (avvio nascosto con stdout rediretto) - si indica solo dove sta.

@@ -305,7 +305,7 @@ def _copy(
                 continue
             copied[child] = size
             total += size
-    for child in _hard_links_to(excluded, origin, copied):
+    for child in _hard_links_to(excluded, origin, copied, halted):
         _remove_quietly(destination / child)
         total -= copied.pop(child)
         skipped.append(child)
@@ -313,6 +313,12 @@ def _copy(
     if problem:
         raise SnapshotRefused(f"nella copia e' rimasto «{problem}»: copia annullata")
     return Snapshot(target=destination, files=len(copied), bytes=total, skipped=tuple(skipped))
+
+
+def _brake(halted: Callable[[], str]) -> None:
+    stopped = halted()
+    if stopped:
+        raise SnapshotRefused(stopped)
 
 
 def _remove_quietly(path: Path) -> None:
@@ -336,10 +342,16 @@ def _identity(path: str) -> tuple[int, int] | None:
     return (info.st_dev, info.st_ino)
 
 
-def _hard_links_to(excluded: list[str], origin: Path, copied: dict[str, int]) -> list[str]:
-    """I file copiati che sono un altro nome di un file escluso (stesso st_dev e st_ino)."""
+def _hard_links_to(
+    excluded: list[str], origin: Path, copied: dict[str, int], halted: Callable[[], str]
+) -> list[str]:
+    """I file copiati che sono un altro nome di un file escluso (stesso st_dev e st_ino).
+
+    Il freno si legge per ogni voce esclusa e per ogni cartella scorsa al suo interno.
+    """
     identities: set[tuple[int, int]] = set()
     for path in excluded:
+        _brake(halted)
         names = [path]
         try:
             info = os.lstat(path)
@@ -347,11 +359,10 @@ def _hard_links_to(excluded: list[str], origin: Path, copied: dict[str, int]) ->
             continue
         reparse = getattr(info, "st_file_attributes", 0) & _REPARSE_POINT
         if stat.S_ISDIR(info.st_mode) and not reparse:  # mai dentro junction o symlink
-            names = [
-                os.path.join(folder, name)
-                for folder, _, found in os.walk(path, followlinks=False)
-                for name in found
-            ]
+            names = []
+            for folder, _, found in os.walk(path, followlinks=False):
+                _brake(halted)
+                names.extend(os.path.join(folder, name) for name in found)
         identities.update(i for i in map(_identity, names) if i is not None)
     if not identities:
         return []

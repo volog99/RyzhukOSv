@@ -220,6 +220,26 @@ CAPABILITIES: list[Capability] = [
         danger=2,
     ),
     Capability(
+        "agenti_esterni",
+        "Strumenti",
+        "Avviare un agente esterno",
+        "Far partire una CLI di un altro fornitore (Claude Code, Codex, Gemini CLI,"
+        " Copilot CLI) su una copia del progetto, con il tetto di spesa e il freno"
+        " della plancia. Ogni avvio resta nel registro firmato.",
+        default=ON,
+        danger=2,
+    ),
+    Capability(
+        "agenti_esterni_strumenti",
+        "Strumenti",
+        "Strumenti di un agente esterno",
+        "Quando un agente esterno chiede di usare uno strumento (un comando, una"
+        " scrittura), la domanda arriva qui. Si puo' regolare strumento per"
+        " strumento; il silenzio e ogni errore valgono come un no.",
+        default=ASK,
+        danger=2,
+    ),
+    Capability(
         "codice",
         "Strumenti",
         "Modificare Ryzhuk OS",

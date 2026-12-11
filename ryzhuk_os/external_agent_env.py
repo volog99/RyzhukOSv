@@ -30,7 +30,7 @@ import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from . import enclosure
+from . import enclosure, guardrails
 from .bridge_process import PASSED_ENVIRONMENT
 from .contracts.external_agent import AccessMode, ExternalAgentRun, ExternalCli
 
@@ -126,7 +126,9 @@ _LAUNCHERS = _RUNNERS | {
 }
 _EXTENSIONS = (".exe", ".cmd", ".bat", ".com", ".ps1", ".js", ".mjs", ".cjs")
 # Parole di una stringa di shell: i separatori (`&&`, `;`, `|`, parentesi) a parte.
-_WORD = re.compile(r"[;&|()`{}\n]+|[^\s;&|()`{}<>'\"]+")
+# Un tratto tra virgolette resta nella parola (`"C:\Program Files\x\claude.cmd"` e' una parola).
+_WORD = re.compile(r"[;&|()`{}\n]+|(?:\"[^\"]*\"|'[^']*'|[^\s;&|()`{}<>'\"])+")
+_QUOTES = "\"'"
 _SEPARATOR = re.compile(r"[;&|()`{}\n]+")
 _SHELL_TEXT = re.compile(r"[\s;&|()`{}<>'\"]")
 _CMD_SWITCH = re.compile(r"/[A-Za-z?]{1,2}")
@@ -163,18 +165,33 @@ def _stem(word: str) -> str:
     return name
 
 
+def _unquote(text: str) -> str:
+    """Il testo senza la coppia di virgolette che lo racchiude tutto (una sola coppia)."""
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in _QUOTES:
+        if text[0] not in text[1:-1]:
+            return text[1:-1]
+    return text
+
+
+def _words(text: str) -> list[str]:
+    """Le parole di una riga di shell, senza virgolette: un percorso con spazi resta intero."""
+    return [w.replace('"', "").replace("'", "") for w in _WORD.findall(text)]
+
+
 def _tokens(parts: Sequence[str]) -> list[str]:
     """Le parole del comando.
 
     Si apre in parole solo il testo che una shell esegue: l'argomento di `-c`/`/c`/`-Command`
     dopo una shell (preceduto da un separatore: e' un comando nuovo) o un primo elemento che
     e' gia' una riga di shell. Il testo di altri argomenti (`git commit -m "fix (codex)"`) resta
-    una parola sola.
+    una parola sola. Un tratto tra virgolette resta nella sua parola: `"C:\\Program
+    Files\\nodejs\\claude.cmd" -p` dopo `cmd /c` e' Claude Code.
     """
     out: list[str] = []
     shell, script = False, False
     for part in parts:
-        text = str(part or "").strip().strip("\"'")
+        raw = str(part or "").strip()
+        text = _unquote(raw)
         if not text:
             continue
         stem = _stem(text)
@@ -183,7 +200,11 @@ def _tokens(parts: Sequence[str]) -> list[str]:
         ):
             if script:
                 out.append(";")
-            out.extend(_WORD.findall(text))
+            out.extend(_words(text))
+            if script and raw[0] == raw[-1] == '"' and len(raw) >= 2 and text == raw:
+                # `cmd /s /c ""C:\x y\claude.cmd" -p"`: cmd toglie la prima e l'ultima virgoletta
+                out.append(";")
+                out.extend(_words(raw[1:-1]))
             shell, script = False, False
             continue
         out.append(text)
@@ -345,6 +366,59 @@ def argv_problem(argv: Sequence[str], prompt: str = "", secrets: Sequence[str] =
         if any(pattern.search(text) for pattern in _KEYS):
             return "una chiave negli argomenti: passa solo dall'ambiente della CLI"
     return ""
+
+
+_REMOVED = "CHIAVE-RIMOSSA"
+REMOVED = _REMOVED  # cio' che prende il posto di un segreto, per chi copre altrove
+# Dopo un prefisso riconosciuto la chiave continua fino alla fine della parola.
+_KEY_TAIL = re.compile(r"[A-Za-z0-9_\-/+=.]*")
+_PRIVATE_KEY_END = re.compile(r"-----END [A-Z ]*PRIVATE KEY-----")
+
+
+def known_secrets(secrets: Sequence[str | None]) -> list[str]:
+    """I valori da coprire: almeno 8 caratteri, i piu' lunghi per primi, senza doppioni."""
+    values = {str(s).strip() for s in secrets if len(str(s or "").strip()) >= _MIN_SECRET}
+    return sorted(values, key=len, reverse=True)
+
+
+def mask_known(text: str | None, secrets: Sequence[str | None] = ()) -> str:
+    """Copre solo i valori esatti dei segreti noti: il resto del testo resta intero (S16b).
+
+    E' il testo che il capo vede prima di approvare: deve vedere tutto cio' che approva,
+    quindi niente tagli per forma (`token=`, chiavi private), che toglierebbero anche cio'
+    che segue. Per registro e webhook vale `redact`.
+    """
+    out = str(text or "")
+    for value in known_secrets(secrets):
+        out = out.replace(value, _REMOVED)
+    return out
+
+
+def redact(text: str | None, secrets: Sequence[str | None] = ()) -> str:
+    """Il testo per registro, eventi e webhook, senza chiavi ne' segreti (S16b).
+
+    Toglie i valori esatti dei segreti (almeno 8 caratteri), le chiavi riconoscibili dal
+    prefisso fino alla fine della parola, il corpo di una chiave privata e i `Bearer`.
+    Hash, SHA di git, date e percorsi restano come sono.
+    """
+    out = guardrails.redact_credentials(mask_known(text, secrets))
+    for pattern in _KEYS:
+        pieces: list[str] = []
+        position = 0
+        for match in pattern.finditer(out):
+            if match.start() < position:
+                continue
+            tail = _KEY_TAIL.match(out, match.end())
+            end = tail.end() if tail else match.end()
+            if "PRIVATE KEY" in match.group(0):
+                closing = _PRIVATE_KEY_END.search(out, match.end())
+                end = closing.end() if closing else len(out)
+            pieces.append(out[position : match.start()])
+            pieces.append(_REMOVED)
+            position = end
+        pieces.append(out[position:])
+        out = "".join(pieces)
+    return out
 
 
 def executable(name: str, worktree: str) -> str:

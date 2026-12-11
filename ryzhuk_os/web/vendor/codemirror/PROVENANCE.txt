@@ -1,0 +1,115 @@
+CodeMirror 6 (MIT) - https://codemirror.net, vista di fusione https://github.com/codemirror/merge
+File vendorizzato: cm6.bundle.js (modulo ES unico, minificato). Rigenerato il 2026-12-11 (S15a, plancia della squadra).
+sha256: b97a29bd6bf8047e0ee2e96ae3247c5e420aa4e502180c9db538276a66fd9049
+Licenze: LICENSE in questa cartella.
+
+esbuild (MIT, https://github.com/evanw/esbuild) serve solo per costruire il file: non e' nel repository
+e non gira con Ryzhuk OS.
+
+## Ricetta
+Con Node 24.22.1 e npm 11.19.1. In una cartella nuova e vuota, fuori dal repository, con due sottocartelle
+deps/ e src/ (src/entry.js e' riportato in fondo).
+
+1. In deps/:
+   npm install --ignore-scripts --no-audit --no-fund --save-exact @codemirror/lang-css@6.3.1 @codemirror/lang-html@6.4.12 @codemirror/lang-javascript@6.2.5 @codemirror/lang-json@6.0.2 @codemirror/lang-markdown@6.5.3 @codemirror/lang-python@6.2.1 @codemirror/language@6.13.1 @codemirror/legacy-modes@6.5.5 @codemirror/merge@6.13.0 @codemirror/state@6.7.6 @codemirror/theme-one-dark@6.1.3 @codemirror/view@6.44.3 codemirror@6.0.2 esbuild@0.28.2
+
+2. Nella cartella sopra (Git Bash; NODE_PATH deve essere un percorso assoluto):
+   NODE_PATH="<cartella>/deps/node_modules" node deps/node_modules/esbuild/bin/esbuild src/entry.js --bundle --minify --format=esm --target=es2020 --legal-comments=none --outfile=out/cm6.bundle.js
+
+npm sceglie da se' le versioni dei pacchetti indiretti: per riavere lo stesso sha256 devono coincidere con
+l'elenco qui sotto (ci deve essere una sola copia di ogni pacchetto).
+
+## Pacchetti dentro il bundle
+@codemirror/autocomplete@6.20.4
+@codemirror/commands@6.11.2
+@codemirror/lang-css@6.3.1
+@codemirror/lang-html@6.4.12
+@codemirror/lang-javascript@6.2.5
+@codemirror/lang-json@6.0.2
+@codemirror/lang-markdown@6.5.3
+@codemirror/lang-python@6.2.1
+@codemirror/language@6.13.1
+@codemirror/legacy-modes@6.5.5
+@codemirror/lint@6.9.8
+@codemirror/merge@6.13.0
+@codemirror/search@6.7.3
+@codemirror/state@6.7.6
+@codemirror/streamparser@6.0.0
+@codemirror/theme-one-dark@6.1.3
+@codemirror/view@6.44.3
+@lezer/common@1.5.7
+@lezer/css@1.3.9
+@lezer/highlight@1.2.5
+@lezer/html@1.3.13
+@lezer/javascript@1.5.8
+@lezer/json@1.0.3
+@lezer/lr@1.4.13
+@lezer/markdown@1.8.3
+@lezer/python@1.1.21
+@marijn/find-cluster-break@1.0.4
+codemirror@6.0.2
+crelt@1.0.7
+style-mod@4.1.5
+w3c-keyname@2.2.8
+
+## src/entry.js
+import { EditorState } from "@codemirror/state";
+import { EditorView, keymap } from "@codemirror/view";
+import { basicSetup } from "codemirror";
+import { oneDark } from "@codemirror/theme-one-dark";
+import {
+  MergeView, unifiedMergeView, getChunks, getOriginalDoc, originalDocChangeEffect,
+  updateOriginalDoc, acceptChunk, rejectChunk, goToNextChunk, goToPreviousChunk,
+} from "@codemirror/merge";
+import { StreamLanguage } from "@codemirror/language";
+import { python } from "@codemirror/lang-python";
+import { javascript } from "@codemirror/lang-javascript";
+import { css } from "@codemirror/lang-css";
+import { html } from "@codemirror/lang-html";
+import { json } from "@codemirror/lang-json";
+import { markdown } from "@codemirror/lang-markdown";
+import { go } from "@codemirror/legacy-modes/mode/go";
+import { rust } from "@codemirror/legacy-modes/mode/rust";
+import { ruby } from "@codemirror/legacy-modes/mode/ruby";
+import { shell } from "@codemirror/legacy-modes/mode/shell";
+import { java, c, cpp, csharp } from "@codemirror/legacy-modes/mode/clike";
+import { toml } from "@codemirror/legacy-modes/mode/toml";
+import { yaml } from "@codemirror/legacy-modes/mode/yaml";
+
+const legacy = (mode) => () => StreamLanguage.define(mode);
+const typescript = () => javascript({ typescript: true });
+
+const LANGUAGES = {
+  py: python,
+  js: javascript, mjs: javascript, cjs: javascript,
+  ts: typescript,
+  jsx: () => javascript({ jsx: true }),
+  tsx: () => javascript({ typescript: true, jsx: true }),
+  css,
+  html, htm: html,
+  json,
+  md: markdown, markdown,
+  go: legacy(go),
+  rs: legacy(rust),
+  rb: legacy(ruby),
+  sh: legacy(shell), bash: legacy(shell), zsh: legacy(shell),
+  java: legacy(java),
+  c: legacy(c), h: legacy(c),
+  cpp: legacy(cpp), cc: legacy(cpp), hpp: legacy(cpp),
+  cs: legacy(csharp),
+  toml: legacy(toml),
+  yaml: legacy(yaml), yml: legacy(yaml),
+};
+
+function languageFor(path) {
+  const name = String(path || "").toLowerCase();
+  const dot = name.lastIndexOf(".");
+  const make = LANGUAGES[dot >= 0 ? name.slice(dot + 1) : name];
+  return make ? make() : [];
+}
+
+export {
+  EditorState, EditorView, basicSetup, keymap, languageFor, oneDark,
+  MergeView, unifiedMergeView, getChunks, getOriginalDoc, originalDocChangeEffect,
+  updateOriginalDoc, acceptChunk, rejectChunk, goToNextChunk, goToPreviousChunk,
+};
