@@ -50,6 +50,7 @@ CONTRACT_MODULES = (
     "security",
     "squad",
     "tools",
+    "weave",
     "work_order",
     "workflow",
 )

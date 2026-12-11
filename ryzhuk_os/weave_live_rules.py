@@ -34,6 +34,13 @@ _SECRET = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{20,}|\bghp_[A-Za-z0-9]{30,}|\bAKIA[0-9A-Z]{16}\b"
 )
 
+# Stati di una proposta: accettata (APPROVED) non e' promossa (PROMOTED), §3.
+PROPOSED, RECONCILED, VERIFIED, APPROVED, PROMOTED = (
+    "PROPOSED", "RECONCILED", "VERIFIED", "APPROVED", "PROMOTED",
+)  # fmt: skip
+CONFLICT, STALE, REJECTED, CANCELLED = "CONFLICT", "STALE", "REJECTED", "CANCELLED"
+DROPPED = (REJECTED, CANCELLED)
+
 
 def manifest_json(manifest: Mapping[str, Mapping]) -> str:
     rows = [[p, e["sha256"], int(e["size"]), bool(e["exec"])] for p, e in sorted(manifest.items())]
