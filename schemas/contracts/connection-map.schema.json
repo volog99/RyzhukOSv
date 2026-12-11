@@ -1,0 +1,478 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rz.data.connection_map",
+  "title": "Mappa delle connessioni",
+  "description": "Forma su filo dei contratti di `ryzhuk_os/contracts/connection_map.py` (spec mappa delle connessioni, sezioni 3-5). Un tipo per voce di `$defs`. Regola d'oro: solo destinazione, direzione, quantita' e tempo; mai valori, testi, URL o nomi di file.",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/connection-node"
+    },
+    {
+      "$ref": "#/$defs/connection-edge"
+    },
+    {
+      "$ref": "#/$defs/connection-chain"
+    },
+    {
+      "$ref": "#/$defs/connection-graph"
+    },
+    {
+      "$ref": "#/$defs/connection-detail"
+    },
+    {
+      "$ref": "#/$defs/connection-series"
+    },
+    {
+      "$ref": "#/$defs/connection-tick"
+    }
+  ],
+  "$defs": {
+    "connection-node": {
+      "description": "Nodo della mappa. `domain` (dominio registrabile) solo per i nodi sconosciuti `unknown-<n>`, altrimenti vuoto.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodeId",
+        "name",
+        "group",
+        "on",
+        "lastContact",
+        "domain",
+        "measurable",
+        "schemaVersion"
+      ],
+      "properties": {
+        "nodeId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*(:[A-Za-z0-9_-]{1,64})?$"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "group": {
+          "enum": [
+            "modelli",
+            "agenti",
+            "strumenti",
+            "canali",
+            "osservabilita",
+            "locale",
+            "servizi"
+          ]
+        },
+        "on": {
+          "type": "boolean"
+        },
+        "lastContact": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": ""
+            },
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?!0000)(?:\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|02-(?:0[1-9]|1\\d|2[0-8]))|(?:\\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,6})?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$"
+            }
+          ]
+        },
+        "domain": {
+          "type": "string"
+        },
+        "measurable": {
+          "type": "boolean"
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "if": {
+        "properties": {
+          "nodeId": {
+            "pattern": "^unknown-[0-9]+$"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "domain": {
+            "pattern": "^(([a-z0-9-]{1,63}\\.)+[a-z0-9-]*[a-z][a-z0-9-]*)?$"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "domain": {
+            "const": ""
+          }
+        }
+      }
+    },
+    "connection-edge": {
+      "description": "Arco verso un nodo: velocita' degli ultimi 5 s, totali e richieste della finestra di 15 min. Solo numeri e id.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodeId",
+        "upBps",
+        "downBps",
+        "bytesOut",
+        "bytesIn",
+        "requestsOk",
+        "requestsSlow",
+        "requestsError",
+        "schemaVersion"
+      ],
+      "properties": {
+        "nodeId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*(:[A-Za-z0-9_-]{1,64})?$"
+        },
+        "upBps": {
+          "type": "number",
+          "minimum": 0
+        },
+        "downBps": {
+          "type": "number",
+          "minimum": 0
+        },
+        "bytesOut": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytesIn": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requestsOk": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requestsSlow": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requestsError": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "connection-chain": {
+      "description": "Legame reale fra due nodi: una richiesta li ha attraversati in sequenza.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "target",
+        "calls",
+        "schemaVersion"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*(:[A-Za-z0-9_-]{1,64})?$"
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*(:[A-Za-z0-9_-]{1,64})?$"
+        },
+        "calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "connection-graph": {
+      "description": "Risposta di GET /api/connessioni.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "generatedAt",
+        "nodes",
+        "edges",
+        "chains",
+        "meterErrors",
+        "schemaVersion"
+      ],
+      "properties": {
+        "generatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?!0000)(?:\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|02-(?:0[1-9]|1\\d|2[0-8]))|(?:\\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,6})?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/connection-node"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/connection-edge"
+          }
+        },
+        "chains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/connection-chain"
+          }
+        },
+        "meterErrors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "connection-detail": {
+      "description": "Risposta di GET /api/connessioni/<nodo>: descrizioni fisse per tipo di uscita, numeri e tipi di errore; mai testo libero.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodeId",
+        "sends",
+        "receives",
+        "bytesOutToday",
+        "bytesInToday",
+        "bytesOutMonth",
+        "bytesInMonth",
+        "redactedMonth",
+        "lastContact",
+        "latencyMedianMs",
+        "latencyP95Ms",
+        "errors",
+        "spentMonthEur",
+        "modules",
+        "measurable",
+        "schemaVersion"
+      ],
+      "properties": {
+        "nodeId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*(:[A-Za-z0-9_-]{1,64})?$"
+        },
+        "sends": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "receives": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "bytesOutToday": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytesInToday": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytesOutMonth": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytesInMonth": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "redactedMonth": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lastContact": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": ""
+            },
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?!0000)(?:\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|02-(?:0[1-9]|1\\d|2[0-8]))|(?:\\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,6})?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$"
+            }
+          ]
+        },
+        "latencyMedianMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "latencyP95Ms": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "errors": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "timeout",
+            "rifiutato",
+            "rete",
+            "http_4xx",
+            "http_5xx"
+          ],
+          "properties": {
+            "timeout": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "rifiutato": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "rete": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "http_4xx": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "http_5xx": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "spentMonthEur": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          }
+        },
+        "measurable": {
+          "type": "boolean"
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "connection-point": {
+      "description": "Un secchio della serie.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "at",
+        "bytesOut",
+        "bytesIn",
+        "errors"
+      ],
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?!0000)(?:\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|02-(?:0[1-9]|1\\d|2[0-8]))|(?:\\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,6})?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$"
+        },
+        "bytesOut": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytesIn": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "errors": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "connection-series": {
+      "description": "Risposta di GET /api/connessioni/<nodo>/serie.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodeId",
+        "bucket",
+        "points",
+        "schemaVersion"
+      ],
+      "properties": {
+        "nodeId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*(:[A-Za-z0-9_-]{1,64})?$"
+        },
+        "bucket": {
+          "enum": [
+            "minute",
+            "hour"
+          ]
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/connection-point"
+          }
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "connection-tick": {
+      "description": "Evento connections.tick: solo numeri e id di nodo, mai domain ne' nomi.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "at",
+        "edges",
+        "chains",
+        "schemaVersion"
+      ],
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?!0000)(?:\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|02-(?:0[1-9]|1\\d|2[0-8]))|(?:\\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,6})?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$"
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/connection-edge"
+          }
+        },
+        "chains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/connection-chain"
+          }
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}
