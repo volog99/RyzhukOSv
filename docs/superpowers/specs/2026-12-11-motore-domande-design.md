@@ -21,7 +21,9 @@ Oggi una domanda dell'agente arriva al capo in chat, si perde al riavvio, e la r
 - ogni domanda lascia un **esempio** redatto in `esempi_motore`, materia prima per DSPy dopo l'MVP (MZ13).
 
 **Vale la pena per uso personale? Sì.** Il costo che toglie è il tempo del capo: ogni domanda tecnica o già decisa che
-non arriva è un'interruzione risparmiata, e la regola dell'ora evita che il lavoro si fermi di notte. È anche il
+non arriva è un'interruzione risparmiata, e la regola dell'ora evita che il lavoro si fermi di notte. L'effetto però
+si vede solo da MZ5: MZ1 consegna le funzioni (`smista`, `rispondi`, `applica_scadenze`), il giro che le chiama è del
+motore. È anche il
 prerequisito di MZ2 (previsione), MZ3b (domande in un solo gruppo) e MZ9 (domande in plancia). Costo in denaro: zero
 (nessun modello nel triage di MZ1, vedi scelta 1). Rischio principale: un falso «già deciso» che salta una domanda
 vera; lo copre la scelta 3.
@@ -48,11 +50,14 @@ scadono no. Si riusa il comportamento della scadenza di shep (MIT) e il formato 
 | Ledger | `ledger.py:134` `write`, `:294` `verify` | c'è |
 | Soglia dell'ora | `schemas/motore/soglie.default.json` `motore.ora_decisione_minuti: 60` | c'è |
 
-Due correzioni alla spec madre, scritte qui perché le ha trovate la verifica:
+Correzioni alla spec madre, scritte qui perché le ha trovate la verifica (il file madre non si modifica):
 - **`ScheduledJob` non è un timer** (`contracts/schedule.py:35` è la pianificazione dei costi). La scadenza si applica
-  con una funzione idempotente (`applica_scadenze(ora)`), chiamata a ogni lettura delle domande in MZ1 e dal giro
-  del motore in MZ5. `contracts/schedule.py` non si tocca.
+  con una funzione idempotente (`applica_scadenze(ora)`). MZ1 consegna la funzione e la prova nei test; la chiama il
+  giro del motore in MZ5. In MZ1 nessuna lettura (GET) la esegue. `contracts/schedule.py` non si tocca.
 - La regola del quaderno è oggi a `docs/idee/quaderno.md:26` (non `:9`).
+- **Deroga che dipende dalla scelta 3:** il criterio 8 della madre («una domanda già risolta nel profilo o nel quaderno
+  non arriva in `OwnerInbox`») e la sua sez. 3.1 punto 1 non ammettono eccezioni. L'opzione 1 della scelta 3 vi deroga
+  per le categorie riservate, l'opzione 3 per tutte; l'opzione 2 li rispetta. La deroga vale solo se il capo la sceglie.
 
 ## 3. Disegno
 
@@ -82,22 +87,31 @@ si cambiano o si sostituiscono (MZ13, un modello) senza toccare l'ordine di deci
    `informazioni_senza_opzione` (non scade).
 5. **Già decisa:** cerca nelle decisioni del quaderno (e da MZ2 nel profilo, stessa interfaccia `FonteDecisioni`). Una
    corrispondenza vale solo sopra soglia (`motore.gia_deciso_min_parole`, predefinita 3 parole chiave in comune su
-   `keywords`); sotto soglia si chiede. Cosa succede sopra soglia lo decide la scelta 3.
+   `keywords`); sotto soglia si chiede. Cosa succede sopra soglia lo decide la scelta 3. Quando la decisione passata
+   diventa consigliata o scelta e `Preferenza.scelta` non è in `opzioni`, si aggiunge come opzione 1 (il contratto
+   rifiuta una consigliata fuori opzioni, `contracts/motore.py:354-357`).
 6. **Tecnica:** non va al capo; riga nel ledger `motore.domanda.tecnica` con l'agente assegnato e il perché.
 7. **Preferenza con previsione sicura:** punto d'aggancio vuoto in MZ1 (la previsione è di MZ2); si passa al punto 8.
 8. **Al capo:** `Domanda` salvata con `creata_il`, `scade_il` (solo se scade e ha una consigliata), voce `question`
    nella cassetta, riga nel ledger `motore.domanda.accodata`.
 
+**Redazione:** prima di salvare e di scrivere nel ledger, `smista` passa `testo`, `opzioni`, `consigliata` (stessa
+trasformazione delle opzioni) e `perche` da `redact` (`guardrails.py:49`) e poi da `scrub` (`:128`, si tiene il testo
+pulito). Vale per ogni ramo. Limite: si mascherano solo le forme riconosciute (`guardrails.py:18-48`); un segreto
+senza forma riconoscibile resta nel testo.
+
 Ogni ramo chiude con un esempio (sez. 3.5).
 
 ### 3.3 Regola dell'ora (`domande.applica_scadenze(ora)`)
 
+- Chi la chiama: i test in MZ1, il giro del motore in MZ5; nessuna rotta di lettura.
 - L'ora viene da un orologio iniettato (`Callable[[], str]` ISO UTC); nei test è finto.
 - Per ogni domanda `aperta` con `scade_il <= ora`: aggiornamento condizionato `WHERE stato = 'aperta'` (idea di
   mission-control #857), così due giri o un riavvio applicano la scelta **una volta sola**; poi `DecisioneAutomatica`
   con `origine = scadenza`, `scelta = consigliata`, `stato = da_confermare`; riga nel ledger
-  `motore.decisione.automatica` con l'etichetta «deciso, da confermare».
-- **Il capo vince:** una risposta registrata prima dell'aggiornamento condizionato chiude la domanda e la scadenza non
+  `motore.decisione.automatica` con l'etichetta «deciso, da confermare». La voce `question` si chiude (`answered`)
+  nella stessa transazione.
+- **Il capo vince:** una risposta registrata con `domande.rispondi` (sez. 3.4) prima dell'aggiornamento condizionato chiude la domanda e la scadenza non
   fa nulla (comportamento di shep #924).
 - Le categorie riservate non hanno `scade_il` (il contratto lo vieta già): restano `aperte`, il loro `ramo` è
   `fermo`, gli altri rami proseguono. `domande.rami_fermi()` dà l'elenco al motore (MZ5).
@@ -109,9 +123,19 @@ Ogni ramo chiude con un esempio (sez. 3.5).
 
 - Tabella `owner_inbox` (migrazione numerata): colonne di `InboxItem` (`owner_inbox.py:20`).
 - `OwnerInbox(now="", orologio=None, archivio=None)`: senza archivio si comporta come oggi (i test esistenti restano
-  verdi); con l'archivio ogni `enqueue` e ogni `act` scrive, e all'avvio rilegge. Le voci scadute restano scadute.
+  verdi); con l'archivio `enqueue` e `act` scrivono le sole voci `question`, e all'avvio le rileggono.
+- **Si salva solo `question`** (scelta tecnica): `approval`, `cost`, `promotion`, `anomaly` e `review` restano in
+  memoria come oggi. Chi le crea può tenere in memoria lo stato collegato (il piano della squadra,
+  `organization.py:66`), e renderle durevoli cambierebbe in produzione le approvazioni dopo un riavvio.
 - `INBOX_KINDS` più `question`; `INBOX_STATES` più `answered`; `ACTIONS` più `answer`. Le voci `question` portano in
-  `resource_ref` l'id della domanda: opzioni e consigliata stanno nella domanda, non nella voce.
+  `resource_ref` l'id della domanda: testo, opzioni e consigliata stanno nella domanda, non nella voce.
+  `InboxItem.detail` resta vuoto e `expires_at` resta vuoto (la scadenza è `Domanda.scade_il`; con `expires_at`
+  `act` rifiuterebbe come «stale», `owner_inbox.py:56`).
+- **`domande.rispondi(domanda_id, scelta)` è l'unica via di risposta** (la scelta è una delle opzioni; senza opzioni,
+  un testo non vuoto). La domanda è la fonte di verità: `rispondi` e `applica_scadenze` aggiornano la domanda e
+  chiudono la voce nella stessa transazione. Domanda già chiusa = rifiuto, nulla cambia. `answer` lo usa solo
+  `rispondi`; su una voce `question` `approve`, `deny` e `postpone` sono rifiutati (la rotta `server.py:5391` accetta
+  solo quei tre).
 - Collegamento: una riga in `server.py` vicino a `:549` passa l'archivio di `STORE` a `cognitive_service.inbox`. È un
   file caldo: la regia mette MZ1 in serie con le tappe aperte che toccano `server.py`.
 
@@ -122,6 +146,22 @@ Ogni ramo chiude con un esempio (sez. 3.5).
 - La porta redige sempre (`redact` e poi `scrub`) prima di scrivere: il plugin non può dimenticarlo. Un valore
   sentinella di un vault finto non compare mai nella tabella (criterio 39).
 - Locali, mai in uscita: nessuna rotta e nessun `egress` li legge in MZ1.
+
+### 3.6 Dati nuovi: percorsi e controllo
+
+Testo delle domande, opzioni, risposte del capo, decisioni ed esempi sono dati personali.
+
+| Dato (dove si scrive) | Rotte che lo rendono leggibile in MZ1 | Chi legge, admin e non admin | Controllo |
+|---|---|---|---|
+| tabella domande (SQLite di `Store`, via `domande.py`) | nessuna (le rotte sono di MZ9) | nessuno dei due via HTTP | redatta prima di scrivere (3.2); la risposta del capo si salva come scritta |
+| tabella decisioni (idem) | nessuna | nessuno dei due via HTTP | la scelta viene dalle opzioni già redatte; `nuova_scelta` come scritta |
+| `owner_inbox` (idem) | `GET /api/cognitive/state` (`server.py:5373-5376` → `cognitive_service.py:40-45`, `pending()`) | **admin e non admin**: la rotta non controlla `is_admin` | la voce porta solo id, `kind`, stato e date; `detail` vuoto |
+| `esempi_motore` (idem, via `esempi.py`) | nessuna; l'esportazione dataset (`server.py:1931`) non la legge | nessuno dei due via HTTP | `redact` + `scrub` nella porta (3.5) |
+| righe del ledger (`ledger.py:134`, che non redige) | `GET /api/ledger` (`server.py:2002`) | **admin e non admin**: la rotta non controlla `is_admin` | `detail` e `why` con id, categoria, data e al più il perché già redatto; mai il testo di una risposta o di un cambio |
+
+`ledger.write` non scrive la tabella `audit`, quindi le righe di MZ1 non escono da `/api/audit` (`server.py:3742`) né
+da `/api/panel` (`:2022`). `/api/state` e `/events` mandano `snapshot()` (`server.py:437`), che non contiene la
+cassetta; MZ1 non pubblica eventi nuovi. La mancanza di `is_admin` sulle due rotte è precedente a MZ1.
 
 ## 4. Contratti tra i moduli
 
@@ -138,6 +178,7 @@ Tutti con `schema_version`, riga in `.cline/memory/contract-registry.md`, schema
 | Uscita del plugin `fase_idea` | `Esito.uscite = {"domande": [Domanda.to_dict(), …]}` | |
 | `FonteDecisioni` (Protocol in `domande.py`) | `cerca(testo) -> Preferenza | None` | MZ1: quaderno; MZ2: profilo |
 | `OwnerInbox` | costruttore con `orologio` e `archivio` facoltativi | firma attuale invariata |
+| `domande.rispondi` (nuova) | `rispondi(domanda_id, scelta) -> Domanda` | unica via di risposta (3.4); la rotta e i pulsanti sono di MZ9 |
 
 Permessi e audit: nessuna azione verso l'esterno. Ogni azione nuova (accodata, tecnica, già decisa, decisione
 automatica, conferma, cambio) scrive una riga in `ledger.write` con `actor="agente"` o `"operatore"`; `Ledger.verify`
@@ -149,19 +190,22 @@ resta valido (criterio 29). Gli override delle soglie si leggono con `permission
 |---|---|---|
 | A1 (madre 7) | 20 domande vere del quaderno (`tests/motore/fixtures/domande_quaderno.json`, dati finti o già pubblici nel repo) hanno il tipo atteso; incerto = `informazione_mancante` | `tests/motore/test_triage.py::test_triage_insieme_fisso` |
 | A2 | Una domanda tecnica con categoria riservata (es. una dipendenza nuova) va al capo | `test_triage.py::test_categoria_riservata_prima_del_tipo` |
-| A3 (madre 8) | Una domanda già decisa nel quaderno non arriva in `OwnerInbox` come domanda aperta; la riga del ledger cita la data | `tests/motore/test_domande.py::test_domanda_gia_decisa_non_si_accoda` |
+| A3 (madre 8) | Una domanda di categoria `preferenza` già decisa nel quaderno non arriva in `OwnerInbox`; la riga del ledger cita la data (con la scelta 3 opzione 3 si inverte: arriva con la decisione consigliata) | `tests/motore/test_domande.py::test_domanda_gia_decisa_non_si_accoda` |
+| A3b | Solo con la scelta 3 opzione 1 o 3: una domanda già decisa di categoria riservata arriva in `OwnerInbox`, senza scadenza, con la decisione passata come consigliata (con l'opzione 2 non arriva) | `test_domande.py::test_gia_decisa_riservata_si_chiede` |
+| A3c | `Preferenza.scelta` non presente in `opzioni`: la domanda accodata o la decisione l'ha come opzione 1 | `test_domande.py::test_decisione_passata_fra_le_opzioni` |
 | A4 | Somiglianza sotto soglia = si chiede | `test_domande.py::test_somiglianza_debole_si_chiede` |
 | A5 (madre 9) | Orologio finto: a scadenza la consigliata è scelta, ledger con «deciso, da confermare», le domande di altri rami restano lavorabili | `tests/motore/test_regola_ora.py::test_regola_dell_ora` |
 | A6 | Due giri di `applica_scadenze` e un riavvio fra i due: una sola decisione | `test_regola_ora.py::test_scadenza_una_volta_sola` |
-| A7 | Risposta del capo prima del giro: la scadenza non fa nulla | `test_regola_ora.py::test_il_capo_vince` |
+| A7 | Risposta data con `domande.rispondi` prima del giro: la voce è chiusa e la scadenza non fa nulla | `test_regola_ora.py::test_il_capo_vince` |
+| A7b | `rispondi` e la scadenza chiudono domanda e voce insieme; `approve`, `deny`, `postpone` su una voce `question` sono rifiutati; `expires_at` e `detail` sono vuoti | `test_domande.py::test_rispondi_unica_via` |
 | A8 (madre 10) | Per ognuna delle 11 categorie riservate la scadenza ferma solo quel ramo (un caso per categoria) | `test_regola_ora.py::test_scadenza_ramo_riservato_si_ferma` |
 | A9 | `scade_il` senza `consigliata` è rifiutata | `tests/contracts/test_motore_contratti.py` |
-| A10 | La cassetta sopravvive al riavvio (stesso file SQLite, oggetto nuovo); senza archivio si comporta come oggi | `tests/test_owner_inbox_durevole.py` |
+| A10 | Una voce `question` sopravvive al riavvio (stesso file SQLite, oggetto nuovo); un'`approval` con hash vecchio dopo il riavvio resta non approvabile; senza archivio si comporta come oggi | `tests/test_owner_inbox_durevole.py` |
 | A11 (madre 39) | Ogni domanda smistata scrive un esempio valido contro lo schema; il valore sentinella del vault finto non c'è | `tests/motore/test_esempi.py::test_esempi_raccolti_e_redatti` |
 | A12 (madre 40) | `pyproject.toml` senza `alembic`, `sqlalchemy`, `dspy`; le migrazioni nuove vanno avanti, indietro e avanti | `test_esempi.py::test_nessuna_libreria_migrazioni_e_dspy`, `tests/test_migrazioni.py` |
 | A13 | Valori vuoti: testo vuoto rifiutato con messaggio italiano; opzioni vuote → `informazioni_senza_opzione`; quaderno vuoto o assente → si chiede | `test_domande.py::test_valori_vuoti` |
 | A14 | I due plugin passano il controllo statico (`problemi_plugin` vuoto) e, a flag spento, il registro non li esegue | `tests/motore/test_plugin_domande.py` |
-| A15 (madre 29, 30) | Ogni azione nuova lascia una riga e `Ledger.verify` è valido; nessun segreto in ledger, esempi e log | `test_domande.py::test_ledger_verificabile`, `::test_nessun_segreto_in_uscita` |
+| A15 (madre 29, 30) | Ogni azione nuova lascia una riga e `Ledger.verify` è valido; il valore sentinella (di forma riconosciuta da `redact`, es. `Bearer …`), messo in testo, opzioni e perché, non compare nelle tabelle domande e `owner_inbox`, nel ledger, negli esempi e nei log | `test_domande.py::test_ledger_verificabile`, `::test_nessun_segreto_in_uscita` |
 | A16 | `fase_idea`: un brief con K marcatori dà min(K, N) domande chiuse, nell'ordine del brief; nessun marcatore = nessuna domanda | `tests/motore/test_fase_idea.py` |
 
 Tutti senza rete e senza token; Python 3.10. Ogni test «Test prima» in un commit separato, con il rosso riportato
@@ -175,7 +219,7 @@ Proposta (decisione tecnica, non del capo): due tappe in serie.
 | Tappa | Modello | Crea | Tocca | Test prima |
 |---|---|---|---|---|
 | **MZ1a** contratti, porte, cassetta durevole | Opus (contratti tra moduli) | `tests/test_owner_inbox_durevole.py`, `schemas/contracts/motore-esempio.schema.json` | `contracts/motore.py` (`Domanda`, `Esempio`), `schemas/contracts/motore-domanda.schema.json`, `motore/protocollo.py` (`PORTE`), `migrazioni.py` (2: domande, decisioni, cassetta; 3: `esempi_motore`), `owner_inbox.py`, `store.py` (archivio), `server.py` (una riga), `contract-registry.md`, `tests/contracts/test_motore_contratti.py`, `tests/test_migrazioni.py` | A9, A10, A12, contratti |
-| **MZ1b** triage, regola dell'ora, esempi, plugin † | Sonnet | `motore/domande.py`, `motore/esempi.py`, `motore/plugin/__init__.py`, `plugin/triage.py`, `plugin/fase_idea.py`, `schemas/motore/chiarimento.md`, `tests/motore/fixtures/domande_quaderno.json`, `tests/motore/test_triage.py`, `test_domande.py`, `test_regola_ora.py`, `test_esempi.py`, `test_fase_idea.py`, `test_plugin_domande.py` | `motore/registro.py` (`PREDEFINITI`), `feature_flags.py` (`motore_triage`, `motore_fase_idea`), `schemas/motore/soglie.default.json` (`motore.gia_deciso_min_parole`, `motore.domande_per_giro`), `THIRD_PARTY_NOTICES.md` (spec-kit, shep) | A1-A8, A11, A13-A16 |
+| **MZ1b** triage, regola dell'ora, esempi, plugin † | Sonnet | `motore/domande.py`, `motore/esempi.py`, `motore/plugin/__init__.py`, `plugin/triage.py`, `plugin/fase_idea.py`, `schemas/motore/chiarimento.md`, `tests/motore/fixtures/domande_quaderno.json`, `tests/motore/test_triage.py`, `test_domande.py`, `test_regola_ora.py`, `test_esempi.py`, `test_fase_idea.py`, `test_plugin_domande.py` | `motore/registro.py` (`PREDEFINITI`), `feature_flags.py` (`motore_triage`, `motore_fase_idea`), `schemas/motore/soglie.default.json` (`motore.gia_deciso_min_parole`, `motore.domande_per_giro`), `THIRD_PARTY_NOTICES.md` (spec-kit, shep) | A1-A8 (con A3b, A3c, A7b), A11, A13-A16 |
 
 Note per la regia:
 - MZ1b è la tappa † dell'onda O3 (file condivisi dei plugin); MZ4b e MZ4d non toccano i file di MZ1a (verificato sul
@@ -184,13 +228,14 @@ Note per la regia:
   (il test del runner lo scopre).
 - Deviazioni dal piano da scrivere nelle PR: `protocollo.py`, `contracts/motore.py`, `store.py` e una riga di
   `server.py` in più; schema dell'esempio in `schemas/contracts/` invece di `schemas/motore/`; `contracts/schedule.py`
-  non si tocca.
+  non si tocca; `scade_il` e `consigliata` stanno in `Domanda`, non in `owner_inbox.py` come scrive il piano.
 
 ## 7. Fuori scopo
 
 Previsione e profilo (MZ2); domande raccolte in un solo gruppo dal controllo preventivo (MZ3b); esecuzione del ritorno
 alla fase spec dopo un cambio (MZ5); domande e pulsanti in plancia, rotte `/api/motore` (MZ9); esportazione degli
-esempi e DSPy (MZ13).
+esempi e DSPy (MZ13). In MZ1 nessuno produce brief con `[DA CHIARIRE]`: il plugin `fase_idea` (F3) è provato nei test e
+non ha un chiamante in produzione fino a MZ5; lo stesso vale per `applica_scadenze`.
 
 ## 8. Scelte del capo
 
@@ -213,7 +258,9 @@ Solo scelte di prodotto; i dettagli tecnici sono decisi sopra. Consigliata sempr
 **Scelta 3 — Quando il motore trova che una domanda l'hai già decisa (quaderno, poi profilo)**
 1. **Applica la tua decisione passata, cita la data e la segna «deciso, da confermare»:** la vedi e la puoi cambiare,
    ma il lavoro non si ferma; per le categorie riservate (dipendenze, segreti, spesa…) ti chiede comunque, con la
-   decisione passata come consigliata. (consigliata: protegge dai falsi «già deciso» senza interromperti)
-2. Applica la decisione in silenzio, solo una riga nel registro (lettera della spec madre: meno rumore, ma un errore
-   di somiglianza resta invisibile).
-3. Te la chiede sempre, mostrando la decisione passata come consigliata.
+   decisione passata come consigliata. **Scegliendola approvi una deroga alla spec madre** (criterio 8: una domanda già
+   decisa non ti arriva) per le sole categorie riservate. (consigliata: protegge dai falsi «già deciso» senza
+   interromperti sul resto)
+2. Applica la decisione in silenzio, solo una riga nel registro, anche per le categorie riservate (lettera della spec
+   madre, nessuna deroga: meno rumore, ma un errore di somiglianza resta invisibile).
+3. Te la chiede sempre, mostrando la decisione passata come consigliata (deroga al criterio 8 per tutte le categorie).
