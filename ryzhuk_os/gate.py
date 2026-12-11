@@ -205,13 +205,22 @@ class Gate:
         return bool(request.answered)
 
     def answer(self, request_id: str, approved: bool) -> dict:
+        """La risposta del capo: vale una volta sola e resta nel registro firmato (S16b)."""
         with self._lock:
-            request = self.pending.get(request_id)
-        if not request:
-            return {"error": "richiesta sconosciuta o gia' scaduta"}
-        request.answered = approved
-        request.event.set()
-        return {"answered": request_id, "approved": approved}
+            request = self.pending.get(str(request_id or ""))
+            if request is None or request.event.is_set():
+                return {"error": "richiesta sconosciuta, gia' risolta o scaduta"}
+            request.answered = bool(approved)
+            request.event.set()
+        self.store.note_action(
+            request.key,
+            "approvato dal capo" if approved else "negato dal capo",
+            {"id": request.agent_id, "name": request.agent_name},
+            request.detail,
+            f"risposta alla richiesta {request.id}",
+            actor="operatore",
+        )
+        return {"answered": request.id, "approved": bool(approved)}
 
     def waiting(self) -> list[dict]:
         with self._lock:
