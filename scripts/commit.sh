@@ -5,6 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 msg=$1; shift
+# un messaggio che inizia con "-" è quasi sempre un'opzione scambiata per messaggio (es. -h): niente commit
+case $msg in -*|"") echo "commit.sh: messaggio mancante o che inizia con '-' ($msg); uso: scripts/commit.sh \"messaggio\" [percorsi...]" >&2; exit 2;; esac
 paths=("$@"); [ ${#paths[@]} -eq 0 ] && paths=(.)  # tutto: .gitignore esclude data/, .env e i segreti
 # cartella .git comune: in un worktree `.git` è un file e il trailer non si trovava (commit senza attribuzione)
 trailer=${RYZHUK_TRAILER:-$(cat "$(git rev-parse --git-common-dir)/ryzhukos-trailer" 2>/dev/null || true)}
