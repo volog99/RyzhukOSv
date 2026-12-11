@@ -275,6 +275,10 @@ Non fanno parte delle 30 tappe S01–S25. Una PR ciascuna; tutte toccano `ryzhuk
 - **PG0c:** i due difetti lasciati da PG0b (hash mascherati con `redazione_pii`, login Google). **Fatta il 10/12/2026** (PR #54, #53), decisioni di Carlo da confermare dal capo (quaderno).
 - **S14c** (abbinamento del pannello con codice): dopo PG0b, decisione del 10/12/2026 da confermare dal capo (quaderno).
 - **PG1–PG10:** dopo S19 (dopo T18), con le dipendenze e l'ordine della tabella dello spec, sez. 11.
+- **Nota per S19 (da PG2):** l'elenco dei progetti è la tabella `projects` dello `Store` (`STORE.projects()`,
+  chiave `projects` di `snapshot()`), non `missions`: il punto della spec S19 (sez. 6bis, riga 329) che legge
+  «l'elenco dei progetti» da `missions` va letto così. `missions` resta l'elenco delle missioni. Il `project_id`
+  di una `ProjectCard` è lo stesso `payload["project_id"]` del work order radice di S19 (test di PG2).
 
 ## 3. Uffici da cancellare (elenco approvato dal capo, sez. 0)
 - Gli importatori sono stati verificati con Grep su `main` (d597458), e l'esecutore li riverifica prima di

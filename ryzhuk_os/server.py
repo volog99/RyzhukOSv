@@ -76,6 +76,7 @@ from . import (
     permissions,
     pricing,
     project_api,
+    project_archive_api,
     prompt_studio,
     providers,
     quality,
@@ -142,7 +143,7 @@ from .skill_plugin_manager import (
     PackageState,
     SkillPluginManager,
 )
-from .store import Store, secret_protection
+from .store import FERNET_KEY_FILE, Store, secret_protection
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE_FILE = Path(__file__).resolve().parent / "web" / "index.html"
@@ -308,7 +309,10 @@ HUB = Hub(STORE, publish)
 ORGANIZATION = OrganizationCoordinator(STORE, HUB, publish)
 LSP = lsp.LspClient()
 TERMINAL_SESSIONS = terminal_sessions.TerminalSessionManager()
-PROJECT_INTELLIGENCE = ProjectIntelligenceService()
+# PG2: l'elenco dei progetti e' persistente nella tabella `projects` dello Store.
+PROJECT_INTELLIGENCE = ProjectIntelligenceService(
+    store=STORE, forbidden=lambda: (TOKEN_FILE.parent, STORE.path.parent, FERNET_KEY_FILE.parent)
+)
 
 # Il servizio di controllo riusa gate (policy/approvazione) e ledger (audit):
 # nessun secondo motore viene introdotto. Lo stato è una proiezione, non una
@@ -434,7 +438,10 @@ def server_view(row: dict) -> dict:
     }
 
 
-def snapshot() -> dict:
+def snapshot(admin: bool | None = None) -> dict:
+    """Lo stato per la pagina. `admin` None = chi chiama (`is_admin()`); il flusso
+    `/events` passa True perche' accetta solo il token del proprietario."""
+    owner = is_admin() if admin is None else admin
     return {
         "kind": "snapshot",
         "version": __version__,
@@ -447,6 +454,8 @@ def snapshot() -> dict:
             {**m, "running": m["id"] in set(missions.running())} for m in STORE.missions()
         ],
         "interrupted": [m["id"] for m in missions.interrupted(STORE)],
+        # PG2: i progetti dell'area «Progetti» (percorsi del PC: solo all'amministratore).
+        "projects": PROJECT_INTELLIGENCE.projects() if owner else [],
         "credentials": STORE.credentials(),
         "totals": STORE.totals(),
         "jobs": HUB.running_jobs(),
@@ -525,6 +534,12 @@ def _announce_missions() -> None:
             "interrupted": [m["id"] for m in missions.interrupted(STORE)],
         }
     )
+
+
+def _announce_projects() -> None:
+    """Sorella di `_announce_missions` (PG2). `publish` arriva solo a `/events`, che
+    accetta solo il token del proprietario: l'elenco con i percorsi non va agli operatori."""
+    publish({"kind": "projects", "projects": PROJECT_INTELLIGENCE.projects()})
 
 
 # ------------------------------------------------------------- routing
@@ -1378,6 +1393,64 @@ def _project_timeline(match, _body, _query):
 @route("POST", "/api/projects")
 def _project_create(_match, body, _query):
     return project_api.create(PROJECTS, body, admin=is_admin(), note=_project_note)
+
+
+# -- archivio dei progetti (PG2): logica in project_archive_api ---------------
+
+
+def _announced(result):
+    status = result[1] if isinstance(result, tuple) else 200
+    if status < 300:
+        _announce_projects()
+    return result
+
+
+def _resume_folder(root: str) -> None:
+    STORE.set_setting("cartella_progetto", root)
+    STORE.note_action("impostazioni", "impostato", None, "cartella_progetto = " + root)
+    publish({"kind": "panel"})
+
+
+@route("GET", "/api/projects")
+def _projects_list(_match, _body, query):
+    archived = (query.get("archived") or [""])[0] == "1"
+    return project_archive_api.listing(PROJECT_INTELLIGENCE, archived, admin=is_admin())
+
+
+@route("POST", "/api/projects/local")
+def _projects_add_local(_match, body, _query):
+    return _announced(
+        project_archive_api.add(
+            PROJECT_INTELLIGENCE,
+            body,
+            admin=is_admin(),
+            forbidden=(TOKEN_FILE.parent,),
+            note=_project_note,
+        )
+    )
+
+
+@route("POST", "/api/projects/([A-Za-z0-9_-]+)/resume")
+def _projects_resume(match, _body, _query):
+    return _announced(
+        project_archive_api.resume(
+            PROJECT_INTELLIGENCE,
+            match.group(1),
+            admin=is_admin(),
+            set_folder=_resume_folder,
+            work_order=PROJECTS.timeline,
+            note=_project_note,
+        )
+    )
+
+
+@route("POST", "/api/projects/([A-Za-z0-9_-]+)/archive")
+def _projects_archive(match, _body, _query):
+    return _announced(
+        project_archive_api.archive(
+            PROJECT_INTELLIGENCE, match.group(1), admin=is_admin(), note=_project_note
+        )
+    )
 
 
 @route("POST", "/api/projects/([A-Za-z0-9_-]+)/documents")
@@ -5349,6 +5422,9 @@ def _remote_agency_state(_match, _body, _query):
 
 @route("GET", "/api/project-intelligence/state")
 def _project_intelligence_state(_match, _body, _query):
+    # PG2: lo stato contiene i percorsi dei progetti salvati: solo il proprietario.
+    if not is_admin():
+        return {"error": "solo il proprietario vede i progetti"}, 403
     return PROJECT_INTELLIGENCE.state()
 
 
@@ -5371,16 +5447,20 @@ def _project_intelligence_connect(_match, body, _query):
 
 @route("POST", "/api/project-intelligence/scan")
 def _project_intelligence_scan(_match, body, _query):
+    if not is_admin():
+        return {"error": "solo il proprietario scansiona un progetto"}, 403
     try:
         result = PROJECT_INTELLIGENCE.scan(str(body.get("projectId") or ""))
         _audit_control("project-intelligence/scan", "ok", result["project"])
         return result
     except ProjectIntelligenceError as exc:
-        return {"error": str(exc)}, 400
+        return {"error": str(exc)}, 409 if exc.code == "PI_CONFLICT" else 400
 
 
 @route("POST", "/api/project-intelligence/context")
 def _project_intelligence_context(_match, body, _query):
+    if not is_admin():
+        return {"error": "solo il proprietario legge il contesto di un progetto"}, 403
     try:
         return PROJECT_INTELLIGENCE.compile_context(
             str(body.get("projectId") or ""),
@@ -6218,7 +6298,7 @@ class Handler(BaseHTTPRequestHandler):
             SUBSCRIBERS.append(channel)
         try:
             self.wfile.write(b"retry: " + str(RETRY_MS).encode("ascii") + b"\n\n")
-            self._send(json.dumps(snapshot(), ensure_ascii=False))
+            self._send(json.dumps(snapshot(admin=True), ensure_ascii=False))
             while True:
                 try:
                     message = channel.get(timeout=15)

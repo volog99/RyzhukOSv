@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import datetime as dt
+import hashlib
+import re
+from dataclasses import replace
 from pathlib import Path
+from typing import Any, Callable, Iterable
 
 from ryzhuk_os.artifact_store import ArtifactStore
+from ryzhuk_os.contracts.project_card import ProjectCard, ProjectOrigin
 from ryzhuk_os.guardrails import redact
 
 from .contracts import (
@@ -18,9 +24,39 @@ from .contracts import (
 from .discovery import ProjectScanner
 from .documents import DocumentTransactionEngine
 
+_SLUG = re.compile(r"[^a-z0-9]+")
+
+
+def _new_id(name: str, root: Path) -> str:
+    slug = _SLUG.sub("-", name.lower()).strip("-")[:40] or "progetto"
+    return slug + "-" + hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:8]
+
+
+def _resolved(item: Path) -> Path:
+    return Path(item).resolve(strict=False)
+
+
+def _within(folder: Path, blocked: Iterable[Path]) -> bool:
+    """Vero se `folder` e' una cartella vietata o sta dentro una. Una cartella che ne contiene
+    una (la plancia, il progetto predefinito) e' ammessa: la scansione pota i dati."""
+    folder = _resolved(folder)
+    return any(folder == f or f in folder.parents for f in map(_resolved, blocked))
+
+
+def _view(card: ProjectCard) -> dict:
+    return {**card.to_dict(), "missing": not Path(card.root).is_dir()}
+
 
 class ProjectIntelligenceService:
-    def __init__(self) -> None:
+    """Facade del Project Brain. Con uno `store` l'elenco dei progetti e' persistente
+    (tabella `projects`, PG2); senza, tutto resta in memoria come prima.
+    `forbidden` da' le cartelle (i dati di Ryzhuk OS) che non diventano progetti e che
+    la scansione non visita mai, anche dentro un progetto che le contiene."""
+
+    def __init__(self, store: Any = None, forbidden: Callable[[], Iterable[Path]] = tuple) -> None:
+        self._store = store  # tiene viva la connessione dell'archivio
+        self._forbidden = forbidden
+        self._archive = getattr(store, "project_archive", None)
         self.scanner = ProjectScanner()
         self.documents = DocumentTransactionEngine()
         self.evidence = ArtifactStore()
@@ -43,11 +79,104 @@ class ProjectIntelligenceService:
             "branch": branch,
             "inventory": [],
         }
+        # L'archivio si scrive solo da add_folder, che applica i divieti (PG2).
         return self._projects[project_id]
+
+    # -- archivio dei progetti (PG2) -------------------------------------------
+
+    def projects(self, include_archived: bool = False) -> list[dict]:
+        if self._archive is None:
+            return []
+        return [_view(card) for card in self._archive.cards(include_archived)]
+
+    def add_folder(self, root: str, name: str = "", forbidden: Iterable[Path] = ()) -> dict:
+        """Registra una cartella locale in sola lettura; la stessa cartella non si duplica."""
+        archive = self._require_archive()
+        text = str(root or "").strip()
+        try:
+            if not text:
+                raise ValueError("vuota")
+            resolved = Path(text).resolve(strict=True)
+        except (OSError, ValueError) as exc:
+            raise ProjectIntelligenceError("PI_VALIDATION", "cartella inesistente") from exc
+        if not resolved.is_dir():
+            raise ProjectIntelligenceError("PI_VALIDATION", "serve una cartella, non un file")
+        if resolved == Path(resolved.anchor):
+            raise ProjectIntelligenceError("PI_FORBIDDEN", "la radice del disco non e' un progetto")
+        for item in (*forbidden, *self._forbidden()):
+            blocked = Path(item).resolve(strict=False)
+            if resolved == blocked or blocked in resolved.parents:
+                raise ProjectIntelligenceError(
+                    "PI_FORBIDDEN", "la cartella dei dati di Ryzhuk OS non e' un progetto"
+                )
+        same = [c for c in archive.cards(True) if Path(c.root) == resolved]
+        if same:
+            card = archive.save(replace(same[0], archived=False))
+        else:
+            label = str(name or "").strip() or resolved.name
+            card = archive.save(
+                ProjectCard(_new_id(label, resolved), label, ProjectOrigin.LOCAL, str(resolved))
+            )
+        self._remember(card)
+        return _view(card)
+
+    def resume(self, project_id: str) -> dict:
+        """«Riprendi»: segna l'uso; la cartella deve esistere ancora."""
+        card = self._card(project_id)
+        if not Path(card.root).is_dir():
+            raise ProjectIntelligenceError("PI_CONFLICT", "cartella mancante: usa «Ricollega»")
+        if _within(Path(card.root), self._forbidden()):
+            raise ProjectIntelligenceError(
+                "PI_FORBIDDEN", "la cartella dei dati di Ryzhuk OS non e' un progetto"
+            )
+        now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+        card = self._require_archive().save(replace(card, last_used_at=now, archived=False))
+        self._remember(card)
+        return _view(card)
+
+    def archive(self, project_id: str) -> dict:
+        """«Archivia»: fuori dall'elenco attivo. Nessun file su disco viene toccato."""
+        self._card(project_id)
+        self._require_archive().archive(project_id)
+        return _view(self._card(project_id))
+
+    def _require_archive(self):
+        if self._archive is None:
+            raise ProjectIntelligenceError("PI_VALIDATION", "archivio dei progetti non disponibile")
+        return self._archive
+
+    def _card(self, project_id: str) -> ProjectCard:
+        card = self._require_archive().get(str(project_id or ""))
+        if card is None:
+            raise ProjectIntelligenceError("PI_NOT_FOUND", "progetto sconosciuto")
+        return card
+
+    def _remember(self, card: ProjectCard) -> dict:
+        known = self._projects.get(card.project_id)
+        if known is None or known["root"] != card.root:
+            known = self._projects[card.project_id] = {
+                "id": card.project_id,
+                "root": card.root,
+                "readOnly": True,
+                "branch": card.work_branch or "main",
+                "inventory": [],
+            }
+        return known
 
     def scan(self, project_id: str) -> dict:
         project = self._project(project_id)
-        inventory = self.scanner.scan(Path(project["root"]))
+        root = Path(project["root"])
+        if _within(root, self._forbidden()):
+            raise ProjectIntelligenceError(
+                "PI_FORBIDDEN", "la cartella dei dati di Ryzhuk OS non si scansiona"
+            )
+        try:
+            report = self.scanner.report(Path(project["root"]), self._forbidden())
+        except OSError as exc:
+            raise ProjectIntelligenceError(
+                "PI_CONFLICT", "cartella mancante: usa «Ricollega»"
+            ) from exc
+        inventory = report.entries
         project["inventory"] = [
             {
                 "path": item.path,
@@ -70,6 +199,7 @@ class ProjectIntelligenceService:
             "included": sum(item.status == "included" for item in inventory),
             "excluded": sum(item.status == "excluded" for item in inventory),
             "entries": project["inventory"],
+            "partial": report.partial,
         }
 
     def add_entity(self, entity: KnowledgeEntity) -> dict:
@@ -177,6 +307,9 @@ class ProjectIntelligenceService:
 
     def _project(self, project_id: str) -> dict:
         project = self._projects.get(project_id)
+        if project is None and self._archive is not None:
+            card = self._archive.get(project_id)
+            project = self._remember(card) if card is not None else None
         if project is None:
             raise ProjectIntelligenceError("PI_VALIDATION", "unknown project: " + project_id)
         return project
