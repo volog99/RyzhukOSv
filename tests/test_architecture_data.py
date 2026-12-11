@@ -101,16 +101,36 @@ def _names_bound_to_roots(tree: ast.Module) -> set[str]:
     return names
 
 
-def _is_data(node: ast.AST) -> bool:
+def _data_constants(tree: ast.Module) -> set[str]:
+    """Costanti del modulo con un percorso relativo `data/...` (`DATA = "data"`): S16b, LOW di
+    S16a, `BASE / DATA` o `open(DB)` sfuggivano al controllo, che guardava solo i letterali."""
+    names: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        else:
+            continue
+        if _is_relative_data(value):
+            names.update(t.id for t in targets if isinstance(t, ast.Name))
+    return names
+
+
+def _is_data(node: ast.AST, constants: frozenset[str] | set[str] = frozenset()) -> bool:
+    if isinstance(node, ast.Name):
+        return node.id in constants
     if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
         return False
     first = node.value.replace("\\", "/").lstrip("/").split("/")[0]
     return first.casefold() == "data"
 
 
-def _is_relative_data(node: ast.AST) -> bool:
+def _is_relative_data(node: ast.AST, constants: frozenset[str] | set[str] = frozenset()) -> bool:
     """`"data"`, `"data/x"` o `f"data/{x}"`: relativo, quindi `data/` del repo se la cartella
     corrente e' il repo (come nella suite). `"/data"` e' un altro percorso."""
+    if isinstance(node, ast.Name):
+        return node.id in constants
     if isinstance(node, ast.JoinedStr) and node.values:
         node = node.values[0]
     if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
@@ -119,7 +139,7 @@ def _is_relative_data(node: ast.AST) -> bool:
     return not text.startswith("/") and text.split("/")[0].casefold() == "data"
 
 
-def _relative_data_call(node: ast.Call) -> bool:
+def _relative_data_call(node: ast.Call, constants: frozenset[str] | set[str] = frozenset()) -> bool:
     func = node.func
     name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
     if name not in PATH_CALLS:
@@ -127,7 +147,7 @@ def _relative_data_call(node: ast.Call) -> bool:
     values = [*node.args, *(k.value for k in node.keywords)]
     if name == "join":  # `join(radice, "data")` e' gia' l'altra regola; qui conta la testa
         values = values[:1]
-    return any(_is_relative_data(value) for value in values)
+    return any(_is_relative_data(value, constants) for value in values)
 
 
 def _is_default_store(node: ast.Call) -> bool:
@@ -139,13 +159,14 @@ def _is_default_store(node: ast.Call) -> bool:
 def _hits(path: Path) -> list[tuple[str, int, str]]:
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     names = _names_bound_to_roots(tree)
+    constants = _data_constants(tree)
     found: list[tuple[str, int, str]] = []
 
     def visit(node: ast.AST, function: str) -> None:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             function = node.name
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
-            if _is_data(node.right) and _is_root(node.left, names):
+            if _is_data(node.right, constants) and _is_root(node.left, names):
                 found.append((function, node.lineno, "radice del repo / 'data'"))
         if isinstance(node, ast.Call):
             func = node.func
@@ -154,12 +175,12 @@ def _hits(path: Path) -> list[tuple[str, int, str]]:
                 and func.attr == "join"
                 and len(node.args) >= 2
                 and _is_root(node.args[0], names)
-                and _is_data(node.args[1])
+                and _is_data(node.args[1], constants)
             ):
                 found.append((function, node.lineno, "os.path.join(radice, 'data')"))
             if _is_default_store(node):
                 found.append((function, node.lineno, "Store() senza percorso"))
-            elif _relative_data_call(node):
+            elif _relative_data_call(node, constants):
                 found.append((function, node.lineno, "percorso relativo 'data/...'"))
         for child in ast.iter_child_nodes(node):
             visit(child, function)
@@ -218,7 +239,16 @@ def test_la_regola_riconosce_i_casi(tmp_path: Path):
         "def test_i():\n"
         "    return os.path.join('data', 'x'), os.path.exists('data\\\\x')\n"
         "def test_l(body, Path):\n"
-        "    return body.get('data'), Path('/data/x'), Path('docs/data'), open('dati.txt')\n",
+        "    return body.get('data'), Path('/data/x'), Path('docs/data'), open('dati.txt')\n"
+        "DATA = 'data'\n"
+        "DB: str = 'data/hub.sqlite3'\n"
+        "DOCS = 'docs'\n"
+        "def test_m():\n"
+        "    return BASE / DATA\n"
+        "def test_n():\n"
+        "    return open(DB)\n"
+        "def test_o(tmp_path):\n"
+        "    return tmp_path / DATA, BASE / DOCS, open(DOCS)\n",
         encoding="utf-8",
     )
     assert [function for function, _, _ in _hits(sample)] == [
@@ -231,6 +261,8 @@ def test_la_regola_riconosce_i_casi(tmp_path: Path):
         "test_h",
         "test_i",
         "test_i",
+        "test_m",
+        "test_n",
     ]
 
 
