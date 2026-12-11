@@ -34,6 +34,8 @@ Sei fasi in ordine. Dettagli in `docs/ottimizzazione/processo-di-lavoro.md`.
 4. **Piano** in `docs/superpowers/plans/`: tappe con una PR ciascuna e un registro di avanzamento.
 5. **Esecuzione:**
    - la sessione principale fa da regia; ogni tappa va a un subagent nuovo in un worktree, con un incarico chiuso;
+   - il codice si fa nel cloud con `scripts/lancia-cloud.ps1` e il PC resta libero: al massimo un subagent locale
+     alla volta (decisione del capo, 11/12/2026);
    - agenti in parallelo solo su file disgiunti;
    - una PR unita a `main` per tappa, dopo il verde della CI e, se tocca `ryzhuk_os/`, una revisione indipendente del diff;
    - le sessioni di regia si avviano con `scripts/avvia-regia.sh` e seguono `docs/ottimizzazione/regia.md`.
