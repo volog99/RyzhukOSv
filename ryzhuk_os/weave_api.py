@@ -17,6 +17,7 @@ from __future__ import annotations
 import base64
 import binascii
 import difflib
+import math
 import uuid
 from dataclasses import asdict, fields
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping
@@ -59,7 +60,12 @@ def gate_approval(gate, owners: Iterable[str]) -> Callable[[dict, str], bool]:
     def check(subject: dict, by: str) -> bool:
         who = {"id": by, "name": by}
         what = subject.get("transaction_id") or subject.get("claim_id") or "?"
-        detail = f"approvazione Weave di {what}: {str(subject.get('intent') or subject.get('kind') or '')[:120]}"
+        proposer = str(subject.get("agent_id") or "?")
+        candidate = str(subject.get("candidate_hash") or "-")
+        detail = (
+            f"approvazione Weave di {what} (propone {proposer}, candidato {candidate}): "
+            f"{str(subject.get('intent') or subject.get('kind') or '')[:120]}"
+        )
         if by not in allowed:
             gate.store.note_action(CAPABILITY, "rifiutato", who, detail, "non e' un proprietario")
             return False
@@ -76,6 +82,22 @@ def _text(body: Mapping, key: str, required: bool = True) -> str:
         return ""
     if not isinstance(value, str) or (required and not value.strip()):
         raise BadRequest(f"Manca il campo «{key}»")
+    return value
+
+
+def _ttl(body: Mapping, default: float = 300.0) -> float:
+    """La durata del claim in secondi; assente o vuota vale `default`."""
+    raw = body.get("ttl")
+    if raw is None or raw == "" or raw == 0:
+        return default
+    if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
+        raise BadRequest("Il ttl deve essere un numero di secondi")
+    try:
+        value = float(raw)
+    except ValueError:
+        raise BadRequest("Il ttl deve essere un numero di secondi") from None
+    if not math.isfinite(value):
+        raise BadRequest("Il ttl deve essere un numero di secondi")
     return value
 
 
@@ -239,14 +261,14 @@ class WeaveApi:
     def _claim(self, agent: dict, _p: dict, body: Mapping, _q: Mapping) -> dict:
         return self.ws.claim(
             agent, _text(body, "project_id"), _text(body, "resource"), _text(body, "mode"),
-            _text(body, "task_id"), ttl=float(body.get("ttl") or 300.0),
+            _text(body, "task_id"), ttl=_ttl(body),
         )  # fmt: skip
 
     def _heartbeat(self, agent: dict, p: dict, body: Mapping, _q: Mapping) -> dict:
         token = body.get("fencing_token")
         if not isinstance(token, int) or isinstance(token, bool):
             raise BadRequest("Manca il fencing_token del claim")
-        return self.ws.heartbeat(agent, p["id"], token, ttl=float(body.get("ttl") or 300.0))
+        return self.ws.heartbeat(agent, p["id"], token, ttl=_ttl(body))
 
     # ---- transazioni -----------------------------------------------------------
     def _propose(self, agent: dict, _p: dict, body: Mapping, _q: Mapping) -> dict:

@@ -7,13 +7,15 @@ VERIFIED_BY_GATES della fusione.
 
 from __future__ import annotations
 
+import dataclasses
+
 from ryzhuk_os import weave_fusion_gates as gates
-from ryzhuk_os.weave_api_fusion import FusionDesk
-from ryzhuk_os.weave_fusion_intent import VerdictState
+from ryzhuk_os.weave_api_fusion import FusionDesk, spec_text, writes_report
+from ryzhuk_os.weave_fusion_intent import FrozenSpec, VerdictState
 from ryzhuk_os.weave_live_fs import LiveError
 from ryzhuk_os.weave_live_verify import GateCommand
 from tests.test_weave_api import ApiCase
-from tests.test_weave_fusion_intent import BASE, PATH, SPEC, booking, runner
+from tests.test_weave_fusion_intent import BASE, PATH, SPEC, A, B, booking, runner
 from tests.weave_live_support import agent
 
 
@@ -26,8 +28,21 @@ CHECKS = (
     junit_check("test_audit"),
     junit_check("test_valid_booking"),
     junit_check("test_no_side_effect_on_error"),
-    junit_check("regressione", "regression", ("regressione", '--junitxml="$WEAVE_JUNIT_XML"')),
+    junit_check("regressione", "regression"),
 )
+
+
+def test_report_env_counts_only_inside_a_shell():
+    env_arg = '--junitxml="$WEAVE_JUNIT_XML"'
+    assert not writes_report(
+        junit_check("r", argv=("pytest", env_arg))
+    )  # senza shell non si espande
+    assert writes_report(junit_check("r", argv=("sh", "-c", "pytest " + env_arg)))
+    assert writes_report(
+        junit_check("r", argv=(r"C:\Windows\cmd.exe", "/c", "x %WEAVE_JUNIT_XML%"))
+    )
+    assert writes_report(junit_check("r", argv=("pytest", "--junitxml={junit}")))
+    assert not writes_report(gates.Check("r", "behaviour", GateCommand("r", ())))
 
 
 class FusionCase(ApiCase):
@@ -36,9 +51,29 @@ class FusionCase(ApiCase):
         self.head_p = self.head  # testa di «p», usata da `propose`
         self.fhead = self.project({PATH: BASE}, name="f")
         self.reviewer = agent("revisore", extra=("comandi",))
-        self.desk = FusionDesk(self.ws, CHECKS, runner=runner)
+        self.calls = []
+
+        def spy(argv, cwd, env, timeout):
+            self.calls.append(argv)
+            return runner(argv, cwd, env, timeout)
+
+        self.desk = FusionDesk(self.ws, CHECKS, runner=spy)
         self.snapshot, self.composition = booking()
         self.assertEqual(self.desk.snapshot("f"), self.snapshot)
+        # SPEC e proposte registrate nel Workspace: la fonte vera di autori e requisiti
+        self.ws.set_spec(self.a, "f", SPEC.spec_id, spec_text(SPEC))
+        for name, data in (("claude", A), ("gpt", B)):
+            self.ws.propose(
+                agent(name), "f", task_id="T-" + name, base_revision=self.fhead,
+                intent=f"lato {name}", writes={PATH: data}, idempotency_key="src-" + name,
+                spec_id=SPEC.spec_id,
+            )  # fmt: skip
+
+    def held(self, who, composition, spec=SPEC):
+        verdict = self.desk.verify(who, "f", composition, spec, review="APPROVE")
+        self.assertIs(verdict.state, VerdictState.HOLD)
+        self.assertEqual(self.calls, [])  # nessun controllo eseguito
+        return verdict
 
     def verified(self):
         verdict = self.desk.verify(self.reviewer, "f", self.composition, SPEC, review="APPROVE")
@@ -93,9 +128,57 @@ class TestFusionDesk(FusionCase):
         verdict = self.desk.verify(self.reviewer, "f", self.composition, SPEC)
         self.assertIs(verdict.state, VerdictState.HOLD)
         self.assertIn("revisore", verdict.reason)
-        author = agent("claude", extra=("comandi",))  # un autore non si fa da revisore
-        verdict = self.desk.verify(author, "f", self.composition, SPEC, review="APPROVE")
+
+    def test_an_author_or_the_mediator_cannot_verify(self):
+        for name in ("claude", "gpt", "mediatore"):
+            with self.assertRaises(LiveError) as caught:
+                self.desk.verify(
+                    agent(name, extra=("comandi",)), "f", self.composition, SPEC, review="APPROVE"
+                )
+            self.assertEqual(caught.exception.code, "POLICY_DENIED")
+        self.assertEqual(self.calls, [])  # nessun controllo sul codice dell'autore
+        self.assertEqual(self.desk.verdicts(), {})
+
+    def test_authors_and_spec_come_from_the_workspace(self):
+        claims = self.composition.intents
+        # l'autore vero si nasconde dietro un nome finto per farsi revisore
+        fake = dataclasses.replace(claims[0], author="revisore-2")
+        masked = dataclasses.replace(
+            self.composition, intents=(fake, claims[1]), authors=("revisore-2", "gpt")
+        )
+        verdict = self.held(agent("claude", extra=("comandi",)), masked)
+        self.assertIn("registrat", verdict.reason)
+        # SPEC con meno requisiti di quella registrata
+        reduced = FrozenSpec(SPEC.spec_id, SPEC.requirements[:1])
+        _, smaller = booking(spec=reduced)
+        verdict = self.held(self.reviewer, smaller, reduced)
+        self.assertIn("SPEC", verdict.reason)
+        # proposta registrata con un contenuto diverso da quello dichiarato
+        _, other = booking(a=B + b"\n# altro\n")
+        self.held(self.reviewer, other)
+
+    def test_nothing_registered_holds(self):
+        g = self.project({PATH: BASE}, name="g")
+        self.assertTrue(g)
+        verdict = self.desk.verify(self.reviewer, "g", self.composition, SPEC, review="APPROVE")
         self.assertIs(verdict.state, VerdictState.HOLD)
+        self.assertEqual(self.calls, [])
+
+    def test_spec_change_makes_the_fusion_stale(self):
+        verdict = self.verified()
+        self.ws.set_spec(self.a, "f", SPEC.spec_id, spec_text(SPEC) + " ")
+        with self.assertRaises(LiveError) as caught:  # prima della coda
+            self.desk.submit(self.reviewer, verdict.candidate_revision)
+        self.assertEqual(caught.exception.code, "SPEC_STALE")
+        self.ws.set_spec(self.a, "f", SPEC.spec_id, spec_text(SPEC))
+        tid = self.desk.submit(self.reviewer, verdict.candidate_revision)["transaction_id"]
+        self.ws.reconcile(self.reviewer, tid)
+        self.ws.verify(self.checker, tid)
+        self.ws.set_spec(self.a, "f", SPEC.spec_id, "cambiata")  # dopo la coda
+        self.assertEqual(self.ws.proposal(tid)["code"], "SPEC_STALE")
+        with self.assertRaises(LiveError):
+            self.ws.promote(self.reviewer, tid)
+        self.assertEqual(self.ws.head("f"), self.fhead)
 
     def test_a_check_without_junit_report_holds_without_running(self):
         calls = []
@@ -158,3 +241,47 @@ class TestFusionRoute(FusionCase):
         self.assertEqual(out["data"]["state"], "PROPOSED")
         bare = WeaveApi(self.ws).handle("POST", f"/v1/weave/fusions/{rev}/submit", self.reviewer)
         self.assertEqual(bare["error"]["code"], "NOT_FOUND")
+
+    def test_non_numeric_ttl_is_a_bad_request(self):
+        body = {
+            "project_id": "p",
+            "resource": "m.py",
+            "mode": "EDIT_EXCLUSIVE",
+            "task_id": "T",
+            "ttl": "x",
+        }
+        self.assertEqual(self.err("POST", "/v1/weave/claims", body=body)["code"], "INVALID_REQUEST")
+        for ttl in (True, [1], "nan", "inf"):
+            body["ttl"] = ttl
+            self.assertEqual(
+                self.err("POST", "/v1/weave/claims", body=body)["code"], "INVALID_REQUEST"
+            )
+        body["ttl"] = "120"
+        claim = self.ok("POST", "/v1/weave/claims", body=body)
+        token = {"fencing_token": claim["fencing_token"], "ttl": "lungo"}
+        path = f"/v1/weave/claims/{claim['claim_id']}/heartbeat"
+        self.assertEqual(self.err("POST", path, body=token)["code"], "INVALID_REQUEST")
+
+
+class FakeGate:
+    def __init__(self):
+        self.store = self
+        self.asked = []
+
+    def ask(self, who, capability, detail):
+        self.asked.append(detail)
+        return True
+
+    def note_action(self, *args):
+        pass
+
+
+def test_approval_detail_shows_proposer_and_candidate():
+    from ryzhuk_os.weave_api import gate_approval
+
+    gate = FakeGate()
+    check = gate_approval(gate, owners=("capo",))
+    subject = {"transaction_id": "tx-1", "agent_id": "claude", "candidate_hash": "sha256:abc"}
+    assert check({**subject, "intent": "fusione"}, "capo") is True
+    assert "claude" in gate.asked[0] and "sha256:abc" in gate.asked[0]
+    assert check({}, "capo") is True  # valori vuoti: nessun errore

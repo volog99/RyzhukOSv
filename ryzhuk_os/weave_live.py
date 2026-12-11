@@ -406,6 +406,13 @@ class LiveWorkspace:
             )
         return {"spec_id": spec_id, "revision": revision, "spec_hash": digest}
 
+    def registered_spec(self, project_id: str, spec_id: str) -> str:
+        """L'impronta dello SPEC registrato con `set_spec` ('' se non e' registrato)."""
+        row = self._ro(
+            "SELECT spec_hash FROM specs WHERE project_id=? AND spec_id=?", (project_id, spec_id)
+        ).fetchone()
+        return str(row["spec_hash"]) if row is not None else ""
+
     def _spec_hash(self, conn, project_id: str, spec_id: str) -> str:
         if not spec_id:
             return ""
