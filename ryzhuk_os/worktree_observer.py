@@ -20,12 +20,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
+from .files import is_sensitive
 from .native_edit import DENIED
 
 INTERVAL_SECONDS = 0.3
 MAX_TEXT_BYTES = 200_000  # oltre, il testo non si tiene in memoria: diff solo descrittivo
 MAX_FILES = 5_000
 MAX_DIFF_CHARS = 20_000  # `maxLength` di `diff` nello schema
+INTENT_SECONDS = 2.0  # quanto vale l'avviso «sto per scrivere» di NativeEditor
+SECRET_DIFF = "(file riservato: diff omesso)\n"
 
 Signature = tuple[int, int]
 
@@ -52,10 +55,17 @@ class LiveEditFeed:
         """Le scritture native aggiornano la base dell'osservatore: niente doppioni."""
         self._observer = observer
 
+    def intent(self, path: str) -> None:
+        """Hook `NativeEditor(on_intent=...)`: la prossima scrittura su `path` e' nativa."""
+        if self._observer is not None:
+            self._observer.expect(path)
+
     def _emit(self, *, path: str, agent_id: str, diff: str, source: str) -> dict:
         with self._lock:
             seq = self._seq
             self._seq += 1
+        if is_sensitive(path):
+            diff = SECRET_DIFF  # spec progetti 7.4: i segreti non escono dalla macchina
         if len(diff) > MAX_DIFF_CHARS:
             diff = diff[: MAX_DIFF_CHARS - 40] + "\n... diff tagliato per la plancia ...\n"
         event = {
@@ -106,10 +116,11 @@ class WorktreeObserver:
         self._signatures: dict[str, Signature] = {}
         self._texts: dict[str, str | None] = {}
         self._lock = threading.Lock()
+        self._expected: dict[str, float] = {}
         self.scans = 0
 
     def _skip(self, name: str) -> bool:
-        return name in DENIED or name.endswith(".egg-info")
+        return name in DENIED or name.endswith(".egg-info") or is_sensitive(name)
 
     def _walk(self) -> dict[str, Signature]:
         found: dict[str, Signature] = {}
@@ -147,10 +158,16 @@ class WorktreeObserver:
         except UnicodeDecodeError:
             return None
 
+    def expect(self, rel: str) -> None:
+        """Una scrittura nativa sta per arrivare: la scansione non la pubblica come `watcher`."""
+        with self._lock:
+            self._expected[rel] = self._clock() + INTENT_SECONDS
+
     def refresh(self, rel: str) -> None:
         """Riallinea la base su un file appena scritto da un'altra fonte."""
         path = self.root / rel
         with self._lock:
+            self._expected.pop(rel, None)
             try:
                 info = path.stat()
             except OSError:
@@ -164,7 +181,9 @@ class WorktreeObserver:
         """Una scansione: pubblica i cambi e ne restituisce i percorsi (la prima e' la base)."""
         current = self._walk()
         changes: list[tuple[str, str]] = []
+        now = self._clock()
         with self._lock:
+            self._expected = {k: v for k, v in self._expected.items() if v > now}
             first = self.scans == 0
             self.scans += 1
             for rel in sorted(set(current) | set(self._signatures)):
@@ -178,7 +197,7 @@ class WorktreeObserver:
                 else:
                     self._signatures.pop(rel, None)
                     self._texts.pop(rel, None)
-                if first or (old is None and new is None) or old == new:
+                if first or rel in self._expected or (old is None and new is None) or old == new:
                     continue
                 if old is None or new is None:
                     diff = f"--- {rel}\n+++ {rel}\n(file binario o troppo grande: diff omesso)\n"

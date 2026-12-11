@@ -93,8 +93,8 @@ class ProposalDesk:
 
     # -- supporto ------------------------------------------------------------
 
-    def _note(self, agent: dict, outcome: str, detail: str, why: str = "") -> None:
-        self.gate.store.note_action(CAPABILITY, outcome, agent, detail, why)
+    def _note(self, agent: dict, outcome: str, detail: str, why: str = "", actor: str = "") -> None:
+        self.gate.store.note_action(CAPABILITY, outcome, agent, detail, why, actor=actor)
 
     def _event(self, item: Proposal, state: str) -> None:
         self._publish(
@@ -207,7 +207,7 @@ class ProposalDesk:
             self._put(item)
             raise
         item = self._put(replace(item, edit=edit))
-        self._note(item.agent, "rivista", f"proposta {item.id} su {item.path}")
+        self._note(item.agent, "rivista", f"proposta {item.id} su {item.path}", actor="capo")
         self._event(item, "open")
         return item
 
@@ -215,7 +215,9 @@ class ProposalDesk:
         """Respinge (con un motivo per l'agente, se c'e'); il checkout non cambia."""
         item = self._take(proposal_id, "open")
         item = self._put(replace(item, state="rejected", why=str(why or "")[:280]))
-        self._note(item.agent, "respinta", f"proposta {item.id} su {item.path}", item.why)
+        self._note(
+            item.agent, "respinta", f"proposta {item.id} su {item.path}", item.why, actor="capo"
+        )
         self._event(item, "rejected")
         return item
 
@@ -223,10 +225,12 @@ class ProposalDesk:
         """Chiede il permesso al gate e solo dopo scrive il file."""
         item = self._take(proposal_id, "open", busy="applying")
         detail = f"applica proposta {item.id} su {item.path}"
+        accepted = False
         try:
             self._stopped(item.agent, detail)
             self.gate.check(item.agent, CAPABILITY, detail)
             self._event(item, "accepted")
+            accepted = True
             receipt = self.editor.apply(
                 item.edit, authorize=lambda _p: self._still_allowed(item.agent)
             )
@@ -236,6 +240,8 @@ class ProposalDesk:
         except Exception as error:
             self._put(item)
             self._note(item.agent, "fallito", detail, str(error)[:300])
+            if accepted:
+                self._event(item, "open")  # la plancia non resta su «accepted»
             raise
         item = self._put(replace(item, state="applied", receipt=receipt))
         self._note(item.agent, "applicata", detail)

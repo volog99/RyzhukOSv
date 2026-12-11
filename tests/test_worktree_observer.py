@@ -164,3 +164,57 @@ def test_run_si_ferma_con_l_evento_di_stop(root):
 def test_squadra_vuota_rifiutata():
     with pytest.raises(ValueError):
         LiveEditFeed(lambda _e: None, squad_id=" ")
+
+
+# --- revisione #93 -----------------------------------------------------------
+
+
+def test_file_di_segreti_mai_nel_diff(root):
+    events: list = []
+    clock = FakeClock()
+    feed = _feed(events)
+    observer = WorktreeObserver(root, feed.watcher, clock=clock)
+    observer.tick()
+    (root / ".env").write_text("TOKEN=segreto-1\n", encoding="utf-8")
+    (root / "chiave.pem").write_text("segreto-2\n", encoding="utf-8")
+    clock.now += 0.3
+    observer.tick()
+    editor = NativeEditor(root, on_write=feed.native)
+    _apply(editor, ".env", "TOKEN=segreto-3\n")
+    assert all("segreto" not in e["diff"] for e in events)
+    assert [(e["path"], e["source"]) for e in events] == [(".env", "native")]
+    assert "riservato" in events[0]["diff"]
+
+
+def test_scrittura_nativa_vista_prima_dell_hook_non_esce_due_volte(root):
+    events: list = []
+    clock = FakeClock()
+    feed = _feed(events)
+    observer = WorktreeObserver(root, feed.watcher, clock=clock)
+    feed.attach(observer)
+    observer.tick()
+
+    def late_hook(**kwargs):
+        clock.now += 0.3
+        observer.tick()  # l'osservatore guarda tra la scrittura e l'hook
+        feed.native(**kwargs)
+
+    editor = NativeEditor(root, on_write=late_hook, on_intent=feed.intent)
+    _apply(editor, "app.py", "due\n")
+    clock.now += 0.3
+    observer.tick()
+    assert [(e["source"], e["agent_id"]) for e in events] == [("native", "agente-1")]
+
+
+def test_intento_senza_scrittura_scade(root):
+    events: list = []
+    clock = FakeClock()
+    feed = _feed(events)
+    observer = WorktreeObserver(root, feed.watcher, clock=clock)
+    feed.attach(observer)
+    observer.tick()
+    feed.intent("app.py")  # la scrittura nativa poi non avviene
+    clock.now += 5
+    (root / "app.py").write_text("a mano\n", encoding="utf-8")
+    observer.tick()
+    assert [e["source"] for e in events] == ["watcher"]

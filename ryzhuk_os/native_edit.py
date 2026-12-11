@@ -80,6 +80,7 @@ class NativeEditor:
         root: str | Path,
         *,
         on_write: WriteHook | None = None,
+        on_intent: Callable[[str], None] | None = None,
         clock: Callable[[], float] = time.time,
     ):
         self.root = Path(root).resolve(strict=True)
@@ -87,6 +88,7 @@ class NativeEditor:
             raise NativeEditError("workspace non valido")
         self.workspace_id = hashlib.sha256(os.fsencode(str(self.root))).hexdigest()
         self.on_write = on_write
+        self.on_intent = on_intent
         self.clock = clock
 
     def _notify(self, path: str, agent_id: str, before: bytes | None, after: bytes | None) -> None:
@@ -105,6 +107,15 @@ class NativeEditor:
         except Exception:  # noqa: BLE001 - il file e' gia' scritto: l'avviso e' accessorio
             pass
 
+    def _intent(self, path: str) -> None:
+        """Avvisa prima di scrivere: l'osservatore non attribuisce la scrittura a nessuno."""
+        if self.on_intent is None:
+            return
+        try:
+            self.on_intent(path)
+        except Exception:  # noqa: BLE001 - l'avviso e' accessorio
+            pass
+
     # -- lease sui file (S15b): un solo agente alla volta, sopra _lock ---------
 
     def _lease_key(self, path: str) -> str:
@@ -117,11 +128,18 @@ class NativeEditor:
         try:
             rows = json.loads(file.read_text("utf-8"))
         except (OSError, ValueError):
-            raise NativeEditError("archivio dei lease illeggibile") from None
+            rows = None
+        valid = isinstance(rows, dict) and all(
+            isinstance(v, dict)
+            and isinstance(v.get("agent_id"), str)
+            and isinstance(v.get("expires_at"), (int, float))
+            and not isinstance(v.get("expires_at"), bool)
+            for v in rows.values()
+        )
+        if not valid:
+            raise NativeEditError("archivio dei lease illeggibile")
         now = self.clock()
-        return {
-            k: v for k, v in rows.items() if isinstance(v, dict) and v.get("expires_at", 0) > now
-        }
+        return {k: v for k, v in rows.items() if v["expires_at"] > now}
 
     def _check_lease(self, state: Path, path: str, agent_id: str) -> None:
         row = self._leases(state).get(self._lease_key(path))
@@ -369,6 +387,7 @@ class NativeEditor:
             # Revalidate after creating parents before committing content.
             self._path(proposal.path)
             mode = stat.S_IMODE(target.stat().st_mode) if old is not None else 0o600
+            self._intent(proposal.path)
             self._atomic(target, new, mode=mode)
             row["status"] = "committed"
             self._manifest(state, row)
@@ -411,6 +430,7 @@ class NativeEditor:
             if not authorize(receipt):
                 raise PermissionError("ripristino non autorizzato")
             original: bytes | None = None
+            self._intent(row["path"])
             if row["before"] is None:
                 target.unlink()
             else:

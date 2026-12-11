@@ -17,7 +17,13 @@ from ryzhuk_os import permissions
 from ryzhuk_os.edit_proposals import ProposalDesk, ProposalError
 from ryzhuk_os.event_buffer import squad_event_problems
 from ryzhuk_os.gate import Denied, Gate
-from ryzhuk_os.native_edit import STATE_DIR, EditConflict, NativeEditor, digest
+from ryzhuk_os.native_edit import (
+    STATE_DIR,
+    EditConflict,
+    NativeEditError,
+    NativeEditor,
+    digest,
+)
 from ryzhuk_os.store import Store
 
 AGENTE = {"id": "agente-1", "name": "Scrittore", "params": {}}
@@ -177,6 +183,8 @@ def test_proposta_scaduta_da_conflitto_resta_aperta(setup):
         desk.apply(proposta.id)
     assert desk.get(proposta.id).state == "open"
     assert (work / "app.py").read_text(encoding="utf-8") == "cambiato a mano\n"
+    # la plancia non resta su «accepted»: torna «open»
+    assert [e["state"] for e in _events] == ["open", "accepted", "open"]
     assert ("codice", "fallito") in _righe(store)
 
 
@@ -235,3 +243,27 @@ def test_lease_proprio_non_blocca_e_valori_vuoti(setup):
             editor.lease("app.py", agent, seconds=seconds)
     with pytest.raises(Exception):
         editor.lease("../fuori.py", "a", seconds=10)
+
+
+# --- revisione #93 -----------------------------------------------------------
+
+
+def test_revise_e_reject_scritti_come_capo(setup):
+    _work, store, _gate, desk, _events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = _proponi(desk)
+    desk.revise(proposta.id, text="x = 3\n")
+    desk.reject(proposta.id)
+    attori = {
+        r["outcome"]: r["actor"] for r in store.ledger.read(limit=50) if r["action"] == "codice"
+    }
+    assert attori["rivista"] == "capo" and attori["respinta"] == "capo"
+
+
+@pytest.mark.parametrize("contenuto", ["[]", '{"app.py": {"agent_id": "a", "expires_at": "x"}}'])
+def test_archivio_lease_malformato_errore_in_italiano(setup, contenuto):
+    work, _store, _gate, desk, _events, _clock = setup
+    (work / STATE_DIR).mkdir(mode=0o700, exist_ok=True)
+    (work / STATE_DIR / "leases.json").write_text(contenuto, encoding="utf-8")
+    with pytest.raises(NativeEditError, match="lease illeggibile"):
+        desk.editor.lease_of("app.py")
