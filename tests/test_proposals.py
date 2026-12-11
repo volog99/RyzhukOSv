@@ -267,3 +267,75 @@ def test_archivio_lease_malformato_errore_in_italiano(setup, contenuto):
     (work / STATE_DIR / "leases.json").write_text(contenuto, encoding="utf-8")
     with pytest.raises(NativeEditError, match="lease illeggibile"):
         desk.editor.lease_of("app.py")
+
+
+# --- correzioni PR #93 -------------------------------------------------------
+
+
+def _applicata(desk: ProposalDesk, store: Store):
+    store.set_setting("cap.codice", permissions.ON)
+    proposta = _proponi(desk)
+    desk.apply(proposta.id)
+    return proposta
+
+
+def test_ripristino_del_capo_passa_freno_e_permesso_spento(setup, monkeypatch):
+    work, store, gate, desk, _events, _clock = setup
+    proposta = _applicata(desk, store)
+    store.set_setting("cap.codice", permissions.OFF)
+    monkeypatch.setattr(gate, "paused", lambda: True)
+    desk.rollback(proposta.id, actor="capo")
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 1\n"
+    assert desk.get(proposta.id).state == "rolled_back"
+    righe = [r for r in store.ledger.read(limit=50) if r["outcome"] == "ripristinata"]
+    assert len(righe) == 1 and "capo" in str(righe[0])
+
+
+def test_ripristino_dell_agente_resta_soggetto_a_freno_e_permesso(setup, monkeypatch):
+    work, store, gate, desk, _events, _clock = setup
+    proposta = _applicata(desk, store)
+    store.set_setting("cap.codice", permissions.OFF)
+    with pytest.raises(Denied):
+        desk.rollback(proposta.id)
+    store.set_setting("cap.codice", permissions.ON)
+    monkeypatch.setattr(gate, "paused", lambda: True)
+    with pytest.raises(Denied):
+        desk.rollback(proposta.id)
+    assert (work / "app.py").read_text(encoding="utf-8") == "x = 2\n"
+    assert desk.get(proposta.id).state == "applied"
+
+
+@pytest.mark.parametrize("nome", [".env", "id_rsa", "conf\\.env", "credentials.json"])
+def test_proposta_su_file_di_segreti_rifiutata(setup, nome):
+    work, store, _gate, desk, events, _clock = setup
+    store.set_setting("cap.codice", permissions.ON)
+    (work / "conf").mkdir()
+    segreto = nome.replace("\\", "/")
+    (work / segreto).write_text("TOKEN=segreto\n", encoding="utf-8")
+    with pytest.raises(ProposalError):
+        desk.propose_write(
+            agent=AGENTE, work_order_id="wo-1", path=nome, text="x\n", expected_sha256=None
+        )
+    with pytest.raises(ProposalError):
+        desk.propose_replace(
+            agent=AGENTE, work_order_id="wo-1", path=nome, search="TOKEN", replace="Y"
+        )
+    assert desk.proposals() == [] and events == []
+
+
+@pytest.mark.parametrize("percorso", [".Git/config", "Data/x.txt", "DATA/x.txt", "x.Egg-Info/a"])
+def test_cartelle_vietate_senza_maiuscole(setup, percorso):
+    _work, _store, _gate, desk, _events, _clock = setup
+    with pytest.raises(NativeEditError):
+        desk.editor.propose_write(
+            work_order_id="wo-1", agent_id="a", path=percorso, text="x\n", expected_sha256=None
+        )
+
+
+def test_lease_senza_maiuscole(setup):
+    _work, _store, _gate, desk, _events, _clock = setup
+    editor = desk.editor
+    editor.lease("app.py", "agente-2", seconds=60)
+    with pytest.raises(EditConflict):
+        editor.lease("App.py", "agente-1", seconds=60)
+    assert editor.lease_of("APP.PY") is not None

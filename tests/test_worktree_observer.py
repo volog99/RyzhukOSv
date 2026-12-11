@@ -218,3 +218,141 @@ def test_intento_senza_scrittura_scade(root):
     (root / "app.py").write_text("a mano\n", encoding="utf-8")
     observer.tick()
     assert [e["source"] for e in events] == ["watcher"]
+
+
+# --- correzioni PR #93 -------------------------------------------------------
+
+
+def test_publish_rotto_non_perde_gli_altri_cambi(root):
+    visti: list = []
+
+    def emit(**kw):
+        visti.append(kw["path"])
+        if kw["path"] == "a.txt":
+            raise RuntimeError("bus giu'")
+
+    clock = FakeClock()
+    observer = WorktreeObserver(root, emit, clock=clock)
+    observer.tick()
+    (root / "a.txt").write_text("a\n", encoding="utf-8")
+    (root / "b.txt").write_text("b\n", encoding="utf-8")
+    clock.now += 0.3
+    assert observer.tick() == ["a.txt", "b.txt"]
+    assert visti == ["a.txt", "b.txt"]
+
+
+def test_run_sopravvive_a_un_errore_di_scansione(root, monkeypatch):
+    observer = WorktreeObserver(root, lambda **_kw: None, interval=0.001)
+    stop = threading.Event()
+    giri: list = []
+
+    def rotto():
+        giri.append(1)
+        if len(giri) >= 3:
+            stop.set()
+        raise MemoryError("file enorme")
+
+    monkeypatch.setattr(observer, "poll", rotto)
+    observer.run(stop)
+    assert len(giri) == 3
+
+
+def test_file_enorme_non_letto_per_intero(root, monkeypatch):
+    observer = WorktreeObserver(root, lambda **_kw: None)
+    (root / "enorme.txt").write_bytes(b"a" * 300_000)
+
+    def vietato(self):  # noqa: ARG001
+        raise AssertionError("letto per intero")
+
+    monkeypatch.setattr(Path, "read_bytes", vietato)
+    assert observer._text("enorme.txt") is None
+    assert observer._text("app.py") == "uno\n"
+
+
+class _Giunzione:
+    """Come una giunzione NTFS su Python 3.10/3.11: cartella, ma non link."""
+
+    def __init__(self, entry) -> None:
+        self._entry = entry
+        self.name = entry.name
+        self.path = entry.path
+
+    def is_symlink(self) -> bool:
+        return False
+
+    def is_dir(self, follow_symlinks: bool = True) -> bool:
+        return self._entry.is_dir()
+
+    def is_file(self, follow_symlinks: bool = True) -> bool:
+        return self._entry.is_file()
+
+    def stat(self, follow_symlinks: bool = True):
+        return self._entry.stat()
+
+
+def test_giunzione_fuori_dal_worktree_ignorata(tmp_path, monkeypatch):
+    import os
+
+    import ryzhuk_os.worktree_observer as wo
+
+    lavoro = tmp_path / "lavoro"
+    fuori = tmp_path / "fuori"
+    lavoro.mkdir()
+    fuori.mkdir()
+    (fuori / "esterno.txt").write_text("fuori\n", encoding="utf-8")
+    (lavoro / "giunzione").symlink_to(fuori, target_is_directory=True)
+    monkeypatch.setattr(wo, "_entries", lambda d: [_Giunzione(e) for e in os.scandir(d)])
+    events: list = []
+    clock = FakeClock()
+    observer = WorktreeObserver(lavoro, _feed(events).watcher, clock=clock)
+    observer.tick()
+    (fuori / "nuovo.txt").write_text("x\n", encoding="utf-8")
+    clock.now += 0.3
+    observer.tick()
+    assert events == []
+    assert not any(k.startswith("giunzione") for k in observer._signatures)
+
+
+def test_oltre_max_files_niente_finte_cancellazioni(root, monkeypatch):
+    import os
+
+    import ryzhuk_os.worktree_observer as wo
+
+    monkeypatch.setattr(wo, "MAX_FILES", 3)
+    for i in range(6):
+        (root / f"f{i}.txt").write_text("x\n", encoding="utf-8")
+    giri: list = []
+
+    def entries(folder):  # l'ordine del disco cambia tra una scansione e l'altra
+        giri.append(1)
+        found = sorted(os.scandir(folder), key=lambda e: e.name)
+        return found if len(giri) % 2 else found[::-1]
+
+    monkeypatch.setattr(wo, "_entries", entries)
+    events: list = []
+    clock = FakeClock()
+    observer = WorktreeObserver(root, _feed(events).watcher, clock=clock)
+    observer.tick()
+    clock.now += 0.3
+    observer.tick()
+    assert observer.partial is True
+    assert events == []
+
+
+def test_percorsi_con_barra_rovesciata_normalizzati(root):
+    (root / "sub").mkdir()
+    (root / "sub" / "a.txt").write_text("a\n", encoding="utf-8")
+    events: list = []
+    clock = FakeClock()
+    feed = _feed(events)
+    observer = WorktreeObserver(root, feed.watcher, clock=clock)
+    feed.attach(observer)
+    observer.tick()
+    feed.intent("sub\\a.txt")
+    (root / "sub" / "a.txt").write_text("b\n", encoding="utf-8")
+    clock.now += 0.3
+    observer.tick()
+    assert events == []  # scrittura nativa attesa: niente doppione «watcher»
+    feed.native(path="sub\\a.txt", agent_id="agente-1", diff="d")
+    assert events[-1]["path"] == "sub/a.txt"
+    assert "sub\\a.txt" not in observer._signatures

@@ -119,7 +119,8 @@ class NativeEditor:
     # -- lease sui file (S15b): un solo agente alla volta, sopra _lock ---------
 
     def _lease_key(self, path: str) -> str:
-        return self._path(path).relative_to(self.root).as_posix()
+        # Windows non distingue le maiuscole: `App.py` e `app.py` sono lo stesso file.
+        return self._path(path).relative_to(self.root).as_posix().lower()
 
     def _leases(self, state: Path) -> dict[str, dict]:
         file = state / LEASE_FILE
@@ -188,7 +189,10 @@ class NativeEditor:
         ):
             raise NativeEditError("percorso assoluto vietato")
         parts = relative.replace("\\", "/").split("/")
-        if any(p in ("", ".", "..") or p in DENIED or p.endswith(".egg-info") for p in parts):
+        if any(
+            p in ("", ".", "..") or p.lower() in DENIED or p.lower().endswith(".egg-info")
+            for p in parts
+        ):
             raise NativeEditError("percorso riservato o non canonico")
         current = self.root
         for part in parts:

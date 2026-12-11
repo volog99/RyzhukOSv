@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from typing import Callable
 
 from . import permissions
+from .files import is_sensitive
 from .gate import Denied
 from .native_edit import EditProposal, EditReceipt, NativeEditError, NativeEditor
 
@@ -145,9 +146,11 @@ class ProposalDesk:
 
     # -- le azioni -----------------------------------------------------------
 
-    def _open(self, agent: dict, make: Callable[[], EditProposal]) -> Proposal:
+    def _open(self, agent: dict, path: str, make: Callable[[], EditProposal]) -> Proposal:
         if not isinstance(agent, dict) or not str(agent.get("id") or "").strip():
             raise ValueError("agente richiesto")
+        if is_sensitive(path):  # spec progetti 7.4: i segreti non finiscono nel diff
+            raise ProposalError("file riservato: niente proposte su segreti e chiavi")
         edit = make()
         detail = f"proposta su {edit.path}"
         self._stopped(agent, detail)
@@ -168,6 +171,7 @@ class ProposalDesk:
         """Prepara il testo nuovo del file; il checkout non cambia."""
         return self._open(
             agent,
+            path,
             lambda: self.editor.propose_write(
                 work_order_id=work_order_id,
                 agent_id=str(agent.get("id") or ""),
@@ -183,6 +187,7 @@ class ProposalDesk:
         """Prepara una sostituzione; il checkout non cambia."""
         return self._open(
             agent,
+            path,
             lambda: self.editor.propose_replace(
                 work_order_id=work_order_id,
                 agent_id=str(agent.get("id") or ""),
@@ -248,8 +253,13 @@ class ProposalDesk:
         self._event(item, "applied")
         return item
 
-    def rollback(self, proposal_id: str) -> Proposal:
-        """Ripristina il file com'era prima di `apply`, con lo stesso permesso."""
+    def rollback(self, proposal_id: str, *, actor: str = "") -> Proposal:
+        """Ripristina il file com'era prima di `apply`.
+
+        Deciso dal capo (`actor="capo"`) passa anche con freno tirato o permesso spento:
+        resta nel registro. Chiesto dall'agente vale lo stesso permesso di `apply`.
+        """
+        boss = actor == "capo"
         item = self._take(proposal_id, "applied", busy="applying")
         detail = f"ripristina proposta {item.id} su {item.path}"
         receipt = item.receipt
@@ -257,17 +267,20 @@ class ProposalDesk:
             self._put(item)
             raise ProposalError("ricevuta mancante")
         try:
-            self._stopped(item.agent, detail)
-            self.gate.check(item.agent, CAPABILITY, detail)
-            self.editor.rollback(receipt, authorize=lambda _r: self._still_allowed(item.agent))
+            if boss:
+                self.editor.rollback(receipt, authorize=lambda _r: True)
+            else:
+                self._stopped(item.agent, detail)
+                self.gate.check(item.agent, CAPABILITY, detail)
+                self.editor.rollback(receipt, authorize=lambda _r: self._still_allowed(item.agent))
         except Denied:
             self._put(item)
             raise
         except Exception as error:
             self._put(item)
-            self._note(item.agent, "fallito", detail, str(error)[:300])
+            self._note(item.agent, "fallito", detail, str(error)[:300], actor=actor)
             raise
         # Lo schema non ha uno stato «rolled_back»: il cambio arriva come edit.live (fonte native).
         item = self._put(replace(item, state="rolled_back"))
-        self._note(item.agent, "ripristinata", detail)
+        self._note(item.agent, "ripristinata", detail, actor=actor)
         return item
