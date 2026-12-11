@@ -246,6 +246,16 @@ def test_regia_segreti_sempre_con_domanda(store):
     assert gate.domande == 1
 
 
+def test_fuori_recinto_chiede_sempre(store):
+    # spec 5: «chiedi, sempre, a ogni avvio», anche se il pannello lo mette su libero
+    _regia(store, "fuori_recinto", ON)
+    gate = GateRegistrato(store, risposta=True)
+    authorize(store, gate, Actor("regia"), "fuori_recinto", "env-1 senza Docker")
+    assert gate.domande == 1
+    with pytest.raises(ProposalRequired):
+        authorize(store, GateDelGestore(ON), Actor("gestore"), "fuori_recinto", "ripresa")
+
+
 def test_regia_puo_eliminare_col_livello_del_capo(store):
     _regia(store, "ambienti_elimina", ON)
     authorize(store, GateRegistrato(store), Actor("regia"), "ambienti_elimina", "env-1")
@@ -297,7 +307,9 @@ def test_gestore_segreti_al_massimo_proposta(store):
 
 def test_gestore_fermo_col_freno_o_in_pausa(store):
     with pytest.raises(Denied):
-        authorize(store, GateDelGestore(ON, freno=True), Actor("gestore"), "sessioni_controllo", "R5")
+        authorize(
+            store, GateDelGestore(ON, freno=True), Actor("gestore"), "sessioni_controllo", "R5"
+        )
     fermo = GateDelGestore(ON, fermi=(permissions.MANAGER_AGENT_ID,))
     with pytest.raises(Denied):
         authorize(store, fermo, Actor("gestore"), "sessioni_controllo", "R5")
