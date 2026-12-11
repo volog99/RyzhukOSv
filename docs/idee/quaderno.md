@@ -4,6 +4,8 @@ Idee, decisioni del capo e domande aperte delle conversazioni di progettazione. 
 voce ha la data; le decisioni che cambiano una regola vanno anche in `AGENTS.md`.
 
 ## Decisioni
+- **11/12/2026, il capo:** 22.1 il repo resta pubblico per ora; 23.1 le cinque contraddizioni A-E della scheda `docs/superpowers/plans/2026-12-11-decisioni-spec-chat-mappa.md` (punti 1-5) sono approvate come proposte: A e B unite con la PR #86, C, D ed E nella PR #94 con un solo giro; 24.1 spec MZ1 approvata, con la regola: sui temi riservati al capo Carlo chiede sempre, anche se già deciso in passato; 25.1 la pulizia dei worktree rimasti la fa il capo.
+- **11/12/2026, il capo: codice nel cloud.** Il codice si fa nel cloud con `scripts/lancia-cloud.ps1` e il PC resta libero: al massimo un subagent locale alla volta. Regola in `AGENTS.md`, fase «Esecuzione».
 - **11/12/2026, il capo:** 17.1 spec chat rapida e mappa approvate (PR #59); 18.1 i segreti dei vecchi ganci si svuotano una sola volta all'avvio, solo la colonna `secret`, senza DROP; 19.1 tutti i passaggi di stato mancanti si aggiungono alla spec ambienti.
 - **10/12/2026:** domanda 16.1 assunta da Carlo per silenzio (fixer + critico delta sulla #59).
 - **10/12/2026:** PR #59, falla del registro firmato chiusa nella spec con fixer e critica completa (domanda 14.2).
