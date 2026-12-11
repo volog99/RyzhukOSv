@@ -48,9 +48,13 @@ UNKNOWN_ID = re.compile(r"^unknown-[0-9]+$")
 # nomi senza suffisso pubblico (`localhost`, `router`) non c'e' dominio: `domain` resta vuoto.
 # L'ultima parte ha almeno una lettera, quindi un IPv4 non passa; un IPv6 ha `:` e non passa.
 DOMAIN = re.compile(r"^([a-z0-9-]{1,63}\.)+[a-z0-9-]*[a-z][a-z0-9-]*$")
-# data e ora ISO 8601 con fuso (`Z` o `+hh:mm`), come `format: date-time` dello schema
+# data e ora ISO 8601 con fuso (`Z` o `+hh:mm`), con calendario (mesi, giorni, bisestili):
+# lo stesso pattern sta nello schema, cosi' classe e schema accettano le stesse date
 ISO = re.compile(
-    r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,6})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$"
+    r"^(?!0000)(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)"
+    r"|02-(?:0[1-9]|1\d|2[0-8]))"
+    r"|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)"
+    r"T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$"
 )
 MODULE = re.compile(r"^[a-z][a-z0-9_]*$")
 
@@ -85,7 +89,7 @@ def _data(nome: str, valore: Any, *, vuoto: bool = False) -> str:
     except ValueError:
         ok = None
     if not ok:
-        raise errore(f"{nome}: serve una data ISO con fuso orario {valore!r}")
+        raise errore(f"{nome}: serve una data ISO con fuso orario")
     return testo_
 
 

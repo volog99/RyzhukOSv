@@ -13,6 +13,7 @@ from ryzhuk_os.contracts.common import ContractValidationError
 from ryzhuk_os.contracts.connection_map import (
     ERROR_KINDS,
     GROUPS,
+    ISO,
     NODE_ID,
     SLOW_MS,
     ConnectionChain,
@@ -314,7 +315,19 @@ def test_grafo_accetta_dizionari_annidati():
         ConnectionGraph(generated_at="2026-12-11T10:00:00Z", nodes="nodo")
 
 
-DATE_NON_VALIDE = ["ieri", "2026-13-01T10:00:00Z", "2026-12-11T10:00:00", "2026-12-11"]
+DATE_NON_VALIDE = [
+    "ieri",
+    "2026-13-01T10:00:00Z",
+    "2026-02-30T10:00:00Z",
+    "2026-04-31T10:00:00Z",
+    "2026-02-29T10:00:00Z",
+    "1900-02-29T10:00:00Z",
+    "0000-01-01T10:00:00Z",
+    "2026-12-11T24:00:00Z",
+    "2026-12-11T10:00:00",
+    "2026-12-11",
+    "2026-12-11T10:00:00.1234567Z",
+]
 CAMPI_DATA = [
     (nodo, "connection-node", "last_contact", "lastContact"),
     (grafo, "connection-graph", "generated_at", "generatedAt"),
@@ -387,3 +400,36 @@ def test_date_con_frazioni_corte_anche_su_python_310(istante):
     t = tick(at=istante)
     valida("connection-tick", t.to_dict())
     assert t.at == istante
+
+
+@pytest.mark.parametrize(
+    "istante",
+    [
+        "2024-02-29T10:00:00Z",
+        "2000-02-29T23:59:59.5+23:59",
+        "0001-01-01T00:00:00Z",
+        "2026-04-30T10:00:00.12-05:30",
+    ],
+)
+def test_classe_e_schema_ammettono_le_stesse_date(istante):
+    """Giorni limite del calendario: lo schema usa lo stesso pattern della classe."""
+    assert tick(at=istante).at == istante
+    assert nodo(last_contact=istante).last_contact == istante
+    dati = serie().to_dict()
+    dati["points"][0]["at"] = istante
+    valida("connection-series", dati)
+    for nome, chiave in (
+        ("connection-graph", "generatedAt"),
+        ("connection-point", "at"),
+        ("connection-tick", "at"),
+    ):
+        assert SCHEMA["$defs"][nome]["properties"][chiave]["pattern"] == ISO.pattern
+    for nome in ("connection-node", "connection-detail"):
+        scelte = SCHEMA["$defs"][nome]["properties"]["lastContact"]["anyOf"]
+        assert scelte[1]["pattern"] == ISO.pattern
+
+
+def test_errore_di_data_senza_il_valore():
+    with pytest.raises(ContractValidationError) as preso:
+        nodo(last_contact="token sk-finto")
+    assert "sk-finto" not in str(preso.value)
