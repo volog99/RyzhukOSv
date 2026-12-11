@@ -49,7 +49,7 @@ from .contracts.external_agent import (
     ExternalCli,
 )
 from .external_agent_stream import StreamReader
-from .gate import Denied
+from .gate import Denied, Gate
 from .tools import split_command
 
 START_KEY = "agenti_esterni"
@@ -135,7 +135,7 @@ class Binding:
     """La corsa a cui risponde `approve`: agente, pannello e segreti da togliere dal registro."""
 
     agent: dict
-    gate: object
+    gate: Gate
     run_id: str
     secrets: tuple[str, ...] = ()
 

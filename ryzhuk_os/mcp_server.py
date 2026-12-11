@@ -333,7 +333,8 @@ def agent_rpc(token: str, body: object) -> tuple[dict, int]:
         }, 400
     call_id = body.get("id")
     method = str(body.get("method") or "")
-    params = body.get("params") if isinstance(body.get("params"), dict) else {}
+    raw = body.get("params")
+    params: dict = raw if isinstance(raw, dict) else {}
 
     def _answer(result: dict) -> tuple[dict, int]:
         return {"jsonrpc": "2.0", "id": call_id, "result": result}, 200

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from typing import Any
 
 from . import cost_governor, pricing
 
@@ -54,7 +55,7 @@ class StreamReader:
             cache_read += _number(row.get("cache_read_input_tokens"))
             cache_write += _number(row.get("cache_creation_input_tokens"))
             out += _number(row.get("output_tokens"))
-        usage = {
+        usage: dict[str, Any] = {
             "tokensIn": fresh + cache_read + cache_write,
             "tokensOut": out,
             "cacheRead": cache_read,
@@ -129,7 +130,8 @@ class StreamReader:
             if kind == "text":
                 emit(str(block.get("text") or ""))
             elif kind in ("tool_use", "server_tool_use"):
-                args = block.get("input") if isinstance(block.get("input"), dict) else {}
+                raw = block.get("input")
+                args: dict = raw if isinstance(raw, dict) else {}
                 hint = next((args[k] for k in _HINT_KEYS if args.get(k)), "")
                 emit(f"[{block.get('name')}] {str(hint)[:120]}\n", "trace")
 
